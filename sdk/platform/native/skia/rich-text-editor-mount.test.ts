@@ -24,6 +24,8 @@ async function mountEditor() {
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
   ).buffer;
   const text = new SkiaText(kit, singleFaceFontAssets({ ui: face }));
+  let scheme: "light" | "dark" = "light";
+  const listeners = new Set<() => void>();
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
@@ -40,11 +42,14 @@ async function mountEditor() {
       value: {
         preferences: {
           read: () => ({
-            palette: themePalette("light"),
-            colorScheme: "light" as const,
+            palette: themePalette(scheme),
+            colorScheme: scheme,
             reducedMotion: true,
           }),
-          subscribe: () => () => {},
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
         },
         scheduler,
         keyboard,
@@ -76,18 +81,24 @@ async function mountEditor() {
     })!;
     const background = themePalette("light").input.rgb;
     let red = 0,
-      dark = 0;
+      dark = 0,
+      light = 0;
     for (let at = 0; at < pixels.length; at += 4) {
       const [r, g, b] = [pixels[at], pixels[at + 1], pixels[at + 2]];
       if (r > 150 && g < 90 && b < 90) red++;
       else if (Math.abs(r - background[0]) + Math.abs(g - background[1]) > 60 && r < 120) dark++;
+      if (r > 170 && g > 170 && b > 170) light++;
     }
-    return { red, dark };
+    return { red, dark, light };
   };
   return {
     editor,
     draw,
     ink,
+    setScheme(next: "light" | "dark") {
+      scheme = next;
+      for (const listener of listeners) listener();
+    },
     async dispose() {
       mount.dispose();
       host.dispose();
@@ -162,6 +173,26 @@ nativeTest("a document the native profile cannot draw is refused visibly", async
     expect(editor.getHtml()).toBe("<p>fine</p>");
     await expect(editor.loadHtml("<p>again</p>")).rejects.toThrow("BLOCKQUOTE");
     expect(errors.length).toBe(0);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("a colour-scheme change lays the document out again in the new colours", async () => {
+  const fixture = await mountEditor();
+  const { editor } = fixture;
+  try {
+    fixture.draw();
+    await editor.loadHtml("<p>Light and dark text</p><p>A second paragraph of text.</p>");
+    expect(fixture.ink().dark).toBeGreaterThan(50);
+    fixture.setScheme("dark");
+    // The first dark frame notices the new theme and asks the owner to lay the
+    // same revision out again; the following frame paints the new layout.
+    fixture.draw();
+    await editor.checkpointHtml();
+    // Dark-scheme text is light ink on the dark input colour.
+    expect(fixture.ink().light).toBeGreaterThan(50);
+    expect(editor.history()?.undo).toEqual([]);
   } finally {
     await fixture.dispose();
   }

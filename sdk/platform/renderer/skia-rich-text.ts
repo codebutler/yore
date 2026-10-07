@@ -54,7 +54,6 @@ const UNAVAILABLE = new Set<RichTextAction["type"]>([
   "read-document",
   "read-nodes",
   "set-highlights",
-  "clear-highlights",
   "reveal-highlight",
   "read-selected-embed",
   "read-embed-rect",
@@ -473,6 +472,10 @@ export class SkiaRichText {
           ),
         };
       }
+      case "clear-highlights":
+        // No highlight can have been set (`set-highlights` is refused), so
+        // there is nothing to clear.
+        return null;
       case "set-editable":
         this.#editable = action.editable;
         this.services.invalidate();

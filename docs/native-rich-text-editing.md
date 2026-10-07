@@ -3629,7 +3629,8 @@ Page app, one widget and one shared `RichEditingController`; nothing in
   the word-processor recipe's input-colour background (a faint accent wash over
   the window colour when read only), the selection at accent/0.3 and the caret
   while focused. A palette or colour-scheme change lays the same revision out
-  again, because document colours are resolved when the layout is prepared.
+  again, because document colours are resolved when the layout is prepared
+  (a mount test switches light to dark and fails without the refresh).
 - **Commands** answer from the owner's confirmed snapshots, mirroring the DOM
   renderer's shared-owner bodies: read/checkpoint/load/receive HTML, history
   and undo/redo, offset text, length, selection read/write, `format`,
@@ -3648,12 +3649,14 @@ Page app, one widget and one shared `RichEditingController`; nothing in
   text for the journey document. (The browser Page window showed
   20 words / 140 chars for that document right after `openFile`, while its
   editor's `innerText` measured 23 / 146 — a stale browser status, not this
-  read; noted for follow-up.)
+  read. Observed on this branch, whose DOM change is only the shared
+  input-type table; not yet confirmed on main. Noted for follow-up.)
 - **Refused by name.** These throw (or reject) `SkiaRichTextUnavailableError`
   naming the action: `checkpoint-nodes`, `read-nodes`, `read-document`
   (Markdown export, `getDocument`), `read-standalone-html` /
   `checkpoint-html` standalone (HTML export), `export-pdf`, find highlights
-  (`set`/`clear`/`reveal-highlight`), every embed command, and `format` with
+  (`set-highlights`, `reveal-highlight`; `clear-highlights` is a no-op, since
+  none can have been set), every embed command, and `format` with
   `copy`/`cut` (clipboard is step 2). `set-html`, `set-document`,
   `read-standalone-html` and `replace-range` are refused exactly as the DOM
   renderer refuses them once the shared owner holds the document.
@@ -3671,12 +3674,13 @@ Page app, one widget and one shared `RichEditingController`; nothing in
 Evidence (pinned FFI library `/private/tmp/pc-webgl-v3-ffi/libyore-skia.dylib`,
 Skia cache `/private/tmp/pc-skia-1470-cache`, macOS Metal, scale 2):
 
-- `sdk/platform/native/skia/rich-text-editor-mount.test.ts`: 2 tests / 24
+- `sdk/platform/native/skia/rich-text-editor-mount.test.ts`: 3 tests / 27
   assertions. A `RichTextEditor` mounted in a real `createSkiaDesktopEnvironment`
   loads, reads, selects, formats (`<i>Hello</i>`, `formatItalic`), undoes to
   the exact source, paints ink, and refuses the named actions; a blockquote
   document rejects `loadHtml` with the compiler's message, paints the refusal
-  and keeps refusing.
+  and keeps refusing; a light-to-dark switch lays the document out again in
+  light ink.
 - `scripts/native/page-gpu.test.ts` (`YORE_SKIA_GPU_TESTS=1`): in the SDL/Metal
   desktop, Page opens a document of headings, bold, italic, a font colour and
   an inline size; the editor holds focus with its caret drawn; an SDL mouse
@@ -3695,7 +3699,6 @@ selection in the journey is set programmatically and only toolbar formatting
 is a real input; no physical HID/IME acceptance has been attempted. Blocks
 beyond P/DIV/H1–H6 and inline font formatting (lists, quotes, pre, links,
 decorations, tables, embeds) are refused (step 3). Accessibility and the
-0.21px half-letter-spacing shift remain (step 4). Two native drawing quirks
-seen in these screenshots predate this work and are left alone: Page's
-toolbar Select controls draw their chevrons over their labels, and the first
-frames of a window's opening effect show desktop icons through it.
+0.21px half-letter-spacing shift remain (step 4). One native drawing quirk
+seen in these screenshots predates this work and is left alone: Page's toolbar
+Select controls draw their chevrons over their labels.

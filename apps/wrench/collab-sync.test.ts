@@ -376,7 +376,7 @@ describe("Wrench collaboration — conflicts", () => {
     const inside = place(form(host), "Text", 60, 70, box.id);
     expect(inside.parent).toBe(box.id);
     net.offline();
-    // The host deletes the GroupBox (and the label it knows is in it)…
+    // The host deletes the Frame (and the label it knows is in it)…
     form(host).selection.set([box.id]);
     form(host).deleteSelection();
     // …while the peer moves the label and draws a button into the box.

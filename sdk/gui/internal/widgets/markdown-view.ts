@@ -38,11 +38,11 @@ import { Text } from "./text.ts";
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Image } from "./image.ts";
 import { Table } from "./table.ts";
-import { makeTableBody, type TableBody } from "./table-body.ts";
-import { makeTableCell, type TableCell } from "./table-cell.ts";
-import { makeTableHead, type TableHead } from "./table-head.ts";
-import { makeTableHeaderCell, type TableHeaderCell } from "./table-header-cell.ts";
-import { makeTableRow, type TableRow } from "./table-row.ts";
+import { makeTableBody } from "./table-body.ts";
+import { makeTableCell } from "./table-cell.ts";
+import { makeTableHead } from "./table-head.ts";
+import { makeTableHeaderCell } from "./table-header-cell.ts";
+import { makeTableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, type Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 

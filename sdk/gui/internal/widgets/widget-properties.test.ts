@@ -1,6 +1,6 @@
 // The properties G1.3c-1 added so each is a Wren property (a setter with a
 // reader): visible, background/foreground, font, the readers on tooltip,
-// text alignment and gap, Slider/Progress ranges, ListBox/ComboBox, and a
+// text alignment and gap, Slider/Progress ranges, ListView/Select, and a
 // Window's frame placement before it is shown.
 
 import { expect, test } from "bun:test";
@@ -76,7 +76,7 @@ test("Slider and Progress ranges", () => {
   expect(p.state.control).toMatchObject({ progress: 5, max: 10 });
 });
 
-test("ListBox and ComboBox share the string list", () => {
+test("ListView and Select share the string list", () => {
   const list = new ListView().options(["pear", "apple"]).sorted().addOption("fig");
   list.selectedOption("fig");
   expect([list.getOptions(), list.getSelectedIndex()]).toEqual([["apple", "fig", "pear"], 1]);

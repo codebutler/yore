@@ -255,7 +255,7 @@ const ANCHOR_SPEC: PropSpec = {
   label: "Anchor",
   kind: "enum",
   description:
-    "The edge of its container (the form, a GroupBox, a PictureBox) this control keeps its distance to on each axis when the container is resized. To stretch with the container, set Width or Height to Fill instead.",
+    "The edge of its container (the form, a Frame, a Box) this control keeps its distance to on each axis when the container is resized. To stretch with the container, set Width or Height to Fill instead.",
   options: ANCHOR_OPTIONS,
 };
 
@@ -897,7 +897,7 @@ export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null)
   const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
   // The control's text is what typing means (never the Name): its Text,
-  // a field's Value, a GroupBox's Title.
+  // a field's Value, a Frame's Title.
   for (const key of ["text", "value", "title"])
     if (specs.some((p) => p.key === key && textual(p))) return key;
   return specs.find(textual)?.key ?? null;

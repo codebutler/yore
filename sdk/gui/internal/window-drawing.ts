@@ -2,7 +2,7 @@
 // showed it (a Wren program's VM worker). Set by whoever puts a program's
 // window up — `Window.show` from a script (its caller's thread, supplied by
 // the bindings), the Wrench runtime for a form (or the box a made visual's
-// form fills on the desktop, G5) — and found by a Canvas or a PictureBox by
+// form fills on the desktop, G5) — and found by a Canvas by
 // walking up to it. Not a script's to set.
 
 import type { DrawingThread } from "../../platform/drawing/thread.ts";

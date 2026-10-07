@@ -204,7 +204,6 @@ forms:
         handlers:
           Change: splitModeChange
         props:
-          font: default 14px
           tooltip: Who pays for it
       - id: c_splitparts
         type: Input
@@ -278,8 +277,7 @@ forms:
         parent: c_taxrow
         handlers:
           Change: settingsChanged
-        props:
-          font: default 14px
+        props: {}
       - id: c_tiplabel
         type: Text
         name: tipLabel

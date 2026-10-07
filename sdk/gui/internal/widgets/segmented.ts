@@ -130,7 +130,6 @@ export class Segmented<T extends string = string> extends Box {
         .paintBackground(accentColor(0.06));
       this.#build(given);
     } else this.#build(given);
-    this.#emptyNote.set(variant === "strip" || variant === "subtle" ? "No tabs" : "No options");
   }
 
   /** The look it was made with. */

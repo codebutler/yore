@@ -971,21 +971,19 @@ describe("Analog Clock", () => {
   test("Paint draws the face, 60 ticks and three hands at the time Date.now() reads", async () => {
     const project = loadProject("analog-clock.wrench");
     const sample = await run(project);
-    const painted = await sample.fire("face", "Paint");
-    expect([painted, sample.vm.errors()]).toEqual([0, []]);
-    const picture = await sample.picture("face");
-    const kinds = picture.map((op) => op.op);
+    const drawn = await sample.paint("face", { width: 240, height: 240 });
+    const kinds = drawn.map((c) => c.op);
     // One circle, 60 ticks, three hands, the hub.
-    expect(kinds.filter((k) => k === "line")).toHaveLength(63);
-    expect(kinds.filter((k) => k === "circle")).toHaveLength(2);
+    expect(kinds.filter((k) => k === "drawLine")).toHaveLength(63);
+    expect(kinds.filter((k) => k === "drawCircle")).toHaveLength(2);
     // The harness's clock reads 10:08:30; the second hand points straight down.
     expect(sample.get("digital", "text")).toBe("10:08:30");
-    const second = picture.filter((op) => op.op === "line").at(-1)!;
-    if (second.op !== "line") throw new Error("not a line");
+    const second = drawn.filter((c) => c.op === "drawLine").at(-1)!;
+    if (second.op !== "drawLine") throw new Error("not a line");
     expect(second.paint.color).toBe(Color.rgb(255, 0, 0).toString());
     expect(Math.round(second.x1)).toBe(120);
     expect(second.y1).toBeGreaterThan(200);
-    // Form_Load's Timers.every asks the PictureBox to repaint once a second.
+    // Form_Load's Timers.every asks the canvas to repaint once a second.
     const [tick] = sample.timers();
     expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });
     expect(await sample.tick(tick!.id)).toBe(0);
@@ -995,7 +993,7 @@ describe("Analog Clock", () => {
 });
 
 describe("Tic-Tac-Toe", () => {
-  test("the board is a container of Lines and Labels; three in a row wins", async () => {
+  test("the board is a container of line Shapes and Labels; three in a row wins", async () => {
     const project = loadProject("tic-tac-toe.wrench");
     const board = project.forms[0]!.doc.controls.filter((c) => c.parent === "c_board");
     expect(board.map((c) => c.type).sort()).toEqual([

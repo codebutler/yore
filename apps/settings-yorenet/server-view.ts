@@ -331,7 +331,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     for (const row of rows) {
       const tr = table.body().row();
       const td = () => tr.cell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
-      const tdKey = td()
+      td()
         .weight("bold")
         .nowrap()
         .foreground(row.deleted ? fg(0.45) : accent())
@@ -362,7 +362,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             // TOPIC_KV_CHANGED fires from kvSet — re-render is wired via subscribe.
           });
       }
-      const tdHist = td()
+      td()
         .align("right")
         .child(
           cellBtn("clock")

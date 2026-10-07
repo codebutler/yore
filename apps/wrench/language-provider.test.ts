@@ -500,12 +500,17 @@ describe("signature help, highlights and inferred chains over the samples", () =
     );
   });
 
-  test("a control's method with overloads: the arity the call has is active", () => {
+  test("a method with overloads: the arity the call has is active", () => {
     const svc = serviceFor(clock);
-    const pos = at(clock, "f_1", "face.line(cx, cy, x, y, color)", "face.line");
-    const help = svc.signatureHelp("f_1", { line: pos.line, col: pos.col + 5 });
+    const pos = at(
+      clock,
+      "f_1",
+      "p.drawLine(cx, cy, x, y, Paint.new().stroke(width).color(color))",
+      "stroke(width)",
+    );
+    const help = svc.signatureHelp("f_1", { line: pos.line, col: pos.col + 7 });
     expect(help?.signatures.length).toBeGreaterThan(1);
-    expect(help?.signatures[help.active]?.label).toMatch(/color/);
+    expect(help?.signatures[help.active]?.label).toMatch(/width/);
   });
 
   test("loop variables, block parameters and declared results are typed", () => {

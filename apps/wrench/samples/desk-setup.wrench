@@ -35,8 +35,7 @@ forms:
         tabIndex: 1
         handlers:
           Change: accentChange
-        props:
-          font: default 14px
+        props: {}
       - id: c_wobbly
         type: Checkbox
         name: wobbly
@@ -105,8 +104,7 @@ forms:
         tabIndex: 7
         handlers:
           Change: saverWaitChange
-        props:
-          font: default 14px
+        props: {}
       - id: c_lock
         type: Button
         name: lockButton

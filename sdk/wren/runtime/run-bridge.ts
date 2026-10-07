@@ -202,8 +202,8 @@ export function holdKey(
 
 /** An access key, Enter (Default) or Escape (Cancel) may activate a control
  *  only when the control itself and every container around it is visible and
- *  enabled. `reachable` is that ancestor check (a hidden or disabled GroupBox
- *  or PictureBox). */
+ *  enabled. `reachable` is that ancestor check (a hidden or disabled Frame
+ *  or Box). */
 export function canActivateControl(control: {
   readonly visible: boolean;
   readonly enabled: unknown;

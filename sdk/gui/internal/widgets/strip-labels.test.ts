@@ -1,4 +1,4 @@
-// Tabs, TabbedPane, Segmented and Sidebar take their items as a list of
+// TabbedPane, Segmented (a tab strip included) and Sidebar take their items as a list of
 // labels too (G2): what a dropped control's Properties row edits.
 
 import { describe, expect, test } from "bun:test";
@@ -10,16 +10,16 @@ import type { Widget } from "./widget.ts";
 const roles = (w: Widget) => w.childNodes.map((c) => (c as Widget).state.semantics.role ?? "");
 
 describe("item labels", () => {
-  test("Tabs: replaces its tabs, keeps the selection when it can, else the first", () => {
+  test("Segmented as a tab strip: replaces its tabs, keeps the selection when it can, else the first", () => {
     const tabs = new Segmented([], { variant: "strip" }).empty("No tabs");
-    tabs.tabLabels(["General", "Advanced"]);
-    expect(tabs.getTabLabels()).toEqual(["General", "Advanced"]);
+    tabs.segmentLabels(["General", "Advanced"]);
+    expect(tabs.getSegmentLabels()).toEqual(["General", "Advanced"]);
     expect(tabs.getValue()).toBe("General");
     tabs.value("Advanced");
-    tabs.tabLabels(["Advanced", "Extra"]);
+    tabs.segmentLabels(["Advanced", "Extra"]);
     expect(tabs.getValue()).toBe("Advanced");
     expect(roles(tabs).filter((r) => r === "tab")).toHaveLength(2);
-    tabs.tabLabels(["One"]);
+    tabs.segmentLabels(["One"]);
     expect(tabs.getValue()).toBe("One");
     expect(roles(tabs).filter((r) => r === "tab")).toHaveLength(1);
   });

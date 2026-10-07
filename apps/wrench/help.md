@@ -36,7 +36,7 @@ modules of code, and save the whole project as one `.wrench` file.
 
 ### Containers
 
-A **GroupBox** or **PictureBox** holds the controls drawn inside it, as a
+A **Frame** or **Box** holds the controls drawn inside it, as a
 Frame did in VB6. Containers can hold other containers.
 
 - **Draw into** a container: pick a control and draw (or click) inside it.
@@ -84,12 +84,12 @@ a number with the mode beside it:
 - **Fixed** — the number you give it.
 - **Hug** — the size of its content: a Label or Button as big as its
   caption (VB's AutoSize), a Row or Box as big as the controls in it,
-  a GroupBox or PictureBox as big as what is placed in it (plus the margin
+  a Frame or Box as big as what is placed in it (plus the margin
   its first control keeps). The number shows the laid-out size, dimmed.
 - **Fill** — its container's space. In a Row, a control that fills its
   width shares the Row's free width with the other Fill controls, and one
   that fills its height stretches across the Row; a Column is the same on
-  the other axis. Placed on the form (or in a GroupBox or PictureBox), Fill
+  the other axis. Placed on the form (or in a Frame or Box), Fill
   stretches it with its container, keeping the margins it was drawn with.
 
 On the canvas:
@@ -110,7 +110,7 @@ fill, so it Hugs too.
 
 ### Anchors
 
-A control placed on the form, a GroupBox or a PictureBox has an **Anchor**:
+A control placed on the form, a Frame or a Box has an **Anchor**:
 the edge of its container it follows on each axis when that container
 changes size. The default is Top, Left — it stays put.
 
@@ -121,7 +121,7 @@ changes size. The default is Top, Left — it stays put.
   stretch, not two.
 - Drag the form's resize handle in the designer to see the anchored
   controls move with it; letting go keeps the result (one undo step).
-  Resizing a GroupBox or PictureBox does the same for what is inside.
+  Resizing a Frame or Box does the same for what is inside.
 - At run time, resizing a sizable form's window moves them live, and the
   form's **Resize** handler runs (also when the form first shows, and when
   code sets `this.width` / `this.height`).
@@ -158,7 +158,7 @@ draws them in.
   `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
   Code). Its event handlers keep their names: a handler is a method like any
   other, wired to the control in **Events**.
-- Controls inside a GroupBox or PictureBox are listed under it (open or
+- Controls inside a Frame or Box are listed under it (open or
   close it with its arrow).
 - **Drag a row** up or down to restack that control among its container's
   controls; a line shows where it will land. Dropping it among another
@@ -197,13 +197,13 @@ selected control — or on the form itself when nothing is selected.
   desktop's light and dark palettes. Pick a colour to fix it; press **Theme**
   to go back.
 - **Font** sets the face, size, bold, italic and underline together: press
-  the button at the end of the row. **Options** (ListBox, ComboBox) opens a
-  box where you type one option per line. **Picture** (Image, PictureBox)
+  the button at the end of the row. **Options** (ListView, Select) opens a
+  box where you type one option per line. **Picture** (Image)
   takes a file path — type one, or press the button beside it to browse.
   These pop-ups show your change as you make it; **OK** keeps it and
   **Cancel** or `Escape` puts it back.
 - Checking a Radio clears the others in its container (the form, or the
-  GroupBox/PictureBox it sits in).
+  Frame or Box it sits in).
 - A Button's **Default** is pressed by Enter anywhere on the form, and its
   **Cancel** by Escape; one Button on a form has each.
 - An `&` in a Button's, Checkbox's, Radio's or Text's text marks its
@@ -278,27 +278,27 @@ Options apply to every Wrench window.
 
 ## Controls
 
-Every control is a toolkit widget — the same `Button`, `Label` or `ListBox`
+Every control is a toolkit widget — the same `Button`, `Text` or `ListView`
 a program builds in code (`import "gui/toolkit" for Button`) and every
 desktop app is made of. What the Properties window sets is what code
 reads and writes.
 
-- **Label** — static text, plain or Markdown (`label1`, `label2`, …).
+- **Text** — static text, plain or Markdown (`text1`, `text2`, …).
 - **Input** — a one-line text field; Placeholder, Password, Read Only,
   MaxLength and Alignment (`input1`, …).
 - **TextArea** — text over several lines, scrolling (`textArea1`, …).
-- **PictureBox** — a picture, a drawing surface and a container
-  (`pictureBox1`, …). See *Drawing* below.
 - **Canvas** — a surface code paints a frame at a time, and animates
   (`canvas1`, …). See *Drawing* below.
-- **GroupBox** — a titled frame that holds related controls (VB's Frame;
-  `groupBox1`, …).
+- **Frame** — a titled frame that holds related controls (`frame1`, …);
+  **Look** makes it a group box (the title in the border), a tinted panel,
+  a settings section or a plain group.
 - **Button** — a push button (`button1`, `button2`, …).
 - **Checkbox** — an on/off option (`checkbox1`, …).
 - **Radio** — one of a set of choices (VB's OptionButton; `radio1`, …).
   The Radios in one container are one set.
-- **ComboBox** — a drop-down list (`comboBox1`, …).
-- **ListBox** — a list of options to pick one of (`listBox1`, …).
+- **Select** — a drop-down list (`select1`, …): its **Options**, one per
+  line, or entries with values set from code.
+- **ListView** — a list of options to pick one of (`listView1`, …).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
   `slider1`, …). **Orientation** stands it up: Min is then at the bottom
   and Max at the top, like a volume fader, and the Up and Right arrow keys
@@ -315,14 +315,13 @@ reads and writes.
   classic pair: wire the FolderList's **Change** to
   `folderPicked(e as FolderListChangeEvent) { fileList1.folder = e.folder }`.
 - **Shape** — a rectangle, square, oval, circle, rounded rectangle or
-  rounded square (**Figure**), with Fill Color, Stroke Color and Stroke
+  rounded square, or a line across its rectangle (horizontal, vertical, or
+  either diagonal) (**Figure**), with Fill Color, Stroke Color and Stroke
   Width (`shape1`, …).
-- **Line** — a line across its rectangle: horizontal, vertical, or either
-  diagonal (**Direction**), with Stroke Color and Stroke Width (`line1`, …).
 - **Row** and **Column** — boxes that lay their controls out in a line (see
   *Rows and columns*; `row1`, `column1`, …).
 
-Shape and Line only draw: they have no events and never take the focus.
+A Shape only draws: it has no events and never takes the focus.
 
 Controls are named automatically, starting with a lowercase letter: a
 control is a member of its form, so the form's code reaches it as
@@ -407,7 +406,7 @@ called anything.
   (`"left"`, `"right"`, `"middle"`), `e.buttons` (the ones held down),
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
-  has `e.value`, a ListBox's **Change** `e.selectedIndex`, a Checkbox's
+  has `e.value`, a ListView's **Change** `e.id`, a Checkbox's
   `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
@@ -433,7 +432,7 @@ called anything.
 
   In a MouseDown it stops the Click that press would make.
 - Controls also have `Focus`/`Blur`, `MouseMove`/`MouseUp`/`KeyUp` and
-  `DoubleClick`; a ListBox and a FileList have `ItemDoubleClick`, for a
+  `DoubleClick`; a ListView and a FileList have `ItemDoubleClick`, for a
   double-click on an option.
 - **Events come from the user.** Setting a property from code raises
   nothing: `input1.value = "x"` does not run the Input's handler, and
@@ -583,7 +582,7 @@ called anything.
   `checkbox1.checked`, `slider1.value`. Every row in the Properties window
   is a property code reads and writes, under the same name: **`text`** is
   what a Button, Label, Checkbox or Radio shows, **`value`** what an Input
-  or TextArea holds, **`title`** a GroupBox's caption (and `this.title` the
+  or TextArea holds, **`title`** a Frame's caption (and `this.title` the
   form's title). **`font`** is a [Font](help://ref:std/font:Font) value:
   `title.font = title.font.withSize(24).withBold(true)`; **`background`**
   and **`foreground`** are Colors. **`tag`** holds any value you like (a
@@ -593,7 +592,7 @@ called anything.
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
   height), `button1.bringToFront()` and `sendToBack()`.
-- **Options.** A ListBox's or Select's `options` is its List of texts
+- **Options.** A ListView's or Select's `options` is its List of texts
   (assign a whole list: `listBox1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,
   `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,
@@ -735,7 +734,7 @@ class Form1 is Form {
 ```
 
 - `this.add(b)` puts it on the form at its left/top; `this.add(b, box)`
-  puts it in a GroupBox, PictureBox, Row or Box. `this.remove(b)` takes
+  puts it in a Frame or a Box. `this.remove(b)` takes
   it off again (it keeps its properties and blocks, and can be added back).
 - `b.onClick {|e| … }` handles an event with a block that gets the event's
   value; every event has one (`onKeyDown`, `onMouseMove` …), the form too
@@ -963,7 +962,7 @@ the UserControl's class, with its own controls and fields.
   - **The placing control's own:** `visible`, `enabled`, `width`, `height`
     and `tag`, read and set from the form's code as on any control.
   - **Slots** (a row of the surface): `body = box`, one per line. Each
-    line names one of its containers (a GroupBox, a Box) as a
+    line names one of its containers (a Frame, a Box) as a
     slot. A placed one is then a container: draw or drop a control on it
     and the control sits in that slot (the first slot, or the one under
     the pointer), drawn inside the container, its x and y in the
@@ -1382,7 +1381,7 @@ Three properties turn it on: **Draggable** — the user can drag the control
 too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
 control) or **Files** (from Filer). A drag carries the dragged control's
 **dragData** (null unless code sets it); the target sees the control itself
-as `e.dragSource`. With two ListBoxes, and `fruit`'s DragStart and
+as `e.dragSource`. With two ListViews, and `fruit`'s DragStart and
 DragEnd and `basket`'s Drop wired in their Events:
 
 ```wren
@@ -1404,7 +1403,7 @@ fruitDragEnd(e as DragEndSample(of ListView)) {
 - A press on a Draggable control drags once it moves a few pixels, so a
   plain click stays a click. A dashed outline of the control follows the
   pointer: accent while it is over something that takes it, dim otherwise.
-  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  Mouse events stop while it drags. (A ListView picks the row you press, so
   the row a drag starts on is `selectedIndex` in DragStart.)
 - The **target** is the innermost control under the pointer whose Allow
   Drop is on and whose Drop Filter takes the drag, else the form if its own
@@ -1526,28 +1525,14 @@ and the rest of the language your handlers are written in.
 
 ## Drawing
 
-A PictureBox draws what code tells it to, VB6-style:
+A **Canvas** draws what code tells it to, in its **Paint** event. A
+**Shape** is a figure that needs no code: a rectangle, square, oval or
+circle (rounded ones too) with a fill and an outline, or a line across its
+box (**Figure**: Horizontal Line, Vertical Line, Diagonal Down, Diagonal
+Up). An **Image** shows a picture file.
 
-- `clear()` clears it; `line(x1, y1, x2, y2)` and `line(…, color)` draw a
-  line; `box(x, y, width, height)` an outline and `fillBox(x, y, width,
-  height, color)` a filled rectangle; `circle(x, y, radius)`, `circle(…,
-  color)` and `fillCircle(x, y, radius, color)`; `point(x, y)` sets a pixel;
-  `drawText(text)` writes at **penX**, **penY** and moves down a line.
-- Coordinates are pixels from the PictureBox's top-left. Colours are
-  `Color` values (`Color.red`, `Color.accent`, `Color.rgb(0, 128, 255)`);
-  without one, the pen is **Pen Color**. **Pen Width** is the pen's width,
-  **Text Size** the size `drawText` writes at.
-- What you draw stays until `clear()`. The **Paint** event runs when the box
-  first appears, when it is resized, and when code calls `refresh()` — the
-  place to redraw from scratch. `Timers.every(50) { pictureBox1.refresh() }`
-  animates it.
-- What one handler draws appears together when the handler finishes (or
-  pauses in `Time.sleep`), so a repaint never flickers.
-- **Picture** shows a picture file behind the drawing.
 - `Date.now()` reads the local date and time (`hour`, `minute`, `second`,
   `year`, `month`, `day`, `weekday`).
-- The PictureBox's drawing is drawn in the program's own thread, like a
-  Canvas's.
 
 ### Canvas
 
@@ -1816,7 +1801,7 @@ with buttons of its own), **Print Demo** (`this.print()` and a two-page
 `PrintDocument`) and **Address Book** (two forms and a module: a list, a
 card shown with `showDialog` to add or edit a contact, and the contacts
 saved in Documents so they are there next run), **Analog Clock** (a
-PictureBox's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+Canvas's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (line Shapes draw the grid inside a Box board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the Fill notes
 grow, a Column keeps to the right edge, and the form's Resize handler reports the size),

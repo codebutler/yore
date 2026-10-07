@@ -775,7 +775,7 @@ describe("containers (F8)", () => {
     expect(pasted.parent).toBe("g");
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
     expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
-    // Outline drag of button1 into the GroupBox keeps it where it is on the form, clamped.
+    // Outline drag of button1 into the Frame keeps it where it is on the form, clamped.
     expect(store.placeInStack(["b"], 0, "g")).toBe(true);
     const moved = store.doc.get().controls.find((c) => c.id === "b")!;
     expect(moved.parent).toBe("g");
@@ -1018,7 +1018,7 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     expect(store.doc.get().controls[0]!.props.widthSizing).toBe("hug");
   });
 
-  test("a hugging GroupBox is as big as what is placed in it", () => {
+  test("a hugging Frame is as big as what is placed in it", () => {
     let d = addControl(blankForm(), "Frame", {
       rect: { x: 10, y: 10, width: 300, height: 200 },
       id: "g",

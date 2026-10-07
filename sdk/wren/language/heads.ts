@@ -13,6 +13,12 @@ export interface HeadOptions {
   readonly seen?: (type: Type) => Type;
   /** The result to print, when it is not the member's own (an override's). */
   readonly returns?: Type;
+  /** Print a CONSTRUCTOR's result too (`new(text as String) as Button`).
+   *  Hover, signature help and the completion list say what a call makes;
+   *  the declaration view cannot — the fork's grammar refuses `as` on a
+   *  `construct` ("A constructor cannot have a return type"), and that view
+   *  must stay Wren a program could write. */
+  readonly constructorResult?: boolean;
 }
 
 /** Without `static`/`construct`: the callers place those. */
@@ -38,7 +44,10 @@ export function memberHead(m: LangMember, opts: HeadOptions = {}): string {
             : m.name;
   const returns = opts.returns ?? m.returns;
   const shown =
-    returns && m.kind !== "setter" && m.kind !== "constructor" && m.name !== "[]="
+    returns &&
+    m.kind !== "setter" &&
+    m.name !== "[]=" &&
+    (m.kind !== "constructor" || opts.constructorResult)
       ? ` as ${printType(seen(returns))}`
       : "";
   return `${head}${shown}`;

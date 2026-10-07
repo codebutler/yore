@@ -79,11 +79,15 @@ skip results and reporter call sequence testie's own runner would produce
 (the expected outcomes are written out per fixture from testie's source and
 checked in beside them). Read-only provenance: nothing is ever sent upstream.
 
-### 1.2 Wrench additions (separate modules, so testie files stay untouched)
+### 1.2 Additions (separate modules, so testie files stay untouched)
+
+The module is `system/testing`, beside `system/program` and `system/files`:
+it is part of the Yore SDK, not of the IDE. "Wrench" names only the IDE, so
+no module path uses it.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
-import "wrench/testing" for Run, Fake, Snapshot
+import "system/testing" for Run, Fake, Snapshot
 
 Testie.test("Shopping list") {|it|
   it.should("add an item") {
@@ -142,7 +146,7 @@ Testie.test("Shopping list") {|it|
   passes marked *new*. Different → the test fails and the panel offers
   review (§ 3). `Snapshot.of(form).matches(name)` captures the whole form.
 
-All `wrench/testing` classes are TypeScript services with JSDoc, reaching Wren
+All `system/testing` classes are TypeScript services with JSDoc, reaching Wren
 through the generated bindings (`bun run build:wren-bindings`); nothing is a
 hand-written wrapper. The testie module is plain Wren in `sdk/wren/stdlib/`.
 
@@ -177,7 +181,7 @@ hand-written wrapper. The testie module is plain Wren in `sdk/wren/stdlib/`.
 - **Project.** The `.wrench` file gains a `tests:` section of test modules
   (`{id, name, code}`, same shape as `modules:`), shown as a **Tests** node in
   the Project Explorer. **Add Test** creates a starter file importing testie
-  and `wrench/testing` with one passing example. Test modules can import the
+  and `system/testing` with one passing example. Test modules can import the
   project's modules and forms' classes. **Make App** leaves `tests:` and
   `snapshots/` out.
 - **Running.** **Run ▸ Run Tests** (Ctrl/⌘+;) runs all; **Run ▸ Run Tests in
@@ -205,12 +209,11 @@ hand-written wrapper. The testie module is plain Wren in `sdk/wren/stdlib/`.
   watchdog, result stream), the headless program host promoted from
   `test-run.ts`, the fakes, `Frame` and `Snapshot`. `test-run.ts` keeps
   serving our own bun tests on top of it (no duplicate harness).
-- `sdk/system/testing/` (or the nearest public SDK path the binding
-  generator reads) — the TS classes `Run`, `TestForm`, `Frame`, `Fake.*`,
-  `Snapshot` with JSDoc, generated into `wrench/testing`.
+- `sdk/system/testing/` — the TS classes `Run`, `TestForm`, `Frame`, `Fake.*`,
+  `Snapshot` with JSDoc, generated into `system/testing`.
 - `apps/wrench/` — the Tests section in the project model and Explorer, the
   Tests panel, gutter runs, snapshot review, Make App exclusion, Help.
-- The language service learns the testie and `wrench/testing` declarations
+- The language service learns the testie and `system/testing` declarations
   (completion, hover, types) through the same generated declarations.
 
 **PRs (to main), in order:**

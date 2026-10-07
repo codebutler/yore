@@ -1,0 +1,154 @@
+// PdfPages is shared toolkit code over the host's PDF engine: these drive it
+// headless with a fake engine (no renderer, no pdf.js).
+
+import { afterEach, expect, test } from "bun:test";
+import {
+  PdfOpenError,
+  bindPdfEngine,
+  type PdfDocument,
+  type PdfDocumentId,
+  type PdfOpenOptions,
+} from "../../../platform/pdf.ts";
+import { PdfPages, type PdfFindResults, type PdfLoadError } from "./pdf-pages.ts";
+import { PdfThumbnails } from "./pdf-thumbnails.ts";
+
+let release: (() => void) | null = null;
+afterEach(() => {
+  release?.();
+  release = null;
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function fakeDocument(texts: string[]): PdfDocument & { closed: boolean } {
+  return {
+    id: 7 as PdfDocumentId,
+    pageSizes: texts.map(() => ({ width: 612, height: 792 })),
+    closed: false,
+    outline: async () => [{ title: "Intro", page: 0, children: [] }],
+    pageText: async (page) => texts[page]!,
+    close() {
+      this.closed = true;
+    },
+  };
+}
+
+/** An engine that opens `document`, after asking `passwords` for a password
+ *  until one matches "secret" when `locked`. */
+function engine(document: PdfDocument, locked = false) {
+  const opened: Uint8Array[] = [];
+  release = bindPdfEngine({
+    async open(bytes: Uint8Array, options: PdfOpenOptions) {
+      opened.push(bytes);
+      if (bytes.length === 0) throw new PdfOpenError("invalid", "Invalid PDF structure.");
+      if (locked) {
+        let retry = false;
+        for (;;) {
+          const password = await options.password(retry);
+          if (password === null) throw new PdfOpenError("password", "");
+          if (password === "secret") break;
+          retry = true;
+        }
+      }
+      return document;
+    },
+  });
+  return opened;
+}
+
+test("a document reports itself before the page in view, and a find given early runs after", async () => {
+  const document = fakeDocument(["a needle", "no", "needle and needle"]);
+  engine(document);
+  const events: string[] = [];
+  let found: PdfFindResults | null = null;
+  const pdf = new PdfPages()
+    .onLoad((doc) => events.push(`load ${doc.pages} ${doc.outline[0]!.title}`))
+    .onPageChange((page) => events.push(`page ${page}`))
+    .onFindResults((results) => {
+      found = results;
+    });
+  pdf.find("NEEDLE");
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  await settle();
+  expect(events.slice(0, 2)).toEqual(["load 3 Intro", "page 0"]);
+  expect(pdf.pageCount()).toBe(3);
+  expect(found).not.toBeNull();
+  expect(found!.query).toBe("NEEDLE");
+  expect(found!.matches.map((m) => [m.page, m.match])).toEqual([
+    [0, "needle"],
+    [2, "needle"],
+    [2, "needle"],
+  ]);
+  expect(found!.current).toBe(0);
+  pdf.close();
+  expect(document.closed).toBe(true);
+  expect(pdf.pageCount()).toBe(0);
+});
+
+test("a password is asked for, retried, and a refusal is a load error", async () => {
+  const document = fakeDocument(["x"]);
+  engine(document, true);
+  const asked: boolean[] = [];
+  const errors: PdfLoadError[] = [];
+  let loaded = 0;
+  const pdf = new PdfPages()
+    .onPasswordRequest((request) => asked.push(request.retry))
+    .onLoadError((error) => errors.push(error))
+    .onLoad(() => loaded++);
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(asked).toEqual([false]);
+  pdf.password("wrong");
+  await settle();
+  expect(asked).toEqual([false, true]);
+  pdf.password("secret");
+  await settle();
+  await settle();
+  expect(loaded).toBe(1);
+
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  pdf.cancelPassword();
+  await settle();
+  expect(errors).toEqual([{ reason: "password", message: "" }]);
+  expect(document.closed).toBe(true); // the first document went with the second open
+});
+
+test("an unreadable file is an invalid load error with the engine's message", async () => {
+  engine(fakeDocument([]));
+  const errors: PdfLoadError[] = [];
+  new PdfPages().onLoadError((error) => errors.push(error)).open(new Uint8Array());
+  await settle();
+  expect(errors).toEqual([{ reason: "invalid", message: "Invalid PDF structure." }]);
+});
+
+test("zoom and fit are reported and read back without a document", () => {
+  engine(fakeDocument([]));
+  const zooms: [number, string | null][] = [];
+  const pdf = new PdfPages().onZoomChange((zoom, fit) => zooms.push([zoom, fit]));
+  pdf.zoom(2);
+  expect(pdf.getFit()).toBeNull();
+  expect(pdf.getZoom()).toBe(2);
+  pdf.fit("page");
+  expect(pdf.getFit()).toBe("page");
+  expect(zooms[0]).toEqual([2, null]);
+  expect(zooms[1]![1]).toBe("page");
+});
+
+test("thumbnails follow their pages' document, one per page", async () => {
+  const document = fakeDocument(["a", "b"]);
+  engine(document);
+  const pdf = new PdfPages();
+  const thumbs = new PdfThumbnails().pages(pdf);
+  expect(thumbs.childNodes.length).toBe(0);
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(thumbs.childNodes.length).toBe(2);
+  pdf.close();
+  expect(thumbs.childNodes.length).toBe(0);
+});
+
+test("with no engine bound, opening says so", () => {
+  expect(() => new PdfPages().open(new Uint8Array([1]))).toThrow(/No PDF engine is bound/);
+});

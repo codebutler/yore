@@ -762,7 +762,7 @@ A document that opened.
 
 ## PdfLoadError (value, import "gui/content")
 
-Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what the engine found wrong).
 
 - `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
 - `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).

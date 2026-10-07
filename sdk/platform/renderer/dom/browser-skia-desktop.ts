@@ -9,7 +9,7 @@ import {
   type SkiaDesktopEnvironment,
   type SkiaDesktopGeometry,
 } from "../skia-desktop-environment.ts";
-import type { SkiaKeyDelivery } from "../skia-desktop-queries.ts";
+import { skiaDesktopBackgroundAt, type SkiaKeyDelivery } from "../skia-desktop-queries.ts";
 import { UiKeyboard } from "../../ui-keyboard.ts";
 import { isApplePlatform } from "../../system-info.ts";
 import type {
@@ -166,6 +166,8 @@ export async function createBrowserSkiaDesktop(
     // editor without a new focus change, so no callback reports it.
     let editing = false;
     let live: SkiaDesktopEnvironment | null = null;
+    let clipboardChord = false;
+    let pendingCopy: string | null = null;
     const syncEditing = () => {
       const target = live?.renderer.editingTarget() ?? null;
       editing = target !== null;
@@ -183,14 +185,33 @@ export async function createBrowserSkiaDesktop(
       kit,
       editingHost: {
         keyboardPlatform: isApplePlatform() ? "mac" : "other",
-        // The browser clipboard is asynchronous. A paste chord is left to the
-        // browser instead, whose `paste` event lands in the text field.
+        // The browser clipboard is asynchronous and the editor asks for it
+        // synchronously, so the clipboard chords are left to the browser:
+        // its `paste` event lands in the text field as typed text, and its
+        // `copy`/`cut` event takes the editor's text (`clipboardChord`).
         readClipboard: () => null,
         writeClipboard(value) {
+          if (clipboardChord && document.activeElement === field) {
+            // The browser's copy/cut event follows this key and carries it.
+            // Should none come (a synthetic key with no editing command), the
+            // text still goes out asynchronously rather than being lost.
+            pendingCopy = value;
+            setTimeout(() => {
+              if (pendingCopy !== value) return;
+              pendingCopy = null;
+              void view.navigator.clipboard?.writeText(value).catch((error: unknown) => {
+                console.warn("[skia-desktop] clipboard write failed", error);
+              });
+            });
+            return true;
+          }
+          // No copy event will follow (a menu's Copy): write asynchronously,
+          // and do not report a write the browser has not confirmed, since a
+          // cut would then delete text that never reached the clipboard.
           void view.navigator.clipboard?.writeText(value).catch((error: unknown) => {
             console.warn("[skia-desktop] clipboard write failed", error);
           });
-          return true;
+          return false;
         },
         textInput: () => syncEditing(),
       },
@@ -345,7 +366,21 @@ export async function createBrowserSkiaDesktop(
       // Focus is the desktop's to give (the canvas or the text field), and
       // the canvas has no browser context menu or text selection.
       listen(canvas, "mousedown", (event: MouseEvent) => event.preventDefault());
-      listen(canvas, "contextmenu", (event: MouseEvent) => event.preventDefault());
+      // The page's desktop-menu listeners classify a right click by its DOM
+      // target, which here is always the canvas. Only a click on the bare
+      // desktop reaches them; one on a window or the taskbar is the retained
+      // widget's (the router already delivered it).
+      listen(
+        view,
+        "contextmenu",
+        (event: MouseEvent) => {
+          if (event.target !== canvas) return;
+          event.preventDefault();
+          const at = position(event);
+          if (!skiaDesktopBackgroundAt(host, at.x, at.y)) event.stopImmediatePropagation();
+        },
+        { capture: true },
+      );
       listen(
         canvas,
         "wheel",
@@ -383,24 +418,44 @@ export async function createBrowserSkiaDesktop(
           composing: event.isComposing || (host.renderer.editingTarget()?.composing ?? false),
           modifiers: modifiers(event),
         };
-        const paste =
+        const chord =
           editing &&
           sample.kind === "down" &&
-          event.key.toLowerCase() === "v" &&
-          (isApplePlatform() ? event.metaKey : event.ctrlKey);
-        delivering = paste ? null : event;
+          (isApplePlatform() ? event.metaKey : event.ctrlKey) &&
+          !event.altKey
+            ? event.key.toLowerCase()
+            : "";
+        // Left to the browser, which follows with its own clipboard event.
+        const native = chord === "v" || chord === "c" || chord === "x";
+        if (chord === "c" || chord === "x") {
+          // The browser fires copy/cut only over a selection; give the field one.
+          field.value = "\u200b";
+          field.select();
+          clipboardChord = true;
+        }
+        delivering = native ? null : event;
         try {
           const result = input.key(sample);
-          if (paste) return;
+          if (native) return;
           if (result?.nativeDefault === "suppress") event.preventDefault();
           if (result?.propagation === "stop") event.stopPropagation();
           // Tab never leaves the desktop for the browser's chrome.
           if (event.key === "Tab") event.preventDefault();
         } finally {
           delivering = null;
+          clipboardChord = false;
           syncEditing();
         }
       };
+      const clipboardOut = (event: ClipboardEvent) => {
+        field.value = "";
+        const value = pendingCopy;
+        pendingCopy = null;
+        event.preventDefault();
+        if (value !== null) event.clipboardData?.setData("text/plain", value);
+      };
+      listen(field, "copy", clipboardOut);
+      listen(field, "cut", clipboardOut);
       listen(view, "keydown", key, { capture: true });
       listen(view, "keyup", key, { capture: true });
       // Text and composition from the field go to the focused editor.

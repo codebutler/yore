@@ -1,0 +1,132 @@
+apps/solitaire/view.ts
+  s_14381e875138e7::t_d7eee9894ce20d 109-110
+  s_14381e875138e7::t_7211f51ffa5ae8 10,93
+  s_14381e875138e7::t_4f02eb897fb885 94-96,99-100
+  s_14381e875138e7::t_4f4266bc00b412 102-103,116-117,123-124,128-129
+sdk/wren/generated/gui/card-table/CardTableBar.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 4-5,7,13-14,16-22
+shell/file-manager/folder-view.ts
+  s_14381e875138e7::t_7dcad7dfafc9f9 3
+  s_14381e875138e7::t_4f4266bc00b412 498-510
+  s_14381e875138e7::t_db8539d43eabd2 65,121,681
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_14381e875138e7::t_be491b72924171 149-154,159,164-165,170-173,185,225-226
+  s_14381e875138e7::t_674fbb05494b39 232
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_14381e875138e7::t_49279d6f34c093 8
+  s_14381e875138e7::t_808104af950ce8 27,233,316,586,768,786,830,954
+sdk/gui/lists.ts
+  s_14381e875138e7::t_fe39b73bec2b39 39-40
+apps/wrench/new-project-view.ts
+  s_14381e875138e7::t_4f4266bc00b412 244-255
+  s_14381e875138e7::t_fe39b73bec2b39 103
+  s_14381e875138e7::t_8685e2e491b150 210,237-241
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_14381e875138e7::t_808104af950ce8 7,55
+apps/wrench/view.ts
+  s_14381e875138e7::t_ea385f812f9ed3 1872-1892
+  s_14381e875138e7::t_32a6f8b956c8e7 32
+  s_14381e875138e7::t_3f39b69e6965c9 1702-1706,1898
+  s_14381e875138e7::t_61c7de42191fda 4600,4649-4650
+sdk/platform/renderer/skia-painter.test.ts
+  s_14381e875138e7::t_3f13e9c67b3227 16
+  s_14381e875138e7::t_49279d6f34c093 509,513
+apps/slide/slide-design-view.ts
+  s_14381e875138e7::t_32a6f8b956c8e7 61-63,124
+sdk/wren/generated/gui/tools/Artboard.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 9,11,40-55
+sdk/wren/generated/gui/tools/host.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 228-235,942,969
+sdk/gui/desktop.ts
+  s_14381e875138e7::t_7dcad7dfafc9f9 2-4,13
+sdk/gui/internal/widgets/file-tile.ts
+  s_14381e875138e7::t_75587ae2d6fcec 3-4,24-33,50,54-56,61,68,96
+  s_14381e875138e7::t_5f37ca2eaf7b81 120-121
+sdk/wren/runtime/print-view.ts
+  s_14381e875138e7::t_808104af950ce8 23
+  s_14381e875138e7::t_f2f8003ddc9091 2
+  s_14381e875138e7::t_32a6f8b956c8e7 43
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_14381e875138e7::t_49279d6f34c093 23
+  s_14381e875138e7::t_3f13e9c67b3227 13
+sdk/wren/generated/gui/lists/host.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 220-240,727
+docs/wren/declarations/gui/card-table.wren
+  s_14381e875138e7::t_7211f51ffa5ae8 59-62,69-81,91-93
+sdk/gui/internal/widgets/design-surface.ts
+  s_14381e875138e7::t_be491b72924171 153-158,165-166,171-172,188-191,262
+  s_14381e875138e7::t_674fbb05494b39 394
+sdk/gui/internal/widgets/icon-grid.ts
+  s_14381e875138e7::t_5f37ca2eaf7b81 7-11,34-48,142-143,150,152-153,235-253,259-261
+  s_14381e875138e7::t_4f4266bc00b412 254-258
+  s_14381e875138e7::t_c0a1d3227338e8 262
+sdk/gui/internal/widgets/artboard.ts
+  s_14381e875138e7::t_674fbb05494b39 18-19,124-125,187,191-233
+  s_14381e875138e7::t_2cce7fe5c39df7 234
+scripts/e2e/fixtures/canvas-host.mjs
+  s_14381e875138e7::t_3f13e9c67b3227 12
+  s_14381e875138e7::t_49279d6f34c093 411
+docs/wren/declarations/gui/lists.wren
+  s_14381e875138e7::t_7211f51ffa5ae8 34-53,212,238-239,346-347,364-376
+docs/wren/declarations/gui/tools.wren
+  s_14381e875138e7::t_7211f51ffa5ae8 538-547,588,605-606,870-871
+sdk/wren/generated/gui/card-table/host.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 18-28,171-174,177-178
+apps/hearts/view.ts
+  s_14381e875138e7::t_4f02eb897fb885 67-71,74-75
+  s_14381e875138e7::t_7211f51ffa5ae8 8,66
+sdk/gui/internal/widgets/print-host.ts
+  s_14381e875138e7::t_61c7de42191fda 3-4,22-24
+sdk/wren/generated/gui/card-table/CardTableButton.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 4,11
+sdk/wren/generated/gui/lists/IconGrid.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 6,17-18,51-103
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_903aced571b914 349-351,577-580,588-589,1061-1066,1073-1079
+  s_14381e875138e7::t_7211f51ffa5ae8 1288
+  s_14381e875138e7::t_5c4871ee050344 1449-1461
+  s_14381e875138e7::t_a5354d460d8ee5 1289-1290
+sdk/wren/generated/gui/tools/DesignSurface.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 4,25-26
+sdk/wren/generated/gui/lists/index.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 100
+sdk/gui/internal/widgets/file-tile.test.ts
+  s_14381e875138e7::t_cb12f73753c008 15,28
+  s_14381e875138e7::t_72872bc5074828 2
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_14381e875138e7::t_75587ae2d6fcec 33-35
+sdk/wren/generated/gui/card-table/index.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 7,18,28,35
+sdk/wren/generated/gui/card-table/Cards.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 7,27-34
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 4,14-15,83
+sdk/wren/generated/gui/toolkit/index.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 196
+sdk/gui/card-table.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 125-138,141,146-147
+  s_14381e875138e7::t_d967e617b55fdb 121-123,142,144-145,148-149,152-156,167-174,178-180,183-187
+  s_14381e875138e7::t_a902779dec8979 124
+shell/desktop/surface.ts
+  s_14381e875138e7::t_7dcad7dfafc9f9 2
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_7211f51ffa5ae8 127,130-136,146,1688,1698,1741,1748-1750,4538-4539,4553,4560,4655
+sdk/wren/generated/gui/lists/FileTile.ts
+  s_14381e875138e7::t_7211f51ffa5ae8 4,12-13,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6b7c048aadcb149ac1936a92135de507c4fccd0",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2062,6 +2062,19 @@ items[0]
 ```
 Extend the call detector to distinguish a postfix `[` after a receiver expression from a list literal; infer that receiver and resolve its `[]` overloads with `chainStart`, `inferTokens` and `overloadsOf`. Teach `parameterSpans` to start at `[` for a subscript head (preserve generic `(of …)` handling). Cover a caret after the opening bracket and after its argument, an unfinished subscript, nested subscripts/calls, list literals inside ordinary calls, and existing string/comment suppression. Do not offer operator names as dot-completion items; completion should show the indexed result's members.
 
+Completion needs one more edit: `service.ts::typeRows` sets a completion type's `element` from `subscriptElement(type, env)` only, which answers List and Map, so `catalog["milk"].` completes nothing for a class with its own `[]`. (`step()` already falls back to the class's `[]` result for hover and inference; `typeRows` does not.) Give it the same fallback:
+```ts
+  function typeRows(type: Type, own = false): CodeEditorCompletionType {
+    const indexed = isStaticType(type) ? undefined : memberOf(type, "[]");
+    const element = isStaticType(type)
+      ? undefined
+      : (subscriptElement(type, env) ??
+        (indexed?.member.returns
+          ? asSeenFrom(indexed.member.returns, type, indexed.owner.name, env)
+          : undefined));
+```
+The completion table already pulls in `rows.element`'s rows (`need(rows.element)`), so `String`'s members arrive with no further change. The `completionMembersAt(…, ["catalog", "[]"], 2)` assertion below fails before this edit and passes after it.
+
 In Step 3's generated fixture test, add the following after its declaration assertions. Add `loadWrenLibrary` to its `../language/library.ts` import, `createWrenLanguageService` from `../language/service.ts`, and `completionMembersAt` from `../../platform/renderer/code-editor-completion.ts`. This injects the **generated descriptor**, not an invented `LangMember`; Task 2.4 repeats against the shipped TestForm descriptor returning Widget.
 ```ts
 const library = await loadWrenLibrary((path) => Bun.file(join(REPO, path)).text(), {});

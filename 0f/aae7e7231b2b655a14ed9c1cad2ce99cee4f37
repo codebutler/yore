@@ -1,0 +1,55 @@
+sdk/platform/terminal/scrollback-search.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-184
+sdk/platform/terminal/term-colors.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-141
+sdk/platform/vendors/terminal-theme.ts
+  s_be2b5b85501504::t_7117c447510b8c 7
+sdk/platform/terminal/scrollback-search.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-99
+docs/terminal.md
+  s_be2b5b85501504::t_952209b03313e4 395-396,2257-2261
+  s_be2b5b85501504::t_65e8d7bba86211 274,283-289,303-323,329-333,335-337,339-345,356,358-360,366,378,398
+sdk/platform/vendors/ghostty-terminal.ts
+  s_be2b5b85501504::t_ca586b40319cae 1-5,13-14,207-217,219-220
+  s_be2b5b85501504::t_7117c447510b8c 17,29
+  s_be2b5b85501504::t_682f6b6994087c 221,311
+sdk/platform/vendors/term/renderer-types.ts
+  s_be2b5b85501504::t_ca586b40319cae 1-2
+sdk/platform/terminal/term-colors.ts
+  s_be2b5b85501504::t_ca586b40319cae 8-9
+  s_be2b5b85501504::t_7117c447510b8c 1-7,10-212
+sdk/platform/terminal/session-protocol.test.ts
+  s_be2b5b85501504::t_40550949d05803 1-119
+sdk/platform/terminal/term-marks.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-66
+sdk/platform/terminal/term-protocol.ts
+  s_be2b5b85501504::t_40550949d05803 52-53
+  s_be2b5b85501504::t_7117c447510b8c 6-25,27-30,32-33,36-49,51,54-56,58-221,266,289
+  s_be2b5b85501504::t_e6d84bf78642c1 1-5,26,31,34-35,50,57,222-265,288
+  s_be2b5b85501504::t_0f85d098bd3264 267-287
+sdk/platform/vendors/xterm-terminal.ts
+  s_be2b5b85501504::t_ca586b40319cae 1-4,10,35,288-289,293-326,328-351,370-373,398-399,414-418,437-438
+  s_be2b5b85501504::t_7117c447510b8c 11,21
+sdk/platform/terminal/term-marks.ts
+  s_be2b5b85501504::t_e6d84bf78642c1 1-3,5-7,13,15-17,19,28,36,40-48,57-59,61-63,67,71
+  s_be2b5b85501504::t_ca586b40319cae 9-11,23-26,49-56
+  s_be2b5b85501504::t_7117c447510b8c 4,8,12,14,18,20-22,27,29-35,37-39,60,64-66,68-70,72-98
+sdk/platform/terminal/term-protocol.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0faae7e7231b2b655a14ed9c1cad2ce99cee4f37",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

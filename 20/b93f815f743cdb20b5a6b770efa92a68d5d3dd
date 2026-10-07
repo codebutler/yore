@@ -1,0 +1,21 @@
+vendor/skia/manifest.json
+  s_a0a50e54287eb5::t_cc48984ea1c102 30,51-52
+vendor/skia/native.gn
+  s_a0a50e54287eb5::t_694bf0fafc37e9 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20b93f815f743cdb20b5a6b770efa92a68d5d3dd",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

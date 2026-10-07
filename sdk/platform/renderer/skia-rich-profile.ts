@@ -42,6 +42,13 @@ const tags = new Set([
   "BLOCKQUOTE",
   "PRE",
   "HR",
+  "TABLE",
+  "TBODY",
+  "THEAD",
+  "TFOOT",
+  "TR",
+  "TD",
+  "TH",
   "SPAN",
   "BR",
   "B",
@@ -143,8 +150,22 @@ interface Box {
   readonly background: InputColor | null;
   readonly borderPaint: (box: Rect) => RichBoxPaint[];
   readonly marker: Marker | null;
-  readonly children: readonly (Box | Para)[];
+  readonly children: readonly (Box | Para | Table)[];
 }
+/** A table in Chromium's automatic layout: `border-spacing: 2px`, cells
+ * with no padding or border (the base sheet's reset), columns sized from
+ * their cells' min- and max-content widths. */
+interface Table {
+  readonly kind: "table";
+  readonly left: number;
+  readonly width: number;
+  readonly rows: readonly {
+    readonly cells: readonly { readonly box: Box; readonly left: number; readonly width: number }[];
+  }[];
+  /** White space between the table's parts: a paragraph with no line box. */
+  readonly strays: readonly Para[];
+}
+const spacing = 2;
 interface Para {
   readonly kind: "para";
   readonly index: number;
@@ -370,8 +391,49 @@ export async function prepareSkiaRichProfile(
     () => false,
   );
   const source = new RichDocumentSource(flow, () => false);
-  const plans: RichParagraphPlan[] = [];
+  let plans: RichParagraphPlan[] = [];
   const missing = new Set<string>();
+  /** Each table's column widths, once measured. */
+  let columns: Map<RichTextTreeNode, readonly number[]> | null = null;
+  /** The width each table may take (its container's, less its margins). */
+  const tableAvailable = new Map<RichTextTreeNode, number>();
+  /** In the measuring pass: each table's cells, with the paragraphs each holds
+   * and how far inside the cell's content box each sits. */
+  const measured = new Map<
+    RichTextTreeNode,
+    {
+      readonly count: number;
+      readonly rows: readonly (readonly {
+        readonly plans: readonly { index: number; inset: number }[];
+      }[])[];
+    }
+  >();
+
+  const tableRows = (item: Extract<RichStyleFlow, { kind: "block" }>) => {
+    const rows: Extract<RichStyleFlow, { kind: "block" }>[] = [];
+    const strays: Extract<RichStyleFlow, { kind: "paragraph" }>[] = [];
+    const stray = (child: RichStyleFlow) => {
+      if (child.kind === "block")
+        throw new Error(`Native rich table layout is not implemented for ${child.node.tagName}`);
+      // The parser keeps white space between a table's parts; anything else
+      // there is fostered out of the table by the browser, not laid out.
+      if (!/^[ \t\n\r\f]*$/.test(child.source.text))
+        throw new Error("Native rich table content outside a cell is not implemented");
+      strays.push(child);
+    };
+    for (const child of item.children) {
+      if (child.kind === "block" && child.node.tagName === "TR") rows.push(child);
+      else if (
+        child.kind === "block" &&
+        ["TBODY", "THEAD", "TFOOT"].includes(child.node.tagName ?? "")
+      )
+        for (const row of child.children)
+          if (row.kind === "block" && row.node.tagName === "TR") rows.push(row);
+          else stray(row);
+      else stray(child);
+    }
+    return { rows, strays };
+  };
 
   // ── boxes (horizontal geometry and paint; vertical waits for shaping) ──
   const build = (
@@ -379,6 +441,7 @@ export async function prepareSkiaRichProfile(
     parent: { readonly left: number; readonly right: number } | null,
     lists: readonly RichTextTreeNode[],
     marker: Marker | null,
+    inCell = false,
   ): Box => {
     const node = item.node;
     const tag = node.nodeType === 1 ? (node.tagName ?? "") : "";
@@ -400,7 +463,12 @@ export async function prepareSkiaRichProfile(
     // draws circles, in two or more squares; ordered lists stay decimal.
     const symbol = (["disc", "circle", "square"] as const)[Math.min(2, lists.length)];
     let firstLine = !!marker;
-    const children = item.children.map((child, index): Box | Para => {
+    const children = item.children.map((child, index): Box | Para | Table => {
+      if (child.kind === "block" && child.node.tagName === "TABLE") {
+        if (inCell) throw new Error("Native rich nested table layout is not implemented");
+        firstLine = false;
+        return buildTable(child, { left: contentLeft, right: contentRight });
+      }
       if (child.kind === "block") {
         const childNode = child.node;
         const childMarker: Marker | null =
@@ -417,6 +485,7 @@ export async function prepareSkiaRichProfile(
           { left: contentLeft, right: contentRight },
           list ? [...lists, node] : lists,
           childMarker,
+          inCell,
         );
         firstLine = false;
         return box;
@@ -463,8 +532,130 @@ export async function prepareSkiaRichProfile(
       children,
     };
   };
+  const buildTable = (
+    item: Extract<RichStyleFlow, { kind: "block" }>,
+    parent: { readonly left: number; readonly right: number },
+  ): Table => {
+    const margin = authoredMargins(item.node.attributes, item.computed.size, none);
+    const left = parent.left + margin.left;
+    const right = parent.right + margin.right;
+    const { rows, strays } = tableRows(item);
+    const count = Math.max(0, ...rows.map((row) => row.children.length));
+    const widths = columns?.get(item.node);
+    // Measuring, every cell is as wide as the table could be.
+    const available = Math.max(0, width - left - right - spacing * (count + 1));
+    const place = (index: number) =>
+      widths
+        ? {
+            left: left + spacing + widths.slice(0, index).reduce((a, b) => a + b + spacing, 0),
+            width: widths[index],
+          }
+        : { left: left + spacing, width: available };
+    const record: { plans: { index: number; inset: number }[] }[][] = [];
+    const built = rows.map((row) => {
+      const cells: { box: Box; left: number; width: number }[] = [];
+      const measures: { plans: { index: number; inset: number }[] }[] = [];
+      row.children.forEach((cell, index) => {
+        if (cell.kind !== "block" || !["TD", "TH"].includes(cell.node.tagName ?? ""))
+          throw new Error("Native rich table row content outside a cell is not implemented");
+        const at = place(index);
+        const first = plans.length;
+        const box = build(
+          cell,
+          { left: at.left, right: width - at.left - at.width },
+          [],
+          null,
+          true,
+        );
+        cells.push({ box, ...at });
+        measures.push({
+          plans: plans.slice(first).map((plan, offset) => ({
+            index: first + offset,
+            inset: plan.insetLeft - at.left + plan.insetRight - (width - at.left - at.width),
+          })),
+        });
+      });
+      record.push(measures);
+      return { cells };
+    });
+    if (!widths) {
+      measured.set(item.node, { count, rows: record });
+      tableAvailable.set(item.node, Math.max(0, width - left - right));
+    }
+    const strayParas = strays.map((paragraph): Para => {
+      const result = skiaRichParagraphPlan(
+        paragraph,
+        { gapBefore: 0, insetLeft: left, insetRight: right, whitespace: "normal" },
+        fonts,
+        paint,
+      );
+      plans.push(result.plan);
+      return { kind: "para", index: plans.length - 1, collapsible: true };
+    });
+    const total = widths
+      ? widths.reduce((a, b) => a + b, 0) + spacing * (count + 1)
+      : width - left - right;
+    return { kind: "table", left, width: total, rows: built, strays: strayParas };
+  };
   if (flow.kind !== "block") throw new Error("Native rich profile requires a block flow");
-  const tree = build(flow, null, [], null);
+  let tree = build(flow, null, [], null);
+  if (measured.size) {
+    // Chromium's automatic table layout: each column's min- and max-content
+    // width is its widest cell's; a table whose columns fit at their widest
+    // gets those, one that cannot fit even at their narrowest gets those, and
+    // otherwise every column grows from its narrowest towards its widest in
+    // proportion to the room it could use.
+    const intrinsic = new Map<number, { min: number; max: number }>();
+    for (const table of measured.values())
+      for (const row of table.rows)
+        for (const cell of row)
+          for (const { index } of cell.plans) {
+            const plan = plans[index];
+            intrinsic.set(
+              index,
+              await SkiaRichParagraph.intrinsic(
+                text,
+                plan.source,
+                plan.style,
+                plan.color,
+                plan.ranges,
+                paint,
+                signal,
+                plan.whitespace,
+                plan.hardBreaks,
+              ),
+            );
+          }
+    columns = new Map();
+    for (const [node, table] of measured) {
+      const min = Array.from({ length: table.count }, () => 0);
+      const max = Array.from({ length: table.count }, () => 0);
+      for (const row of table.rows)
+        row.forEach((cell, column) => {
+          for (const { index, inset } of cell.plans) {
+            const size = intrinsic.get(index)!;
+            min[column] = Math.max(min[column], size.min + inset);
+            max[column] = Math.max(max[column], size.max + inset);
+          }
+        });
+      const available = Math.max(0, tableAvailable.get(node)! - spacing * (table.count + 1));
+      const sumMin = min.reduce((a, b) => a + b, 0);
+      const sumMax = max.reduce((a, b) => a + b, 0);
+      const share =
+        sumMax <= available
+          ? 1
+          : sumMin >= available
+            ? 0
+            : (available - sumMin) / (sumMax - sumMin);
+      columns.set(
+        node,
+        min.map((value, index) => value + (max[index] - value) * share),
+      );
+    }
+    plans = [];
+    measured.clear();
+    tree = build(flow, null, [], null);
+  }
   if (!plans.length) throw new Error("Rich document layout requires an empty paragraph");
 
   // ── vertical layout, once every paragraph's height is known ──
@@ -474,6 +665,8 @@ export async function prepareSkiaRichProfile(
   ): Promise<RichArrangement> => {
     const tops: number[] = Array.from({ length: shaped.length }, () => 0);
     const lineBoxes: boolean[] = Array.from({ length: shaped.length }, () => true);
+    const areas: ({ left: number; top: number; width: number; height: number } | null)[] =
+      Array.from({ length: shaped.length }, () => null);
     const background: RichBoxPaint[] = [];
     const markers: { box: Box; para: number }[] = [];
     // CSS margin collapsing: adjoining margins (siblings, a block and its
@@ -493,12 +686,78 @@ export async function prepareSkiaRichProfile(
     const firstPara = (box: Box): number | null => {
       for (const child of box.children) {
         if (child.kind === "para") return child.index;
+        if (child.kind === "table") continue;
         const found = firstPara(child);
         if (found !== null) return found;
       }
       return null;
     };
-    const place = (item: Box | Para, root: boolean): void => {
+    const placeTable = (table: Table): void => {
+      // A table's margins do not collapse with border-spacing in the way;
+      // its own (authored) margins are zero in Page's documents.
+      resolve();
+      const top = y;
+      for (const stray of table.strays) {
+        lineBoxes[stray.index] = false;
+        tops[stray.index] = top;
+      }
+      y += spacing;
+      for (const row of table.rows) {
+        const rowTop = y;
+        const placed = row.cells.map((cell) => {
+          // Each cell is its own block formatting context: its children's
+          // margins stay inside it.
+          const outer = { y, pending, waiting };
+          y = rowTop;
+          pending = 0;
+          waiting = [];
+          const paras: number[] = [];
+          const paintsBefore = background.length;
+          const collect = (item: Box | Para | Table) => {
+            if (item.kind === "para") paras.push(item.index);
+            else if (item.kind === "box") item.children.forEach(collect);
+          };
+          cell.box.children.forEach(collect);
+          cell.box.children.forEach((child) => place(child, false));
+          resolve();
+          const height = y - rowTop;
+          ({ y, pending, waiting } = outer);
+          return { cell, height, paras, paints: [paintsBefore, background.length] as const };
+        });
+        const height = Math.max(0, ...placed.map((cell) => cell.height));
+        const backgrounds: RichBoxPaint[] = [];
+        for (const { cell, height: own, paras, paints } of placed) {
+          // `vertical-align: middle` (the user agent's for table rows).
+          const offset = (height - own) / 2;
+          for (const index of paras) {
+            tops[index] += offset;
+            areas[index] = { left: cell.left, top: rowTop, width: cell.width, height };
+          }
+          for (let index = paints[0]; index < paints[1]; index++) {
+            const item = background[index];
+            if (item.kind !== "text") background[index] = { ...item, top: item.top + offset };
+          }
+          if (cell.box.background)
+            backgrounds.push({
+              kind: "rect",
+              layer: "background",
+              left: cell.left,
+              top: rowTop,
+              width: cell.width,
+              height,
+              color: cell.box.background,
+            });
+        }
+        // A cell's background is behind its content.
+        background.unshift(...backgrounds);
+        y = rowTop + height + spacing;
+      }
+    };
+    const place = (item: Box | Para | Table, root: boolean): void => {
+      if (item.kind === "table") {
+        placeTable(item);
+        return;
+      }
       if (item.kind === "para") {
         const { paragraph } = shaped[item.index];
         if (item.collapsible && !paragraph.offsets.text.length) {
@@ -621,7 +880,7 @@ export async function prepareSkiaRichProfile(
       for (const item of paints) if (item.kind === "text") item.paragraph.dispose();
       throw error;
     }
-    return { tops, lineBoxes, height: y, paints };
+    return { tops, lineBoxes, height: y, paints, areas };
   };
   return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing], arrange);
 }

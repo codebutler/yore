@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
-import { TEXT_INPUT, startPageJourney } from "./page-journey.ts";
-import { PAGE_BLOCKS_FIXTURE, PAGE_BLOCKS_PROBES } from "../../docs/repros/page-blocks-fixture.ts";
+import { SHIFT, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
+import {
+  PAGE_BLOCKS_FIXTURE,
+  PAGE_BLOCKS_PROBES,
+  PAGE_TABLES_FIXTURE,
+} from "../../docs/repros/page-blocks-fixture.ts";
 
 // Page on the Skia renderer draws every block and inline mark Page makes —
 // headings, alignment, nested bulleted and numbered lists, a quote, code, a
@@ -100,6 +104,71 @@ gpu(
       page.driver!.formatBlock("P");
       await settle();
       expect(read("read-html")).toEndWith("<p>After</p>");
+    } finally {
+      await j.dispose();
+    }
+  },
+  120_000,
+);
+
+gpu(
+  "Page draws tables on the Skia renderer, and Tab moves between cells and indents list items",
+  async () => {
+    const j = await startPageJourney(library!, "page-tables-gpu");
+    const { read, settle, capture, mouse, key, pointAt, command } = j;
+    try {
+      await j.openPage(
+        "/Home/Documents/Tables.page",
+        PAGE_TABLES_FIXTURE + "<ul><li>Item</li><li>Next item</li></ul>",
+      );
+      const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+      const { getWindowInstance } =
+        await import("../../sdk/system/windows/internal/window-instance.ts");
+      const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+      const page = getAllInstanceWindows("page")
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey))
+        .find(Boolean);
+      if (!page) throw new Error("Missing Page window");
+      page.win.move(120, 40, 720, 1000);
+      await settle();
+      expect(j.editor().port.refusal).toBeNull();
+      await capture(shots, "page-tables");
+
+      // A click in a cell, then Tab: the next cell's content is selected;
+      // Shift+Tab goes back.
+      const flat = read("read-offset-text");
+      const head = await pointAt(flat.indexOf("Head") + 2);
+      command({ type: "set-selection", selection: { from: 0, to: 0 } });
+      await settle();
+      mouse(0x400, head.x, head.y);
+      mouse(0x401, head.x, head.y);
+      mouse(0x402, head.x, head.y);
+      await settle();
+      key("Tab");
+      await settle();
+      expect(read("read-selected-text")).toBe("Two");
+      key("Tab");
+      await settle();
+      expect(read("read-selected-text")).toBe("a");
+      key("Tab", SHIFT);
+      await settle();
+      expect(read("read-selected-text")).toBe("Two");
+
+      // In a list item Tab indents it under the one before, Shift+Tab
+      // outdents it again.
+      const item = await pointAt(flat.indexOf("Next item") + 1);
+      await Bun.sleep(600);
+      mouse(0x400, item.x, item.y);
+      mouse(0x401, item.x, item.y);
+      mouse(0x402, item.x, item.y);
+      await settle();
+      key("Tab");
+      await settle();
+      expect(read("read-html")).toEndWith("<ul><li>Item<ul><li>Next item</li></ul></li></ul>");
+      await capture(shots, "page-tables-indented");
+      key("Tab", SHIFT);
+      await settle();
+      expect(read("read-html")).toEndWith("<ul><li>Item</li><li>Next item</li></ul>");
     } finally {
       await j.dispose();
     }

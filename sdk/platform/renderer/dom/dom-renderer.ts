@@ -3810,6 +3810,11 @@ function richTextCommand(
     case "format":
       surface.format(action.command, action.value);
       return { type: "none" };
+    case "tab":
+      return {
+        type: "rich-text",
+        result: { type: "boolean", value: surface.tab(action.backward) },
+      };
     case "read-format-state": {
       const state = surface.formatState(action.commands);
       return {

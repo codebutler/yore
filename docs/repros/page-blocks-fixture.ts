@@ -33,3 +33,28 @@ export const PAGE_BLOCKS_PROBES = [
   "Indented",
   "After",
 ] as const;
+
+/** Tables as Page holds them (pasted or loaded: Page has no table command):
+ * a header row, columns sized by their content, a cell that must wrap, a cell
+ * of several paragraphs and an empty cell. */
+export const PAGE_TABLES_FIXTURE =
+  "<p>Before</p><table><tbody><tr><th>Head</th><th>Two</th></tr>" +
+  "<tr><td>a</td><td>b cell</td></tr></tbody></table>" +
+  "<table><tbody><tr><td>Short</td><td>A much longer cell whose text has to wrap because the " +
+  "table cannot fit every column at its widest in the editor, so the columns share the room " +
+  "out by their content.</td><td><p>Para one</p><p>Para two</p></td></tr>" +
+  "<tr><td></td><td>x</td><td>Last</td></tr></tbody></table><p>After</p>";
+
+export const PAGE_TABLES_PROBES = [
+  "Before",
+  "Head",
+  "Two",
+  "b cell",
+  "Short",
+  "A much",
+  "share",
+  "Para one",
+  "Para two",
+  "Last",
+  "After",
+] as const;

@@ -87,8 +87,8 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
     } finally {
       two.dispose();
     }
-    await expect(prepare("<table><tr><td>cell</td></tr></table>")).rejects.toThrow(
-      "not implemented for TABLE",
+    await expect(prepare("<p>some <code>code</code></p>")).rejects.toThrow(
+      "not implemented for CODE",
     );
   } finally {
     await text.layoutsSettled();
@@ -181,3 +181,71 @@ nativeTest(
     }
   },
 );
+
+nativeTest("native profile lays tables out as Chromium's automatic table layout does", async () => {
+  const { PAGE_TABLES_FIXTURE, PAGE_TABLES_PROBES } =
+    await import("../../../../docs/repros/page-blocks-fixture.ts");
+  const { buildOffsetMap } = await import("../../text-offsets.ts");
+  const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
+  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const face = new Uint8Array(
+    readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const text = new SkiaText(native.kit, singleFaceFontAssets({ ui: face, mono: face }));
+  const paint = {
+    color: () => native.kit.BLACK,
+    icon: () => {
+      throw new Error("Unexpected profile icon");
+    },
+  };
+  const root = parseRichHtml(
+    PAGE_TABLES_FIXTURE,
+    wordProcessorPolicy(() => false),
+  ).root;
+  // Chromium 153, browser Page at a 720px editor (docs/repros/page-blocks.mjs
+  // `runTables`): each probe's second character, left edge and centre.
+  const chromium: Record<(typeof PAGE_TABLES_PROBES)[number], [number, number]> = {
+    Before: [29.75, 26.5],
+    Head: [33.3, 49.5],
+    Two: [70.09, 49.5],
+    "b cell": [64.98, 72.5],
+    Short: [30.2, 129],
+    "A much": [66.59, 118.5],
+    share: [236.5, 139.5],
+    "Para one": [664.19, 97.5],
+    "Para two": [664.19, 139.5],
+    Last: [664.95, 183.5],
+    After: [30.52, 206.5],
+  };
+  const layout = await prepareSkiaRichProfile(text, root, 720, paint, new AbortController().signal);
+  try {
+    const map = buildOffsetMap(root);
+    const point = (offset: number) => {
+      const at = map.pointAt(offset, "start");
+      return { path: richTreePath(root, at.node as typeof root)!, offset: at.offset };
+    };
+    for (const probe of PAGE_TABLES_PROBES) {
+      const caret = layout.treeCaret(point(map.text.indexOf(probe) + 1));
+      const [x, y] = chromium[probe];
+      // Every line's vertical place matches. Across a column the x drifts by
+      // the letter spacing SkParagraph adds (0.21px per line, plus the 0.42px
+      // each column's widths carry; docs/native-rich-text-editing.md).
+      expect(Math.abs(caret.top + caret.height / 2 - y)).toBeLessThan(0.5);
+      expect(Math.abs(caret.left - x)).toBeLessThan(0.7);
+    }
+    // A press in a cell, below its centred text, reaches that cell.
+    const short = layout.treeHit(40, 95);
+    expect(JSON.stringify(short.path)).toBe(JSON.stringify(point(map.text.indexOf("Short")).path));
+    // Down from a header cell goes to the cell beneath it, not the next cell.
+    const down = layout.treeVertical(point(map.text.indexOf("Head") + 1), 1);
+    expect(JSON.stringify(down.point.path)).toBe(
+      JSON.stringify(point(map.text.indexOf("a\n")).path),
+    );
+  } finally {
+    layout.dispose();
+    await text.layoutsSettled();
+    text.dispose();
+    expect(native.resources).toBe(0);
+    native.dispose();
+  }
+});

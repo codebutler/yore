@@ -1,0 +1,51 @@
+apps/wrench/sample-catalog.ts
+  s_ee305627db57e4::t_ed753cc199f4c4 218-224
+apps/wrench/samples.test.ts
+  s_ee305627db57e4::t_f9f33b20d6507e 16,142,716,718,1882-1951
+apps/wrench/samples/shopping-list.wrench
+  s_ee305627db57e4::t_fd06cfa403303c 1-137
+docs/native-desktop-inventory.json
+  s_ee305627db57e4::t_bdb09e24c0ead8 379,2262,2838,2842,2859
+docs/wren/desktop/share.md
+  s_ee305627db57e4::t_d9bb7e1c0d5998 1-100
+docs/wren/desktop/store.md
+  s_ee305627db57e4::t_21430a98e18f58 148-164
+sdk/lib/share.wren
+  s_ee305627db57e4::t_d606d26df02c53 1-93
+sdk/lib/store.wren
+  s_ee305627db57e4::t_296049b47acb04 18-25,28,37,41,47-48,210-212,343-373,413,419-422,424,450-451,453,462,467-579,591-592,597-601,606-609,620,656-657,659
+sdk/wren/reference.ts
+  s_ee305627db57e4::t_708b886dc96910 441,727
+sdk/wren/runtime/prelude.ts
+  s_ee305627db57e4::t_61f6f23e5e812e 502-503,509,512-536,915-918,1118-1119,1128-1130
+sdk/wren/runtime/runtime.ts
+  s_ee305627db57e4::t_7be4322795ce1f 287-303,592-594,696,747-805,1500,1591,1593-1594,1596-1597,1600-1609,1611-1612,1614,1616,1620,2413-2428,3806-3817
+sdk/wren/runtime/test-run.ts
+  s_ee305627db57e4::t_0d51c9afebb44e 226-228,638-639,955-963,1562-1564
+sdk/wren/runtime/tray-model.test.ts
+  s_ee305627db57e4::t_e021349e1986f3 104-110
+sdk/wren/runtime/tray-model.ts
+  s_ee305627db57e4::t_0a7fb9f2405944 126-132,149-174,246-259
+sdk/wren/share-vm.test.ts
+  s_ee305627db57e4::t_01298f3a609296 1-128
+sdk/wren/stdlib-files.ts
+  s_ee305627db57e4::t_30c5928dbcae44 22
+sdk/wren/stdlib.ts
+  s_ee305627db57e4::t_c7cbf3d89c8375 47,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4131d21ac8847ba7b9e63a5a65442a1e0080baa7",
+  "prompts": {},
+  "sessions": {
+    "s_ee305627db57e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3aaf0394-6289-49c2-8b34-aec45d2484d2",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

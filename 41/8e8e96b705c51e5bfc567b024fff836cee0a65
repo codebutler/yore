@@ -1,0 +1,19 @@
+blog/2026-10-07-native-worker-webgl.md
+  s_5ac5b0d67399de::t_68c35af3054463 1-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "418e8e96b705c51e5bfc567b024fff836cee0a65",
+  "prompts": {},
+  "sessions": {
+    "s_5ac5b0d67399de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2491b16a-72ac-43eb-8681-c5c8d59e50aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+apps/wrench/connect.test.ts
+  s_ee305627db57e4::t_a88c8dda27a11b 62,65
+apps/wrench/connect.ts
+  s_ee305627db57e4::t_44dde5154779a7 98-108,158-165
+apps/wrench/view.ts
+  s_ee305627db57e4::t_26cbf3d26901ef 241,2111-2112,2115-2122,2136,2139,2154,2178-2179,2182-2183,2186-2187,2400,2404-2427,2431
+scripts/e2e/wrench-samples-smoke.mjs
+  s_ee305627db57e4::t_90959390016a84 331-333
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_ee305627db57e4::t_e6302b300c8ba5 10,1026-1122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c25c6efbdbdc8a930a35161d2dc8189127d0e40",
+  "prompts": {},
+  "sessions": {
+    "s_ee305627db57e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3aaf0394-6289-49c2-8b34-aec45d2484d2",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

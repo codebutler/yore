@@ -238,7 +238,7 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
-import type { LangMember, Type } from "../../sdk/wren/language/types.ts";
+import type { LangClass, LangMember, Type } from "../../sdk/wren/language/types.ts";
 
 export interface WrenchViewOpts {
   /** Help at a class's page (a code hover's Open in Help). */
@@ -2108,10 +2108,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         end.kind === "control" ? selected.has(end.id) : tray === end.id;
       return list.filter((c) => touches(c.target) || touches(c.source));
     });
-    // A label's selection ends with its cord, or when something else is picked.
+    // A label's selection ends with its cord, or when something other than
+    // its target is picked (Delete then deletes the control, not the cord).
     effect(() => {
       const id = selectedCord.get();
-      if (id !== null && !shown.get().some((c) => c.id === id)) selectedCord.set(null);
+      if (id === null) return;
+      const cord = shown.get().find((c) => c.id === id);
+      const sole =
+        cord &&
+        (cord.target.kind === "control"
+          ? form.selection.get().length === 1 && form.selection.get()[0] === cord.target.id
+          : form.selectedTray.get() === cord.target.id);
+      if (!sole) selectedCord.set(null);
     });
 
     // ── Anchors and placement ───────────────────────────────────────────
@@ -2125,10 +2133,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     /** A control's or chip's rect in the canvas's frame (a drag's preview
      *  for a control), or null when it is not on screen. */
-    const rectOf = (end: CordEnd, base: Measured): Rect | null => {
+    const rectOf = (end: CordEnd, base: Measured, items = surface.previewed()): Rect | null => {
       if (end.kind === "control") {
         const surfaceBounds = measured(surface);
-        const r = surfaceBounds ? absoluteRect(surface.previewed(), end.id) : null;
+        const r = surfaceBounds ? absoluteRect(items, end.id) : null;
         if (!r || !surfaceBounds) return null;
         return {
           x: surfaceBounds.left - base.left + r.x,
@@ -2143,8 +2151,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return { x: m.left - base.left, y: m.top - base.top, width: m.width, height: m.height };
     };
     /** Hidden itself or inside something hidden (the Outline's eye). */
-    const hiddenControl = (id: string): boolean => {
-      const items = surface.previewed();
+    const hiddenControl = (id: string, items = surface.previewed()): boolean => {
       for (let at: string | undefined = id; at !== undefined; ) {
         const item = items.find((i) => i.id === at);
         if (!item) return false;
@@ -2168,14 +2175,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Cords between the same two ends share a midpoint: their labels stack.
       const stacked = new Map<string, number>();
       anchors.clear();
+      // One view of the surface per placement (previewed() re-measures).
+      const items = surface.previewed();
       for (const cord of shown.get()) {
         if (
-          (cord.target.kind === "control" && hiddenControl(cord.target.id)) ||
-          (cord.source.kind === "control" && hiddenControl(cord.source.id))
+          (cord.target.kind === "control" && hiddenControl(cord.target.id, items)) ||
+          (cord.source.kind === "control" && hiddenControl(cord.source.id, items))
         )
           continue;
-        const target = rectOf(cord.target, base);
-        const source = rectOf(cord.source, base);
+        const target = rectOf(cord.target, base, items);
+        const source = rectOf(cord.source, base, items);
         if (!target || !source) continue;
         const { from, to } = anchorsOf(target, source, cord.source.kind === "tray");
         anchors.set(cord.id, { from, to });
@@ -2368,7 +2377,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     /** What a source offers a formula: a chip's cell (the source itself),
      *  a Store's live members, a control's readable properties. */
     const membersOf = (end: CordEnd): ConnectMember[] => {
-      const lib = opts.library.get();
       if (end.kind === "tray") {
         const t = trayItemById(form.doc.get(), end.id);
         if (!t) return [];
@@ -2389,23 +2397,38 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             { name: "valid", type: cls("Computed", cls("Bool")) },
           ];
         }
-        return readable(lib?.classes.get(t.kind)?.members ?? []);
+        return readable(t.kind);
       }
       const control = controlById(form.doc.get(), end.id);
       if (!control) return [];
-      return readable(lib?.classes.get(controlShape(control.type).label)?.members ?? []);
+      return readable(controlShape(control.type).label);
     };
-    const readable = (members: readonly LangMember[]): ConnectMember[] =>
-      members
-        .filter(
-          (m) =>
-            m.kind === "getter" && !m.isStatic && m.returns && !/^(on|bind|link)[A-Z]/.test(m.name),
-        )
-        .map((m) => ({ name: m.name, type: m.returns ?? null }));
+    /** A class's members, its ancestors' included (a Button's `text` is
+     *  Widget's), nearest declaration first. */
+    const lineage = (className: string): LangMember[] => {
+      const lib = opts.library.get();
+      const out: LangMember[] = [];
+      for (let name: string | null = className; name; ) {
+        const cls: LangClass | undefined = lib?.classes.get(name);
+        if (!cls) break;
+        out.push(...cls.members);
+        name = cls.superclass;
+      }
+      return out;
+    };
+    /** A class's readable properties: its getters, one per name. */
+    const readable = (className: string): ConnectMember[] => {
+      const out = new Map<string, ConnectMember>();
+      for (const m of lineage(className)) {
+        if (m.kind !== "getter" || m.isStatic || !m.returns || out.has(m.name)) continue;
+        if (/^(on|bind|link|get|is)[A-Z]/.test(m.name)) continue;
+        out.set(m.name, { name: m.name, type: m.returns });
+      }
+      return [...out.values()];
+    };
     /** A control's settable rows as the popup needs them. */
     const rowsOf = (control: ControlSpec): { rows: ConnectRow[]; isInput: boolean } => {
-      const className = controlShape(control.type).label;
-      const members = opts.library.get()?.classes.get(className)?.members ?? [];
+      const members = lineage(controlShape(control.type).label);
       const linkable = (key: string) =>
         members.some((m) => m.name === `link${key[0]!.toUpperCase()}${key.slice(1)}`);
       // The rows a formula can drive: the widget's own, with a setter (the

@@ -1,0 +1,68 @@
+sdk/gui/widget-kernel.ts
+  s_7ea1a75f16346b::t_066fc7ad0d1326 4752,4756-4759
+sdk/wren/generated/gui/styled-document/host.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 8,90-93,119-134
+docs/wren/declarations/lib/markdown.wren
+  s_7ea1a75f16346b::t_9ed8522a3924f5 27-30
+sdk/lib/markdown.test.ts
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 3-9,88-106
+  s_7ea1a75f16346b::t_9ea09e6d66e7f9 107
+docs/wren/SIGNATURES.md
+  s_7ea1a75f16346b::t_9ed8522a3924f5 2843-2852,2883-2884,5716
+sdk/gui/internal/widgets/link.ts
+  s_7ea1a75f16346b::t_066fc7ad0d1326 28-29
+sdk/gui/internal/widgets/markdown-view.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 32,376,381-382
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 565-567
+  s_7ea1a75f16346b::t_5603ef07ba0b17 41,375,378-380,383,386-388,573
+  s_7ea1a75f16346b::t_b1dab85fd7cefc 31,174,384-385,584-595,636
+  s_7ea1a75f16346b::t_d55a0338e31e32 377
+sdk/gui/styled-document.ts
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 261-264,269-274,278-290,293-297,301,303
+  s_7ea1a75f16346b::t_5603ef07ba0b17 33-34,37-44,69,73-74,259-260,265-268,275-277,291-292,298-300,302,307
+  s_7ea1a75f16346b::t_9ed8522a3924f5 45-53,55-58,61-68,70-72,258,304,306
+  s_7ea1a75f16346b::t_5f16d0ce3cf0ba 54,59-60,305
+docs/wren/declarations/gui/styled-document.wren
+  s_7ea1a75f16346b::t_9ed8522a3924f5 6-18,93-98
+sdk/wren/generated/gui/styled-document/DocumentInline.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 1-20
+sdk/wren/generated/lib/markdown/host.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 14
+sdk/gui/styled-document.test.ts
+  s_7ea1a75f16346b::t_8ae32b7e16e078 232
+  s_7ea1a75f16346b::t_066fc7ad0d1326 241-256
+  s_7ea1a75f16346b::t_21d6076695b2c8 2,199-231,233-240
+sdk/std/internal/markdown-source.ts
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 26-35
+apps/beacon/view.ts
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 92,95-100,788-808
+sdk/lib/markdown.ts
+  s_7ea1a75f16346b::t_6bd27bbb7cc40e 56-59
+  s_7ea1a75f16346b::t_4684ad1fbc5a1e 54-55
+sdk/wren/generated/lib/markdown/Markdown.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 34-38
+sdk/platform/renderer/skia-markdown.test.ts
+  s_7ea1a75f16346b::t_db325419053538 20,23,35-40,45,64,66-70
+sdk/wren/generated/gui/styled-document/index.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 5,12,14,18-25
+sdk/wren/generated/gui/styled-document/StyledDocument.ts
+  s_7ea1a75f16346b::t_9ed8522a3924f5 7-8,26-48
+blog/2026-10-07-markdown-without-a-browser.md
+  s_7ea1a75f16346b::t_ae9d95d5d9eab2 83-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85e06e12bf1abfea5f7457e4db912f7d20dda68b",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -209,14 +209,14 @@ nativeTest("a document the native profile cannot draw is refused visibly", async
     editor.onError((error) => errors.push(error));
     fixture.draw();
     await editor.loadHtml("<p>fine</p>");
-    await expect(editor.loadHtml("<blockquote>quoted</blockquote>")).rejects.toThrow(
-      "Native rich document layout is not implemented for BLOCKQUOTE",
+    await expect(editor.loadHtml("<table><tr><td>cell</td></tr></table>")).rejects.toThrow(
+      "Native rich document layout is not implemented for TABLE",
     );
     // The refusal is painted in the danger colour where the document would be.
     expect(fixture.ink().red).toBeGreaterThan(50);
     // The latched owner keeps refusing; the document stays what was admitted.
     expect(editor.getHtml()).toBe("<p>fine</p>");
-    await expect(editor.loadHtml("<p>again</p>")).rejects.toThrow("BLOCKQUOTE");
+    await expect(editor.loadHtml("<p>again</p>")).rejects.toThrow("TABLE");
     expect(errors.length).toBe(0);
   } finally {
     await fixture.dispose();

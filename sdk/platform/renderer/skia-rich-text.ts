@@ -63,6 +63,7 @@ type RichTextEvent = Extract<
       | "rich-text-error"
       | "rich-text-selection"
       | "rich-text-paste"
+      | "rich-text-link"
       | "rich-text-context-menu";
   }
 >;
@@ -169,6 +170,8 @@ export class SkiaRichText {
     /** The selection the gesture began with: a caret, a word or a paragraph. */
     readonly origin: RichTextTreeSelection;
     selection: RichTextTreeSelection;
+    /** The link a plain click began on: releasing over it opens it. */
+    readonly link: { readonly href: string; readonly path: string } | null;
   } | null = null;
 
   constructor(
@@ -716,6 +719,7 @@ export class SkiaRichText {
         html: snapshot.presentation.html,
         origin,
         selection,
+        link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
       };
       this.#surface.setProvisional(hit.revision, selection);
       this.#blink.reset();
@@ -736,6 +740,12 @@ export class SkiaRichText {
       return;
     }
     this.#pointer = null;
+    // A click (press and release over the same link) is the link's, as the
+    // browser's click event is: the application may open it. The caret moves
+    // there either way.
+    const link = gesture.link && this.#linkUnder(x, y);
+    if (link && link.path === gesture.link!.path)
+      this.services.emit({ type: "rich-text-link", id: this.id, href: link.href });
     this.#observe(
       this.#owner
         // Commit after the input queued before it. A selection-only change in
@@ -752,6 +762,37 @@ export class SkiaRichText {
     );
   }
 
+  /** Whether a viewport position is over a link's text. */
+  overLink(x: number, y: number): boolean {
+    if (this.#disposed || this.#refusal) return false;
+    return this.#linkUnder(x, y) !== null;
+  }
+
+  /** The link (`<a href>`) drawn under a viewport position, or null: the
+   * position must be over the link's own text, not merely nearest to it. */
+  #linkUnder(x: number, y: number): { readonly href: string; readonly path: string } | null {
+    const snapshot = this.#owner.presented;
+    if (!snapshot || this.#surface.resizePending) return null;
+    const { point } = this.#surface.hitAt(x, y);
+    let node = snapshot.presentation.root;
+    let found: { node: RichTextTreeNode; path: readonly number[] } | null = null;
+    for (let depth = 0; depth < point.path.length; depth++) {
+      node = node.childNodes[point.path[depth]];
+      if (node?.nodeType === 1 && node.tagName === "A" && node.attributes.href !== undefined)
+        found = { node, path: point.path.slice(0, depth + 1) };
+    }
+    if (!found) return null;
+    const at = this.#surface.documentPoint(x, y);
+    const rects = this.#surface.rangeRects({
+      anchor: { path: found.path, offset: 0 },
+      focus: { path: found.path, offset: found.node.childNodes.length },
+    });
+    const inside = rects.some(
+      (rect) => at.x >= rect.left && at.x < rect.right && at.y >= rect.top && at.y < rect.bottom,
+    );
+    return inside ? { href: found.node.attributes.href!, path: found.path.join("/") } : null;
+  }
+
   scroll(dx: number, dy: number): void {
     this.#check();
     this.#surface.scrollBy(dx, dy);
@@ -759,7 +800,8 @@ export class SkiaRichText {
 
   /** The editor's caret in the viewport's coordinates, or null without one. */
   caret(): Rect | null {
-    if (this.#refusal || !this.#owner.presented) return null;
+    // A resize's layout is still being made: no caret until it lands.
+    if (this.#refusal || !this.#owner.presented || this.#surface.resizePending) return null;
     return this.#surface.caret();
   }
 

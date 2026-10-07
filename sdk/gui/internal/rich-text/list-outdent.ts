@@ -1,6 +1,6 @@
 import { editRichListItems } from "./list-items.ts";
 import { convertRichLists } from "./list-conversion.ts";
-import { richListOrdinals } from "./list-numbering.ts";
+import { richListOrdinals } from "../../../platform/renderer/rich-list-numbering.ts";
 import {
   transactRichDocument,
   type RichDocumentState,

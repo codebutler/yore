@@ -33,7 +33,9 @@ export function richFormatInput(command: RichTextFormatCommand, value?: string):
     case "redo":
       return { type: command };
     case "formatBlock": {
-      const match = /^(?:<(P|DIV|PRE|H[1-6])>|(P|DIV|PRE|H[1-6]))$/i.exec(value?.trim() ?? "");
+      const match = /^(?:<(P|DIV|PRE|BLOCKQUOTE|H[1-6])>|(P|DIV|PRE|BLOCKQUOTE|H[1-6]))$/i.exec(
+        value?.trim() ?? "",
+      );
       if (!match) throw new Error("Invalid rich paragraph format");
       return {
         type: "format-block",

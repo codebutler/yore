@@ -1,0 +1,19 @@
+blog/2026-10-07-brush-without-a-vendor-handle.md
+  s_cecf0246d0466d::t_800f72d684e921 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2204053e35d434e44fae3b4b1d1bbe2d4bba81f",
+  "prompts": {},
+  "sessions": {
+    "s_cecf0246d0466d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117f5-59c5-7433-bb87-0c15fe0c88bc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

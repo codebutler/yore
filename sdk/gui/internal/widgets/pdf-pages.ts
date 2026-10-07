@@ -252,7 +252,8 @@ export class PdfPages extends Widget {
         },
         (error: unknown) => {
           if (seq !== this.#loadSeq) return;
-          console.warn("[pdf] open failed", error);
+          const refused = error instanceof PdfOpenError && error.reason === "password";
+          if (!refused) console.warn("[pdf] open failed", error);
           const failure: PdfLoadError =
             error instanceof PdfOpenError
               ? { reason: error.reason, message: error.message }

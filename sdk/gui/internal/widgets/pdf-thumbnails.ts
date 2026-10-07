@@ -15,10 +15,11 @@ import { EmptyNote } from "./empty-note.ts";
 import { PdfPageView } from "./pdf-page-view.ts";
 import { pdfPagesFeed, type PdfPages } from "./pdf-pages.ts";
 
-/** A thumbnail's picture is this wide, px (its border is outside it). */
+/** A thumbnail's picture is this wide, px, its border included (the page is
+ *  drawn this wide inside it, so the border trims a pixel each side). */
 const THUMB_WIDTH = 116;
 /** Each thumbnail's page number line, px. */
-const LABEL_HEIGHT = 14;
+const LABEL_HEIGHT = 18;
 const LABEL_GAP = 3;
 const THUMB_GAP = 10;
 const PAD_Y = 12;
@@ -92,6 +93,10 @@ export class PdfThumbnails extends Widget {
       if (sample.id !== this.id) return;
       this.#viewHeight = sample.height;
       this.#drawNear();
+      // A strip that was hidden (another tab) could not follow the page in
+      // view while it was: it catches up as it shows (a resize), and
+      // "nearest" leaves it alone when the thumbnail already shows.
+      this.#revealActive();
     });
     this.own(() => this.#follow?.());
   }
@@ -160,12 +165,12 @@ export class PdfThumbnails extends Widget {
     const heights: number[] = [];
     this.#thumbs = document.pageSizes.map((size, page) => {
       const height = Math.round(THUMB_WIDTH * (size.height / size.width));
-      heights.push(height + 2 + LABEL_GAP + LABEL_HEIGHT);
+      heights.push(height + LABEL_GAP + LABEL_HEIGHT);
       const picture = new PdfPageView()
         .textLayer(false)
         .boxBorder()
-        .width(THUMB_WIDTH + 2)
-        .height(height + 2)
+        .width(THUMB_WIDTH)
+        .height(height)
         .overflow("hidden")
         .background(PAPER)
         .border(foregroundColor(0.3))
@@ -192,12 +197,7 @@ export class PdfThumbnails extends Widget {
           this.#source.get()?.page(page);
           return { type: "consume" };
         });
-      widgetKernel(item).semantics({
-        role: "button",
-        label: `Page ${page + 1}`,
-        focusable: true,
-        tabIndex: 0,
-      });
+      widgetKernel(item).semantics({ role: "button", focusable: true, tabIndex: 0 });
       return { item, picture, label };
     });
     this.#layout = stack(heights, THUMB_GAP, PAD_Y);
@@ -236,6 +236,11 @@ export class PdfThumbnails extends Widget {
     if (!thumb) return;
     thumb.picture.border(accentColor()).outline(accentColor(0.7), 2);
     thumb.label.opacity(1).foreground(accentColor());
-    if (thumb.item.lifecycle === "mounted") thumb.item.scrollIntoView("nearest");
+    this.#revealActive();
+  }
+
+  #revealActive(): void {
+    const thumb = this.#thumbs[this.#active];
+    if (thumb?.item.lifecycle === "mounted") thumb.item.scrollIntoView("nearest");
   }
 }

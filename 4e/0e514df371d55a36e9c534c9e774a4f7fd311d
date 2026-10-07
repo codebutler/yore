@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_d975d04dbe3eb6::t_e25529b57fcdd6 340-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e0e514df371d55a36e9c534c9e774a4f7fd311d",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

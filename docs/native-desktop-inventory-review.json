@@ -19,11 +19,7 @@
       {
         "type": "integrate-document-layout-tabs",
         "count": 3,
-        "apps": [
-          "terminal",
-          "wrench",
-          "surf"
-        ]
+        "apps": ["terminal", "wrench", "surf"]
       }
     ],
     "provenance": "Rebaselined after the third main→wrench-integration sync (merge d80663c2e34c3a15940d0933695b19c74fc1d050); dependency evidence only, not native capability acceptance. The previous baselines and their reviews remain in git history."

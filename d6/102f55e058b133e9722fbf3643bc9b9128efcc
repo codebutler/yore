@@ -1,0 +1,61 @@
+blog/feed.xml
+  s_14381e875138e7::t_00ea48107fe6ba 8-24
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-37
+sdk/platform/renderer/skia-painter.ts
+  s_14381e875138e7::t_00ea48107fe6ba 2,90-91,257-261,1099-1105
+  s_14381e875138e7::t_2982a14a5b12b3 1106-1107
+sdk/platform/renderer/skia-rich-text.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-573
+docs/native-desktop-inventory-review.json
+  s_14381e875138e7::t_01d26664b88dc7 203
+scripts/check-calculator-imports.mjs
+  s_14381e875138e7::t_00ea48107fe6ba 30-32
+sdk/platform/renderer/rich-rendered-text.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-70
+blog/2026-10-07-page-opens-on-skia.md
+  s_14381e875138e7::t_00ea48107fe6ba 1-172
+docs/native-rich-text-editing.md
+  s_14381e875138e7::t_00ea48107fe6ba 3611-3704
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_00ea48107fe6ba 9,309-310,426-457,499-500,1758-1768,1777-1781,2007-2019,5296-5297
+sdk/wren/generated/gui/lists/ListViewRowRequest.ts
+  s_14381e875138e7::t_4281b25b0e34e5 1-25
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_14381e875138e7::t_00ea48107fe6ba 5,78-87
+  s_14381e875138e7::t_739c7bd5d02a0c 88
+scripts/native/page-gpu.test.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-148
+sdk/platform/renderer/skia-capability-admission.ts
+  s_14381e875138e7::t_00ea48107fe6ba 154-159
+sdk/platform/renderer/rich-document-source.ts
+  s_14381e875138e7::t_00ea48107fe6ba 14,68,80,84
+package.json
+  s_14381e875138e7::t_ab8deb0ce99512 24
+sdk/platform/renderer/skia-rich-surface.ts
+  s_14381e875138e7::t_00ea48107fe6ba 40-42,65
+sdk/system/files/internal/file-opener.ts
+  s_14381e875138e7::t_00ea48107fe6ba 198-201,223-233
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-232
+sdk/platform/renderer/dom/rich-text.ts
+  s_14381e875138e7::t_00ea48107fe6ba 4-8,1009,1115,1147
+sdk/platform/renderer/rich-text-input-type.ts
+  s_14381e875138e7::t_00ea48107fe6ba 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6102f55e058b133e9722fbf3643bc9b9128efcc",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

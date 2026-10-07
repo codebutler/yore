@@ -394,6 +394,9 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   ): this {
     this.#key = key as (item: unknown, index: number) => K;
     this.#template = render as (item: unknown, row: ListViewRow) => WidgetNode;
+    // The 16px list-box face is the default row's; a template's rows read
+    // the size their window gives them, as the standalone rows they replace did.
+    this.size("inherit");
     if (Array.isArray(items)) this.#items.set(items as readonly T[]);
     else this.own(effect(() => this.#items.set((items as ReadSignal<readonly T[]>).get())));
     this.#rebuild();

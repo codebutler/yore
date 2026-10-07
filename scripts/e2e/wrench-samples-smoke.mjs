@@ -417,11 +417,11 @@ results.push(
 
 await start("todo-form.wrench");
 evaluate(focusField, 0);
-ab("type", "Write the Repeater");
+ab("keyboard", "type", "Write the Repeater");
 ab("press", "Enter");
 await until("a row", () => /Write the Repeater/.test(window.__smokeRunText()));
 evaluate(focusField, 0);
-ab("type", "Bind its rows");
+ab("keyboard", "type", "Bind its rows");
 ab("press", "Enter");
 await until("two rows", () => /2 things left/.test(window.__smokeRunText()));
 // The second row's Remove: the handler gets the row's item.
@@ -454,7 +454,7 @@ await start("rolodex.wrench");
 ab("press", "Enter"); // Add is the Default button
 await until("a row", () => /\(no name\)/.test(window.__smokeRunText()));
 evaluate(focusField, 0);
-ab("type", "Ada Lovelace");
+ab("keyboard", "type", "Ada Lovelace");
 await until("the row follows the cell", () => /Ada Lovelace/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /1 contact/, "the status counts the Store");
 results.push(
@@ -534,7 +534,7 @@ results.push(
 
 await start("habits.wrench");
 evaluate(focusField, 0);
-ab("type", "Stretch");
+ab("keyboard", "type", "Stretch");
 ab("press", "Enter");
 await until("a row", () => /Stretch/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /0 of 1 done today/, "the status counts a query");

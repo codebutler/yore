@@ -95,11 +95,18 @@ drawing*. The exported SVG, opened anywhere else, has no such spacing — the
 live drawing had been wider than its own export all along. The stage now
 resets `letter-spacing`, and both renderers measure 79.2.
 
-(While checking for drift I found a separate, older bug: Burst draws text
-with its baseline a font-size below the box's top, but stores the box's top
-from the measured ascent, so each re-edit moves a VT323 text 4px down. It
-happens identically on origin/main; it's Burst's, and it's noted for a
-follow-up rather than folded in here.)
+While checking for drift I found a separate, older bug: each re-edit of a
+text moved it 4px down, identically on origin/main. Burst stores a text's
+box — the `measureNode` result — as its `x`/`y`, but the scene drew the
+first baseline one *font size* below `y`, and VT323's ascent at 18px is 14,
+not 18. Store the top, draw from the baseline-minus-a-font-size, measure the
+top again: 4px every round trip. Centred text drifted too, left by half its
+width, because the box's left edge was fed back in as the centre anchor.
+The fix is one reference for both directions: a text shape can now say
+`verticalOrigin: "line-top"` (SVG: `dominant-baseline="text-before-edge"`;
+Skia: the line's top), so `y` *is* what measuring returns, and Burst anchors
+centred and right-aligned text from its box. Three commits in Chrome now
+give back the same box to the pixel.
 
 ## Drawing it in Skia
 
@@ -113,17 +120,27 @@ overlay's hit test is a pure function — the topmost painted shape decides —
 and the renderer follows a pressed pointer anywhere until release, the way
 DOM pointer capture does.
 
-One effect didn't translate. `SkiaApi`, the slice of Skia that browser
-CanvasKit and the native Metal binding both implement, has no
+One effect didn't translate at first. `SkiaApi`, the slice of Skia that
+browser CanvasKit and the native Metal binding both implement, had no
 `ImageFilter.MakeBlur`. A ten-minute experiment settled whether a mask
 filter on a `saveLayer` would stand in (Skia sometimes converts one): it
-doesn't — the rectangle's edge stayed at alpha 0 and 255. A mask blur on
-each *draw* does work, so a shape's blur is drawn on its fill and stroke.
-Text in a paragraph has no such hook, and the paragraph API also lacks a
-foreground paint and glyph outlines, so a gradient fill, an outline or a
-blur on *text* is refused with an error naming the shape, rather than drawn
-plain. Adding those to `SkiaApi` means new native exports that couldn't be
-compiled here; it's a follow-up for someone with the native toolchain.
+doesn't — the rectangle's edge stayed at alpha 0 and 255. The first version
+blurred each shape's draws with a mask filter and *refused* gradient fills,
+outlines and blurs on text with an error, since paragraphs had no
+foreground paint either.
+
+Review rejected that, rightly: a thrown paint takes the whole frame down,
+and a mask blur per child is not a group blur — overlapping children blur
+separately and the order against a shadow is wrong. The native toolchain
+turned out to be available, so the gap got closed where it actually was:
+two closed operations in `SkiaApi`, each CanvasKit's own signature —
+`ImageFilter.MakeBlur` and `ParagraphBuilder.pushPaintStyle` — and two
+small exports in the native binding (`ys_filter_blur`,
+`ys_builder_push_paint`). The library rebuilt in twenty seconds. Now every
+effect is a layer filter applied in SVG's order, text draws with a
+gradient's shader or an outline's stroke, and the same tests run against
+the Metal binding. The painter no longer throws at all; text the shaper
+can't lay out (a missing glyph) is skipped and reported once.
 
 The proof is the fixture again. Skia rasterizes the same scene and the test
 compares it with the PNG Chrome produced on origin/main: solid and theme
@@ -149,6 +166,11 @@ a fallback face that Skia doesn't.
 - **A second renderer is an audit of the first.** The theme-coloured mask
   hole, the dropped scale and the inherited letter spacing were all DOM
   bugs, invisible until something else had to produce the same answer.
-- **Run the cheap experiment before the expensive change.** Whether a layer
-  mask filter blurs took ten minutes to answer; guessing would have meant
-  native C++ that couldn't be compiled or tested here.
+- **Run the cheap experiment before the expensive change — then make the
+  change if the experiment says you must.** The layer-mask experiment took
+  ten minutes and proved the workaround was a workaround. Refusing the
+  feature looked honest, but the honest fix was two closed API operations
+  and a twenty-second native build.
+- **A measured value and a drawn value need one reference.** The 4px drift
+  was a store-the-top, draw-from-the-baseline mismatch hiding behind a
+  font whose ascent happened to be close to its size.

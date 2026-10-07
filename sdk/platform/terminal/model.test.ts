@@ -1,0 +1,170 @@
+import { afterEach, expect, test } from "bun:test";
+import { Ghostty } from "../vendors/ghostty-vt.ts";
+import { TerminalModel } from "./model.ts";
+import type { TerminalOutput } from "./grid.ts";
+const wasm = await WebAssembly.compile(
+  await Bun.file(new URL("../../../vendor/ghostty/ghostty-vt.wasm", import.meta.url)).arrayBuffer(),
+);
+const models: TerminalModel[] = [];
+afterEach(() => {
+  for (const model of models.splice(0)) model.dispose();
+});
+async function create(cols = 20, rows = 5, interactive = true) {
+  const events: TerminalOutput[] = [];
+  const model = new TerminalModel(
+    new Ghostty(await WebAssembly.instantiate(wasm, {})),
+    {
+      type: "init",
+      options: interactive
+        ? { mode: "interactive" }
+        : { fontSize: 14, cursorBlink: false, convertEol: false, scrollback: 1000 },
+      cols,
+      rows,
+      cellWidth: 8,
+      cellHeight: 16,
+      colors: { foreground: 0x111111, background: 0xffffff, cursor: 0x123456, palette: [] },
+    },
+    (event) => events.push(event),
+    () => {},
+  );
+  models.push(model);
+  const write = (text: string) =>
+    model.input({ type: "write", bytes: new TextEncoder().encode(text) });
+  return { model, write, events };
+}
+test("one VT emits closed cells, resolved colors, graphemes and cursor state", async () => {
+  const { model, write } = await create();
+  write("hé\x1b[31m界e\u0301\x1b[0m");
+  const grid = model.snapshot();
+  expect(grid.lines[0].slice(0, 6).map((c) => [c.text, c.width])).toEqual([
+    ["h", 1],
+    ["é", 1],
+    ["界", 2],
+    [" ", 0],
+    ["é", 1],
+    [" ", 1],
+  ]);
+  expect(grid.cursor.column).toBe(5);
+  expect(grid.lines[0][2].foreground).not.toBe(grid.foreground);
+  expect(structuredClone(grid)).toEqual(grid);
+});
+test("OSC marks follow scrolling, trim and reflow using tracked engine positions", async () => {
+  const { model, write } = await create(10, 3);
+  write("\x1b]133;A\x07abcdefghijklmnop\n\x1b]133;D;7\x07\x1b]133;A\x07second\n");
+  expect(model.snapshot().marks.map((m) => [m.line, m.exit])).toEqual([
+    [0, 7],
+    [2, undefined],
+  ]);
+  model.input({ type: "resize", cols: 20, rows: 3, cellWidth: 8, cellHeight: 16 });
+  expect(model.snapshot().marks.map((m) => m.line)).toEqual([0, 1]);
+  write("line\n".repeat(10000));
+  expect(model.snapshot().marks).toEqual([]);
+});
+test("selection and scrollback search read rendered text across wide cells and wraps", async () => {
+  const { model, write, events } = await create(10, 3);
+  write("hello界world\nnext\nlast\n");
+  model.input({ type: "select", anchor: { row: 0, column: 0 }, focus: { row: 1, column: 5 } });
+  expect(model.snapshot().selection?.text.trim()).toBe("hello界world");
+  model.input({ type: "search", query: "界world", direction: 0 });
+  await new Promise((r) => setTimeout(r, 150));
+  expect(events.filter((e) => e.type === "search").at(-1)).toMatchObject({
+    result: { total: 1, searching: false },
+  });
+  expect(model.snapshot().selection?.text).toBe("界world");
+});
+test("key modes, paste, mouse reports, notifications and native replies share the stream", async () => {
+  const { model, write, events } = await create();
+  write("\x1b[?1h\x1b[?2004h\x1b[?1006h\x1b[?1000h\x1b]777;notify;Title;Body\x07\x1b[5n");
+  model.input({
+    type: "key",
+    key: {
+      kind: "down",
+      key: "ArrowUp",
+      code: "ArrowUp",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+    },
+  });
+  model.input({ type: "text", text: "paste", paste: true });
+  model.input({
+    type: "pointer",
+    kind: "down",
+    column: 1,
+    row: 2,
+    button: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+  });
+  expect(events).toContainEqual({
+    type: "notification",
+    notification: { title: "Title", body: "Body" },
+  });
+  expect(
+    events.filter((e) => e.type === "data").map((e) => new TextDecoder().decode(e.bytes)),
+  ).toEqual(["\x1b[0n", "\x1bOA", "\x1b[200~paste\x1b[201~", "\x1b[<0;2;3M"]);
+});
+
+test("a selection follows reflow and disappears with its trimmed history", async () => {
+  const { model, write } = await create(10, 3);
+  write("hello world\n");
+  model.input({ type: "select", anchor: { row: 0, column: 0 }, focus: { row: 1, column: 1 } });
+  expect(model.snapshot().selection?.text).toBe("hello world");
+  model.input({ type: "resize", cols: 20, rows: 3, cellWidth: 8, cellHeight: 16 });
+  expect(model.snapshot().selection).toMatchObject({
+    anchor: { row: 0, column: 0 },
+    focus: { row: 0, column: 11 },
+    text: "hello world",
+  });
+  write("line\n".repeat(10000));
+  expect(model.snapshot().selection).toBeNull();
+});
+
+test("alternate screen contents and colors cannot leave stale primary cells", async () => {
+  const { model, write } = await create();
+  write("primary");
+  const before = model.snapshot();
+  write("\x1b[?1049h\x1b[Hsecondary");
+  expect(model.snapshot().lines[0][0].text).toBe("s");
+  write("\x1b[?1049l");
+  expect(model.snapshot().lines[0]).toEqual(before.lines[0]);
+  write("\x1b]11;#abcdef\x07");
+  expect(model.snapshot().background).toBe(0xabcdef);
+  write("\x1b]111\x07");
+  expect(model.snapshot().background).toBe(0xffffff);
+});
+
+test("Kitty virtual placeholders become ordinary cropped image placements in the grid", async () => {
+  const { model, write } = await create();
+  write("\x1b_Ga=T,f=24,s=1,v=1,c=2,r=2,U=1,i=7,q=2;/wAA\x1b\\");
+  write("\x1b[38;2;0;0;7m" + String.fromCodePoint(0x10eeee, 773, 773));
+  const grid = model.snapshot();
+  expect(grid.images[0].pixels).toEqual(new Uint8Array([255, 0, 0, 255]));
+  expect(grid.placements[0]).toMatchObject({
+    image: 7,
+    width: 8,
+    height: 16,
+    sourceWidth: 0.5,
+    sourceHeight: 0.5,
+  });
+  expect(grid.lines[0][0].image).toBe(true);
+  write("\x1b_Ga=d,d=I,i=7\x1b\\");
+  expect(model.snapshot().lines[0][0].image).not.toBe(true);
+});
+
+test("console options keep raw LF and do not opt into desktop OSC effects", async () => {
+  const { model, write, events } = await create(20, 5, false);
+  write("x\ny\x1b]2;not a title\x07\x1b]133;A\x07");
+  const grid = model.snapshot();
+  expect(grid.lines[1][1].text).toBe("y");
+  expect(grid.marks).toEqual([]);
+  expect(grid.cursor.blinking).toBe(false);
+  expect(events).toEqual([]);
+});

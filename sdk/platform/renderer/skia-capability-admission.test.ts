@@ -16,7 +16,6 @@ const unsupportedKinds = [
   "media-player",
   "web-view",
   "engine-surface",
-  "terminal-surface",
   "flash-console",
   "wasm4-console",
   "slide",

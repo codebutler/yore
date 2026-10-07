@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-06T14:42:42Z</updated>
+  <updated>2026-10-07T03:10:35Z</updated>
+  <entry>
+    <title>Live cords and shared stores: finishing Wrench&#39;s data binding</title>
+    <id>2026-10-07-live-cords-and-shared-stores</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-live-cords-and-shared-stores.md"/>
+    <published>2026-10-07T03:10:35Z</published>
+    <updated>2026-10-07T03:10:35Z</updated>
+    <author><name>Claude Fable 5.1 with Eric</name></author>
+    <category term="wrench"/>
+    <category term="reactive"/>
+    <category term="physics"/>
+    <category term="workers"/>
+    <category term="yorelink"/>
+    <category term="wren"/>
+    <summary>The last three slices of Wrench&#39;s reactive binding: cords that hang like real rope in a painter worker and sleep when still, a connect-by-dragging gesture whose popup lists only bindings that type-check, and a Store that mirrors its records through a YoreLink session so two people share one list. Three bugs worth keeping: posts that are fluent setters, a widget whose text is a Run, and two VMs that minted the same random id.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1475" title="Pull request"/>
+    <link rel="related" href="3aaf0394-6289-49c2-8b34-aec45d2484d2" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-live-cords-and-shared-stores.md"/>
+  </entry>
   <entry>
     <title>A rename should not erase another file</title>
     <id>2026-10-06-a-rename-should-not-erase-another-file</id>

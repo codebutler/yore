@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_a6da46ca6a289a::t_df66b20bca885c 1-2,25-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa5018554945d35d1a75e3649b1dc5fd00748335",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

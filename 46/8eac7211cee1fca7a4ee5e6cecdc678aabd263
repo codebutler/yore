@@ -1,0 +1,39 @@
+sdk/platform/audio-synth.ts
+  s_282bde6ee11cbc::t_dc20c476f3ee49 3,5-6,32-38,41-45,51,53-63,65-75
+sdk/platform/audio-noise.test.ts
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 4
+sdk/platform/audio-host.ts
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 8-13,18
+sdk/platform/tone-renderer.ts
+  s_282bde6ee11cbc::t_dc20c476f3ee49 55-233
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 1-54
+sdk/platform/audio.ts
+  s_282bde6ee11cbc::t_dc20c476f3ee49 2-6,292,295,313-314,335-359
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 7,68,70-72,75-76,79-83,85
+  s_282bde6ee11cbc::t_4fb8c7433c5901 360-361
+sdk/platform/native/audio/output.ts
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 3,23,136,138,141,146,151,153,159-161,188,215
+sdk/platform/native/audio/output.test.ts
+  s_282bde6ee11cbc::t_dc20c476f3ee49 2,85-94,99-107
+  s_282bde6ee11cbc::t_9e801bc22bf767 162-234
+sdk/platform/audio-host.test.ts
+  s_282bde6ee11cbc::t_7a5cd6b1bf2cc5 8
+sdk/platform/tone-renderer.test.ts
+  s_282bde6ee11cbc::t_16a53dc1352e88 1-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "468eac7211cee1fca7a4ee5e6cecdc678aabd263",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

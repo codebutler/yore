@@ -232,10 +232,16 @@ export class YogaLayoutBox {
     node.setBoxSizing(
       layout.boxSizing === "content-box" ? BoxSizing.ContentBox : BoxSizing.BorderBox,
     );
+    // CSS positioning: a box is static unless it says otherwise, so an
+    // absolute box is placed against its nearest positioned ancestor (Page's
+    // object bar sits in a static layer inside a relative host), not against
+    // whatever its parent happens to be.
     node.setPositionType(
       layout.position === "absolute" || layout.position === "fixed"
         ? PositionType.Absolute
-        : PositionType.Relative,
+        : layout.position === "relative"
+          ? PositionType.Relative
+          : PositionType.Static,
     );
     node.setFlexGrow(layout.grow ?? 0);
     node.setFlexShrink(layout.shrink ?? 1);

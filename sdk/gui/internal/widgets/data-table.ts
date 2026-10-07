@@ -185,7 +185,8 @@ export class DataTable extends Box {
   /** Makes an empty table (no columns, no rows). */
   constructor() {
     super("scroll-region");
-    this.grow()
+    this.relative()
+      .grow()
       .minW(0)
       .minH(0)
       .scrollX()

@@ -26,7 +26,7 @@ export class LcdDevice extends Box {
     super();
     this.flexRow().justify("center").padT(14).padX(18).padB(18);
 
-    const bezel = new Box("lcd-bezel").child(new Box("lcd-glow")).child(this.#screen);
+    const bezel = new Box("lcd-bezel").relative().child(new Box("lcd-glow")).child(this.#screen);
     const controls = new Box().flexRow().gap(16).mT(4);
     for (const action of ["A", "B", "C"] as const) {
       controls.child(
@@ -40,6 +40,7 @@ export class LcdDevice extends Box {
 
     this.child(
       new Box("lcd-device-shell")
+        .relative()
         .child(bezel)
         .child(controls)
         .child(widgetKernel(new Text("tama-cb")).paint({ recipe: "lcd-brand" })),

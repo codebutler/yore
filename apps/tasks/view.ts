@@ -203,6 +203,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // selection, so it stays a plain stack of ListRows).
   const rows = each(visible, (task) => renderRow(task), new Repeater());
   const listWrap = new Box("scroll-region")
+    .relative()
     .flexCol()
     .grow()
     .minW(0)

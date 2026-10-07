@@ -71,6 +71,21 @@
     <content type="text/markdown" src="2026-10-07-one-tone-renderer.md"/>
   </entry>
   <entry>
+    <title>Workers do not need a document</title>
+    <id>2026-10-07-workers-do-not-need-a-document</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-workers-do-not-need-a-document.md"/>
+    <published>2026-10-07T19:55:48Z</published>
+    <updated>2026-10-07T19:55:48Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="architecture"/>
+    <category term="workers"/>
+    <category term="native"/>
+    <category term="testing"/>
+    <summary>Document detection quietly sent disc hashing and Linux baseline expansion onto the native desktop thread. Explicit worker bindings give both desktop hosts the same off-thread service paths.</summary>
+    <link rel="related" href="codex://thread/01a117e6-9cd8-7c73-b30c-2b5e3049b5a6" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-workers-do-not-need-a-document.md"/>
+  </entry>
+  <entry>
     <title>One list that a script can fill</title>
     <id>2026-10-07-one-list-that-a-script-can-fill</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-one-list-that-a-script-can-fill.md"/>

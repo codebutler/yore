@@ -1,0 +1,31 @@
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_7ea1a75f16346b::t_bce3ad60d64f89 54
+sdk/lib/internal/fancy-text.ts
+  s_7ea1a75f16346b::t_3141fceeeeb3c5 33-34,37-41,43-45,47-48,50-63,65-70,72-79,84-85,89-96,98-102,264-277,366-369,386-392
+  s_7ea1a75f16346b::t_a3ac061918bde9 371-375,403-413
+  s_7ea1a75f16346b::t_0f722dda666e7e 1-7,10-32,35-36,42,49,64,71,80-83,86-88,97,103-263,278-365,370,376-385,393-402,414-421
+  s_7ea1a75f16346b::t_ff802f34e8e3ad 8-9,46
+sdk/lib/fancytext.ts
+  s_7ea1a75f16346b::t_3141fceeeeb3c5 7,52-53,82-85
+  s_7ea1a75f16346b::t_0f722dda666e7e 2,6,50,61,79
+sdk/lib/internal/fancy-text.test.ts
+  s_7ea1a75f16346b::t_a3ac061918bde9 19,24-25,31-32,34,37
+  s_7ea1a75f16346b::t_0f722dda666e7e 1-15
+  s_7ea1a75f16346b::t_bce3ad60d64f89 16-18,20-23,26-30,33,35-36,38-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4f2a0ce3e14a03c9ed0f6706b5f04f0cc1f0079",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

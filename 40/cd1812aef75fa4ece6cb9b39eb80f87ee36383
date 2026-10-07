@@ -1,0 +1,27 @@
+apps/beacon/service/rss.ts
+  s_7ea1a75f16346b::t_51aed162b84d6e 13,159
+apps/beacon/view.ts
+  s_7ea1a75f16346b::t_36800bbaafaf51 28
+apps/text/text-model.ts
+  s_7ea1a75f16346b::t_bcdc3ea4f71b33 56,59
+apps/text/view.test.ts
+  s_7ea1a75f16346b::t_b6f267001d94cf 95
+apps/text/view.ts
+  s_7ea1a75f16346b::t_4eaaa5b550e911 21,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40cd1812aef75fa4ece6cb9b39eb80f87ee36383",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

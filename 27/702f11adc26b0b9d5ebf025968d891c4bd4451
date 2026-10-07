@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-text.test.ts
+  s_7ea1a75f16346b::t_3953a0ae7b3469 123-137
+blog/2026-10-07-markdown-without-a-browser.md
+  s_7ea1a75f16346b::t_3e7c4459db95b9 104-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27702f11adc26b0b9d5ebf025968d891c4bd4451",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

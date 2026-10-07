@@ -1,0 +1,70 @@
+sdk/gui/styled-document.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 245,308-321
+  s_7ea1a75f16346b::t_41ecf9400826c9 204,239-243,304
+apps/text/index.ts
+  s_7ea1a75f16346b::t_d58849238d4421 75,505-509
+apps/beacon/view.ts
+  s_7ea1a75f16346b::t_d58849238d4421 27,94-95,386-388,786,801,839-842,871,877-878
+  s_7ea1a75f16346b::t_3141fceeeeb3c5 787-799
+  s_7ea1a75f16346b::t_96a9752e6bab4a 800
+sdk/wren/generated/gui/styled-document/StyledDocument.ts
+  s_7ea1a75f16346b::t_1a71ee3e5ef4f0 35
+  s_7ea1a75f16346b::t_0d5a09a5bbdc5a 37
+scripts/check-dom-css-boundary.mjs
+  s_7ea1a75f16346b::t_d58849238d4421 16
+sdk/system/web/document.ts
+  s_7ea1a75f16346b::t_a3ac061918bde9 3
+apps/beacon/service/store.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 31-32
+sdk/lib/markdown.ts
+  s_7ea1a75f16346b::t_d58849238d4421 5,21-22
+  s_7ea1a75f16346b::t_fde943c95daeff 1-2,57-58
+apps/beacon/service/feed-store.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 38-39
+apps/text/view.test.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 4,83,94-105
+  s_7ea1a75f16346b::t_503ca563a1b884 106
+apps/text/text-model.ts
+  s_7ea1a75f16346b::t_3141fceeeeb3c5 57
+  s_7ea1a75f16346b::t_d58849238d4421 6-7,56,58-62
+apps/beacon/service/rss.test.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 140,153-155,157
+  s_7ea1a75f16346b::t_ca43eaacaa8e47 4,116-118,130,133-134
+sdk/std/internal/markdown-source.ts
+  s_7ea1a75f16346b::t_d58849238d4421 1-26,28-194
+  s_7ea1a75f16346b::t_a3ac061918bde9 195-202
+  s_7ea1a75f16346b::t_fde943c95daeff 27
+apps/beacon/service/rss.ts
+  s_7ea1a75f16346b::t_96a9752e6bab4a 32-34,156-164,166-167,280-282,305
+  s_7ea1a75f16346b::t_2d89052c87105a 27,31
+apps/text/view.ts
+  s_7ea1a75f16346b::t_d58849238d4421 20,42,64-65,108-111,113-129,180-182
+sdk/wren/generated/gui/styled-document/host.ts
+  s_7ea1a75f16346b::t_1a71ee3e5ef4f0 5,120
+docs/wren/SIGNATURES.md
+  s_7ea1a75f16346b::t_731b80c34ee6fb 2860-2861,5682
+docs/wren/declarations/gui/styled-document.wren
+  s_7ea1a75f16346b::t_911342c97e10f5 88-89,92-97
+docs/wren/declarations/lib/markdown.wren
+  s_7ea1a75f16346b::t_f8b472ac8f1888 10
+sdk/gui/styled-document.test.ts
+  s_7ea1a75f16346b::t_9ebdce252bf427 46-62
+sdk/wren/generated/lib/markdown/Markdown.ts
+  s_7ea1a75f16346b::t_c7cb1182ada449 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2c4eca9d960855ad1549e70c5af7cdbc138e19c",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

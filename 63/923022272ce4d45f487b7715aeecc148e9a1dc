@@ -1,0 +1,19 @@
+sdk/lib/fancytext.ts
+  s_7ea1a75f16346b::t_f9c321a6ddf287 29,39-46,57-59,66-67,77,81,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63923022272ce4d45f487b7715aeecc148e9a1dc",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

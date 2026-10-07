@@ -1,0 +1,28 @@
+apps/beacon/view.ts
+  s_7ea1a75f16346b::t_b6a08761aca67f 892
+  s_7ea1a75f16346b::t_dc34cf1b908378 124-147,815,855,890-891
+docs/wren/SIGNATURES.md
+  s_7ea1a75f16346b::t_c9970915e16bcb 2832-2836
+docs/wren/declarations/gui/styled-document.wren
+  s_7ea1a75f16346b::t_be02ca27d19dfe 8,11,14,17,20
+sdk/gui/styled-document.ts
+  s_7ea1a75f16346b::t_aaa05e16080930 39,41,43,45,50-57
+sdk/wren/generated/gui/styled-document/DocumentInline.ts
+  s_7ea1a75f16346b::t_7071918e147aa5 19-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "acde8a4f9d371a46822946993f1128e0c0e4e266",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

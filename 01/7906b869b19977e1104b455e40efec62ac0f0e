@@ -1,0 +1,25 @@
+.claude/rules/gui-apps.md
+  s_7ea1a75f16346b::t_fde943c95daeff 1373-1376
+sdk/platform/renderer/skia-markdown.test.ts
+  s_7ea1a75f16346b::t_37b4f9009f3315 1-73
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_7ea1a75f16346b::t_b5e1bdd5fc1f1f 640-659
+sdk/platform/renderer/skia-paragraph.ts
+  s_7ea1a75f16346b::t_246ab91a55a375 240,242,258,265-266,510,528-533
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "017906b869b19977e1104b455e40efec62ac0f0e",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,96 @@
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_cecf0246d0466d::t_8eaa44f1759fc8 10,33,104,115,138,141,234-246,450
+  s_cecf0246d0466d::t_8f07500df32698 431
+sdk/std/pixel.ts
+  s_cecf0246d0466d::t_8f07500df32698 1,4,7,10-14,19-21,23,77-84
+sdk/std/pixel.test.ts
+  s_cecf0246d0466d::t_f1bb2836ae0d53 72-92
+sdk/platform/renderer/types.ts
+  s_cecf0246d0466d::t_8f07500df32698 610-611,709,712-713
+  s_cecf0246d0466d::t_4a0328f6d44acf 1,615,707,715-717,1653-1654
+sdk/gui/internal/canvas-drawing.ts
+  s_cecf0246d0466d::t_8f07500df32698 16-21,30
+  s_cecf0246d0466d::t_ea6cf7359b9266 1-15,22-29,31-69
+apps/brush/brush-window-skia.test.ts
+  s_cecf0246d0466d::t_8f07500df32698 264,268
+  s_cecf0246d0466d::t_db97d2d7c757e4 2,150,458,486
+apps/brush/strokes.test.ts
+  s_cecf0246d0466d::t_8f07500df32698 5-10,27-31,33-35,37-38,41,62,102,117,120-121,134-136
+  s_cecf0246d0466d::t_f1bb2836ae0d53 140-174
+  s_cecf0246d0466d::t_1415e3cdb07f1d 4,138-139
+sdk/platform/drawing/recording-surface.ts
+  s_cecf0246d0466d::t_8f07500df32698 143,166-175,177-186
+  s_cecf0246d0466d::t_4a0328f6d44acf 93
+sdk/platform/renderer/skia-capability-admission.ts
+  s_cecf0246d0466d::t_8eaa44f1759fc8 136
+apps/brush/brush-window.ts
+  s_cecf0246d0466d::t_8f07500df32698 3,17,19-20,95-96,150,182,185,202-203,207-208,212-213,279,283,291-292,303,311,313,381-382,387-388,392,415,847,851-852
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_cecf0246d0466d::t_8eaa44f1759fc8 6-7,16,35,37-40
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_cecf0246d0466d::t_4a0328f6d44acf 29
+  s_cecf0246d0466d::t_8f07500df32698 30-35
+apps/brush/strokes.ts
+  s_cecf0246d0466d::t_8f07500df32698 7-8,23-26,39-40,43-44,47-48,51-52,55-56,60,66,85-86,89-90,94,97,99-105,109,115-127,141,155,161-168,178-179
+sdk/platform/renderer/canvas-drawing.ts
+  s_cecf0246d0466d::t_8eaa44f1759fc8 1-8,23-25,33-43,58-75,91-95,113,136,144,148-154,161,166-167,177,187,192-194,207-213,217-220,226,229-230
+  s_cecf0246d0466d::t_8f07500df32698 9-22,26-32,44-57,76-90,96-112,114-135,137-143,145-147,155-160,162-165,168-176,178-186,188-191,195-206,214-216,221-225,227-228
+sdk/gui/canvas-surface.ts
+  s_cecf0246d0466d::t_4a0328f6d44acf 25,52-54,57,62
+  s_cecf0246d0466d::t_407a17da50ebc6 2-3
+sdk/platform/renderer/skia-renderer.ts
+  s_cecf0246d0466d::t_8f07500df32698 604-605
+  s_cecf0246d0466d::t_8eaa44f1759fc8 615-616,629,2137
+scripts/e2e/retained-canvas.mjs
+  s_cecf0246d0466d::t_8f07500df32698 53
+  s_cecf0246d0466d::t_31d3f41ece09a1 44,51-52,54
+scripts/native/native-desktop-catalog-child.ts
+  s_cecf0246d0466d::t_8f07500df32698 1011,1013-1023
+scripts/native/skia-brush.test.ts
+  s_cecf0246d0466d::t_1f3479351dfb1c 7-8,24-28,30-31,49-54,56-69
+  s_cecf0246d0466d::t_8f07500df32698 73
+  s_cecf0246d0466d::t_a076712482a529 1-3,71,78
+sdk/platform/renderer/skia-canvas.test.ts
+  s_cecf0246d0466d::t_8f07500df32698 88,98,102,104-105
+  s_cecf0246d0466d::t_091ef05e920779 1,8,22,84,87,108-110,112,138-139
+sdk/platform/renderer/skia-painter.ts
+  s_cecf0246d0466d::t_8f07500df32698 837-838
+sdk/gui/internal/widgets/canvas.ts
+  s_cecf0246d0466d::t_8f07500df32698 267
+  s_cecf0246d0466d::t_4a0328f6d44acf 49,55,84-86,174-176
+sdk/gui/internal/widgets/canvas.test.ts
+  s_cecf0246d0466d::t_8f07500df32698 218-220,225
+  s_cecf0246d0466d::t_7b6e5f4d59eb5a 10-11,212,214-217,227,229,245,277-278,280
+apps/brush/share.ts
+  s_cecf0246d0466d::t_d4bffe4746246f 134-135
+scripts/check-canvas-capability-declarations.mjs
+  s_cecf0246d0466d::t_b12cc706d2edd0 62,77
+scripts/native/native-desktop-brush-cpu-child.ts
+  s_cecf0246d0466d::t_0bf23287d4c69c 296,310,318-320,392
+scripts/native/native-desktop-brush-cpu.test.ts
+  s_cecf0246d0466d::t_e88548536ff70b 14,91-92
+scripts/native/shared-filesystem-gpu.test.ts
+  s_cecf0246d0466d::t_45d045fff4b05f 48
+sdk/platform/renderer/canvas-surface-contract.test.ts
+  s_cecf0246d0466d::t_786ccfdcb9461b 51-52,54
+sdk/platform/renderer/dom/canvas-surface.test.ts
+  s_cecf0246d0466d::t_6da10db7d586a0 43,55-57
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_cecf0246d0466d::t_16e0c0f397b8f7 2,62-63,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "101d0ef36a3259f2e28af6993f424c3c13e1a3fc",
+  "prompts": {},
+  "sessions": {
+    "s_cecf0246d0466d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117f5-59c5-7433-bb87-0c15fe0c88bc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

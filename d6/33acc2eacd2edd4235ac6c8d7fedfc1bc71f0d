@@ -1,0 +1,55 @@
+scripts/e2e/linux-persistence.mjs
+  s_be2b5b85501504::t_7117c447510b8c 45-46
+sdk/gui/internal/widgets/terminal-surface.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 69,71,100
+apps/terminal/terminal-model.ts
+  s_be2b5b85501504::t_4822310819b875 5-6
+  s_be2b5b85501504::t_7117c447510b8c 3,45,56
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_be2b5b85501504::t_7117c447510b8c 16-17,21
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_be2b5b85501504::t_4822310819b875 103-110
+  s_be2b5b85501504::t_6d025adf0dcbf7 90-96
+  s_be2b5b85501504::t_7117c447510b8c 3
+apps/terminal/store.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 6
+apps/terminal/index.ts
+  s_be2b5b85501504::t_7117c447510b8c 87
+scripts/linux-demo/disc-boot-cc.mjs
+  s_be2b5b85501504::t_7117c447510b8c 82-83
+apps/terminal/terminal-model.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 28-29,38,41
+apps/terminal/terminal-window.ts
+  s_be2b5b85501504::t_7117c447510b8c 26,379,441,513
+  s_be2b5b85501504::t_ca586b40319cae 425
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_be2b5b85501504::t_7117c447510b8c 52,60-61
+apps/terminal/store.ts
+  s_be2b5b85501504::t_7117c447510b8c 6,21
+scripts/linux-demo/survives-close.mjs
+  s_be2b5b85501504::t_7117c447510b8c 39-40
+docs/wren/SIGNATURES.md
+  s_be2b5b85501504::t_bf3a2ae96eaeaf 1430-1431
+docs/wren/declarations/gui/engines.wren
+  s_be2b5b85501504::t_b67b6216cb53e2 35,123,126
+sdk/wren/generated/gui/engines/TerminalSurface.ts
+  s_be2b5b85501504::t_f67fff6c7c9c8f 38,44
+sdk/wren/generated/gui/engines/host.ts
+  s_be2b5b85501504::t_9d20f6fdba6ce6 5,327-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d633acc2eacd2edd4235ac6c8d7fedfc1bc71f0d",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

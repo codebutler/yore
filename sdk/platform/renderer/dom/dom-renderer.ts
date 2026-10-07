@@ -101,8 +101,8 @@ import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
-import { createPdfViewer, type PdfViewer } from "../../vendors/pdfjs.ts";
-import { PDF_PAGES_DEFAULT, type PdfThumbnailsState } from "../pdf-viewer-contract.ts";
+import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
+import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { isDesktopBackgroundTarget } from "../../input.ts";
 import { eventInText, wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
@@ -192,7 +192,7 @@ interface Attachment {
   cameraSource: CameraSource | null;
   wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
-  pdfViewer: PdfViewer | null;
+  pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
    *  host element or control element is itself the focusable peer. */
@@ -1273,8 +1273,7 @@ function elementFor(
     case "engine-surface":
     case "terminal-surface":
     case "flash-console":
-    case "pdf-pages":
-    case "pdf-thumbnails":
+    case "pdf-page":
     case "wasm4-console":
     case "vector-canvas":
       return document.createElement("div");
@@ -2406,9 +2405,7 @@ function applyContent(
   ) {
     attachment.assistantCharacter.update(changes.assistantCharacter);
   }
-  if (changes.pdfPages && attachment.pdfViewer) attachment.pdfViewer.update(changes.pdfPages);
-  if (changes.pdfThumbnails && attachment.kind === "pdf-thumbnails")
-    setPdfThumbnails(attachment, changes.pdfThumbnails);
+  if (changes.pdfPage && attachment.pdfPage) attachment.pdfPage.update(changes.pdfPage);
 }
 
 function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
@@ -2832,7 +2829,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     cameraSource: null,
     wasm4Console: null,
     flashConsole: null,
-    pdfViewer: null,
+    pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
     capabilityDisposers: [],
@@ -3186,30 +3183,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.wasm4Console = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
-  if (snapshot.kind === "pdf-pages") {
+  if (snapshot.kind === "pdf-page") {
     const id = attachment.id;
-    const viewer = createPdfViewer(
+    const surface = createPdfPageSurface(
       attachment.element,
-      snapshot.state.content.pdfPages ?? PDF_PAGES_DEFAULT,
-      {
-        load: (document) => void tree.events({ type: "pdf-load", id, document }),
-        loadError: (error) => void tree.events({ type: "pdf-load-error", id, error }),
-        password: (request) => void tree.events({ type: "pdf-password", id, request }),
-        page: (page) => void tree.events({ type: "pdf-page", id, page }),
-        zoom: (zoom) => void tree.events({ type: "pdf-zoom", id, zoom }),
-        find: (results) => void tree.events({ type: "pdf-find", id, results }),
-      },
+      snapshot.state.content.pdfPage ?? PDF_PAGE_DEFAULT,
+      { highlight: (placement) => void tree.events({ type: "pdf-page-highlight", id, placement }) },
     );
-    attachment.pdfViewer = viewer;
-    pdfViewers.set(id, viewer);
-    connectPdfThumbnails(id);
-    attachment.capabilityDisposers.push(() => {
-      if (pdfViewers.get(id) === viewer) pdfViewers.delete(id);
-      viewer.dispose();
-    });
-  }
-  if (snapshot.kind === "pdf-thumbnails") {
-    setPdfThumbnails(attachment, snapshot.state.content.pdfThumbnails ?? { pages: null });
+    attachment.pdfPage = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "flash-console") {
     const surface = createFlashConsoleSurface(attachment.element, {
@@ -3678,39 +3660,6 @@ function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction)
   const surface = attachment.flashConsole;
   if (!surface) throw new Error("Flash console command requires a Flash capability");
   surface.command(action);
-}
-
-// A PdfThumbnails shows the pages of the PdfPages it names, in whichever
-// window either is: realizations are found by widget id, and the pair
-// connects when the second of them attaches.
-const pdfViewers = new Map<WidgetId, PdfViewer>();
-const pdfThumbnailHosts = new Map<
-  WidgetId,
-  { readonly host: HTMLElement; pages: WidgetId | null }
->();
-
-function connectPdfThumbnails(pagesId: WidgetId): void {
-  const viewer = pdfViewers.get(pagesId);
-  if (!viewer) return;
-  for (const thumbnails of pdfThumbnailHosts.values())
-    if (thumbnails.pages === pagesId) viewer.attachThumbnails(thumbnails.host);
-}
-
-function setPdfThumbnails(attachment: Attachment, state: PdfThumbnailsState): void {
-  const entry = pdfThumbnailHosts.get(attachment.id);
-  if (entry) {
-    if (entry.pages === state.pages) return;
-    if (entry.pages !== null) pdfViewers.get(entry.pages)?.attachThumbnails(null);
-    entry.pages = state.pages;
-  } else {
-    pdfThumbnailHosts.set(attachment.id, { host: attachment.element, pages: state.pages });
-    attachment.capabilityDisposers.push(() => {
-      const current = pdfThumbnailHosts.get(attachment.id);
-      pdfThumbnailHosts.delete(attachment.id);
-      if (current?.pages != null) pdfViewers.get(current.pages)?.attachThumbnails(null);
-    });
-  }
-  if (state.pages !== null) connectPdfThumbnails(state.pages);
 }
 
 function richTextCommand(
@@ -5929,7 +5878,11 @@ export class DomWidgetRenderer
         const owner = scrollOwner(current);
         const beforeTop = owner.scrollTop;
         const beforeLeft = owner.scrollLeft;
-        owner.scrollTo({ left: command.left, top: command.top });
+        owner.scrollTo({
+          left: command.left,
+          top: command.top,
+          behavior: command.smooth ? "smooth" : "auto",
+        });
         return {
           type: "scrolled",
           moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
@@ -6063,10 +6016,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "flash-console":
         flashConsoleCommand(current, command.action);
-        return { type: "none" };
-      case "pdf-pages":
-        if (!current.pdfViewer) throw new Error("PDF pages command requires a PDF capability");
-        current.pdfViewer.command(command.action);
         return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {

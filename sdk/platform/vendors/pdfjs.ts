@@ -1,45 +1,43 @@
-// sdk/platform/vendors/pdfjs.ts — the realization of PdfPages and
-// PdfThumbnails (sdk/gui) over pdf.js. The widgets hand down closed values
-// (pdf-viewer-contract.ts: a document's bytes, a zoom, a find query,
-// navigation requests) and get events back (the document's shape, the page
-// in view, the zoom in effect, what Find found). Everything pdf.js is here:
-// loading a document in its worker, the IntersectionObserver-driven lazy
-// render of pages and thumbnails, text layers, fitting to the view, the
-// current page from the scroll position, the search over page text and its
-// highlight walk.
+// sdk/platform/vendors/pdfjs.ts — pdf.js, in two halves.
 //
-// Why pdf.js gets real DOM rather than the GUI `Canvas`: (1)
+// The ENGINE (`pdfjsEngine`, bound by the browser host as its PdfEngine,
+// sdk/platform/pdf.ts): opens a document in pdf.js's worker, asks for its
+// password through the caller, and answers page sizes, the table of contents
+// and page text as values. Open documents live in a private registry keyed by
+// their id; nothing pdf.js leaves this file.
+//
+// The PAGE SURFACE (`createPdfPageSurface`, the DOM renderer's realization of
+// the `pdf-page` kind, renderer/pdf-page-contract.ts): draws ONE page of an
+// open document at a scale into a canvas, lays pdf.js's text layer over it for
+// selection, and marks the text ranges it is given. Which pages are drawn,
+// when, how they are laid out, zoom, fit and Find are the shared viewer's
+// (sdk/gui PdfPages / PdfThumbnails).
+//
+// Why the page gets real DOM rather than the GUI `Canvas`: (1)
 // `TextLayer.render()` builds its own live `<span>` tree straight into a
 // container, styled by rules only pdf.js's stylesheet defines; (2)
-// `page.render()` wants a genuine on-DOM `CanvasRenderingContext2D`, not the
-// transferred one `Canvas` hands out; (3) the highlight walk is
-// `Range`/`TreeWalker`.
-//
-// ORDERING CONTRACT (preserve exactly): a document load builds ALL page slots
-// and a fresh `IntersectionObserver` up front, but does not observe yet; it
-// sizes the slots and renders the synchronously visible range first, THEN
-// observes — so the observer's initial (already-intersecting) callback never
-// races the first paint.
+// `page.render()` draws into a genuine on-DOM `CanvasRenderingContext2D` — the
+// parse runs in pdf.js's worker, and the pixels never round-trip through
+// `getImageData`/`putImageData` on the main thread; (3) the highlight walk is
+// `Range`-based.
 
-import { findMatches, snippet } from "../../std/occurrences.ts";
+import { PdfOpenError } from "../pdf.ts";
+import type {
+  PdfDocument,
+  PdfDocumentId,
+  PdfEngine,
+  PdfOpenOptions,
+  PdfOutlineEntry,
+  PdfPageSize,
+} from "../pdf.ts";
 import {
-  PDF_THUMB_WIDTH,
-  PDF_PAGES_DEFAULT,
-  type PdfFindMatch,
-  type PdfFit,
-  type PdfOutlineEntry,
-  type PdfPagesAction,
-  type PdfPagesState,
-  type PdfViewerEvents,
-} from "../renderer/pdf-viewer-contract.ts";
+  PDF_PAGE_DEFAULT,
+  type PdfHighlightPlacement,
+  type PdfPageState,
+  type PdfTextRange,
+} from "../renderer/pdf-page-contract.ts";
 
-const THUMB_WIDTH = PDF_THUMB_WIDTH;
-// Prerender pages within ~1.5 viewports of the scroll container.
-const RENDER_MARGIN = "150% 0px";
-const THUMB_MARGIN = "200% 0px";
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
-const MIN_SCALE = 0.1;
-const MAX_SCALE = 10;
 
 // pdf.js's TextLayer.render() positions each span with INLINE styles that
 // only make sense combined with pdf.js's own base rules (per-span
@@ -47,8 +45,8 @@ const MAX_SCALE = 10;
 // `calc()`/`transform` rule on the PARENT selector) — this is the toolkit's
 // one sanctioned "third party's own injected DOM the toolkit doesn't own"
 // case (CodeMirror's `.cm-editor` is the other). Adapted verbatim from
-// pdf.js's web/pdf_viewer.css. Injected once per viewer, scoped to the
-// window's shadow root alongside the pages it styles.
+// pdf.js's web/pdf_viewer.css. Adopted once per root (a window body's shadow
+// root) by the first page surface that lays text out in it.
 const TEXT_LAYER_CSS = `
 .textLayer {
   position: absolute;
@@ -187,341 +185,212 @@ function pdfjs(): Promise<PdfjsModule> {
   return pdfjsModule;
 }
 
-export interface PdfViewer {
-  /** Applies a new PdfPages state. */
-  update(state: PdfPagesState): void;
-  command(action: PdfPagesAction): void;
-  /** Shows thumbnails in `host` (null: none). */
-  attachThumbnails(host: HTMLElement | null): void;
+// ── the engine ──
+
+/** An open document's pdf.js side, private to this file. */
+interface OpenDocument {
+  readonly doc: PdfDoc;
+  /** Each page's text content, fetched once (Find and the text layer share it). */
+  readonly textContent: Map<number, Promise<PdfTextContent>>;
+}
+
+const documents = new Map<PdfDocumentId, OpenDocument>();
+let nextDocumentId = 1;
+
+function destroyQuietly(target: { destroy(): void } | null): void {
+  try {
+    target?.destroy();
+  } catch {
+    /* ignore */
+  }
+}
+
+function textContentOf(open: OpenDocument, page: number): Promise<PdfTextContent> {
+  let content = open.textContent.get(page);
+  if (!content) {
+    content = open.doc.getPage(page + 1).then((p) => p.getTextContent());
+    open.textContent.set(page, content);
+    content.catch(() => open.textContent.delete(page));
+  }
+  return content;
+}
+
+async function outlineOf(doc: PdfDoc): Promise<PdfOutlineEntry[]> {
+  let outline: PdfOutlineItem[] | null = null;
+  try {
+    outline = await doc.getOutline();
+  } catch {
+    /* no outline */
+  }
+  if (!outline?.length) return [];
+  const toEntries = (items: PdfOutlineItem[]): Promise<PdfOutlineEntry[]> =>
+    Promise.all(
+      items.map(async (item) => ({
+        title: item.title || "Untitled",
+        page: await resolveDest(doc, item.dest),
+        children: item.items?.length ? await toEntries(item.items) : [],
+      })),
+    );
+  return toEntries(outline);
+}
+
+async function resolveDest(doc: PdfDoc, dest: unknown): Promise<number | null> {
+  if (!dest) return null;
+  try {
+    const explicit = typeof dest === "string" ? await doc.getDestination(dest) : dest;
+    if (!Array.isArray(explicit) || !explicit[0]) return null;
+    return await doc.getPageIndex(explicit[0]);
+  } catch {
+    return null;
+  }
+}
+
+async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument> {
+  const { getDocument } = await pdfjs();
+  // pdf.js transfers what it is given to its worker; the caller keeps its bytes.
+  const task = getDocument({ data: bytes.slice(), ...ASSET_URLS });
+  let refused = false;
+  task.onPassword = (update, reason) => {
+    void options.password(reason === 2).then((password) => {
+      if (password == null) {
+        refused = true;
+        destroyQuietly(task);
+      } else update(password);
+    });
+  };
+  let doc: PdfDoc;
+  try {
+    doc = await task.promise;
+  } catch (err) {
+    if (refused) throw new PdfOpenError("password", "");
+    throw new PdfOpenError("invalid", (err as { message?: string } | null)?.message ?? "");
+  }
+  const pageSizes: PdfPageSize[] = [];
+  try {
+    for (let i = 0; i < doc.numPages; i++) {
+      const vp = (await doc.getPage(i + 1)).getViewport({ scale: 1 });
+      pageSizes.push({ width: vp.width, height: vp.height });
+    }
+  } catch (err) {
+    destroyQuietly(doc);
+    throw new PdfOpenError("invalid", (err as { message?: string } | null)?.message ?? "");
+  }
+  const id = nextDocumentId++ as PdfDocumentId;
+  const record: OpenDocument = { doc, textContent: new Map() };
+  documents.set(id, record);
+  let outline: Promise<PdfOutlineEntry[]> | null = null;
+  return {
+    id,
+    pageSizes,
+    outline: () => (outline ??= outlineOf(doc)),
+    async pageText(page) {
+      const content = await textContentOf(record, page);
+      return content.items.map((item) => item.str ?? "").join("");
+    },
+    close() {
+      if (documents.get(id) !== record) return;
+      documents.delete(id);
+      destroyQuietly(doc);
+    },
+  };
+}
+
+/** pdf.js as the browser host's PDF engine. */
+export const pdfjsEngine: PdfEngine = { open };
+
+// ── the page surface ──
+
+let textLayerSheet: CSSStyleSheet | null = null;
+const textLayerRoots = new WeakSet<Node>();
+
+/** Adopts the text layer's rules into the root a page surface is mounted in
+ *  (a window body's shadow root), once per root. */
+function adoptTextLayerCss(host: HTMLElement): void {
+  const root = host.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return;
+  if (textLayerRoots.has(root)) return;
+  textLayerRoots.add(root);
+  if (!textLayerSheet) {
+    textLayerSheet = new CSSStyleSheet();
+    textLayerSheet.replaceSync(TEXT_LAYER_CSS);
+  }
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, textLayerSheet];
+}
+
+export interface PdfPageSurface {
+  update(state: PdfPageState): void;
   dispose(): void;
 }
 
-interface Match {
-  readonly page: number;
-  /** Which occurrence on its page (the highlight walk counts the same way). */
-  readonly occ: number;
-  readonly found: PdfFindMatch;
+export interface PdfPageSurfaceEvents {
+  /** Where the current highlight came out (after a draw or a highlight change). */
+  highlight(placement: PdfHighlightPlacement): void;
 }
 
-function clampScale(scale: number): number {
-  if (Number.isNaN(scale)) return 1;
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
-}
-
-/** A PdfPages realized in `scroll` (its element, the scroll container). */
-export function createPdfViewer(
-  scroll: HTMLElement,
-  initial: PdfPagesState,
-  events: PdfViewerEvents,
-): PdfViewer {
-  const doc = scroll.ownerDocument;
-
-  const styleEl = doc.createElement("style");
-  styleEl.textContent = TEXT_LAYER_CSS;
-  scroll.getRootNode().appendChild(styleEl);
-
-  const pages = doc.createElement("div");
-  pages.style.cssText =
-    "display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;min-height:100%;box-sizing:border-box;";
-  scroll.appendChild(pages);
-
-  // What has been applied: the requests in it are done.
-  let applied: PdfPagesState = { ...PDF_PAGES_DEFAULT };
-  let pdf: PdfDoc | null = null;
-  let ready = false;
-  let numPages = 0;
-  let baseDims: { w: number; h: number }[] = [];
-  let fit: PdfFit | null = initial.fit;
-  let scale = clampScale(initial.scale);
-  let currentPage = 0;
-  let renderToken = 0;
-  let loadSeq = 0;
-  let searchSeq = 0;
-  let scrollRaf = 0;
-  let resizeTimer = 0;
+/** A `pdf-page` realized in `host` (its element, sized by layout). */
+export function createPdfPageSurface(
+  host: HTMLElement,
+  initial: PdfPageState,
+  events: PdfPageSurfaceEvents,
+): PdfPageSurface {
+  const doc = host.ownerDocument;
+  let state: PdfPageState = PDF_PAGE_DEFAULT;
+  let token = 0;
+  let task: PdfRenderTask | null = null;
+  let layer: HTMLElement | null = null;
   let disposed = false;
-  let password: { update: (pw: string) => void; task: PdfLoadTask; seq: number } | null = null;
-  /** A navigation that arrived before its document was ready. */
-  let pendingNavigation: PdfPagesState["navigation"] = null;
-  const renderTasks = new Map<number, PdfRenderTask>();
-  const renderPromises = new Map<number, Promise<void>>();
-  const textContentCache = new Map<number, PdfTextContent>();
-  const pageTextCache = new Map<number, string>();
-  let search: { query: string; matches: Match[]; current: number } = {
-    query: "",
-    matches: [],
-    current: -1,
-  };
 
-  let slots: HTMLElement[] = [];
-  let pageObserver: IntersectionObserver | null = null;
-  let thumbsHost: HTMLElement | null = null;
-  let thumbSlots: HTMLButtonElement[] = [];
-  let thumbObserver: IntersectionObserver | null = null;
-
-  const dpr = () => Math.min(MAX_DPR, window.devicePixelRatio || 1);
-
-  // ── open / close ──
-
-  async function open(bytes: Uint8Array): Promise<void> {
-    const seq = ++loadSeq;
-    teardownDoc();
-    let task: PdfLoadTask | null = null;
+  function cancel(): void {
+    token++;
     try {
-      const { getDocument } = await pdfjs();
-      if (seq !== loadSeq || disposed) return;
-      // pdf.js transfers what it is given to its worker; the widget keeps
-      // its bytes (a remount reopens them).
-      task = getDocument({ data: bytes.slice(), ...ASSET_URLS });
-      const own = task;
-      task.onPassword = (update, reason) => {
-        if (seq !== loadSeq) return;
-        password = { update, task: own, seq };
-        events.password({ retry: reason === 2 });
-      };
-      const loaded = await task.promise;
-      if (seq !== loadSeq || disposed) {
-        destroyQuietly(loaded);
-        return;
-      }
-      await buildDocument(loaded, seq);
-    } catch (err) {
-      if (seq !== loadSeq || disposed) return;
-      console.warn("[pdf] open failed", err);
-      const message = (err as { message?: string } | null)?.message ?? "";
-      events.loadError({ reason: "invalid", message });
-    }
-  }
-
-  function destroyQuietly(target: { destroy(): void } | null): void {
-    try {
-      target?.destroy();
+      task?.cancel();
     } catch {
       /* ignore */
     }
+    task = null;
+    layer = null;
+    host.replaceChildren();
   }
 
-  async function buildDocument(loaded: PdfDoc, seq: number): Promise<void> {
-    pdf = loaded;
-    numPages = loaded.numPages;
-    baseDims = await computeBaseDims(loaded);
-    const outline = await buildOutline(loaded);
-    if (seq !== loadSeq || disposed) return;
-    currentPage = 0;
-
-    buildPageSlots();
-    buildThumbs();
-
-    ready = true;
-    applyScale(); // sizes slots, renders the visible range
-    scroll.scrollTop = 0;
-    // The document first, so the page in view arrives with its page count.
-    events.load({ pages: numPages, outline });
-    setCurrentPage(0, true);
-    for (const s of slots) pageObserver!.observe(s);
-    if (applied.find) void runSearch(applied.find);
-    if (pendingNavigation) {
-      goToPage(pendingNavigation.page, pendingNavigation.smooth);
-      pendingNavigation = null;
-    }
-  }
-
-  async function computeBaseDims(loaded: PdfDoc): Promise<{ w: number; h: number }[]> {
-    const dims: { w: number; h: number }[] = [];
-    for (let i = 0; i < loaded.numPages; i++) {
-      const page = await loaded.getPage(i + 1);
-      const vp = page.getViewport({ scale: 1 });
-      dims.push({ w: vp.width, h: vp.height });
-    }
-    return dims;
-  }
-
-  function teardownDoc(): void {
-    renderToken++;
-    for (const t of renderTasks.values()) {
-      try {
-        t.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
-    renderTasks.clear();
-    renderPromises.clear();
-    pageObserver?.disconnect();
-    pageObserver = null;
-    thumbObserver?.disconnect();
-    thumbObserver = null;
-    pages.replaceChildren();
-    slots = [];
-    thumbsHost?.replaceChildren();
-    thumbSlots = [];
-    textContentCache.clear();
-    pageTextCache.clear();
-    if (password) {
-      destroyQuietly(password.task);
-      password = null;
-    }
-    destroyQuietly(pdf);
-    pdf = null;
-    ready = false;
-    numPages = 0;
-    baseDims = [];
-    search = { query: search.query, matches: [], current: -1 };
-  }
-
-  // ── outline ──
-
-  async function buildOutline(loaded: PdfDoc): Promise<PdfOutlineEntry[]> {
-    let outline: PdfOutlineItem[] | null = null;
-    try {
-      outline = await loaded.getOutline();
-    } catch {
-      /* no outline */
-    }
-    if (!outline?.length) return [];
-    const toEntries = (items: PdfOutlineItem[]): Promise<PdfOutlineEntry[]> =>
-      Promise.all(
-        items.map(async (item) => ({
-          title: item.title || "Untitled",
-          page: await resolveDest(loaded, item.dest),
-          children: item.items?.length ? await toEntries(item.items) : [],
-        })),
-      );
-    return toEntries(outline);
-  }
-
-  async function resolveDest(loaded: PdfDoc, dest: unknown): Promise<number | null> {
-    if (!dest) return null;
-    try {
-      const explicit = typeof dest === "string" ? await loaded.getDestination(dest) : dest;
-      if (!Array.isArray(explicit) || !explicit[0]) return null;
-      return await loaded.getPageIndex(explicit[0]);
-    } catch {
-      return null;
-    }
-  }
-
-  // ── page slots ──
-
-  function buildPageSlots(): void {
-    pages.replaceChildren();
-    slots = [];
-    pageObserver?.disconnect();
-    pageObserver = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting)
-            void ensureRendered(Number((e.target as HTMLElement).dataset.index));
-        }
-      },
-      { root: scroll, rootMargin: RENDER_MARGIN },
-    );
-    for (let i = 0; i < numPages; i++) {
-      const slot = doc.createElement("div");
-      // background:#fff + black drop shadow are deliberate — the print-paper
-      // look, identical in dark mode — NOT theme tokens.
-      slot.style.cssText =
-        "position:relative;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / 0.35);flex:0 0 auto;";
-      slot.dataset.index = String(i);
-      slot.dataset.state = "";
-      pages.appendChild(slot);
-      slots.push(slot);
-    }
-  }
-
-  function slotState(idx: number): string {
-    return slots[idx]?.dataset.state ?? "";
-  }
-  function setSlotState(idx: number, state: string): void {
-    const s = slots[idx];
-    if (s) s.dataset.state = state;
-  }
-
-  function forEachVisibleSlot(cb: (idx: number) => void): void {
-    const root = scroll.getBoundingClientRect();
-    const margin = root.height;
-    for (const slot of slots) {
-      const r = slot.getBoundingClientRect();
-      if (r.bottom >= root.top - margin && r.top <= root.bottom + margin) {
-        cb(Number(slot.dataset.index));
-      }
-    }
-  }
-
-  function nearestSlotToCenter(): number | null {
-    if (!slots.length) return null;
-    const root = scroll.getBoundingClientRect();
-    const mid = root.top + root.height / 2;
-    let best = 0;
-    let bestD = Infinity;
-    for (let i = 0; i < slots.length; i++) {
-      const r = slots[i]!.getBoundingClientRect();
-      const d = Math.abs(r.top + r.height / 2 - mid);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-      if (r.top > root.bottom) break;
-    }
-    return best;
-  }
-
-  // ── page render ──
-
-  function ensureRendered(idx: number): Promise<void> {
-    if (!slots[idx]) return Promise.resolve();
-    if (slotState(idx) === "rendered") return Promise.resolve();
-    const running = renderPromises.get(idx);
-    if (running) return running;
-    const p = renderPage(idx).finally(() => renderPromises.delete(idx));
-    renderPromises.set(idx, p);
-    return p;
-  }
-
-  async function renderPage(idx: number): Promise<void> {
-    const initialState = slotState(idx);
-    if (!pdf || initialState === "rendered" || initialState === "rendering") return;
-    const token = renderToken;
-    setSlotState(idx, "rendering");
+  async function draw(): Promise<void> {
+    cancel();
+    const { document: id, page: index, scale, text } = state;
+    const open = id === null ? undefined : documents.get(id);
+    if (!open || index < 0 || index >= open.doc.numPages) return;
+    const own = token;
     let page: PdfPage;
     try {
-      page = await pdf.getPage(idx + 1);
+      page = await open.doc.getPage(index + 1);
     } catch {
-      setSlotState(idx, "");
       return;
     }
-    if (token !== renderToken) {
-      setSlotState(idx, "");
-      return;
-    }
-
-    const at = scale;
-    const vp = page.getViewport({ scale: at });
-    const ratio = dpr();
+    if (own !== token) return;
+    const vp = page.getViewport({ scale });
+    const ratio = Math.min(MAX_DPR, window.devicePixelRatio || 1);
     const canvas = doc.createElement("canvas");
     canvas.style.display = "block";
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
     canvas.style.width = `${vp.width}px`;
     canvas.style.height = `${vp.height}px`;
-    const task = page.render({
+    const rendering = page.render({
       canvasContext: canvas.getContext("2d", { alpha: false }),
       viewport: vp,
       transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
     });
-    renderTasks.set(idx, task);
+    task = rendering;
     try {
-      await task.promise;
+      await rendering.promise;
     } catch (e) {
-      renderTasks.delete(idx);
-      setSlotState(idx, "");
       if ((e as { name?: string } | null)?.name !== "RenderingCancelledException")
-        console.warn("[pdf] render", idx, e);
+        console.warn("[pdf] render", index, e);
       return;
+    } finally {
+      if (task === rendering) task = null;
     }
-    renderTasks.delete(idx);
-    if (token !== renderToken) {
-      setSlotState(idx, "");
+    if (own !== token) return;
+    if (!text) {
+      host.replaceChildren(canvas);
       return;
     }
 
@@ -531,264 +400,84 @@ export function createPdfViewer(
       "position:absolute;inset:0;overflow:clip;line-height:1;transform-origin:0 0;z-index:2;";
     textDiv.style.width = `${vp.width}px`;
     textDiv.style.height = `${vp.height}px`;
-    textDiv.style.setProperty("--scale-factor", String(at));
-    textDiv.style.setProperty("--total-scale-factor", String(at));
+    textDiv.style.setProperty("--scale-factor", String(scale));
+    textDiv.style.setProperty("--total-scale-factor", String(scale));
     try {
-      const tc = await textContent(idx, page);
-      if (token !== renderToken) {
-        setSlotState(idx, "");
-        return;
-      }
+      const content = await textContentOf(open, index);
+      if (own !== token) return;
       const { TextLayer } = await pdfjs();
-      await new TextLayer({ textContentSource: tc, container: textDiv, viewport: vp }).render();
-    } catch (e) {
-      console.warn("[pdf] text layer", idx, e);
-    }
-    if (token !== renderToken) {
-      setSlotState(idx, "");
-      return;
-    }
-
-    slots[idx]!.replaceChildren(canvas, textDiv);
-    setSlotState(idx, "rendered");
-    if (search.query) applyHighlights(idx);
-  }
-
-  function clearAllRenders(): void {
-    for (const t of renderTasks.values()) {
-      try {
-        t.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
-    renderTasks.clear();
-    renderPromises.clear();
-    for (const slot of slots) {
-      slot.replaceChildren();
-      slot.dataset.state = "";
-    }
-  }
-
-  async function textContent(idx: number, page?: PdfPage): Promise<PdfTextContent> {
-    const cached = textContentCache.get(idx);
-    if (cached) return cached;
-    const p = page ?? (await pdf!.getPage(idx + 1));
-    const tc = await p.getTextContent();
-    textContentCache.set(idx, tc);
-    return tc;
-  }
-
-  async function pageText(idx: number): Promise<string> {
-    const cached = pageTextCache.get(idx);
-    if (cached != null) return cached;
-    const tc = await textContent(idx);
-    const text = tc.items.map((it) => it.str ?? "").join("");
-    pageTextCache.set(idx, text);
-    return text;
-  }
-
-  // ── zoom ──
-
-  function applyScale(): void {
-    if (ready) {
-      if (fit) scale = clampScale(fitScale(fit));
-      renderToken++;
-      clearAllRenders();
-      for (let i = 0; i < numPages; i++) {
-        const d = baseDims[i];
-        const slot = slots[i];
-        if (!d || !slot) continue;
-        slot.style.width = `${Math.round(d.w * scale)}px`;
-        slot.style.height = `${Math.round(d.h * scale)}px`;
-      }
-      forEachVisibleSlot((idx) => void ensureRendered(idx));
-    }
-    events.zoom({ fit, scale });
-  }
-
-  function fitScale(mode: PdfFit): number {
-    const pad = 24;
-    const base = baseDims[currentPage] ?? baseDims[0] ?? { w: 612, h: 792 };
-    let s = (scroll.clientWidth - pad) / base.w;
-    if (mode === "page") s = Math.min(s, (scroll.clientHeight - pad) / base.h);
-    return s;
-  }
-
-  // ── current page ──
-
-  function goToPage(idx: number, smooth: boolean): void {
-    if (!ready) return;
-    idx = Math.max(0, Math.min(numPages - 1, idx));
-    slots[idx]?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-    setCurrentPage(idx, false);
-  }
-
-  function setCurrentPage(idx: number, always: boolean): void {
-    idx = Math.max(0, Math.min(numPages - 1, idx));
-    const changed = idx !== currentPage;
-    currentPage = idx;
-    setActiveThumb(idx);
-    if (changed || always) events.page(idx);
-  }
-
-  function onScroll(): void {
-    if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => {
-      scrollRaf = 0;
-      if (!ready) return;
-      const best = nearestSlotToCenter();
-      if (best != null && best !== currentPage) setCurrentPage(best, false);
-    });
-  }
-
-  // ── thumbnails ──
-
-  function buildThumbs(): void {
-    thumbObserver?.disconnect();
-    thumbObserver = null;
-    thumbSlots = [];
-    const host = thumbsHost;
-    if (!host) return;
-    host.replaceChildren();
-    if (!numPages) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) void renderThumb(Number((e.target as HTMLElement).dataset.index));
-        }
-      },
-      { root: host, rootMargin: THUMB_MARGIN },
-    );
-    thumbObserver = observer;
-    for (let i = 0; i < baseDims.length; i++) {
-      const d = baseDims[i]!;
-      const t = doc.createElement("button");
-      t.style.cssText =
-        "appearance:none;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:var(--cursor-pointer);color:inherit;";
-      t.dataset.index = String(i);
-      t.dataset.state = "";
-      const holder = doc.createElement("span");
-      // background:#fff + black drop shadow are deliberate (print-paper look,
-      // same in dark mode); the border colour IS the theme token (mirrors
-      // setActiveThumb's inactive state).
-      holder.style.cssText = `width:${THUMB_WIDTH}px;height:${Math.round(THUMB_WIDTH * (d.h / d.w))}px;background:#fff;border:1px solid rgb(var(--c-fg) / 0.3);box-shadow:0 1px 3px rgb(0 0 0 / 0.25);display:block;overflow:hidden;`;
-      const num = doc.createElement("span");
-      num.style.cssText = "font-size:0.85em;opacity:0.7;";
-      num.textContent = String(i + 1);
-      t.append(holder, num);
-      t.addEventListener("click", () => goToPage(i, true));
-      host.appendChild(t);
-      thumbSlots.push(t);
-      observer.observe(t);
-    }
-    setActiveThumb(currentPage);
-  }
-
-  async function renderThumb(idx: number): Promise<void> {
-    const t = thumbSlots[idx];
-    if (!t || t.dataset.state || !pdf) return;
-    t.dataset.state = "r";
-    try {
-      const page = await pdf.getPage(idx + 1);
-      const vp = page.getViewport({ scale: THUMB_WIDTH / baseDims[idx]!.w });
-      const ratio = dpr();
-      const c = doc.createElement("canvas");
-      c.width = Math.max(1, Math.floor(vp.width * ratio));
-      c.height = Math.max(1, Math.floor(vp.height * ratio));
-      await page.render({
-        canvasContext: c.getContext("2d", { alpha: false }),
+      await new TextLayer({
+        textContentSource: content,
+        container: textDiv,
         viewport: vp,
-        transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
-      }).promise;
-      if (thumbSlots[idx] === t) t.firstElementChild!.replaceChildren(c);
-    } catch {
-      t.dataset.state = "";
+      }).render();
+    } catch (e) {
+      console.warn("[pdf] text layer", index, e);
     }
+    if (own !== token) return;
+    adoptTextLayerCss(host);
+    host.replaceChildren(canvas, textDiv);
+    layer = textDiv;
+    applyHighlights();
   }
 
-  function setActiveThumb(current: number): void {
-    for (let i = 0; i < thumbSlots.length; i++) {
-      const on = i === current;
-      const holder = thumbSlots[i]!.firstElementChild as HTMLElement;
-      holder.style.borderColor = on ? "rgb(var(--c-accent) / 1)" : "rgb(var(--c-fg) / 0.3)";
-      holder.style.outline = on ? "2px solid rgb(var(--c-accent) / 0.7)" : "";
-      const num = thumbSlots[i]!.lastElementChild as HTMLElement;
-      num.style.opacity = on ? "1" : "0.7";
-      num.style.color = on ? "rgb(var(--c-accent) / 1)" : "";
-    }
-    thumbSlots[current]?.scrollIntoView({ block: "nearest" });
-  }
-
-  // ── find ──
-
-  async function runSearch(raw: string): Promise<void> {
-    const query = raw.trim();
-    const seq = ++searchSeq;
-    search = { query, matches: [], current: -1 };
-    clearAllHighlights();
-    if (!query || !ready) {
-      if (ready || !query) events.find({ query, matches: [], current: -1 });
-      return;
-    }
-    const matches: Match[] = [];
-    for (let i = 0; i < numPages; i++) {
-      let text: string;
-      try {
-        text = await pageText(i);
-      } catch {
-        return; // the document closed under the search
+  // Wraps each range of the page's text in a <mark>. The layer's text nodes,
+  // in order, spell the page's text (one run per text item, as `pageText`
+  // joins them), so a range's offsets locate its nodes; wraps last-to-first
+  // so earlier offsets stay valid.
+  function applyHighlights(): void {
+    if (!layer) return;
+    clearMarks(layer);
+    const { highlights, current } = state;
+    if (!highlights.length) return;
+    const nodes = textNodes(layer);
+    let currentMark: HTMLElement | null = null;
+    for (let r = highlights.length - 1; r >= 0; r--) {
+      const mark = wrapRange(nodes, highlights[r]!);
+      if (!mark) continue;
+      mark.className = "viewer-hit";
+      mark.style.cssText =
+        "background-color:rgb(var(--c-accent) / 0.35);color:transparent;border-radius:2px;";
+      if (r === current) {
+        mark.classList.add("is-current");
+        mark.style.backgroundColor = "rgb(var(--c-accent) / 0.65)";
+        currentMark = mark;
       }
-      if (seq !== searchSeq) return;
-      let occ = 0;
-      for (const at of findMatches(text, query))
-        matches.push({
-          page: i,
-          occ: occ++,
-          found: { page: i, ...snippet(text, at, query.length) },
-        });
     }
-    if (seq !== searchSeq) return;
-    search = { query, matches, current: matches.length ? 0 : -1 };
-    events.find({ query, matches: matches.map((m) => m.found), current: search.current });
-    for (let i = 0; i < slots.length; i++) if (slotState(i) === "rendered") applyHighlights(i);
-    if (search.current >= 0) void showMatch(0);
+    if (currentMark) {
+      // Undo any transform on the way up (a window's reveal scale): layout
+      // pixels, measured against the host's own layout height.
+      const pageRect = host.getBoundingClientRect();
+      const markRect = currentMark.getBoundingClientRect();
+      const k = pageRect.height ? host.offsetHeight / pageRect.height : 1;
+      events.highlight({
+        top: (markRect.top - pageRect.top) * k,
+        height: markRect.height * k,
+      });
+    }
   }
 
-  async function showMatch(k: number): Promise<void> {
-    const { matches } = search;
-    if (!matches.length) return;
-    k = ((k % matches.length) + matches.length) % matches.length;
-    const prev = search.current;
-    search.current = k;
-    const m = matches[k]!;
-    const before = prev >= 0 ? matches[prev] : undefined;
-    if (before && before.page !== m.page) applyHighlights(before.page);
-    goToPage(m.page, false);
-    await ensureRendered(m.page);
-    applyHighlights(m.page);
-    slots[m.page]?.querySelector(".viewer-hit.is-current")?.scrollIntoView({ block: "center" });
-  }
-
-  // Wraps each query occurrence in the rendered text layer in a <mark>.
-  // Walks the layer's text nodes so it works regardless of how pdf.js split
-  // spans; wraps last-to-first so earlier offsets stay valid.
-  function clearMarks(layer: HTMLElement): void {
-    for (const m of layer.querySelectorAll("mark.viewer-hit")) {
+  function clearMarks(target: HTMLElement): void {
+    for (const m of target.querySelectorAll("mark.viewer-hit")) {
       const p = m.parentNode!;
       while (m.firstChild) p.insertBefore(m.firstChild, m);
       p.removeChild(m);
     }
-    layer.normalize();
+    target.normalize();
   }
-  function clearAllHighlights(): void {
-    for (const slot of slots) {
-      if (slot.dataset.state === "rendered") {
-        const l = slot.querySelector<HTMLElement>(".textLayer");
-        if (l) clearMarks(l);
-      }
+
+  function textNodes(target: HTMLElement): { node: Text; start: number }[] {
+    const walker = doc.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Text; start: number }[] = [];
+    let at = 0;
+    let n: Node | null;
+    while ((n = walker.nextNode())) {
+      nodes.push({ node: n as Text, start: at });
+      at += n.nodeValue!.length;
     }
+    return nodes;
   }
+
   function locate(
     nodes: { node: Text; start: number }[],
     pos: number,
@@ -800,153 +489,64 @@ export function createPdfViewer(
     const last = nodes[nodes.length - 1];
     return last ? { node: last.node, offset: last.node.nodeValue!.length } : null;
   }
+
   function wrapRange(
     nodes: { node: Text; start: number }[],
-    s: number,
-    e: number,
+    range: PdfTextRange,
   ): HTMLElement | null {
-    const a = locate(nodes, s);
-    const b = locate(nodes, e);
+    const a = locate(nodes, range.start);
+    const b = locate(nodes, range.end);
     if (!a || !b) return null;
-    const range = doc.createRange();
+    const dom = doc.createRange();
     try {
-      range.setStart(a.node, a.offset);
-      range.setEnd(b.node, b.offset);
+      dom.setStart(a.node, a.offset);
+      dom.setEnd(b.node, b.offset);
     } catch {
       return null;
     }
     const mark = doc.createElement("mark");
     try {
-      range.surroundContents(mark);
+      dom.surroundContents(mark);
     } catch {
       try {
-        mark.appendChild(range.extractContents());
-        range.insertNode(mark);
+        mark.appendChild(dom.extractContents());
+        dom.insertNode(mark);
       } catch {
         return null;
       }
     }
     return mark;
   }
-  function wrapAll(layer: HTMLElement, query: string): HTMLElement[] {
-    const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-    const nodes: { node: Text; start: number }[] = [];
-    let full = "";
-    let n: Node | null;
-    while ((n = walker.nextNode())) {
-      nodes.push({ node: n as Text, start: full.length });
-      full += n.nodeValue;
-    }
-    const offs = findMatches(full, query);
-    const marks: HTMLElement[] = Array.from({ length: offs.length });
-    for (let r = offs.length - 1; r >= 0; r--) {
-      const mark = wrapRange(nodes, offs[r]!, offs[r]! + query.length);
-      if (mark) {
-        mark.className = "viewer-hit";
-        mark.style.cssText =
-          "background-color:rgb(var(--c-accent) / 0.35);color:transparent;border-radius:2px;";
-        marks[r] = mark;
-      }
-    }
-    return marks;
-  }
-  function applyHighlights(idx: number): void {
-    const slot = slots[idx];
-    if (!slot || slot.dataset.state !== "rendered") return;
-    const layer = slot.querySelector<HTMLElement>(".textLayer");
-    if (!layer) return;
-    clearMarks(layer);
-    if (!search.query) return;
-    const marks = wrapAll(layer, search.query);
-    const cm = search.current >= 0 ? search.matches[search.current] : undefined;
-    const currentOcc = cm && cm.page === idx ? cm.occ : null;
-    const current = currentOcc != null ? marks[currentOcc] : undefined;
-    if (current) {
-      current.classList.add("is-current");
-      current.style.backgroundColor = "rgb(var(--c-accent) / 0.65)";
-    }
-  }
 
-  // ── state ──
-
-  function update(next: PdfPagesState): void {
+  function update(next: PdfPageState): void {
     if (disposed) return;
-    const last = applied;
-    applied = next;
-    if (next.document?.revision !== last.document?.revision) {
-      if (next.document) {
-        // A navigation asked for with this document waits for it.
-        pendingNavigation = null;
-        void open(next.document.bytes);
-      } else {
-        loadSeq++;
-        teardownDoc();
-      }
-    }
-    if (next.fit !== last.fit || next.scale !== last.scale) {
-      fit = next.fit;
-      if (!fit) scale = clampScale(next.scale);
-      applyScale();
-    }
-    if (next.find !== last.find) void runSearch(next.find);
-    if (next.match && next.match.revision !== last.match?.revision)
-      void showMatch(next.match.index);
-    if (next.navigation && next.navigation.revision !== last.navigation?.revision) {
-      if (ready) goToPage(next.navigation.page, next.navigation.smooth);
-      else pendingNavigation = next.navigation;
-    }
-  }
-
-  function command(action: PdfPagesAction): void {
-    const asked = password;
-    if (!asked || asked.seq !== loadSeq) return;
-    password = null;
-    if (action.type === "password") {
-      asked.update(action.value);
+    const last = state;
+    state = next;
+    if (
+      next.document !== last.document ||
+      next.page !== last.page ||
+      next.scale !== last.scale ||
+      next.text !== last.text
+    ) {
+      void draw();
       return;
     }
-    loadSeq++; // abandon this load
-    destroyQuietly(asked.task);
-    events.loadError({ reason: "password", message: "" });
+    if (
+      next.highlights !== last.highlights ||
+      next.current !== last.current ||
+      next.reveal !== last.reveal
+    )
+      applyHighlights();
   }
-
-  function attachThumbnails(host: HTMLElement | null): void {
-    if (host === thumbsHost) return;
-    thumbObserver?.disconnect();
-    thumbObserver = null;
-    thumbsHost?.replaceChildren();
-    thumbSlots = [];
-    thumbsHost = host;
-    if (ready) buildThumbs();
-  }
-
-  scroll.addEventListener("scroll", onScroll, { passive: true });
-  const resizeObserver = new ResizeObserver(() => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      if (fit && ready) applyScale();
-    }, 120) as unknown as number;
-  });
-  resizeObserver.observe(scroll);
 
   update(initial);
 
   return {
     update,
-    command,
-    attachThumbnails,
     dispose() {
       if (disposed) return;
-      loadSeq++;
-      searchSeq++;
-      teardownDoc();
+      cancel();
       disposed = true;
-      scroll.removeEventListener("scroll", onScroll);
-      resizeObserver.disconnect();
-      clearTimeout(resizeTimer);
-      if (scrollRaf) cancelAnimationFrame(scrollRaf);
-      pages.remove();
-      styleEl.remove();
     },
   };
 }

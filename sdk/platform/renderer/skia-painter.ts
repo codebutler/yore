@@ -42,6 +42,7 @@ import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -52,6 +53,7 @@ export class SkiaPainter {
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
+  #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
@@ -115,6 +117,8 @@ export class SkiaPainter {
   }
 
   dispose(): void {
+    this.#vectorPainter?.dispose();
+    this.#vectorPainter = null;
     this.#icons.dispose();
     this.#progressTile?.delete();
     this.#progressTile = null;
@@ -228,6 +232,14 @@ export class SkiaPainter {
   }
 
   /** A theme colour as it paints now, over the window's foreground. */
+  /** VectorCanvas scenes (sdk/gui VectorCanvas): drawn, measured and
+   *  rasterized by one painter that keeps their decoded images. */
+  get vector(): SkiaVectorCanvasPainter {
+    return (this.#vectorPainter ??= new SkiaVectorCanvasPainter(this.kit, this.text, (value) =>
+      this.themeColor(value),
+    ));
+  }
+
   themeColor(value: ThemeColor): Float32Array {
     return this.#color(value, this.#themePalette().foreground);
   }
@@ -854,6 +866,16 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
+          if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
+            // The scene sits at the box's top-left, at its own size, cut at
+            // the box's edge.
+            this.vector.paint(
+              canvas,
+              node.state.content.vectorCanvas,
+              content.left,
+              content.top,
+              content,
+            );
           if (node.kind === "glyph" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {

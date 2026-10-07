@@ -107,6 +107,7 @@ import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
@@ -327,6 +328,11 @@ export class SkiaTree {
   /** Each mounted rich-text editor's projection of its shared owner. */
   readonly richTexts = new Map<WidgetId, SkiaRichText>();
   editorDrag: { id: WidgetId; pointerId: number } | null = null;
+  /** The VectorCanvas a pointer pressed: its samples follow the pointer
+   *  until it is released, as the DOM's pointer capture does. */
+  vectorDrag: { id: WidgetId; pointerId: number } | null = null;
+  /** The last primary release on a VectorCanvas, for its double-click. */
+  vectorRelease: { id: WidgetId; x: number; y: number; time: number; count: number } | null = null;
   richDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
@@ -1851,6 +1857,7 @@ export class SkiaWidgetRenderer
       tree.editors.delete(id);
       if (tree.editorDrag?.id === id) tree.editorDrag = null;
     }
+    if (tree.vectorDrag && !attachedSceneNode(tree, tree.vectorDrag.id)) tree.vectorDrag = null;
     for (const [id, port] of tree.richTexts) {
       if (attachedSceneNode(tree, id)) continue;
       tree.richTexts.delete(id);
@@ -2196,6 +2203,31 @@ export class SkiaWidgetRenderer
         if (command.action.type === "borrow-skia-surface")
           return { type: "canvas-skia-surface", receipt: tree.canvasSurface(command.id).receipt() };
         throw new Error(`Skia Canvas does not support ${command.action.type}`);
+      }
+      case "vector-canvas": {
+        const node = tree.scene.get(command.id);
+        const scene = node.state.content.vectorCanvas;
+        if (node.kind !== "vector-canvas" || !scene)
+          throw new Error("Skia vector-canvas command requires a VectorCanvas");
+        const action = command.action;
+        if (action.type === "focus") {
+          this.#focus(tree, command.id, true);
+          return { type: "none" };
+        }
+        if (action.type === "measure")
+          return {
+            type: "vector-canvas-measure",
+            bounds: tree.painter.vector.measure(scene, action.key),
+          };
+        let dataUrl: Promise<string>;
+        try {
+          dataUrl = Promise.resolve(
+            tree.painter.vector.rasterize(scene, action.scale, action.region),
+          );
+        } catch (error) {
+          dataUrl = Promise.reject(error);
+        }
+        return { type: "vector-canvas-png", dataUrl };
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };
@@ -3135,6 +3167,96 @@ export class SkiaWidgetRenderer
     if (!point) return null;
     const rect = tree.layout.get(id).contentRect;
     return { x: point.x - rect.left, y: point.y - rect.top };
+  }
+
+  /**
+   * A pointer over (or pressed on) a VectorCanvas, as the DOM overlay
+   * reports it: scene units, the overlay handle under it, and a
+   * double-click on the second primary release. Presses and hovers count
+   * only over the drawn scene; a pressed pointer is followed anywhere until
+   * it is released. False when the sample is not the canvas's.
+   */
+  #vectorPointer(
+    tree: SkiaTree,
+    id: WidgetId,
+    sample: SkiaPointerSample,
+    pointerId: number,
+  ): boolean {
+    const scene = tree.scene.get(id).state.content.vectorCanvas;
+    const point = this.#sliderPoint(tree, id, sample);
+    if (!scene || !point) return false;
+    const content = tree.layout.get(id).contentRect;
+    const x = point.x - content.left;
+    const y = point.y - content.top;
+    const dragging = tree.vectorDrag?.id === id && tree.vectorDrag.pointerId === pointerId;
+    const over = x >= 0 && y >= 0 && x < scene.width && y < scene.height;
+    if (!dragging && !over) return false;
+    if (sample.type === "down") {
+      this.#focus(tree, id, false);
+      tree.vectorDrag = { id, pointerId };
+    }
+    const at = vectorScenePoint(scene, x, y);
+    const hit = vectorHitAt(scene.overlay, at.x, at.y);
+    const button = sample.button ?? 0;
+    const previous = tree.pointerSamples.get(pointerId);
+    const buttons =
+      sample.buttons ??
+      (sample.type === "up" || sample.type === "cancel"
+        ? 0
+        : sample.type === "down"
+          ? button === 2
+            ? 2
+            : button === 1
+              ? 4
+              : 1
+          : dragging
+            ? (previous?.buttons ?? 1)
+            : 0);
+    const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
+    tree.pointerSamples.set(pointerId, { ...sample, buttons, pointerType });
+    const keys = {
+      shift: sample.modifiers?.shift ?? false,
+      alt: sample.modifiers?.alt ?? false,
+      ctrl: sample.modifiers?.ctrl ?? false,
+      meta: sample.modifiers?.meta ?? false,
+    };
+    tree.events({
+      type: "vector-canvas-pointer",
+      id,
+      sample: {
+        phase: sample.type,
+        ...at,
+        pointerId,
+        pointerType,
+        button,
+        buttons,
+        pressure: sample.pressure ?? (buttons ? 0.5 : 0),
+        modifiers: keys,
+        hit,
+      },
+    });
+    if (sample.type === "up" || sample.type === "cancel") {
+      if (tree.vectorDrag?.pointerId === pointerId) tree.vectorDrag = null;
+    }
+    if (sample.type === "up" && button === 0 && tree.scene.has(id)) {
+      const now = performance.now();
+      const prior = tree.vectorRelease;
+      const count =
+        prior &&
+        prior.id === id &&
+        now - prior.time <= 500 &&
+        Math.hypot(sample.x - prior.x, sample.y - prior.y) <= 4
+          ? prior.count + 1
+          : 1;
+      tree.vectorRelease = { id, x: sample.x, y: sample.y, time: now, count };
+      if (count === 2)
+        tree.events({
+          type: "vector-canvas-double-click",
+          id,
+          click: { ...at, button, modifiers: keys, hit },
+        });
+    }
+    return true;
   }
 
   #sliderFacts(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample) {
@@ -4251,6 +4373,17 @@ export class SkiaWidgetRenderer
         if (sample.type === "up" || sample.type === "cancel") tree.editorDrag = null;
         return delivered({ type: "consume" });
       }
+    }
+    const vectorHit = targetWidgets.find(
+      (candidate) => tree.scene.get(candidate).kind === "vector-canvas",
+    );
+    if (
+      tree.vectorDrag?.pointerId === id ||
+      (vectorHit !== undefined && editingHit === undefined && !tree.vectorDrag)
+    ) {
+      const vectorId = tree.vectorDrag?.id ?? vectorHit!;
+      if (this.#eligible(tree, vectorId) && this.#vectorPointer(tree, vectorId, sample, id))
+        return delivered({ type: "consume" });
     }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;

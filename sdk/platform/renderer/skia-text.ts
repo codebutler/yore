@@ -53,6 +53,12 @@ export class SkiaText {
     return this.#fonts.resolveSystemFamily(name);
   }
 
+  /** Whether this host has a face for a typeface role. */
+  hasFontFamily(role: NonNullable<TypographyState["family"]>): boolean {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#fonts.has(role);
+  }
+
   /** Explicit bundled fallback policy for a document's host font resolver. */
   fontFamilies(role: NonNullable<TypographyState["family"]>): readonly string[] {
     if (this.#disposed) throw new Error("Text renderer is disposed");

@@ -15,8 +15,7 @@ export type SkiaUnsupportedDomainKind =
   | "sheet"
   | "slide"
   | "slide-object"
-  | "slide-paint-layer"
-  | "vector-canvas";
+  | "slide-paint-layer";
 
 export type SkiaRequiredCapability =
   | "assistant-character-surface"
@@ -31,8 +30,7 @@ export type SkiaRequiredCapability =
   | "flash-surface"
   | "wasm4-surface"
   | "sheet-surface"
-  | "slide-surface"
-  | "vector-canvas-surface";
+  | "slide-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:assistant-character"
@@ -47,8 +45,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:flash"
   | "native-runtime:wasm4"
   | "native-editor:sheet"
-  | "native-editor:slide"
-  | "native-editor:vector-canvas";
+  | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -101,10 +98,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   // card's objects were invisible with no error (renderer-boundary audit A2).
   "slide-object": { required: "slide-surface", owner: "native-editor:slide" },
   "slide-paint-layer": { required: "slide-surface", owner: "native-editor:slide" },
-  "vector-canvas": {
-    required: "vector-canvas-surface",
-    owner: "native-editor:vector-canvas",
-  },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(

@@ -577,11 +577,7 @@ export async function runRetainedDomContract() {
   );
   const collectionPicks = [];
   const collection = new ListView()
-    .template(
-      collectionItems,
-      (item) => item.id,
-      (item) => new Text(item.label),
-    )
+    .bindRows(collectionItems)
     .onChange((id) => collectionPicks.push(id))
     .h(80)
     .ariaLabel("Contract collection");
@@ -1611,21 +1607,19 @@ export function mountRetainedVirtualListContract() {
   const state = { renders: 0, disposals: 0, presses: [] };
   const list = new ListView()
     .virtual({ estimateSize: 24, overscan: 2 })
-    .template(
-      items,
-      (item) => item.id,
-      (item, row, index) => {
-        state.renders++;
-        onCleanup(() => state.disposals++);
-        return row
-          .h(24)
-          .padY(0)
-          .padX(8)
-          .borderBottom(retainedWidgets.accent(0.12))
-          .onClick(() => state.presses.push(item.id))
-          .child(new Text().tabularNums().text(`${index + 1}. ${item.label}`));
-      },
-    )
+    .onRowNeeded(({ key, index, row }) => {
+      const item = items.get()[index];
+      state.renders++;
+      onCleanup(() => state.disposals++);
+      row
+        .h(24)
+        .padY(0)
+        .padX(8)
+        .borderBottom(retainedWidgets.accent(0.12))
+        .onClick(() => state.presses.push(key))
+        .child(new Text().tabularNums().text(`${index + 1}. ${item.label}`));
+    })
+    .bindRows(items)
     .fill();
   const environment = createDomUiEnvironment(host, new BrowserKeyboardComposition(window));
   environment.mount(list);

@@ -224,37 +224,34 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .background(bgInput())
       .p(6);
     const components = new ListView<number>()
-
       .picking(false)
-      .template(
-        rows,
-        (_c, index) => index,
-        (c, row) => {
-          const note =
-            c.state === "current"
-              ? "Installed"
-              : c.state === "stale"
-                ? "Update available"
-                : c.totalBytes
-                  ? fmtBytes(c.totalBytes)
-                  : "";
-          const check = new Checkbox().enabled(!c.locked);
-          check.checked(c.checked.get());
-          check.onChange((on) => c.checked.set(on));
-          // The native <label>-wraps-<input> click-to-toggle the classic row got
-          // for free is replicated explicitly here since ListRow is a plain div;
-          // the checkbox's own click is stopped from also bubbling into the
-          // row's onClick (which would otherwise double-toggle it back off).
-          check.onClick(() => ({ type: "consume" }));
-          row
-            .cursor(c.locked ? "default" : "pointer")
-            .child(check)
-            .child(new Text().grow().minW(0).text(c.title))
-            .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
-          if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
-          return row;
-        },
-      );
+      .onRowNeeded(({ index, row }) => {
+        const c = rows[index];
+        if (!c) return;
+        const note =
+          c.state === "current"
+            ? "Installed"
+            : c.state === "stale"
+              ? "Update available"
+              : c.totalBytes
+                ? fmtBytes(c.totalBytes)
+                : "";
+        const check = new Checkbox().enabled(!c.locked);
+        check.checked(c.checked.get());
+        check.onChange((on) => c.checked.set(on));
+        // The native <label>-wraps-<input> click-to-toggle the classic row got
+        // for free is replicated explicitly here since ListRow is a plain div;
+        // the checkbox's own click is stopped from also bubbling into the
+        // row's onClick (which would otherwise double-toggle it back off).
+        check.onClick(() => ({ type: "consume" }));
+        row
+          .cursor(c.locked ? "default" : "pointer")
+          .child(check)
+          .child(new Text().grow().minW(0).text(c.title))
+          .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
+        if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
+      })
+      .rows(rows.map((c, index) => ({ id: index, label: c.title })));
     list.child(components);
     return new InstallerPage("components")
       .flexCol()

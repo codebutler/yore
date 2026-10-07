@@ -3124,7 +3124,8 @@ try {
   const jumpedCount = await virtualHost.getByRole("option").count();
   assert.ok(jumpedCount >= 9 && jumpedCount <= 14);
   assert.ok((await virtualList.evaluate((element) => element.scrollTop)) >= 11_900);
-  await page.evaluate(() => window.__retainedVirtualCapture("Library row 500"));
+  // A changed item is a new row; its neighbour keeps its row.
+  await page.evaluate(() => window.__retainedVirtualCapture("Library row 501"));
   await page.evaluate(() => {
     const next = window.__retainedVirtualItems.get().slice();
     next[500] = { ...next[500], label: "Updated library row 500" };
@@ -3132,7 +3133,7 @@ try {
   });
   await virtualHost.getByText("501. Updated library row 500", { exact: true }).waitFor();
   assert.equal(
-    await page.evaluate(() => window.__retainedVirtualIdentity("Updated library row 500")),
+    await page.evaluate(() => window.__retainedVirtualIdentity("Library row 501")),
     true,
   );
   const virtualState = await page.evaluate(() => ({

@@ -744,7 +744,11 @@ function beaconView(
 
     .bindValue(selectedPostId)
     .onChange((id) => void openPost(id))
-    .template(feedEvents, (ev) => ev.id, renderRow);
+    .onRowNeeded(({ index, row }) => {
+      const ev = feedEvents.get()[index];
+      if (ev) renderRow(ev, row);
+    })
+    .bindRows(computed(() => feedEvents.get().map((ev) => ({ id: ev.id, label: ev.title || "" }))));
   const list = new Box()
     .scrollY() // no border-right — the inner SplitView's divider replaces it
     .child(listEmptyBox)

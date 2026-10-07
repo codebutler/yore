@@ -197,16 +197,25 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .bindValue(filter)
     .onChange((value) => filter.set(value));
 
-  // One row per task, kept by identity: a task kept in the list keeps its
-  // row's live DOM (the Repeater is the toolkit's row list; Tasks uses no
-  // selection, so it stays a plain stack of ListRows).
+  // One row per task, kept while the task says the same: its text, due date
+  // and done state are what the item carries, so a changed task is drawn
+  // again. Tasks uses no selection.
+  const byId = computed(() => new Map(visible.get().map((task) => [task.id, task])));
   const rows = new ListView<string>()
-
     .picking(false)
-    .template(
-      visible,
-      (task) => task.id,
-      (task, row) => renderRow(task, row),
+    .onRowNeeded(({ key, row }) => {
+      const task = byId.get().get(key);
+      if (task) renderRow(task, row);
+    })
+    .bindRows(
+      computed(() =>
+        visible.get().map((task) => ({
+          id: task.id,
+          label: task.text,
+          detail: task.due ?? "",
+          muted: !!task.done,
+        })),
+      ),
     );
   const listWrap = new Box("scroll-region")
     .flexCol()

@@ -1056,10 +1056,15 @@ export function createFolderView(opts: {
           new ListView<string>()
 
             .picking(false)
-            .template(
-              listing.entries,
-              (entry) => entry.path,
-              (entry, row) => buildColumnRow(entry, column, row),
+            .onRowNeeded(({ index, row }) => {
+              const entry = listing.entries[index];
+              if (entry) buildColumnRow(entry, column, row);
+            })
+            .rows(
+              listing.entries.map((entry) => ({
+                id: entry.path,
+                label: (entry.label || entry.name || "") as string,
+              })),
             )
             .grow()
             .minH(0),

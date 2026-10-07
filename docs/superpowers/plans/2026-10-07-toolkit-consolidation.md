@@ -20,7 +20,7 @@ samples, templates and tests change to the new widgets and that is all.
 | 1 | Text | one `Text` with a `style` | Label, Span, Para/Paragraph, Heading, Bold, FieldLabel, Legend, SectionHeader, InlineCode, CodeBlock, Article |
 | 2 | Button | one `Button` with a `look` | Button, GhostButton, ToolButton, IconButton, LabeledToolButton |
 | 3 | Box | one `Box` with a `flow` (free / row / column / grid) | Box, Row, Column, Grid |
-| 4 | List | one `List` (row template, automatic virtualization) | ListBox, SelectList, VirtualList, ListRow; `Listbox` (completion popup) goes internal |
+| 4 | List | one `ListView` (program rows on request, automatic virtualization) | ListBox, SelectList, VirtualList, ListRow; `Listbox` (completion popup) goes internal |
 | 5 | Rest | ComboBox → Select (editable option); GroupBox + Fieldset + Panel → `Frame`; PictureBox → Canvas/Image/Box; Shape + Line → Shape; Image + Img → Image; Tabs + Segmented + ViewToggle → Segmented; Badge + Dot → Badge; Table parts → Table | |
 | 6 | Internal | DesignSurface, WindowFramePreview, PrintHost, CardTableBar, CardTableButton, IconGridLabel, FileTile, Listbox leave the public surface | |
 
@@ -181,13 +181,22 @@ VM). One widget replaces List, ListBox, SelectList, VirtualList and ListRow:
 `ListViewItem` rows by default (SelectList's row: label, glyph, detail,
 shortcut, marks), the classic string-options face kept verbatim for the
 Wrench list box (`options`, `addOption`, `sorted`, `selectedIndex`, …;
-string rows are keyed by index), and for the program's own item shape ONE
-TypeScript-only member, `template(items, key, render)` — a widget-building
-callback a worker VM cannot answer, so it carries `@wren-hidden` (the first
-in the tree; Wren lists draw ListViewItems). `ListViewRow` is the row a
-template fills (`leading`/`trailing`/`rule`), made only by the list (private
-constructor). Virtualization is `virtual(opts)` or automatic past
-`AUTO_VIRTUAL_ROWS` (default rows only — a template's rows have no known height); Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
+string rows are keyed by index), and the program's own rows on request:
+`onRowNeeded(({ key, index, row }) => …)` hands it a `ListViewRow`
+(`leading`/`trailing`/`rule`, made only by the list) to fill for each row it
+shows. The first cut had a TypeScript-only `template(items, key, render)`
+under `@wren-hidden`; Eric rejected that, so the program side became the
+toolkit's on-request idiom (`onPaneNeeded`, `onItemNeeded`), the same in
+both languages. The VM-side `each(signal)` route was considered first and
+rejected: it builds every row up front, which a windowed list cannot afford
+(Omnia's dictionary search returns tens of thousands of entries). A row is
+asked for again only when its item says something new (compared by what it
+says, not by object, since a Wren program's items cross as new objects).
+Making it work in Wren exposed a generator gap: a system-made handle class
+named only by a value's field (`classRef`) was never bound, so a script
+could not call it; the generator now lists every handle class in its
+module's host bindings. Virtualization is `virtual(opts)` or automatic past
+`AUTO_VIRTUAL_ROWS` (default rows only — a program's rows have no known height); Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
 `onContentHeightChange` stay. `picking(false)` keeps the hover wash for rows
 that are not choices (Tasks, the installer, Filer's columns). `Listbox` (the
 popup) got a private constructor behind `openListbox`, and the G1.5 gate's
@@ -197,13 +206,12 @@ things: never list a Wren core name as a replaced class (a first run renamed
 `is List` across the stdlib and docs; reverted line by line against HEAD),
 and type-alias renames (`SelectListItem` → `ListViewItem`, the event classes)
 apply to Wren files too. Eleven standalone ListRow sites and the three
-VirtualList pull-protocol sites were rewritten by hand onto templates.
+VirtualList pull-protocol sites were rewritten by hand onto `onRowNeeded`.
 
-Review follow-ups on PR 4: a templated row follows a replaced item (its
-content has a reactive scope of its own; `render` also gets the row's index);
-a windowed list sizes its window from the measured viewport; keyboard
+Review follow-ups on PR 4: a program's row is asked for again when its item
+changes; a windowed list sizes its window from the measured viewport; keyboard
 reveals coalesce on the owning clock; and the direct draws in
-`template()`/`virtual()` are `untrack`ed — drawing inside the caller's effect
+`onRowNeeded()`/`virtual()` are `untrack`ed — drawing inside the caller's effect
 made the Installer's page effect depend on the list it was building (a
 5,706-ListView loop the host-driver smoke caught as a stale-attachment page
 error). The lesson is now a bullet in `.claude/rules/gui-apps.md`.

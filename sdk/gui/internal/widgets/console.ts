@@ -1,7 +1,7 @@
 import { Style } from "../style.ts";
 import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
-import { signal } from "../../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
@@ -460,15 +460,13 @@ export class Console extends Box {
         const stale = this.#output.childNodes.slice();
         const virtual = new ListView<string>()
           .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
-
-          .template(
-            this.#source,
-            (id) => id,
-            (id) => {
-              const entry = this.#byId.get(id);
-              return entry ? this.#line(entry) : new Box();
-            },
-          );
+          .onRowNeeded(({ key, row }) => {
+            // A transcript line is the row: no row padding, wash or pointer.
+            row.p(0).gap(0).items("stretch").cursor("text").hover(new Style());
+            const entry = this.#byId.get(key);
+            if (entry) row.child(this.#line(entry).grow().minW(0));
+          })
+          .bindRows(computed(() => this.#source.get().map((id) => ({ id, label: "" }))));
         this.#virtual = virtual
           .grow()
           .minH(0)

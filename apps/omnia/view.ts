@@ -234,10 +234,13 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       const entry = items.get().find((candidate) => keyOf(candidate) === key);
       if (entry) void openEntry(entry);
     })
-    .template(items, keyOf, (entry, row) => {
+    .onRowNeeded(({ index, row }) => {
       row.rule().h(26).boxBorder().lineHeight(px(17)).ellipsis();
-      return new Text(entry.label).style("inline").ellipsis();
+      row.child(new Text(items.get()[index]?.label ?? "").style("inline").ellipsis());
     })
+    .bindRows(
+      computed(() => items.get().map((entry) => ({ id: keyOf(entry), label: entry.label }))),
+    )
     .bindEmpty(hintText)
     .grow();
 

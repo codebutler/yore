@@ -2458,6 +2458,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
+  constructorsOf(D.Widget, {}),
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
@@ -2475,6 +2476,8 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),
   }),
+  constructorsOf(D.CheckControl, {}),
+  constructorsOf(D.TextControl, {}),
   constructorsOf(D.PrintHost, { new: (_a, _c) => wrapPrintHost.wrap(new M.PrintHost()) }),
   constructorsOf(D.FormRow, {
     new: (a, _c) =>
@@ -2615,6 +2618,8 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
+  constructorsOf(D.Listbox, {}),
+  constructorsOf(D.QuickOpen, {}),
   constructorsOf(D.Popover, {
     new: (a, _c) =>
       wrapPopover.wrap(

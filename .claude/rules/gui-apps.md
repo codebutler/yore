@@ -141,11 +141,11 @@ unwound into stores — the audit that closed it is the reference for what
 - **A widget setter that draws at once must `untrack` its draw.** A program
   often builds a widget inside an effect (`bindWidget`, a view effect), and
   every signal the setter READS while drawing becomes a dependency of that
-  effect. `ListView.template()` once drew its rows synchronously, read the
-  list's own `#items`, then wrote `#items` from the signal it was given: the
-  Installer's page effect came to depend on the list it was building, re-ran
-  when the items landed, built another list, and so on until the stack
-  overflowed (PR #1487). Setters that render directly wrap the draw in
+  effect. A first `ListView` drew its rows synchronously from a setter and
+  read the list's own `#items`, then wrote `#items` from the signal it was
+  given: the Installer's page effect came to depend on the list it was
+  building, re-ran when the items landed, built another list, and so on until
+  the stack overflowed (PR #1487). Setters that render directly wrap the draw in
   `untrack(...)`; the widget's own render effect keeps tracking.
 - `effect()` runs synchronously on creation and flushes synchronously on
   `set()` — DOM bindings can rely on that. Effects auto-dispose with the
@@ -158,8 +158,8 @@ unwound into stores — the audit that closed it is the reference for what
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.
 - Huge lists: `ListView` windows its rows (`virtual({ estimateSize })`, or by
-  itself past `AUTO_VIRTUAL_ROWS`) — one `template(items, key, render)` for any
-  item shape, `scrollToIndex`/`visibleRange`/`restoreTop` for a transcript that
+  itself past `AUTO_VIRTUAL_ROWS`) and, with `onRowNeeded`, asks the program
+  to fill only the rows in view; `scrollToIndex`/`visibleRange`/`restoreTop` for a transcript that
   follows its tail — for long single-column lists; for multi-column tile grids use `contentVisibility(w, h)` +
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
@@ -1070,8 +1070,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
   glyph, dim detail, key hint, marked characters), a plain string through the
   classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
-  Wrench list box), or `template(items, key, render)` for the app's own items,
-  each in a `ListViewRow` with `leading`/`trailing` slots and a `rule`;
+  Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
+  row }) => …)` hands it a `ListViewRow` (`leading`/`trailing` slots, a
+  `rule`) to fill for each row it shows — the toolkit's on-request idiom
+  (`onPaneNeeded`, `onItemNeeded`), so a windowed list builds only the rows
+  in view and a Wren program fills them the same way. The items stay
+  `ListViewItem`s (their `id` is the row's key); a row is asked for again
+  only when its item says something new (label, detail, key hint, marks,
+  glyph, muted), so items rebuilt as new objects keep their rows;
   `picking(false)` for rows that are not choices; cards, terminal's remote
   picker, Tasks, Beacon, Filer's columns; one Tab
   stop whose rows never take focus: a click focuses the list, and the same

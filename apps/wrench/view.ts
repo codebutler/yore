@@ -3772,28 +3772,32 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const watchList = new ListView<number>()
 
     .picking(false)
-    .template(
-      watchRows,
-      (row) => row.index,
-      (row, host) =>
-        host
-          .child(new Text(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
-          .child(new Text(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
-          .child(
-            new Button()
-              .look("ghost")
-              .icon("close")
-              .tooltip("Remove this watch")
-              .ariaLabel(`Remove watch ${row.expr}`)
-              .onClick(() => {
-                const next = [...watches.get()];
-                next.splice(row.index, 1);
-                watches.set(next);
-                const values = [...watchValues.get()];
-                values.splice(row.index, 1);
-                watchValues.set(values);
-              }),
-          ),
+    .onRowNeeded(({ key, row: host }) => {
+      const row = watchRows.get()[key];
+      if (!row) return;
+      host
+        .child(new Text(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
+        .child(new Text(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
+        .child(
+          new Button()
+            .look("ghost")
+            .icon("close")
+            .tooltip("Remove this watch")
+            .ariaLabel(`Remove watch ${row.expr}`)
+            .onClick(() => {
+              const next = [...watches.get()];
+              next.splice(row.index, 1);
+              watches.set(next);
+              const values = [...watchValues.get()];
+              values.splice(row.index, 1);
+              watchValues.set(values);
+            }),
+        );
+    })
+    .bindRows(
+      computed(() =>
+        watchRows.get().map((row) => ({ id: row.index, label: row.expr, detail: row.value })),
+      ),
     )
     .grow()
     .minH(0);

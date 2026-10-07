@@ -10,7 +10,7 @@ export const ListViewRow = defineClass("ListViewRow", {
   module: "gui/lists",
   wire: "gui/lists.ListViewRow",
   description:
-    "A ListView's row around a template's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.",
+    "A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.",
   docs: "",
   extends: Box,
   methods: {

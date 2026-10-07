@@ -136,7 +136,8 @@ function screensaverView(
         .bindValue(selected)
         .onChange((id) => selected.set(id))
         .onItemDoubleClick((id) => preview(id))
-        .template(ids, (id: string) => id, saverRow)
+        .onRowNeeded(({ key, row }) => saverRow(key, row))
+        .rows(ids.map((id: string) => ({ id, label: APP_LABELS[id].label })))
         .gap(2),
     );
 

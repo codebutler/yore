@@ -202,7 +202,19 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
       new ListView<string>()
 
         .picking(false)
-        .template(rows, (pkg) => pkg.id, buildRow)
+        .onRowNeeded(({ index, row }) => {
+          const pkg = rows.get()[index];
+          if (pkg) buildRow(pkg, row);
+        })
+        .bindRows(
+          computed(() =>
+            rows.get().map((pkg) => ({
+              id: pkg.id,
+              label: pkg.title,
+              detail: `${pkg.state} ${pkg.installedVersion ?? ""} ${pkg.version}`,
+            })),
+          ),
+        )
         .grow()
         .p(6)
         .gap(4),

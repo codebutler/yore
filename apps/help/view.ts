@@ -352,10 +352,13 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       const entry = indexRows.get().find((candidate) => indexKey(candidate) === key);
       if (entry) select(entry.value);
     })
-    .template(indexRows, indexKey, (entry, row) => {
+    .onRowNeeded(({ index, row }) => {
       row.h(26).boxBorder().padY(0).nowrap();
-      return new Text(entry.label).style("inline").ellipsis();
+      row.child(new Text(indexRows.get()[index]?.label ?? "").style("inline").ellipsis());
     })
+    .bindRows(
+      computed(() => indexRows.get().map((entry) => ({ id: indexKey(entry), label: entry.label }))),
+    )
     .grow()
     .minH(0)
     .thinScrollbar();
@@ -417,13 +420,17 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
 
         .bindValue(computed(() => currentSig.get()))
         .onChange((value) => select(value))
-        .template(
-          searchResults,
-          (hit) => hit.value,
-          (hit, row) => {
-            row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();
-            return new Text().style("inline").text(hit.label).ellipsis();
-          },
+        .onRowNeeded(({ index, row }) => {
+          row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();
+          row.child(
+            new Text()
+              .style("inline")
+              .text(searchResults.get()[index]?.label ?? "")
+              .ellipsis(),
+          );
+        })
+        .bindRows(
+          computed(() => searchResults.get().map((hit) => ({ id: hit.value, label: hit.label }))),
         )
         .grow()
         .minH(0)

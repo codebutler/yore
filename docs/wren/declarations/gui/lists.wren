@@ -518,21 +518,21 @@ class IconGridLabel is Widget {
 
 // A list of rows, one per item: a `ListViewItem` (an id, a label and, when
 // given, a glyph, a dim detail, a key hint and marked characters), a plain
-// string, or anything a `row` template can draw. One row is the `value` (its
-// key), moved by click or the arrow keys and reported by `onChange`;
-// `onItemDoubleClick` reports a double-click. A long list windows its rows
-// (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
+// string, or a row the program fills itself (`onRowNeeded`). One row is the
+// `value` (its key), moved by click or the arrow keys and reported by
+// `onChange`; `onItemDoubleClick` reports a double-click. A long list windows
+// its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
 // `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
 // follows its tail. The string-options members (`options`, `addOption`,
 // `sorted`, `selectedIndex`, …) are the classic list-box face over string
 // items, whose keys are their indexes.
 class ListView is Widget {
-  // Makes a list of those items: strings, or ListViewItems (a template's own
-  // items go in with `rows`).
+  // Makes a list of those items (ListViewItems; strings go in with
+  // `options`).
   construct new()
 
-  // Makes a list of those items: strings, or ListViewItems (a template's own
-  // items go in with `rows`).
+  // Makes a list of those items (ListViewItems; strings go in with
+  // `options`).
   construct new(items as List(of ListViewItem))
 
   // Replaces the rows: items the default row draws.
@@ -580,7 +580,7 @@ class ListView is Widget {
   // Replaces the rows: items the default row draws.
   rows(value as List(of ListViewItem)) as ListView
 
-  // The rows' items (a templated list's are its own: none here).
+  // The rows' items.
   getRows() as List(of ListViewItem)
 
   // `rows()` that follows a signal.
@@ -696,6 +696,14 @@ class ListView is Widget {
   // The rows that exist now (a windowed list; every row otherwise).
   visibleRange() as IndexRange
 
+  // Draws the rows as the program's own: for each row it shows, the list
+  // hands the program a `ListViewRow` to fill (`e.row`, with the row's `key`
+  // and `index`), and keeps it while the row's item says the same. A long
+  // list asks only for the rows in view (`virtual`). A row whose item changes
+  // — another label, detail, key hint, mark or glyph — is asked for again;
+  // content that follows the program's own data can bind to it.
+  onRowNeeded(fn as Fn(ListViewRowRequest))
+
   // The user picked a row: its key (an options list's index).
   onChange(fn as Fn(ListViewChangeEvent))
 
@@ -706,7 +714,7 @@ class ListView is Widget {
   onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))
 }
 
-// A ListView's row around a template's content: `leading`/`trailing` widgets,
+// A ListView's row around a program's content: `leading`/`trailing` widgets,
 // a `rule` under it, the hover and selected wash.
 class ListViewRow is Box {
   // A widget at the row's start (a glyph, a checkbox).
@@ -1176,8 +1184,9 @@ class IconGridPoint(of T as IconGrid) {
   source as T or Null
 }
 
-// An item the default row template draws: a label, with a glyph before it, a
-// dim detail and a key hint after it, matched characters marked.
+// An item: a row's key, and what the default row draws — a label, with a
+// glyph before it, a dim detail and a key hint after it, matched characters
+// marked.
 class ListViewItem {
   // What tells the row apart: its key.
   id as String or Num
@@ -1199,6 +1208,22 @@ class ListViewItem {
 
   // The label's matched characters, bolded (a filter's hits).
   marks as List(of Num) or Null
+}
+
+// A row a list asks its program to fill (`onRowNeeded`).
+class ListViewRowRequest(of T as ListView) {
+  // The row's key: its item's `id`.
+  key as String or Num
+
+  // Where the row is in the list when it is asked for.
+  index as Num
+
+  // The row to fill: its content goes in with `child`, and it has
+  // `leading`/`trailing` slots and a `rule`.
+  row as ListViewRow
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
 }
 
 // The rows that exist now: from `start` up to (not including) `end`.

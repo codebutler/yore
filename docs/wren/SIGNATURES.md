@@ -1858,10 +1858,10 @@ The name under an icon grid tile, editable in place.
 
 ## ListView (class is Widget, import "gui/lists")
 
-A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters), a plain string, or anything a `row` template can draw. One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click. A long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail. The string-options members (`options`, `addOption`, `sorted`, `selectedIndex`, …) are the classic list-box face over string items, whose keys are their indexes.
+A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters), a plain string, or a row the program fills itself (`onRowNeeded`). One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click. A long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail. The string-options members (`options`, `addOption`, `sorted`, `selectedIndex`, …) are the classic list-box face over string items, whose keys are their indexes.
 
-- `static new()` (Wren) — `new()`. Makes a list of those items: strings, or ListViewItems (a template's own items go in with `rows`).
-- `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items: strings, or ListViewItems (a template's own items go in with `rows`).
+- `static new()` (Wren) — `new()`. Makes a list of those items (ListViewItems; strings go in with `options`).
+- `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items (ListViewItems; strings go in with `options`).
 - `rows` (Wren) — `rows as List(of ListViewItem)`. Replaces the rows: items the default row draws.
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
@@ -1877,7 +1877,7 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
 - `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
 - `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
-- `getRows()` → `gui/lists.ListView.getRows` — `getRows() as List(of ListViewItem)`. The rows' items (a templated list's are its own: none here).
+- `getRows()` → `gui/lists.ListView.getRows` — `getRows() as List(of ListViewItem)`. The rows' items.
 - `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. `rows()` that follows a signal.
 - `keyAt(_)` → `gui/lists.ListView.keyAt` — `keyAt(index as Num) as String or Num or Null`. The key of the item at `index`.
 - `indexOfKey(_)` → `gui/lists.ListView.indexOfKey` — `indexOfKey(id as String or Num) as Num`. The index of the item with key `id`, or -1.
@@ -1914,13 +1914,14 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `scrollToIndex(_)` → `gui/lists.ListView.scrollToIndex` — `scrollToIndex(index as Num) as Bool`. Scrolls so the row at `index` is at the top; true when it moved.
 - `restoreTop(_,_)` → `gui/lists.ListView.restoreTop` — `restoreTop(index as Num, heights as List(of Num))`. Puts the row at `index` under the top edge again, with the heights the rows had, after the list was rebuilt (a transcript that keeps its place).
 - `visibleRange()` → `gui/lists.ListView.visibleRange` — `visibleRange() as IndexRange`. The rows that exist now (a windowed list; every row otherwise).
+- `onRowNeeded(_)` → `gui/lists.ListView.onRowNeeded` — `onRowNeeded(fn as Fn(ListViewRowRequest))`. Draws the rows as the program's own: for each row it shows, the list hands the program a `ListViewRow` to fill (`e.row`, with the row's `key` and `index`), and keeps it while the row's item says the same. A long list asks only for the rows in view (`virtual`). A row whose item changes — another label, detail, key hint, mark or glyph — is asked for again; content that follows the program's own data can bind to it.
 - `onChange(_)` → `gui/lists.ListView.onChange` — `onChange(fn as Fn(ListViewChangeEvent))`. The user picked a row: its key (an options list's index).
 - `onItemDoubleClick(_)` → `gui/lists.ListView.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))`. The user double-clicked a row: its key.
 - `onContentHeightChange(_)` → `gui/lists.ListView.onContentHeightChange` — `onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))`. Reports the rows' total height when it changes (a windowed list).
 
 ## ListViewRow (class is Box, import "gui/lists")
 
-A ListView's row around a template's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.
+A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.
 
 - `leading()` → `gui/lists.ListViewRow.leading` — `leading()`. A widget at the row's start (a glyph, a checkbox).
 - `leading(_)` → `gui/lists.ListViewRow.leading` — `leading(widget as WidgetNode)`. A widget at the row's start (a glyph, a checkbox).
@@ -2088,7 +2089,7 @@ A place on the page.
 
 ## ListViewItem (value, import "gui/lists")
 
-An item the default row template draws: a label, with a glyph before it, a dim detail and a key hint after it, matched characters marked.
+An item: a row's key, and what the default row draws — a label, with a glyph before it, a dim detail and a key hint after it, matched characters marked.
 
 - `id` — `id as String or Num`. What tells the row apart: its key.
 - `label` — `label as String`. The row's text.
@@ -2097,6 +2098,15 @@ An item the default row template draws: a label, with a glyph before it, a dim d
 - `detail` — `detail as String or Null`. Dim text at the row's right.
 - `shortcut` — `shortcut as String or Null`. A key hint after the detail.
 - `marks` — `marks as List(of Num) or Null`. The label's matched characters, bolded (a filter's hits).
+
+## ListViewRowRequest (value, import "gui/lists")
+
+A row a list asks its program to fill (`onRowNeeded`).
+
+- `key` — `key as String or Num`. The row's key: its item's `id`.
+- `index` — `index as Num`. Where the row is in the list when it is asked for.
+- `row` — `row as ListViewRow`. The row to fill: its content goes in with `child`, and it has `leading`/`trailing` slots and a `rule`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IndexRange (value, import "gui/lists")
 

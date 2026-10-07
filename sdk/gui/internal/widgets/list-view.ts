@@ -1,7 +1,7 @@
 // Retained ListView widget: the one list of rows (toolkit consolidation PR
 // 4; it replaced List, ListBox, SelectList, VirtualList and ListRow). Items in,
-// rows out of a template, one selected row, keyboard navigation, and
-// virtualization for long lists.
+// rows out (the default row, or a program's own row asked for on request),
+// one selected row, keyboard navigation, and virtualization for long lists.
 
 import { Style } from "../style.ts";
 import {
@@ -32,7 +32,7 @@ import {
 } from "../string-list.ts";
 import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
-import { ListViewRow, makeListViewRow, resetListViewRow } from "./list-view-row.ts";
+import { ListViewRow, makeListViewRow } from "./list-view-row.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
@@ -41,7 +41,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 /** A row's identity: a string or a number. */
 export type ListKey = string | number;
 
-/** An item the default row template draws: a label, with a glyph before it,
+/** An item: a row's key, and what the default row draws — a label, with a glyph before it,
  *  a dim detail and a key hint after it, matched characters marked. */
 export interface ListViewItem<K extends ListKey = ListKey> {
   /** What tells the row apart: its key. */
@@ -58,6 +58,17 @@ export interface ListViewItem<K extends ListKey = ListKey> {
   readonly shortcut?: string;
   /** The label's matched characters, bolded (a filter's hits). */
   readonly marks?: readonly number[];
+}
+
+/** A row a list asks its program to fill (`onRowNeeded`). */
+export interface ListViewRowRequest<K extends ListKey = ListKey> {
+  /** The row's key: its item's `id`. */
+  readonly key: K;
+  /** Where the row is in the list when it is asked for. */
+  readonly index: number;
+  /** The row to fill: its content goes in with `child`, and it has
+   *  `leading`/`trailing` slots and a `rule`. */
+  readonly row: ListViewRow;
 }
 
 /** How a long list is windowed. */
@@ -94,9 +105,7 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   return runs;
 }
 
-/** The row a template fills: `leading`/`trailing` widgets around its content
- *  and a hairline under it. */
-/** The default template: a compact one-line row for a ListViewItem or a string. */
+/** The default row: a compact one-line row for a ListViewItem or a string. */
 class ItemRow<K extends ListKey> extends Box {
   readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
   readonly #label = new Text().style("inline").ellipsis().minW(0);
@@ -204,12 +213,39 @@ const EMPTY_ROW = Symbol("list-view-empty");
 
 type ListRowEntry = { item: unknown; index: number } | { empty: true; label: string };
 
-/** A built row: its node, how it follows a replaced item, its scope's end. */
+/** A built row: its node, how it follows a changed item, its scope's end. */
 type BuiltRow = {
   node: WidgetNode;
-  update: (next: unknown, index: number) => void;
+  update: (next: unknown) => void;
   dispose: () => void;
 };
+
+/** An item's key: a ListViewItem's id, a string option's index. */
+function keyOf<K extends ListKey>(item: unknown, index: number): K {
+  return (isListItem(item) ? item.id : index) as K;
+}
+
+// A program's row shows what its item says, so a changed item asks for a
+// new one. The item is compared by what it says, not by object: a Wren
+// program's items cross as new objects every time it sets them.
+const leadingIds = new WeakMap<WidgetNode, number>();
+let nextLeading = 1;
+function itemSignature(item: unknown): string {
+  if (!isListItem(item)) return String(item);
+  let leading = 0;
+  if (item.leading) {
+    leading = leadingIds.get(item.leading) ?? nextLeading++;
+    leadingIds.set(item.leading, leading);
+  }
+  return JSON.stringify([
+    item.label,
+    item.detail ?? null,
+    item.shortcut ?? null,
+    !!item.muted,
+    item.marks ?? null,
+    leading,
+  ]);
+}
 
 function isListItem(value: unknown): value is ListViewItem {
   return typeof value === "object" && value !== null && "id" in value && "label" in value;
@@ -218,7 +254,7 @@ function isListItem(value: unknown): value is ListViewItem {
 /**
  * A list of rows, one per item: a `ListViewItem` (an id, a label and, when
  * given, a glyph, a dim detail, a key hint and marked characters), a plain
- * string, or anything a `row` template can draw. One row is the `value`
+ * string, or a row the program fills itself (`onRowNeeded`). One row is the `value`
  * (its key), moved by click or the arrow keys and reported by `onChange`;
  * `onItemDoubleClick` reports a double-click. A long list windows its rows
  * (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
@@ -238,7 +274,7 @@ function isListItem(value: unknown): value is ListViewItem {
  *
  * @example
  * ```ts
- * import { ListView, Text, signal } from "../../sdk/gui/toolkit.ts";
+ * import { ListView, Text, signal, type ListViewItem } from "../../sdk/gui/toolkit.ts";
  * const lines: string[] = [];
  * const picked = signal<string | null>(null);
  * const names = new ListView<string>([
@@ -247,28 +283,37 @@ function isListItem(value: unknown): value is ListViewItem {
  * ])
  *   .bindValue(picked)
  *   .onChange((id) => picked.set(id));
- * const log = new ListView<string>()
- *   .virtual({ estimateSize: 20 })
- *   .template(lines, (line) => line, (line) => new Text(line).style("codeBlock"));
+ * const lines = signal<ListViewItem<string>[]>([{ id: "1", label: "ready" }]);
+ * const log = new ListView<string>().virtual({ estimateSize: 20 }).bindRows(lines);
+ * log.onRowNeeded(({ key, row }) =>
+ *   row.child(new Text(lines.get().find((line) => line.id === key)?.label ?? "").style("code")),
+ * );
+ * ```
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Text
+ * import "gui/lists" for ListView
+ * var people = {"ada": "Ada Lovelace", "grace": "Grace Hopper"}
+ * var list = ListView.new([{"id": "ada", "label": "Ada"}, {"id": "grace", "label": "Grace"}])
+ * list.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }
  * ```
  *
  * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty event=Change
  * @wren-category Lists
  */
 export class ListView<K extends ListKey = ListKey> extends Widget {
-  // The items behind the rows: ListViewItems, strings, or a template's own.
+  // The items behind the rows: ListViewItems, or strings (the options face).
   readonly #items = signal<readonly unknown[]>([]);
   readonly #value = signal<K | null>(null);
   readonly #emptyText = signal("");
-  #key: (item: unknown, index: number) => K = (item, index) =>
-    (isListItem(item) ? item.id : index) as K;
-  #template: ((item: unknown, row: ListViewRow, index: number) => WidgetNode) | null = null;
+  #rowNeeded: ((request: ListViewRowRequest<K>) => void) | null = null;
   #selectOnPress = false;
   #picking = true;
   readonly #change: ((id: K) => void)[] = [];
   readonly #doubleClick: ((id: K) => void)[] = [];
   readonly #nodes = new Map<K, WidgetNode>();
-  #keyed = new KeyedChildren<ListRowEntry, K | typeof EMPTY_ROW>();
+  #keyed = new KeyedChildren<ListRowEntry, K | string | typeof EMPTY_ROW>();
   // The classic string-options face, when used.
   readonly #options = signal<StringListState>(EMPTY_STRING_LIST);
   #optionsWired = false;
@@ -290,8 +335,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   #rendering = false;
   #cancelReveal: (() => void) | null = null;
 
-  /** Makes a list of those items: strings, or ListViewItems (a template's
-   *  own items go in with `rows`). */
+  /** Makes a list of those items (ListViewItems; strings go in with `options`). */
   constructor(items: readonly ListViewItem<K>[] = []) {
     super("list");
     this.#items.set(items);
@@ -310,7 +354,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
         if (!key || !this.#picking) return;
         const values = this.#items.get();
         const current = this.#value.get();
-        const index = values.findIndex((item, i) => this.#key(item, i) === current);
+        const index = values.findIndex((item, i) => keyOf<K>(item, i) === current);
         const page =
           key === "PageUp" || key === "PageDown"
             ? listPageSize(
@@ -323,7 +367,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
         const next = listNavigationIndex(key, index, values.length, page);
         const item = values[next];
         if (item === undefined) return { type: "consume" };
-        if (next !== index) this.#pick(this.#key(item, next));
+        if (next !== index) this.#pick(keyOf<K>(item, next));
         this.#reveal(next);
         return { type: "consume" };
       })
@@ -377,9 +421,9 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
-  /** The rows' items (a templated list's are its own: none here). */
+  /** The rows' items. */
   getRows(): readonly ListViewItem<K>[] {
-    return this.#template ? [] : (this.#items.get() as readonly ListViewItem<K>[]);
+    return this.#items.get() as readonly ListViewItem<K>[];
   }
 
   /** `rows()` that follows a signal. */
@@ -388,40 +432,37 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   }
 
   /**
-   * Draws the list from items of the program's own shape: `key` tells them
-   * apart, `render` draws each one — the content it returns goes in a
-   * `ListViewRow` (the hover and selected wash, `leading`/`trailing` slots,
-   * a `rule`), or it fills the row and returns it. `items` may be a signal:
-   * a row keeps its identity while its key stays, and is drawn again when
-   * its item is replaced by another object.
+   * Draws the rows as the program's own: for each row it shows, the list
+   * hands the program a `ListViewRow` to fill (`e.row`, with the row's `key`
+   * and `index`), and keeps it while the row's item says the same. A long
+   * list asks only for the rows in view (`virtual`). A row whose item
+   * changes — another label, detail, key hint, mark or glyph — is asked for
+   * again; content that follows the program's own data can bind to it.
    *
-   * @wren-hidden a template is a widget-building callback, which a worker VM cannot answer; Wren lists draw ListViewItems
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Text
+   * import "gui/lists" for ListView
+   * var list = ListView.new([{"id": 1, "label": "One"}, {"id": 2, "label": "Two"}])
+   * list.onRowNeeded {|e| e.row.child(Text.new("Row %(e.key)")) }
+   * ```
    */
-  template<T>(
-    items: ReadSignal<readonly T[]> | readonly T[],
-    key: (item: T, index: number) => K,
-    render: (item: T, row: ListViewRow, index: number) => WidgetNode,
-  ): this {
-    this.#key = key as (item: unknown, index: number) => K;
-    this.#template = render as (item: unknown, row: ListViewRow, index: number) => WidgetNode;
-    // The 16px list-box face is the default row's; a template's rows read
-    // the size their window gives them, as the standalone rows they replace did.
+  onRowNeeded(handler: (request: ListViewRowRequest<K>) => void): this {
+    this.#rowNeeded = handler;
+    // The 16px list-box face is the default row's; a program's rows read
+    // the size their window gives them, as the standalone rows they replaced did.
     this.size("inherit");
-    // The rows are built again under the new template BEFORE the items
-    // land, so each item is drawn once, not once per step.
     this.#rebuild();
-    if (Array.isArray(items)) this.#items.set(items as readonly T[]);
-    else this.own(effect(() => this.#items.set((items as ReadSignal<readonly T[]>).get())));
     return this;
   }
 
-  /** Every row is built again (a new template or key function). The draw
+  /** Every row is built again (a new row handler). The draw
    *  is untracked: a program building the list inside an effect must not
    *  make that effect depend on the list's own signals (an Installer page
    *  built that way re-ran forever once the items landed). */
   #rebuild(): void {
     this.#keyed.dispose();
-    this.#keyed = new KeyedChildren<ListRowEntry, K | typeof EMPTY_ROW>();
+    this.#keyed = new KeyedChildren<ListRowEntry, K | string | typeof EMPTY_ROW>();
     this.#nodes.clear();
     untrack(() => this.#render());
   }
@@ -429,12 +470,12 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   /** The key of the item at `index`. */
   keyAt(index: number): K | null {
     const item = this.#items.get()[index];
-    return item === undefined ? null : this.#key(item, index);
+    return item === undefined ? null : keyOf<K>(item, index);
   }
 
   /** The index of the item with key `id`, or -1. */
   indexOfKey(id: K): number {
-    return this.#items.get().findIndex((item, i) => this.#key(item, i) === id);
+    return this.#items.get().findIndex((item, i) => keyOf<K>(item, i) === id);
   }
 
   // ── Selection ────────────────────────────────────────────────────────────
@@ -726,7 +767,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     if (this.#virtual!.measureRows) {
       for (let i = 0; i < items.length; i++) {
         const height = heights[i] ?? 0;
-        if (height > 0) this.#heights.set(this.#key(items[i]!, i), height);
+        if (height > 0) this.#heights.set(keyOf<K>(items[i]!, i), height);
       }
       this.#rebuildOffsets();
     }
@@ -762,7 +803,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     const estimate = this.#virtual?.estimateSize ?? AUTO_ESTIMATE;
     this.#offsets = [0];
     for (let i = 0; i < items.length; i++) {
-      const height = this.#heights.get(this.#key(items[i]!, i)) ?? estimate;
+      const height = this.#heights.get(keyOf<K>(items[i]!, i)) ?? estimate;
       this.#offsets.push(this.#offsets[i]! + height);
     }
   }
@@ -798,38 +839,27 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
 
   // ── Rendering ────────────────────────────────────────────────────────────
 
-  /** A row for `item`: the template's content in a ListViewRow, or the
-   *  default label row. Wired for picking and double-clicks. */
+  /** A row for `item`: a ListViewRow the program fills, or the default
+   *  label row. Wired for picking and double-clicks. */
   #buildRow(item: unknown, index: number, key: K): BuiltRow {
     const pick = () => this.#pick(key);
     const current = this.#value;
     const selected = computed(() => current.get() === key);
     let node: WidgetNode;
-    let update: (next: unknown, index: number) => void;
+    let update: (next: unknown) => void = () => {};
     let dispose = () => {};
-    if (this.#template) {
-      const template = this.#template;
-      const host = makeListViewRow();
-      let shown = item;
-      // The content has a reactive scope of its own, so a replaced item
-      // (the same key, another object) is drawn again in the SAME row —
-      // the row keeps its identity, the content follows the item.
-      const fill = (value: unknown, at: number) =>
+    const handler = this.#rowNeeded;
+    if (handler) {
+      const row = makeListViewRow();
+      // The program fills it in a reactive scope of its own, untracked: the
+      // list's render must not come to depend on what the program reads.
+      untrack(() =>
         ownerRoot((end) => {
           dispose = end;
-          const content = template(value, host, at);
-          // A template may fill the row itself and return it.
-          if (content !== host) host.child(content);
-        });
-      fill(item, index);
-      node = host;
-      update = (next, at) => {
-        if (next === shown) return;
-        shown = next;
-        dispose();
-        resetListViewRow(host);
-        fill(next, at);
-      };
+          handler({ key, index, row });
+        }),
+      );
+      node = row;
     } else {
       const row = new ItemRow<K>(
         isListItem(item) ? (item as ListViewItem<K>) : { id: key, label: String(item) },
@@ -840,7 +870,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     }
     const widget = node as Widget;
     widgetKernel(widget).semantics({ role: "option", selected: selected.get() });
-    // A list that is not picking leaves the row's selected look to its template.
+    // A list that is not picking leaves the row's selected look to the program.
     if (this.#picking) widget.bindSelected(selected);
     widget
       .onClick((sample) => {
@@ -860,12 +890,19 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return { node, update, dispose: () => dispose() };
   }
 
+  /** What the keyed rows are told apart by: the key, and for a program's
+   *  row what its item says (a changed item is a new row). */
+  #rowKey(item: unknown, index: number): K | string {
+    const key = keyOf<K>(item, index);
+    return this.#rowNeeded ? `${String(key)}\u0000${itemSignature(item)}` : key;
+  }
+
   #render(): void {
     const items = this.#items.get();
     // A long list of the default rows windows itself: their height is known.
-    // A template's rows are not (a two-line post), so a templated list
-    // windows only when the program asks (`virtual`, with `measureRows`).
-    if (!this.#virtual && !this.#template && items.length > AUTO_VIRTUAL_ROWS && !this.#auto) {
+    // A program's rows are not (a two-line post), so such a list windows
+    // only when the program asks (`virtual`, with `measureRows`).
+    if (!this.#virtual && !this.#rowNeeded && items.length > AUTO_VIRTUAL_ROWS && !this.#auto) {
       this.#auto = true;
       this.#virtual = { estimateSize: AUTO_ESTIMATE, overscan: 8, measureRows: false };
     }
@@ -873,7 +910,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       if (this.#spacer.parent !== this)
         this.replaceChildren([this.#spacer, ...this.#emptyNote.children]);
       if (this.#virtual!.measureRows) {
-        const present = new Set(items.map((item, i) => this.#key(item, i)));
+        const present = new Set(items.map((item, i) => keyOf<K>(item, i)));
         for (const key of this.#heights.keys()) if (!present.has(key)) this.#heights.delete(key);
         this.#rebuildOffsets();
       }
@@ -889,7 +926,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     this.replaceChildren([
       ...this.#keyed.reconcile(
         rows,
-        (row) => ("empty" in row ? EMPTY_ROW : this.#key(row.item, row.index)),
+        (row) => ("empty" in row ? EMPTY_ROW : this.#rowKey(row.item, row.index)),
         (row) => {
           if ("empty" in row) {
             const placeholder = new Box()
@@ -906,7 +943,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
               },
             };
           }
-          const key = this.#key(row.item, row.index);
+          const key = keyOf<K>(row.item, row.index);
           let built!: BuiltRow;
           let disposeScope!: () => void;
           ownerRoot((dispose) => {
@@ -917,7 +954,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
           return {
             node: built.node,
             update: (next: ListRowEntry) => {
-              if (!("empty" in next)) built.update(next.item, next.index);
+              if (!("empty" in next)) built.update(next.item);
             },
             dispose: () => {
               if (this.#nodes.get(key) === built.node) this.#nodes.delete(key);
@@ -958,10 +995,10 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       this.#spacer.replaceChildren(
         this.#keyed.reconcile(
           window,
-          (entry) => ("empty" in entry ? EMPTY_ROW : this.#key(entry.item, entry.index)),
+          (entry) => ("empty" in entry ? EMPTY_ROW : this.#rowKey(entry.item, entry.index)),
           (entry) => {
             if ("empty" in entry) throw new Error("a windowed list has no empty row");
-            const key = this.#key(entry.item, entry.index);
+            const key = keyOf<K>(entry.item, entry.index);
             let frame!: Box;
             let built!: BuiltRow;
             let disposeScope!: () => void;
@@ -1002,7 +1039,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
               update: (next: ListRowEntry) => {
                 if ("empty" in next) return;
                 frame.top(this.#offset(next.index));
-                built.update(next.item, next.index);
+                built.update(next.item);
               },
               dispose: () => {
                 if (this.#nodes.get(key) === built.node) this.#nodes.delete(key);

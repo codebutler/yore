@@ -14,7 +14,7 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -213,14 +213,13 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
       const app = opts.apps.get().find((candidate) => candidate.key === key);
       if (app) opts.onLaunch(app);
     })
-    .template(
-      opts.apps,
-      (app: HubApp) => app.key,
-      (app, row) => {
-        row.leading(appGlyph(app.icon)).rule();
-        return new Text().grow().minW(0).text(app.name);
-      },
-    )
+    .onRowNeeded(({ index, row }) => {
+      const app = opts.apps.get()[index];
+      if (!app) return;
+      row.leading(appGlyph(app.icon)).rule();
+      row.child(new Text().grow().minW(0).text(app.name));
+    })
+    .bindRows(computed(() => opts.apps.get().map((app) => ({ id: app.key, label: app.name }))))
     .grow()
     .minW(0);
   const hint = new Text(

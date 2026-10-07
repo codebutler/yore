@@ -439,6 +439,11 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
     },
     events: {
       ...base.events,
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({ e: { key: p0.key, index: p0.index, row: wrapListViewRow.wrap(p0.row) } });
+        });
+      },
       Change: (fire) => {
         o.onChange((p0) => {
           fire({ e: { id: p0 } });
@@ -775,6 +780,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.ListViewRow, {}),
   constructorsOf(D.Select, {
     new: (a, _c) =>
       wrapSelect.wrap(

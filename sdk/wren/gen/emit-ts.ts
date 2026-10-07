@@ -1059,12 +1059,18 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         `export const ${wrapperName(c.name)} = handleClass(D.${c.name}, M.${c.tsName}, members${c.name});`,
       );
       cx.needsClassImpl = true;
+      cx.helpers.add("constructorsOf");
       if (c.constructor) {
-        cx.helpers.add("constructorsOf");
         const ctor = c.constructor;
         bindings.push(
           `constructorsOf(D.${c.name}, { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, ${callerParam(callArgs(ctor, cx))}) => ${wrapperName(c.name)}.wrap(new M.${c.tsName}(${callArgs(ctor, cx)})) })`,
         );
+      } else {
+        // A class the system makes is still a class a script calls: listed
+        // so its members are bound even when only a value's field names it
+        // (a `classRef`, which the reachability walk cannot follow) — a
+        // ListView's row in its row request.
+        bindings.push(`constructorsOf(D.${c.name}, {})`);
       }
       continue;
     }

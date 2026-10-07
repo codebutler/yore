@@ -8,7 +8,7 @@ export const ListViewItem = defineValue("ListViewItem", {
   module: "gui/lists",
   wire: "gui/lists.ListViewItem",
   description:
-    "An item the default row template draws: a label, with a glyph before it, a dim detail and a key hint after it, matched characters marked.",
+    "An item: a row's key, and what the default row draws — a label, with a glyph before it, a dim detail and a key hint after it, matched characters marked.",
   docs: "",
   fields: {
     id: t.oneOf(t.string, t.num),

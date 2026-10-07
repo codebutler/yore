@@ -1,4 +1,4 @@
-// A ListView's row: the host a template fills (toolkit consolidation PR 4;
+// A ListView's row: the host a program fills (`onRowNeeded`) (toolkit consolidation PR 4;
 // it carries what ListRow was).
 
 import { Style } from "../style.ts";
@@ -7,34 +7,22 @@ import { Box } from "./box.ts";
 import { accentColor } from "./widget.ts";
 
 let makeRow: () => ListViewRow;
-let resetRow: (row: ListViewRow) => void;
 
-/** A row for a ListView's template. Toolkit plumbing. */
+/** A row for a ListView to hand its program. Toolkit plumbing. */
 export function makeListViewRow(): ListViewRow {
   return makeRow();
 }
 
-/** Empties a row (its slots included) so a template can fill it again.
- *  Toolkit plumbing. */
-export function resetListViewRow(row: ListViewRow): void {
-  resetRow(row);
-}
-
-/** A ListView's row around a template's content: `leading`/`trailing`
+/** A ListView's row around a program's content: `leading`/`trailing`
  *  widgets, a `rule` under it, the hover and selected wash. */
 export class ListViewRow extends Box {
   static {
     makeRow = () => new ListViewRow();
-    resetRow = (row) => {
-      for (const child of row.childNodes.slice()) child.dispose();
-      row.#leading = null;
-      row.#trailing = null;
-    };
   }
   #trailing: WidgetNode | null = null;
   #leading: WidgetNode | null = null;
 
-  /** Made by a ListView for its template; a program never makes one. */
+  /** Made by a ListView (`onRowNeeded`); a program never makes one. */
   private constructor() {
     super("list-row");
     this.flexRow()

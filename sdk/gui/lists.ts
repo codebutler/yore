@@ -47,6 +47,7 @@ export {
   ListView,
   AUTO_VIRTUAL_ROWS,
   type ListViewItem,
+  type ListViewRowRequest,
   type ListKey,
   type ListVirtualOptions,
   type IndexRange,

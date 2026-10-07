@@ -1,3 +1,4 @@
+import { notify } from "../../sdk/system/notify.ts";
 // Image float popover — when a clipart <img> or FancyText <svg> is selected in
 // the editor, a small toolbar appears above it with Float-left / Inline /
 // Float-right. The choice is applied as an inline style so it round-trips
@@ -117,13 +118,24 @@ function ensurePopover(entry: PageEntry): FloatState {
 
   // pointerdown (not click) so the editor doesn't lose its selection before
   // the handler reads state.embedId.
-  const apply = (mode: string) => {
-    if (!state.embedId) return;
-    applyFloat(entry, state.embedId, mode);
-    current.set(mode);
-    const rect = entry.surface?.embedRect(state.embedId);
-    if (rect) position(entry, state, rect);
-    entry.scheduleSaveOnFloat?.();
+  let applying = false;
+  const apply = async (mode: string) => {
+    if (!state.embedId || applying) return;
+    applying = true;
+    try {
+      const id = await applyFloat(entry, state.embedId, mode);
+      if (entry.win.isClosed()) return;
+      state.embedId = id;
+      current.set(mode);
+      const rect = entry.surface?.embedRect(id);
+      if (rect) position(entry, state, rect);
+      entry.scheduleSaveOnFloat?.();
+    } catch (error) {
+      console.error("[page] object layout failed:", error);
+      notify("Could not change object layout.", { title: "Page", timeout: 5000 });
+    } finally {
+      applying = false;
+    }
   };
   for (const [btn, mode] of [
     [leftBtn, FLOAT_LEFT],
@@ -132,7 +144,7 @@ function ensurePopover(entry: PageEntry): FloatState {
   ] as const) {
     btn.onPointer((event) => {
       if (event.phase !== "down") return;
-      apply(mode);
+      void apply(mode);
       return { type: "prevent-default" };
     });
   }
@@ -179,10 +191,10 @@ function dismiss(entry: PageEntry, state: FloatState): void {
   entry.surface?.setEmbedSelected(null);
 }
 
-function applyFloat(entry: PageEntry, id: string, mode: string): void {
+async function applyFloat(entry: PageEntry, id: string, mode: string): Promise<string> {
   const surface = entry.surface;
-  if (!surface) return;
-  surface.setEmbedLayout(
+  if (!surface) throw new Error("Page editor is unavailable");
+  return surface.setEmbedLayout(
     id,
     mode === FLOAT_LEFT ? "left" : mode === FLOAT_RIGHT ? "right" : "inline",
   );

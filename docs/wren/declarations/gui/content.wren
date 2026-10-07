@@ -605,6 +605,18 @@ class RichTextEditor is Widget {
   // one there is, when none is given: a Wrench form's editor).
   construct new(profile as "word-processor")
 
+  // Capture accepted editing work for persistence. Later input belongs to a
+  // later checkpoint; callers must retain request order when writing
+  // snapshots.
+  checkpointHtml() as String
+
+  // Await the accepted export snapshot, resolving live theme colors in the
+  // host.
+  checkpointStandaloneHtml() as String
+
+  // Await a plain-data tree snapshot for structured export.
+  checkpointNodes() as List(of RichTextHtmlNode)
+
   // The content as HTML (Page's file format; theme colours stay theme
   // colours).
   getHtml() as String
@@ -612,6 +624,20 @@ class RichTextEditor is Widget {
   // The markup for a file that leaves the desktop: every theme colour is
   // written as the colour it paints now.
   getStandaloneHtml() as String
+
+  // Await document admission and presentation before establishing a save
+  // baseline.
+  loadHtml(html as String) as String
+
+  // Await remote document admission without resetting an equivalent baseline.
+  receiveHtml(html as String) as String
+
+  // Undo or redo one accepted edit and await its presentation.
+  historyAction(action as "undo" or "redo") as String
+
+  // Null identifies the legacy browser owner, which does not expose its
+  // stack.
+  history() as RichTextHistory or Null
 
   // Replaces the content with HTML (a Page file's). Before the editor is on
   // screen (a form's Load), it is kept and loaded when the editor is.
@@ -659,26 +685,28 @@ class RichTextEditor is Widget {
   // `H1`…).
   formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState
 
-  // Inserts inline HTML at the selection (or over `at`).
-  insertInline(html as String) as RichTextEditor
+  // Insert inline HTML at the selection (or over `at`) and await
+  // presentation.
+  insertInline(html as String) as String
 
-  // Inserts inline HTML at the selection (or over `at`).
-  insertInline(html as String, at as RichTextRange) as RichTextEditor
+  // Insert inline HTML at the selection (or over `at`) and await
+  // presentation.
+  insertInline(html as String, at as RichTextRange) as String
 
   // The link at a text position, or null.
   linkAt(at as Num) as RichTextLinkInfo or Null
 
-  // Links a range to an address (null: unlinks it), optionally replacing its
+  // Link a range to an address (null unlinks it), optionally replacing its
   // text.
-  setLink(range as RichTextRange) as RichTextEditor
+  setLink(range as RichTextRange) as String
 
-  // Links a range to an address (null: unlinks it), optionally replacing its
+  // Link a range to an address (null unlinks it), optionally replacing its
   // text.
-  setLink(range as RichTextRange, href as String) as RichTextEditor
+  setLink(range as RichTextRange, href as String) as String
 
-  // Links a range to an address (null: unlinks it), optionally replacing its
+  // Link a range to an address (null unlinks it), optionally replacing its
   // text.
-  setLink(range as RichTextRange, href as String, text as String) as RichTextEditor
+  setLink(range as RichTextRange, href as String, text as String) as String
 
   // Marks ranges (a find's matches), one of them as the current.
   setHighlights(ranges as List(of RichTextRange), activeIndex as Num) as RichTextEditor
@@ -689,12 +717,15 @@ class RichTextEditor is Widget {
   // Scrolls a marked range into view and makes it the current.
   revealHighlight(index as Num) as RichTextEditor
 
+  // Await one replacement batch before refreshing search or persisting it.
+  replaceRanges(ranges as List(of RichTextRange), text as String) as String
+
   // Replaces a range with plain text.
   replaceRange(range as RichTextRange, text as String) as RichTextEditor
 
   // Paste plain text over `range`, line breaks included, leaving the caret
   // after it. Fires no input event: the caller records the edit.
-  pasteText(range as RichTextRange, text as String) as RichTextEditor
+  pasteText(range as RichTextRange, text as String) as String
 
   // The embed that is selected, or null.
   selectedEmbed() as RichTextEmbedInfo or Null
@@ -708,12 +739,11 @@ class RichTextEditor is Widget {
   // An embed's stored text or style (a FancyText's), or null.
   embedAttr(embedId as String, name as "data-text" or "data-style") as String or Null
 
-  // Replaces an embed with new HTML; the new embed's id, or null when the old
-  // one is gone.
+  // Replace an embed, returning its new id or null when the original is gone.
   replaceEmbed(embedId as String, html as String) as String or Null
 
-  // Deletes an embed.
-  removeEmbed(embedId as String) as RichTextEditor
+  // Delete an embed and await the resulting document.
+  removeEmbed(embedId as String) as String
 
   // Selects an embed (null: none).
   setEmbedSelected() as RichTextEditor
@@ -721,8 +751,8 @@ class RichTextEditor is Widget {
   // Selects an embed (null: none).
   setEmbedSelected(embedId as String) as RichTextEditor
 
-  // Floats an embed left or right, or puts it inline.
-  setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as RichTextEditor
+  // Float an embed left or right, or put it inline, then await presentation.
+  setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String
 
   // Whether the text can be edited.
   setEditable(editable as Bool) as RichTextEditor
@@ -736,6 +766,9 @@ class RichTextEditor is Widget {
   // The user typed or deleted: the kind of input, its text, and whether an
   // input method is composing.
   onInput(fn as Fn(RichTextInputSample))
+
+  // Failed host input retains the original rejection value.
+  onError(fn as Fn(RichTextEditorErrorEvent))
 
   // The selection changed.
   onSelectionChange(fn as Fn(RichTextSelection or Null))
@@ -1095,6 +1128,16 @@ class Slide is Widget {
   onPlayStop(fn as Fn(SlidePlayStopEvent))
 }
 
+// An editor operation's failure, with a readable message and its original
+// rejection.
+class RichTextFailure {
+  // The failure's message for display.
+  message as String // read-only
+
+  // Throw the exact original rejection, including non-Error values.
+  raise()
+}
+
 // A place in the text: a line and column, 1-based.
 class CodeEditorSelection(of T as CodeEditor) {
   // The line, from 1.
@@ -1208,6 +1251,15 @@ class RichTextHtmlNode {
 
   // Its HTML, itself included.
   outerHTML as String
+}
+
+// Accepted edit history, ordered for undo and redo.
+class RichTextHistory {
+  // Accepted undo steps, oldest first.
+  undo as List(of RichTextHistoryStep)
+
+  // Next redo first.
+  redo as List(of RichTextHistoryStep)
 }
 
 // A selection: a range of the text, and which way it was made.
@@ -1462,6 +1514,15 @@ class CodeEditorHistoryStep {
   label as String
 }
 
+// One accepted edit in the rich-text history.
+class RichTextHistoryStep {
+  // Stable edit identifier.
+  id as Num
+
+  // Human-readable operation label.
+  label as String
+}
+
 // One entry of a document's table of contents.
 class PdfOutlineEntry {
   // What the entry says.
@@ -1679,6 +1740,15 @@ class ConsolePromptChangeEvent(of T as Console) {
   // Console — a submit's clear, a history recall — which the editor reports
   // as no edit of its own.
   replaced as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a RichTextEditor's Error event carries.
+class RichTextEditorErrorEvent(of T as RichTextEditor) {
+  // Failed host input retains the original rejection value.
+  error as RichTextFailure
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

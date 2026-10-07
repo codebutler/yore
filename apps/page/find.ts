@@ -27,10 +27,13 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
+import { notify } from "../../sdk/system/notify.ts";
 import type { PageEntry } from "./driver.ts";
 
 interface FindState {
   panel: Box;
+  replacing: boolean;
+  replaceButtons: readonly Button[];
   hidden: Signal<boolean>;
   search: Input;
   replace: Input;
@@ -134,6 +137,8 @@ function mountPanel(entry: PageEntry): FindState {
     caseSensitive,
     matches: [],
     activeIdx: -1,
+    replacing: false,
+    replaceButtons: [replOne, replAll],
   };
   panels.set(entry, state);
 
@@ -165,8 +170,12 @@ function mountPanel(entry: PageEntry): FindState {
     closeFind(entry);
     entry.surface?.focus();
   });
-  replOne.onClick(() => replaceOne(entry, state));
-  replAll.onClick(() => replaceAll(entry, state));
+  replOne.onClick(() => {
+    void replaceMatches(entry, state, false);
+  });
+  replAll.onClick(() => {
+    void replaceMatches(entry, state, true);
+  });
 
   entry.view.mountFind(panel);
   return state;
@@ -218,30 +227,30 @@ function updateCount(state: FindState): void {
   state.count.text(`${idx}/${total}`);
 }
 
-function replaceOne(entry: PageEntry, state: FindState): void {
-  const range = state.matches[state.activeIdx];
+async function replaceMatches(entry: PageEntry, state: FindState, all: boolean): Promise<void> {
   const surface = entry.surface;
-  if (!range || !surface) return;
-  surface.clearHighlights();
-  surface.replaceRange(range, state.replace.getValue());
-  entry.scheduleSaveOnFind?.("Replace");
-  // Re-run the search to refresh indexes — simpler than splice-and-shift, and
-  // the replacement could itself contain the needle.
-  runSearch(entry, state);
-}
-
-function replaceAll(entry: PageEntry, state: FindState): void {
-  const surface = entry.surface;
-  if (!surface || state.matches.length === 0) return;
-  const repl = state.replace.getValue();
-  surface.clearHighlights();
-  // Back to front, so an earlier replacement can't shift a later range.
-  for (let i = state.matches.length - 1; i >= 0; i--) {
-    surface.replaceRange(state.matches[i]!, repl);
+  const ranges = all
+    ? state.matches
+    : [state.matches[state.activeIdx]].filter((value): value is RichTextRange => !!value);
+  if (!surface || !ranges.length || state.replacing || entry.win.isClosed()) return;
+  state.replacing = true;
+  for (const button of state.replaceButtons) button.enabled(false);
+  const active = () =>
+    !entry.win.isClosed() && entry.surface === surface && panels.get(entry) === state;
+  try {
+    surface.clearHighlights();
+    await surface.replaceRanges(ranges, state.replace.getValue());
+    if (!active()) return;
+    entry.scheduleSaveOnFind?.(all ? "Replace All" : "Replace");
+    runSearch(entry, state);
+  } catch (error) {
+    console.error("[page] replacement failed:", error);
+    if (active()) {
+      notify("Could not replace the selected matches.", { title: "Page", timeout: 5000 });
+      runSearch(entry, state);
+    }
+  } finally {
+    state.replacing = false;
+    if (active()) for (const button of state.replaceButtons) button.enabled(true);
   }
-  state.matches = [];
-  state.activeIdx = -1;
-  updateCount(state);
-  entry.scheduleSaveOnFind?.("Replace All");
-  runSearch(entry, state);
 }

@@ -109,3 +109,9 @@ export type {
   RichTextRange,
   RichTextSelection,
 } from "../platform/renderer/types.ts";
+
+export { RichTextFailure } from "./internal/rich-text-failure.ts";
+export type {
+  RichTextHistory,
+  RichTextHistoryStep,
+} from "../platform/renderer/rich-text-contract.ts";

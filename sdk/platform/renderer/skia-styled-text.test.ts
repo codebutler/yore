@@ -135,7 +135,7 @@ test("the word under a point, and nothing past the line", () => {
   }
 });
 
-/** Lit pixels (and the rightmost lit column) of text drawn white on black. */
+/** Lit pixels (count, mask and rightmost column) of text drawn white on black. */
 function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCanvas"]>) => void) {
   const surface = kit.MakeSurface(120, 40)!;
   try {
@@ -153,12 +153,14 @@ function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCa
     image.delete();
     let lit = 0;
     let right = -1;
+    const mask = new Uint8Array(120 * 40);
     for (let i = 0; i < pixels.length; i += 4)
       if (pixels[i]! > 128) {
         lit++;
         right = Math.max(right, (i / 4) % 120);
+        mask[i / 4] = 1;
       }
-    return { lit, right };
+    return { lit, right, mask };
   } finally {
     surface.delete();
   }
@@ -169,8 +171,12 @@ test("bold in a face with no bold cut is faux bold: the glyph doubled one pixel 
   try {
     const plain = ink((c) => text.draw(c, "Hi", style, 0, 0, 120, kit.WHITE));
     const bold = ink((c) => text.draw(c, "Hi", { ...style, weight: "bold" }, 0, 0, 120, kit.WHITE));
-    expect(bold.lit).toBeGreaterThan(plain.lit * 1.3);
     expect(bold.right).toBe(plain.right + 1);
+    // Exactly the DOM's faux bold (`font-synthesis-weight: none` plus a 1px
+    // text shadow): the regular glyph and its copy one pixel right, with no
+    // synthetic emboldening of the face underneath.
+    const doubled = plain.mask.map((on, i) => (on || (i % 120 > 0 && plain.mask[i - 1]) ? 1 : 0));
+    expect(bold.mask).toEqual(doubled);
     // A bold run draws the same way.
     const run = ink((c) =>
       text.draw(

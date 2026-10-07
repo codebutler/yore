@@ -1,0 +1,140 @@
+import { expect, test } from "bun:test";
+import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { wordProcessorPolicy } from "./rich-text-policy.ts";
+import { richStyleFlow } from "./rich-style-flow.ts";
+import { richCssColor } from "./rich-css-color.ts";
+import { parseRichFontFamilies } from "./rich-text-families.ts";
+import { SkiaRichDocument } from "./skia-rich-document.ts";
+import { skiaRichParagraphPlan } from "./skia-rich-plan.ts";
+
+const isEmbed = (node: { tagName?: string }) => node.tagName === "IMG";
+function flow(html: string) {
+  return richStyleFlow(
+    parseRichHtml(
+      html,
+      wordProcessorPolicy(() => false),
+    ).root,
+    {
+      families: parseRichFontFamilies("serif"),
+      size: 14,
+      lineHeight: 1.5,
+      weight: 400,
+      style: "normal",
+      foreground: { rgb: [0, 0, 0], opacity: 1 },
+      paragraph: { alignment: "start", direction: "ltr" },
+    },
+    {
+      initialFamilies: parseRichFontFamilies("Times"),
+      monoFamilies: parseRichFontFamilies("monospace"),
+      metrics: () => ({
+        rootSize: 16,
+        absoluteSizes: {
+          "xx-small": 9,
+          "x-small": 10,
+          small: 13,
+          medium: 16,
+          large: 18,
+          "x-large": 24,
+          "xx-large": 32,
+          "xxx-large": 48,
+        },
+      }),
+      foreground: () => ({
+        initial: { rgb: [0, 0, 0], opacity: 1 },
+        link: { rgb: [0, 0, 238], opacity: 1 },
+        mark: { rgb: [0, 0, 0], opacity: 1 },
+        css: richCssColor,
+      }),
+    },
+    isEmbed,
+  );
+}
+const fonts = { named: () => null, generic: () => ["bundled"], fallback: ["bundled"] };
+const paint = {
+  color: () => new Float32Array([0, 0, 0, 1]),
+  icon: () => {
+    throw new Error("Unexpected icon");
+  },
+};
+const placement = { gapBefore: 0, insetLeft: 0, insetRight: 0, whitespace: "normal" } as const;
+
+test("rich plan reports missing inline families while preserving inherited fallback and hard breaks", () => {
+  const tree = flow(
+    '<p>a<span style="font-family:Missing,serif;font-style:oblique">b<br>c</span></p>',
+  );
+  if (
+    tree.kind !== "block" ||
+    tree.children[0].kind !== "block" ||
+    tree.children[0].children[0].kind !== "paragraph"
+  )
+    throw new Error("Missing paragraph");
+  const result = skiaRichParagraphPlan(tree.children[0].children[0], placement, fonts, paint);
+  expect(result.missingFamilies).toEqual(["Missing"]);
+  expect(result.plan.hardBreaks).toEqual([2]);
+  expect(result.plan.ranges.map((run) => [run.start, run.end, run.format.fontStyle])).toEqual([
+    [0, 1, "normal"],
+    [1, 2, "oblique"],
+    [2, 3, "oblique"],
+    [3, 4, "oblique"],
+  ]);
+  expect(result.plan.ranges[1].format.fontFamilies).toEqual(["bundled"]);
+});
+
+test("tree compilation rejects unresolved objects and inline direction before allocating shapes", async () => {
+  let shapes = 0;
+  const text = {
+    editingLayoutAsync: async () => {
+      shapes++;
+      throw new Error("Unexpected shaping");
+    },
+  };
+  for (const [html, error] of [
+    ['<p>first</p><p><img src="/img/clipart/a.svg"></p>', "requires object layout"],
+    ['<p>first</p><p><span dir="rtl">second</span></p>', "requires bidi context"],
+  ]) {
+    await expect(
+      SkiaRichDocument.prepareTree(text, flow(html), {
+        width: 200,
+        signal: new AbortController().signal,
+        fonts,
+        paint,
+        isEmbed,
+        place: () => placement,
+      }),
+    ).rejects.toThrow(error);
+  }
+  expect(shapes).toBe(0);
+});
+
+test("tree compilation preserves block ancestry and exact placement failure", async () => {
+  const failure = { reason: "table layout is not prepared" };
+  let shapes = 0;
+  const seen: (string | undefined)[][] = [];
+  const pending = SkiaRichDocument.prepareTree(
+    {
+      editingLayoutAsync: async () => {
+        shapes++;
+        throw new Error("Unexpected shaping");
+      },
+    },
+    flow("<blockquote><p>before</p><table><tr><td>cell</td></tr></table></blockquote>"),
+    {
+      width: 200,
+      signal: new AbortController().signal,
+      fonts,
+      paint,
+      isEmbed,
+      place: (_paragraph, ancestors) => {
+        seen.push(ancestors.map((block) => block.node.tagName));
+        if (ancestors.some((block) => block.node.tagName === "TABLE")) throw failure;
+        return placement;
+      },
+    },
+  );
+  expect(await pending.catch((error) => error)).toBe(failure);
+  expect(seen).toEqual([
+    [undefined, "BLOCKQUOTE", "P"],
+    [undefined, "BLOCKQUOTE", "TABLE", "TBODY", "TR", "TD"],
+  ]);
+  expect(shapes).toBe(0);
+});

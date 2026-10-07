@@ -39,10 +39,10 @@ import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor
 import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 interface DocBinding {
-  seed?: () => void;
-  push?: () => void;
+  seed?: () => void | Promise<void>;
+  push?: () => void | Promise<void>;
   observe?: () => void;
-  unobserve?: () => void;
+  unobserve?: () => void | Promise<void>;
 }
 
 // The status payload y-session's onStatusChange fires (see y-session.ts's
@@ -78,6 +78,7 @@ interface YoreLinkSession {
   state: string;
   memberCount: number;
   leaving: boolean;
+  retirement?: Promise<void>;
   awareness: awarenessProtocol.Awareness;
   ydoc: Y.Doc;
   role?: "host" | "peer";
@@ -99,6 +100,11 @@ export function createYoreLink<TEntry extends object>({
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
   let session: YoreLinkSession | null = null;
+  let seeding: {
+    entry: TEntry;
+    cancelled: boolean;
+    done: Promise<void>;
+  } | null = null;
 
   function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;
@@ -130,7 +136,36 @@ export function createYoreLink<TEntry extends object>({
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
-    binding.seed?.();
+    // Seeding can await editor work. A close during that wait must retire it
+    // before any transport is created.
+    if (seeding) await stopSharing(seeding.entry);
+    let finishSeed!: () => void;
+    const pendingSeed = {
+      entry,
+      cancelled: false,
+      done: new Promise<void>((resolve) => {
+        finishSeed = resolve;
+      }),
+    };
+    seeding = pendingSeed;
+    try {
+      await binding.seed?.();
+      if (pendingSeed.cancelled)
+        throw new DOMException("Collaboration start cancelled", "AbortError");
+    } catch (error) {
+      // No transport or observer exists yet. Release both local owners while
+      // retaining the original checkpoint failure for the caller.
+      try {
+        awareness.destroy();
+      } catch {}
+      try {
+        ydoc.destroy();
+      } catch {}
+      throw error;
+    } finally {
+      if (seeding === pendingSeed) seeding = null;
+      finishSeed();
+    }
     await beginSession(
       entry,
       { roomId, password: secret, role: "host" },
@@ -162,6 +197,7 @@ export function createYoreLink<TEntry extends object>({
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
+    if (seeding) await stopSharing(seeding.entry);
     await beginSession(
       entry,
       {
@@ -178,6 +214,11 @@ export function createYoreLink<TEntry extends object>({
   }
 
   async function stopSharing(entry: TEntry) {
+    if (seeding?.entry === entry) {
+      const pending = seeding;
+      pending.cancelled = true;
+      await pending.done;
+    }
     if (sharedEntry !== entry) return;
     const hooks = session?.hooks;
     await leaveSession();
@@ -193,19 +234,25 @@ export function createYoreLink<TEntry extends object>({
   // Escape hatch for app onQuit() — stop the active session regardless of
   // which entry owns it. Idempotent.
   async function stopActive() {
+    if (seeding) await stopSharing(seeding.entry);
     if (!sharedEntry) return;
     await stopSharing(sharedEntry);
   }
 
   // Forward a local mutation into the shared doc. Called from the app's
   // scheduleSave. No-op unless this entry is the active session.
-  function pushLocal(entry: TEntry) {
-    if (sharedEntry !== entry || !session) return;
+  function pushLocal(entry: TEntry): Promise<void> {
+    if (sharedEntry !== entry || !session || session.leaving) return Promise.resolve();
+    let work: Promise<void>;
     try {
-      session.binding.push?.();
-    } catch (e) {
-      console.error(`[${scheme}/collab] push threw:`, e);
+      work = Promise.resolve(session.binding.push?.());
+    } catch (error) {
+      work = Promise.reject(error);
     }
+    // Observe fire-and-forget callers while retaining the original rejection
+    // for callers that await publication.
+    void work.catch((error) => console.error(`[${scheme}/collab] push failed:`, error));
+    return work;
   }
 
   async function beginSession(
@@ -263,23 +310,30 @@ export function createYoreLink<TEntry extends object>({
     });
   }
 
-  async function leaveSession() {
-    if (!session || session.leaving) return;
-    session.leaving = true;
-    try {
-      session.binding.unobserve?.();
-    } catch {}
-    try {
-      await session.transport?.leave();
-    } catch {}
-    try {
-      session.awareness.destroy();
-    } catch {}
-    try {
-      session.ydoc.destroy();
-    } catch {}
-    session = null;
-    sharedEntry = null;
+  function leaveSession(): Promise<void> {
+    const current = session;
+    if (!current) return Promise.resolve();
+    if (current.retirement) return current.retirement;
+    current.leaving = true;
+    current.retirement = (async () => {
+      try {
+        await current.binding.unobserve?.();
+      } catch {}
+      try {
+        await current.transport?.leave();
+      } catch {}
+      try {
+        current.awareness.destroy();
+      } catch {}
+      try {
+        current.ydoc.destroy();
+      } catch {}
+      if (session === current) {
+        session = null;
+        sharedEntry = null;
+      }
+    })();
+    return current.retirement;
   }
 
   // A network drop tears the room down; y-session fires onTeardown which

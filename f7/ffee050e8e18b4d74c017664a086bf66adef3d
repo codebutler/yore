@@ -1,0 +1,19 @@
+blog/2026-10-07-page-on-skia-clipboard-and-find.md
+  s_adb950252e8aae::t_328456b68f4d33 1-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7ffee050e8e18b4d74c017664a086bf66adef3d",
+  "prompts": {},
+  "sessions": {
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

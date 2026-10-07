@@ -72,11 +72,22 @@ test("browser effects schedule one complete buffer at the requested time, with n
     bus.playSweep(360, 120, 0.15, "sawtooth", 0.1);
     bus.playTone(440, 0.06, "triangle", 0.12);
     expect(scheduled).toHaveLength(4);
-    expect(scheduled.slice(1).map((s) => s.data.length)).toEqual([4080, 8640, 4080]);
+    expect(scheduled.slice(1).map((s) => s.data.length)).toEqual([4081, 8640, 4081]);
     expect(scheduled.every((s) => s.data.some((x) => x !== 0))).toBe(true);
     expect(timer).not.toHaveBeenCalled();
+    const resonant = {
+      ...options,
+      frequency: 1000,
+      volume: 1,
+      filter: { type: "lowpass" as const, frequency: 1000, q: 10 },
+    };
+    const raw = renderTone(resonant);
+    expect(raw.some((x) => Math.abs(x) > 1)).toBe(true);
+    playSystemTone(resonant);
+    expect(scheduled[4].data).toEqual(raw.map((x) => Math.max(-1, Math.min(1, x))));
+    expect(timer).not.toHaveBeenCalled();
     for (const source of scheduled) source.end();
-    expect(disconnected).toBe(4);
+    expect(disconnected).toBe(5);
   } finally {
     timer.mockRestore();
     release();

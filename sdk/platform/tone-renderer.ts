@@ -206,6 +206,9 @@ export function createToneRenderer(
   if (noise) fillNoise(noise, options.noise ?? "white", random);
   const start = Math.ceil(delay * sampleRate);
   const count = length === 0 ? 0 : start + Math.ceil(length * sampleRate);
+  const peak = Math.max(volume, 0.0001);
+  const decayStep = decay > 0 ? (0.0001 / peak) ** (1 / (decay * sampleRate)) : 1;
+  let decayAmplitude: number | undefined;
   let index = 0,
     phase = 0,
     x1 = 0,
@@ -226,7 +229,7 @@ export function createToneRenderer(
         if (index < start) continue;
         const t = (index - start) / sampleRate;
         const progress = glideLength > 0 ? Math.min(t / glideLength, 1) : 1;
-        const hz = frequency * (end / frequency) ** progress;
+        const hz = end === frequency ? frequency : frequency * (end / frequency) ** progress;
         let sample =
           options.sourceDuration !== undefined && t >= options.sourceDuration
             ? 0
@@ -262,13 +265,19 @@ export function createToneRenderer(
         }
         let amplitude = volume;
         if (decay > 0) {
-          const peak = Math.max(volume, 0.0001);
-          amplitude =
-            t < attack
-              ? options.linearAttack
-                ? (volume * t) / attack
-                : 0.0001 * (peak / 0.0001) ** (t / attack)
-              : peak * (0.0001 / peak) ** Math.min((t - attack) / decay, 1);
+          if (t < attack) {
+            amplitude = options.linearAttack
+              ? (volume * t) / attack
+              : 0.0001 * (peak / 0.0001) ** (t / attack);
+          } else if (t >= attack + decay) {
+            amplitude = 0.0001;
+          } else {
+            // One exponent at the first decay sample, then the exact per-sample
+            // ratio. No repeated pow() over the long body of a chime.
+            decayAmplitude ??= peak * (0.0001 / peak) ** ((t - attack) / decay);
+            amplitude = decayAmplitude;
+            decayAmplitude *= decayStep;
+          }
         }
         data[i] = volume === 0 ? 0 : sample * amplitude;
       }

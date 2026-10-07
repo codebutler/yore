@@ -1927,6 +1927,7 @@ A ListView's row around a program's content: `leading`/`trailing` widgets, a `ru
 - `leading(_)` → `gui/lists.ListViewRow.leading` — `leading(widget as WidgetNode)`. A widget at the row's start (a glyph, a checkbox).
 - `trailing()` → `gui/lists.ListViewRow.trailing` — `trailing()`. A widget kept at the row's end, after anything added later.
 - `trailing(_)` → `gui/lists.ListViewRow.trailing` — `trailing(widget as WidgetNode)`. A widget kept at the row's end, after anything added later.
+- `plain()` → `gui/lists.ListViewRow.plain` — `plain()`. Makes the row its content alone: no padding, gap, hover or selected wash and the default cursor — for content that is a row by itself (a transcript's line).
 - `rule()` → `gui/lists.ListViewRow.rule` — `rule()`. Draws a hairline under the row.
 - `rule(_)` → `gui/lists.ListViewRow.rule` — `rule(on as Bool)`. Draws a hairline under the row.
 

@@ -475,6 +475,9 @@ export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListVie
       trailing: (a, _c) => {
         o.trailing(a.widget == null ? null : wrapWidgetNode.unwrap(a.widget));
       },
+      plain: (_a, _c) => {
+        o.plain();
+      },
       rule: (a, _c) => {
         o.rule(opt(a.on));
       },

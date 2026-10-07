@@ -462,7 +462,7 @@ export class Console extends Box {
           .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
           .onRowNeeded(({ key, row }) => {
             // A transcript line is the row: no row padding, wash or pointer.
-            row.p(0).gap(0).items("stretch").cursor("text").hover(new Style());
+            row.plain().items("stretch");
             const entry = this.#byId.get(key);
             if (entry) row.child(this.#line(entry).grow().minW(0));
           })

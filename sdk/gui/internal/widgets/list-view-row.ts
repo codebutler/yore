@@ -51,6 +51,24 @@ export class ListViewRow extends Box {
     return this;
   }
 
+  /** Makes the row its content alone: no padding, gap, hover or selected
+   *  wash and the default cursor — for content that is a row by itself (a
+   *  transcript's line). */
+  plain(): this {
+    const states = { ...this.state.paint.states };
+    delete states.hover;
+    delete states.selected;
+    return this.layout({
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      gap: 0,
+    })
+      .paint({ states })
+      .cursor("default");
+  }
+
   /** Draws a hairline under the row. */
   rule(on = true): this {
     return on ? this.borderBottom(accentColor(0.15)) : this.noBorder();

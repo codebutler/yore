@@ -729,6 +729,11 @@ class ListViewRow is Box {
   // A widget kept at the row's end, after anything added later.
   trailing(widget as WidgetNode) as ListViewRow
 
+  // Makes the row its content alone: no padding, gap, hover or selected wash
+  // and the default cursor — for content that is a row by itself (a
+  // transcript's line).
+  plain() as ListViewRow
+
   // Draws a hairline under the row.
   rule() as ListViewRow
 

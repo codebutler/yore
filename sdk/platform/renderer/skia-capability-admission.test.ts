@@ -15,7 +15,6 @@ const unsupportedKinds = [
   "engine-surface",
   "terminal-surface",
   "flash-console",
-  "pdf-page",
   "wasm4-console",
   "sheet",
   "slide",

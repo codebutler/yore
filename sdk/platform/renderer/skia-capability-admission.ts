@@ -11,7 +11,6 @@ export type SkiaUnsupportedDomainKind =
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
-  | "pdf-page"
   | "wasm4-console"
   | "sheet"
   | "slide"
@@ -27,7 +26,6 @@ export type SkiaRequiredCapability =
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
-  | "pdf-page-surface"
   | "wasm4-surface"
   | "sheet-surface"
   | "slide-surface"
@@ -43,7 +41,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
-  | "native-runtime:pdf"
   | "native-runtime:wasm4"
   | "native-editor:sheet"
   | "native-editor:slide"
@@ -86,7 +83,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
-  "pdf-page": { required: "pdf-page-surface", owner: "native-runtime:pdf" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
   sheet: { required: "sheet-surface", owner: "native-editor:sheet" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },

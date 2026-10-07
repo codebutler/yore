@@ -1,0 +1,63 @@
+package.json
+  s_14381e875138e7::t_964c104c310bac 24
+blog/2026-10-07-typing-into-page-on-skia.md
+  s_14381e875138e7::t_11307e95baea01 1-121
+blog/feed.xml
+  s_14381e875138e7::t_b0577deab6dd10 8-25
+docs/native-rich-text-editing.md
+  s_14381e875138e7::t_47b25950edf24f 3-57,3760-3847
+docs/repros/page-editing-browser.ts
+  s_14381e875138e7::t_deb11f28b6c16d 1-131
+docs/repros/page-editing.mjs
+  s_14381e875138e7::t_5da8ee4d6ce2c5 1-58
+scripts/native/page-editing-gpu.test.ts
+  s_14381e875138e7::t_731140f171809c 1-249
+sdk/gui/internal/rich-text/worker.ts
+  s_14381e875138e7::t_4102ac08effd53 2,34
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_14381e875138e7::t_de73d1199fc98e 5,21-25,37,40-49,83-96,98-99,127-130,268-475
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_14381e875138e7::t_bc556b8aa59d34 3-8,122-128,139-141,300
+sdk/platform/renderer/dom/rich-text.ts
+  s_14381e875138e7::t_a9764a1d487caa 10-16,392-395,417,425-439,442-445,455,458,470-480
+sdk/platform/renderer/rich-editor-key.test.ts
+  s_14381e875138e7::t_008402ade2e8ec 2-3,67-98
+sdk/platform/renderer/rich-editor-key.ts
+  s_14381e875138e7::t_782679e66eb356 1-2,70-97
+sdk/platform/renderer/rich-text-embeds.ts
+  s_14381e875138e7::t_f1cfa67106afd7 1-12
+sdk/platform/renderer/rich-text-input-type.ts
+  s_14381e875138e7::t_c015e4c5d9dde6 5-7,29-61
+sdk/platform/renderer/rich-text-words.test.ts
+  s_14381e875138e7::t_d7cbd9cd6bcbf7 1-62
+sdk/platform/renderer/rich-text-words.ts
+  s_14381e875138e7::t_9d7ca7bd38ad58 1-113
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_96b9e43a293c81 312,450-458,510-511,913-918,1797,1909-1910,1912-1917,2937-2947,4057-4086,4632-4647,4650-4653,4727-4735,4809-4816,5395
+sdk/platform/renderer/skia-rich-document.ts
+  s_14381e875138e7::t_d26e166f676e89 5,330-374,386-396,411-413,416-419
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_14381e875138e7::t_fb38b72bb580ef 19-20,60,95-101,104
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_14381e875138e7::t_274d25e705b8f1 12-13
+sdk/platform/renderer/skia-rich-surface.ts
+  s_14381e875138e7::t_6cfc4ee9cec817 3-7,16,34-35,64-69,186-221,226-238,240,245-266,278,298,315,331-339,347,353
+sdk/platform/renderer/skia-rich-text.ts
+  s_14381e875138e7::t_3ffaf98ae1b54c 11,32-52,56,68-79,138-149,158,306,349-606,682,788-794,846,876
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bae443878bda362ea73122d969e7161f2d240ad",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

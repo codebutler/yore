@@ -16,9 +16,13 @@ export class AudioHistory {
     if (rate !== this.rate || queued === 0) {
       this.rate = rate;
       this.written = 0;
-      // Existing output accepts at most two seconds of queued PCM. Retain that
-      // queue plus the longest analysis window, even at 192 kHz.
-      const capacity = Math.ceil(rate * (2 + AUDIO_ANALYSIS.waveSize / 48000)) + 2;
+      // Retain the submitted queue plus the longest analysis window. Streaming
+      // queues are bounded to two seconds; complete finite clips to thirty.
+      const capacity =
+        Math.ceil(
+          Math.max(rate * 2, queued + data.length / channels) +
+            (rate * AUDIO_ANALYSIS.waveSize) / 48000,
+        ) + 2;
       if (this.samples.length !== capacity) this.samples = new Float32Array(capacity);
     }
     const frames = data.length / channels;

@@ -1908,4 +1908,5 @@ down and pinned in a test rather than hidden.
 
 The lesson from this stretch is about the suite rather than the code: a test
 that only runs when someone hands it a native library is a test that mostly
-does not run. The faux-bold failure was waiting in plain sight for a week.
+does not run. The faux-bold failure shipped with the Text work and sat there,
+red, for anyone who ran the suite with a library.

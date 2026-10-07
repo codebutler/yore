@@ -1,4 +1,7 @@
-import type { TextRange, TextSelection } from "../text-input.ts";
+import type {
+  RichTextRange as TextRange,
+  RichTextSelection as TextSelection,
+} from "./rich-text-contract.ts";
 
 /** Where a pointer context menu acts. A press inside a non-empty selection
  * keeps it; anywhere else the caret moves to the pressed offset first, so the

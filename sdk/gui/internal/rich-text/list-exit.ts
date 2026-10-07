@@ -1,5 +1,5 @@
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const isList = (node: RichHtmlNode) => node.tagName === "UL" || node.tagName === "OL";
 

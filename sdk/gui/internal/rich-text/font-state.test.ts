@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "./html.ts";
+import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
 import { richFontAtPoint, richFontRuns } from "./font-state.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 import {

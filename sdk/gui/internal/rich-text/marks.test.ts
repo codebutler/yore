@@ -1,7 +1,11 @@
 import { richFontRuns } from "./font-state.ts";
 import { expect, test } from "bun:test";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
-import { parseRichHtml, serializeRichHtml, type RichHtmlPolicy } from "./html.ts";
+import {
+  parseRichHtml,
+  serializeRichHtml,
+  type RichHtmlPolicy,
+} from "../../../platform/renderer/rich-text-html.ts";
 import { setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import {
   createRichDocument,

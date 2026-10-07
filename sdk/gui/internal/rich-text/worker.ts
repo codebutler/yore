@@ -1,4 +1,5 @@
 import { richScriptFormatState } from "./script-state.ts";
+import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
 import { richDecorationFormatState } from "./decoration-state.ts";
 import { richLinkAt } from "./links.ts";
 import { richListKind } from "./list-format.ts";
@@ -9,7 +10,7 @@ import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { richSelectionPoints } from "./selection.ts";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import type { RichWorkerReply, RichWorkerRequest } from "./worker-contract.ts";
 
 const scope = self as unknown as {
@@ -30,14 +31,7 @@ const policy = wordProcessorPolicy((href) => {
   return verdict === 2;
 });
 const offsets: OffsetMapOpts = {
-  isEmbed: (node) => {
-    const rich = node as RichHtmlNode;
-    const classes = (rich.attributes.class ?? "").split(/\s+/u);
-    return (
-      (rich.tagName === "svg" && classes.includes("fancytext")) ||
-      (rich.tagName === "IMG" && classes.includes("clipart"))
-    );
-  },
+  isEmbed: (node) => isRichEmbed(node as RichHtmlNode),
 };
 scope.onmessage = ({ data }) => {
   active = data;

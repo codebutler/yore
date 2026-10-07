@@ -8,7 +8,7 @@
 
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
-import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
+import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type {
   RichTextAction,
   RichTextFormatCommand,
@@ -29,11 +29,42 @@ import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
-import type { Rect, ThemeColor, WidgetEvent, WidgetEventResponse, WidgetId } from "./types.ts";
+import { CaretBlink } from "./caret-blink.ts";
+import { isRichEmbed } from "./rich-text-embeds.ts";
+import { EditorClicks } from "./editor-clicks.ts";
+import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
+import type { RichEditingInput } from "./rich-editing-contract.ts";
+import { richEditorKeyCommand, richEditorNavigation } from "./rich-editor-key.ts";
+import { richInputSample } from "./rich-text-input-type.ts";
+import {
+  richGestureSelection,
+  richParagraphSelection,
+  richWordSelection,
+} from "./rich-text-words.ts";
+import type { RichTextTreePoint, RichTextTreeSelection } from "./rich-text-contract.ts";
+import { richContextMenuTarget } from "./rich-context-target.ts";
+import { decodeRichTextColor, richTextColorAttribute } from "./rich-text-color-value.ts";
+import { wordProcessorPolicy } from "./rich-text-policy.ts";
+import { resolveRichTreePoint, richTreePath } from "./rich-text-selection.ts";
+import type {
+  EventModifiers,
+  Rect,
+  ThemeColor,
+  WidgetEvent,
+  WidgetEventResponse,
+  WidgetId,
+} from "./types.ts";
 
 type RichTextEvent = Extract<
   WidgetEvent,
-  { type: "rich-text-input" | "rich-text-error" | "rich-text-selection" }
+  {
+    type:
+      | "rich-text-input"
+      | "rich-text-error"
+      | "rich-text-selection"
+      | "rich-text-paste"
+      | "rich-text-context-menu";
+  }
 >;
 
 export interface SkiaRichTextServices {
@@ -45,6 +76,25 @@ export interface SkiaRichTextServices {
   /** A theme colour as it paints now. */
   color(value: ThemeColor): InputColor;
   invalidate(): void;
+  /** How the host's keyboard spells shortcuts and navigation. */
+  readonly keyboardPlatform?: EditorKeyboardPlatform;
+  /** The host's plain-text clipboard, when it has one. */
+  readonly clipboard?: {
+    read(): string | null;
+    write(text: string): boolean;
+    /** The clipboard's HTML, when the host clipboard carries it. */
+    readHtml?(): string | null;
+    /** Offer plain text and HTML together, when the host clipboard can. */
+    writeRich?(text: string, html: string): boolean;
+  };
+  /** Whether a blinking caret should hold still. */
+  reducedMotion(): boolean;
+}
+
+export interface SkiaRichKey {
+  readonly key: string;
+  readonly modifiers: EventModifiers;
+  readonly composing: boolean;
 }
 
 /** Commands whose DOM implementation reads a browser projection that has no
@@ -53,15 +103,11 @@ const UNAVAILABLE = new Set<RichTextAction["type"]>([
   "checkpoint-nodes",
   "read-document",
   "read-nodes",
-  "set-highlights",
-  "reveal-highlight",
-  "read-selected-embed",
   "read-embed-rect",
   "read-embed-layout",
   "read-embed-attribute",
   "replace-embed",
   "remove-embed",
-  "select-embed",
   "set-embed-layout",
   "export-pdf",
 ]);
@@ -73,9 +119,6 @@ export class SkiaRichTextUnavailableError extends Error {
     this.name = "SkiaRichTextUnavailableError";
   }
 }
-
-// The profile's documents have no atomic embeds yet: the compiler refuses them.
-const noEmbeds = (_node: RichTextTreeNode) => false;
 
 function sameRect(a: Rect, b: Rect): boolean {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
@@ -108,6 +151,25 @@ export class SkiaRichText {
   #presentedTheme: string | null = null;
   #requestedTheme: string | null = null;
   readonly #retired = new Error("Skia rich-text editor is retired");
+  readonly #blink: CaretBlink;
+  readonly #clicks = new EditorClicks();
+  #focused = false;
+  /** Find's marks, in offset space; dropped once the text they were found in changes. */
+  #find: {
+    readonly ranges: readonly RichTextRange[];
+    active: number;
+    readonly text: string;
+    tree?: { readonly root: RichTextTreeNode; readonly selections: RichTextTreeSelection[] };
+  } | null = null;
+  #composing = false;
+  #pointer: {
+    readonly revision: number;
+    /** The presented document the gesture's points belong to. */
+    readonly html: string;
+    /** The selection the gesture began with: a caret, a word or a paragraph. */
+    readonly origin: RichTextTreeSelection;
+    selection: RichTextTreeSelection;
+  } | null = null;
 
   constructor(
     readonly id: WidgetId,
@@ -116,6 +178,7 @@ export class SkiaRichText {
     html: string,
   ) {
     this.#viewport = viewport(rect);
+    this.#blink = new CaretBlink(() => services.invalidate());
     this.#surface = new SkiaRichSurface(
       services.kit,
       this.#viewport,
@@ -263,7 +326,8 @@ export class SkiaRichText {
       canvas,
       foreground,
       this.services.color({ token: "accent", opacity: 0.3 }),
-      focused && this.#editable,
+      focused && this.#editable && this.#blink.visible,
+      this.#highlightRects(),
     );
   }
 
@@ -272,6 +336,39 @@ export class SkiaRichText {
     return tokens
       .map((token) => Array.from(this.services.color({ token, opacity: 1 })).join(","))
       .join(";");
+  }
+
+  /** Find's marks as the word processor paints them: accent at 0.25, the
+   * current one at 0.5. */
+  #highlightRects(): {
+    readonly rect: Rect;
+    readonly color: InputColor;
+    readonly text?: InputColor;
+  }[] {
+    const find = this.#find;
+    const snapshot = this.#owner.presented;
+    if (!find || !snapshot) return [];
+    if (snapshot.state.text !== find.text) {
+      this.#find = null;
+      return [];
+    }
+    // Mapped once per presentation, not per frame.
+    if (find.tree?.root !== snapshot.presentation.root) {
+      const root = snapshot.presentation.root;
+      find.tree = { root, selections: this.#treeRanges(root, find.ranges) };
+    }
+    const marks: { rect: Rect; color: InputColor; text?: InputColor }[] = [];
+    // The current match also repaints its text in the foreground, as the
+    // word processor's active highlight does, so a match coloured near the
+    // accent stays readable.
+    const foreground = this.services.color({ token: "foreground", opacity: 1 });
+    find.tree.selections.forEach((selection, index) => {
+      const active = index === find.active;
+      const color = this.services.color({ token: "accent", opacity: active ? 0.5 : 0.25 });
+      for (const rect of this.#surface.rangeRects(selection))
+        marks.push(active ? { rect, color, text: foreground } : { rect, color });
+    });
+    return marks;
   }
 
   #drawRefusal(canvas: SkiaCanvas): void {
@@ -304,6 +401,367 @@ export class SkiaRichText {
       canvas.restore();
       paint.delete();
     }
+  }
+
+  // ── input ──────────────────────────────────────────────────────────────
+
+  get composing(): boolean {
+    return this.#composing;
+  }
+
+  /** Keyboard focus moved onto or off the editor. Losing it ends any
+   * composition, as the browser's input element does. */
+  focus(focused: boolean): void {
+    this.#check();
+    this.#focused = focused;
+    if (!focused) {
+      this.#clicks.reset();
+      if (this.#composing) {
+        this.#composing = false;
+        this.#send({ type: "cancel-composition" });
+      }
+    }
+    this.#syncBlink();
+    this.services.invalidate();
+  }
+
+  #syncBlink(): void {
+    this.#blink.enable(this.#focused && !this.#composing && !this.services.reducedMotion());
+    this.#blink.reset();
+  }
+
+  /** Text and composition from the host's text-input service. An input method
+   * ends a composition with its final text, which commits it. */
+  textInput(
+    input:
+      | { readonly type: "text"; readonly text: string }
+      | {
+          readonly type: "preedit";
+          readonly text: string;
+          readonly start: number;
+          readonly length: number;
+        },
+  ): void {
+    this.#check();
+    if (!this.#editable) return;
+    if (input.type === "text") {
+      if (this.#composing) {
+        this.#composing = false;
+        this.#send({ type: "commit-composition", text: input.text });
+      } else if (input.text) this.#send({ type: "insert-text", text: input.text });
+    } else {
+      if (!this.#composing && !input.text) return;
+      this.#composing = true;
+      this.#send({
+        type: "preedit",
+        text: input.text,
+        start: input.start,
+        length: input.length,
+      });
+    }
+    this.#syncBlink();
+  }
+
+  /** A key the widget's own handlers left alone. Returns whether it was an
+   * editing key here: navigation, select all, deletion, line breaks, undo
+   * and redo, and the clipboard. A read-only document only navigates, selects
+   * and copies; its editing keys are not handled, never failed. */
+  key({ key, modifiers, composing }: SkiaRichKey): boolean {
+    this.#check();
+    if (composing || this.#composing || !this.#owner.presented) return false;
+    const platform = this.services.keyboardPlatform ?? "other";
+    const navigation = richEditorNavigation(key, modifiers, platform);
+    if (navigation) {
+      this.#observe(this.#navigate(navigation));
+      this.#blink.reset();
+      return true;
+    }
+    if (editorPrimaryModifier(modifiers, platform) && !modifiers.alt) {
+      const lower = key.toLowerCase();
+      if (lower === "c" || lower === "x") return this.#copy(lower === "x");
+      if (lower === "v") return this.#paste(modifiers.shift);
+    }
+    const command = richEditorKeyCommand(key, modifiers, platform);
+    if (!command) return false;
+    if (command.type === "select-all") {
+      this.#observe(
+        this.#owner.selectFromHost(async (value) => ({
+          anchor: { path: [], offset: 0 },
+          focus: { path: [], offset: value.presentation.root.childNodes.length },
+        })),
+      );
+      return true;
+    }
+    if (!this.#editable) return false;
+    this.#send(command);
+    return true;
+  }
+
+  #navigate(navigation: NonNullable<ReturnType<typeof richEditorNavigation>>): Promise<unknown> {
+    const { direction, extend } = navigation;
+    // Left and Right stay physical: the layout resolves them with the
+    // paragraph's direction. Up, Down, Home and End are already logical.
+    const logical = direction === "left" || direction === "backward" ? -1 : 1;
+    const physical = direction === "left" || direction === "right" ? direction : null;
+    switch (navigation.granularity) {
+      case "line":
+        return this.#surface.moveVertical(logical, extend);
+      case "character":
+      case "word":
+        if (!physical) throw new Error("Rich character and word moves are Left or Right");
+        return this.#surface.moveHorizontal(physical, navigation.granularity, extend);
+      case "lineboundary":
+        return physical
+          ? this.#surface.moveLineEdge(physical, extend)
+          : this.#surface.moveBoundary("line", logical, extend);
+      case "paragraphboundary":
+        return this.#surface.moveBoundary("paragraph", logical, extend);
+      case "documentboundary":
+        return this.#surface.moveBoundary("document", logical, extend);
+    }
+  }
+
+  /** Copy (or cut) the selection: its rendered text, and, where the host
+   * clipboard takes HTML, the selection's markup with theme colours written as
+   * the colours they paint now (the browser's copy does the same). */
+  #copy(cut: boolean): boolean {
+    const clipboard = this.services.clipboard;
+    if (!clipboard) throw new Error("Rich clipboard requires a host clipboard service");
+    if (cut && !this.#editable) return false;
+    // With nothing selected the browser's copy leaves the clipboard alone (its
+    // deferred write is rejected), and so does this one. The key is still the
+    // editor's, so it does nothing else either.
+    const write = async (fragment: RichSelectionFragment) => {
+      if (!fragment.offsetText) return;
+      const text = richRenderedText(fragment.root, isRichEmbed);
+      const written = clipboard.writeRich
+        ? clipboard.writeRich(text, await this.#clipboardHtml(fragment.root))
+        : clipboard.write(text);
+      if (!written) throw new Error("The host clipboard refused the copied content");
+    };
+    this.#observe(
+      (cut ? this.#owner.cutInput(write) : this.#owner.copyInput(write)).then(() => {
+        if (cut) this.#input("deleteByCut");
+      }),
+    );
+    return true;
+  }
+
+  async #clipboardHtml(root: RichTextTreeNode): Promise<string> {
+    const { admitRichHtmlTree } = await import("./rich-text-html.ts");
+    const resolve = (node: RichTextTreeNode): RichTextTreeNode => {
+      if (node.nodeType !== 1 && node.nodeType !== 11) return node;
+      const childNodes = node.childNodes.map(resolve);
+      const value = node.attributes[richTextColorAttribute];
+      if (value === undefined) return { ...node, childNodes };
+      const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
+      const color = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+      const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
+      const style = (attributes.style ?? "").replace(/(^|;)\s*color\s*:[^;]*/giu, "$1").trim();
+      return {
+        ...node,
+        childNodes,
+        attributes: {
+          ...attributes,
+          style: `${style}${style && !style.endsWith(";") ? ";" : ""}color: ${color}`,
+        },
+      };
+    };
+    // The fragment comes from the admitted document, so its links already
+    // passed the document's link policy.
+    return admitRichHtmlTree(
+      resolve(root),
+      wordProcessorPolicy(() => true),
+    ).html;
+  }
+
+  /** Paste the host clipboard, asking the application first as the browser's
+   * paste event does (it may cancel or replace the content). HTML is pasted
+   * as HTML (sanitized by the owner's policy) unless Shift is held. */
+  #paste(shift: boolean): boolean {
+    const clipboard = this.services.clipboard;
+    if (!clipboard) throw new Error("Rich clipboard requires a host clipboard service");
+    if (!this.#editable) return false;
+    const text = clipboard.read() ?? "";
+    const html = clipboard.readHtml?.() ?? "";
+    if (!text && !html) return true;
+    const response = this.services.emit({
+      type: "rich-text-paste",
+      id: this.id,
+      sample: { text, html, shift },
+    });
+    const verdict = response.type === "rich-text-paste" ? response.verdict : "default";
+    if (verdict === "cancel") return true;
+    this.#send({
+      type: "paste",
+      content:
+        typeof verdict === "object"
+          ? "insertHtml" in verdict
+            ? { type: "html", html: verdict.insertHtml }
+            : { type: "paste-text", text: verdict.insertText }
+          : html && !shift
+            ? { type: "html", html }
+            : { type: "paste-text", text },
+    });
+    return true;
+  }
+
+  /** A secondary press: the caret moves to the pressed place unless it was
+   * inside the selection, then the application is asked for its menu. Returns
+   * whether the application showed one. */
+  contextMenu(
+    x: number | null,
+    y: number | null,
+    clientX: number,
+    clientY: number,
+    modifiers: EventModifiers,
+  ): boolean {
+    this.#check();
+    const snapshot = this.#owner.presented;
+    if (!snapshot || this.#refusal) return false;
+    let selection = this.#selection();
+    let moved = false;
+    // A keyboard-invoked menu acts on the selection where it is.
+    const hit = x === null || y === null ? null : this.#surface.hitAt(x, y);
+    if (hit && hit.revision === snapshot.state.revision) {
+      const place = richContextMenuTarget(
+        selection,
+        this.#offsetOf(snapshot.presentation.root, hit.point),
+      );
+      if (place.move) {
+        this.command({ type: "set-selection", selection: place.move });
+        selection = place.selection;
+        moved = true;
+      }
+    }
+    const caret = selection ? Math.min(selection.from, selection.to) : null;
+    const response = this.services.emit({
+      type: "rich-text-context-menu",
+      id: this.id,
+      sample: {
+        clientX,
+        clientY,
+        modifiers,
+        selection,
+        selectedText: moved ? "" : richRangeText(snapshot.presentation.root, snapshot.selection),
+        link: caret === null ? null : this.#linkAt(caret),
+        embed: null,
+        editable: this.#editable,
+      },
+    });
+    return response.type !== "ignored";
+  }
+
+  /** A tree point's offset in the editing offset space. */
+  #offsetOf(root: RichTextTreeNode, point: RichTextTreePoint): number | null {
+    const map = buildOffsetMap(root, { isEmbed: (node) => isRichEmbed(node as RichTextTreeNode) });
+    return map.offsetOf(resolveRichTreePoint(root, point), point.offset);
+  }
+
+  /** Offset ranges as tree selections, in the presented document. */
+  #treeRanges(root: RichTextTreeNode, ranges: readonly RichTextRange[]): RichTextTreeSelection[] {
+    const map = buildOffsetMap(root, { isEmbed: (node) => isRichEmbed(node as RichTextTreeNode) });
+    const point = (offset: number, bias: "start" | "end"): RichTextTreePoint => {
+      const at = map.pointAt(offset, bias);
+      const path = richTreePath(root, at.node as RichTextTreeNode);
+      if (!path) throw new Error("Rich offset is outside the presented document");
+      return { path, offset: at.offset };
+    };
+    return ranges.map((range) => ({
+      anchor: point(range.from, "start"),
+      focus: point(range.to, "end"),
+    }));
+  }
+
+  #send(command: RichEditingInput): void {
+    const sample = richInputSample(command);
+    this.#blink.reset();
+    this.#observe(
+      this.#owner.input(command).then(() => {
+        // Only accepted, presented input reaches the application's dirty and
+        // save hooks; a provisional composition is not a persistence event.
+        if (sample && !this.#disposed)
+          this.services.emit({ type: "rich-text-input", id: this.id, sample });
+      }),
+    );
+  }
+
+  /** A primary-button gesture in the viewport's coordinates. Two presses
+   * select a word and three a paragraph; Shift extends the selection. The
+   * selection is painted while the gesture runs and sent once, when it ends. */
+  pointer(
+    phase: "down" | "move" | "up" | "cancel",
+    x: number,
+    y: number,
+    shift: boolean,
+    time: number,
+  ): void {
+    this.#check();
+    if (this.#refusal) return;
+    if (phase === "cancel") {
+      this.#pointer = null;
+      this.#surface.setProvisional(0, null);
+      return;
+    }
+    if (phase === "down") {
+      const snapshot = this.#owner.presented;
+      if (!snapshot) return;
+      const clicks = this.#clicks.press(x, y, time);
+      const hit = this.#surface.hitAt(x, y);
+      if (hit.revision !== snapshot.state.revision) return;
+      const root = snapshot.presentation.root;
+      const caret = shift ? snapshot.selection.anchor : hit.point;
+      const origin =
+        clicks === 2
+          ? richWordSelection(root, hit.point, isRichEmbed)
+          : clicks === 3
+            ? richParagraphSelection(root, hit.point, isRichEmbed)
+            : { anchor: caret, focus: caret };
+      const selection = richGestureSelection(origin, hit.point);
+      this.#pointer = {
+        revision: hit.revision,
+        html: snapshot.presentation.html,
+        origin,
+        selection,
+      };
+      this.#surface.setProvisional(hit.revision, selection);
+      this.#blink.reset();
+      return;
+    }
+    const gesture = this.#pointer;
+    if (!gesture) return;
+    if (phase === "move") {
+      this.#surface.scrollTowards(x, y);
+      const hit = this.#surface.hitAt(x, y);
+      if (this.#owner.presented?.presentation.html !== gesture.html) {
+        this.#pointer = null;
+        this.#surface.setProvisional(0, null);
+        return;
+      }
+      gesture.selection = richGestureSelection(gesture.origin, hit.point);
+      this.#surface.setProvisional(hit.revision, gesture.selection);
+      return;
+    }
+    this.#pointer = null;
+    this.#observe(
+      this.#owner
+        // Commit after the input queued before it. A selection-only change in
+        // between (the first press of a double click) leaves the tree the
+        // gesture measured; any edit makes its points stale.
+        .selectFromHost(async (value) => {
+          if (value.presentation.html !== gesture.html)
+            throw new Error("Rich pointer selection outlived its document");
+          return gesture.selection;
+        })
+        .finally(() => {
+          if (!this.#disposed) this.#surface.setProvisional(0, null);
+        }),
+    );
+  }
+
+  scroll(dx: number, dy: number): void {
+    this.#check();
+    this.#surface.scrollBy(dx, dy);
   }
 
   /** The editor's caret in the viewport's coordinates, or null without one. */
@@ -381,7 +839,7 @@ export class SkiaRichText {
       case "read-plain-text":
         return {
           type: "string",
-          value: richRenderedText(this.#presented().presentation.root, noEmbeds),
+          value: richRenderedText(this.#presented().presentation.root, isRichEmbed),
         };
       case "read-length":
         return { type: "number", value: this.#presented().state.text.length };
@@ -487,10 +945,43 @@ export class SkiaRichText {
           ),
         };
       }
-      case "clear-highlights":
-        // No highlight can have been set (`set-highlights` is refused), so
-        // there is nothing to clear.
+      case "read-selected-embed":
+        // No presented document holds an embed yet (the layout refuses them),
+        // so none can be selected.
+        return { type: "embed", value: null };
+      case "select-embed":
+        if (action.embedId !== null) throw new SkiaRichTextUnavailableError("select-embed");
         return null;
+      case "set-highlights": {
+        const snapshot = this.#presented();
+        if (!action.ranges.length) {
+          this.#find = null;
+          this.services.invalidate();
+          return null;
+        }
+        // Validation copies the ranges; caller order keeps the active index.
+        richReplacementRanges(action.ranges, snapshot.state.text.length);
+        this.#find = {
+          ranges: action.ranges.map((range) => ({ ...range })),
+          active: action.activeIndex,
+          text: snapshot.state.text,
+        };
+        this.services.invalidate();
+        return null;
+      }
+      case "clear-highlights":
+        this.#find = null;
+        this.services.invalidate();
+        return null;
+      case "reveal-highlight": {
+        const find = this.#find;
+        const range = find?.ranges[action.index];
+        if (!find || !range) return null;
+        find.active = action.index;
+        this.command({ type: "set-selection", selection: range });
+        this.services.invalidate();
+        return null;
+      }
       case "set-editable":
         this.#editable = action.editable;
         this.services.invalidate();
@@ -505,8 +996,10 @@ export class SkiaRichText {
 
   #format(command: RichTextFormatCommand, value?: string): void {
     this.#presented();
-    if (command === "copy" || command === "cut")
-      throw new SkiaRichTextUnavailableError(`format ${command}`);
+    if (command === "copy" || command === "cut") {
+      this.#copy(command === "cut");
+      return;
+    }
     const work = this.#owner.format(command, value);
     this.#observe(
       work.then(() => {
@@ -538,7 +1031,7 @@ export class SkiaRichText {
   /** The anchor covering a flat offset, read from the presented tree. */
   #linkAt(at: number): RichTextLinkInfo | null {
     const root = this.#presented().presentation.root;
-    const map = buildOffsetMap(root, { isEmbed: (node) => noEmbeds(node as RichTextTreeNode) });
+    const map = buildOffsetMap(root, { isEmbed: (node) => isRichEmbed(node as RichTextTreeNode) });
     const target = map.pointAt(at, "start").node;
     const ancestors: RichTextTreeNode[] = [];
     const find = (node: RichTextTreeNode): boolean => {
@@ -568,6 +1061,7 @@ export class SkiaRichText {
   dispose(): Promise<void> {
     if (this.#disposed) return Promise.resolve();
     this.#disposed = true;
+    this.#blink.dispose();
     return this.#surface.dispose();
   }
 }

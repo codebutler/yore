@@ -85,7 +85,7 @@ export class VectorCanvasSurface {
     this.#style.textContent = `
       .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; display:flex; align-items:flex-start; justify-content:flex-start; }
       .vector-canvas-scroll[data-appearance="plain"] { align-items:stretch; justify-content:stretch; }
-      .vector-canvas-stage { position:relative; flex:none; background-color:#fff;
+      .vector-canvas-stage { position:relative; flex:none; letter-spacing:normal; background-color:#fff;
         background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),
           linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);
         background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
@@ -112,7 +112,6 @@ export class VectorCanvasSurface {
     this.#state = state;
     this.#scroll.dataset.appearance = state.appearance ?? "checker";
     this.#stage.dataset.appearance = state.appearance ?? "checker";
-    this.#stage.style.cursor = state.cursor ?? "default";
     this.#stage.style.width = `${Math.max(1, finite(state.width, 1))}px`;
     this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
     this.#renderTree(this.#content, vectorSvgLayer(state, state.content));

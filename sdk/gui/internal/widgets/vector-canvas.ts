@@ -17,6 +17,7 @@ import {
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { resolveThemeColor } from "../../../platform/theme-palette.ts";
+import { vectorViewTransform } from "../../../platform/renderer/vector-canvas-geometry.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
 import { CORE_FONT_ASSETS } from "../../../platform/font-assets.ts";
@@ -168,6 +169,7 @@ export class VectorCanvas extends Widget {
     this.#state = state;
     const { textEditor, ...drawing } = state;
     this.content({ vectorCanvas: drawing });
+    this.cursor(state.cursor ?? "default");
     this.#syncEditor(textEditor ?? null);
     return this;
   }
@@ -246,12 +248,10 @@ export class VectorCanvas extends Widget {
     if (open && (!editor || open.key !== editor.key)) this.#closeEditor(null);
     if (!editor) return;
     const scene = this.#state;
-    const box = scene.viewBox ?? { x: 0, y: 0, width: scene.width, height: scene.height };
-    const sx = scene.width / Math.max(1, box.width);
-    const sy = scene.height / Math.max(1, box.height);
-    const left = (editor.x - box.x) * sx;
-    const top = (editor.y - box.y) * sy;
-    const fontSize = (editor.fontSize ?? 14) * sy;
+    const view = vectorViewTransform(scene);
+    const left = view.dx + editor.x * view.scale;
+    const top = view.dy + editor.y * view.scale;
+    const fontSize = (editor.fontSize ?? 14) * view.scale;
     const lineHeight = editor.lineHeight ?? 1.3;
     let field = this.#editor?.field;
     if (!field) {
@@ -313,9 +313,9 @@ export class VectorCanvas extends Widget {
       .lineHeight(lineHeight)
       .pre();
     this.#editorBox = {
-      minHeight: Math.max(1, editor.height * sy),
+      minHeight: Math.max(1, editor.height * view.scale),
       // The field may run to the scene's right edge before it wraps.
-      maxWidth: Math.max(editor.width * sx, scene.width - left),
+      maxWidth: Math.max(editor.width * view.scale, scene.width - left),
       lineHeight: fontSize * lineHeight,
     };
     this.#sizeEditor();

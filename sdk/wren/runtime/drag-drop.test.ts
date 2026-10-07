@@ -17,33 +17,33 @@ import { wireByName } from "./test-wiring.ts";
  *  wires them, as the Events panel would. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
-/** Form1 with listBox1 (c_1) and listBox2 (c_2), and the code given. */
+/** Form1 with listView1 (c_1) and listView2 (c_2), and the code given. */
 function twoLists(code: string): ProjectDoc {
   const p = blankProject();
   let doc: FormDoc = p.forms[0]!.doc;
-  doc = addControl(doc, "ListBox", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
-  doc = addControl(doc, "ListBox", { rect: { x: 200, y: 10 }, id: "c_2" }).doc;
+  doc = addControl(doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+  doc = addControl(doc, "ListView", { rect: { x: 200, y: 10 }, id: "c_2" }).doc;
   return replaceForm(p, "f_1", setCode(doc, code));
 }
 
 const MOVE = `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() {
-    listBox1.options = ["apple", "pear"]
+    listView1.options = ["apple", "pear"]
   }
-  name_(list) { list == listBox1 ? "listBox1" : list == listBox2 ? "listBox2" : list }
-  listBox1_DragStart(e) {
+  name_(list) { list == listView1 ? "listView1" : list == listView2 ? "listView2" : list }
+  listView1_DragStart(e) {
     System.print("start %(name_(e.source)) at %(e.x),%(e.y)")
-    listBox1.dragData = listBox1.getOption(1)
+    listView1.dragData = listView1.getOption(1)
   }
-  listBox2_DragOver(e) {
+  listView2_DragOver(e) {
     System.print("over %(e.state) %(name_(e.source)) from %(name_(e.dragSource)) with %(e.data)")
   }
-  listBox2_Drop(e) {
+  listView2_Drop(e) {
     System.print("drop %(e.data) on %(name_(e.source)) at %(e.x),%(e.y)")
     e.source.addOption(e.data)
   }
-  listBox1_DragEnd(e) {
+  listView1_DragEnd(e) {
     System.print("end dropped=%(e.dropped) target=%(name_(e.target))")
     if (e.dropped) e.source.removeOptionAt(1)
   }
@@ -53,40 +53,40 @@ class Form1 is Form {
 describe("drag and drop events", () => {
   test("DragStart sets what the drag carries; DragOver and Drop see it; DragEnd hears the drop", async () => {
     const run = await startTestRun(twoLists(MOVE));
-    await run.fire("listBox1", "DragStart", { x: 3, y: 4 });
+    await run.fire("listView1", "DragStart", { x: 3, y: 4 });
     // What DragStart set is the control's dragData: the toolkit reads it at the drop.
-    expect(run.get("listBox1", "dragData")).toBe("pear");
-    const from = { dragSource: run.ref("listBox1"), data: "pear" };
-    await run.fire("listBox2", "DragOver", { state: "enter", x: 5, y: 6, ...from });
-    await run.fire("listBox2", "Drop", { x: 5, y: 6, paths: [], ...from });
-    await run.fire("listBox1", "DragEnd", { dropped: true, target: run.ref("listBox2") });
+    expect(run.get("listView1", "dragData")).toBe("pear");
+    const from = { dragSource: run.ref("listView1"), data: "pear" };
+    await run.fire("listView2", "DragOver", { state: "enter", x: 5, y: 6, ...from });
+    await run.fire("listView2", "Drop", { x: 5, y: 6, paths: [], ...from });
+    await run.fire("listView1", "DragEnd", { dropped: true, target: run.ref("listView2") });
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      "start listBox1 at 3,4\nover enter listBox2 from listBox1 with pear\ndrop pear on listBox2 at 5,6\nend dropped=true target=listBox2\n",
+      "start listView1 at 3,4\nover enter listView2 from listView1 with pear\ndrop pear on listView2 at 5,6\nend dropped=true target=listView2\n",
     );
-    expect(run.get("listBox1", "options")).toBe("apple");
-    expect(run.get("listBox2", "options")).toBe("pear");
+    expect(run.get("listView1", "options")).toBe("apple");
+    expect(run.get("listView2", "options")).toBe("pear");
     run.vm.dispose();
   });
 
   test("a drag with no data: e.data is null, e.dragSource the dragged control", async () => {
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
-import "gui/lists" for ListBox
+import "gui/lists" for ListView
 class Form1 is Form {
-  listBox2_Drop(e) { System.print("from listBox1: %(e.dragSource == listBox1) (a ListBox: %(e.dragSource is ListBox)), data %(e.data), paths %(e.paths)") }
+  listView2_Drop(e) { System.print("from listView1: %(e.dragSource == listView1) (a ListBox: %(e.dragSource is ListView)), data %(e.data), paths %(e.paths)") }
 }
 `),
     );
-    await run.fire("listBox2", "Drop", {
+    await run.fire("listView2", "Drop", {
       x: 1,
       y: 1,
-      dragSource: run.ref("listBox1"),
+      dragSource: run.ref("listView1"),
       data: null,
       paths: [],
     });
     expect(run.vm.errors()).toEqual([]);
-    expect(run.vm.output()).toBe("from listBox1: true (a ListBox: true), data null, paths []\n");
+    expect(run.vm.output()).toBe("from listView1: true (a ListBox: true), data null, paths []\n");
     run.vm.dispose();
   });
 
@@ -94,13 +94,13 @@ class Form1 is Form {
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
 class Form1 is Form {
-  listBox1_DragStart(e) {
-    if (listBox1.selectedIndex == null) e.preventDefault()
+  listView1_DragStart(e) {
+    if (listView1.selectedIndex == null) e.preventDefault()
   }
 }
 `),
     );
-    await run.fire("listBox1", "DragStart", { x: 1, y: 1, serial: 7 });
+    await run.fire("listView1", "DragStart", { x: 1, y: 1, serial: 7 });
     expect(run.vm.errors()).toEqual([]);
     expect(run.prevented).toEqual([7]);
     run.vm.dispose();
@@ -111,7 +111,7 @@ class Form1 is Form {
       twoLists(`import "gui/form" for Form
 class Form1 is Form {
   Form_Drop(e) {
-    for (path in e.paths) listBox1.addOption(path)
+    for (path in e.paths) listView1.addOption(path)
     System.print("%(e.paths.count) on %(e.source) at %(e.x),%(e.y); source %(e.dragSource)")
   }
 }
@@ -126,19 +126,19 @@ class Form1 is Form {
     });
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("2 on Form1 at 9,10; source null\n");
-    expect(run.get("listBox1", "options")).toBe("/Home/a.txt\n/Home/b c.txt");
+    expect(run.get("listView1", "options")).toBe("/Home/a.txt\n/Home/b c.txt");
     run.vm.dispose();
   });
 
   test("a drag event survives a modal form's loop (its events arrive as JSON)", async () => {
     let p = twoLists(`import "gui/form" for Form
 class Form1 is Form {
-  listBox1_Click() { Forms.Form2.showDialog() }
+  listView1_Click() { Forms.Form2.showDialog() }
 }
 `);
     p = addForm(p, "f_2").project;
-    // Form2's list is its own listBox1 (names belong to their form, M2).
-    const two = addControl(p.forms[1]!.doc, "ListBox", { rect: { x: 10, y: 10 }, id: "c_3" });
+    // Form2's list is its own listView1 (names belong to their form, M2).
+    const two = addControl(p.forms[1]!.doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_3" });
     p = replaceForm(
       p,
       "f_2",
@@ -146,8 +146,8 @@ class Form1 is Form {
         two.doc,
         `import "gui/form" for Form
 class Form2 is Form {
-  listBox1_Drop(e) {
-    System.print("dropped mine: %(e.dragSource == listBox1), on mine: %(e.source == listBox1)")
+  listView1_Drop(e) {
+    System.print("dropped mine: %(e.dragSource == listView1), on mine: %(e.source == listView1)")
     this.close()
   }
 }
@@ -155,14 +155,14 @@ class Form2 is Form {
       ),
     );
     const run = await startTestRun(p);
-    run.modal("Form2.listBox1", "Drop", {
+    run.modal("Form2.listView1", "Drop", {
       x: 1,
       y: 1,
       dragSource: run.ref("c_3"),
       data: null,
       paths: [],
     });
-    await run.fire("listBox1", "Click");
+    await run.fire("listView1", "Click");
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("dropped mine: true, on mine: true\n");
     run.vm.dispose();
@@ -175,9 +175,9 @@ describe("drag events through F11's routes", () => {
 import "gui/toolkit" for DragOverSample, DropSample
 class Form1 is Form {
   anyOver(e) {
-    System.print("shared: %(e is DragOverSample) %(e.state) on listBox2: %(e.source == listBox2)")
+    System.print("shared: %(e is DragOverSample) %(e.state) on listView2: %(e.source == listView2)")
   }
-  anyDrop(e) { System.print("shared drop %(e is DropSample) on listBox2: %(e.source == listBox2)") }
+  anyDrop(e) { System.print("shared drop %(e is DropSample) on listView2: %(e.source == listView2)") }
 }
 `);
 
@@ -193,12 +193,12 @@ class Form1 is Form {
       ),
     );
     const run = await startTestRun(p);
-    const from = { dragSource: run.ref("listBox1"), data: null };
-    await run.fire("listBox2", "DragOver", { state: "enter", x: 1, y: 1, ...from });
-    await run.fire("listBox2", "Drop", { x: 1, y: 1, paths: [], ...from });
+    const from = { dragSource: run.ref("listView1"), data: null };
+    await run.fire("listView2", "DragOver", { state: "enter", x: 1, y: 1, ...from });
+    await run.fire("listView2", "Drop", { x: 1, y: 1, paths: [], ...from });
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      "shared: true enter on listBox2: true\nshared drop true on listBox2: true\n",
+      "shared: true enter on listView2: true\nshared drop true on listView2: true\n",
     );
     run.vm.dispose();
   });

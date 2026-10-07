@@ -11,7 +11,6 @@ import {
   Icon,
   IconGrid,
   IconGridLabel,
-  SelectList,
   TabbedPane,
   computed,
   dangerColor,
@@ -23,6 +22,7 @@ import {
   type Widget,
   Text,
   Button,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
@@ -307,7 +307,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     const c = choices.recent.get();
     return c?.kind === "file" ? c.path : null;
   });
-  const recentList = new SelectList<string>()
+  const recentList = new ListView<string>()
     .bindRows(
       signal(
         opts.recents.map((row) => ({

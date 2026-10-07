@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { singleFaceFontAssets } from "../../font-assets.ts";
-import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "../../renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { prepareSkiaRichProfile } from "../../renderer/skia-rich-profile.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
@@ -87,8 +87,8 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
     } finally {
       two.dispose();
     }
-    await expect(prepare("<blockquote>Quoted</blockquote>")).rejects.toThrow(
-      "not implemented for BLOCKQUOTE",
+    await expect(prepare("<table><tr><td>cell</td></tr></table>")).rejects.toThrow(
+      "not implemented for TABLE",
     );
   } finally {
     await text.layoutsSettled();
@@ -97,3 +97,87 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
     native.dispose();
   }
 });
+
+nativeTest(
+  "native profile lays Page's lists, quote, code, rule and marks out where Chromium does",
+  async () => {
+    const { PAGE_BLOCKS_FIXTURE, PAGE_BLOCKS_PROBES } =
+      await import("../../../../docs/repros/page-blocks-fixture.ts");
+    const { buildOffsetMap } = await import("../../text-offsets.ts");
+    const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
+    const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    // Page's code font is Monaspace Krypton, the UI face.
+    const text = new SkiaText(native.kit, singleFaceFontAssets({ ui: face, mono: face }));
+    const paint = {
+      color: () => native.kit.BLACK,
+      icon: () => {
+        throw new Error("Unexpected profile icon");
+      },
+    };
+    const root = parseRichHtml(
+      PAGE_BLOCKS_FIXTURE,
+      wordProcessorPolicy(() => false),
+    ).root;
+    // Chromium 153, browser Page at a 720px editor (docs/repros/page-blocks.mjs):
+    // each probe's second character, left edge and vertical centre.
+    const chromium: Record<(typeof PAGE_BLOCKS_PROBES)[number], [number, number]> = {
+      Blocks: [37.22, 47.09],
+      Centered: [329.5, 84.44],
+      Right: [649.94, 105.44],
+      One: [30.52, 126.44],
+      "Nested two": [30.52, 189.44],
+      Deep: [30.52, 210.44],
+      Second: [28.2, 252.44],
+      Inner: [25.08, 273.44],
+      "A quoted": [43.72, 305.44],
+      code: [39.05, 345.44],
+      second: [55.17, 364.94],
+      under: [27.41, 413.09],
+      "2 x": [109.13, 413.09],
+      link: [134.94, 413.09],
+      hi: [165.44, 413.09],
+      Indented: [65.08, 437.39],
+      After: [30.52, 458.39],
+    };
+    const layout = await prepareSkiaRichProfile(
+      text,
+      root,
+      720,
+      paint,
+      new AbortController().signal,
+    );
+    try {
+      const map = buildOffsetMap(root);
+      const flat = map.text;
+      for (const probe of PAGE_BLOCKS_PROBES) {
+        const at = map.pointAt(flat.indexOf(probe) + 1, "start");
+        const caret = layout.treeCaret({
+          path: richTreePath(root, at.node as typeof root)!,
+          offset: at.offset,
+        });
+        const [x, y] = chromium[probe];
+        // Glyphs sit 0.21px right of Chromium's: SkParagraph's half
+        // letter-spacing shift (docs/native-rich-text-editing.md).
+        expect(Math.abs(caret.left - x)).toBeLessThan(0.5);
+        // Known gap: SkParagraph counts a sub/superscript's baseline shift twice
+        // in the line's height, so that line is 9.5px taller than Chromium's and
+        // pushes what follows down. The Skia patch step removes it.
+        const shifted = ["under", "2 x", "link", "hi"].includes(probe)
+          ? 5.08
+          : ["Indented", "After"].includes(probe)
+            ? 9.5
+            : 0;
+        expect(Math.abs(caret.top + caret.height / 2 - y - shifted)).toBeLessThan(0.5);
+      }
+    } finally {
+      layout.dispose();
+      await text.layoutsSettled();
+      text.dispose();
+      expect(native.resources).toBe(0);
+      native.dispose();
+    }
+  },
+);

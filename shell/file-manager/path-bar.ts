@@ -3,6 +3,7 @@
 // path validation, and folder-completion interaction.
 
 import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import {
@@ -19,6 +20,7 @@ import {
   Style,
   Text,
   Button,
+  openListbox,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -184,7 +186,10 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      const handle: Listbox = new Listbox({ anchor: fieldWidget, matchWidth: true })
+      const handle: Listbox = openListbox(
+        { anchor: fieldWidget, matchWidth: true },
+        environmentOf(fieldWidget),
+      )
         .onActivate(({ index }) => {
           const item = completions[index];
           if (item) acceptCompletion(item);

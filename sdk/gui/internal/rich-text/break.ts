@@ -9,7 +9,7 @@ import {
   type RichDocumentOptions,
   type RichDocumentState,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const namespace = "http://www.w3.org/1999/xhtml";
 const lineBreak = (): RichHtmlNode => ({

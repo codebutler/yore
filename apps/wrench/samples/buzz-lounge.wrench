@@ -26,7 +26,7 @@ forms:
         props:
           text: ""
       - id: c_log
-        type: ListBox
+        type: ListView
         name: log
         x: 10
         y: 40

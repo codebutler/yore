@@ -10,7 +10,7 @@ import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { richSelectionPoints } from "./selection.ts";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import type { RichWorkerReply, RichWorkerRequest } from "./worker-contract.ts";
 
 const scope = self as unknown as {

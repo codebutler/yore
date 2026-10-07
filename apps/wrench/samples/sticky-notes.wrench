@@ -31,7 +31,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_notes
-        type: ListBox
+        type: ListView
         name: notes
         x: 10
         y: 10
@@ -69,7 +69,7 @@ forms:
       import "gui/toolkit" for Menu, PressSample, Button
       import "system/program" for Program
       import "system/tray" for Tray
-      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
+      import "gui/lists" for ListViewItemDoubleClickEvent, ListView
 
       // Sticky Notes: one window per note file. The board lists the notes; the
       // app lives in the tray (Project Properties ▸ App ▸ Close to tray), opens
@@ -104,7 +104,7 @@ forms:
 
         newButtonClick(e as PressSample(of Button)) { Verbs.newNote({}) }
 
-        notesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) {
+        notesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
           var index = notes.selectedIndex
           if (index != null) Note.open(_paths[index])
         }

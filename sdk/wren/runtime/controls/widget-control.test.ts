@@ -80,11 +80,11 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     }
   });
 
-  test("the name stem is the widget's: button1, input1, listBox1", () => {
+  test("the name stem is the widget's: button1, input1, listView1", () => {
     const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
     expect(stems.Button).toBe("Button");
     expect(BUILTIN_CONTROLS.type("Input").events[0]?.name).toBe("Input");
-    expect(BUILTIN_CONTROLS.type("ListBox").events[0]?.name).toBe("Change");
+    expect(BUILTIN_CONTROLS.type("ListView").events[0]?.name).toBe("Change");
     expect(BUILTIN_CONTROLS.type("Button").events[0]?.name).toBe("Click");
   });
 
@@ -130,8 +130,7 @@ describe("every public widget is a Toolbox control", () => {
       !lineage(d).includes("Window") &&
       // A floating surface is a root a program opens, not a form control.
       !lineage(d).includes("Surface") &&
-      !lineage(d).includes("Popover") &&
-      !lineage(d).includes("Listbox"),
+      !lineage(d).includes("Popover"),
   );
 
   test("each placeable widget has designer metadata and a Toolbox tool", () => {

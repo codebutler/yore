@@ -12,24 +12,37 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Brush renderer-neutral Painter operations",
-    "exactAppDeltas": 3,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows; Brush renderer-neutral Painter operations",
+    "exactAppDeltas": 4,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
         "type": "awaited-editing-checkpoints",
         "count": 1,
-        "apps": ["page"]
+        "apps": [
+          "page"
+        ]
       },
       {
         "type": "adopt-shared-worker-webgl",
         "count": 1,
-        "apps": ["teapot"]
+        "apps": [
+          "teapot"
+        ]
+      },
+      {
+        "type": "list-view-rows",
+        "count": 1,
+        "apps": [
+          "tasks"
+        ]
       },
       {
         "type": "brush-painter-operations",
         "count": 1,
-        "apps": ["brush"]
+        "apps": [
+          "brush"
+        ]
       }
     ],
     "provenance": "Rebaselined after the fourth main→wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
@@ -177,6 +190,41 @@
           "typeOnlyEdges": {
             "before": 2,
             "after": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "tasks-list-view-rows",
+      "status": "reviewed",
+      "owner": "tasks:source-review",
+      "reason": "Tasks draws its rows with ListView's template (toolkit consolidation PR 4) instead of each() over a Repeater, so its edge to sdk/gui/each.ts goes. No new dependency; nothing admits native Tasks support.",
+      "apps": [
+        {
+          "id": "tasks",
+          "migrationType": "list-view-rows",
+          "sources": [
+            {
+              "path": "apps/tasks/view.ts",
+              "beforeSha256": "2fd493c365c64062daf90e05b3a46eaad5d981118d384f8cb06d45854ae1b88c",
+              "afterSha256": "b7428b6967f68938ba171d1fbf5ea4aaa4e84e92a2d4a8c96c309b1d5519c226"
+            }
+          ],
+          "evidence": {
+            "added": [],
+            "removed": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/tasks/view.ts",
+                "target": "sdk/gui/each.ts",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 4,
+            "after": 4
           }
         }
       ]

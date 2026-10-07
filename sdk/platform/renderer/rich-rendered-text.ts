@@ -13,34 +13,36 @@ import type {
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import { resolveRichTreePoint } from "./rich-text-selection.ts";
 
-/** The rendered text of a normal-white-space document, as `innerText` reads it:
- * collapsed white space, a line break per BR, and between blocks the largest
+/** The rendered text of a document, as `innerText` reads it: collapsed white
+ * space (kept inside PRE), a line break per BR, and between blocks the largest
  * required line-break count of the boundaries crossed (2 around a P, 1 around
- * any other block). Leading and trailing breaks are dropped. Pre-formatted
- * blocks are outside this read: a host that admits them must extend it. */
+ * any other block). Leading and trailing breaks are dropped. */
 export function richRenderedText(
   root: RichTextTreeNode,
   isEmbed: (node: RichTextTreeNode) => boolean,
 ): string {
   const parts: string[] = [];
   let pending = 0;
-  const visit = (flow: ReturnType<typeof richBlockFlow>): void => {
+  const visit = (flow: ReturnType<typeof richBlockFlow>, pre: boolean): void => {
     if (flow.kind === "block") {
-      flow.children.forEach(visit);
+      const inside = pre || flow.node.tagName === "PRE";
+      flow.children.forEach((child) => visit(child, inside));
       return;
     }
     const container = resolveRichTreePoint(root, { path: flow.path, offset: 0 });
-    if (container.tagName === "PRE")
-      throw new Error("Rendered text of pre-formatted blocks is not implemented");
     const breaks = container.tagName === "P" ? 2 : 1;
-    const text = new RichTextWhitespace(flow.source.text, "normal", flow.source.hardBreaks).text;
+    const text = new RichTextWhitespace(
+      flow.source.text,
+      pre ? "pre-wrap" : "normal",
+      flow.source.hardBreaks,
+    ).text;
     pending = Math.max(pending, breaks);
     if (!text) return;
     if (parts.length) parts.push("\n".repeat(pending));
     parts.push(text);
     pending = breaks;
   };
-  visit(richBlockFlow(root, isEmbed));
+  visit(richBlockFlow(root, isEmbed), false);
   return parts.join("");
 }
 

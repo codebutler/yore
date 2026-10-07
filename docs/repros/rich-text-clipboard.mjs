@@ -1,7 +1,7 @@
 // Structural clone compatibility. Contextual clipboard styling and OS clipboard
 // publication are separate from this Range.cloneContents comparison.
 export async function probeRichClipboardClone() {
-  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/gui/internal/rich-text/html.ts");
+  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/platform/renderer/rich-text-html.ts");
   const { cloneRichSelection } = await import("../../sdk/gui/internal/rich-text/clipboard.ts");
   const { richSelectionPoints } = await import("../../sdk/gui/internal/rich-text/selection.ts");
   const { buildOffsetMap } = await import("../../sdk/platform/text-offsets.ts");
@@ -27,7 +27,7 @@ export async function probeRichClipboardClone() {
 }
 
 export async function probeRichClipboardContext() {
-  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/gui/internal/rich-text/html.ts");
+  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/platform/renderer/rich-text-html.ts");
   const { cloneRichInlineContext } = await import("../../sdk/gui/internal/rich-text/clipboard.ts");
   const { richSelectionPoints } = await import("../../sdk/gui/internal/rich-text/selection.ts");
   const { wordProcessorPolicy } = await import("../../sdk/platform/renderer/rich-text-policy.ts");

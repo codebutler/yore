@@ -4,7 +4,7 @@ import {
   type OffsetNode,
   type OffsetPoint,
 } from "../../../platform/text-offsets.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 interface MutableNode extends Omit<RichHtmlNode, "childNodes" | "data"> {
   data?: string;

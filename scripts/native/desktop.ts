@@ -589,6 +589,8 @@ export async function createNativeRenderer(options: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
         writeClipboard: (text) => window.writeClipboardText(text),
+        readClipboardHtml: () => window.readClipboardHtml(),
+        writeClipboardRich: (text, html) => window.writeClipboardRich(text, html),
         textInput: (rect, active) => window.textInput(rect, active),
       },
       text: { ownership: "supplied", value: text },

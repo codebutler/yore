@@ -6,7 +6,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Coalesce fully selected adjacent lists without discarding container metadata.
  * Authored styles/numbering and distinct IDs keep their own list boundaries. */

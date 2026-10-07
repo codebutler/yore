@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { richRangeText, richRenderedText } from "./rich-rendered-text.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 
@@ -20,6 +20,16 @@ test("rendered text follows innerText's block line breaks and white space", () =
   expect(rendered("<p>line<br>break</p>")).toBe("line\nbreak");
   expect(rendered("loose<p>block</p>")).toBe("loose\n\nblock");
   expect(rendered("")).toBe("");
+});
+
+test("rendered text of Page's lists, quotes, code and rules matches Chromium's innerText", async () => {
+  const { PAGE_BLOCKS_FIXTURE } = await import("../../../docs/repros/page-blocks-fixture.ts");
+  // Chromium 153's innerText of the fixture in browser Page.
+  expect(rendered(PAGE_BLOCKS_FIXTURE)).toBe(
+    "Blocks\n\nCentered line\n\nRight line\n\nOne\nTwo\nNested\nNested two\nDeep\nFirst\n" +
+      "Second\nInner\nA quoted line\ncode  line\n  second\n\nunder strike x2 x2 link hi\n\n" +
+      "Indented paragraph\n\nAfter",
+  );
 });
 
 test("range text is a DOM Range's toString: text nodes only, no separators", () => {

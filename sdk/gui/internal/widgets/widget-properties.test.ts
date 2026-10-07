@@ -13,7 +13,7 @@ import { Box } from "./box.ts";
 import { ComboBox } from "./combo-box.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
-import { ListBox } from "./list-box.ts";
+import { ListView } from "./list-view.ts";
 import { Progress } from "./progress.ts";
 import { Slider } from "./slider.ts";
 import { Window } from "./window.ts";
@@ -77,11 +77,11 @@ test("Slider and Progress ranges", () => {
 });
 
 test("ListBox and ComboBox share the string list", () => {
-  const list = new ListBox(["pear", "apple"]).sorted().addOption("fig");
+  const list = new ListView().options(["pear", "apple"]).sorted().addOption("fig");
   list.selectedOption("fig");
   expect([list.getOptions(), list.getSelectedIndex()]).toEqual([["apple", "fig", "pear"], 1]);
   expect(list.getOption(2)).toBe("pear");
-  expect(() => list.getOption(3)).toThrow(/ListBox.getOption/);
+  expect(() => list.getOption(3)).toThrow(/ListView.getOption/);
   const combo = new ComboBox(["S", "M", "L"]).selectedIndex(2);
   expect(combo.getSelectedOption()).toBe("L");
   expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
@@ -90,7 +90,7 @@ test("ListBox and ComboBox share the string list", () => {
 test("a string list's setters inside an effect do not subscribe it to their own write", () => {
   // Wrench's designer pushes every stored property in an effect; a setter
   // that read its state tracked re-ran that effect forever.
-  const list = new ListBox(["a"]);
+  const list = new ListView().options(["a"]);
   let runs = 0;
   const dispose = root((done) => {
     effect(() => {

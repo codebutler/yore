@@ -23,7 +23,7 @@ import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
-import { SelectList, type SelectListItem } from "./select-list.ts";
+import { type ListViewItem, ListView } from "./list-view.ts";
 import { foregroundColor, windowColor } from "./widget.ts";
 
 /** One row of a quick-open palette. */
@@ -157,7 +157,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     quickOpenMatches(query.get(), options.items, options.modes).slice(0, MAX_ROWS),
   );
   const empty = computed(() => mode.get()?.empty ?? options.empty ?? "No matches");
-  const rows = computed((): readonly SelectListItem<number>[] =>
+  const rows = computed((): readonly ListViewItem<number>[] =>
     matches.get().map(({ item, marks }, index) => ({
       id: index,
       label: item.label,
@@ -177,7 +177,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     palette.close();
     firePick(palette, hit.item.id);
   };
-  const list = new SelectList<number>()
+  const list = new ListView<number>()
     .bindRows(rows)
     .bindValue(chosen)
     .onChange((index) => pick(index))

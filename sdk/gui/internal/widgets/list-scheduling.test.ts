@@ -1,16 +1,10 @@
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
-import { signal } from "../../../std/signal.ts";
-import { List } from "./list.ts";
-import { Box } from "./box.ts";
-import { SelectionModel } from "./selection-model.ts";
+import { ListView } from "./list-view.ts";
 
 test("list navigation coalesces scrolling on the owning clock and cancels on disposal", () => {
   const host = recordingEnvironment();
-  const selection = new SelectionModel<string>();
-  const list = new List(signal<readonly string[]>(["a", "b", "c"]))
-    .row((value) => new Box().text(value.get()))
-    .selection(selection);
+  const list = new ListView().options(["a", "b", "c"]);
   host.environment.mount(list);
   host.scheduler.flush();
   const down = () =>
@@ -26,7 +20,7 @@ test("list navigation coalesces scrolling on the owning clock and cancels on dis
     });
   down();
   down();
-  expect(selection.anchor()).toBe("b");
+  expect(list.getSelectedOption()).toBe("b");
   expect(host.renderer.commands).toHaveLength(0);
   host.scheduler.flush();
   expect(host.renderer.commands).toHaveLength(1);

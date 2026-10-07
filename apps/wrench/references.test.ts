@@ -93,7 +93,7 @@ describe("Address Book", () => {
     const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
     const code = after(plan, "f_book");
     expect(code).toContain("people.options = Contacts.all");
-    expect(code).toContain("namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox))");
+    expect(code).toContain("namesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView))");
     expect(code).not.toMatch(/\bnames\b/);
   });
 
@@ -120,7 +120,7 @@ describe("Address Book", () => {
     });
     const plan = svc.rename("f_book", pos, "openContact");
     expect(after(plan, "f_book")).toContain(
-      "openContact(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }",
+      "openContact(e as ListViewItemDoubleClickEvent(of ListView)) { edit_() }",
     );
   });
 
@@ -183,7 +183,7 @@ describe("Address Book", () => {
       error: "showDialog belongs to Form (Desktop library), so it can't be renamed.",
     });
     const options = at(p, "f_book", "names.options =", "options");
-    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListBox");
+    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListView");
   });
 });
 

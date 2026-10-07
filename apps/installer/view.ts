@@ -13,13 +13,13 @@ import {
   Checkbox,
   Icon,
   Progress,
-  ListRow,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,
   windowColor as bgWindow,
   em,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
@@ -223,31 +223,36 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .border(fg(0.3))
       .background(bgInput())
       .p(6);
-    for (const c of rows) {
-      const note =
-        c.state === "current"
-          ? "Installed"
-          : c.state === "stale"
-            ? "Update available"
-            : c.totalBytes
-              ? fmtBytes(c.totalBytes)
-              : "";
-      const check = new Checkbox().enabled(!c.locked);
-      check.checked(c.checked.get());
-      check.onChange((on) => c.checked.set(on));
-      // The native <label>-wraps-<input> click-to-toggle the classic row got
-      // for free is replicated explicitly here since ListRow is a plain div;
-      // the checkbox's own click is stopped from also bubbling into the
-      // row's onClick (which would otherwise double-toggle it back off).
-      check.onClick(() => ({ type: "consume" }));
-      const row = new ListRow()
-        .cursor(c.locked ? "default" : "pointer")
-        .child(check)
-        .child(new Text().grow().minW(0).text(c.title))
-        .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
-      if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
-      list.child(row);
-    }
+    const components = new ListView<number>()
+      .picking(false)
+      .onRowNeeded(({ index, row }) => {
+        const c = rows[index];
+        if (!c) return;
+        const note =
+          c.state === "current"
+            ? "Installed"
+            : c.state === "stale"
+              ? "Update available"
+              : c.totalBytes
+                ? fmtBytes(c.totalBytes)
+                : "";
+        const check = new Checkbox().enabled(!c.locked);
+        check.checked(c.checked.get());
+        check.onChange((on) => c.checked.set(on));
+        // The native <label>-wraps-<input> click-to-toggle the classic row got
+        // for free is replicated explicitly here since ListRow is a plain div;
+        // the checkbox's own click is stopped from also bubbling into the
+        // row's onClick (which would otherwise double-toggle it back off).
+        check.onClick(() => ({ type: "consume" }));
+        row
+          .cursor(c.locked ? "default" : "pointer")
+          .child(check)
+          .child(new Text().grow().minW(0).text(c.title))
+          .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
+        if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
+      })
+      .rows(rows.map((c, index) => ({ id: index, label: c.title })));
+    list.child(components);
     return new InstallerPage("components")
       .flexCol()
       .grow()

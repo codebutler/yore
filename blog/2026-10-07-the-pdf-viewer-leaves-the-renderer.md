@@ -3,6 +3,7 @@ title: "The PDF viewer leaves the renderer"
 date: 2026-10-07T22:16:13Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: cdd7a8db-47ad-4399-9f8a-e1ac30f496ad
+pr: https://github.com/codebutler/pc/pull/1542
 tags: [renderer, pdf, toolkit, skia, architecture]
 summary: >
   Yore's PDF viewer lived entirely inside the DOM renderer, so a second

@@ -1,0 +1,35 @@
+sdk/platform/audio.ts
+  s_282bde6ee11cbc::t_50699088f77d11 3-4,83-93,95-96
+sdk/platform/tone-renderer.ts
+  s_282bde6ee11cbc::t_4f158159a88169 1-29,142,146,202
+  s_282bde6ee11cbc::t_5d2f9540ef8a64 203-205,217
+sdk/platform/native/audio/analysis.ts
+  s_282bde6ee11cbc::t_50699088f77d11 19-22
+  s_282bde6ee11cbc::t_8633b88310a7a7 23-25
+sdk/platform/native/audio/output.ts
+  s_282bde6ee11cbc::t_50699088f77d11 3,18,66,100-101,129,136,138-151,155-156,159-164
+  s_282bde6ee11cbc::t_a5935601036a80 170-181,184,202
+sdk/platform/native/audio/output.test.ts
+  s_282bde6ee11cbc::t_abee59caaf5dd2 2,38,83,85-88,95,97,100-103,110,112-113,117-120,202
+  s_282bde6ee11cbc::t_79e627067bb0c0 210,229-239,251-267
+sdk/platform/audio-host.ts
+  s_282bde6ee11cbc::t_50699088f77d11 8-9,11-12,18
+sdk/platform/audio-playback.test.ts
+  s_282bde6ee11cbc::t_58237224d7aefa 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11e95f9766e36c8d35a535d3922d94e3eafbcc74",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+sdk/platform/audio.ts
+  s_282bde6ee11cbc::t_7806c980467cdc 92-94
+sdk/platform/native/audio/output.test.ts
+  s_282bde6ee11cbc::t_2f0b8583dc0468 212-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56fa15783621e2026cab1252d86f4777b2899c32",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

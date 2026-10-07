@@ -3678,6 +3678,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#focusRelease = null;
   }
 
+  restoreFocus = (id: WidgetId): boolean => this.#requestFocus(id, false);
+
   ownsFocus = (id: WidgetId): boolean => {
     const target = this.#find(id);
     return Boolean(target && target._root === this && target.lifecycle === "mounted");

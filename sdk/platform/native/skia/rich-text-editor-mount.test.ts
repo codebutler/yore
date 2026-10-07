@@ -17,7 +17,7 @@ const nativeTest = library ? test : test.skip;
 const WIDTH = 320,
   HEIGHT = 200;
 
-async function mountEditor() {
+async function mountEditor(initialHtml?: string) {
   const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
   const { kit } = native;
   const face = new Uint8Array(
@@ -63,6 +63,7 @@ async function mountEditor() {
     },
   });
   const editor = new RichTextEditor("word-processor").grow().minH(0);
+  if (initialHtml !== undefined) editor.setHtml(initialHtml);
   const root = new Box().flexCol().w(WIDTH).h(HEIGHT).child(editor);
   const mount = host.environment.mount(root);
   const draw = () => {
@@ -93,6 +94,7 @@ async function mountEditor() {
   };
   return {
     editor,
+    text,
     draw,
     ink,
     setScheme(next: "light" | "dark") {
@@ -193,6 +195,37 @@ nativeTest("a colour-scheme change lays the document out again in the new colour
     // Dark-scheme text is light ink on the dark input colour.
     expect(fixture.ink().light).toBeGreaterThan(50);
     expect(editor.history()?.undo).toEqual([]);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("a colour-scheme change during the first layout is not lost", async () => {
+  const fixture = await mountEditor("<p>One paragraph of light and dark text</p>");
+  const { editor, text } = fixture;
+  try {
+    // Hold the first layout after it has been built (its colours resolved in
+    // the light scheme), switch to dark while it is in flight, then let it land.
+    const layout = text.editingLayoutAsync.bind(text);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started!: () => void;
+    const preparing = new Promise<void>((resolve) => (started = resolve));
+    text.editingLayoutAsync = (async (...args: Parameters<typeof layout>) => {
+      const built = await layout(...args);
+      started();
+      await gate;
+      return built;
+    }) as typeof layout;
+    const opened = editor.checkpointHtml(); // attaches the editor and opens it
+    await preparing;
+    fixture.setScheme("dark");
+    fixture.draw(); // no layout is on screen yet
+    release();
+    await opened;
+    fixture.draw(); // the light layout landed: it is laid out again in dark
+    await editor.checkpointHtml();
+    expect(fixture.ink().light).toBeGreaterThan(50);
   } finally {
     await fixture.dispose();
   }

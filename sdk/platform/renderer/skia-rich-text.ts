@@ -102,8 +102,11 @@ export class SkiaRichText {
   #editable = true;
   #disposed = false;
   #lastSelection: string | null = null;
-  /** The theme the presented layout's colours were resolved in. */
-  #theme: string | null = null;
+  /** The theme each prepared layout's colours were resolved in, the theme of
+   * the layout on screen, and the theme a pending re-layout was asked for. */
+  readonly #layoutThemes = new WeakMap<object, string>();
+  #presentedTheme: string | null = null;
+  #requestedTheme: string | null = null;
   readonly #retired = new Error("Skia rich-text editor is retired");
 
   constructor(
@@ -118,14 +121,18 @@ export class SkiaRichText {
       this.#viewport,
       (prepare) => services.attach(prepare),
       async (value, width, signal) => {
+        // Colours resolve while the layout is prepared: remember which theme.
+        const theme = this.#themeKey();
         try {
-          return await prepareSkiaRichProfile(
+          const layout = await prepareSkiaRichProfile(
             services.text,
             value.root,
             width,
             { color: services.color, icon: () => this.#unsupportedIcon() },
             signal,
           );
+          this.#layoutThemes.set(layout, theme);
+          return layout;
         } catch (error) {
           // A superseded preparation is not a refusal of the document.
           if (!signal.aborted) {
@@ -136,7 +143,10 @@ export class SkiaRichText {
         }
       },
       () => services.invalidate(),
-      () => queueMicrotask(() => this.#publishSelection()),
+      (layout) => {
+        this.#presentedTheme = this.#layoutThemes.get(layout) ?? null;
+        queueMicrotask(() => this.#publishSelection());
+      },
     );
     this.#owner = this.#surface.owner;
     this.#observe(this.#surface.open(html));
@@ -216,14 +226,19 @@ export class SkiaRichText {
 
   draw(canvas: SkiaCanvas, foreground: InputColor, focused: boolean): void {
     this.#check();
-    // Document colours are resolved when the layout is prepared, so a new
-    // palette or colour scheme lays the same revision out again.
+    // Document colours are resolved when the layout is prepared, so a layout
+    // on screen from another palette or colour scheme is laid out again. A
+    // change while the first layout is still being prepared is caught when
+    // that layout installs: its own theme, not the time it lands, decides.
     const theme = this.#themeKey();
-    if (this.#theme !== theme) {
-      const first = this.#theme === null;
-      this.#theme = theme;
-      if (!first && !this.#refusal && this.#owner.presented)
-        this.#observe(this.#owner.refreshPresentation());
+    if (
+      this.#presentedTheme !== null &&
+      this.#presentedTheme !== theme &&
+      this.#requestedTheme !== theme &&
+      !this.#refusal
+    ) {
+      this.#requestedTheme = theme;
+      this.#observe(this.#owner.refreshPresentation());
     }
     const { kit } = this.services;
     const box = this.#viewport;

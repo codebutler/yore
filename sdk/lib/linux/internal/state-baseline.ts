@@ -45,11 +45,14 @@ export async function applyLinuxStateBaseline(
   if (!(target.buffer instanceof SharedArrayBuffer)) {
     throw new Error("Linux state baseline requires a shared state disk.");
   }
-  const worker = workerHost().createModuleWorker(
+  const owned = workerHost().createModuleWorker(
     new URL("./state-baseline-worker.ts", import.meta.url),
   );
+  const { worker, signal } = owned;
   try {
     await new Promise<void>((resolve, reject) => {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       worker.onmessage = (event: MessageEvent<BaselineWorkerReply>) => {
         if (event.data.type === "progress") {
           onProgress?.(event.data.written, event.data.total);
@@ -65,7 +68,7 @@ export async function applyLinuxStateBaseline(
       worker.postMessage({ buffer: target.buffer, overlay, expectedBlockSize });
     });
   } finally {
-    worker.terminate();
+    await owned.dispose();
   }
 }
 

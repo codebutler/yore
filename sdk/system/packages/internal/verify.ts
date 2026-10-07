@@ -190,9 +190,12 @@ async function sha256HexInWorker(
     sliceBytes,
   }: { onProgress?: (done: number, total: number) => void; sliceBytes?: number } = {},
 ): Promise<string> {
-  const worker = workerHost().createModuleWorker(new URL("./sha256-worker.ts", import.meta.url));
+  const owned = workerHost().createModuleWorker(new URL("./sha256-worker.ts", import.meta.url));
+  const { worker, signal } = owned;
   try {
     return await new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       worker.onmessage = (e) => {
         const msg = e.data || {};
         if (msg.type === "progress") onProgress?.(msg.done, msg.total);
@@ -208,7 +211,7 @@ async function sha256HexInWorker(
       worker.postMessage({ blob, sliceBytes });
     });
   } finally {
-    worker.terminate();
+    await owned.dispose();
   }
 }
 

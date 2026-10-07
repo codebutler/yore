@@ -33,7 +33,7 @@ test("streaming sha256 agrees with crypto.subtle across many slice boundaries", 
     expect(await verifyBlob(new Blob([data]), expected.toUpperCase())).toBe(true);
     expect(await verifyBlob(new Blob([data]), "deadbeef")).toBe(false);
   } finally {
-    release();
+    await release();
   }
 });
 

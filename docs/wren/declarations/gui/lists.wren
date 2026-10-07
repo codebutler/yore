@@ -216,7 +216,7 @@ class DataTable is Box {
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
 // syncing badges. Place it in an `IconGrid` tile.
-class FileTile is Span {
+class FileTile is Text {
   // A tile named `title`, with the glyph `spec` (a plain file's when null).
   construct new()
 
@@ -929,11 +929,11 @@ class Repeater is Widget {
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
-  direction as "row" or "column"
+  direction as "column" or "row"
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
-  direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))
+  direction=(value as "column" or "row" or Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))
 
   // Sets the note shown while there are no rows.
   empty as String
@@ -959,13 +959,13 @@ class Repeater is Widget {
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
-  direction(value as "row" or "column") as Repeater
+  direction(value as "column" or "row") as Repeater
 
   // Which way the rows stack.
-  getDirection() as "row" or "column"
+  getDirection() as "column" or "row"
 
   // Follows a signal with the direction.
-  bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column")) as Repeater
+  bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row")) as Repeater
 
   // Sets the note shown while there are no rows.
   empty(text as String) as Repeater

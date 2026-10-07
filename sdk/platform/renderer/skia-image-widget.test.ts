@@ -4,7 +4,7 @@ import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -32,7 +32,8 @@ function fixture(
   size = 8,
   clock?: { now(): number },
 ) {
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(size)
     .h(size)
     .items("start")

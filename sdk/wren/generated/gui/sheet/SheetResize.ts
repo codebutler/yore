@@ -11,7 +11,7 @@ export const SheetResize = defineValue("SheetResize", {
   docs: "",
   typeParams: [{ name: "T", bound: "Sheet" }],
   fields: {
-    axis: t.enum(["row", "column"]),
+    axis: t.enum(["column", "row"]),
     index: t.num,
     size: t.num,
     source: t.typeParam("T", t.optional(t.handle(classRef("Sheet")))),

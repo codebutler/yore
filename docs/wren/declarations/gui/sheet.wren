@@ -174,7 +174,7 @@ class SheetCellCommit(of T as Sheet) {
 // A column or row was dragged to a new size.
 class SheetResize(of T as Sheet) {
   // "column" or "row".
-  axis as "row" or "column"
+  axis as "column" or "row"
 
   // Its number, from 1.
   index as Num

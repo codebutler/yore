@@ -12,7 +12,7 @@ forms:
       height: 260
     controls:
       - id: c_head
-        type: Label
+        type: Text
         name: heading
         x: 20
         y: 16
@@ -60,7 +60,7 @@ forms:
         props:
           text: Print &List
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 20
         y: 214

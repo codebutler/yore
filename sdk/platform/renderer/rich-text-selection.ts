@@ -1,0 +1,20 @@
+import type { RichTextTreeNode, RichTextTreePoint } from "./rich-text-contract.ts";
+
+/** Validate a worker boundary without rescanning the document's offset text. */
+export function resolveRichTreePoint(
+  root: RichTextTreeNode,
+  point: RichTextTreePoint,
+): RichTextTreeNode {
+  if (!point || !Array.isArray(point.path)) throw new Error("Rich selection path is invalid");
+  let node = root;
+  for (const index of point.path) {
+    if (!Number.isInteger(index) || index < 0 || index >= node.childNodes.length)
+      throw new Error("Rich selection path is invalid");
+    node = node.childNodes[index];
+  }
+  const length =
+    node.nodeType === 3 || node.nodeType === 8 ? (node.data ?? "").length : node.childNodes.length;
+  if (!Number.isInteger(point.offset) || point.offset < 0 || point.offset > length)
+    throw new Error("Rich selection boundary is invalid");
+  return node;
+}

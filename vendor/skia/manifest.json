@@ -4,16 +4,23 @@
   "commit": "e2def78fa232884d4aedcf3ad92d4a0dd673b898",
   "patch": {
     "path": "vendor/canvaskit/patches/css-line-height.patch",
-    "sha256": "8261eb69ffadaa5fad628f4008c7aae5a5b083da7b2e0654962099e847582fc8",
+    "sha256": "c2a1145cda4eded65ff029b2cb5164c19078ad7a34a930ca2e30432ced39a173",
     "outputs": {
-      "modules/canvaskit/npm_build/types/index.d.ts": "4e76bf070bc050035dff52d2301631e56641a3445cb9c2bd66133a3f27096001",
-      "modules/canvaskit/paragraph.js": "a37ba39303a27e3c48b1ac41930daaa25ed198d1fedd18f280d2147b72ee493c",
-      "modules/canvaskit/paragraph_bindings.cpp": "54464a9f106323b3cd2badca8f8faaaf751116c20d5ad00ba293f68648e72edb",
-      "modules/skparagraph/include/ParagraphStyle.h": "402ff768187695f6d20f27c2d9bbf08fe43d19585bcaa1d7f72941c7b28237df",
-      "modules/skparagraph/src/ParagraphCache.cpp": "f5ee7648ea41148d1195ddca59603e654af1999fd84be5222aaee6bfac519369",
-      "modules/skparagraph/src/ParagraphImpl.cpp": "e539d89f0b6698b8b53829ce03dd0f45f7bb89fdb7c242342042d4ef88ec0ab0",
+      "modules/canvaskit/npm_build/types/index.d.ts": "383ed3802fc692e793c698a097e6b4a7d5148730afb786c38dff9e5dfd70d102",
+      "modules/canvaskit/paragraph.js": "de8c625207a12626948379e66ed3de8eda85650da0f332f7f62ad28f83a5909a",
+      "modules/canvaskit/paragraph_bindings.cpp": "31c06ef2e4c922ab16e22367921aef713292d430b97a1ee4b48f44a9fd7332a0",
+      "modules/skparagraph/include/ParagraphStyle.h": "1d2c9996bb881b5213bb836df17b62e670cb538503fa42c0b4c1fcfd8c1813a2",
+      "modules/skparagraph/src/OneLineShaper.cpp": "0f67de1eaca036a3902b916024287f3903eb229ee54851d022d4beac04292289",
+      "modules/skparagraph/src/OneLineShaper.h": "7b31e12b3420876c1e1b2f4a018a5eaa006ad8c01534e119d4c30ffedc7f11e6",
+      "modules/skparagraph/src/ParagraphCache.cpp": "b239df75d0b87394475d768a617c12551648ac6a1b71835fdef0640adb0e3daa",
+      "modules/skparagraph/src/ParagraphImpl.cpp": "3f71142543e293a51c59e2981caa7ca49ec2168cab0fe978bbde28903df70feb",
       "modules/skparagraph/src/ParagraphStyle.cpp": "7917735b5edbfd74aaf2629a8caddca38140792bc8a8ef1cf174ca45b7a9112a",
-      "modules/skparagraph/src/Run.h": "a73697c1173b9d85ae9e6b8c5d61ea3908186f61d1c648a0abc51247a62d46c2"
+      "modules/skparagraph/src/Run.cpp": "b954d7492a96b62af6e6b943ca68eb5bbab898b6057a0152b69712c18c3d3c0f",
+      "modules/skparagraph/src/Run.h": "513d6f9fa25ed6527b0aa7c4d9db2512ec010ed3e9ddbe04ebd0b2b3535c6d46",
+      "modules/skparagraph/src/TextLine.cpp": "c00e89148bb49923b371d1a6186d8c2b516b781ca6959aca1ea0e72daa80b210",
+      "modules/skparagraph/src/TextStyle.cpp": "13e11272b9127fa85e4eebc6d91665bf2de1410bc603c6da012845912b312718",
+      "modules/skparagraph/src/TextWrapper.cpp": "c88e78c9a21cd5761b36b8a2e40a5fcdedf88950c48fbc5b340f9d158c3bb3c0",
+      "modules/skparagraph/src/TextWrapper.h": "e9ab7869adcda6c79a56f9efbc15ccd5155e840e8c38c2616dbbd538c10ac33e"
     }
   },
   "gn": {

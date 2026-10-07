@@ -21,7 +21,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import {
   Menu,
   Box,
-  Label,
   Icon,
   Input,
   TextArea,
@@ -31,16 +30,11 @@ import {
   StatusToggle,
   SplitView,
   Toolbar,
-  ToolButton,
   TabbedPane,
   WebView,
   Tree,
   Badge,
   Notice,
-  FieldLabel,
-  InlineCode,
-  Para,
-  Span,
   Table,
   TableRow,
   TableCell,
@@ -52,6 +46,7 @@ import {
   windowColor as bgWindow,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -305,30 +300,31 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .placeholder("entry=Hello")
     .onInput(() => schedulePreview());
   const reqRow = (name: string, control: Widget, area = false) =>
-    new FieldLabel()
+    new Text()
+      .style("caption")
       .flexRow()
       .items(area ? "start" : "center")
       .gap(8)
       .mB(8)
-      .child(new Span().flexNone().w(70).foreground(fg(0.7)).text(name))
+      .child(new Text().style("inline").flexNone().w(70).foreground(fg(0.7)).text(name))
       .child(control);
   // padX 3→4: the chip() widget default (logged normalization, #420).
-  const code = (t: string) => new InlineCode(t).chip();
-  const reqHint = new Para()
+  const code = (t: string) => new Text(t).style("code").chip();
+  const reqHint = new Text()
     .foreground(fg(0.6))
     .size(12)
     .lineHeight(1.5)
-    .child(new Span().text("Read by "))
+    .child(new Text().style("inline").text("Read by "))
     .child(code("Req.method"))
-    .child(new Span().text(" / "))
+    .child(new Text().style("inline").text(" / "))
     .child(code("Req.path"))
-    .child(new Span().text(" / "))
+    .child(new Text().style("inline").text(" / "))
     .child(code('Req.query("…")'))
-    .child(new Span().text(" / "))
+    .child(new Text().style("inline").text(" / "))
     .child(code('Req.post("…")'))
-    .child(new Span().text(". Persistence (toolbar above) decides whether "))
+    .child(new Text().style("inline").text(". Persistence (toolbar above) decides whether "))
     .child(code("Store.set"))
-    .child(new Span().text(" writes hit the real store."));
+    .child(new Text().style("inline").text(" writes hit the real store."));
   const requestPane = devViewBox()
     .child(reqRow("Method", reqMethod))
     .child(reqRow("Path", reqPath))
@@ -439,14 +435,15 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
-  const publishBtn = new ToolButton()
+  const publishBtn = new Button()
+    .look("tool")
     .tooltip("Publish to the live site")
     .bindEnabled(computed(() => !publishingSig.get()))
     .child(new Icon("upload"))
-    .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
+    .child(new Text().style("inline").size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
   const toolBtn = (icon: string, tip: string, onClick: () => void) =>
-    new ToolButton().icon(icon).tooltip(tip).onClick(onClick);
+    new Button().look("tool").icon(icon).tooltip(tip).onClick(onClick);
   const toolbar = new Toolbar()
     .flexNone()
     .child(toolBtn("plus", "New page", () => void newPage(targetDir())))
@@ -482,7 +479,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .tabularNums()
     .flexNone()
     .child(treeToggle)
-    .child(new Label().bindText(statusText))
+    .child(new Text().bindText(statusText))
     .child(new Spacer())
     .child(previewToggle);
 
@@ -610,9 +607,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       { value: "html", label: "HTML" },
     ]).value("md");
     const body = new Box()
-      .child(new Label().text("Page title"))
+      .child(new Text().text("Page title"))
       .child(titleField)
-      .child(new Box().flexRow().gap(8).mT(10).child(new Span("Format")).child(format));
+      .child(
+        new Box().flexRow().gap(8).mT(10).child(new Text("Format").style("inline")).child(format),
+      );
     if (
       !(await customDialog({
         parent: cx.window,

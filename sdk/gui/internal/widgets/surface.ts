@@ -24,8 +24,8 @@ export interface SurfaceOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Surface, Label
- * var banner = Surface.new().child(Label.new("Saved"))
+ * import "gui/toolkit" for Surface, Text
+ * var banner = Surface.new().child(Text.new("Saved"))
  * // banner.open() puts it up over every window; banner.close() takes it down.
  * ```
  */

@@ -12,7 +12,7 @@ forms:
       height: 140
     controls:
       - id: c_greeting
-        type: Label
+        type: Text
         name: greeting
         x: 20
         y: 20

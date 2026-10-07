@@ -23,7 +23,7 @@ export const DesignSurface = defineClass("DesignSurface", {
   wire: "gui/tools.DesignSurface",
   description:
     "An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay.",
-  docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/tools" for DesignSurface\nvar surface = DesignSurface.new()\nsurface.onItemNeeded {|item| surface.itemContent(item.id, Label.new(item.id)) }\nsurface.onChange {|change|\n  if (change.type == "move") System.print("moved by %(change.dx)")\n}\nsurface.designItems([{"id": "title", "x": 10, "y": 10, "width": 80, "height": 24}])\nsurface.selection(["title"])\nSystem.print(surface.getSelection()) //> [title]\nSystem.print(surface.getDesignItems()[0].width) //> 80\n// What it returns, it takes back.\nsurface.designItems(surface.getDesignItems())\nsurface.surfaceSize(surface.getSurfaceSize())\nSystem.print(surface.getSurfaceSize().width) //> 640\n```',
+  docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/tools" for DesignSurface\nvar surface = DesignSurface.new()\nsurface.onItemNeeded {|item| surface.itemContent(item.id, Text.new(item.id)) }\nsurface.onChange {|change|\n  if (change.type == "move") System.print("moved by %(change.dx)")\n}\nsurface.designItems([{"id": "title", "x": 10, "y": 10, "width": 80, "height": 24}])\nsurface.selection(["title"])\nSystem.print(surface.getSelection()) //> [title]\nSystem.print(surface.getDesignItems()[0].width) //> 80\n// What it returns, it takes back.\nsurface.designItems(surface.getDesignItems())\nsurface.surfaceSize(surface.getSurfaceSize())\nSystem.print(surface.getSurfaceSize().width) //> 640\n```',
   extends: Box,
   constructors: {
     new: ctor({}, "An empty 640×400 surface: give it `designItems`.", { host: true }),
@@ -59,7 +59,8 @@ export const DesignSurface = defineClass("DesignSurface", {
             flow: t.optional(
               t.record(
                 {
-                  direction: t.enum(["row", "column"]),
+                  direction: t.enum(["row", "column", "grid"]),
+                  columns: t.optional(t.num),
                   gap: t.num,
                   padding: t.num,
                   justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -173,7 +174,8 @@ export const DesignSurface = defineClass("DesignSurface", {
               flow: t.optional(
                 t.record(
                   {
-                    direction: t.enum(["row", "column"]),
+                    direction: t.enum(["row", "column", "grid"]),
+                    columns: t.optional(t.num),
                     gap: t.num,
                     padding: t.num,
                     justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -225,7 +227,8 @@ export const DesignSurface = defineClass("DesignSurface", {
                 flow: t.optional(
                   t.record(
                     {
-                      direction: t.enum(["row", "column"]),
+                      direction: t.enum(["row", "column", "grid"]),
+                      columns: t.optional(t.num),
                       gap: t.num,
                       padding: t.num,
                       justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -271,7 +274,8 @@ export const DesignSurface = defineClass("DesignSurface", {
         flow: t.optional(
           t.record(
             {
-              direction: t.enum(["row", "column"]),
+              direction: t.enum(["row", "column", "grid"]),
+              columns: t.optional(t.num),
               gap: t.num,
               padding: t.num,
               justify: t.enum(["start", "center", "end", "between", "around"]),

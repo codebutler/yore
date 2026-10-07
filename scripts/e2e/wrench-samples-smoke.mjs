@@ -226,8 +226,8 @@ async function writeKeysProject() {
   for (const [type, id, y] of [
     ["Input", "t1", 20],
     ["Button", "b1", 60],
-    ["Label", "l1", 100],
-    ["Label", "l2", 130],
+    ["Text", "l1", 100],
+    ["Text", "l2", 130],
   ])
     doc = fm.addControl(doc, type, { rect: { x: 20, y, width: 260, height: 26 }, id }).doc;
   doc = fm.setProp(doc, "b1", "default", true);

@@ -449,10 +449,12 @@ describe("signature help, highlights and inferred chains over the samples", () =
   let bill: ProjectDoc;
   let clock: ProjectDoc;
   let book: ProjectDoc;
+  let beat: ProjectDoc;
   beforeAll(async () => {
     bill = await sample("bill-splitter.wrench");
     clock = await sample("analog-clock.wrench");
     book = await sample("address-book.wrench");
+    beat = await sample("beat-box.wrench");
   });
 
   test("a user method in another file: its parameters, the argument being typed", () => {
@@ -473,6 +475,28 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const svc = serviceFor(clock);
     expect(signatureAt(svc, clock, "f_1", "Timers.every(1000)", "Timers.every(")).toBe(
       "Timers.every([ms as Num], fn as Fn()) as Timer",
+    );
+  });
+
+  test("a constructor: hover, the popup and the completion row all name what it makes", () => {
+    // A control made at run time, and a user class in the project.
+    const beatSvc = serviceFor(beat);
+    const made = cell(beatSvc, beat, "f_1", "var pad = Button.new()", "Button.new");
+    expect(made.hover?.text).toBe("Button.new() as Button");
+    expect(signatureAt(beatSvc, beat, "f_1", "var pad = Button.new()", "Button.new(")).toBe(
+      "Button.new() as Button",
+    );
+    const line = at(beat, "f_1", "var pad = Button.new()", "Button.new").line;
+    expect(
+      completionMembersAt(beatSvc.completionScope("f_1"), ["Button"], line)?.find(
+        (m) => m.name === "new",
+      )?.detail,
+    ).toBe("new() as Button");
+    const billSvc = serviceFor(bill);
+    const user = cell(billSvc, bill, "f_1", "_bill = Bill.new()", "Bill.new");
+    expect(user.hover?.text).toBe("Bill.new() as Bill");
+    expect(signatureAt(billSvc, bill, "f_1", "_bill = Bill.new()", "Bill.new(")).toBe(
+      "Bill.new() as Bill",
     );
   });
 
@@ -752,7 +776,7 @@ describe("Star Rating: a UserControl (F15.2)", () => {
     expect(svc.diagnostics("f_1")).toEqual([]);
     // Inside the UserControl, its controls are members of its class.
     const score = cell(svc, p, "u_rating", 'score.text = "%(n) / 5"', "score");
-    expect(score.hover?.text).toBe("Rating.score: Label");
+    expect(score.hover?.text).toBe("Rating.score: Text");
     expect(score.definition).toEqual({ kind: "provider", ref: "control:u_rating:c_score" });
     // The class it is declared on is the object model's UserControl.
     const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });

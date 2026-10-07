@@ -1,6 +1,5 @@
 import {
   Box,
-  Label,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -8,6 +7,7 @@ import {
   fr,
   px,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { monSelectableRow } from "./chrome.ts";
@@ -52,18 +52,18 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
     .padY(2)
     .items("baseline")
     .nowrap()
-    .child(new Label().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Text().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
-      new Label()
+      new Text()
         .align("center")
         .weight(600)
         .foreground(evt.direction === "tx" ? accent(0.95) : fg(0.6))
         .text(evt.direction === "tx" ? "→" : "←"),
     )
-    .child(new Label().foreground(fg(0.95)).weight(600).text(evt.action))
-    .child(new Label().foreground(fg(0.7)).size(12).text(who))
+    .child(new Text().foreground(fg(0.95)).weight(600).text(evt.action))
+    .child(new Text().foreground(fg(0.7)).size(12).text(who))
     .child(
-      new Label()
+      new Text()
         .foreground(fg(0.55))
         .tabularNums()
         .align("right")
@@ -71,7 +71,7 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
         .text(formatBytes(evt.size)),
     )
     .child(
-      new Label()
+      new Text()
         .foreground(fg(0.55))
         .size(12)
         .clip()

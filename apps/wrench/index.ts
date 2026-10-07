@@ -64,7 +64,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
-import { Menu, Label } from "../../sdk/gui/toolkit.ts";
+import { Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
@@ -1742,7 +1742,7 @@ export function create() {
         }
         const choice = await customDialog({
           title: "Edit and Continue",
-          body: new Label(
+          body: new Text(
             `This edit ${result.reason}.\n\nThis edit requires restarting the program.`,
           )
             .preWrap()

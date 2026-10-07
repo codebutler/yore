@@ -47,8 +47,7 @@ import {
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
-import { SectionHeader } from "./section-header.ts";
+import { Text } from "./text.ts";
 import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
@@ -309,7 +308,14 @@ export class ToolPalette<T extends string = string> extends Box {
             .flexCol()
             .gap(4)
             .minW(0)
-            .child(new SectionHeader(group.label).nowrap().ellipsis().minW(0).tooltip(group.label))
+            .child(
+              new Text(group.label)
+                .style("section")
+                .nowrap()
+                .ellipsis()
+                .minW(0)
+                .tooltip(group.label),
+            )
             .child(grid)
         : grid;
       const host = hosts.length === 0 ? body : ToolPalette.#rule(body);
@@ -581,7 +587,7 @@ export class ToolPalette<T extends string = string> extends Box {
       // List view: the name beside the icon, on a flat row. The transparent
       // border keeps the row's box when the locked tool's accent border
       // lands on it.
-      const name = new Label(item.label).minW(0).nowrap().ellipsis();
+      const name = new Text(item.label).minW(0).nowrap().ellipsis();
       face.child(name);
       face.own(
         effect(() => {

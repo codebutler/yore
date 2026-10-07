@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import {
   commitCanvasWorkerFrame,
@@ -39,7 +39,7 @@ function fixture(host?: SkiaWorkerSurfaces) {
   const canvas = new Canvas().w(4).h(3);
   const due: number[] = [];
   onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
-  const root = new Column().w(4).h(3).child(canvas);
+  const root = new Box().flow("column").w(4).h(3).child(canvas);
   const surface = kit.MakeSurface(4, 3)!;
   const text = new SkiaText(kit, {
     ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { resolveWidgetStyle } from "./widget-defaults.ts";
-import { Grid } from "../../gui/internal/widgets/grid.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 
@@ -147,7 +146,7 @@ describe("retained Yoga layout", () => {
   });
 
   test("real widget grid state lays out spans and resets them in place", () => {
-    const grid = new Grid(4).w(200).gap(4);
+    const grid = new Box().flow("grid").gridColumns(4).w(200).gap(4);
     const button = new Button("0").minW(0).h(36).colSpan(2);
     const root = new YogaLayoutBox();
     const children = Array.from({ length: 4 }, () => new YogaLayoutBox());
@@ -179,7 +178,8 @@ describe("retained Yoga layout", () => {
   });
 
   test("explicit mixed tracks, row tracks and implicit rows update in place", () => {
-    const grid = new Grid()
+    const grid = new Box()
+      .flow("grid")
       .w(300)
       .gap(10)
       .gridTracks([px(60), { unit: "percent", value: 25 }, { unit: "fraction", value: 1 }])

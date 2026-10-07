@@ -10,10 +10,7 @@
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
-  Span,
-  Bold,
   Button,
-  GhostButton,
   Checkbox,
   Icon,
   Dot,
@@ -24,6 +21,7 @@ import {
   successColor as success,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -87,8 +85,8 @@ function led(on: ReadSignal<boolean>): Dot {
     );
 }
 
-const hint = (text: string): Span =>
-  new Span().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
+const hint = (text: string): Text =>
+  new Text().style("inline").size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
 // The header band shared by every service tab (File Sharing, Remote Shell,
 // and Web Site — see ./server-view.ts): icon + name + description on the
@@ -121,8 +119,10 @@ export function serviceHeader(opts: {
         .gap(2)
         .grow()
         .minW(0)
-        .child(new Bold().size(18).letterSpacing(0.04).text(opts.name))
-        .child(new Span().size(14).lineHeight(1.35).foreground(fg(0.6)).text(opts.desc)),
+        .child(new Text().style("bold").size(18).letterSpacing(0.04).text(opts.name))
+        .child(
+          new Text().style("inline").size(14).lineHeight(1.35).foreground(fg(0.6)).text(opts.desc),
+        ),
     )
     .child(led(opts.on))
     .child(
@@ -228,9 +228,10 @@ export function buildSharingTabs(): SharingTabsHandle {
             .padR(10)
             .hover(new Style().background(accent(0.08)))
             .child(new Icon("folder").w(16).h(16).foreground(accent(0.8)).flexNone())
-            .child(new Span().grow().foreground(fg(0.95)).ellipsis().text(path))
+            .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(path))
             .child(
-              new GhostButton()
+              new Button()
+                .look("ghost")
                 .size(16)
                 .lineHeight(1)
                 .rounded(0)

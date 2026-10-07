@@ -12,7 +12,7 @@ forms:
       height: 160
     controls:
       - id: c_food
-        type: Label
+        type: Text
         name: foodLabel
         x: 20
         y: 30
@@ -33,7 +33,7 @@ forms:
           Changed: ratingChanged
         props: {}
       - id: c_service
-        type: Label
+        type: Text
         name: serviceLabel
         x: 20
         y: 90
@@ -56,7 +56,7 @@ forms:
           value: 2
           color: accent
       - id: c_heard
-        type: Label
+        type: Text
         name: heard
         x: 20
         y: 124
@@ -155,7 +155,7 @@ userControls:
         props:
           tooltip: "5 of 5"
       - id: c_score
-        type: Label
+        type: Text
         name: score
         x: 148
         y: 10

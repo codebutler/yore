@@ -11,7 +11,6 @@ import type { appContextItems } from "../../sdk/system/apps.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import {
   Glyph,
-  Span,
   Box,
   accentColor,
   computed,
@@ -25,6 +24,7 @@ import {
   signal,
   Style,
   Menu,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
@@ -627,12 +627,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .rotate(45)
             .mR(4),
         )
-        .child(new Span(spec.label || "Back"))
+        .child(new Text(spec.label || "Back").style("inline"))
         .onClick(() => removeSubmenusFromDepth(depth));
       content.child(back);
     }
     if (!items.length) {
-      content.child(new Box().flexRow().items("center").p(8).child(new Span("(empty)")));
+      content.child(
+        new Box().flexRow().items("center").p(8).child(new Text("(empty)").style("inline")),
+      );
     } else {
       for (const item of items) {
         const built = buildRow(item, depth + 1);
@@ -716,12 +718,13 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       .selectedStyle(new Style().background(accentColor(0.1)))
       .hover(new Style().background(accentColor(0.1)))
       .child(glyphWidget(item.icon, item.vfsEntry));
-    const label = new Span(item.label || "").ellipsis().grow();
+    const label = new Text(item.label || "").style("inline").ellipsis().grow();
     if (mobile) label.flexRow().items("center");
     row.child(label);
     if (folder)
       row.child(
-        new Span("▸")
+        new Text("▸")
+          .style("inline")
           .flexNone()
           .size(mobile ? 18 : 11)
           .foreground(foregroundColor(0.55)),
@@ -869,7 +872,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         .borderRight(accentColor(0.35))
         .overflow("hidden")
         .child(
-          new Span("YoreOS")
+          new Text("YoreOS")
+            .style("inline")
             .absolute()
             .left(percent(50))
             .bottom(12)
@@ -883,7 +887,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .foreground(windowColor()),
         )
         .child(
-          new Span(hostname)
+          new Text(hostname)
+            .style("inline")
             .absolute()
             .right(percent(50))
             .top(12)

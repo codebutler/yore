@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Paragraph } from "../../gui/internal/widgets/paragraph.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { wrapSegments, type WrapLine } from "./float-wrap.ts";
@@ -51,9 +51,9 @@ describe("flow layout", () => {
     // margin (110 wide).
     const float = new Box().w(100).h(60).mL(10).floatSide("right");
     // 45 characters: 18 a line beside the float (180px), 29 below it.
-    const beside = new Paragraph().text(text(45)).mB(10);
-    const below = new Paragraph().text(text(45));
-    const root = new Box().flow().w(300).p(5).children([float, beside, below]);
+    const beside = new Text().text(text(45)).mB(10);
+    const below = new Text().text(text(45));
+    const root = new Box().textFlow().w(300).p(5).children([float, beside, below]);
     const scene = new RetainedScene(root.snapshot());
     const layout = new SceneLayout();
     try {
@@ -85,8 +85,8 @@ describe("flow layout", () => {
   test("a paragraph that straddles the float's bottom gets its lines back", () => {
     const float = new Box().w(100).h(50).floatSide("right");
     // Beside: lines at 0, 20, 40 are 20 chars (200px); from 60, 30 chars.
-    const paragraph = new Paragraph().text(text(120));
-    const root = new Box().flow().w(300).children([float, paragraph]);
+    const paragraph = new Text().text(text(120));
+    const root = new Box().textFlow().w(300).children([float, paragraph]);
     const scene = new RetainedScene(root.snapshot());
     const layout = new SceneLayout();
     try {
@@ -100,8 +100,8 @@ describe("flow layout", () => {
 
   test("the container reaches below a float taller than its text", () => {
     const float = new Box().w(100).h(200).floatSide("left");
-    const paragraph = new Paragraph().text(text(10));
-    const root = new Box().flow().w(300).children([float, paragraph]);
+    const paragraph = new Text().text(text(10));
+    const root = new Box().textFlow().w(300).children([float, paragraph]);
     const scene = new RetainedScene(root.snapshot());
     const layout = new SceneLayout();
     try {
@@ -118,8 +118,8 @@ describe("flow layout", () => {
     const flag = new Box().w(100).h(40).floatSide("right");
     const map = new Box().w(150).h(40).floatSide("right").clearFloats("right");
     const rule = new Box().h(2).mB(8);
-    const paragraph = new Paragraph().text(text(10));
-    const root = new Box().flow().w(300).children([flag, map, rule, paragraph]);
+    const paragraph = new Text().text(text(10));
+    const root = new Box().textFlow().w(300).children([flag, map, rule, paragraph]);
     const scene = new RetainedScene(root.snapshot());
     const layout = new SceneLayout();
     try {
@@ -141,9 +141,9 @@ describe("flow layout", () => {
 
   test("many paragraphs beside one float settle in a few passes", () => {
     const float = new Box().w(100).h(400).floatSide("right");
-    const paragraphs = Array.from({ length: 14 }, () => new Paragraph().text(text(30)).mB(4));
+    const paragraphs = Array.from({ length: 14 }, () => new Text().text(text(30)).mB(4));
     const root = new Box()
-      .flow()
+      .textFlow()
       .w(300)
       .children([float, ...paragraphs]);
     const scene = new RetainedScene(root.snapshot());
@@ -167,9 +167,9 @@ describe("flow layout", () => {
   });
 
   test("a flow without floats is a column", () => {
-    const a = new Paragraph().text(text(45)).mB(10);
-    const b = new Paragraph().text(text(10));
-    const root = new Box().flow().w(300).children([a, b]);
+    const a = new Text().text(text(45)).mB(10);
+    const b = new Text().text(text(10));
+    const root = new Box().textFlow().w(300).children([a, b]);
     const scene = new RetainedScene(root.snapshot());
     const layout = new SceneLayout();
     try {

@@ -1,3 +1,4 @@
+import { pageEditorHistory } from "./editor-history.ts";
 // Page's editing controller — the DOM-free successor to page-window.ts
 // (#627 Phase 5 stage 2, ticket #862). Everything that used to be a
 // contenteditable, an `execCommand`, a `Range`, a `DOMParser` sanitizer, a
@@ -14,6 +15,8 @@
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
+import { createPagePersistence } from "./persistence.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../sdk/system/awareness.ts";
@@ -28,12 +31,12 @@ import {
   Box,
   Button,
   type Color,
-  FieldLabel,
   Input,
   type RichTextContextMenuRequest,
   type RichTextEditor,
   type RichTextFormatCommand,
   type RichTextRange,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
@@ -59,7 +62,7 @@ export interface PageWin extends DocWin {}
 export interface PageShareModule {
   isSharing(entry: PageEntry): boolean;
   stopSharing(entry: PageEntry): unknown;
-  pushLocal(entry: PageEntry): void;
+  pushLocal(entry: PageEntry): Promise<void>;
 }
 export interface PageShareInfo {
   open(): void;
@@ -67,7 +70,18 @@ export interface PageShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-export type PageHistory = ReturnType<typeof createHistory>;
+export type PageHistory = Pick<
+  ReturnType<typeof createHistory>,
+  "isEnabled" | "canUndo" | "canRedo" | "timeline" | "subscribe"
+> & {
+  undo(): unknown;
+  redo(): unknown;
+  jumpTo(position: number): unknown;
+  commit?: ReturnType<typeof createHistory>["commit"];
+  labelNext?: ReturnType<typeof createHistory>["labelNext"];
+  sync?: ReturnType<typeof createHistory>["sync"];
+  changed?: () => void;
+};
 
 // The execCommand states the toolbar reflects (must mirror view.ts's cmd sets).
 const STATE_CMDS: readonly RichTextFormatCommand[] = [
@@ -100,7 +114,8 @@ export interface PageEntry {
   unfollow: (() => void) | null;
   // Consumed by share.ts / find.ts / float.ts:
   collabRead: () => string;
-  collabWrite: (html: string) => void;
+  collabCheckpoint: () => Promise<string>;
+  collabWrite: (html: string) => Promise<void>;
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
 }
@@ -127,6 +142,7 @@ export interface PageDriver {
   /** Document-menu "Revert to ▸": reload the record, refresh status + history. */
   revert(): Promise<void>;
   focus(): void;
+  cancelPendingUi(): void;
   applyWritability(): void;
   syncHistory(): void;
 }
@@ -134,7 +150,7 @@ export interface PageDriver {
 const attrEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function createPageDriver(entry: PageEntry): PageDriver {
+export function createPageDriver(entry: PageEntry, initial?: string): PageDriver {
   const view = entry.view;
   const customLinkAllowed = (raw: string): boolean => {
     const parsed = parseSchemeUrl(raw);
@@ -144,6 +160,20 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     modelSanitizeLinkUrl(raw, customLinkAllowed);
   const surface = view.editor.onCustomLinkPolicy(customLinkAllowed);
   entry.surface = surface;
+  let retired = false;
+  const retiredError = new YoreError("Page editing owner retired", "EDITOR_RETIRED");
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function cancelPendingUi(): void {
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = null;
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = null;
+  }
+  surface.own(() => {
+    retired = true;
+    cancelPendingUi();
+  });
+  const active = () => !retired && !entry.win.isClosed();
 
   // ── persistence + status ────────────────────────────────────────────────
   function updateStatus(): void {
@@ -153,49 +183,70 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     view.setStatus({ words, chars, readTime: readTimeLabel(words), path: entry.path || "" });
   }
 
+  let loaded = false;
+  const persistence = createPagePersistence((body) =>
+    writeById(entry.id!, { type: "page", creator: "page", body }, { window: entry.win }),
+  );
+
   async function loadInto(): Promise<void> {
-    let body = "";
-    try {
-      const rec = await readById(entry.id!);
-      body = rec?.body || "";
-    } catch {
-      body = "";
-    }
-    surface.setHtml(body);
+    await persistence.settled();
+    if (retired) throw retiredError;
+    const rec = await readById(entry.id!);
+    if (!rec || typeof rec.body !== "string")
+      throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
+    if (retired) throw retiredError;
+    const admitted = await surface.loadHtml(rec.body);
+    if (!active()) throw retiredError;
+    persistence.loaded(admitted);
+    loaded = true;
   }
 
-  function flushSave(): Promise<unknown> | void {
+  function flushSave(): Promise<void> {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.id || entry.writable === false) return;
-    return writeById(
-      entry.id,
-      { type: "page", creator: "page", body: surface.getHtml() },
-      { window: entry.win },
-    ).catch((err: { code?: string } | null) => {
+    // A failed initial read cannot turn the empty editor into a write. Closed
+    // draft windows may already have had their records deleted by close policy.
+    if (
+      retired ||
+      !loaded ||
+      entry.win.isClosed() ||
+      !entry.id ||
+      entry.writable === false ||
+      entry.isPeer
+    )
+      return persistence.settled();
+    return persistence.save(surface.checkpointHtml());
+  }
+
+  function saveInBackground(): void {
+    void flushSave().catch((err: unknown) => {
       console.error("[page] save failed:", err);
-      const msg =
-        err && err.code === "EROFS"
+      const readonly = !!err && typeof err === "object" && "code" in err && err.code === "EROFS";
+      notify(
+        readonly
           ? `"${entry.path}" is read-only — changes not saved.`
-          : `Could not save "${entry.path}".`;
-      notify(msg, { title: "Page", timeout: 5000 });
+          : `Could not save "${entry.path}".`,
+        { title: "Page", timeout: 5000 },
+      );
     });
   }
 
   // `label` names the history step this change records (the History panel).
   function scheduleSave(label?: HistoryLabel): void {
+    if (!active()) return;
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
-    entry.history?.commit(label);
+    entry.history?.commit?.(label);
+    entry.history?.changed?.();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(saveInBackground, SAVE_DEBOUNCE_MS);
   }
 
   // ── formatting ────────────────────────────────────────────────────────────
   // Formatting reaches the save funnel through the editor's own input event;
   // name the step here in case that event carries no recognisable type.
-  const nameNext = (command: string) => entry.history?.labelNext(pageFormatLabel(command));
+  const nameNext = (command: string) => entry.history?.labelNext?.(pageFormatLabel(command));
   function exec(cmd: RichTextFormatCommand): void {
     if (cmd !== "undo" && cmd !== "redo") nameNext(cmd);
     surface.format(cmd);
@@ -238,11 +289,39 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   // ── inserts (FancyText / Clipart / links) ────────────────────────────────
+  async function insertObject(
+    markup: string,
+    saved: RichTextRange | null,
+    original: string,
+    label: string,
+  ): Promise<void> {
+    if (surface.getHtml() !== original) {
+      notify(
+        "The document changed while the picker was open. Select the insertion location again.",
+        { title: "Page", timeout: 5000 },
+      );
+      return;
+    }
+    try {
+      await surface.insertInline(markup, saved ?? undefined);
+      if (!active()) return;
+      markDocumentEdited(entry.win);
+      scheduleSave(label);
+      updateStatus();
+    } catch (error) {
+      console.error("[page] object insertion failed:", error);
+      notify("Could not insert the object.", { title: "Page", timeout: 5000 });
+    }
+  }
+
   async function insertFancyText(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const { openFancyTextPicker, renderFancyTextMarkup } =
       await import("../../sdk/lib/fancytext.ts");
+    if (!active()) return;
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
+    if (!active()) return;
     if (!result) {
       surface.focus();
       return;
@@ -250,15 +329,16 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const markup = renderFancyTextMarkup(result.text, result.styleId);
     if (!markup) return;
     surface.focus();
-    surface.insertInline(markup, saved ?? undefined);
-    scheduleSave("Insert Fancy Text");
-    updateStatus();
+    await insertObject(markup, saved, original, "Insert Fancy Text");
   }
 
   async function insertClipart(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
+    if (!active()) return;
     const result = await openClipartPicker(entry.win);
+    if (!active()) return;
     if (!result) {
       surface.focus();
       return;
@@ -267,12 +347,11 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       `<img src="${attrEsc(result.dataUrl)}" alt="${attrEsc(result.title)}"` +
       ` class="clipart" data-clipart-id="${attrEsc(result.id)}">`;
     surface.focus();
-    surface.insertInline(markup, saved ?? undefined);
-    scheduleSave("Insert Clipart");
-    updateStatus();
+    await insertObject(markup, saved, original, "Insert Clipart");
   }
 
   async function openLink(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const anchor = saved ? surface.linkAt(saved.from) : null;
     const selectionText = surface.selectedText();
@@ -284,7 +363,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const wrap = new Box();
     const field = (labelText: string, type: "text" | "url", value: string, ph: string) => {
       const row = new Box().mB(8);
-      row.child(new FieldLabel(labelText).flexCol().mB(2));
+      row.child(new Text(labelText).style("caption").flexCol().mB(2));
       const input = new Input({ bare: true }).wFull().type(type);
       input.value(value);
       input.placeholder(ph);
@@ -319,6 +398,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     }
 
     const ok = await pending.result();
+    if (!active()) return;
     if (!ok) {
       surface.focus();
       return;
@@ -335,9 +415,26 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // silently insert instead). The classic code held a live Range for the
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
+    if (surface.getHtml() !== original) {
+      notify("The document changed while the link dialog was open. Select the link again.", {
+        title: "Page",
+        timeout: 5000,
+      });
+      return;
+    }
+    const applyLink = async (link: { href: string | null; text?: string }, label: string) => {
+      try {
+        await surface.setLink(range, link.href, link.text);
+        if (!active()) return;
+        scheduleSave(label);
+        updateStatus();
+      } catch (error) {
+        console.error("[page] link edit failed:", error);
+        if (active()) notify("Could not update the link.", { title: "Page", timeout: 5000 });
+      }
+    };
     if (anchor && removeRequested) {
-      surface.setLink(range, null);
-      scheduleSave("Remove Link");
+      await applyLink({ href: null }, "Remove Link");
       return;
     }
     const url = sanitizeLinkUrl(urlInput.getValue());
@@ -347,15 +444,13 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     }
     const text = (textInput.getValue() || url).trim();
     surface.focus();
-    if (saved) surface.select(saved);
-    surface.setLink(range, url, text);
-    scheduleSave("Link");
-    updateStatus();
+    await applyLink({ href: url, text }, "Link");
   }
 
   // ── find / print ─────────────────────────────────────────────────────────
   async function openFind(focusReplace = false): Promise<void> {
     const { openFind: open } = await import("./find.ts");
+    if (!active()) return;
     open(entry, { focusReplace });
   }
 
@@ -372,8 +467,8 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   // Push buffer text onto the awareness bus for Butler (debounced with status).
-  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
   function publishAwareness(): void {
+    if (!active()) return;
     if (awarenessTimer) clearTimeout(awarenessTimer);
     awarenessTimer = setTimeout(() => {
       awarenessTimer = null;
@@ -389,13 +484,19 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   // ── surface events ────────────────────────────────────────────────────────
+  surface.onError((error) => {
+    if (!active()) return;
+    console.error("[page] editing failed:", error);
+    notify("Could not apply the editor operation.", { title: "Page", timeout: 5000 });
+  });
   surface.onInput((sample) => {
     markDocumentEdited(entry.win);
     scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
     updateStatus();
+    refreshActiveState();
     publishAwareness();
   });
-  surface.onBlur(() => flushSave());
+  surface.onBlur(saveInBackground);
 
   surface.onKeys((k) => {
     // Undo/redo first, and NEVER consumed when the history stack is disabled
@@ -410,10 +511,20 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (k.key === "Backspace" || k.key === "Delete") {
       const selected = surface.selectedEmbed();
       if (selected) {
-        surface.removeEmbed(selected.id);
-        scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
-        updateStatus();
-        void import("./float.ts").then((m) => m.hideFloatPopover(entry));
+        void surface
+          .removeEmbed(selected.id)
+          .then(async () => {
+            if (!active()) return;
+            markDocumentEdited(entry.win);
+            scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
+            updateStatus();
+            const floats = await import("./float.ts");
+            if (active()) floats.hideFloatPopover(entry);
+          })
+          .catch((error: unknown) => {
+            console.error("[page] object deletion failed:", error);
+            notify("Could not delete the object.", { title: "Page", timeout: 5000 });
+          });
         return { type: "prevent-default" };
       }
     }
@@ -442,6 +553,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // schedule the save/status the way the old paste handler did explicitly.
     // (It also did not call markDocumentEdited; that stays as it was.)
     queueMicrotask(() => {
+      if (!active()) return;
       scheduleSave("Paste");
       updateStatus();
     });
@@ -465,24 +577,39 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   // refused to pages), so it reads the system clipboard's TEXT — Ctrl/⌘+V
   // keeps the rich, sanitized paste. A pasted web link to an internal URL
   // comes back as the internal URL, as the document paste handler does.
-  async function pasteText(at: RichTextRange): Promise<void> {
-    const raw = await readSystemClipboard();
-    if (!raw) {
-      notify("Nothing to paste, or the clipboard is not available to Page.", {
-        title: "Page",
-        timeout: 4000,
-      });
-      return;
+  async function pasteText(at: RichTextRange, source: string): Promise<void> {
+    try {
+      const raw = await readSystemClipboard();
+      if (!active()) return;
+      if (surface.getHtml() !== source) {
+        notify("The document changed while paste was pending. Select the paste location again.", {
+          title: "Page",
+          timeout: 5000,
+        });
+        return;
+      }
+      if (!raw) {
+        notify("Nothing to paste, or the clipboard is not available to Page.", {
+          title: "Page",
+          timeout: 4000,
+        });
+        return;
+      }
+      const text = fromExternalLink(raw.trim()) ?? raw;
+      surface.focus();
+      await surface.pasteText(at, text);
+      if (!active()) return;
+      markDocumentEdited(entry.win);
+      scheduleSave("Paste");
+      updateStatus();
+    } catch (error) {
+      console.error("[page] paste failed:", error);
+      if (active()) notify("Could not paste into the document.", { title: "Page", timeout: 5000 });
     }
-    const text = fromExternalLink(raw.trim()) ?? raw;
-    surface.focus();
-    surface.pasteText(at, text);
-    markDocumentEdited(entry.win);
-    scheduleSave("Paste");
-    updateStatus();
   }
 
   function contextMenu(request: RichTextContextMenuRequest): Menu {
+    const source = surface.getHtml();
     const editable = request.editable && entry.writable !== false;
     const selection = request.selection;
     const hasText = !!selection && selection.from !== selection.to;
@@ -490,10 +617,10 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const sharing = !history?.isEnabled();
     // Opening the menu takes focus from the editor, and with it the browser
     // selection; every command puts the request's selection back first.
-    const run = (fn: () => void) => () => {
+    const run = (fn: () => unknown) => () => {
       surface.focus();
       if (selection) surface.select(selection);
-      fn();
+      return fn();
     };
     const item = (label: string, icon: string | null, hint: string | null, enabled: boolean) =>
       new Menu(label).icon(icon).shortcutHint(hint).enabled(enabled);
@@ -508,7 +635,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       item("Cut", "cut", "Ctrl+X", editable && hasText).onClick(run(() => surface.format("cut"))),
       item("Copy", "copy", "Ctrl+C", hasText).onClick(run(() => surface.format("copy"))),
       item("Paste", "clipboard", "Ctrl+V", editable && !!selection).onClick(() => {
-        if (selection) void pasteText(selection);
+        if (selection) return pasteText(selection, source);
       }),
       item("Select All", null, "Ctrl+A", true).onClick(() => {
         surface.focus();
@@ -518,7 +645,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       item("Bold", "bold-solid", "Ctrl+B", editable).onClick(run(() => exec("bold"))),
       item("Italic", "italics-solid", "Ctrl+I", editable).onClick(run(() => exec("italic"))),
       item(request.link ? "Edit Link…" : "Link…", "link", null, editable).onClick(
-        run(() => void openLink()),
+        run(() => openLink()),
       ),
     ]);
   }
@@ -540,8 +667,10 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   surface.onEmbedClick(async (e) => {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
+      const original = surface.getHtml();
       const { openFancyTextPicker, renderFancyTextMarkup } =
         await import("../../sdk/lib/fancytext.ts");
+      if (!active()) return;
       const result = await openFancyTextPicker(
         {
           initialText: surface.embedAttr(e.id, "data-text") || "",
@@ -549,25 +678,42 @@ export function createPageDriver(entry: PageEntry): PageDriver {
         },
         entry.win,
       );
+      if (!active()) return;
       if (!result) {
         surface.focus();
         return;
       }
       const markup = renderFancyTextMarkup(result.text, result.styleId);
       if (!markup) return;
-      const replaced = surface.replaceEmbed(e.id, markup);
-      if (replaced) surface.setEmbedSelected(replaced);
-      scheduleSave("Edit Fancy Text");
-      updateStatus();
+      if (surface.getHtml() !== original) {
+        notify("The document changed while the picker was open. Select the object again.", {
+          title: "Page",
+          timeout: 5000,
+        });
+        return;
+      }
+      try {
+        const replaced = await surface.replaceEmbed(e.id, markup);
+        if (!active() || !replaced) return;
+        surface.setEmbedSelected(replaced);
+        markDocumentEdited(entry.win);
+        scheduleSave("Edit Fancy Text");
+        updateStatus();
+      } catch (error) {
+        console.error("[page] object replacement failed:", error);
+        notify("Could not replace the object.", { title: "Page", timeout: 5000 });
+      }
       return;
     }
     if (e) {
       surface.setEmbedSelected(e.id);
       const { showFloatPopover } = await import("./float.ts");
+      if (!active()) return;
       showFloatPopover(entry, e.id);
     } else {
       surface.setEmbedSelected(null);
       const { hideFloatPopover } = await import("./float.ts");
+      if (!active()) return;
       hideFloatPopover(entry);
     }
   });
@@ -578,37 +724,56 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     updateStatus();
   };
   entry.scheduleSaveOnFloat = () => {
+    markDocumentEdited(entry.win);
     scheduleSave("Wrap");
     updateStatus();
   };
   entry.collabRead = () => surface.getHtml();
-  entry.collabWrite = (html: string) => {
-    surface.setHtml(html);
+  entry.collabCheckpoint = () => surface.checkpointHtml();
+  entry.collabWrite = async (html: string) => {
+    await surface.receiveHtml(html);
+    if (!active()) throw retiredError;
     updateStatus();
   };
 
-  entry.history = createHistory({
-    snapshot: () => surface.getHtml(),
-    restore: (html: string) => {
-      surface.setHtml(html);
-      scheduleSave();
-      updateStatus();
-    },
-    enabled: () => !entry.shareMod?.isSharing(entry),
-    coalesceMs: 500,
-    max: 100,
-  });
-
   const ready = (async () => {
     if (!entry.isPeer) {
-      await loadInto();
+      if (initial === undefined) await loadInto();
+      else {
+        const admitted = await surface.loadHtml(initial);
+        if (!active()) throw retiredError;
+        persistence.loaded(admitted);
+        loaded = true;
+      }
     } else {
       surface.setEditable(false);
+      await surface.checkpointHtml();
+      if (!active()) throw retiredError;
     }
+    entry.history = surface.history()
+      ? pageEditorHistory(
+          surface,
+          () => !entry.shareMod?.isSharing(entry),
+          (error) => {
+            console.error("[page] history failed:", error);
+            notify("Could not apply document history.", { title: "Page", timeout: 5000 });
+          },
+        )
+      : createHistory({
+          snapshot: () => surface.getHtml(),
+          restore: (html: string) => {
+            surface.setHtml(html);
+            scheduleSave();
+            updateStatus();
+          },
+          enabled: () => !entry.shareMod?.isSharing(entry),
+          coalesceMs: 500,
+          max: 100,
+        });
     applyWritability();
     updateStatus();
     refreshActiveState();
-    entry.history!.sync();
+    entry.history?.sync?.();
   })();
 
   const driver: PageDriver = {
@@ -630,14 +795,16 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     revert: async () => {
       await loadInto();
       updateStatus();
-      entry.history?.sync();
+      entry.history?.sync?.();
     },
+    cancelPendingUi,
     focus: () => {
+      if (!active()) return;
       surface.focus();
       refreshActiveState();
     },
     applyWritability,
-    syncHistory: () => entry.history?.sync(),
+    syncHistory: () => entry.history?.sync?.(),
   };
   return driver;
 }

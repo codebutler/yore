@@ -17,7 +17,9 @@ function descendants(root: WidgetNode): WidgetNode[] {
 test("Buzz Console retains backlog lines, status, scrolling, clearing, and disposal", () => {
   const renderer = new RecordingRenderer();
   const view = buildConsoleView(recordingWindow(renderer));
-  const log = descendants(view.root).find((node) => node.kind === "code-block");
+  const log = descendants(view.root).find(
+    (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
+  );
 
   expect(log).toBeDefined();
   expect(log?.state.paint.typography).toMatchObject({ family: "mono", preWrap: true, size: 14 });

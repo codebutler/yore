@@ -8,9 +8,9 @@ import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Button } from "./widgets/button.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
-import { Column } from "./widgets/column.ts";
+import { Box } from "./widgets/box.ts";
 import { Input } from "./widgets/input.ts";
-import { Label } from "./widgets/label.ts";
+import { Text } from "./widgets/text.ts";
 
 function renderer() {
   return new RecordingRenderer({
@@ -48,10 +48,10 @@ function form() {
   const save = new Button("&Save").onClick(() => void clicks.push("save"));
   const other = new Button("&Stop").onClick(() => void clicks.push("stop"));
   const name = new Input();
-  const caption = new Label("&Name:").labelFor(name);
+  const caption = new Text("&Name:").labelFor(name);
   const wrap = new Checkbox("&Wrap");
-  const plain = new Label("Tom & Jerry &Co");
-  const root = new Column().children([save, other, caption, name, wrap, plain]);
+  const plain = new Text("Tom & Jerry &Co");
+  const root = new Box().flow("column").children([save, other, caption, name, wrap, plain]);
   const r = renderer();
   const mounted = root.mount(r, "form");
   const inputs = r.mounts[0]!.inputs;

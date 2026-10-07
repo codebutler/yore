@@ -7,7 +7,7 @@
 // the retained CodeBlock's semantic text directly; the renderer owns its
 // native preformatted element.
 
-import type { CodeBlock } from "../../sdk/gui/toolkit.ts";
+import type { Text } from "../../sdk/gui/toolkit.ts";
 import {
   parseAsciimation,
   totalDurationMs,
@@ -17,7 +17,7 @@ import {
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface AsciimationBackendOpts {
-  screen: CodeBlock;
+  screen: Text;
   callbacks: PlaybackCallbacks;
 }
 

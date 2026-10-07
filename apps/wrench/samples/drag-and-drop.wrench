@@ -15,7 +15,7 @@ forms:
         Drop: formDrop
     controls:
       - id: c_fruit_label
-        type: Label
+        type: Text
         name: fruitLabel
         x: 20
         y: 14
@@ -50,7 +50,7 @@ forms:
             Mango
             Pear
       - id: c_basket_label
-        type: Label
+        type: Text
         name: basketLabel
         x: 190
         y: 14
@@ -78,7 +78,7 @@ forms:
           dropFilter: widgets
           font: default 14px
       - id: c_files_label
-        type: Label
+        type: Text
         name: filesLabel
         x: 360
         y: 14
@@ -102,7 +102,7 @@ forms:
           dropFilter: files
           font: default 14px
       - id: c_sticker
-        type: Label
+        type: Text
         name: sticker
         x: 20
         y: 222
@@ -116,7 +116,7 @@ forms:
           foreground: "#000000"
           textAlign: center
       - id: c_hint
-        type: Label
+        type: Text
         name: hint
         x: 150
         y: 218
@@ -126,7 +126,7 @@ forms:
         props:
           text: Drag fruit from one list to the other. Drag the note anywhere. Drop files from Filer on the form.
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 20
         y: 282

@@ -197,8 +197,7 @@ export function showLogin({
         }
         const {
           Box,
-          Para,
-          Label,
+          Text,
           Input,
           Button,
           Icon,
@@ -268,7 +267,7 @@ export function showLogin({
         bodyBox.child(banner);
 
         // Win2000 puts "User name:" to the LEFT of the field on one row.
-        const label = new Label().text("User name:").size(16).flexNone().nowrap().w(LABEL_W);
+        const label = new Text().text("User name:").size(16).flexNone().nowrap().w(LABEL_W);
         // The same flat-until-focused input recipe used by prompt dialogs.
         const editable = desktopEnvironment().services.textInput === true;
         const input = new Input({ bare: true })
@@ -299,7 +298,7 @@ export function showLogin({
           .child(new Icon("shuffle-hn"));
         shuffle.tooltip("Random name");
 
-        const nameDisplay = new Para(input.getValue())
+        const nameDisplay = new Text(input.getValue())
           .m(0)
           .grow()
           .minW(0)
@@ -317,7 +316,7 @@ export function showLogin({
         bodyBox.child(form);
         if (!editable)
           form.child(
-            new Para(
+            new Text(
               "Name editing is not available on this host yet. Use your saved name or choose a random name.",
             )
               .size(13)
@@ -475,11 +474,11 @@ export function showLogOffDialog() {
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
       .then((tk) => {
-        const { Box, Para, Select, Button, foregroundColor: fg, em } = tk;
+        const { Box, Text, Select, Button, foregroundColor: fg, em } = tk;
 
         const bodyBox = dialogBodyBox(Box);
 
-        bodyBox.child(new Para("What do you want the computer to do?").m(0).mB(12));
+        bodyBox.child(new Text("What do you want the computer to do?").m(0).mB(12));
 
         const select = new Select(
           Object.entries(ACTIONS).map(([value, a]) => ({ value, label: a.label })),
@@ -490,7 +489,7 @@ export function showLogOffDialog() {
         select.value("logoff");
         bodyBox.child(select);
 
-        const desc = new Para().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
+        const desc = new Text().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
         bodyBox.child(desc);
 
         const syncDesc = () => {
@@ -566,12 +565,12 @@ function mobileWarningDismissed() {
 function showMobileWarning() {
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Para, Checkbox, Button } = tk;
+      const { Box, Text, Checkbox, Button } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 
       bodyBox.child(
-        new Para(
+        new Text(
           "This system is optimized for a display of 800 × 600 or larger. " +
             "Your device may not meet the recommended resolution — some windows " +
             "may extend beyond the edges of the screen. Click OK to continue anyway.",

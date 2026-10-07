@@ -4,7 +4,7 @@ import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
-import { Box, ToolButton, type ToolPalette, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
@@ -245,7 +245,17 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Center in Form",
     "Preview: Desktop",
   ]);
-  expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
+  // No menubar: no labeled tool button with a menu and no dropdown caret.
+  expect(
+    descendants(s.view.root).some(
+      (n) =>
+        n instanceof Button &&
+        n.getLook() === "tool" &&
+        n.getMenu() !== null &&
+        n.getText() !== "" &&
+        n.state.paint.menuCaret === undefined,
+    ),
+  ).toBe(false);
   // The Toolbox is the shared ToolPalette: icon cells named for each tool.
   const palette = descendants(s.view.root).find(
     (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
@@ -263,7 +273,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     ["List", "radio"],
   ]);
   expect(cells.map((n) => n.state.semantics.label)).toEqual(
-    expect.arrayContaining(["Pointer", "Label", "Button"]),
+    expect.arrayContaining(["Pointer", "Text", "Button"]),
   );
   expect(cells[0]!.state.semantics.pressed).toBe(true);
   expect(all).toContain("Toolbox");
@@ -292,12 +302,12 @@ test("click-to-place and draw-to-size land in the model as real retained control
   expect(buttonNode?.state.content.text).toBe("button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
-  s.store.armCreate("Label");
+  s.store.armCreate("Text");
   s.pointer("down", 200, 100);
   s.pointer("move", 290, 150);
   s.pointer("up", 290, 150);
   const label = s.store.doc.get().controls[1];
-  expect(label).toMatchObject({ name: "label1", x: 200, y: 100, width: 90, height: 50 });
+  expect(label).toMatchObject({ name: "text1", x: 200, y: 100, width: 90, height: 50 });
   expect(s.wrappers()).toHaveLength(2);
   s.view.dispose();
 });
@@ -362,10 +372,10 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
 
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
   const s = setup();
-  s.store.armCreate("Label");
+  s.store.armCreate("Text");
   s.pointer("down", 20, 20);
   s.pointer("up", 20, 20);
-  s.store.armCreate("Label");
+  s.store.armCreate("Text");
   s.pointer("down", 20, 80);
   s.pointer("up", 20, 80);
   expect(s.store.doc.get().controls).toHaveLength(2);
@@ -392,7 +402,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, MenuButton, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
+import { Input, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
@@ -443,7 +453,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("text");
   expect(texts(s.view.root)).toContain(
-    "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
+    "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand. In the `icon` look the caption is the tooltip and accessible name; in `iconLabel` it is the label under the glyph (and the tooltip).",
   );
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("text");
@@ -558,7 +568,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   const ids = s.store.doc.get().controls.map((c) => c.id);
   s.store.selection.set([ids[1]!, ids[0]!]);
   // Align▾ is a menu of the Align rows, enabled as the Format menu's are.
-  const rows = rowsOf((button("Align") as ToolButton).getMenu()!);
+  const rows = rowsOf((button("Align") as Button).getMenu()!);
   expect(rows[0]!.getText()).toBe("Lefts");
   expect(rows[0]!.isEnabled()).toBe(true);
   rows[0]!.click();
@@ -670,8 +680,7 @@ test("Run▾ picks the startup object as one undoable step; Main.run() waits for
   await s.project.addForm();
   const picker = () =>
     descendants(s.view.root).find(
-      (n): n is ToolButton =>
-        n instanceof ToolButton && n.state.content.tooltip === "Startup Object",
+      (n): n is Button => n instanceof Button && n.state.content.tooltip === "Startup Object",
     )!;
   expect(picker().state.content.text).toBe("Run: Form1");
   const rows = rowsOf(picker().getMenu()!);
@@ -710,7 +719,7 @@ test("the run state reads Running, then where the program paused", () => {
   const state = () =>
     descendants(s.view.root).find(
       (n) =>
-        n instanceof ToolButton &&
+        n instanceof Button &&
         n.state.content.text !== undefined &&
         /^(Running|Paused|Starting)/.test(n.state.content.text ?? ""),
     );

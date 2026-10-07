@@ -10,7 +10,6 @@ import {
   Box,
   Button,
   Icon,
-  Label,
   SearchField,
   StatusBar,
   SplitView,
@@ -19,6 +18,7 @@ import {
   foregroundColor as fg,
   type TreeNode,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -135,14 +135,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .child(findButton);
 
   // .yore-filer-find-scope / .yore-filer-find-count.
-  const findScope = new Label()
+  const findScope = new Text()
     .size(14)
     .italic()
     .foreground(fg(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
-  const findCount = new Label()
+  const findCount = new Text()
     .size(14)
     .foreground(fg(0.6))
     .tabularNums()
@@ -174,7 +174,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   })
     .bindPressed(sidebarVisible)
     .onToggle((on) => sidebarVisible.set(on));
-  const statusLabel = new Label().selectable().bindText(statusText);
+  const statusLabel = new Text().selectable().bindText(statusText);
   const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box().child(statusBar);
 

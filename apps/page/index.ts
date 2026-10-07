@@ -11,17 +11,19 @@
 // shared `entry`. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
+import { YoreError } from "../../sdk/std/errors.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
+  readById,
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows, getInstanceWindow } from "../../sdk/system/windows/mount.ts";
 import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
@@ -101,13 +103,22 @@ function newEntry(path: string | null, win: PageWin, view: PageViewHandle): Page
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabWrite: () => {},
+    collabCheckpoint: async () => {
+      throw new Error("Page editor is not ready");
+    },
+    collabWrite: async () => {
+      throw new Error("Page editor is not ready");
+    },
   };
 }
 
-function attachDriver(entry: PageEntry): Promise<void> {
-  entry.driver = createPageDriver(entry);
+function attachDriver(entry: PageEntry, initial?: string): Promise<void> {
+  entry.driver = createPageDriver(entry, initial);
   return entry.driver.ready;
+}
+
+function reportSaveFailure(error: unknown): void {
+  console.error("[page] save failed:", error);
 }
 
 export function create() {
@@ -118,6 +129,9 @@ export function create() {
     folderIcon: "px-pen-square",
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
+    beforeClose: async (win) => {
+      await getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+    },
     exporter: {
       formats: ["pdf", "html", "md"],
       async build(win, format: string) {
@@ -129,12 +143,13 @@ export function create() {
           return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        if (format === "html") return toHtmlDocument(entry.path, surface.getStandaloneHtml());
+        if (format === "html")
+          return toHtmlDocument(entry.path, await surface.checkpointStandaloneHtml());
         // A plain-data read-only view of the content tree — no DOM node
         // crosses, so no cast is needed (this call carried an
         // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
         // export.ts's seam was typed against it).
-        return toMarkdown(surface.getNodes());
+        return toMarkdown(await surface.checkpointNodes());
       },
     },
     extraMenuItems: (win) => {
@@ -311,18 +326,16 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("page", (w) => {
       const entry = getWindowInstance(w, pageWindowInstanceKey);
       if (!entry) return;
-      entry.driver?.flushSave();
+      entry.driver?.cancelPendingUi();
       entry.unfollow?.();
-      if (entry.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
-      }
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
       clearDocumentContext("page");
     });
     unbindPageHide = onPageHide(() => {
       for (const win of livePages())
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+        void Promise.resolve(
+          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+        ).catch(reportSaveFailure);
     });
   }
 
@@ -337,17 +350,33 @@ export function create() {
       }
       target = await createDraft(pageDocumentCfg);
     }
-    let entryStat = await vfsStat(target).catch(() => null);
+    let entryStat = await vfsStat(target).catch((error: unknown) => {
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
+        return null;
+      throw error;
+    });
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn("[page] cannot open missing read-only file:", target);
-        return;
+        throw new YoreError(`File not found: ${target}`, "ENOENT");
       }
-      await ensureParentFolders(target).catch(() => null);
+      await ensureParentFolders(target);
       entryStat = await vfsWrite(target, { type: "page", creator: "page", body: "<p></p>" });
     }
     const id = entryStat.id!;
     const startPath = entryStat.path!;
+    const existing = getInstanceWindow("page", id);
+    if (existing && getWindowInstance(existing, pageWindowInstanceKey)) {
+      await getWindowInstance(existing, pageWindowInstanceKey)!.driver?.ready;
+      showWindowGroup(existing);
+      getWindowInstance(existing, pageWindowInstanceKey)?.driver?.focus();
+      return;
+    }
+    // Acquire the source before publishing a window. Read failures must not
+    // leave an empty editor registered under the file's identity.
+    const record = await readById(id);
+    if (typeof record?.body !== "string")
+      throw new YoreError(`Page content unavailable: ${startPath}`, "ENOENT");
+    const initial = record.body;
     let entryRef: PageEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -373,12 +402,25 @@ export function create() {
       entry.id = id;
       setWindowInstance(mountedWin, pageWindowInstanceKey, entry);
       entryRef = entry;
-      await attachDriver(entry);
-      wireOwnerWindow(entry);
+      try {
+        await attachDriver(entry, initial);
+        wireOwnerWindow(entry);
+      } catch (error) {
+        try {
+          destroyWindowGroup(mountedWin);
+        } catch (cleanupError) {
+          console.error("[page] failed-open cleanup:", cleanupError);
+        }
+        throw error;
+      }
     }
     await getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.ready;
     showWindowGroup(mountedWin);
-    setTimeout(() => getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.focus(), 80);
+    const focusTimer = setTimeout(
+      () => getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.focus(),
+      80,
+    );
+    view.editor.own(() => clearTimeout(focusTimer));
   }
 
   function wireOwnerWindow(entry: PageEntry): void {
@@ -409,7 +451,9 @@ export function create() {
   function hide(): void {
     for (const win of livePages()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+        void Promise.resolve(
+          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+        ).catch(reportSaveFailure);
         hideWindowGroup(win);
       }
     }
@@ -426,7 +470,12 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
+  async function onQuit(): Promise<void> {
+    const saves = await Promise.allSettled(
+      livePages().map((win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+    );
+    const failed = saves.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
     clearDocumentContext("page");
     try {
       _share?.stopActive();

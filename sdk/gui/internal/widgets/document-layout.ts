@@ -94,7 +94,7 @@ import { findPath, isSplit, type SplitPath } from "../split-tree.ts";
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
 import { readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
 import { Window, windowSystem } from "./window.ts";
 import { type Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
@@ -228,10 +228,10 @@ interface DragOverlay {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Label
+ * import "gui/toolkit" for Text
  * import "gui/tools" for DocumentLayout
  * var layout = DocumentLayout.new()
- * layout.onPaneNeeded {|e| layout.paneContent(e.id, Label.new("Page %(e.id)")) }
+ * layout.onPaneNeeded {|e| layout.paneContent(e.id, Text.new("Page %(e.id)")) }
  * layout.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two"}])
  * layout.splitTab("b", "right")
  * System.print(layout.groups().count) //> 2
@@ -1363,7 +1363,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       .foreground(foregroundColor())
       .opacity(0.9)
       .hidden()
-      .child(new Label().bindText(record ? readTabTitle(record) : { get: () => tab }).size(15));
+      .child(new Text().bindText(record ? readTabTitle(record) : { get: () => tab }).size(15));
     const outline = new Box()
       .absolute()
       .border(accentColor(0.9), 2, "dashed")

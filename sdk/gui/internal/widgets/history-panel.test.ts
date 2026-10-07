@@ -5,7 +5,7 @@ import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { HistoryPanel, type HistoryPanelSaved } from "./history-panel.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { SelectList } from "./select-list.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -226,7 +226,7 @@ test("a saved version selects the row picked, previews, reverts and names by id"
   ]);
   expect(selected()).toEqual([false, false, false, false]);
   expect(details.state.layout.hidden).toBe(false);
-  panel.setPreview(new Label("preview of 7"));
+  panel.setPreview(new Text("preview of 7"));
   expect(text("preview of 7")).toBeDefined();
   renderer.emit(press(revert.id));
   renderer.emit(press(button("Name…").id));

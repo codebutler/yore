@@ -1,9 +1,10 @@
 import { Color } from "../../../std/color.ts";
 import { Radio } from "../widgets/radio.ts";
-import { Column } from "../widgets/column.ts";
+import { Box } from "../widgets/box.ts";
 
 export function radioFixture(multipleChecked = false) {
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(80)
     .h(80)
     .gap(6)

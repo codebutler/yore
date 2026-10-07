@@ -40,7 +40,7 @@ export const Widget = defineClass("Widget", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Widget",
   description: "The base of every widget: its text, children, layout, colours and input events.",
-  docs: 'A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget\'s. Setters return the widget, so a tree reads as one chain.',
+  docs: 'A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget\'s. Setters return the widget, so a tree reads as one chain.',
   extends: WidgetNode,
   props: {
     text: prop(
@@ -49,7 +49,7 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getText()", set: "this.text(value)" },
         bind: "bindText",
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Text.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
     tooltip: prop(t.string, "Sets the text shown when the pointer rests on the widget.", {
@@ -104,7 +104,7 @@ export const Widget = defineClass("Widget", {
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
       {
         wren: { get: "return this.getFont()", set: "this.font(value)" },
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/font" for Font\nvar title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
     ),
     textAlign: prop(
@@ -141,7 +141,7 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getBackground()", set: "this.background(value)" },
         bind: "bindBackground",
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/color" for Color\nvar light = Text.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
       },
     ),
     foreground: prop(
@@ -169,7 +169,7 @@ export const Widget = defineClass("Widget", {
       "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
       {
         wren: { get: "return this.isDraggable()", set: "this.draggable(value)" },
-        docs: '```wren\nimport "gui/toolkit" for Label\nvar card = Label.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nvar card = Text.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
       },
     ),
     dragData: prop(
@@ -212,7 +212,7 @@ export const Widget = defineClass("Widget", {
       "Puts each widget of a list inside this one, in order.",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/toolkit" for Column, Label\nvar list = Column.new().children([Label.new("one"), Label.new("two")])\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box, Text\nvar list = Box.new().flow("column").children([Text.new("one"), Text.new("two")])\n```',
       },
     ),
     text: method(
@@ -222,7 +222,7 @@ export const Widget = defineClass("Widget", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Text.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
     getText: method(
@@ -389,7 +389,7 @@ export const Widget = defineClass("Widget", {
     inlineBlock: method({}, t.void, "Like `block`, but the widget flows inline like text.", {
       fluent: true,
     }),
-    flow: method(
+    textFlow: method(
       {},
       t.void,
       "Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).",
@@ -398,13 +398,13 @@ export const Widget = defineClass("Widget", {
     floatSide: method(
       { side: t.optional(t.enum(["left", "right"])) },
       t.void,
-      "In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
+      "In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
       { fluent: true },
     ),
     clearFloats: method(
       { side: t.optional(t.enum(["left", "right", "both"])) },
       t.void,
-      "In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
+      "In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
       { fluent: true },
     ),
     items: method(
@@ -1351,7 +1351,7 @@ export const Widget = defineClass("Widget", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/font" for Font\nvar title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
     ),
     getFont: method(
@@ -1730,7 +1730,7 @@ export const Widget = defineClass("Widget", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/color" for Color\nvar light = Text.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
       },
     ),
     getBackground: method(
@@ -1803,7 +1803,7 @@ export const Widget = defineClass("Widget", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Label\nvar card = Label.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text\nvar card = Text.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
       },
     ),
     isDraggable: method({}, t.bool, "Whether the user can drag the widget."),
@@ -1861,7 +1861,7 @@ export const Widget = defineClass("Widget", {
         wren: "return Signal.each_(this, items, render)",
         fluent: true,
         typeParams: [{ name: "T" }],
-        docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       },
     ),
   },

@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_topic
-        type: Label
+        type: Text
         name: topicLabel
         x: 10
         y: 10
@@ -59,7 +59,7 @@ forms:
           text: "&Send"
           default: true
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 290

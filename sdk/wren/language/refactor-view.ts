@@ -15,8 +15,6 @@ import {
   Box,
   Button,
   Input,
-  Label,
-  Span,
   Tree,
   computed,
   dangerColor,
@@ -27,6 +25,7 @@ import {
   windowColor,
   type Popover,
   type TreeNode,
+  Text,
 } from "../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { pushHandler } from "../../system/keyboard.ts";
@@ -119,8 +118,15 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
           .get()
           .map((row) =>
             row.unit !== null
-              ? new Label(row.text).size(12).weight("bold").mT(4)
-              : new Span(row.text).codeFont().size(12).foreground(fg(0.8)).padX(8).nowrap().clip(),
+              ? new Text(row.text).size(12).weight("bold").mT(4)
+              : new Text(row.text)
+                  .style("inline")
+                  .codeFont()
+                  .size(12)
+                  .foreground(fg(0.8))
+                  .padX(8)
+                  .nowrap()
+                  .clip(),
           ),
       ),
   )
@@ -169,9 +175,9 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(`Rename ${symbol.name}`)
     .children([
-      new Label(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).foreground(fg(0.7)),
+      new Text(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).foreground(fg(0.7)),
       new Box().flexRow().gap(6).children([input, renameButton]),
-      new Label("")
+      new Text("")
         .bindText(summary)
         .size(12)
         .bindForeground(computed(() => (bad.get() ? dangerColor() : fg(0.65)))),
@@ -210,7 +216,7 @@ export function notePopover(opts: {
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(opts.text)
-    .child(new Label(opts.text).size(13));
+    .child(new Text(opts.text).size(13));
   const offKeys = pushHandler("wren-note", (e) => {
     if (e.key !== "Escape") return false;
     handle.close();
@@ -332,7 +338,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     .minH(0)
     .ariaLabel("References")
     .children([
-      new Label("").bindText(heading).size(12).foreground(fg(0.7)).padX(6).padY(4).flexNone(),
+      new Text("").bindText(heading).size(12).foreground(fg(0.7)).padX(6).padY(4).flexNone(),
       tree,
     ]);
   /** The places a result lists, for telling a real change from none. */

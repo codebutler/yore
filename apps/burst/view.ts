@@ -12,7 +12,6 @@
 
 import {
   Artboard,
-  Label,
   Button,
   Box,
   DockLayout,
@@ -37,6 +36,7 @@ import {
   type ToolPaletteItem,
   type Widget,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Icons are bare
@@ -156,7 +156,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .padY(3)
     .background(accent(0.18))
     .borderBottom(accent(0.5))
-    .child(new Label().bindText(editName))
+    .child(new Text().bindText(editName))
     .child(
       new Button("Done")
         .size(13)
@@ -219,8 +219,8 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .minH(0);
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
-  const status = new Label().bindText(statusText);
-  const coords = new Label().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
+  const status = new Text().bindText(statusText);
+  const coords = new Text().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   // Panels▾ ends the status bar, as in every dock app (the document menu's
   // View has the same list).

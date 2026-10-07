@@ -27,11 +27,11 @@ try {
     await page.evaluate(async () => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
       return {
-        constructorName: toolkit.CodeBlock.name,
-        oldAliasPresent: "RCodeBlock" in toolkit,
+        constructorName: new toolkit.Text().style("codeBlock").getStyle(),
+        oldAliasPresent: "CodeBlock" in toolkit,
       };
     }),
-    { constructorName: "CodeBlock", oldAliasPresent: false },
+    { constructorName: "codeBlock", oldAliasPresent: false },
   );
 
   await page.evaluate(async () => {

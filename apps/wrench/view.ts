@@ -27,7 +27,6 @@ import {
   Button,
   CodeEditor,
   Console,
-  GhostButton,
   ListRow,
   Notice,
   ShareStatus,
@@ -37,7 +36,6 @@ import {
   FormRow,
   Icon,
   Input,
-  Label,
   dangerColor,
   PropertyGrid,
   SearchField,
@@ -48,7 +46,6 @@ import {
   StatusBar,
   Toolbar,
   PrintHost,
-  ToolButton,
   ToolPalette,
   ToolbarSeparator,
   Tree,
@@ -84,6 +81,7 @@ import {
   openPopover,
   Menu,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   formatFields,
@@ -492,7 +490,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .gap(10)
       .p(16)
       .grow()
-      .child(new Label(text).italic().textAlign("center").foreground(fg(0.6)).size(13))
+      .child(new Text(text).italic().textAlign("center").foreground(fg(0.6)).size(13))
       .child(new Button("Add Form").onClick(() => void cx.dispatch("add-form")));
   const formPanel = (content: Widget, empty: Widget) =>
     new Box()
@@ -651,13 +649,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .w(460)
         .children([
           new FormRow("Name", name, { labelWidth: 60 }),
-          new Label("Fields — one per line: name as Type, or name as Type = default").size(12),
+          new Text("Fields — one per line: name as Type, or name as Type = default").size(12),
           fields,
-          new Label(
-            "Rules — one per line: when => message (its fields are cells: text.value)",
-          ).size(12),
+          new Text("Rules — one per line: when => message (its fields are cells: text.value)").size(
+            12,
+          ),
           rules,
-          new Label("")
+          new Text("")
             .bindText(problem)
             .bindVisible(computed(() => problem.get() !== ""))
             .foreground(dangerColor()),
@@ -766,9 +764,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .flexCol()
         .gap(8)
         .children([
-          ...lines.map((line) => new Label(line).minW(0)),
+          ...lines.map((line) => new Text(line).minW(0)),
           ...fields,
-          new Label("")
+          new Text("")
             .bindText(problem)
             .bindVisible(computed(() => problem.get() !== ""))
             .foreground(dangerColor()),
@@ -944,7 +942,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     { label: "Save Now", icon: "save", shortcut: keyHint("save") },
   );
   const commandButton = (icon: string, tip: string, command?: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -1343,15 +1342,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       }
       close();
     };
-    const target = new Label(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
-    const link = new ToolButton()
+    const target = new Text(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
+    const link = new Button()
+      .look("tool")
       .icon("arrows-horizontal")
       .tooltip("Two-way: the row writes back to the cell")
       .ariaLabel("Two-way")
       .bindPressed(computed(() => twoWay.get() && canLink.get()))
       .bindEnabled(canLink)
       .onClick(() => twoWay.set(!twoWay.get()));
-    const status = new Label()
+    const status = new Text()
       .size(12)
       .ellipsis()
       .minW(0)
@@ -2069,7 +2069,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (wake) canvas.animate(true);
       else canvas.refresh();
     };
-    const labelById = new Map<string, Label>();
+    const labelById = new Map<string, Text>();
     const stackRow = new Map<string, number>();
     const placeLabel = (id: string, x: number, y: number) =>
       labelById.get(id)?.move(Math.round(x) - 40, Math.round(y) - 9 + (stackRow.get(id) ?? 0) * 18);
@@ -2299,11 +2299,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const name = trayItemById(form.doc.get(), cord.target.id)?.name ?? cord.target.id;
       return form.setFormulaText(cord.target.id, "formula", "", `Clear ${name}'s formula`);
     };
-    function buildLabel(cord: CordSpec): Label {
+    function buildLabel(cord: CordSpec): Text {
       const onCycleNow = computed(() => onCycle.get().has(cord.unit));
       const failedNow = computed(() => failed.get().has(cord.id));
       const picked = computed(() => selectedCord.get() === cord.id);
-      const label = new Label(cord.label)
+      const label = new Text(cord.label)
         .absolute()
         .pointerEvents("auto")
         .size(11)
@@ -2881,7 +2881,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (!t || !t.ids.has(id)) return null;
         return accent(t.active === id ? 0.3 : 0.12);
       });
-      const button = new ToolButton()
+      const button = new Button()
+        .look("tool")
         .flexRow()
         .items("center")
         .gap(6)
@@ -2893,8 +2894,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindBackground(ring)
         .children([
           new Icon(kind?.icon ?? "star"),
-          new Label().bindText(computed(() => item.get()?.name ?? "")),
-          new Label().bindText(typeText).foreground(fg(0.55)).size(12),
+          new Text().bindText(computed(() => item.get()?.name ?? "")),
+          new Text().bindText(typeText).foreground(fg(0.55)).size(12),
         ])
         .onClick(() => form.selectObject(id))
         .onDoubleClick(() => open(id));
@@ -2968,7 +2969,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
       return button;
     };
-    const hint = new Label(
+    const hint = new Text(
       "Components — a Signal, a Computed, a Timer the form owns — go here: Toolbox ▸ Components.",
     )
       .foreground(fg(0.5))
@@ -3028,7 +3029,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  the Format commands are grouped behind menu buttons. */
   function designerToolbar(): Toolbar {
     const formatButton = (icon: string, tip: string, items: () => Menu[]) =>
-      new ToolButton()
+      new Button()
+        .look("tool")
         .icon(icon)
         .tooltip(tip)
         .ariaLabel(tip)
@@ -3061,14 +3063,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
 
   /** Preview the forms in light or dark mode, whatever the desktop is in. */
-  function schemeButton(): ToolButton {
+  function schemeButton(): Button {
     const labels = { desktop: "Desktop", light: "Light", dark: "Dark" } as const;
     const choice = (mode: "light" | "dark" | null): Menu =>
       new Menu(labels[mode ?? "desktop"])
         .indicator("radio")
         .bindChecked(computed(() => designScheme.get() === mode))
         .onClick(() => designScheme.set(mode));
-    return new ToolButton()
+    return new Button()
+      .look("tool")
       .dropdown()
       .bindText(computed(() => `Preview: ${labels[designScheme.get() ?? "desktop"]}`))
       .tooltip("Preview the form in light or dark mode")
@@ -3768,10 +3771,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   scratchLanguage(watchInput, WATCH_UNIT);
   const watchList = each(watchRows, (row) =>
     new ListRow()
-      .child(new Label(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
-      .child(new Label(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
+      .child(new Text(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
+      .child(new Text(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
       .child(
-        new GhostButton()
+        new Button()
+          .look("ghost")
           .icon("close")
           .tooltip("Remove this watch")
           .ariaLabel(`Remove watch ${row.expr}`)
@@ -4087,7 +4091,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
-    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+    new Button().look("tool").icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
   const explorerPanel = new Box()
     .flexCol()
     .grow()
@@ -4285,7 +4289,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .onClick(() => opts.onProjectProperties()),
     ];
   };
-  const startupButton = new ToolButton()
+  const startupButton = new Button()
+    .look("tool")
     .dropdown()
     .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
     .tooltip("Startup Object")
@@ -4299,7 +4304,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const state = opts.runState.get();
     return state === "running" ? "Running" : state === "starting" ? "Starting…" : "";
   });
-  const runState = new ToolButton()
+  const runState = new Button()
+    .look("tool")
     .bindText(runStateText)
     .bindTooltip(
       computed(() => (opts.pause.get()?.unit ? "Show the line the program stopped at" : "")),
@@ -4539,7 +4545,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const statusbar = new StatusBar()
     .items("center")
     .child(
-      new Label()
+      new Text()
         .bindText(
           computed(() =>
             project.hasForms.get() ? store.status.get() : "No forms: windows built in code",
@@ -4549,18 +4555,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .selectable(),
     )
     .child(new Spacer())
-    .child(new Label().bindText(hint).foreground(fg(0.6)).ellipsis());
+    .child(new Text().bindText(hint).foreground(fg(0.6)).ellipsis());
 
   // ── Run lockout: the designer is read-only while the program runs. The
   // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
   toolbox.bindInert(locked);
   // The program's problems, counted; a click opens the Problems panel.
-  const problemCount = new GhostButton()
+  const problemCount = new Button()
+    .look("ghost")
     .mL(12)
     .padX(4)
     .foreground(fg(0.6))
     .child(
-      new Label().bindText(
+      new Text().bindText(
         computed(() => (problemList.get().length ? problemsSummary(problemList.get()) : "")),
       ),
     )

@@ -12,10 +12,15 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Fourth main → wrench-integration sync baseline (93-app catalog)",
-    "exactAppDeltas": 1,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot)",
+    "exactAppDeltas": 2,
     "unexpectedDeltas": 0,
     "migrationTypes": [
+      {
+        "type": "awaited-editing-checkpoints",
+        "count": 1,
+        "apps": ["page"]
+      },
       {
         "type": "adopt-shared-worker-webgl",
         "count": 1,
@@ -25,6 +30,82 @@
     "provenance": "Rebaselined after the fourth main→wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
   },
   "reviews": [
+    {
+      "id": "page-awaited-editing-checkpoints",
+      "status": "reviewed",
+      "owner": "page:source-review",
+      "reason": "Page uses the shared YoreError class to distinguish missing document content and retired editing owners while awaiting persistence, export checkpoints, and confirmed initial document admission before establishing the save baseline. The two awaited load sites add no dependencies. The extracted collaboration binding adds one type-only Yjs edge. These dependencies preserve failure identity and ordered publication; they do not admit native Page or rich-text-editor support. Find and object layout report rejected awaited transactions through the existing notification service. Page history and collaboration bindings add two type-only edges in total against the current frozen baseline.",
+      "apps": [
+        {
+          "id": "page",
+          "migrationType": "awaited-editing-checkpoints",
+          "sources": [
+            {
+              "path": "apps/page/driver.ts",
+              "beforeSha256": "1f52766a91e92ec23e567c9fcbad528f611472c45c6f7627dcf25c7deba0e35b",
+              "afterSha256": "f221d90467972c8b1b28de249419e7a1cc55609245eba50e494240ff3a7b4b39"
+            },
+            {
+              "path": "apps/page/index.ts",
+              "beforeSha256": "0f6ccc93a8cd3f4d77bcc32cca87480bf7da69502b4ea5373a342425b0ee3b91",
+              "afterSha256": "372b3d8be35cf6d6e10b8f1a7fe2abb4c8cda5c7859f4c51ea897474ce47c931"
+            },
+            {
+              "path": "apps/page/share.ts",
+              "beforeSha256": "be16bf2aa420d3dc14770eb78e73763faeaef1e1d9b98ea6949782cb0b566439",
+              "afterSha256": "356aa555de8aeabf223eee3034274f749277f325f3778481812db8e6c5de4b47"
+            },
+            {
+              "path": "apps/page/find.ts",
+              "beforeSha256": "b393edcdb6531321a24ac1e1be571eab40697fd12f49c926a483f9eabd35d174",
+              "afterSha256": "f9088cba3339422dfacd5ba2b41553bfd106b7f4ac353290fcc084aee83fdc5f"
+            },
+            {
+              "path": "apps/page/float.ts",
+              "beforeSha256": "044ef78dce98a4a5f55e562bfd1a8e836d5253076e5f778ed1d6fb49d7648440",
+              "afterSha256": "46392952ec8a48e48329cc0d4433c86d1b1638b1253cc2dfe79727a9e3970c41"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/driver.ts",
+                "target": "sdk/std/errors.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/index.ts",
+                "target": "sdk/std/errors.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/find.ts",
+                "target": "sdk/system/notify.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/float.ts",
+                "target": "sdk/system/notify.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 8,
+            "after": 10
+          }
+        }
+      ]
+    },
     {
       "id": "native-worker-webgl",
       "status": "reviewed",

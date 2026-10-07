@@ -2,7 +2,7 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { foregroundColor } from "./widget.ts";
 
 /**
@@ -22,15 +22,15 @@ import { foregroundColor } from "./widget.ts";
  */
 export class StatTile extends Box {
   /** The figure's label, for styling it. */
-  readonly valueWidget: Label;
+  readonly valueWidget: Text;
 
   /** Makes a tile with its caption and figure. */
   constructor(label = "Label", value = "") {
     super();
     this.flexCol().gap(2).padY(6).padX(8).paintBackground(foregroundColor(0.04));
-    this.valueWidget = new Label().tabularNums().size(16).text(value);
+    this.valueWidget = new Text().tabularNums().size(16).text(value);
     this.child(
-      new Label(label).foreground(foregroundColor(0.6)).size(11).uppercase().letterSpacing(0.06),
+      new Text(label).foreground(foregroundColor(0.6)).size(11).uppercase().letterSpacing(0.06),
     );
     this.child(this.valueWidget);
   }

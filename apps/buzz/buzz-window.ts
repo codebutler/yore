@@ -18,11 +18,9 @@ import { identiconSvg } from "../../sdk/std/identicon.ts";
 import {
   Box,
   Widget,
-  Span,
   Img,
   Color,
   ColorPicker,
-  GhostButton,
   TextArea,
   openListbox,
   openPopover,
@@ -34,6 +32,8 @@ import {
   type Listbox,
   type Popover,
   Style,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import {
   messageColorOf,
@@ -74,7 +74,8 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .background(bgWindow())
     .shadow(accent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
-    const choice = new GhostButton()
+    const choice = new Button()
+      .look("ghost")
       .w(28)
       .h(28)
       .inlineFlex()
@@ -104,7 +105,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
  * anything the validator would have refused. A theme colour (`themeColor`,
  * preferred over the `color` hex fallback) paints in this reader's theme.
  */
-export function applyMessageStyle(span: Span, raw: unknown): Span {
+export function applyMessageStyle(span: Text, raw: unknown): Text {
   const style = sanitizeMessageStyle(raw);
   if (!style) return span;
   if (style.bold) span.weight(700);
@@ -168,7 +169,7 @@ function buildMentionRow(c: MentionCandidate): Widget {
     img.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
   });
   row.child(img);
-  row.child(new Span(c.screenName || "(unknown)"));
+  row.child(new Text(c.screenName || "(unknown)").style("inline"));
   return row;
 }
 

@@ -2,14 +2,14 @@
 
 import {
   Box,
-  GhostButton,
-  Grid,
   Icon,
-  Span,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   Style,
+  Text,
+  type Widget,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import {
   addMonths,
@@ -37,9 +37,10 @@ export interface CalendarDriver {
 export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   let browsing = startOfMonth(opts.getFocus());
 
-  const label = new Span().grow().align("center").weight(700).size(13);
-  const grid = new Grid(7).gap(1);
-  const previous = new GhostButton()
+  const label = new Text().style("inline").grow().align("center").weight(700).size(13);
+  const grid = new Box().flow("grid").gridColumns(7).gap(1);
+  const previous = new Button()
+    .look("ghost")
     .tooltip("Previous month")
     .minW(0)
     .size(12)
@@ -53,7 +54,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
       browsing = addMonths(browsing, -1);
       renderMini();
     });
-  const next = new GhostButton()
+  const next = new Button()
+    .look("ghost")
     .tooltip("Next month")
     .minW(0)
     .size(12)
@@ -75,8 +77,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
 
   function renderMini(): void {
     label.text(formatMonthYear(browsing));
-    const cells = WEEKDAY_SHORT.map((weekday) =>
-      new Span().align("center").size(11).foreground(fg(0.6)).text(weekday),
+    const cells: Widget[] = WEEKDAY_SHORT.map((weekday) =>
+      new Text().style("inline").align("center").size(11).foreground(fg(0.6)).text(weekday),
     );
     const today = new Date(now());
     const focus = opts.getFocus();
@@ -84,7 +86,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
       const outside = day.getMonth() !== browsing.getMonth();
       const isToday = sameDay(day, today);
       const isFocus = sameDay(day, focus);
-      const cell = new GhostButton()
+      const cell = new Button()
+        .look("ghost")
         .text(String(day.getDate()))
         .tooltip(
           `${WEEKDAY_LABELS[day.getDay()]}, ${MONTH_LABELS[day.getMonth()]} ${day.getDate()}`,

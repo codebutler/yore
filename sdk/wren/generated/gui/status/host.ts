@@ -7,10 +7,10 @@ import * as M from "../../../../gui/status.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { membersBox } from "../toolkit/host.ts";
-import { membersLabel } from "../toolkit/host.ts";
+import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapDocument } from "../document/host.ts";
-import { wrapLabel } from "../toolkit/host.ts";
+import { wrapText } from "../toolkit/host.ts";
 
 export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
   const base = membersBox(o);
@@ -30,7 +30,7 @@ export const wrapThrobber = handleClass(D.Throbber, M.Throbber, membersThrobber)
 export const membersStatTile = (o: M.StatTile): ClassImpl<typeof D.StatTile> => {
   const base = membersBox(o);
   return {
-    props: { ...base.props, valueWidget: { get: () => wrapLabel.wrap(o.valueWidget) } },
+    props: { ...base.props, valueWidget: { get: () => wrapText.wrap(o.valueWidget) } },
     methods: {
       ...base.methods,
       value: (a, _c) => {
@@ -96,7 +96,7 @@ export const membersShareStatus = (o: M.ShareStatus): ClassImpl<typeof D.ShareSt
 };
 export const wrapShareStatus = handleClass(D.ShareStatus, M.ShareStatus, membersShareStatus);
 export const membersEmptyState = (o: M.EmptyState): ClassImpl<typeof D.EmptyState> => {
-  const base = membersLabel(o);
+  const base = membersText(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapEmptyState = handleClass(D.EmptyState, M.EmptyState, membersEmptyState);

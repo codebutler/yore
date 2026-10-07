@@ -8,13 +8,12 @@
 
 import {
   Box,
-  Span,
   Icon,
   Button,
-  Label,
   Progress,
   foregroundColor as fg,
   warningColor as warn,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -61,11 +60,11 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
       new Box()
         .flexCol()
         .gap(2)
-        .child(new Span(opts.imageName).weight(700))
-        .child(new Span(`${fmtMem(opts.size)} disk image`).opacity(0.7).size(14.4)),
+        .child(new Text(opts.imageName).style("inline").weight(700))
+        .child(new Text(`${fmtMem(opts.size)} disk image`).style("inline").opacity(0.7).size(14.4)),
     );
 
-  const resumeNote = new Label(
+  const resumeNote = new Text(
     opts.resumeBytes > 0
       ? `Resuming — ${fmtMem(opts.resumeBytes)} of ${fmtMem(opts.size)} is already downloaded.`
       : "",
@@ -93,14 +92,14 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
       new Box()
         .flexRow()
         .justify("between")
-        .child(new Span("Downloading…"))
-        .child(new Span("").bindText(pctText).opacity(0.8)),
+        .child(new Text("Downloading…").style("inline"))
+        .child(new Text("").style("inline").bindText(pctText).opacity(0.8)),
     )
     .child(bar)
-    .child(new Label().size(14.4).opacity(0.7).bindText(statusText))
+    .child(new Text().size(14.4).opacity(0.7).bindText(statusText))
     .bindVisible(computed(() => phase.get() === "downloading"));
 
-  const errorBox = new Label()
+  const errorBox = new Text()
     .foreground(warn())
     .lineHeight(1.4)
     .bindText(error)

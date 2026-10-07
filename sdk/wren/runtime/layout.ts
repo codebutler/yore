@@ -3,7 +3,7 @@
 // Every control sizes each axis one of three ways (Figma auto layout's
 // resizing modes, the toolkit's `Sizing`): Fixed (its Width / Height), Hug
 // (its content's size — VB's AutoSize; a Row, Column or GroupBox Hugs its
-// children) or Fill (its container's space). In a Row or Column, Fill along
+// children) or Fill (its container's space). In a Row or Box, Fill along
 // the flow shares the free space with the other Fill children and Fill
 // across it stretches. Placed at Left/Top (on the form, in a GroupBox or a
 // PictureBox), Fill stretches to the container keeping the margins it was
@@ -34,8 +34,12 @@ export interface ControlModes {
   readonly height: SizingMode;
 }
 
+export type FlowDirection = "row" | "column" | "grid";
+
 export interface FlowProps {
-  readonly direction: "row" | "column";
+  readonly direction: FlowDirection;
+  /** A grid flow's column count. */
+  readonly columns: number;
   readonly gap: number;
   readonly padding: number;
   readonly justify: "start" | "center" | "end" | "between" | "around";
@@ -55,14 +59,21 @@ function count(value: PropValue, fallback: number): number {
   return Number.isFinite(n) ? Math.max(0, n) : fallback;
 }
 
-/** A Row's or Column's layout from its props. */
+/** The flow a Box's own `flow` prop names, or null for a free (placed) box. */
+export function flowDirection(props: Readonly<Record<string, PropValue>>): FlowDirection | null {
+  const value = props.flow ?? null;
+  return value === "row" || value === "column" || value === "grid" ? value : null;
+}
+
+/** A flowing Box's layout from its props. */
 export function flowOf(
-  direction: "row" | "column",
+  direction: FlowDirection,
   props: Readonly<Record<string, PropValue>>,
 ): FlowProps {
   return {
     direction,
-    // The Row's or Column's own members (a toolkit Row/Column's defaults).
+    columns: Math.max(1, Math.floor(count(props.gridColumns ?? null, 1))),
+    // The Box's own members (the toolkit Box's row/column defaults).
     gap: count(props.gap ?? null, 0),
     padding: count(props.padding ?? null, 0),
     justify: pick(props.justify ?? null, JUSTIFY, "start"),

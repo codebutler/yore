@@ -15,7 +15,7 @@ import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
 import { Input } from "./input.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import {
   type ContextPressSample,
   type DragSample,
@@ -195,10 +195,10 @@ class TreeRow extends Box {
     .w(16)
     .h(16)
     .flexNone();
-  readonly #label = new Span().grow().minW(0).ellipsis();
-  readonly #count = widgetKernel(new Span().opacity(0.55).size(12).tabularNums().flexNone()).layout(
-    { margin: insets(0, 0, 0, 2) },
-  );
+  readonly #label = new Text().style("inline").grow().minW(0).ellipsis();
+  readonly #count = widgetKernel(
+    new Text().style("inline").opacity(0.55).size(12).tabularNums().flexNone(),
+  ).layout({ margin: insets(0, 0, 0, 2) });
   readonly #tools = new Box().flexRow().gap(2).flexNone().hidden();
   readonly #selected = signal(false);
   #toolsKey = "";

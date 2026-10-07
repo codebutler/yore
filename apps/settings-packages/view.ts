@@ -12,10 +12,8 @@ import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Button,
   Icon,
-  Span,
   StatusBar,
   ListRow,
   each,
@@ -23,6 +21,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   inputColor as bgInput,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -160,7 +159,9 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .items("center")
         .justify("center")
         .size(24)
-        .child(new Span().child(new Icon((pkg.icon || "px-cd").replace(/^px-/, "")))),
+        .child(
+          new Text().style("inline").child(new Icon((pkg.icon || "px-cd").replace(/^px-/, ""))),
+        ),
       trailing: actions,
     })
       .border(fg(0.18))
@@ -170,9 +171,9 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           .grow()
           .minW(0)
           .flexCol()
-          .child(new Label().weight("bold").text(pkg.title))
+          .child(new Text().weight("bold").text(pkg.title))
           .child(
-            new Label()
+            new Text()
               .foreground(fg(0.65))
               .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`),
           ),
@@ -185,7 +186,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   root.title("Add/Remove Programs").fill().background(bgWindow());
   root
     .child(
-      new Label()
+      new Text()
         .padY(10)
         .padX(12)
         .foreground(fg(0.75))
@@ -195,7 +196,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         ),
     )
     .child(each(rows, buildRow).grow().scrollY().p(6).flexCol().gap(4))
-    .child(new StatusBar().child(new Label().bindText(status)));
+    .child(new StatusBar().child(new Text().bindText(status)));
 
   return { root, refresh: () => void refresh() };
 }

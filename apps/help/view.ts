@@ -29,7 +29,6 @@
 import {
   Box,
   CodeEditor,
-  Label,
   Segmented,
   Spacer,
   Icon,
@@ -39,7 +38,6 @@ import {
   Toolbar,
   NavGroup,
   Tree,
-  Span,
   SplitView,
   ListRow,
   SearchField,
@@ -48,6 +46,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -309,7 +308,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .gap(2)
     .child(navGroup)
     .child(
-      new Label()
+      new Text()
         .mL(10)
         .size(13)
         .foreground(fg(0.7))
@@ -363,7 +362,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
           .boxBorder()
           .padY(0)
           .nowrap()
-          .child(new Span(entry.label).ellipsis()),
+          .child(new Text(entry.label).style("inline").ellipsis()),
       );
     })
     .grow()
@@ -421,7 +420,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
         .flexNone()
         .borderBottom(accent(0.15)),
     )
-    .child(new Label().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
+    .child(new Text().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       each(
         searchResults,
@@ -430,7 +429,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
             .bindSelected(computed(() => currentSig.get() === hit.value))
             .onClick(() => select(hit.value))
             .nowrap()
-            .child(new Span().text(hit.label).ellipsis()),
+            .child(new Text().style("inline").text(hit.label).ellipsis()),
         new Box().flexCol().grow().minH(0).scrollY().thinScrollbar(),
       ),
     );

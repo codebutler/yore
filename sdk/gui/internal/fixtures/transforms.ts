@@ -1,9 +1,10 @@
 import { Color } from "../../../std/color.ts";
-import { Column } from "../widgets/column.ts";
+import { Box } from "../widgets/box.ts";
 
 export function transformFixture() {
-  const root = new Column().w(80).h(80).items("start");
-  const parent = new Column()
+  const root = new Box().flow("column").w(80).h(80).items("start");
+  const parent = new Box()
+    .flow("column")
     .w(20)
     .h(20)
     .items("start")
@@ -11,7 +12,8 @@ export function transformFixture() {
     .scale(2)
     .transformOrigin("left", "top")
     .background(Color.rgb(0, 0, 255));
-  const child = new Column()
+  const child = new Box()
+    .flow("column")
     .w(10)
     .h(5)
     .shrink(0)

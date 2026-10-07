@@ -4,10 +4,10 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
+import { Button } from "../toolkit/Button.ts";
 import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
 import { NavGroupForwardEvent } from "./NavGroupForwardEvent.ts";
 import { NavGroupHomeEvent } from "./NavGroupHomeEvent.ts";
-import { ToolButton } from "./ToolButton.ts";
 
 export const NavGroup = defineClass("NavGroup", {
   module: "gui/bars",
@@ -43,11 +43,9 @@ export const NavGroup = defineClass("NavGroup", {
     ),
   },
   props: {
-    backBtn: prop(t.handle(ToolButton), "The Back button.", { readOnly: true }),
-    forwardBtn: prop(t.handle(ToolButton), "The Forward button.", { readOnly: true }),
-    homeBtn: prop(t.optional(t.handle(ToolButton)), "The Home button, or null.", {
-      readOnly: true,
-    }),
+    backBtn: prop(t.handle(Button), "The Back button.", { readOnly: true }),
+    forwardBtn: prop(t.handle(Button), "The Forward button.", { readOnly: true }),
+    homeBtn: prop(t.optional(t.handle(Button)), "The Home button, or null.", { readOnly: true }),
     backEnabled: prop(t.bool, "Enables or greys out Back.", {
       wren: { get: "return this.isBackEnabled()", set: "this.backEnabled(value)" },
       bind: "bindBackEnabled",

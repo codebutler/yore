@@ -12,7 +12,6 @@ import {
   Button,
   Icon,
   Input,
-  Label,
   ListRow,
   Repeater,
   Segmented,
@@ -22,6 +21,7 @@ import {
   transparentColor as transparent,
   warningColor as warn,
   type PressSample,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
@@ -218,7 +218,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
 
   const status = new StatusBar()
     .gap(6)
-    .child(new Label().bindText(computed(() => countText(remaining.get(), items.get().length))))
+    .child(new Text().bindText(computed(() => countText(remaining.get(), items.get().length))))
     .child(new Box().grow())
     .child(
       new Button()
@@ -254,7 +254,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function toggleView(t: Task): Button {
-    return new Button("ghost-button")
+    return new Button()
+      .look("ghost")
       .p(0)
       .size(18)
       .w(22)
@@ -267,8 +268,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));
   }
 
-  function labelView(t: Task): Label {
-    const label = new Label()
+  function labelView(t: Task): Text {
+    const label = new Text()
       .grow()
       .minW(0)
       .size(16)
@@ -297,7 +298,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function deleteView(t: Task): Button {
-    return new Button("ghost-button")
+    return new Button()
+      .look("ghost")
       .opacity(0.55)
       .padX(4)
       .size(16)
@@ -313,7 +315,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : [transparent(), fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.
-    const button = new Button("ghost-button")
+    const button = new Button()
+      .look("ghost")
       .rounded(3)
       .padX(6)
       .padY(2)

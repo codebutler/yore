@@ -91,7 +91,7 @@ describe("project store", () => {
     expect(store.info.get().startup).toBe(STARTUP_MAIN);
     expect(store.activeForm.get()).toBe("");
     // The vacant store takes nothing: an edit through the panels lands nowhere.
-    store.follow.applyChange({ type: "create", token: "Label", x: 0, y: 0, dragged: false });
+    store.follow.applyChange({ type: "create", token: "Text", x: 0, y: 0, dragged: false });
     expect(store.project.get().forms).toEqual([]);
     // A form comes back as usual, and the panels follow it.
     const back = store.addForm();
@@ -126,7 +126,7 @@ describe("project store", () => {
     const store = createProjectStore(blankProject());
     const seen: number[] = [];
     store.onEdit((p) => seen.push(p.forms.length));
-    store.follow.applyChange({ type: "create", token: "Label", x: 0, y: 0, dragged: false });
+    store.follow.applyChange({ type: "create", token: "Text", x: 0, y: 0, dragged: false });
     const mod = store.addModule();
     store.setModuleCode(mod, "class Main {\n  static run() {}\n}\n");
     store.setInfo({ startup: STARTUP_MAIN, name: "Demo" });
@@ -156,7 +156,7 @@ describe("project store", () => {
       ...next,
       forms: next.forms.map((f) =>
         f.id === two
-          ? { id: f.id, doc: addControl(f.doc, "Label", { rect: { x: 0, y: 0 } }).doc }
+          ? { id: f.id, doc: addControl(f.doc, "Text", { rect: { x: 0, y: 0 } }).doc }
           : f,
       ),
     };

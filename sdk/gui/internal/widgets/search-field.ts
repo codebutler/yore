@@ -3,7 +3,7 @@
 import { Style } from "../style.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import type { TextControlKeySample } from "./text-control.ts";
@@ -58,7 +58,8 @@ export class SearchField extends Box {
       .onInput((next) => this.#typed(next));
     this.child(this.#input);
     this.child(
-      new GhostButton()
+      new Button()
+        .look("ghost")
         .p(0)
         .minW(0)
         .w(16)

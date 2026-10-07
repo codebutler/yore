@@ -7,18 +7,14 @@
 
 import {
   Menu,
-  SectionHeader,
   Box,
-  Span,
   Toolbar,
-  ToolButton,
   Icon,
   Button,
   Console,
   type ConsoleEntryKind,
   StatusBar,
   StatusToggle,
-  GhostButton,
   Spacer,
   SplitView,
   TabbedPane,
@@ -36,6 +32,7 @@ import {
   type CodeEditorDiagnostic,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -131,9 +128,11 @@ function dictRowView(
     .active(new Style().background(accent(0.12)))
     .focusStyle(new Style().background(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).codeFont().size(12).foreground(accent(1)).ellipsis());
+    .child(new Text(item.sig).style("inline").codeFont().size(12).foreground(accent(1)).ellipsis());
   if (item.desc) {
-    btn.child(new Span(item.desc).size(11).foreground(fg(0.6)).ellipsis()).tooltip(item.desc);
+    btn
+      .child(new Text(item.desc).style("inline").size(11).foreground(fg(0.6)).ellipsis())
+      .tooltip(item.desc);
   }
   return btn;
 }
@@ -151,7 +150,8 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .text(item.text);
   }
   if (item.kind === "grouphead") {
-    return new SectionHeader(item.text)
+    return new Text(item.text)
+      .style("section")
       .padT(4)
       .padR(10)
       .padB(2)
@@ -176,11 +176,11 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .hover(new Style().background(fg(0.04)))
     .onClick(() => open.set(!open.get()))
     .child(new Icon(group.icon))
-    .child(new Span(group.label).weight(700));
+    .child(new Text(group.label).style("inline").weight(700));
   if (group.idLabel) {
     head
       .child(new Spacer())
-      .child(new Span(group.idLabel).foreground(fg(0.45)).size(12).codeFont());
+      .child(new Text(group.idLabel).style("inline").foreground(fg(0.45)).size(12).codeFont());
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -194,7 +194,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   if (tree.length <= 1) {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));
   }
-  const header = new SectionHeader("Dictionary").padX(10).padY(6).divider();
+  const header = new Text("Dictionary").style("section").padX(10).padY(6).divider();
   return new Box()
     .flexCol()
     .flexNone()
@@ -210,18 +210,20 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
 
 // ── Toolbar ──────────────────────────────────────────────────────────────
 
-function toolButton(icon: string, label: string, tip: string, onClick: () => void): ToolButton {
-  return new ToolButton()
+function toolButton(icon: string, label: string, tip: string, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
-    .child(new Span(label))
+    .child(new Text(label).style("inline"))
     .tooltip(tip)
     .onClick(() => onClick());
 }
 
-function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButton {
-  return new ToolButton()
+function dictToggleButton(open: Signal<boolean>, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon("book"))
-    .child(new Span("Dictionary"))
+    .child(new Text("Dictionary").style("inline"))
     .background(transparent())
     .tooltip("Toggle the Dictionary panel")
     .bindSelected(open)
@@ -229,8 +231,9 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .onClick(() => onClick());
 }
 
-function debugButton(icon: string, tip: string, onClick: () => void): ToolButton {
-  return new ToolButton()
+function debugButton(icon: string, tip: string, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
     .tooltip(tip)
     .ariaLabel(tip)
@@ -298,7 +301,7 @@ function debugPaneView(
       .flexCol()
       .grow()
       .minH(0)
-      .child(new SectionHeader(title).padX(10).padY(6).divider())
+      .child(new Text(title).style("section").padX(10).padY(6).divider())
       .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(table));
   const split = new SplitView(section("Call Stack", stack), section("Locals", locals), {
     axis: "y",
@@ -632,10 +635,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         .items("center")
         .flexNone()
         .borderBottom(fg(0.15))
-        .child(new SectionHeader("Outline").grow().padX(10).padY(6))
+        .child(new Text("Outline").style("section").grow().padX(10).padY(6))
         .children(
           foldCommands(editor).map((c) =>
-            new GhostButton()
+            new Button()
+              .look("ghost")
               .child(new Icon(c.icon).w(14).h(14))
               .tooltip(c.label)
               .ariaLabel(c.label)
@@ -790,15 +794,21 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
-    .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
-    .child(new Span("·").mL(8).mR(8).opacity(0.4))
-    .child(new Span().bindText(statusLineText))
+    .child(
+      new Text()
+        .style("inline")
+        .bindText(vmLabel)
+        .bindForeground(computed(() => statusColor(vmState.get()))),
+    )
+    .child(new Text("·").style("inline").mL(8).mR(8).opacity(0.4))
+    .child(new Text().style("inline").bindText(statusLineText))
     // The script's problems, counted; a click opens the Problems tab.
     .child(
-      new GhostButton()
+      new Button()
+        .look("ghost")
         .mL(8)
         .padX(4)
-        .child(new Span().bindText(problemsText))
+        .child(new Text().style("inline").bindText(problemsText))
         .bindVisible(computed(() => code.problems.get().length > 0))
         .tooltip("Problems")
         .onClick(showProblems),

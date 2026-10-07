@@ -29,9 +29,7 @@ import {
   Button,
   Icon,
   Input,
-  Label,
   Spacer,
-  Span,
   SplitView,
   StatusBar,
   Toolbar,
@@ -42,6 +40,7 @@ import {
   windowColor as bgWindow,
   type PressSample,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -311,10 +310,11 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.
-  function indicator(dev: MachineDevice): Span {
+  function indicator(dev: MachineDevice): Text {
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
-    return new Span()
+    return new Text()
+      .style("inline")
       .inlineFlex()
       .items("center")
       .foreground(fg(0.45))
@@ -324,7 +324,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
   // that opens Insert CD Image and, once occupied, Eject.
-  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Span {
+  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Text {
     const openCdMenu = (e: PressSample): void => {
       const menu = new Menu().replaceItems([
         new Menu("Insert CD Image…")
@@ -354,7 +354,8 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
     const state = busy ? "working" : inserted ? "media inserted" : "empty";
-    return new Span()
+    return new Text()
+      .style("inline")
       .inlineFlex()
       .items("center")
       .foreground(inserted ? accent(0.9) : fg(0.55))
@@ -382,7 +383,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     return row;
   }).flexNone();
 
-  const statusLabel = new Label().selectable().bindText(statusText);
+  const statusLabel = new Text().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = window;

@@ -75,14 +75,12 @@ import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
-import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Input } from "./input.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { Select } from "./select.ts";
 import type { SelectOption } from "./select-types.ts";
-import { Span } from "./span.ts";
 import { SplitView } from "./split-view.ts";
 import { TextArea } from "./text-area.ts";
 import type { TextControl } from "./text-control.ts";
@@ -712,7 +710,8 @@ export class PropertyGrid extends Box {
   #category(section: PropertySection, open: ReadSignal<boolean>): Box {
     const chevron = new Icon("chevron-down").w(12).h(12).flexNone().opacity(0.7);
     chevron.own(effect(() => chevron.name(open.get() ? "chevron-down" : "chevron-right")));
-    const toggle = new GhostButton()
+    const toggle = new Button()
+      .look("ghost")
       .flexRow()
       .items("center")
       .gap(2)
@@ -729,7 +728,10 @@ export class PropertyGrid extends Box {
       .active(new Style().background(transparentColor()))
       .focusStyle(new Style().outline(accentColor(0.45), 1, -1, "dashed"))
       .ariaLabel(section.label ?? "")
-      .children([chevron, new Span(section.label ?? "").weight(700).ellipsis().minW(0)])
+      .children([
+        chevron,
+        new Text(section.label ?? "").style("inline").weight(700).ellipsis().minW(0),
+      ])
       .onClick(() => {
         this.setCollapsed(section.id, open.get());
       });
@@ -777,7 +779,7 @@ export class PropertyGrid extends Box {
       .bindForeground(
         computed(() => (selected.get() && this.#focused.get() ? windowColor() : foregroundColor())),
       )
-      .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
+      .children([new Text(spec.label).style("inline").ellipsis().minW(0), this.#columnHandle()]);
     name.own(effect(() => widgetKernel(name).semantics({ selected: selected.get() })));
     const control = this.#editor(spec);
     const binding = computed(() => this.#bound.get().get(key) ?? null);
@@ -888,8 +890,8 @@ export class PropertyGrid extends Box {
       .background(buttonColor())
       .ariaLabel("Property description")
       .children([
-        new Label().weight(700).bindText(computed(() => spec.get()?.label ?? "")),
-        new Label()
+        new Text().weight(700).bindText(computed(() => spec.get()?.label ?? "")),
+        new Text()
           .size(13)
           .foreground(foregroundColor(0.75))
           .lineHeight(1.3)
@@ -1069,7 +1071,7 @@ export class PropertyGrid extends Box {
         glyph.name(binding.get()?.twoWay ? "arrows-horizontal" : "arrow-left");
       }),
     );
-    const text = new Span().ellipsis().minW(0).italic();
+    const text = new Text().style("inline").ellipsis().minW(0).italic();
     text.own(
       effect(() => {
         const b = binding.get();
@@ -1081,8 +1083,9 @@ export class PropertyGrid extends Box {
 
   /** A formula-only row at rest: a dim hint that a formula goes here; a
    *  click asks the host for it. */
-  #formulaValue(spec: FormulaPropertySpec): Span {
-    return new Span("= …")
+  #formulaValue(spec: FormulaPropertySpec): Text {
+    return new Text("= …")
+      .style("inline")
       .grow()
       .minW(0)
       .padX(4)
@@ -1095,8 +1098,9 @@ export class PropertyGrid extends Box {
       });
   }
 
-  #readonlyValue(spec: ReadonlyPropertySpec): Span {
-    const span = new Span()
+  #readonlyValue(spec: ReadonlyPropertySpec): Text {
+    const span = new Text()
+      .style("inline")
       .grow()
       .minW(0)
       .padX(4)
@@ -1213,7 +1217,8 @@ export class PropertyGrid extends Box {
   #segmentedEditor(spec: SegmentedPropertySpec): Box {
     const buttons = spec.options.map((option) => {
       const on = computed(() => this.#shown(spec.key) === option.value);
-      return new GhostButton()
+      return new Button()
+        .look("ghost")
         .flexNone()
         .h(ROW_HEIGHT - 3)
         .w(option.icon ? ROW_HEIGHT + 2 : "auto")
@@ -1226,7 +1231,7 @@ export class PropertyGrid extends Box {
         .hover(new Style().background(accentColor(0.08)))
         .bindPressed(on)
         .selectedStyle(new Style().background(accentColor(0.22)).foreground(foregroundColor()))
-        .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Label(option.label))
+        .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Text(option.label))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
     return widgetKernel(new Box().flexRow().items("center").gap(1).padX(3).grow().minW(0))
@@ -1275,7 +1280,8 @@ export class PropertyGrid extends Box {
    *  or the text, opens the toolkit's picker. */
   #colorEditor(spec: ColorPropertySpec): readonly Widget[] {
     const picker = new ColorPicker().w(SWATCH_WIDTH).h(SWATCH_HEIGHT).flexNone().mL(4);
-    const text = new Span()
+    const text = new Text()
+      .style("inline")
       .grow()
       .minW(0)
       .padX(4)
@@ -1302,7 +1308,8 @@ export class PropertyGrid extends Box {
     picker.onChange((change) => this.#emit(spec.key, change.value.toString(), change.phase));
     if (spec.unset === undefined) return [picker, text];
     // The way back to "unset", offered on the row the user is on.
-    const clear = new GhostButton(spec.unset)
+    const clear = new Button(spec.unset)
+      .look("ghost")
       .size(12)
       .padX(6)
       .padY(0)
@@ -1367,7 +1374,10 @@ export class PropertyGrid extends Box {
       preview: (value: string) => void,
     ) => { content: Widget; value: () => string; focus: () => void },
   ): readonly Widget[] {
-    const summary = this.#emphasis(new Span().padX(4).ellipsis().minW(0).grow(), spec.key);
+    const summary = this.#emphasis(
+      new Text().style("inline").padX(4).ellipsis().minW(0).grow(),
+      spec.key,
+    );
     summary.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -1499,8 +1509,9 @@ function contentRow(widget: Widget): Box {
 
 /** The "…" affordance of the font, list and path rows — an icon, never a
  *  text glyph. */
-function moreButton(): GhostButton {
-  return new GhostButton()
+function moreButton(): Button {
+  return new Button()
+    .look("ghost")
     .flexNone()
     .h(ROW_HEIGHT - 2)
     .padX(4)

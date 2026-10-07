@@ -12,12 +12,12 @@ export const Repeater = defineClass("Repeater", {
   wire: "gui/lists.Repeater",
   description:
     "A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.",
-  docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().gap(4).each(names) {|n| Label.new(n) }\nlist.rowsSelectable = true\nlist.onSelectionChange {|e| System.print(e.selectedIndex) }\nlist.selectedIndex = 1\nSystem.print(list.selectedIndex) //> 1\n```',
+  docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().gap(4).each(names) {|n| Text.new(n) }\nlist.rowsSelectable = true\nlist.onSelectionChange {|e| System.print(e.selectedIndex) }\nlist.selectedIndex = 1\nSystem.print(list.selectedIndex) //> 1\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {
     direction: prop(
-      t.enum(["row", "column"]),
+      t.enum(["column", "row"]),
       'Which way the rows stack: top to bottom ("column") or left to right ("row").',
       {
         wren: { get: "return this.getDirection()", set: "this.direction(value)" },
@@ -50,14 +50,14 @@ export const Repeater = defineClass("Repeater", {
   },
   methods: {
     direction: method(
-      { value: t.enum(["row", "column"]) },
+      { value: t.enum(["column", "row"]) },
       t.void,
       'Which way the rows stack: top to bottom ("column") or left to right ("row").',
       { fluent: true, nowait: true },
     ),
-    getDirection: method({}, t.enum(["row", "column"]), "Which way the rows stack."),
+    getDirection: method({}, t.enum(["column", "row"]), "Which way the rows stack."),
     bindDirection: method(
-      { signal: t.follows(t.enum(["row", "column"])) },
+      { signal: t.follows(t.enum(["column", "row"])) },
       t.void,
       "Follows a signal with the direction.",
       { wren: "Signal.bind_(this, signal) {|v| this.direction(v) }\nreturn this", fluent: true },

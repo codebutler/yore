@@ -145,15 +145,19 @@ function formatValue(v: unknown) {
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
-  list.child(new tk.Label().align("right").foreground(tk.foregroundColor(0.55)).text(label));
-  list.child(new tk.Label().wordBreak("break-all").foreground(tk.foregroundColor(0.9)).text(value));
+  list.child(new tk.Text().align("right").foreground(tk.foregroundColor(0.55)).text(label));
+  list.child(new tk.Text().wordBreak("break-all").foreground(tk.foregroundColor(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
   // Reproduces the classic `.yore-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
-  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accentColor(0.2));
+  return new tk.Text(text)
+    .style("section")
+    .letterSpacing(0.05)
+    .padT(4)
+    .borderTop(tk.accentColor(0.2));
 }
 
 async function buildBody(
@@ -162,7 +166,7 @@ async function buildBody(
   existing?: PropsBody,
 ) {
   const tk = await loadToolkit();
-  const { Box, Label, Button, Glyph } = tk;
+  const { Box, Text, Button, Glyph } = tk;
 
   // Resolve async metadata before touching a mounted body, so a repaint keeps
   // showing the previous complete view until its replacement is ready.
@@ -202,7 +206,7 @@ async function buildBody(
   upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
   head.child(glyph);
   head.child(
-    new Label()
+    new Text()
       .size(16)
       .weight(500)
       .foreground(tk.foregroundColor(1))

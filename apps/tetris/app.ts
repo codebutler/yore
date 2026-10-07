@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Span, ToolButton, signal } from "../../sdk/gui/toolkit.ts";
+import { signal, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 import * as musicRaw from "./audio.ts";
@@ -28,10 +28,10 @@ const APP_ID = "tetris-app";
 interface TetrisWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
-  lines: Span;
-  level: Span;
-  pause: ToolButton;
+  score: Text;
+  lines: Text;
+  level: Text;
+  pause: Button;
   musicActive: { get(): boolean; set(value: boolean): void };
   musicSyncId: ReturnType<typeof setInterval> | null;
 }
@@ -57,14 +57,17 @@ export function create(context: AppFactoryContext) {
       value.musicActive = signal(false);
       value.musicSyncId = null;
 
-      const restart = new ToolButton("New Game")
+      const restart = new Button("New Game")
+        .look("tool")
         .tooltip("Restart (R)")
         .onClick(() => value.game?.restart());
-      value.pause = new ToolButton("Pause")
+      value.pause = new Button("Pause")
+        .look("tool")
         .tooltip("Pause (P)")
         .onClick(() => value.game?.togglePause?.());
       const syncMusic = () => value.musicActive.set(music.isOn());
-      const musicButton = new ToolButton()
+      const musicButton = new Button()
+        .look("tool")
         .icon("music")
         .tooltip("Music (M)")
         .bindPressed(value.musicActive)
@@ -74,9 +77,9 @@ export function create(context: AppFactoryContext) {
         });
       toolbar.child(restart).child(value.pause).child(musicButton);
 
-      value.score = new Span("SCORE 0");
-      value.lines = new Span("LINES 0");
-      value.level = new Span("LEVEL 1");
+      value.score = new Text("SCORE 0").style("inline");
+      value.lines = new Text("LINES 0").style("inline");
+      value.level = new Text("LEVEL 1").style("inline");
       statusbar.child(value.score).child(value.lines).child(value.level);
       window.child(wrapper);
       value.host = makeWindowedHost({

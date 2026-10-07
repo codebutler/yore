@@ -17,14 +17,13 @@
 
 import {
   Box,
-  Span,
-  Label,
   Button,
   rgbColor as rgb,
   fr,
   px,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
@@ -58,7 +57,12 @@ function appendRow(card: Box, label: string, value: Widget): void {
     .gridTracks([px(70), fr(1)])
     .gap(6)
     .size(13);
-  row.child(new Span(label).foreground(rgb(0, 0, 0, 0.5)).size(12));
+  row.child(
+    new Text(label)
+      .style("inline")
+      .foreground(rgb(0, 0, 0, 0.5))
+      .size(12),
+  );
   row.child(value);
   card.child(row);
 }
@@ -74,7 +78,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
 
   if (!payload || !payload.eventId) {
-    const err = new Label()
+    const err = new Text()
       .text("(Could not parse invite payload.)")
       .foreground(rgb(201, 58, 58))
       .italic();
@@ -95,7 +99,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .gap(4);
 
   card.child(
-    new Label()
+    new Text()
       .text("You have been invited")
       .size(11)
       .uppercase()
@@ -105,7 +109,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   );
 
   card.child(
-    new Label()
+    new Text()
       .text(invite.title || "(untitled event)")
       .size(17)
       .weight(700),
@@ -123,19 +127,23 @@ export function renderInviteCard(envUnknown: unknown): Widget {
       : "") +
     "   " +
     formatTimeRange(start, endRaw, !!invite.allDay);
-  appendRow(card, "When", new Span(whenText));
+  appendRow(card, "When", new Text(whenText).style("inline"));
 
   if (invite.location) {
-    appendRow(card, "Where", new Span(invite.location));
+    appendRow(card, "Where", new Text(invite.location).style("inline"));
   }
 
   const orgName = invite.organizer?.name || env?.fromName || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
-  appendRow(card, "From", new Span(orgName + (orgPub ? " · " + orgPub.slice(0, 12) + "…" : "")));
+  appendRow(
+    card,
+    "From",
+    new Text(orgName + (orgPub ? " · " + orgPub.slice(0, 12) + "…" : "")).style("inline"),
+  );
 
   const catValue = new Box().flexRow().items("center");
   catValue.child(new Box().w(10).h(10).rounded(2).background(color).mR(2));
-  catValue.child(new Span(" " + (categoryFor(invite.category || "")?.label || "")));
+  catValue.child(new Text(" " + (categoryFor(invite.category || "")?.label || "")).style("inline"));
   appendRow(card, "Category", catValue);
 
   if (invite.notes) {
@@ -151,7 +159,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     );
   }
 
-  const status = new Label()
+  const status = new Text()
     .size(12)
     .foreground(rgb(0, 0, 0, 0.55))
     .minH(16);

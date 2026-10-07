@@ -11,11 +11,8 @@ import {
   Icon,
   IconGrid,
   IconGridLabel,
-  Label,
   SelectList,
-  Span,
   TabbedPane,
-  ToolButton,
   computed,
   dangerColor,
   effect,
@@ -24,6 +21,8 @@ import {
   type FileTileSync,
   type KeyStrokeSample,
   type Widget,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
@@ -92,7 +91,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
 
   // ── New / Examples: icon grids with a description under them ──────────
   function tileContent(icon: string, title: string): Widget {
-    return new Span()
+    return new Text()
+      .style("inline")
       .flexCol()
       .items("center")
       .gap(4)
@@ -147,7 +147,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
         // Two lines' room, so a longer line wraps instead of being cut.
-        new Label().h(40).lineHeight(1.25).foreground(fg(0.8)).bindText(computed(description)),
+        new Text().h(40).lineHeight(1.25).foreground(fg(0.8)).bindText(computed(description)),
       ]);
   }
 
@@ -212,7 +212,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     const grid = folderGridFor();
     if (error !== null) {
       grid.child(
-        new Span()
+        new Text()
+          .style("inline")
           .p(12)
           .foreground(dangerColor())
           .uiFont()
@@ -272,7 +273,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     return tile;
   }
   void browse(folder.get());
-  const up = new ToolButton()
+  const up = new Button()
+    .look("tool")
     .icon("arrow-up")
     .tooltip("Up one folder")
     .ariaLabel("Up one folder")
@@ -291,9 +293,9 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         .flexRow()
         .items("center")
         .gap(6)
-        .children([up, new Label().ellipsis().foreground(fg(0.8)).bindText(folder)]),
+        .children([up, new Text().ellipsis().foreground(fg(0.8)).bindText(folder)]),
       folderHost,
-      new Label()
+      new Text()
         .h(40)
         .lineHeight(1.25)
         .foreground(fg(0.8))

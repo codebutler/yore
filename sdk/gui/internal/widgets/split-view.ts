@@ -65,8 +65,8 @@ export type SplitViewOpts = SplitViewOptions;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for SplitView, Label
- * var split = SplitView.new(Label.new("Outline"), Label.new("Body"), {"defaultPx": 180})
+ * import "gui/toolkit" for SplitView, Text
+ * var split = SplitView.new(Text.new("Outline"), Text.new("Body"), {"defaultPx": 180})
  * split.showA = false
  * System.print(split.showA) //> false
  * ```

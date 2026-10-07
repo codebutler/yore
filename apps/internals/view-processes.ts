@@ -13,12 +13,12 @@ import {
   computed,
   Button as CellButton,
   Icon as CellIcon,
-  Span as CellSpan,
   accentColor as accent,
   dangerColor as danger,
   foregroundColor as fg,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { on } from "../../sdk/system/bus.ts";
 import {
@@ -91,9 +91,9 @@ export function buildProcessesTab(): Box {
 // The classic buildProcLabelCell: optional 18px icon (baseline-shifted
 // -0.2em), the label text, and an uppercase kind tag for services/visuals.
 function labelCell(r: ProcessRow): Widget {
-  const wrap = new CellSpan();
+  const wrap = new Text().style("inline");
   if (r.isService) {
-    wrap.child(new CellSpan(r.label));
+    wrap.child(new Text(r.label).style("inline"));
     wrap.child(kindTag("service"));
     return wrap;
   }
@@ -103,14 +103,15 @@ function labelCell(r: ProcessRow): Widget {
       new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).foreground(fg(0.85)),
     );
   }
-  wrap.child(new CellSpan(r.label));
+  wrap.child(new Text(r.label).style("inline"));
   if (r.isVisual) wrap.child(kindTag(r.kind));
   return wrap;
 }
 
 // .mon-kind-tag
-function kindTag(text: string): CellSpan {
-  return new CellSpan(text)
+function kindTag(text: string): Text {
+  return new Text(text)
+    .style("inline")
     .mL(6)
     .padX(6)
     .size(11)
@@ -146,7 +147,7 @@ function processKillButton(label: string): CellButton {
 }
 
 function actionsCell(r: ProcessRow): Widget {
-  const wrap = new CellSpan();
+  const wrap = new Text().style("inline");
   if (r.isService) {
     if (r.serviceQuit) {
       const quit = r.serviceQuit;

@@ -7,12 +7,12 @@
 import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
-  Label,
-  Grid,
   Button,
   accentColor as accent,
   foregroundColor as fg,
   Style,
+  Text,
+  Box,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
@@ -79,7 +79,7 @@ function calcView(cx: ViewCx, engine: Engine): { root: Window } {
   }
   cx.bindKeys(keymap);
 
-  const display = new Label()
+  const display = new Text()
     .ariaLabel("Calculator display")
     .background(accent(0.04))
     .foreground(fg(0.9))
@@ -95,7 +95,11 @@ function calcView(cx: ViewCx, engine: Engine): { root: Window } {
     .nowrap()
     .bindText(eng.display);
 
-  const keypad = new Grid(4).gap(4).children(LAYOUT.map((k) => keyView(eng, k, cx)));
+  const keypad = new Box()
+    .flow("grid")
+    .gridColumns(4)
+    .gap(4)
+    .children(LAYOUT.map((k) => keyView(eng, k, cx)));
 
   const root = cx.window.title(CALC_FRAME_OPTIONS.name);
   root.gap(8).p(10).w(200).child(display).child(keypad);

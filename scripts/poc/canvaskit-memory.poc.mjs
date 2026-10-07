@@ -69,8 +69,8 @@ canvas.animate = true
 Window.new().title("m${i}").setBodySize(200, 150).children([canvas]).show()
 `
     : `
-import "gui/toolkit" for Window, Label
-Window.new().title("m${i}").setBodySize(200, 150).children([Label.new("no canvas")]).show()
+import "gui/toolkit" for Window, Text
+Window.new().title("m${i}").setBodySize(200, 150).children([Text.new("no canvas")]).show()
 `;
 
 async function measure(n, draw) {

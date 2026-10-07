@@ -13,16 +13,14 @@ import { customDialog } from "../system/dialog.ts";
 import {
   Box,
   Button,
-  FieldLabel,
-  Grid,
   Image,
   Input,
-  Label,
   accentColor as accent,
   inputColor as bgInput,
   foregroundColor as fg,
   viewportWidth,
   Style,
+  Text,
 } from "../gui/toolkit.ts";
 import { computed, signal } from "../std/signal.ts";
 
@@ -95,7 +93,8 @@ export async function openClipartPicker(parent: DialogParent = null) {
     return null;
   }
 
-  const label = new FieldLabel("Search")
+  const label = new Text("Search")
+    .style("caption")
     .codeFont()
     .size(12)
     .uppercase()
@@ -112,7 +111,9 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .border(accent(0.35))
     .background(bgInput())
     .foreground(fg());
-  const grid = new Grid(6)
+  const grid = new Box()
+    .flow("grid")
+    .gridColumns(6)
     .gap(4)
     .background(accent(0.15))
     .border(accent(0.4))
@@ -120,7 +121,7 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .scrollY()
     .minH(80)
     .maxH(360);
-  const empty = new Label()
+  const empty = new Text()
     .text("No matches.")
     .codeFont()
     .size(12)

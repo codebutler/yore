@@ -14,7 +14,7 @@
 // flag; consent leaves the pref enabled, which the guard also treats as decided).
 // The panel can still enable/disable/change the relay afterwards.
 import { customDialog } from "../../../dialog.ts";
-import { Box, Para, Select, Span, signal } from "../../../../gui/toolkit.ts";
+import { Box, Select, signal, Text } from "../../../../gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "../../wan/config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../../platform/storage.ts";
@@ -54,7 +54,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     .bindValue(provider)
     .onChange((value) => provider.set(value));
 
-  const intro = new Para(
+  const intro = new Text(
     name
       ? `Something on your computer is trying to reach the internet (${name}). Route off-LAN traffic through a relay?`
       : "Something on your computer is trying to reach the internet. Route off-LAN traffic through a relay?",
@@ -64,9 +64,9 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     .flexRow()
     .gap(8)
     .mB(10)
-    .children([new Span("Relay"), select]);
+    .children([new Text("Relay").style("inline"), select]);
 
-  const note = new Para(
+  const note = new Text(
     "Off-LAN traffic is tunnelled through this third-party gateway. You can " +
       "change the relay or turn this off any time in Network settings.",
   )

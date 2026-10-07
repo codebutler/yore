@@ -1,3 +1,4 @@
+import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
@@ -319,6 +320,23 @@ export type {
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
+/** The closed set of text styles (`Text.style`). */
+export type TextStyle =
+  | "body"
+  | "inline"
+  | "bold"
+  | "code"
+  | "codeBlock"
+  | "caption"
+  | "legend"
+  | "section"
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "heading4"
+  | "heading5"
+  | "heading6";
+
 export type WidgetKind =
   | "application-window"
   | "window-body"
@@ -343,14 +361,7 @@ export type WidgetKind =
   | "stack"
   | "scroll-view"
   | "split-view"
-  | "label"
-  | "text-run"
-  | "field-label"
   | "text"
-  | "paragraph"
-  | "article"
-  | "code-block"
-  | "heading"
   | "icon"
   | "glyph"
   | "icon-grid-label"
@@ -360,7 +371,6 @@ export type WidgetKind =
   | "badge"
   | "fieldset"
   | "form"
-  | "legend"
   | "button"
   | "text-field"
   | "text-area"
@@ -909,6 +919,8 @@ export interface TypographyState {
   readonly underlineColor?: ThemeColor;
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
+  /** Explicit slant takes precedence over the legacy italic flag. */
+  readonly fontStyle?: "normal" | "italic" | "oblique";
   readonly letterSpacing?: number | "inherit";
   readonly ellipsis?: boolean;
   readonly pre?: boolean;
@@ -1058,8 +1070,10 @@ export interface PaintState {
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
  *  line share a baseline and the line is as tall as its tallest range. */
 export interface TextRangeFormat {
-  readonly weight?: "normal" | "bold";
+  readonly weight?: "normal" | "bold" | number;
   readonly italic?: boolean;
+  /** Explicit slant takes precedence over the legacy italic flag. */
+  readonly fontStyle?: "normal" | "italic" | "oblique";
   readonly underline?: boolean;
   readonly underlineStyle?: "dotted";
   readonly strike?: boolean;
@@ -1116,6 +1130,9 @@ export interface ContentState {
   readonly documentTitle?: boolean;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** What a `text` widget is: a block, a run in a line, a caption, a
+   *  heading…; the renderer realizes the matching element at creation. */
+  readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
   readonly externalHref?: string;
@@ -1361,6 +1378,7 @@ export interface InteractionState {
   /** Report the word under a double-click (any text widget). */
   readonly word?: boolean;
   readonly richTextInput?: boolean;
+  readonly richTextError?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
   readonly richTextLink?: boolean;
@@ -1834,6 +1852,11 @@ export type WidgetEvent =
       readonly type: "rich-text-input";
       readonly id: WidgetId;
       readonly sample: RichTextInputSample;
+    }
+  | {
+      readonly type: "rich-text-error";
+      readonly id: WidgetId;
+      readonly error: unknown;
     }
   | {
       readonly type: "rich-text-paste";
@@ -2415,6 +2438,8 @@ export interface HeldKeyOperationReceipt {
 }
 
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  /** Attach one projection to the mounted shared rich-text owner. */
+  attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Prepare visual navigation in that same mounted owner before ordered dispatch. */

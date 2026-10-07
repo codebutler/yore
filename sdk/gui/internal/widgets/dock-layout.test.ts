@@ -32,7 +32,7 @@ function useFloatHost(dock: DockLayout, host: DockFloatHost): void {
 }
 afterEach(() => setDockFloatHost(null));
 import { DockPanelFrame } from "./dock-panel-frame.ts";
-import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
+import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem } from "./window.ts";
@@ -1499,7 +1499,7 @@ test("only a panel with its own rows gets a ⋯, and it holds only those rows", 
   const buttons = findAll(dock, labelled("Panel Menu"));
   const shown = buttons.filter((button) => button.state.layout.hidden !== true);
   expect(shown).toHaveLength(1);
-  const more = shown[0] as ToolButton;
+  const more = shown[0] as Button;
   expect(within(more, frames(dock).find((f) => f.activePanel() === "props")!)).toBe(true);
   expect(more.state.semantics.hasPopup).toBe("menu");
   // The ellipsis says "menu": no corner caret.

@@ -13,7 +13,6 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Icon,
-  Label,
   Spacer,
   each,
   accentColor as accent,
@@ -21,6 +20,7 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
@@ -158,7 +158,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .foreground(fg())
     .bindVisible(statsVisible)
     .child(
-      new Label()
+      new Text()
         .text("Lifetime stats")
         .size(13)
         .uppercase()
@@ -173,8 +173,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
           .justify("between")
           .gap(12)
           .padY(2)
-          .child(new Label().text(row.name).foreground(fg(0.85)))
-          .child(new Label().text(row.value).foreground(fg()).tabularNums()),
+          .child(new Text().text(row.name).foreground(fg(0.85)))
+          .child(new Text().text(row.value).foreground(fg()).tabularNums()),
       ),
     );
 

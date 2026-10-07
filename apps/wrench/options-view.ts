@@ -7,10 +7,9 @@ import {
   Checkbox,
   FormRow,
   Input,
-  Label,
-  SectionHeader,
   foregroundColor as fg,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { GRID_MAX, GRID_MIN, normalizeSettings, type WrenchSettings } from "./settings.ts";
 import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
@@ -55,14 +54,14 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
   formatOnSave.onChange((checked) => {
     current = { ...current, formatOnSave: checked };
   });
-  const head = (text: string) => new SectionHeader(text).divider().mT(4);
+  const head = (text: string) => new Text(text).style("section").divider().mT(4);
   const body = new Box()
     .flexCol()
     .gap(8)
     .minW(280)
     .children([
       head("Form grid"),
-      new FormRow("Grid size", [size, new Label("pixels").foreground(fg(0.7))], {
+      new FormRow("Grid size", [size, new Text("pixels").foreground(fg(0.7))], {
         labelWidth: 80,
         labelAlign: "left",
         gap: 8,
@@ -81,7 +80,7 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
         .gap(8)
         .children([
           new Button("Reset Layout").onClick(onResetLayout),
-          new Label("Put the panels back where they started.").foreground(fg(0.7)).size(12),
+          new Text("Put the panels back where they started.").foreground(fg(0.7)).size(12),
         ]),
     ]);
   return { body, value: () => current };

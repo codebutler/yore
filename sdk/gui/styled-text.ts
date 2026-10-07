@@ -44,7 +44,7 @@
 
 import { Color } from "../std/color.ts";
 import { markdownRuns } from "./internal/markdown-runs.ts";
-import { setRunResolver } from "./internal/run-access.ts";
+import { setRunResolver, setRunFormatter } from "./internal/run-access.ts";
 
 /** The typeface families a run may name. */
 export type RunFont =
@@ -63,8 +63,10 @@ export type RunFont =
 /** A run's own type settings. An absent field inherits from the run around
  *  it, and finally from the widget showing the text. */
 export interface RunFormat {
-  readonly weight?: "normal" | "bold";
+  readonly weight?: "normal" | "bold" | number;
   readonly italic?: boolean;
+  /** Explicit slant takes precedence over the legacy italic flag. */
+  readonly fontStyle?: "normal" | "italic" | "oblique";
   readonly underline?: boolean;
   /** How an underline is drawn (solid unless set). */
   readonly underlineStyle?: "solid" | "dotted";
@@ -145,7 +147,11 @@ function compose(parts: readonly (string | Run)[]): {
 }
 
 function merge(outer: RunFormat, inner: RunFormat): RunFormat {
-  return { ...outer, ...inner };
+  const merged = { ...outer, ...inner };
+  // A child's explicit legacy slant overrides its parent's newer slant field,
+  // just as a child's font-style declaration overrides inherited CSS.
+  if (inner.italic !== undefined && inner.fontStyle === undefined) merged.fontStyle = undefined;
+  return merged;
 }
 
 function isEmpty(format: RunFormat): boolean {
@@ -199,6 +205,7 @@ export class Run {
     };
     resolveOf = (value) => value.#resolve();
     setRunResolver(resolveOf);
+    setRunFormatter((value, format) => value.#with(format));
   }
 
   /** A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`. */
@@ -227,7 +234,7 @@ export class Run {
   }
   /** Italic type. */
   italic(): Run {
-    return this.#with({ italic: true });
+    return this.#with({ italic: true, fontStyle: undefined });
   }
   /** A line under the text, solid or dotted. */
   underline(style: "solid" | "dotted" = "solid"): Run {

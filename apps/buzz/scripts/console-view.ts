@@ -2,12 +2,11 @@
 // and window policy; this module owns only semantic output/status composition.
 
 import {
-  CodeBlock,
-  Span,
   StatusBar,
   windowColor as bgWindow,
   dangerColor as danger,
   foregroundColor as fg,
+  Text,
 } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
@@ -22,7 +21,8 @@ export interface ConsoleViewHandle {
 
 export function buildConsoleView(window: Window): ConsoleViewHandle {
   return mountView(window, () => {
-    const log = new CodeBlock()
+    const log = new Text()
+      .style("codeBlock")
       .grow()
       .minH(0)
       .m(0)
@@ -33,14 +33,14 @@ export function buildConsoleView(window: Window): ConsoleViewHandle {
       .preWrap()
       .selectable()
       .foreground(fg());
-    const stats = new Span();
+    const stats = new Text().style("inline");
     const root = window;
     root.fill().background(bgWindow()).child(log).child(new StatusBar().child(stats));
 
     return {
       root,
       append(text, isError) {
-        const line = new Span(text + "\n");
+        const line = new Text(text + "\n").style("inline");
         if (isError) line.foreground(danger());
         log.child(line);
         log.scrollTo(0, Number.MAX_SAFE_INTEGER);

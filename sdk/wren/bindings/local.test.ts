@@ -180,7 +180,7 @@ describe("VM-thread modules load on their first call", () => {
     const { vm, out, local } = await loaderVM();
     try {
       await vm.interpret(`
-import "gui/toolkit" for Label
+import "gui/toolkit" for Text
 import "gui/pictures" for Canvas
 import "gui/drawing" for Paint
 import "std/color" for Color

@@ -38,10 +38,10 @@ export interface PopoverOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Popover, Label
+ * import "gui/toolkit" for Popover, Text
  * var tip = Popover.new({
  *   "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},
- *   "content": Label.new("Saved")
+ *   "content": Text.new("Saved")
  * })
  * tip.onDismiss {|e| System.print("gone") }
  * ```
@@ -159,11 +159,11 @@ export class Popover extends Widget {
  *
  * @example
  * ```ts
- * import { Label, openPopover } from "../../sdk/gui/toolkit.ts";
+ * import { Text, openPopover } from "../../sdk/gui/toolkit.ts";
  * import { environmentOf } from "../../sdk/gui/environment.ts";
- * const anchor = new Label("Here");
+ * const anchor = new Text("Here");
  * openPopover(
- *   { anchor: anchor.measure(), content: new Label("Saved") },
+ *   { anchor: anchor.measure(), content: new Text("Saved") },
  *   environmentOf(anchor),
  * ).onDismiss(() => console.log("gone"));
  * ```

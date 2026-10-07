@@ -6,11 +6,9 @@
 
 import {
   Box,
-  Label,
   Input,
   TextArea,
   Button,
-  GhostButton,
   Spacer,
   Icon,
   accentColor as accent,
@@ -18,6 +16,7 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -44,15 +43,16 @@ export interface ComposeViewHandle {
   dispose(): void;
 }
 
-function fieldLabel(text: string): Label {
-  return new Label().text(text).w(64).size(13).foreground(fg(0.7));
+function fieldLabel(text: string): Text {
+  return new Text().text(text).w(64).size(13).foreground(fg(0.7));
 }
 
 function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHandle, "dispose"> {
-  const toLabel = new Label().text("Select recipient…").grow().ellipsis();
+  const toLabel = new Text().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
-  const toButton = new GhostButton()
+  const toButton = new Button()
+    .look("ghost")
     .flexRow()
     .gap(6)
     .grow()
@@ -104,7 +104,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .ariaLabel("Message body")
     .onInput(() => opts.onBodyInput());
 
-  const status = new Label().text("").grow().ellipsis().size(12).foreground(fg(0.6));
+  const status = new Text().text("").grow().ellipsis().size(12).foreground(fg(0.6));
   const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());
   const sendBtn = new Button().text("Send").onClick(() => opts.onSend());
   const actions = new Box()

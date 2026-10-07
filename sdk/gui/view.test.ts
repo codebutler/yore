@@ -3,13 +3,13 @@ import { RecordingRenderer } from "./widget-kernel.ts";
 import { effect, signal } from "../std/signal.ts";
 import { formatShortcut, mountView, type ViewCx } from "./view.ts";
 import { Box } from "./internal/widgets/box.ts";
-import { Label } from "./internal/widgets/label.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { Window } from "./internal/widgets/window.ts";
 
 function counterView(log: string[]) {
   return (cx: ViewCx) => {
     const count = signal(0);
-    const label = new Label("0");
+    const label = new Text("0");
     effect(() => label.text(String(count.get())));
     cx.action("bump", () => count.set(count.get() + 1));
     cx.bindKeys({ "+": "bump" });

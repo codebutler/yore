@@ -4,8 +4,7 @@ import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Label } from "./label.ts";
-import { SectionHeader } from "./section-header.ts";
+import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -103,7 +102,7 @@ export class Sidebar extends Box {
     this.#sections = groups.map((group) => {
       const section = new Box().flexCol();
       if (group.header !== undefined) {
-        section.child(new SectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
+        section.child(new Text(group.header).style("section").size(11).padT(8).padX(12).padB(2));
       }
       for (const item of group.items) section.child(this.#item(item, current, pick));
       if (group.extra) section.child(group.extra);
@@ -236,9 +235,9 @@ export class Sidebar extends Box {
 
     if (typeof item.label !== "string") row.child(item.label);
     else if (item.count === undefined && !item.trailing) row.text(item.label);
-    else row.child(new Label(item.label));
+    else row.child(new Text(item.label));
     if (item.count !== undefined) {
-      row.child(new Label(String(item.count)).opacity(0.55).tabularNums().size(11));
+      row.child(new Text(String(item.count)).opacity(0.55).tabularNums().size(11));
     }
     if (item.trailing) row.child(item.trailing);
     return row;

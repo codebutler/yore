@@ -30,9 +30,9 @@ import { bindKeyed } from "../bind-keyed.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -64,10 +64,10 @@ export interface DocumentTab {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Label
+ * import "gui/toolkit" for Text
  * import "gui/tools" for DocumentTabs
  * var tabs = DocumentTabs.new()
- * tabs.onPaneNeeded {|e| tabs.paneContent(e.id, Label.new("Page %(e.id)")) }
+ * tabs.onPaneNeeded {|e| tabs.paneContent(e.id, Text.new("Page %(e.id)")) }
  * tabs.onClose {|e| System.print("close %(e.id)?") }
  * tabs.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two", "dirty": true}])
  * tabs.activeTab = "b"
@@ -398,7 +398,7 @@ export class DocumentTabs extends Box {
     ).semantics({ role: "tab", focusable: true });
     if (tab.tooltip) row.tooltip(tab.tooltip);
     if (tab.icon) row.child(new Icon(tab.icon).size(13).opacity(0.7));
-    row.child(new Label().bindText(title).size(15).maxW(ch(16)).ellipsis());
+    row.child(new Text().bindText(title).size(15).maxW(ch(16)).ellipsis());
     row.child(
       new Dot(6)
         .background(foregroundColor(0.75))
@@ -441,9 +441,11 @@ export class DocumentTabs extends Box {
     return row;
   }
 
-  #closeButton(id: string): GhostButton {
+  #closeButton(id: string): Button {
     return (
-      widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
+      widgetKernel(
+        new Button().look("ghost").w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"),
+      )
         .paint({ foreground: INHERIT_PAINT })
         .opacity(0.55)
         .hover(new Style().opacity(1).background(foregroundColor(0.15)))

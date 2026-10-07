@@ -53,7 +53,7 @@ function parseForm(text: string): FormDoc {
 
 function twoControls(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  const b = addControl(a.doc, "Label", {
+  const b = addControl(a.doc, "Text", {
     rect: { x: 200, y: 100, width: 80, height: 40 },
     id: "c_b",
   });
@@ -190,7 +190,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm({
       ...base,
       controls: base.controls.map((c) =>
-        c.type === "Label" ? { ...c, type: "Gizmo", props: { stars: 4 } } : c,
+        c.type === "Text" ? { ...c, type: "Gizmo", props: { stars: 4 } } : c,
       ),
     });
     const doc = parseForm(text);
@@ -293,7 +293,7 @@ describe("naming", () => {
   test("nextName counts per stem, lowercase-first, and skips what the form uses", () => {
     const doc = twoControls();
     expect(nextName("Button", doc)).toBe("button2");
-    expect(nextName("Label", doc)).toBe("label2");
+    expect(nextName("Text", doc)).toBe("text2");
     expect(nextName("Slider", doc)).toBe("slider1");
     const renamed = renameControl(doc, "c_a", "button3");
     expect(nextName("Button", renamed)).toBe("button1");
@@ -345,7 +345,7 @@ describe("edit operations", () => {
   });
 
   test("addControl keeps a draw-to-size rect, clamped to the form and the type's minimum", () => {
-    const drawn = addControl(blankForm(), "Label", {
+    const drawn = addControl(blankForm(), "Text", {
       rect: { x: 450, y: 300, width: 200, height: 2 },
     });
     expect(drawn.control).toMatchObject({ x: 280, y: 300, width: 200, height: 10 });
@@ -437,7 +437,7 @@ describe("F3 controls", () => {
     expect(doc.controls.map((c) => c.name)).toEqual([
       "pictureBox1",
       "canvas1",
-      "label1",
+      "text1",
       "input1",
       "textArea1",
       "groupBox1",
@@ -453,12 +453,10 @@ describe("F3 controls", () => {
       "fileList1",
       "shape1",
       "line1",
-      "row1",
-      "column1",
+      "box1",
       "cardTableBar1",
       "cardTableButton1",
       "documentTabs1",
-      "labeledToolButton1",
       "navGroup1",
       "segmented1",
       "statusBar1",
@@ -466,11 +464,8 @@ describe("F3 controls", () => {
       "tabs1",
       "toolbar1",
       "toolbarSeparator1",
-      "toolButton1",
       "toolPalette1",
       "viewToggle1",
-      "ghostButton1",
-      "iconButton1",
       "printHost1",
       "searchField1",
       "audioPlayer1",
@@ -489,14 +484,12 @@ describe("F3 controls", () => {
       "terminalSurface1",
       "wasm4Console1",
       "artboard1",
-      "box1",
       "designSurface1",
       "dockLayout1",
       "documentLayout1",
       "fieldGroup1",
       "fieldset1",
       "formRow1",
-      "grid1",
       "listDetail1",
       "panel1",
       "spacer1",
@@ -536,17 +529,7 @@ describe("F3 controls", () => {
       "tableHead1",
       "tableHeaderCell1",
       "tableRow1",
-      "article1",
-      "bold1",
-      "codeBlock1",
-      "fieldLabel1",
-      "heading1",
-      "inlineCode1",
-      "legend1",
       "link1",
-      "paragraph1",
-      "sectionHeader1",
-      "span1",
       "colorPicker1",
       "colorPickerPanel1",
     ]);
@@ -596,7 +579,7 @@ describe("presentation", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
       "PictureBox",
       "Canvas",
-      "Label",
+      "Text",
       "Input",
       "TextArea",
       "GroupBox",
@@ -612,12 +595,10 @@ describe("presentation", () => {
       "FileList",
       "Shape",
       "Line",
-      "Row",
-      "Column",
+      "Box",
       "CardTableBar",
       "CardTableButton",
       "DocumentTabs",
-      "LabeledToolButton",
       "NavGroup",
       "Segmented",
       "StatusBar",
@@ -625,11 +606,8 @@ describe("presentation", () => {
       "Tabs",
       "Toolbar",
       "ToolbarSeparator",
-      "ToolButton",
       "ToolPalette",
       "ViewToggle",
-      "GhostButton",
-      "IconButton",
       "PrintHost",
       "SearchField",
       "AudioPlayer",
@@ -648,14 +626,12 @@ describe("presentation", () => {
       "TerminalSurface",
       "Wasm4Console",
       "Artboard",
-      "Box",
       "DesignSurface",
       "DockLayout",
       "DocumentLayout",
       "FieldGroup",
       "Fieldset",
       "FormRow",
-      "Grid",
       "ListDetail",
       "Panel",
       "Spacer",
@@ -695,17 +671,7 @@ describe("presentation", () => {
       "TableHead",
       "TableHeaderCell",
       "TableRow",
-      "Article",
-      "Bold",
-      "CodeBlock",
-      "FieldLabel",
-      "Heading",
-      "InlineCode",
-      "Legend",
       "Link",
-      "Paragraph",
-      "SectionHeader",
-      "Span",
       "ColorPicker",
       "ColorPickerPanel",
     ]);
@@ -912,7 +878,7 @@ describe("containers (F8)", () => {
     expect(absoluteRect(doc, "c_r")).toEqual({ x: 110, y: 70, width: 100, height: 24 });
     expect(parentOf(doc, "c_r")).toBe("c_f");
     // Drawing into something that is not a container lands on the form.
-    const onButton = addControl(doc, "Label", { rect: { x: 0, y: 0 }, parent: "c_b" });
+    const onButton = addControl(doc, "Text", { rect: { x: 0, y: 0 }, parent: "c_b" });
     expect(onButton.control.parent).toBeUndefined();
   });
 
@@ -946,7 +912,7 @@ describe("containers (F8)", () => {
   });
 
   test("z-order is per container", () => {
-    let doc = addControl(framed(), "Label", {
+    let doc = addControl(framed(), "Text", {
       rect: { x: 0, y: 0 },
       id: "c_l",
       parent: "c_f",
@@ -1013,7 +979,7 @@ describe("layout containers and anchors (F8)", () => {
     }).doc;
     // Fill across: follows both the form's left and right edges.
     doc = setProp(doc, "g", "widthSizing", "fill");
-    doc = addControl(doc, "Label", {
+    doc = addControl(doc, "Text", {
       rect: { x: 150, y: 20, width: 40, height: 20 },
       id: "l",
       parent: "g",
@@ -1029,10 +995,11 @@ describe("layout containers and anchors (F8)", () => {
   });
 
   test("a control in a Row is flowed; the Row's children do not anchor", () => {
-    let doc = addControl(blankForm(), "Row", {
+    let doc = addControl(blankForm(), "Box", {
       rect: { x: 0, y: 0, width: 300, height: 40 },
       id: "r",
     }).doc;
+    doc = setProp(doc, "r", "flow", "row");
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b", parent: "r" }).doc;
     expect(isFlowed(doc, "b")).toBe(true);
     expect(isFlowed(doc, "r")).toBe(false);
@@ -1046,7 +1013,7 @@ describe("shared handlers", () => {
   function three(): FormDoc {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    doc = addControl(doc, "Label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
+    doc = addControl(doc, "Text", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
     return addControl(doc, "Line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
@@ -1131,7 +1098,7 @@ describe("controls a container lays out (Row, Column, Toolbar)", () => {
       rect: { x: 0, y: 0, width: 300, height: 30 },
       id: "bar",
     }).doc;
-    doc = addControl(doc, "ToolButton", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
     const text = serializeForm(doc);
     const record = text.slice(text.indexOf("id: b1"));
     expect(record.slice(0, record.indexOf("props"))).not.toMatch(/\n\s+[xy]: /);

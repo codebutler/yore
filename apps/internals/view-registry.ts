@@ -6,7 +6,6 @@
 
 import {
   Box,
-  Label,
   CodeEditor,
   EmptyState,
   Tree,
@@ -21,6 +20,7 @@ import {
   type Widget,
   type Window,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
@@ -80,7 +80,7 @@ export function buildRegistryTab(win: Window): Box {
   );
 
   // .mon-reg-count
-  const countLabel = new Label()
+  const countLabel = new Text()
     .mL(autoLength())
     .size(12)
     .opacity(0.6)
@@ -132,8 +132,8 @@ export function buildRegistryTab(win: Window): Box {
   }
 
   // .mon-reg-keypath
-  function keyPath(text: string): Label {
-    return new Label()
+  function keyPath(text: string): Text {
+    return new Text()
       .size(13)
       .padY(4)
       .padX(6)
@@ -144,8 +144,8 @@ export function buildRegistryTab(win: Window): Box {
       .text(text);
   }
   // .mon-reg-meta
-  function meta(text: string): Label {
-    return new Label().size(12).opacity(0.6).flexNone().text(text);
+  function meta(text: string): Text {
+    return new Text().size(12).opacity(0.6).flexNone().text(text);
   }
 
   function renderBranchDetail(path: string): Widget {
@@ -157,7 +157,7 @@ export function buildRegistryTab(win: Window): Box {
     const list = new Box().size(13);
     for (const k of leaves) {
       list.child(
-        new Label()
+        new Text()
           .padY(2)
           .padX(4)
           .cursor("pointer")
@@ -232,7 +232,7 @@ export function buildRegistryTab(win: Window): Box {
     const preview = registryValuePreview(raw);
     wrap.child(
       raw.length > REGISTRY_LARGE_THRESHOLD
-        ? new Label()
+        ? new Text()
             .size(13)
             .padY(6)
             .padX(8)

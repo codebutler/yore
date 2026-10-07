@@ -23,8 +23,6 @@ import { copyText } from "../../system/clipboard.ts";
 import {
   Box,
   Button,
-  Label,
-  Span,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
@@ -32,6 +30,7 @@ import {
   warningColor as warning,
   type Window,
   Style,
+  Text,
 } from "../../gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -80,7 +79,7 @@ export function makeShareInfo({
     else if (state === "connecting") text = "Connecting to the host…";
     else if (state === "disconnected") text = "Disconnected — the host left.";
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
-    const heading = new Label().text(text).size(13).lineHeight(1.3);
+    const heading = new Text().text(text).size(13).lineHeight(1.3);
     if (role !== "host" && state === "connecting") {
       heading.foreground(fg(0.5)).italic();
     } else if (role !== "host" && state === "disconnected") {
@@ -94,7 +93,13 @@ export function makeShareInfo({
   function renderList() {
     if (!listEl) return;
     const badge = (text: string) =>
-      new Span(text).flexNone().size(11).foreground(accent()).border(accent(0.5)).padX(4);
+      new Text(text)
+        .style("inline")
+        .flexNone()
+        .size(11)
+        .foreground(accent())
+        .border(accent(0.5))
+        .padX(4);
     listEl.replaceChildren(
       participants.map((p) => {
         const row = new Box()
@@ -102,7 +107,7 @@ export function makeShareInfo({
           .gap(6)
           .padY(2)
           .padX(4)
-          .child(new Span(p.name).growAuto().nowrap().ellipsis());
+          .child(new Text(p.name).style("inline").growAuto().nowrap().ellipsis());
         if (p.role === "host") row.child(badge("host"));
         if (p.isSelf) row.child(badge("you"));
         return row;

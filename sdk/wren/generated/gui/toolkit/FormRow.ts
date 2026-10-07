@@ -4,7 +4,7 @@
 import { ctor, defineClass, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "./Box.ts";
-import { Label } from "./Label.ts";
+import { Text } from "./Text.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const FormRow = defineClass("FormRow", {
@@ -36,6 +36,6 @@ export const FormRow = defineClass("FormRow", {
     ),
   },
   props: {
-    labelWidget: prop(t.handle(Label), "The row's label, for styling it.", { readOnly: true }),
+    labelWidget: prop(t.handle(Text), "The row's label, for styling it.", { readOnly: true }),
   },
 });

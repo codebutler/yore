@@ -9,13 +9,13 @@ import {
   Box,
   Toolbar,
   type Menu,
-  MenuButton,
   StatusBar,
   signal,
   foregroundColor as fg,
   hexColor as hex,
   windowColor as bgWindow,
   type Window,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -39,9 +39,9 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
   const status = signal("No game loaded");
 
   const menubar = new Toolbar()
-    .child(new MenuButton("File").menu(opts.file))
-    .child(new MenuButton("Emulation").menu(opts.emulation))
-    .child(new MenuButton("Help").menu(opts.help));
+    .child(new Button("File").look("tool").menu(opts.file))
+    .child(new Button("Emulation").look("tool").menu(opts.emulation))
+    .child(new Button("Help").look("tool").menu(opts.help));
 
   // The game stage host — relative + black, filled by the driver's launch view /
   // iframe. grow + minH 0 so the window can resize into it (classic flex:1).

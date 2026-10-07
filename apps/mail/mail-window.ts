@@ -5,7 +5,7 @@
 
 import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import { Box, Input, Checkbox, Span, type Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Input, Checkbox, type Window, Text } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in sdk/system/mail/internal/protocol.js; payload typing is a separate burn-down).
@@ -103,7 +103,7 @@ export async function newCardDialog(
   const body = new Box();
   body.child(new Box().text(prompt));
   const nameRow = new Box().mT(8);
-  nameRow.child(new Span("Name: "));
+  nameRow.child(new Text("Name: ").style("inline"));
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.value(defaultName || "");
   nameInputWidget.spellcheck(false);

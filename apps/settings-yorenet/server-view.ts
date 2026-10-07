@@ -13,14 +13,12 @@ import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Menu,
   Box,
-  Span,
   Button,
   Icon,
   Segmented,
   Tree,
   Notice,
   Widget,
-  InlineCode,
   Table,
   TableHead,
   TableBody,
@@ -37,6 +35,7 @@ import {
   treeBranchIds,
   type TreeNode,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { openApp } from "../../sdk/system/apps.ts";
@@ -213,7 +212,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   onCleanup(() => clearInterval(agoTimer));
 
   // ── Shared bits ─────────────────────────────────────────────────────
-  const codeChip = (text: string) => new InlineCode(text).chip();
+  const codeChip = (text: string) => new Text(text).style("code").chip();
 
   function banner(parts: (string | Widget)[], warnTone = false): Widget {
     const p = new Notice(warnTone ? "error" : "info")
@@ -225,7 +224,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     // The real error border is a softer 0.7 alpha, not Notice's opaque default.
     if (warnTone) p.borderLeft(danger(0.7), 3);
     for (const part of parts) {
-      p.child(typeof part === "string" ? new Span().text(part) : part);
+      p.child(typeof part === "string" ? new Text().style("inline").text(part) : part);
     }
     return p;
   }
@@ -496,7 +495,8 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             .borderBottom(fg(0.08))
             .nowrap()
             .child(
-              new Span()
+              new Text()
+                .style("inline")
                 .foreground(e.ok ? success() : danger())
                 .text(e.ok ? "ok" : e.error || "err"),
             ),

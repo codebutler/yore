@@ -9,7 +9,6 @@ import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Button,
   Checkbox,
   Icon,
@@ -20,6 +19,7 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   em,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
@@ -164,14 +164,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .justify("center")
           .gap(12)
           .p(22)
-          .child(new Label(title).size(em(1.4)).weight("bold"))
-          .child(new Label().foreground(fg(0.75)).preLine().text(text)),
+          .child(new Text(title).size(em(1.4)).weight("bold"))
+          .child(new Text().foreground(fg(0.75)).preLine().text(text)),
       );
   }
 
   // Interior-page header band: bold heading + subtitle, installer glyph at
   // right, divider underneath.
-  function headerBand(head: Box | Label, sub: Box | Label): Box {
+  function headerBand(head: Box | Text, sub: Box | Text): Box {
     return new Box()
       .flexRow()
       .items("center")
@@ -192,17 +192,17 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .gap(8)
       .tabularNums()
       .foreground(fg(0.7))
-      .child(new Label().bindText(statsBytes))
-      .child(new Label().bindText(statsPct));
+      .child(new Text().bindText(statsBytes))
+      .child(new Text().bindText(statsPct));
     bar = new Progress().chunky().wFull();
     // Error state paints the message in full accent (.setup.is-error).
-    const msg = new Label().bindText(message);
+    const msg = new Text().bindText(message);
     msg.own(effect(() => void msg.foreground(isError.get() ? accent(1) : fg(0.7))));
     return new InstallerPage("progress")
       .flexCol()
       .grow()
       .minH(0)
-      .child(headerBand(new Label().size(18).weight("bold").bindText(heading), msg))
+      .child(headerBand(new Text().size(18).weight("bold").bindText(heading), msg))
       .child(
         new Box()
           .grow()
@@ -243,8 +243,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       const row = new ListRow()
         .cursor(c.locked ? "default" : "pointer")
         .child(check)
-        .child(new Label().grow().minW(0).text(c.title))
-        .child(new Label().flexNone().foreground(fg(0.6)).tabularNums().text(note));
+        .child(new Text().grow().minW(0).text(c.title))
+        .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
       if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
       list.child(row);
     }
@@ -256,7 +256,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         // Unlike the progress page's .setup-heading/.setup-message, the classic
         // .nsis-components-title/-text carried NO rules — both paint PLAIN
         // (inherited size/weight/color). Port what painted, not the analogy.
-        headerBand(new Label().text(title), new Label().text(text)),
+        headerBand(new Text().text(title), new Text().text(text)),
       )
       .child(new Box().grow().flexCol().justify("start").padY(12).padX(16).child(list));
   }

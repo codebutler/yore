@@ -16,8 +16,8 @@ import type { DocTree as U_DocTree } from "../../../../gui/internal/document-lay
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
 import { membersBox } from "../toolkit/host.ts";
+import { wrapButton } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
-import { wrapToolButton } from "../bars/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.PropertyGrid> => {
@@ -436,7 +436,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       },
       panelsButton: (a, _c) => {
         const r = o.panelsButton(nul(a.shortcut));
-        return wrapToolButton.wrap(r);
+        return wrapButton.wrap(r);
       },
     },
     events: {
@@ -496,7 +496,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              flow: r?.flow == null ? undefined : compact(r.flow),
+              flow: r?.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
               sizing: r?.sizing == null ? undefined : compact(r.sizing),
             }))(x),
           ),
@@ -510,7 +510,12 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.itemContent(a.id, wrapWidget.unwrap(a.widget));
       },
       itemSlot: (a, _c) => {
-        o.itemSlot(a.id, a.name, wrapWidget.unwrap(a.widget), compact(a.flow));
+        o.itemSlot(
+          a.id,
+          a.name,
+          wrapWidget.unwrap(a.widget),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.flow),
+        );
       },
       selection: (a, _c) => {
         o.selection([...a.ids]);

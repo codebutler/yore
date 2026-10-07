@@ -58,7 +58,7 @@ type ToolkitMod = typeof ToolkitModule;
 type PopupEngine = {
   openListbox: ToolkitMod["openListbox"];
   Box: ToolkitMod["Box"];
-  Span: ToolkitMod["Span"];
+  Text: ToolkitMod["Text"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
   Glyph: ToolkitMod["Glyph"];
@@ -70,7 +70,7 @@ function loadPopupEngine() {
   return (enginePromise ??= import("../sdk/gui/toolkit.ts").then((toolkitMod) => ({
     openListbox: toolkitMod.openListbox,
     Box: toolkitMod.Box,
-    Span: toolkitMod.Span,
+    Text: toolkitMod.Text,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
     Glyph: toolkitMod.Glyph,
@@ -351,7 +351,7 @@ export async function openRunDialog(initialValue = "") {
   // Build one suggestion row as toolkit widgets: a 16×16 icon slot (glyph +
   // optional corner-overlay badge — the classic "doc with creator badge"
   // look), a nowrap label, and — for a path match — a right-ellipsized hint
-  // showing the full VFS path. `Box`/`Span` come from the lazily-loaded
+  // showing the full VFS path. `Box`/`Text` come from the lazily-loaded
   // toolkit (see loadPopupEngine).
   function buildSuggestionRow(s: Suggestion) {
     const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
@@ -374,10 +374,16 @@ export async function openRunDialog(initialValue = "") {
       );
     }
     row.child(icoBox);
-    row.child(new engine.Span(s.label ?? "").flexNone().nowrap());
+    row.child(new engine.Text(s.label ?? "").style("inline").flexNone().nowrap());
     if (s.kind === "path" && s.entry?.path) {
       row.child(
-        new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),
+        new engine.Text(s.entry.path)
+          .style("inline")
+          .grow()
+          .align("right")
+          .opacity(0.55)
+          .size(13)
+          .ellipsis(),
       );
     }
     return row;

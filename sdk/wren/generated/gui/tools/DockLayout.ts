@@ -4,10 +4,10 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
+import { Button } from "../toolkit/Button.ts";
 import { DockLayoutPanelNeededEvent } from "./DockLayoutPanelNeededEvent.ts";
 import { DockLayoutValue } from "./DockLayoutValue.ts";
 import { Menu } from "../toolkit/Menu.ts";
-import { ToolButton } from "../bars/ToolButton.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const DockLayout = defineClass("DockLayout", {
@@ -15,7 +15,7 @@ export const DockLayout = defineClass("DockLayout", {
   wire: "gui/tools.DockLayout",
   description:
     "Dockable panels around one fixed work area, as in an IDE: the user drags a panel by its header to dock it beside another, tab it, pin it to an edge or float it; closed panels come back from the View menu (`viewMenu`).",
-  docs: '```wren\nimport "gui/toolkit" for Box, Label\nimport "gui/tools" for DockLayout, Tools\nvar start = Tools.dockLayout(Tools.dockSplit("x", [Tools.dockTabs(["notes"]), Tools.dockCenter()], [160, 1]))\nvar dock = DockLayout.new({"defaultLayout": start})\ndock.panel({"id": "notes", "title": "Notes", "content": Label.new("Hello")})\ndock.center(Box.new())\nSystem.print(dock.isPanelVisible("notes")) //> true\ndock.close("notes")\nSystem.print(dock.value().hidden) //> [notes]\n```',
+  docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "gui/tools" for DockLayout, Tools\nvar start = Tools.dockLayout(Tools.dockSplit("x", [Tools.dockTabs(["notes"]), Tools.dockCenter()], [160, 1]))\nvar dock = DockLayout.new({"defaultLayout": start})\ndock.panel({"id": "notes", "title": "Notes", "content": Text.new("Hello")})\ndock.center(Box.new())\nSystem.print(dock.isPanelVisible("notes")) //> true\ndock.close("notes")\nSystem.print(dock.value().hidden) //> [notes]\n```',
   extends: Box,
   constructors: {
     new: ctor(
@@ -178,7 +178,7 @@ export const DockLayout = defineClass("DockLayout", {
     ),
     panelsButton: method(
       { shortcut: t.optional(t.string) },
-      t.handle(ToolButton),
+      t.handle(Button),
       "The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.",
     ),
   },

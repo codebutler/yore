@@ -1,3 +1,4 @@
+import { richCssColor } from "../../renderer/rich-css-color.ts";
 import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
@@ -192,9 +193,11 @@ const symbols = {
     args: ["buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "u32",
   },
+  ys_color_named: { args: ["cstring", "buffer", "buffer_length"], returns: "i32" },
   ys_fonts_create: { args: [], returns: "u32" },
   ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
+  ys_fonts_register_system: { args: ["u32", "cstring", "cstring"], returns: "i32" },
   ys_fonts_count: { args: ["u32"], returns: "i32" },
   ys_builder_create: {
     args: [
@@ -801,6 +804,17 @@ export function createNativeSkia(
       ...floats(value.color ?? black, 4),
       ...floats(value.decorationColor ?? black, 4),
       ...floats(value.backgroundColor ?? black, 4),
+      ...(value.shadows?.length
+        ? [
+            value.shadows.length,
+            ...value.shadows.flatMap((shadow) => [
+              ...floats(shadow.color ?? black, 4),
+              shadow.offset?.[0] ?? 0,
+              shadow.offset?.[1] ?? 0,
+              shadow.blurRadius ?? 0,
+            ]),
+          ]
+        : []),
     ]);
     const names = familyBytes(value.fontFamilies);
     const axes = Float64Array.from(
@@ -828,6 +842,11 @@ export function createNativeSkia(
       if (family.includes("\0")) throw new Error("Invalid font family");
       const bytes = byteView(input);
       status(s.ys_fonts_register(this.handle, bytes, bytes, family));
+    }
+    registerSystemFamily(family: string, alias: string) {
+      if (!family || !alias || family.includes("\0") || alias.includes("\0"))
+        throw new Error("Invalid system font family or alias");
+      return status(s.ys_fonts_register_system(this.handle, family, alias)) === 1;
     }
     countFamilies() {
       return status(s.ys_fonts_count(this.handle));
@@ -1030,7 +1049,7 @@ export function createNativeSkia(
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
-    FontSlant: { Upright: enumeration(0), Italic: enumeration(1) },
+    FontSlant: { Upright: enumeration(0), Italic: enumeration(1), Oblique: enumeration(2) },
     FontWeight: { Normal: enumeration(400), Bold: enumeration(700) },
     TextAlign: {
       Left: enumeration(0),
@@ -1038,6 +1057,7 @@ export function createNativeSkia(
       Center: enumeration(2),
       Justify: enumeration(3),
     },
+    TextDirection: { RTL: enumeration(0), LTR: enumeration(1) },
     RectHeightStyle: { Max: enumeration(1) },
     RectWidthStyle: { Tight: enumeration(0) },
     DecorationStyle: { Dotted: enumeration(2) },
@@ -1062,32 +1082,15 @@ export function createNativeSkia(
       return Float32Array.of(r, g, b, a);
     },
     parseColorString(input, map) {
-      const text = input.toLowerCase();
-      if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(text)) {
-        let hex = text.slice(1);
-        if (hex.length <= 4)
-          hex = Array.from(hex)
-            .map((x) => x + x)
-            .join("");
-        return kit.Color(
-          parseInt(hex.slice(0, 2), 16),
-          parseInt(hex.slice(2, 4), 16),
-          parseInt(hex.slice(4, 6), 16),
-          hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
-        );
-      }
-      const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
-      if (rgb) {
-        const v = rgb[1].split(",");
-        const alpha = v[3]?.trim();
-        return kit.Color(
-          +v[0],
-          +v[1],
-          +v[2],
-          alpha === undefined ? 1 : alpha.endsWith("%") ? parseFloat(alpha) / 100 : +alpha,
-        );
-      }
-      return map?.[text] ?? kit.BLACK;
+      const mapped = map?.[input.trim().toLowerCase()];
+      if (mapped) return mapped;
+      const color = richCssColor(input, (name) => {
+        if (name.includes("\0")) return null;
+        const rgba = new Uint8Array(4);
+        if (status(s.ys_color_named(name, rgba, rgba)) !== 1) return null;
+        return { rgb: [rgba[0], rgba[1], rgba[2]], opacity: rgba[3] / 255 };
+      });
+      return kit.Color4f(color.rgb[0] / 255, color.rgb[1] / 255, color.rgb[2] / 255, color.opacity);
     },
     LTRBRect(left, top, right, bottom) {
       return Float32Array.of(left, top, right, bottom);
@@ -1217,6 +1220,17 @@ export function createNativeSkia(
           strut?.fontStyle?.slant?.value ?? 0,
           strut?.heightMultiplier ?? NaN,
           strut?.cssLineHeight ?? NaN,
+          ...(value.allowEmergencyWrap !== undefined
+            ? [
+                +(strut?.cssMetrics ?? false),
+                value.textDirection?.value ?? 1,
+                +value.allowEmergencyWrap,
+              ]
+            : value.textDirection
+              ? [+(strut?.cssMetrics ?? false), value.textDirection.value]
+              : strut?.cssMetrics
+                ? [1]
+                : []),
         ]);
         const names = familyBytes(strut?.fontFamilies),
           ellipsis = encoder.encode(value.ellipsis ?? "");

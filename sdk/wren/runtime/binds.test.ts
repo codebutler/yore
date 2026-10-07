@@ -39,7 +39,7 @@ const done: TrayItemSpec = {
 
 function fixture(): FormDoc {
   let doc = blankForm();
-  doc = addControl(doc, "Label", { rect: { x: 10, y: 10 }, id: "c_label", name: "status" }).doc;
+  doc = addControl(doc, "Text", { rect: { x: 10, y: 10 }, id: "c_label", name: "status" }).doc;
   doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 40 }, id: "c_box", name: "doneBox" }).doc;
   return { ...doc, tray: [count, done] };
 }

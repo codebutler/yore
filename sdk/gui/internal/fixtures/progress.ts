@@ -1,9 +1,10 @@
 import { Color } from "../../../std/color.ts";
-import { Column } from "../widgets/column.ts";
+import { Box } from "../widgets/box.ts";
 import { Progress } from "../widgets/progress.ts";
 
 export function progressFixture() {
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(160)
     .h(80)
     .gap(6)

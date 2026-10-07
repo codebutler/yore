@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,8 +19,8 @@ const APP_ID = "chomp-app";
 interface ChompWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
-  pause: ToolButton;
+  score: Text;
+  pause: Button;
 }
 
 export function create(context: AppFactoryContext) {
@@ -42,11 +42,11 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as ChompWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
-      value.pause = new ToolButton("Pause").onClick(() => value.game?.togglePause?.());
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
+      value.pause = new Button("Pause").look("tool").onClick(() => value.game?.togglePause?.());
       toolbar.child(restart).child(value.pause);
 
-      value.score = new Span("0 / 0");
+      value.score = new Text("0 / 0").style("inline");
       statusbar.child(value.score);
       window.child(wrapper);
       value.host = makeWindowedHost({

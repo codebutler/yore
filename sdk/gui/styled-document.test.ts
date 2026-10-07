@@ -59,7 +59,11 @@ describe("MarkdownView", () => {
 
   test("renders blocks as widgets, and rebuilds on a new document", () => {
     const view = new MarkdownView(markdownDocument("# Hi\n\nOne *two*.\n\n1. a\n2. b\n"));
-    expect(view.childNodes.map((child) => child.kind)).toEqual(["heading", "paragraph", "box"]);
+    expect(view.childNodes.map((child) => [child.kind, child.state.content.textStyle])).toEqual([
+      ["text", "heading1"],
+      ["text", "body"],
+      ["box", undefined],
+    ]);
     expect(texts(view)).toEqual(["Hi", "One two.", "1.", "a", "2.", "b"]);
     view.document(markdownDocument("Only this."));
     expect(texts(view)).toEqual(["Only this."]);
@@ -92,7 +96,7 @@ describe("MarkdownView", () => {
       ],
     });
     const [title, flow] = view.childNodes;
-    expect(title.kind).toBe("paragraph");
+    expect([title.kind, title.state.content.textStyle]).toEqual(["text", "body"]);
     expect(flow.state.layout.mode).toBe("flow");
     const [side, beside, rule, below, later, after] = flow.childNodes;
     // A run of floats is one column, floated right, in the flow's order.
@@ -156,15 +160,15 @@ describe("MarkdownView", () => {
   });
 
   test("embed blocks show the widget given for their key, which the view owns", async () => {
-    const { Label } = await import("./internal/widgets/label.ts");
+    const { Text } = await import("./internal/widgets/text.ts");
     const view = new MarkdownView({ blocks: [{ kind: "embed", key: "cta" }] });
     expect(texts(view)).toEqual([]);
     // Given after the document: the block fills in.
-    const first = new Label("Install");
+    const first = new Text("Install");
     view.embed("cta", first);
     expect(texts(view)).toEqual(["Install"]);
     // A new widget for the key replaces (and disposes) the old one.
-    view.embed("cta", new Label("Open"));
+    view.embed("cta", new Text("Open"));
     expect(texts(view)).toEqual(["Open"]);
     expect(first.lifecycle).toBe("disposed");
     // A rebuild keeps the embed; clearEmbeds empties the block.

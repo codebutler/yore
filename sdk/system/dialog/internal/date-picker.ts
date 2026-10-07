@@ -1,5 +1,5 @@
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
-import { Box, Button, Input, Label, accentColor, foregroundColor } from "../../../gui/toolkit.ts";
+import { Box, Button, Input, accentColor, foregroundColor, Text } from "../../../gui/toolkit.ts";
 import { customDialog, type DialogParent } from "./open-dialog.ts";
 import { dateString, dateValueError, parseDateValue, type DateConstraints } from "./date-value.ts";
 
@@ -45,8 +45,8 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
   field.placeholder(
     type === "date" ? "YYYY-MM-DD" : type === "time" ? "HH:MM" : "YYYY-MM-DDTHH:MM",
   );
-  const error = new Label().size(13).foreground(foregroundColor(0.75));
-  const heading = new Label().grow().align("center");
+  const error = new Text().size(13).foreground(foregroundColor(0.75));
+  const heading = new Text().grow().align("center");
   const cells: Button[] = [];
   let start = 0;
   let dialog: ReturnType<typeof customDialog> | undefined;
@@ -110,7 +110,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
     const weekdays = new Box().flexRow().gap(2);
     for (let day = 0; day < 7; day++) {
       weekdays.child(
-        new Label()
+        new Text()
           .w(42)
           .minW(0)
           .align("center")

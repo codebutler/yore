@@ -1,7 +1,7 @@
 // Shared taskbar clock; visibility and time scheduling belong to the host.
 import { now } from "../../sdk/std/time.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
-import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { Box, accentColor as accent, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import type { UiScheduler } from "../../sdk/platform/ui-environment.ts";
@@ -42,9 +42,10 @@ export function createClock({
   const mobile = isMobile();
   const narrowViewport = signal(isNarrowViewport());
   const stopNarrowViewport = onNarrowViewportChange((matches) => narrowViewport.set(matches));
-  const time = new Span().nowrap().weight(500);
+  const time = new Text().style("inline").nowrap().weight(500);
   if (mobile) time.size(16);
-  const date = new Span()
+  const date = new Text()
+    .style("inline")
     .nowrap()
     .foreground(fg(0.55))
     .bindVisible(computed(() => mobile || !narrowViewport.get()));

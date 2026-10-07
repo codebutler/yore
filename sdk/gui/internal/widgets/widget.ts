@@ -495,7 +495,7 @@ export const length = (value: LengthValue): Length => {
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
- * A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
+ * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
@@ -542,8 +542,8 @@ export class Widget extends WidgetNode {
    * Puts each widget of a list inside this one, in order.
    *
    * ```wren
-   * import "gui/toolkit" for Column, Label
-   * var list = Column.new().children([Label.new("one"), Label.new("two")])
+   * import "gui/toolkit" for Box, Text
+   * var list = Box.new().flow("column").children([Text.new("one"), Text.new("two")])
    * ```
    */
   children(children: readonly WidgetNode[]): this {
@@ -558,10 +558,10 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "gui/styled-text" for Run
    * import "std/color" for Color
-   * var status = Label.new("")
+   * var status = Text.new("")
    * status.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
    * System.print(status.text) //> Saved report.txt — 3 warnings
    * ```
@@ -751,17 +751,17 @@ export class Widget extends WidgetNode {
    * floats. Give each gap between children one margin (a renderer may not
    * collapse two).
    */
-  flow(): this {
+  textFlow(): this {
     return this.layout({ mode: "flow" });
   }
 
-  /** In a `flow()` container: sit against this side, out of the flow, with
+  /** In a `textFlow()` container: sit against this side, out of the flow, with
    *  the text after it wrapping beside it; null puts it back in the flow. */
   floatSide(side: "left" | "right" | null): this {
     return this.layout({ float: side ?? undefined });
   }
 
-  /** In a `flow()` container: start below the earlier floats on these
+  /** In a `textFlow()` container: start below the earlier floats on these
    *  sides; null clears nothing. A float that clears its own side stacks
    *  under the float before it instead of beside it. */
   clearFloats(side: "left" | "right" | "both" | null): this {
@@ -1774,9 +1774,9 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "std/font" for Font
-   * var title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))
+   * var title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))
    * System.print(title.font) //> serif 24px bold
    * ```
    *
@@ -2305,9 +2305,9 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "std/color" for Color
-   * var light = Label.new("Wait").background(Color.red)
+   * var light = Text.new("Wait").background(Color.red)
    * System.print(light.background) //> #ff0000
    * light.background = null
    * System.print(light.background) //> null
@@ -2428,8 +2428,8 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
-   * var card = Label.new("Drag me").draggable(true).dragData("card 7")
+   * import "gui/toolkit" for Text
+   * var card = Text.new("Drag me").draggable(true).dragData("card 7")
    * System.print([card.draggable, card.dragData]) //> [true, card 7]
    * ```
    *

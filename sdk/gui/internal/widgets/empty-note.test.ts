@@ -9,7 +9,7 @@ import { DockLayout } from "./dock-layout.ts";
 import { DocumentTabs } from "./document-tabs.ts";
 import { EmptyState } from "./empty-state.ts";
 import { IconGrid } from "./icon-grid.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { PropertyGrid } from "./property-grid.ts";
 import { Sidebar } from "./sidebar.ts";
 import { PdfPages } from "./pdf-pages.ts";
@@ -97,7 +97,7 @@ describe("a record-driven widget's empty note", () => {
   test("DocumentTabs: a widget given to emptyState wins", () => {
     const tabs = new DocumentTabs().empty("No tabs");
     expect(shown(tabs)).toBe("No tabs");
-    tabs.emptyState(new Label("Open a file"));
+    tabs.emptyState(new Text("Open a file"));
     expect(shown(tabs)).toBeNull();
   });
 
@@ -106,7 +106,7 @@ describe("a record-driven widget's empty note", () => {
     palette.groups([{ items: [{ id: "pencil", icon: "pencil", label: "Pencil" }] }]);
     expect(shown(palette)).toBeNull();
     const dock = new DockLayout().empty("No panels");
-    dock.center(new Label("work"));
+    dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
   });
 

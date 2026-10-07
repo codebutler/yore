@@ -4,8 +4,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
-  Span,
   Button,
   Input,
   EmptyState,
@@ -14,6 +12,7 @@ import {
   autoLength,
   foregroundColor as fg,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
@@ -58,8 +57,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     return new Button().text(label).tint();
   }
 
-  function sectionLabel(text: string): Span {
-    return new Span().opacity(0.7).size(16).text(text);
+  function sectionLabel(text: string): Text {
+    return new Text().style("inline").opacity(0.7).size(16).text(text);
   }
 
   const joinInput = new Input()
@@ -140,8 +139,13 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .padY(6)
         .padX(4)
         .hover(new Style().background(accent(0.08)))
-        .child(new Span().foreground(fg(0.95)).text(s.paused ? `${s.name} (paused)` : s.name))
-        .child(new Span().opacity(0.7).size(13).ellipsis().text(s.localRoot))
+        .child(
+          new Text()
+            .style("inline")
+            .foreground(fg(0.95))
+            .text(s.paused ? `${s.name} (paused)` : s.name),
+        )
+        .child(new Text().style("inline").opacity(0.7).size(13).ellipsis().text(s.localRoot))
         .child(
           new Box()
             .flexRow()
@@ -177,13 +181,15 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padY(12)
     .child(sectionLabel("Synced folders"))
     .child(
-      new Label()
+      new Text()
         .opacity(0.75)
         .lineHeight(1.4)
         .child(
-          new Span().text(
-            "Folders stay in sync with anyone who has the invite link — while you’re both online.",
-          ),
+          new Text()
+            .style("inline")
+            .text(
+              "Folders stay in sync with anyone who has the invite link — while you’re both online.",
+            ),
         ),
     )
     .child(tintBtn("New synced folder…").onClick(() => void onCreate()))
@@ -197,7 +203,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .child(tintBtn("Join").onClick(() => void onJoin())),
     )
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .opacity(0.7)
         .size(13)
         .bindText(computed(() => status.get())),

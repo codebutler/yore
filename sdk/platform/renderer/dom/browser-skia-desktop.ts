@@ -1,0 +1,470 @@
+import { createBrowserCanvasKitLoader, createCanvasPresentation } from "../canvas-presentation.ts";
+import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
+import { createBrowserUiServices } from "./browser-ui-services.ts";
+import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
+import { cssCursor } from "./css-cursor.ts";
+import { SkiaText } from "../skia-text.ts";
+import {
+  createSkiaDesktopEnvironment,
+  type SkiaDesktopEnvironment,
+  type SkiaDesktopGeometry,
+} from "../skia-desktop-environment.ts";
+import type { SkiaKeyDelivery } from "../skia-desktop-queries.ts";
+import { UiKeyboard } from "../../ui-keyboard.ts";
+import { isApplePlatform } from "../../system-info.ts";
+import type {
+  DesktopKeySample,
+  DesktopPointerSample,
+  DesktopWheelSample,
+} from "../../desktop-input-routing.ts";
+import type { KeyDispatchResult } from "../../keyboard.ts";
+import type { EventModifiers, Rect } from "../types.ts";
+
+// The browser host for the Skia desktop: the whole desktop drawn into one
+// full-page CanvasKit canvas — the realization the native host draws into its
+// window — with DOM pointer, wheel, key and IME composition events adapted
+// into plain samples. Mechanism only: the composition root (shell) routes the
+// samples through the shared DesktopInputRouter and owns every policy.
+
+/** Where the host delivers adapted input. Each answers whether it was used. */
+export interface BrowserSkiaDesktopInput {
+  pointer(sample: DesktopPointerSample): boolean;
+  wheel(sample: DesktopWheelSample): boolean;
+  key(sample: DesktopKeySample): KeyDispatchResult | null;
+  /** The page lost the keyboard or a pointer stream ended without a sample. */
+  cancelPointer(pointerId: number): void;
+  /** The browser window lost focus: every live input session ends. */
+  blur(): void;
+  /** Geometry changed. `publish` must run inside the router's recovery. */
+  resize(publish: () => void): void;
+}
+
+export interface BrowserSkiaDesktop {
+  readonly host: SkiaDesktopEnvironment;
+  /** The desktop's keyboard authority: `services.keyboard` registers here. */
+  readonly keyboard: UiKeyboard;
+  /** The key event being delivered, for the keyboard ingress. */
+  keyDelivery(): SkiaKeyDelivery | null;
+  /** Start delivering DOM input. Call once the router exists. */
+  attach(input: BrowserSkiaDesktopInput): () => void;
+  dispose(): Promise<void>;
+}
+
+function modifiers(event: MouseEvent | KeyboardEvent): EventModifiers {
+  return { shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
+}
+
+function pointerType(event: PointerEvent): DesktopPointerSample["pointerType"] {
+  return event.pointerType === "mouse" ||
+    event.pointerType === "touch" ||
+    event.pointerType === "pen"
+    ? event.pointerType
+    : "unknown";
+}
+
+/** Build the canvas, CanvasKit, fonts and the Skia desktop environment. */
+export async function createBrowserSkiaDesktop(document: Document): Promise<BrowserSkiaDesktop> {
+  const view = document.defaultView;
+  if (!view) throw new Error("Canvas desktop requires a browser Window");
+  const cleanups: Array<() => void | Promise<void>> = [];
+  const dispose = async () => {
+    const failures: unknown[] = [];
+    for (const cleanup of cleanups.splice(0).reverse())
+      try {
+        await cleanup();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Canvas desktop teardown failed");
+  };
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.id = "yore-skia-desktop";
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "Yore desktop (Skia canvas)");
+    canvas.style.cssText =
+      "position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;touch-action:none";
+    document.body.append(canvas);
+    cleanups.push(() => canvas.remove());
+    // IME and text land in this field while a Skia editor has focus; the
+    // editing session, not the field, holds the text.
+    const field = document.createElement("textarea");
+    field.tabIndex = -1;
+    field.setAttribute("aria-hidden", "true");
+    field.setAttribute("autocomplete", "off");
+    field.setAttribute("autocapitalize", "off");
+    field.spellcheck = false;
+    field.style.cssText =
+      "position:fixed;left:0;top:0;width:1px;height:1em;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none;white-space:pre";
+    document.body.append(field);
+    cleanups.push(() => field.remove());
+
+    const kit = await createBrowserCanvasKitLoader(document)();
+    const fonts = await loadCoreFontAssets(async (path) => {
+      const response = await view.fetch(new URL(path, document.baseURI));
+      if (!response.ok) throw new Error(`Font ${path}: HTTP ${response.status}`);
+      return response.arrayBuffer();
+    });
+    const text = new SkiaText(kit, fonts);
+    cleanups.push(async () => {
+      await text.layoutsSettled();
+      text.dispose();
+    });
+    const keyboard = new UiKeyboard();
+    const browser = createBrowserUiServices(canvas, {
+      keyboard: {
+        registrations: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+        dispose: () => keyboard.dispose(),
+      },
+      fonts: { ready: async (families) => requireNativeFontRoles(fonts, families) },
+    });
+    cleanups.push(() => browser.dispose());
+
+    const measure = (): SkiaDesktopGeometry => {
+      const geometry = browser.services.geometry.read();
+      const width = Math.max(1, geometry.width);
+      const height = Math.max(1, geometry.height);
+      return {
+        geometry: { width, height, scale: geometry.scale },
+        surfacePixels: {
+          width: Math.ceil(width * geometry.scale),
+          height: Math.ceil(height * geometry.scale),
+        },
+      };
+    };
+    let geometry = measure();
+    let presentation: ReturnType<typeof createCanvasPresentation> | null = null;
+    let contextLost = false;
+    const present = () => {
+      presentation?.dispose();
+      presentation = null;
+      canvas.width = geometry.surfacePixels.width;
+      canvas.height = geometry.surfacePixels.height;
+      presentation = createCanvasPresentation(canvas, kit, "auto", {
+        lost(event) {
+          event.preventDefault();
+          contextLost = true;
+        },
+        restored() {
+          contextLost = false;
+          present();
+          host.drawNow();
+        },
+      });
+    };
+    present();
+    cleanups.push(() => {
+      presentation?.dispose();
+      presentation = null;
+    });
+
+    let editing = false;
+    const host: SkiaDesktopEnvironment = await createSkiaDesktopEnvironment({
+      kit,
+      editingHost: {
+        keyboardPlatform: isApplePlatform() ? "mac" : "other",
+        // The browser clipboard is asynchronous. A paste chord is left to the
+        // browser instead, whose `paste` event lands in the text field.
+        readClipboard: () => null,
+        writeClipboard(value) {
+          void view.navigator.clipboard?.writeText(value).catch((error: unknown) => {
+            console.warn("[skia-desktop] clipboard write failed", error);
+          });
+          return true;
+        },
+        textInput(rect: Rect | null, active?: boolean) {
+          editing = active === true;
+          if (rect) {
+            field.style.left = `${rect.left}px`;
+            field.style.top = `${rect.top}px`;
+            field.style.height = `${Math.max(1, rect.height)}px`;
+          }
+          if (editing) {
+            if (document.activeElement !== field) field.focus({ preventScroll: true });
+          } else if (document.activeElement === field) canvas.focus({ preventScroll: true });
+        },
+      },
+      text: { ownership: "supplied", value: text },
+      services: {
+        ownership: "supplied",
+        value: (({ geometry: _geometry, ...services }) => services)(browser.services),
+      },
+      presentation: {
+        geometry,
+        acquireFrame() {
+          if (contextLost || !presentation) throw new Error("Canvas desktop has no presentation");
+          const frame = presentation;
+          return {
+            surface: frame.surface,
+            present() {
+              frame.surface.flush();
+              frame.present();
+            },
+            release() {},
+          };
+        },
+      },
+    });
+    cleanups.push(async () => {
+      const failures: unknown[] = [];
+      try {
+        host.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await host.environment.retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Canvas desktop retirement failed");
+    });
+
+    let delivering: KeyboardEvent | null = null;
+    const keyDelivery = (): SkiaKeyDelivery | null => {
+      const event = delivering;
+      return event
+        ? {
+            preventDefault: () => event.preventDefault(),
+            stopPropagation: () => event.stopPropagation(),
+          }
+        : null;
+    };
+
+    // The cursor of the topmost root under the pointer.
+    let realizedCursor: string | null = null;
+    const syncCursor = (x: number, y: number) => {
+      let value: ReturnType<SkiaDesktopEnvironment["renderer"]["pointerCursor"]> = null;
+      for (const root of host.inputRoots.snapshot().roots) {
+        if (!root.current()) continue;
+        const { rect, visible } = root.measure();
+        if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom)
+          continue;
+        value = host.renderer.pointerCursor(host.renderer.tree(root.rootId));
+        break;
+      }
+      const serialized = value == null ? null : (cssCursor(value) ?? null);
+      if (serialized === realizedCursor) return;
+      realizedCursor = serialized;
+      if (serialized === null) canvas.style.removeProperty("cursor");
+      else canvas.style.setProperty("cursor", serialized);
+    };
+
+    const attach = (input: BrowserSkiaDesktopInput) => {
+      const listeners: Array<[EventTarget, string, EventListener, AddEventListenerOptions]> = [];
+      const listen = <E extends Event>(
+        target: EventTarget,
+        type: string,
+        listener: (event: E) => void,
+        options: AddEventListenerOptions = {},
+      ) => {
+        target.addEventListener(type, listener as EventListener, options);
+        listeners.push([target, type, listener as EventListener, options]);
+      };
+      const captures = new Set<number>();
+      const position = (event: MouseEvent) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((event.clientX - rect.left) * canvas.clientWidth) / Math.max(1, rect.width),
+          y: ((event.clientY - rect.top) * canvas.clientHeight) / Math.max(1, rect.height),
+        };
+      };
+      const pointer = (event: PointerEvent) => {
+        if (event.type === "lostpointercapture") {
+          if (captures.delete(event.pointerId)) input.cancelPointer(event.pointerId);
+          return;
+        }
+        const type =
+          event.type === "pointerdown"
+            ? "down"
+            : event.type === "pointerup"
+              ? "up"
+              : event.type === "pointercancel"
+                ? "cancel"
+                : "move";
+        const streamCapture =
+          type === "down"
+            ? requestCanvasPointerStreamCapture(canvas, event.pointerId)
+            : captures.has(event.pointerId)
+              ? "confirmed"
+              : undefined;
+        if (type === "down" && streamCapture === "confirmed") captures.add(event.pointerId);
+        const at = position(event);
+        try {
+          input.pointer({
+            type,
+            ...at,
+            pointerId: event.pointerId,
+            // A move with no button change reports -1.
+            ...(event.button >= 0 ? { button: event.button } : {}),
+            buttons: event.buttons,
+            primary: event.isPrimary,
+            pressure: event.pressure,
+            pointerType: pointerType(event),
+            modifiers: modifiers(event),
+            streamCapture,
+          });
+        } finally {
+          if (type === "up" || type === "cancel") {
+            // Delete first: the release's lostpointercapture is its echo.
+            if (captures.delete(event.pointerId))
+              try {
+                canvas.releasePointerCapture(event.pointerId);
+              } catch {
+                // Already released by the browser.
+              }
+          }
+          if (type === "down" && !editing) canvas.focus({ preventScroll: true });
+          syncCursor(at.x, at.y);
+        }
+      };
+      for (const type of [
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+        "pointercancel",
+        "lostpointercapture",
+      ])
+        listen(canvas, type, pointer);
+      // Focus is the desktop's to give (the canvas or the text field), and
+      // the canvas has no browser context menu or text selection.
+      listen(canvas, "mousedown", (event: MouseEvent) => event.preventDefault());
+      listen(canvas, "contextmenu", (event: MouseEvent) => event.preventDefault());
+      listen(
+        canvas,
+        "wheel",
+        (event: WheelEvent) => {
+          event.preventDefault();
+          input.wheel({
+            ...position(event),
+            deltaX: event.deltaX,
+            deltaY: event.deltaY,
+            unit: event.deltaMode === 1 ? "line" : event.deltaMode === 2 ? "page" : "pixel",
+            lineStep: 16,
+            modifiers: modifiers(event),
+          });
+        },
+        { passive: false },
+      );
+      const key = (event: KeyboardEvent) => {
+        // Keys aimed at other page chrome (a crash screen) are not the desktop's.
+        const target = event.target;
+        if (
+          target !== canvas &&
+          target !== field &&
+          target !== document.body &&
+          target !== document.documentElement &&
+          target !== view
+        )
+          return;
+        const sample: DesktopKeySample = {
+          kind: event.type === "keydown" ? "down" : "up",
+          key: event.key,
+          code: event.code,
+          keyCode: event.keyCode,
+          location: event.location,
+          repeat: event.type === "keydown" && event.repeat,
+          composing: event.isComposing || (host.renderer.editingTarget()?.composing ?? false),
+          modifiers: modifiers(event),
+        };
+        const paste =
+          editing &&
+          sample.kind === "down" &&
+          event.key.toLowerCase() === "v" &&
+          (isApplePlatform() ? event.metaKey : event.ctrlKey);
+        delivering = paste ? null : event;
+        try {
+          const result = input.key(sample);
+          if (paste) return;
+          if (result?.nativeDefault === "suppress") event.preventDefault();
+          if (result?.propagation === "stop") event.stopPropagation();
+          // Tab never leaves the desktop for the browser's chrome.
+          if (event.key === "Tab") event.preventDefault();
+        } finally {
+          delivering = null;
+        }
+      };
+      listen(view, "keydown", key, { capture: true });
+      listen(view, "keyup", key, { capture: true });
+      // Text and composition from the field go to the focused editor.
+      let composing = false;
+      const take = () => {
+        const value = field.value;
+        field.value = "";
+        return value;
+      };
+      listen(field, "compositionstart", () => {
+        composing = true;
+      });
+      listen(field, "compositionupdate", (event: CompositionEvent) => {
+        host.renderer.textInput({
+          type: "preedit",
+          text: event.data,
+          start: event.data.length,
+          length: 0,
+        });
+      });
+      listen(field, "compositionend", (event: CompositionEvent) => {
+        composing = false;
+        take();
+        if (event.data) host.renderer.textInput({ type: "text", text: event.data });
+        else host.renderer.textInput({ type: "preedit", text: "", start: 0, length: 0 });
+      });
+      listen(field, "input", (event: InputEvent) => {
+        if (composing || event.isComposing) return;
+        const value = take();
+        if (value) host.renderer.textInput({ type: "text", text: value });
+      });
+      listen(view, "blur", (event: FocusEvent) => {
+        if (event.target !== view) return;
+        host.renderer.textInput({ type: "focus", focused: false });
+        for (const id of captures) input.cancelPointer(id);
+        captures.clear();
+        input.blur();
+      });
+      listen(view, "focus", (event: FocusEvent) => {
+        if (event.target === view) host.renderer.textInput({ type: "focus", focused: true });
+      });
+      const offGeometry = browser.services.geometry.subscribe(() => {
+        const next = measure();
+        if (
+          next.surfacePixels.width === geometry.surfacePixels.width &&
+          next.surfacePixels.height === geometry.surfacePixels.height &&
+          next.geometry.width === geometry.geometry.width &&
+          next.geometry.height === geometry.geometry.height &&
+          next.geometry.scale === geometry.geometry.scale
+        )
+          return;
+        input.resize(() => {
+          geometry = next;
+          present();
+          host.updateGeometry(next);
+        });
+      });
+      canvas.focus({ preventScroll: true });
+      return () => {
+        offGeometry();
+        for (const [target, type, listener, options] of listeners.splice(0))
+          target.removeEventListener(type, listener, options);
+        for (const id of captures)
+          try {
+            canvas.releasePointerCapture(id);
+          } catch {
+            // Already released.
+          }
+        captures.clear();
+      };
+    };
+
+    return { host, keyboard, keyDelivery, attach, dispose };
+  } catch (error) {
+    try {
+      await dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Canvas desktop construction failed");
+    }
+    throw error;
+  }
+}

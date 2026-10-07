@@ -71,6 +71,13 @@ image-protocol capability. The application derives `TERM` from that capability
 and keeps `TERM_PROGRAM=Yore`. Real WASI viewer tests check both Kitty transfers
 and text fallback using the new environment. No vendored bytes changed.
 
+Review also caught a detail at the generated Wren boundary: console records
+can omit `fontSize` and can contain `mode: undefined`. Testing for a font-size
+field silently turned those into interactive terminals. The adapter now opts
+into shell integration only for an explicit `mode: "interactive"`. A regression
+test and a browser probe with both partial-record shapes confirm that they
+still open raw consoles and retain their requested options.
+
 ## The remaining boundary
 
 This is the first reviewable slice of #1517, not its completion. Both adapters

@@ -1,5 +1,6 @@
 // Renderer-private xterm.js/Ghostty capability for the TerminalSurface widget.
 
+import { isInteractiveTerminal } from "../../terminal/options.ts";
 import { readLocalStorage } from "../../storage.ts";
 import { createRawXtermTerminal, createXtermRenderer } from "../../vendors/xterm-terminal.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../font-assets.ts";
@@ -89,7 +90,7 @@ export class TerminalSurface {
     this.#resizeObserver = new ResizeObserver(() => this.#fitCurrent());
 
     const faceReady = monoFaceReady();
-    if ("fontSize" in state) {
+    if (!isInteractiveTerminal(state)) {
       void faceReady.then(() => this.#openConsole(state));
       return;
     }

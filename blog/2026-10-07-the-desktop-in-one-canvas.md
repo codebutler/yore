@@ -99,8 +99,11 @@ operating system without anyone knowing.
 The fix follows the repository's font provenance procedure: Noto Sans
 Symbols 2, byte-for-byte from the `notofonts/symbols` v2.008 release, with
 hashes and name records added to `fonts/core-renderer-metadata.json`. It goes
-last in the ui and display stacks, so every glyph that draws today keeps the
-face it has. A new test lays out every Mac shortcut hint `formatShortcut` can
+last in the ui and display stacks, so every glyph Skia already drew keeps
+the face it had. The DOM builds its stacks from the same table, so there ⌘
+and ⌥ move from the operating system's font to the bundled one and look
+slightly larger. That is deliberate, and I first claimed the DOM was
+unchanged until CI's font-stack test disagreed. A new test lays out every Mac shortcut hint `formatShortcut` can
 produce in the real core stack. The test also asserts the one gap left: no
 bundled face has ⇥, the Tab hint.
 

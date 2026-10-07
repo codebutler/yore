@@ -1,0 +1,2474 @@
+# Wrench Testing Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A Wrench user writes testie-compatible tests in Wren inside a project's Tests section and runs them from Wrench: unit tests of Wren code, form tests that drive the project's forms headless (`Run`, `TestForm`, `Fake.*`), recorded-frame queries and PNG snapshots, with a Tests panel, gutter ▶, Debug Test, and a Help chapter.
+
+**Architecture:** A plain-Wren `wren-testie/testie` module (same classes and behaviour as upstream) collects tests and hands them to a host runner in `sdk/wren/runtime/testing/`, which boots one worker VM per test file and drives each test as its own interpret (an uncaught abort fails only that test). `Run.start()` boots the project in a second, fresh worker VM through the headless program host promoted out of `test-run.ts`; the test VM reaches the program's controls as handles on the same host widgets, and one set of fakes is bound into both VMs. The Wren-facing classes (`Run`, `TestForm`, `Frame`, `Fake.*`, `Snapshot`) are TypeScript in `sdk/system/testing.ts`, generated into the `system/testing` module; because `sdk/system` may not import `sdk/wren`, they call a contract (`sdk/system/testing/internal/host.ts`) the runner installs. Wrench adds a `tests:` section to the project, the Tests panel, gutter marks, Debug Test, snapshot review and Help.
+
+**Tech Stack:** TypeScript (strict, DOM-free app code), Wren (vendored fork, worker VMs with watchdog + debugger), the generated Wren bindings (`bun run build:wren-bindings`), the toolkit (`sdk/gui`), CanvasKit (`vendor/canvaskit`) for rasterising snapshots, `bun test`, agent-browser.
+
+**Spec:** `docs/superpowers/specs/2026-10-07-wrench-testing-design.md`
+
+## Spec deviations
+
+Each was found while reading the code the spec names; the plan follows the resolution written here.
+
+1. **Two VMs per test, not one.** `bootSource` declares `class Form1_ is Form1 {}` and `WrenchForms_.add_(…)` per form; a second `Run.start()` in the same VM would redeclare them (a compile error), while testie's reporter protocol (`start(count)` … `done()`) needs a whole file's tests in ONE VM. So: one **test VM** per test file (worker, watchdog, optional debugger) and a fresh **program VM** per `Run.start`/`Run.open`, booted by the program host promoted out of `test-run.ts`. `form.control(name)` is a handle, in the test VM, on the same host widget the program VM holds — the same generated class, the same object, so it is "the real control object" in every observable way. Consequence: **Debug Test** stops at breakpoints in the test file (the spec's "in the test worker"); breakpoints inside form handlers do not stop (the program VM has no debugger). Help says so plainly.
+2. **`form[name]` becomes `form.control(name)`.** The binding generator emits methods and properties only (no `[_]` operator; `@wren-name` cannot name one).
+3. **`Fake.files` keeps the spec's spelling (a static getter) by reading the ACTIVE test, so test runs are serialized page-wide.** A static getter's generated adapter is `() => M.Fake.files` with no caller context (emit-ts.ts `staticProps`), so it cannot be keyed by program. One runner lock: a second **Run Tests** (another Wrench window) waits, and its panel shows "Waiting for <project>'s tests…".
+4. **`Expect` aborts with the message STRING.** Measured: `Fiber.abort(obj)` reaches the host as `[error object]`, so a failing test would lose its message. Upstream's `toAbortWith` unwraps an `ExpectError` or takes `f.error` as-is, so a string abort is observationally equal for every upstream test (`abortsWith(err)` compares the string). `ExpectError` stays exported (its `throw()` aborts with the string); the structured record (matcher, expected, actual) is posted to the runner first.
+5. **`Fake.random` is deferred.** Wren's `Random.new()` seeds from the clock inside the VM; nothing in `wren_host.c` exposes a seed. The honest fix is fork-first (`wrenSetRandomSeed` in codebutler/wren, then re-vendor) — a follow-up issue, not this plan. Help tells a test author to seed `Random.new(n)` explicitly. The frozen clock still makes `Date`/timers deterministic.
+6. **Only seven fakes get Wren driver classes in PR 2** (`files`, `http`, `dialogs`, `clock`, `clipboard`, `audio`, `printer`). The existing mail / rooms / chat / session / shelf / sharing fakes are still bound into both VMs (programs using them work), but their TS-only driving API is not generated this round — follow-up.
+7. **`tests:` is a stored-shape change → `PROJECT_VERSION` 10.** project-model.ts's rule ("a change to the stored shape changes this number"; no upgrades) applies; every sample's `version: 9` is rewritten by sed in the same task.
+8. **Layering:** `sdk/system` may not import `sdk/wren` (`scripts/check-layer-direction.mjs` line 11). `sdk/system/testing.ts` is a contract + installer (`setTestingHost`, the `setWindowPresenter` pattern); `sdk/wren/runtime/testing/runner.ts` installs the implementation. Apps may import only the `PUBLIC_WREN` list, so the runner's modules are added to it.
+9. **TAP reporter prints no source excerpt or stack** (upstream uses Wren Console's `Mirror`); it prints `# at <path> line N` after the message.
+10. **Test modules do not `import` project classes.** A project is one Wren module; the project source is compiled into the test VM as library lines (`{ library: true }`), so forms', modules' and records' classes are in scope by name and the test file's lines are the user lines (failure lines, breakpoints).
+11. **`Snapshot.of(form)`** renders the form's Canvas and PictureBox controls composited at their rects on a window-colour background of the form's size; other controls are not painted (the headless renderer has no pixels). Documented in Help.
+12. **`press(key)`** targets the control the test last drove (`click`/`type`/`select`), else the form.
+13. **Snapshot review files** live beside the snapshot as `<name>.new.png` and `<name>.diff.png` until Accept (rename over) or Reject (delete).
+14. **`Fake.clock`** also drives the program host's `Date` stub (previously a fixed 2003 instant) and gives timers due times so `advance(ms)` fires them in order and re-arms `every`.
+15. **The default reporter is host-driven:** results stream from the runner (which is authoritative on pass/fail from the interpret's result code); the module's default `WrenchReporter` class is a no-op so `Testie.reporter` always exists; a user-set reporter gets every call in upstream order.
+16. **`Testie.run()` outside the runner** (Scribe) runs upstream's own `Fiber.try` loop and prints; `Host.call("testing.suite", …)` answers `""` where no runner is bound.
+
+## Global Constraints
+
+- The Wren module is `system/testing` (`sdk/system/testing.ts`); the testie module paths are `wren-testie/testie`, `wren-testie/src/expect`, `wren-testie/vendor/colors`, `wren-testie/reporters/tap`. No module path, class, file or identifier uses "wrench" except inside `apps/wrench/` (Wrench names the IDE only).
+- Every Wren-facing class is TypeScript with JSDoc, generated by `bun run build:wren-bindings`; no hand-written descriptors or wrappers. Every public member has a one-sentence JSDoc and a ```` ```wren ```` `@example` that runs under `apps/help/wren-examples.test.ts`.
+- No back-compat for Wrench projects: `PROJECT_VERSION` bumps to 10, no migration; samples are rewritten.
+- Apps are DOM-free toolkit TypeScript (`tsconfig.nodom.json`); `apps/wrench` imports only public `sdk/` modules and the `PUBLIC_WREN` list in `scripts/check-public-imports.mjs`.
+- Shared layers never branch on app identity; the runner knows nothing about Wrench.
+- Targeted tests only: run `bun test <file>` per task, never the whole suite. Gates per PR: `bun run lint && bun run format:check && bun run typecheck` plus the PR's test files.
+- Upstream wren-testie is read-only provenance (pinned commit `ea0bc9b6c4696e8d777013c92ab4605e8b49c6e4`, MIT). Never contact upstream.
+- UI PRs (3, 4, 5) are verified with agent-browser (`?user=Eric&saver=0&welcome=0`), screenshots attached with `gh pr create --attach`.
+- One blog post, in PR 5. Never commit `blog/feed.xml` or `apps/help/sdk-index.json`. Never push to `main`. Stage files explicitly (`git add <path>`), never `git add -A`.
+- Each PR is cut from `wrench-testing` (which tracks `origin/main`) as `wrench-testing-N`, stacked on the previous PR's branch, and opened against `main` once the previous one merged (retarget before deleting a merged base: see memory `gh stacked PR + --delete-branch`).
+
+## Review Focus
+
+Inputs the spec implies but no task's tests exercise directly; each line's test is added to the owning task below.
+
+1. **A test that never returns a value but never finishes (an `every` timer re-armed forever inside `form.advance`)** must end by the per-test timeout, not hang the runner — Task 1.5's timeout test covers a compute loop; Task 2.6 adds `advance` with a re-arming `every` bounded by the given ms.
+2. **A test file whose top level throws before any `Testie.test`** (an `import` of a module that does not exist) must fail the file with the message and line, not report "0 tests" as success — Task 1.5.
+3. **Two suites in one file where the first's reporter is user-set and the second's is not** — the user reporter must receive only its own suite's calls — Task 1.4.
+4. **`Run.start()` twice in one test** returns the running form (spec), but **`Run.start()` after `form.close()` on a one-form project** must boot a fresh program, not return a closed handle — Task 2.5.
+5. **A snapshot name with a path separator or a `..`** must be refused with a clear message, never write outside `snapshots/` — Task 4.4.
+
+## File Structure
+
+**PR 1 — module, runner, project Tests section, Run ▸ Run Tests to Output**
+- Create `vendor/wren-testie/SOURCE.md`, `vendor/wren-testie/LICENSE`, `vendor/wren-testie/fixtures/{expect.wren,deepequals.test.wren,tap-success.spec.wren,tap-skip.spec.wren,tap-fail.spec.wren}`, `vendor/wren-testie/fixtures/expected/*.json` — upstream's own tests as conformance fixtures with their expected outcomes.
+- Create `sdk/wren/stdlib/testie/testie.wren` (Testie, Test, Skipper, WrenchReporter, TestieHost_), `expect.wren` (Expect, DeepEqual, ExpectError), `colors.wren` (Colors), `tap.wren` (TapReporter).
+- Modify `sdk/wren/stdlib-files.ts` (module paths), `sdk/wren/stdlib.ts` (generic loader), `sdk/wren/reference.ts` (IMPORTABLE_MODULES, DESKTOP_CLASSES); create `docs/wren/desktop/{testie,expect,deepequal,tapreporter}.md`.
+- Create `sdk/wren/runtime/testing/protocol.ts` (result/plan/filter types), `runner.ts` (`runTests`), `runner.test.ts`, `conformance.test.ts`, `test-outline.ts` (+ test) — the line map of `Testie.test`/`describe`/`test` calls (used by filters now, the gutter in PR 3).
+- Modify `sdk/wren/runtime/project-model.ts` (+ test): `tests` section, `PROJECT_VERSION = 10`; `apps/wrench/samples/*.wrench` version line.
+- Modify `apps/wrench/project-store.ts` (+ test), `apps/wrench/view.ts` (Explorer Tests folder, Add Test), `apps/wrench/index.ts` (Run ▸ Run Tests, Run Tests in File → Output), `apps/wrench/store.ts` (`run-tests` key), `apps/wrench/language-provider.ts` (test units), `scripts/check-public-imports.mjs` (PUBLIC_WREN).
+
+**PR 2 — `Run`/`TestForm` drivers and `Fake.*`**
+- Create `sdk/wren/runtime/testing/fakes.ts` (+ test): the stubs lifted out of test-run.ts, with a simulated clock.
+- Create `sdk/wren/runtime/testing/program-host.ts`: `startProgramHost` promoted from test-run.ts (createVM directly; main or worker thread; watchdog); `sdk/wren/runtime/test-run.ts` becomes a thin wrapper.
+- Create `sdk/system/testing.ts` (`@wren-service`; Run, TestForm, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter), `sdk/system/testing/internal/host.ts` (contract + `setTestingHost`), generated `sdk/wren/generated/system/testing/*`.
+- Modify `runner.ts` (install the host; a `TestingContext` per test), `apps/help/wren-examples.test.ts` (example fakes).
+
+**PR 3 — Tests panel, gutter ▶, Debug Test, run on save**
+- Create `apps/wrench/tests-model.ts` (+ test), `apps/wrench/tests-view.ts`.
+- Modify `sdk/gui/internal/widgets/code-editor.ts` + `sdk/platform/renderer/dom/code-editor.ts` (`testMarks`, `onTestMarkClick`), `apps/wrench/code-view.ts`, `view.ts`, `index.ts`, `store.ts`, `runner.ts` (debug option).
+
+**PR 4 — `Frame` queries, `Snapshot` + review**
+- Modify `sdk/platform/drawing/recording-surface.ts` (`replayCommands`); create `sdk/platform/drawing/raster.ts` (+ worker + test), `sdk/wren/runtime/testing/frame.ts` (+ test), `snapshots.ts` (+ test); modify `sdk/system/testing.ts` (Frame, Snapshot, SnapshotMatch, `TestForm.paint`), `program-host.ts`, `runner.ts`, `tests-view.ts`, `index.ts`.
+
+**PR 5 — samples with tests, Help chapter, blog post**
+- Modify `apps/wrench/samples/shopping-list.wrench`, `apps/wrench/samples/countdown.wrench`, `apps/wrench/samples.test.ts`, `apps/wrench/help.md`; create `blog/2026-10-??-wrench-testing.md`.
+
+---
+
+# PR 1 — testie module, host runner, Tests section, Run ▸ Run Tests
+
+Branch: `git checkout -b wrench-testing-1 wrench-testing`.
+
+### Task 1.1: Vendor testie's tests as conformance fixtures
+
+**Files:**
+- Create: `vendor/wren-testie/SOURCE.md`, `vendor/wren-testie/LICENSE`, `vendor/wren-testie/fixtures/expect.wren`, `vendor/wren-testie/fixtures/deepequals.test.wren`, `vendor/wren-testie/fixtures/tap-success.spec.wren`, `vendor/wren-testie/fixtures/tap-skip.spec.wren`, `vendor/wren-testie/fixtures/tap-fail.spec.wren`, `vendor/wren-testie/fixtures/expected/expect.json`, `vendor/wren-testie/fixtures/expected/deepequals.test.json`, `vendor/wren-testie/fixtures/expected/tap-success.spec.json`, `vendor/wren-testie/fixtures/expected/tap-skip.spec.json`, `vendor/wren-testie/fixtures/expected/tap-fail.spec.json`
+
+**Interfaces:**
+- Produces: fixture files whose import specifiers are rewritten to module names; `expected/<fixture>.json` of shape `{ "results": [{ "path": [...], "status": "pass"|"fail"|"skip", "message"?: "…" }], "reporter": ["start 2", "section Success section", "success test 1", …], "output"?: "…TAP text…" }` read by Task 1.4's conformance test.
+
+- [ ] **Step 1: Clone upstream read-only into the scratchpad and copy the fixtures**
+
+```bash
+cd "$TMPDIR" && rm -rf testie-src && git clone -q --depth 1 https://github.com/joshgoebel/wren-testie testie-src && cd testie-src && git rev-parse HEAD
+# expect ea0bc9b6c4696e8d777013c92ab4605e8b49c6e4; if it differs, pin THAT sha in SOURCE.md and re-read the files
+cd /Users/eric/.paseo/worktrees/25nhaapq/wrench-testing
+mkdir -p vendor/wren-testie/fixtures/expected
+cp "$TMPDIR/testie-src/LICENSE" vendor/wren-testie/LICENSE
+cp "$TMPDIR/testie-src/tests/expect.wren" vendor/wren-testie/fixtures/expect.wren
+cp "$TMPDIR/testie-src/tests/deepequals.test.wren" vendor/wren-testie/fixtures/deepequals.test.wren
+cp "$TMPDIR/testie-src/tests/tap_data/success.spec.wren" vendor/wren-testie/fixtures/tap-success.spec.wren
+cp "$TMPDIR/testie-src/tests/tap_data/skip.spec.wren" vendor/wren-testie/fixtures/tap-skip.spec.wren
+cp "$TMPDIR/testie-src/tests/tap_data/fail.spec.wren" vendor/wren-testie/fixtures/tap-fail.spec.wren
+```
+
+- [ ] **Step 2: Rewrite the relative imports to module names (the only edit to the fixtures)**
+
+```bash
+cd vendor/wren-testie/fixtures
+sed -i '' -e 's#"\.\./testie"#"wren-testie/testie"#; s#"\.\./\.\./testie"#"wren-testie/testie"#; s#"\.\./src/expect"#"wren-testie/src/expect"#; s#"\.\./vendor/colors"#"wren-testie/vendor/colors"#; s#"\.\./\.\./reporters/tap"#"wren-testie/reporters/tap"#' *.wren
+grep -n '^import' *.wren
+```
+Expected: every import names `wren-testie/…`; `tests/tap_reporter.wren` and `tests/index.wren` are NOT copied (they shell out to `wrenc` / import by file).
+
+- [ ] **Step 3: Write SOURCE.md**
+
+```markdown
+# wren-testie (conformance fixtures)
+
+Source: https://github.com/joshgoebel/wren-testie — commit `ea0bc9b6c4696e8d777013c92ab4605e8b49c6e4` (v0.3.2), MIT (LICENSE).
+Read-only provenance: nothing is ever sent upstream.
+
+Nothing here is executed by the desktop. `sdk/wren/stdlib/testie/` is OUR
+implementation of testie's public surface (same classes, same behaviour,
+host-driven); these files are upstream's own tests, copied as fixtures so
+`sdk/wren/runtime/testing/conformance.test.ts` can prove the two agree.
+
+Edits to the fixtures: import specifiers rewritten from relative paths to
+module names (`"../testie"` → `"wren-testie/testie"`). Nothing else.
+`tests/tap_reporter.wren` (spawns `wrenc`) and `tests/index.wren` are left out.
+
+`expected/<fixture>.json` is written by hand from upstream's source: each
+test's path and status, the reporter call sequence, and for the TAP
+fixtures the TAP text our reporter prints (no source excerpt or stack —
+upstream's come from Wren Console's Mirror, which pc's VM has not).
+```
+
+- [ ] **Step 4: Write the expected outcomes (from reading upstream's sources)**
+
+`expected/expect.json` (upstream `tests/expect.wren`, suite "Expect tests", 9 tests, all pass):
+```json
+{
+  "results": [
+    { "path": ["Expect tests", "equality"], "status": "pass" },
+    { "path": ["Expect tests", "expected equality failures"], "status": "pass" },
+    { "path": ["Expect tests", "numeric comparison"], "status": "pass" },
+    { "path": ["Expect tests", "nullity"], "status": "pass" },
+    { "path": ["Expect tests", "lists"], "status": "pass" },
+    { "path": ["Expect tests", "maps"], "status": "pass" },
+    { "path": ["Expect tests", "class that doesn't implement `==`"], "status": "pass" },
+    { "path": ["Expect tests", "class that does implement `==`"], "status": "pass" },
+    { "path": ["Expect tests", "exceptions"], "status": "pass" }
+  ],
+  "reporter": ["start 9", "success equality", "success expected equality failures", "success numeric comparison", "success nullity", "success lists", "success maps", "success class that doesn't implement `==`", "success class that does implement `==`", "success exceptions", "done"]
+}
+```
+`expected/deepequals.test.json`: suite "DeepEqual tests"; sections in order "Compare simple values" (numbers, booleans, strings, ranges), "Compare lists" (empty lists, short lists, nested lists), "Compare maps" (empty maps, short maps, nested maps), "Mixed lists and maps" (mixed lists and maps), "Compare objects" (basic object equality, objects with == method) — 13 tests, all `pass`; `reporter` is `start 13`, then `section <name>` before each section's tests, `success <test>` each, `done`. Paths are `["DeepEqual tests", "<section>", "<test>"]`.
+`expected/tap-success.spec.json`:
+```json
+{ "results": [ { "path": ["Test successfully", "test 1"], "status": "pass" }, { "path": ["Test successfully", "test 2"], "status": "pass" } ],
+  "reporter": ["start 2", "success test 1", "success test 2", "done"],
+  "output": "TAP version 13\n1..2\nok 1 test 1\nok 2 test 2\n" }
+```
+`expected/tap-skip.spec.json`: results pass / skip, reporter `["start 2", "success test 1", "skip test 2", "done"]`, output `"TAP version 13\n1..2\nok 1 test 1\nok 2 test 2 # SKIP\n"`.
+`expected/tap-fail.spec.json`:
+```json
+{ "results": [
+    { "path": ["Test failures", "Success section", "test 1"], "status": "pass" },
+    { "path": ["Test failures", "Failure section", "test 2"], "status": "fail",
+      "message": "expect(received).toEqual(expected)\n\nExpected: 42\nReceived: 4" } ],
+  "reporter": ["start 2", "section Success section", "success test 1", "section Failure section", "fail test 2", "done"],
+  "output": "TAP version 13\n1..2\nok 1 Success section: test 1\nnot ok 2 Failure section: test 2\n# expect(received).toEqual(expected)\n#\n# Expected: 42\n# Received: 4\n#\n# at line 12\n" }
+```
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add vendor/wren-testie
+git commit -m "chore(wren): vendor wren-testie's tests as conformance fixtures (pinned ea0bc9b)"
+```
+
+### Task 1.2: The testie-compatible Wren module
+
+**Files:**
+- Create: `sdk/wren/stdlib/testie/colors.wren`, `sdk/wren/stdlib/testie/expect.wren`, `sdk/wren/stdlib/testie/testie.wren`, `sdk/wren/stdlib/testie/tap.wren`
+- Modify: `sdk/wren/stdlib-files.ts`, `sdk/wren/stdlib.ts:85-100`, `sdk/wren/reference.ts:428-443` and `:708-727`
+- Create: `docs/wren/desktop/testie.md`, `docs/wren/desktop/expect.md`, `docs/wren/desktop/deepequal.md`, `docs/wren/desktop/tapreporter.md`
+- Test: `sdk/wren/stdlib/testie/testie.test.ts`
+
+**Interfaces:**
+- Produces (Wren): module `wren-testie/testie` exporting `Testie`, `Expect`, `WrenchReporter`, `TestieHost_`; `wren-testie/src/expect` exporting `Expect`, `DeepEqual`, `ExpectError`; `wren-testie/vendor/colors` exporting `Colors`; `wren-testie/reporters/tap` exporting `TapReporter`.
+- Produces (host protocol, consumed by Task 1.3): `Host.call("testing.suite", json)` where json is `{"name": string, "timeout": number|null, "tests": [{"index": n, "path": [string…], "skip": bool}]}`; the host answers `"driven"` (the runner drives) or `""` (no runner: run locally). `Host.post("testing.expect", json)` with `{"matcher": string, "expected": string|null, "actual": string|null}` right before an Expect aborts. Library entry points the runner interprets: `TestieHost_.run_(s, t)`, `TestieHost_.failed_(s, t, message)`, `TestieHost_.finish_(s)`.
+
+- [ ] **Step 1: Write the failing module test**
+
+```ts
+// sdk/wren/stdlib/testie/testie.test.ts
+import { describe, expect, test } from "bun:test";
+import { createTestVM } from "../../test-vm.ts";
+
+const SUITE = `import "wren-testie/testie" for Testie, Expect
+Testie.test("Math") {|it, skip|
+  it.describe("adding") {
+    it.should("add") { Expect.value(1 + 1).toEqual(2) }
+    it.should("fail") { Expect.value(1 + 1).toEqual(3) }
+  }
+  skip.should("later") { }
+}
+`;
+
+describe("wren-testie/testie", () => {
+  test("with no runner bound, run() runs the suite in the VM and prints like upstream", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    expect(await vm.interpret(SUITE)).toBe(0);
+    const out = vm.output();
+    expect(out).toContain("Math");
+    expect(out).toContain("adding");
+    expect(out).toContain("[ok] add");
+    expect(out).toContain("[fail] fail");
+    expect(out).toContain("[skip] later");
+    expect(out).toContain("expect(received).toEqual(expected)");
+    expect(out).toContain("Tests:  1 failed, 1 skipped, 1 passed, 3 total");
+    vm.dispose();
+  });
+
+  test("with a runner bound, run() hands over the plan and TestieHost_ drives each test", async () => {
+    const plans: unknown[] = [];
+    const expects: unknown[] = [];
+    const vm = await createTestVM({
+      stdlib: true,
+      methods: {
+        "testing.suite": (arg) => {
+          plans.push(JSON.parse(arg));
+          return "driven";
+        },
+        "testing.expect": (arg) => void expects.push(JSON.parse(arg)),
+      },
+    });
+    expect(await vm.interpret(SUITE)).toBe(0);
+    expect(plans).toEqual([
+      {
+        name: "Math",
+        timeout: null,
+        tests: [
+          { index: 0, path: ["Math", "adding", "add"], skip: false },
+          { index: 1, path: ["Math", "adding", "fail"], skip: false },
+          { index: 2, path: ["Math", "later"], skip: true },
+        ],
+      },
+    ]);
+    expect(await vm.interpret("TestieHost_.run_(0, 0)", { library: true })).toBe(0);
+    expect(await vm.interpret("TestieHost_.run_(0, 1)", { library: true })).toBe(2);
+    expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
+      "expect(received).toEqual(expected)\n\nExpected: 3\nReceived: 2",
+    );
+    expect(expects).toEqual([{ matcher: "toEqual", expected: "3", actual: "2" }]);
+    expect(await vm.interpret('TestieHost_.failed_(0, 1, "boom")', { library: true })).toBe(0);
+    expect(await vm.interpret("TestieHost_.run_(0, 2)", { library: true })).toBe(0);
+    expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
+    // The default reporter is silent under a runner: results stream from the host.
+    expect(vm.output()).toBe("");
+    vm.dispose();
+  });
+
+  test("a {\"timeout\": ms} option reaches the plan; unknown options are ignored", async () => {
+    const plans: { timeout: number | null }[] = [];
+    const vm = await createTestVM({
+      stdlib: true,
+      methods: { "testing.suite": (arg) => (plans.push(JSON.parse(arg)), "driven") },
+    });
+    expect(
+      await vm.interpret(`import "wren-testie/testie" for Testie
+Testie.test("Slow", {"timeout": 12000, "colour": "blue"}) {|it| it.test("x") {} }
+`),
+    ).toBe(0);
+    expect(plans[0]!.timeout).toBe(12000);
+    vm.dispose();
+  });
+
+  test("a user reporter receives upstream's call order with a String fiber.error", async () => {
+    const vm = await createTestVM({
+      stdlib: true,
+      methods: { "testing.suite": () => "driven", "testing.expect": () => null },
+    });
+    expect(
+      await vm.interpret(`import "wren-testie/testie" for Testie, Expect
+class Rec {
+  construct new(name) { System.print("new %(name)") }
+  start(n) { System.print("start %(n)") }
+  section(n) { System.print("section %(n)") }
+  success(n) { System.print("success %(n)") }
+  fail(n, f) { System.print("fail %(n) %(f.error is String)") }
+  skip(n) { System.print("skip %(n)") }
+  done() { System.print("done") }
+}
+var s = Testie.new("S") {|it, skip|
+  it.context("c") { it.test("a") {} }
+  it.test("b") { Expect.value(1).toBe(2) }
+  skip.test("d") {}
+}
+s.reporter = Rec
+s.run()
+`),
+    ).toBe(0);
+    await vm.interpret("TestieHost_.run_(0, 0)", { library: true });
+    await vm.interpret("TestieHost_.run_(0, 1)", { library: true });
+    await vm.interpret('TestieHost_.failed_(0, 1, "msg")', { library: true });
+    await vm.interpret("TestieHost_.run_(0, 2)", { library: true });
+    await vm.interpret("TestieHost_.finish_(0)", { library: true });
+    expect(vm.output()).toBe(
+      "new S\nstart 2\nsection c\nsuccess a\nfail b true\nskip d\ndone\n",
+    );
+    vm.dispose();
+  });
+});
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bun test sdk/wren/stdlib/testie/testie.test.ts`
+Expected: FAIL — `Could not load module 'wren-testie/testie'`.
+
+- [ ] **Step 3: Write `colors.wren` (upstream's `vendor/colors.wren`, the `Colors` class only — drop the commented-out AnsiPrinter)**
+
+```wren
+// wren-testie/vendor/colors — ANSI escape constants, as upstream testie's
+// vendored copy declares them. The Wrench panel strips none of these: both
+// our Expect and TapReporter are run `withoutColors`.
+class Colors {
+  static BLACK { "\u001b[30m" }
+  static RED { "\u001b[31m" }
+  static GREEN { "\u001b[32m" }
+  static YELLOW { "\u001b[33m" }
+  static BLUE { "\u001b[34m" }
+  static MAGENTA { "\u001b[35m" }
+  static CYAN { "\u001b[36m" }
+  static WHITE { "\u001b[37m" }
+  static BLACK_B { "\u001b[40m" }
+  static RED_B { "\u001b[41m" }
+  static GREEN_B { "\u001b[42m" }
+  static YELLOW_B { "\u001b[43m" }
+  static BLUE_B { "\u001b[44m" }
+  static MAGENTA_B { "\u001b[45m" }
+  static CYAN_B { "\u001b[46m" }
+  static WHITE_B { "\u001b[47m" }
+  static RESET { "\u001b[0m" }
+  static BOLD { "\u001b[1m" }
+  static UNDERLINED { "\u001b[4m" }
+  static BLINK { "\u001b[5m" }
+  static REVERSED { "\u001b[7m" }
+  static INVISIBLE { "\u001b[8m" }
+}
+```
+
+- [ ] **Step 4: Write `expect.wren` — upstream's `src/expect.wren` with two changes: `ExpectError.throw()` aborts with the message string, and `raise` posts the structured record when driven**
+
+```wren
+// wren-testie/src/expect — testie's Expect, DeepEqual and ExpectError
+// (upstream src/expect.wren at ea0bc9b), source-compatible. Two changes:
+//   - an abort carries the message STRING: the VM reports a non-string
+//     abort as "[error object]", so a failing test would lose its message;
+//     upstream's toAbortWith reads `f.error.error` for an ExpectError and
+//     `f.error` otherwise, so every upstream test observes the same thing;
+//   - when a runner drives the suite (Expect.driven_ is set by Testie.run),
+//     the matcher, expected and actual are posted to it first, so the
+//     Tests panel shows them beside the message.
+import "main" for Host, JSON_
+import "wren-testie/vendor/colors" for Colors as Color
+
+class ExpectError {
+  construct new(error) { _error = error }
+  static throw(error) { ExpectError.new(error).throw() }
+  error { _error }
+  throw() { Fiber.abort(_error) }
+  toString { _error }
+}
+
+class DeepEqual {
+  static isEqual(a, b) {
+    if (a is List && b is List) return listEqual_(a, b)
+    if (a is Map && b is Map) return mapEqual_(a, b)
+    return a == b
+  }
+  static listEqual_(a, b) {
+    if (a.count != b.count) return false
+    for (i in 0...a.count) if (!isEqual(a[i], b[i])) return false
+    return true
+  }
+  static mapEqual_(a, b) {
+    if (a.count != b.count) return false
+    for (key in a.keys) {
+      if (!b.containsKey(key)) return false
+      if (!isEqual(a[key], b[key])) return false
+    }
+    return true
+  }
+}
+
+class Expect {
+  static classInitialize() {
+    __withColors = true
+    __driven = false
+  }
+  static withoutColors { __withColors = false }
+  static driven_=(v) { __driven = v }
+  static driven_ { __driven }
+
+  construct new(value) { _value = value }
+  static that(v) { Expect.new(v) }
+  static value(v) { Expect.new(v) }
+
+  toBe(v) { toEqual(v) }
+  toNotBe(v) { toNotEqual(v) }
+  toEqual(v) { toEqual_(v, false) }
+  toNotEqual(v) { toEqual_(v, true) }
+  toEqual_(v, isNegated) {
+    var not = isNegated ? "not " : ""
+    var method = isNegated ? "toNotEqual" : "toEqual"
+    if (_value is List && v is List) {
+      assert_(expr(DeepEqual.isEqual(_value, v), isNegated), method, v,
+        "Expected list %(printValue_(_value)) %(not)to be %(printValue_(v))")
+      return
+    }
+    if (v is Map && _value is Map) {
+      assert_(expr(DeepEqual.isEqual(_value, v), isNegated), method, v,
+        "Expected %(_value) %(not)to be %(v)")
+      return
+    }
+    assert_(expr(_value == v, isNegated), method, v, buildErrorMessage_(v, _value, method))
+  }
+  expr(expression, isNegated) { (expression && !isNegated) || (!expression && isNegated) }
+
+  toBeGreaterThan(v) { assert_(_value > v, "toBeGreaterThan", v, "Expected %(_value) to be greater than %(v)") }
+  toBeGreaterThanOrEqual(v) { assert_(_value >= v, "toBeGreaterThanOrEqual", v, "Expected %(_value) to be greater than or equal to %(v)") }
+  toBeLessThan(v) { assert_(_value < v, "toBeLessThan", v, "Expected %(_value) to be less than %(v)") }
+  toBeLessThanOrEqual(v) { assert_(_value <= v, "toBeLessThanOrEqual", v, "Expected %(_value) to be less than or equal to %(v)") }
+
+  toIncludeSameItemsAs(v) {
+    assert_(_value.count == v.count, "toIncludeSameItemsAs", v, "Expected %(_value) to have same count as %(v)")
+    for (item in _value) {
+      assert_(v.contains(item), "toIncludeSameItemsAs", v, "Expected %(_value) to have same items as %(v) ('%(item)' is missing)")
+    }
+  }
+
+  toBeDefined() { assert_(_value != null, "toBeDefined", null, "Expected %(_value) to be defined (not null)") }
+  toBeNull() { assert_(_value == null, "toBeNull", null, "Expected %(_value) to be null") }
+
+  #!deprecated
+  abortsWith(errorMessage) { toAbortWith(errorMessage) }
+  toAbortWith(expectedMessage) {
+    var f = Fiber.new { _value.call() }
+    f.try()
+    var errorMessage = f.error
+    if (f.error && f.error is ExpectError) errorMessage = f.error.error
+    if (errorMessage == null) {
+      raise_("toAbortWith", expectedMessage, null, "Expected error '%(expectedMessage)' but no error occurred")
+      return
+    }
+    assert_(errorMessage == expectedMessage, "toAbortWith", expectedMessage,
+      "Expected error '%(expectedMessage)' but got %(errorMessage)")
+  }
+  toNotAbort() {
+    var f = Fiber.new { _value.call() }
+    f.try()
+    assert_(f.error == null, "toNotAbort", null, "Expected no error but got: %(f.error)")
+  }
+
+  // upstream's names, kept for subclasses and user code
+  raise(message) { ExpectError.throw(message) }
+  assert(expression, errorMessage) { if (!expression) raise(errorMessage) }
+
+  assert_(expression, matcher, expected, message) {
+    if (!expression) raise_(matcher, expected, _value, message)
+  }
+  raise_(matcher, expected, actual, message) {
+    if (__driven) {
+      Host.post("testing.expect", JSON_.stringify({
+        "matcher": matcher,
+        "expected": expected == null ? null : printValue_(expected),
+        "actual": actual == null ? null : printValue_(actual)
+      }))
+    }
+    ExpectError.throw(message)
+  }
+  printValue_(v) {
+    if (v is String) return "`%(v)`"
+    if (v is List) return "[" + v.map {|x| printValue_(x) }.join(", ") + "]"
+    return "%(v)"
+  }
+  buildErrorMessage_(expected, received, methodName) {
+    var bold = Color.BOLD
+    var reset = Color.RESET
+    var fade = Color.BLACK + bold
+    var red = Color.RED
+    var green = Color.GREEN
+    var white = Color.WHITE + bold
+    if (!__withColors) reset = fade = red = green = white = ""
+    var err = "%(fade)expect(%(reset)%(red)received%(fade)).%(methodName)(%(reset)%(green)expected%(fade))\n\n"
+    err = err + "%(white)Expected:%(reset) " + green + printValue_(expected) + reset + "\n"
+    err = err + "%(white)Received:%(reset) " + red + printValue_(received) + reset
+    return err
+  }
+}
+Expect.classInitialize()
+```
+Note `printValue_` of a String adds backticks, so `expected: "3"` in the test (a Num) has none — matches the test's expectation.
+
+- [ ] **Step 5: Write `testie.wren`**
+
+```wren
+// wren-testie/testie — testie's Testie/Test/Skipper (upstream testie.wren at
+// ea0bc9b), source-compatible, host-driven. `Testie.test(name, fn)` builds the
+// suite and calls run(). run() asks the host ("testing.suite") whether a
+// runner is bound: "driven" → the suite registers with TestieHost_ and the
+// runner interprets run_/failed_/finish_ per test (each its own interpret,
+// so an abort ends only that test and a form driver may park the fiber);
+// "" → upstream's own loop runs here (Scribe, a droplet) and prints.
+import "main" for Host, JSON_
+import "wren-testie/src/expect" for Expect
+
+class Test {
+  construct new(name, fn, path) {
+    _name = name
+    _fn = fn
+    _path = path
+    _skip = false
+  }
+  skip { _skip }
+  name { _name }
+  fn { _fn }
+  path { _path }
+  skip() { _skip = true }
+}
+
+// The default reporter under a runner: silent (results stream from the host).
+class WrenchReporter {
+  construct new(name) {}
+  start(count) {}
+  section(name) {}
+  success(name) {}
+  fail(name, fiber) {}
+  skip(name) {}
+  done() {}
+}
+
+// Standing in for upstream's CuteReporter when no runner is bound: plain text.
+class PlainReporter {
+  construct new(name) {
+    _fail = _skip = _success = 0
+    _fails = []
+    _section = name.trim()
+    System.print(name)
+  }
+  start(n) {}
+  section(name) {
+    _section = name.trim()
+    System.print("\n  %(name)\n")
+  }
+  skip(name) {
+    _skip = _skip + 1
+    System.print("  [skip] %(name)")
+  }
+  success(name) {
+    _success = _success + 1
+    System.print("  [ok] %(name)")
+  }
+  fail(name, fiber) {
+    _fail = _fail + 1
+    System.print("  [fail] %(name)")
+    _fails.add([_section, name, fiber.error])
+  }
+  done() {
+    System.print()
+    for (f in _fails) {
+      System.print("● %(f[0]) -> %(f[1])\n")
+      System.print(f[2])
+      System.print()
+    }
+    var groups = []
+    if (_fail > 0) groups.add("%(_fail) failed")
+    if (_skip > 0) groups.add("%(_skip) skipped")
+    groups.add("%(_success) passed")
+    groups.add("%(_fail + _skip + _success) total")
+    System.print("Tests:  %(groups.join(", "))\n")
+  }
+}
+
+class Testie {
+  initialize_(name, fn) {
+    _entries = []      // Test objects and section-name Strings, co-mingled (upstream's _tests)
+    _tests = []        // Test objects alone, by index (the plan's `index`)
+    _sections = []     // the describe/context names around the test being declared
+    _name = name
+    _options = {}
+    _fails = 0
+    _afterEach = _beforeEach = Fn.new {}
+    _emitted = 0       // how many entries the reporter has seen (sections + tests)
+    _started = false
+    fn.call(this, Skipper.new(this))
+  }
+  construct new(name, fn) { initialize_(name, fn) }
+  construct new(name, options, fn) {
+    initialize_(name, fn)
+    _options = options
+    for (option in options) {
+      if (option.key == "reporter") _reporter = option.value
+    }
+  }
+  static test(name, fn) { Testie.new(name, fn).run() }
+  static test(name, options, fn) { Testie.new(name, options, fn).run() }
+
+  expect(v) { Expect.that(v) }
+  afterEach(fn) { _afterEach = fn }
+  beforeEach(fn) { _beforeEach = fn }
+  reporter=(v) { _reporter = v }
+  reporter { _reporter || (__driven ? WrenchReporter : PlainReporter) }
+  name { _name }
+
+  must(name, fn) { test(name, fn) }
+  should(name, fn) { test(name, fn) }
+  describe(name, fn) { context(name, fn) }
+  test(name, fn) {
+    var t = Test.new(name, fn, [_name] + _sections + [name])
+    _entries.add(t)
+    _tests.add(t)
+    return t
+  }
+  skip(name, fn) { test(name, fn).skip() }
+  context(name, fn) {
+    _entries.add(name)
+    _sections.add(name)
+    fn.call()
+    _sections.removeAt(-1)
+  }
+
+  plan_() {
+    var timeout = _options["timeout"]
+    return {
+      "name": _name,
+      "timeout": timeout is Num ? timeout : null,
+      "tests": _tests.map {|t| {"index": _tests.indexOf(t), "path": t.path, "skip": t.skip} }.toList
+    }
+  }
+
+  run() {
+    var answer = Host.call("testing.suite", JSON_.stringify(plan_()))
+    if (answer == "driven") {
+      __driven = true
+      Expect.driven_ = true
+      TestieHost_.register_(this)
+      return
+    }
+    runLocal_()
+  }
+
+  // ── Host-driven ───────────────────────────────────────────────────────
+  // The reporter object is made on the first test; sections are reported
+  // as the runner reaches the first test after them, so a user reporter
+  // hears upstream's exact order.
+  reporter_() {
+    if (_r == null) {
+      if (!(_entries[0] is String)) _name = _name + "\n"
+      _r = reporter.new(_name)
+      _r.start(_tests.count)
+    }
+    return _r
+  }
+  emitUpTo_(test) {
+    var r = reporter_()
+    while (_emitted < _entries.count && _entries[_emitted] != test) {
+      var e = _entries[_emitted]
+      if (e is String) r.section(e)
+      _emitted = _emitted + 1
+    }
+    if (_emitted < _entries.count) _emitted = _emitted + 1
+  }
+  runOne_(t) {
+    var test = _tests[t]
+    emitUpTo_(test)
+    if (test.skip) {
+      reporter_().skip(test.name)
+      return
+    }
+    _beforeEach.call()
+    test.fn.call()
+    reporter_().success(test.name)
+    _afterEach.call()
+  }
+  failed_(t, message) {
+    var fiber = Fiber.new { Fiber.abort(message) }
+    fiber.try()
+    _fails = _fails + 1
+    reporter_().fail(_tests[t].name, fiber)
+    _afterEach.call()
+  }
+  finish_() {
+    emitUpTo_(null)
+    reporter_().done()
+  }
+
+  // ── No runner (upstream's loop) ───────────────────────────────────────
+  runLocal_() {
+    if (!(_entries[0] is String)) _name = _name + "\n"
+    var r = reporter.new(_name)
+    r.start(_tests.count)
+    for (entry in _entries) {
+      if (entry is String) {
+        r.section(entry)
+        continue
+      }
+      if (entry.skip) {
+        r.skip(entry.name)
+        continue
+      }
+      _beforeEach.call()
+      var fiber = Fiber.new(entry.fn)
+      var error = fiber.try()
+      if (error) {
+        _fails = _fails + 1
+        r.fail(entry.name, fiber)
+      } else {
+        r.success(entry.name)
+      }
+      _afterEach.call()
+    }
+    r.done()
+  }
+}
+
+class Skipper {
+  construct new(that) { _that = that }
+  test(a, b) { _that.skip(a, b) }
+  should(a, b) { _that.skip(a, b) }
+  must(a, b) { _that.skip(a, b) }
+}
+
+// What the runner interprets (library lines) to drive registered suites.
+class TestieHost_ {
+  static suites_ {
+    if (__suites == null) __suites = []
+    return __suites
+  }
+  static register_(suite) { suites_.add(suite) }
+  static run_(s, t) { suites_[s].runOne_(t) }
+  static failed_(s, t, message) { suites_[s].failed_(t, message) }
+  static finish_(s) { suites_[s].finish_() }
+}
+```
+`__driven` on `Testie` is a class-static field: declare its reader `static driven_ { __driven == true }` if the typecheck of Wren statics in `emitUpTo_` needs it; the `reporter` getter above reads it directly.
+
+- [ ] **Step 6: Write `tap.wren`**
+
+```wren
+// wren-testie/reporters/tap — upstream reporters/tap.wren at ea0bc9b, without
+// its StackTraceReport (Wren Console's Mirror): the failure diagnostic is the
+// message, then `# at line N` from the fiber's error line when known.
+import "wren-testie/src/expect" for Expect
+
+Expect.withoutColors
+
+class TapReporter {
+  static tapVersion { 13 }
+  construct new(name) {
+    _name = name
+    _fail = _skip = _success = 0
+    _showNumTestsWhenDone = true
+    _section = ""
+  }
+  testNumber { _fail + _skip + _success }
+  start(numTestsToRun) {
+    System.print("TAP version %(this.type.tapVersion)")
+    System.print("1..%(numTestsToRun)")
+    _showNumTestsWhenDone = false
+  }
+  section(name) { _section = "%(name): " }
+  skip(name) {
+    _skip = _skip + 1
+    System.print("ok %(testNumber) %(_section)%(name) # SKIP")
+  }
+  success(name) {
+    _success = _success + 1
+    System.print("ok %(testNumber) %(_section)%(name)")
+  }
+  printDiagnostic_(text) {
+    for (line in text.split("\n")) System.print("# %(line)".trimEnd())
+  }
+  fail(name, fiber) {
+    _fail = _fail + 1
+    System.print("not ok %(testNumber) %(_section)%(name)")
+    printDiagnostic_(fiber.error.toString)
+    printDiagnostic_("")
+    printDiagnostic_(TapReporter.where_(fiber))
+  }
+  // The runner's failed_ stand-in fiber carries no line; a local run's does.
+  static where_(fiber) { "at line %(TapReporter.line_(fiber))" }
+  static line_(fiber) { fiber is Fiber && fiber.error is String ? "?" : "?" }
+  bail(message) { System.print("Bail out! %(message)") }
+  done() {
+    if (_showNumTestsWhenDone) System.print("1..%(testNumber)")
+  }
+}
+```
+The runner knows the failing line (Task 1.3) and passes it into `failed_` as part of the message? No — the TAP text in `expected/tap-fail.spec.json` says `# at line 12`: the runner passes the line as a third argument: change `TestieHost_.failed_(s, t, message)` to `failed_(s, t, message, line)` and `Testie.failed_(t, message, line)` to store `line` on the stand-in fiber's wrapper: make `failed_` build `var fiber = FailedFiber_.new(message, line)` where `class FailedFiber_ { construct new(m, l) { _m = m; _l = l } error { _m } line { _l } }` (a reporter only reads `.error`; TapReporter reads `.line` when present: `static where_(f) { "at line %(f is FailedFiber_ ? f.line : "?")" }`). Update the module test's `failed_` calls to pass a line (`'TestieHost_.failed_(0, 1, "boom", 5)'`) and the reporter test's expectation (`fail b true` stays: `f.error is String`).
+
+- [ ] **Step 7: Register the module files and generalize the loader**
+
+`sdk/wren/stdlib-files.ts`:
+```ts
+export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
+  "std/json": "sdk/std/json.wren",
+  "std/signal": "sdk/std/signal.wren",
+  "lib/store": "sdk/lib/store.wren",
+  "lib/share": "sdk/lib/share.wren",
+  "wren/stdlib/folder-action": "sdk/wren/stdlib/folder-action.wren",
+  "wren-testie/testie": "sdk/wren/stdlib/testie/testie.wren",
+  "wren-testie/src/expect": "sdk/wren/stdlib/testie/expect.wren",
+  "wren-testie/vendor/colors": "sdk/wren/stdlib/testie/colors.wren",
+  "wren-testie/reporters/tap": "sdk/wren/stdlib/testie/tap.wren",
+};
+```
+`sdk/wren/stdlib.ts` `loadStdlibModules`: replace the five hard-coded `out[X_MODULE] = await fetchText(…)` lines with
+```ts
+  for (const [name, file] of Object.entries(STDLIB_MODULE_FILES)) {
+    if (name === FOLDER_ACTION_MODULE) continue;
+    out[name] = await fetchText(file);
+  }
+```
+(keep the folder-action line with its `import "main"` prefix as it is; delete the now-unused `STORE_MODULE`/`SHARE_MODULE` consts if nothing else reads them — `grep -n STORE_MODULE sdk/wren/stdlib.ts`).
+
+`sdk/wren/reference.ts`: add to `IMPORTABLE_MODULES`
+```ts
+  "wren-testie/testie": ["Testie", "Expect", "WrenchReporter"],
+  "wren-testie/src/expect": ["Expect", "DeepEqual", "ExpectError"],
+  "wren-testie/vendor/colors": ["Colors"],
+  "wren-testie/reporters/tap": ["TapReporter"],
+```
+and to `DESKTOP_CLASSES` (after `Share`):
+```ts
+  { name: "Testie", file: "sdk/wren/stdlib/testie/testie.wren", module: "wren-testie/testie" },
+  { name: "Expect", file: "sdk/wren/stdlib/testie/expect.wren", module: "wren-testie/testie" },
+  { name: "DeepEqual", file: "sdk/wren/stdlib/testie/expect.wren", module: "wren-testie/src/expect" },
+  { name: "TapReporter", file: "sdk/wren/stdlib/testie/tap.wren", module: "wren-testie/reporters/tap" },
+```
+`moduleOfClass("Expect")` must answer `wren-testie/testie` (the import a user writes): keep the testie entry FIRST in `IMPORTABLE_MODULES` so `Object.entries` finds it first.
+
+- [ ] **Step 8: Doc pages** — `docs/wren/desktop/testie.md` (`# Testie`, one paragraph: a suite, `test/should/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `reporter=`, `{"timeout": ms}`; a 10-line example), `expect.md` (`# Expect`, the matcher list and that a failure aborts with its message), `deepequal.md`, `tapreporter.md` (one paragraph each). Follow `docs/wren/desktop/store.md`'s shape (an H1, prose, a ```` ```wren ```` block).
+
+- [ ] **Step 9: Run the module test and the library/reference gates**
+
+Run: `bun test sdk/wren/stdlib/testie/testie.test.ts sdk/wren/reference.test.ts sdk/wren/language/library.test.ts sdk/wren/language/diagnostics.test.ts`
+Expected: PASS. If `library.test.ts` asserts a fixed class count, update it for the four new classes.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add sdk/wren/stdlib/testie sdk/wren/stdlib-files.ts sdk/wren/stdlib.ts sdk/wren/reference.ts docs/wren/desktop/testie.md docs/wren/desktop/expect.md docs/wren/desktop/deepequal.md docs/wren/desktop/tapreporter.md
+git commit -m "feat(wren): testie-compatible test module (wren-testie/*) in the stdlib"
+```
+
+### Task 1.3: Result protocol and the test outline (lines of `Testie.test` / `describe` / `test` calls)
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/protocol.ts`, `sdk/wren/runtime/testing/test-outline.ts`
+- Test: `sdk/wren/runtime/testing/test-outline.test.ts`
+
+**Interfaces:**
+- Produces (`protocol.ts`):
+```ts
+export type TestStatus = "pass" | "fail" | "skip" | "new-snapshot";
+export interface TestFailure {
+  readonly message: string;
+  /** 1-based line in the test file, or null when the VM reported none. */
+  readonly line: number | null;
+  readonly matcher?: string;
+  readonly expected?: string;
+  readonly actual?: string;
+}
+export interface TestResult {
+  /** The test module's id (ModuleDoc.id). */
+  readonly file: string;
+  /** Suite name, describe names…, test name. Empty for a file-level failure. */
+  readonly path: readonly string[];
+  readonly status: TestStatus;
+  readonly ms: number;
+  readonly failure?: TestFailure;
+}
+export interface TestFilter { readonly file: string; readonly path?: readonly string[] }
+export interface SuitePlan {
+  readonly name: string;
+  readonly timeout: number | null;
+  readonly tests: readonly { readonly index: number; readonly path: readonly string[]; readonly skip: boolean }[];
+}
+export interface TestSummary { readonly passed: number; readonly failed: number; readonly skipped: number; readonly newSnapshots: number; readonly ms: number }
+export const DEFAULT_TEST_TIMEOUT_MS = 5000;
+export function matchesFilter(path: readonly string[], filter: TestFilter | undefined, file: string): boolean
+```
+- Produces (`test-outline.ts`): `testOutline(source: string): TestMark[]` where `TestMark = { line: number; kind: "suite" | "section" | "test" | "skip"; name: string; path: string[] }` — the gutter's rows (PR 3) and the "run this one" filter.
+
+- [ ] **Step 1: Write the failing outline test**
+
+```ts
+// sdk/wren/runtime/testing/test-outline.test.ts
+import { expect, test } from "bun:test";
+import { testOutline } from "./test-outline.ts";
+
+const SRC = `import "wren-testie/testie" for Testie, Expect
+Testie.test("Score") {|it, skip|
+  it.beforeEach { }
+  it.describe("line clears") {
+    it.should("score 100 for one line") {
+      Expect.value(1).toEqual(1)
+    }
+    skip.should("tetris bonus") { }
+    it.context("nested") {
+      it.test("deep") { }
+    }
+  }
+  it.must("top level") { }
+}
+var other = Testie.new("Other", {"timeout": 100}) {|do| do.test("x") { } }
+other.run()
+`;
+
+test("every Testie.test / new, describe/context and test/should/must line, with its path", () => {
+  expect(testOutline(SRC)).toEqual([
+    { line: 2, kind: "suite", name: "Score", path: ["Score"] },
+    { line: 4, kind: "section", name: "line clears", path: ["Score", "line clears"] },
+    { line: 5, kind: "test", name: "score 100 for one line", path: ["Score", "line clears", "score 100 for one line"] },
+    { line: 8, kind: "skip", name: "tetris bonus", path: ["Score", "line clears", "tetris bonus"] },
+    { line: 9, kind: "section", name: "nested", path: ["Score", "line clears", "nested"] },
+    { line: 10, kind: "test", name: "deep", path: ["Score", "line clears", "nested", "deep"] },
+    { line: 13, kind: "test", name: "top level", path: ["Score", "top level"] },
+    { line: 15, kind: "suite", name: "Other", path: ["Other"] },
+    { line: 15, kind: "test", name: "x", path: ["Other", "x"] },
+  ]);
+});
+
+test("a call whose name is not a string literal is skipped; unbalanced braces never throw", () => {
+  expect(testOutline(`Testie.test(name) {|it| it.test("a") { }`)).toEqual([]);
+  expect(testOutline(`Testie.test("S") {|it| it.test(label) { } }`)).toEqual([
+    { line: 1, kind: "suite", name: "S", path: ["S"] },
+  ]);
+});
+```
+
+- [ ] **Step 2: Run it to see it fail** — `bun test sdk/wren/runtime/testing/test-outline.test.ts` → FAIL (module not found).
+
+- [ ] **Step 3: Write `protocol.ts` (the interfaces above) with `matchesFilter`**
+
+```ts
+export function matchesFilter(path: readonly string[], filter: TestFilter | undefined, file: string): boolean {
+  if (!filter) return true;
+  if (filter.file !== file) return false;
+  if (!filter.path) return true;
+  return filter.path.every((part, i) => path[i] === part);
+}
+```
+
+- [ ] **Step 4: Write `test-outline.ts` over `tokenize` from `sdk/wren/outline.ts`**
+
+```ts
+// Where a test file declares its suites, sections and tests — by token
+// shape, not by running it: `Testie.test("…")` / `Testie.new("…")` opens a
+// suite, `<x>.describe("…")` / `.context("…")` a section, `.test/.should/
+// .must("…")` a test and `.skip("…")` (or `skip.test/should/must`) a skipped
+// one. Braces track nesting so each row knows its path. Pure.
+import { tokenize, type Token } from "../../outline.ts";
+
+export interface TestMark {
+  readonly line: number;
+  readonly kind: "suite" | "section" | "test" | "skip";
+  readonly name: string;
+  readonly path: readonly string[];
+}
+
+const SECTION = new Set(["describe", "context"]);
+const TEST = new Set(["test", "should", "must"]);
+
+export function testOutline(source: string): TestMark[] {
+  const tokens = tokenize(source);
+  const out: TestMark[] = [];
+  // Open scopes: each a name pushed at its `{` depth, popped when that brace closes.
+  const scopes: { name: string; depth: number }[] = [];
+  let depth = 0;
+  // A pending frame: a call matched but its `{` not yet seen.
+  let pending: { name: string; kind: TestMark["kind"]; line: number } | null = null;
+  const literal = (t: Token | undefined): string | null =>
+    t && t.kind === "string" ? t.text.slice(1, -1) : null;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (t.kind === "punct" && t.text === "{") {
+      depth++;
+      if (pending) scopes.push({ name: pending.name, depth });
+      pending = null;
+      continue;
+    }
+    if (t.kind === "punct" && t.text === "}") {
+      while (scopes.length && scopes.at(-1)!.depth === depth) scopes.pop();
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (t.kind !== "ident") continue;
+    const dot = tokens[i - 1];
+    const receiver = tokens[i - 2];
+    const paren = tokens[i + 1];
+    if (!dot || dot.text !== "." || !receiver || receiver.kind !== "ident" || paren?.text !== "(") continue;
+    const name = literal(tokens[i + 2]);
+    if (name === null) continue;
+    let kind: TestMark["kind"] | null = null;
+    if (receiver.text === "Testie" && (t.text === "test" || t.text === "new")) kind = "suite";
+    else if (SECTION.has(t.text)) kind = "section";
+    else if (t.text === "skip" || (receiver.text === "skip" && TEST.has(t.text))) kind = "skip";
+    else if (TEST.has(t.text)) kind = "test";
+    if (!kind) continue;
+    const path = [...scopes.map((s) => s.name), name];
+    out.push({ line: t.line, kind, name, path });
+    // A suite or section opens a scope at its block; a test's block is a leaf.
+    if (kind === "suite" || kind === "section") pending = { name, kind, line: t.line };
+  }
+  return out;
+}
+```
+Note: `Testie.new("Other", …) {|do| do.test("x") { } }` — the `new` opens a scope at its `{`, so `x`'s path is `["Other", "x"]`; the suite row keeps `line: 15` (the `new` token's line). A `Testie.test(name)` with no literal yields nothing (the test above), and its block's tests are then recorded with no suite in their path — acceptable for an outline.
+
+- [ ] **Step 5: Run the outline test** — `bun test sdk/wren/runtime/testing/test-outline.test.ts` → PASS.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add sdk/wren/runtime/testing/protocol.ts sdk/wren/runtime/testing/test-outline.ts sdk/wren/runtime/testing/test-outline.test.ts
+git commit -m "feat(wren): test result protocol and the test-file outline"
+```
+
+### Task 1.4: The host runner and the conformance test
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/runner.ts`
+- Test: `sdk/wren/runtime/testing/runner.test.ts`, `sdk/wren/runtime/testing/conformance.test.ts`
+
+**Interfaces:**
+- Produces:
+```ts
+export interface TestFile { readonly id: string; readonly name: string; readonly code: string }
+export interface RunTestsOptions {
+  readonly project: ProjectDoc;                // forms, modules, records compile into every test VM
+  readonly files: readonly TestFile[];        // in Project Explorer order
+  readonly filter?: TestFilter;
+  readonly onResult: (result: TestResult) => void;
+  /** System.print from a test file (the Output panel). */
+  readonly onOutput?: (text: string) => void;
+  /** A compile error in the project or a test file: Problems. */
+  readonly onProblem?: (problem: { file: string | null; line: number | null; message: string }) => void;
+  readonly file?: string;                      // the project's own path (library imports)
+  readonly libraries?: ReadonlyMap<string, string>;
+  /** Overrides DEFAULT_TEST_TIMEOUT_MS for suites that set none. */
+  readonly timeoutMs?: number;
+  /** PR 2 fills these in; PR 1 passes none. */
+  readonly bindings?: readonly ServiceBinding[];
+  readonly methods?: Record<string, (arg: string) => unknown>;
+  /** Called with each test VM and the file it runs, after it is made (PR 3's debugger hooks it). */
+  readonly onVM?: (vm: WrenVM, file: TestFile) => void;
+  readonly vm?: Pick<VMOptions, "debug">;
+}
+export interface TestRunHandle { readonly done: Promise<TestSummary>; stop(): void }
+export function runTests(opts: RunTestsOptions): TestRunHandle
+```
+
+- [ ] **Step 1: Write the failing runner test**
+
+```ts
+// sdk/wren/runtime/testing/runner.test.ts
+import { describe, expect, test } from "bun:test";
+import { blankProject, addModule, setModuleCode } from "../project-model.ts";
+import { runTests } from "./runner.ts";
+import type { TestResult } from "./protocol.ts";
+
+function withScore() {
+  const { project, id } = addModule(blankProject());
+  return setModuleCode(project, id, `class Score {\n  static clear(n) { n == 4 ? 800 : n * 100 }\n}\n`);
+}
+async function run(code: string, extra: Partial<Parameters<typeof runTests>[0]> = {}) {
+  const results: TestResult[] = [];
+  const output: string[] = [];
+  const handle = runTests({
+    project: withScore(),
+    files: [{ id: "t_1", name: "ScoreTest", code }],
+    onResult: (r) => results.push(r),
+    onOutput: (t) => output.push(t),
+    ...extra,
+  });
+  const summary = await handle.done;
+  return { results, output, summary };
+}
+
+describe("runTests", () => {
+  test("runs each test, streams a result per test, project classes are in scope", async () => {
+    const { results, summary } = await run(`import "wren-testie/testie" for Testie, Expect
+Testie.test("Score") {|it, skip|
+  it.describe("line clears") {
+    it.should("score 100 for one line") { Expect.value(Score.clear(1)).toEqual(100) }
+    it.should("score a tetris") { Expect.value(Score.clear(4)).toEqual(801) }
+  }
+  skip.should("later") { }
+}
+`);
+    expect(results.map((r) => [r.path.join(" › "), r.status])).toEqual([
+      ["Score › line clears › score 100 for one line", "pass"],
+      ["Score › line clears › score a tetris", "fail"],
+      ["Score › later", "skip"],
+    ]);
+    expect(results[1]!.failure).toMatchObject({
+      message: "expect(received).toEqual(expected)\n\nExpected: 801\nReceived: 800",
+      line: 5,
+      matcher: "toEqual",
+      expected: "801",
+      actual: "800",
+    });
+    expect(results[1]!.file).toBe("t_1");
+    expect(summary).toMatchObject({ passed: 1, failed: 1, skipped: 1 });
+  });
+
+  test("a runtime error fails that test with its message and line; the rest still run", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie, Expect
+Testie.test("S") {|it|
+  it.test("boom") { null.count }
+  it.test("after") { Expect.value(true).toBe(true) }
+}
+`);
+    expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
+    expect(results[0]!.failure).toMatchObject({ message: "Null does not implement 'count'.", line: 3 });
+  });
+
+  test("a filter runs only the tests under a path prefix", async () => {
+    const { results } = await run(
+      `import "wren-testie/testie" for Testie
+Testie.test("A") {|it| it.test("one") {}  it.test("two") {} }
+Testie.test("B") {|it| it.test("three") {} }
+`,
+      { filter: { file: "t_1", path: ["A", "two"] } },
+    );
+    expect(results.map((r) => r.path.join("/"))).toEqual(["A/two"]);
+  });
+
+  test("System.print in a test reaches onOutput", async () => {
+    const { output } = await run(`import "wren-testie/testie" for Testie
+Testie.test("A") {|it| it.test("one") { System.print("hello") } }
+`);
+    expect(output.join("")).toContain("hello\n");
+  });
+
+  test("beforeEach and afterEach run around each test; afterEach runs after a failure", async () => {
+    const { output } = await run(`import "wren-testie/testie" for Testie
+Testie.test("A") {|it|
+  it.beforeEach { System.print("before") }
+  it.afterEach { System.print("after") }
+  it.test("ok") { System.print("ok") }
+  it.test("bad") { Fiber.abort("bad") }
+}
+`);
+    expect(output.join("")).toBe("before\nok\nafter\nbefore\nafter\n");
+  });
+});
+```
+
+- [ ] **Step 2: Run it to see it fail** — `bun test sdk/wren/runtime/testing/runner.test.ts` → FAIL (module not found).
+
+- [ ] **Step 3: Write `runner.ts`**
+
+```ts
+// The host runner (spec § 2): one worker VM per test file; the project's
+// forms, modules and records compiled into it as library lines (so the test
+// file's lines are the user lines); every test driven as its own interpret
+// (TestieHost_.run_), so an uncaught abort fails only that test; a watchdog
+// End when a test overruns its suite's timeout. Knows nothing about Wrench:
+// the IDE hands it files, hears results, and shows them.
+import { createVM } from "../../index.ts";
+import type { ServiceBinding } from "../../bindings/define.ts";
+import type { VMOptions, WrenVM } from "../../types.ts";
+import { WATCHDOG_MESSAGE } from "../../watchdog-debug.ts"; // if the constant lives elsewhere, import it from where `grep -rn "WATCHDOG_MESSAGE" sdk/wren` says
+import { preludeForms, preludeSource, runnableFormCode, runnableUserControlCode } from "../prelude.ts";
+import { projectSource, type ProjectDoc } from "../project-model.ts";
+import { resolveLibraries } from "../libraries.ts";
+import { DEFAULT_TEST_TIMEOUT_MS, matchesFilter, type SuitePlan, type TestFilter, type TestResult, type TestSummary } from "./protocol.ts";
+
+export interface TestFile { readonly id: string; readonly name: string; readonly code: string }
+export interface RunTestsOptions { /* as in Interfaces above */ }
+export interface TestRunHandle { readonly done: Promise<TestSummary>; stop(): void }
+
+interface ErrorRecord { type: number; module: string; line: number; message: string }
+
+export function runTests(opts: RunTestsOptions): TestRunHandle {
+  let stopped = false;
+  let current: WrenVM | null = null;
+  const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
+  const started = performance.now();
+  const report = (r: TestResult) => {
+    if (r.status === "pass") summary.passed++;
+    else if (r.status === "fail") summary.failed++;
+    else if (r.status === "skip") summary.skipped++;
+    else summary.newSnapshots++;
+    opts.onResult(r);
+  };
+  const done = (async () => {
+    const resolved = await resolveLibraries(opts.project, opts.file ?? "", async (path) => opts.libraries?.get(path) ?? null);
+    for (const file of opts.files) {
+      if (stopped) break;
+      if (opts.filter && opts.filter.file !== file.id) continue;
+      await runFile(file, resolved.modules);
+    }
+    summary.ms = Math.round(performance.now() - started);
+    return summary;
+  })();
+
+  async function runFile(file: TestFile, modules: Readonly<Record<string, string>>): Promise<void> {
+    const p = opts.project;
+    const runnable: ProjectDoc = {
+      ...p,
+      forms: p.forms.map((f) => ({ id: f.id, doc: { ...f.doc, code: runnableFormCode(f.doc.code, f.doc.form.name) ?? f.doc.code } })),
+      userControls: p.userControls.map((u) => ({ id: u.id, doc: { ...u.doc, code: runnableUserControlCode(u.doc.code, u.doc.form.name) ?? u.doc.code } })),
+    };
+    const plans: SuitePlan[] = [];
+    let expectRecord: { matcher: string; expected: string | null; actual: string | null } | null = null;
+    let records: ErrorRecord[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      modules,
+      ...(opts.file ? { mainPath: opts.file } : {}),
+      library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
+      methods: {
+        "testing.suite": (arg: string) => {
+          plans.push(JSON.parse(arg) as SuitePlan);
+          return "driven";
+        },
+        "testing.expect": (arg: string) => {
+          expectRecord = JSON.parse(arg);
+          return null;
+        },
+        ...opts.methods,
+      },
+      hosts: { bindings: opts.bindings ?? [] },
+      write: (text) => opts.onOutput?.(text),
+      onError: (type, module, line, message) => void records.push({ type, module, line, message }),
+      // The budget is the runner's own per-test timer (below); the VM's clock only has to exist.
+      watchdog: { budgetMs: 60 * 60 * 1000, onNotResponding: () => {} },
+      ...(opts.vm ?? {}),
+    });
+    current = vm;
+    opts.onVM?.(vm, file);
+    try {
+      const source = projectSource(runnable).source;
+      if ((await vm.interpret(source, { library: true })) !== 0) {
+        const first = records.find((r) => r.type === 0) ?? records[0];
+        opts.onProblem?.({ file: null, line: null, message: `The project does not compile: ${first?.message ?? "unknown error"}` });
+        report({ file: file.id, path: [], status: "fail", ms: 0, failure: { message: `The project does not compile: ${first?.message ?? ""}`, line: null } });
+        return;
+      }
+      records = [];
+      const loaded = await vm.interpret(file.code);
+      if (loaded !== 0) {
+        const first = records.find((r) => r.type === 0) ?? records.find((r) => r.type === 1);
+        const line = lineOf(records);
+        opts.onProblem?.({ file: file.id, line, message: first?.message ?? "The test file failed to load." });
+        report({ file: file.id, path: [], status: "fail", ms: 0, failure: { message: first?.message ?? "The test file failed to load.", line } });
+        return;
+      }
+      for (let s = 0; s < plans.length; s++) {
+        const plan = plans[s]!;
+        const timeoutMs = plan.timeout ?? opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
+        let ran = false;
+        for (const t of plan.tests) {
+          if (stopped) return;
+          if (!matchesFilter(t.path, opts.filter, file.id)) continue;
+          ran = true;
+          const begun = performance.now();
+          if (t.skip) {
+            await vm.interpret(`TestieHost_.run_(${s}, ${t.index})`, { library: true });
+            report({ file: file.id, path: t.path, status: "skip", ms: 0 });
+            continue;
+          }
+          records = [];
+          expectRecord = null;
+          let timedOut = false;
+          const timer = setTimeout(() => {
+            timedOut = true;
+            vm.watchdog?.end();
+          }, timeoutMs);
+          const rc = await vm.interpret(`TestieHost_.run_(${s}, ${t.index})`, { library: true });
+          clearTimeout(timer);
+          const ms = Math.round(performance.now() - begun);
+          if (rc === 0) {
+            report({ file: file.id, path: t.path, status: "pass", ms });
+            continue;
+          }
+          const message = timedOut
+            ? `Timed out after ${timeoutMs} ms`
+            : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
+          const line = lineOf(records);
+          report({
+            file: file.id, path: t.path, status: "fail", ms,
+            failure: { message, line, ...(expectRecord ? { matcher: expectRecord.matcher, ...(expectRecord.expected !== null ? { expected: expectRecord.expected } : {}), ...(expectRecord.actual !== null ? { actual: expectRecord.actual } : {}) } : {}) },
+          });
+          records = [];
+          await vm.interpret(`TestieHost_.failed_(${s}, ${t.index}, ${JSON.stringify(message)}, ${line ?? "null"})`, { library: true });
+        }
+        if (ran) await vm.interpret(`TestieHost_.finish_(${s})`, { library: true });
+      }
+    } finally {
+      current = null;
+      void vm.dispose();
+    }
+  }
+  /** The first stack frame in the test file ("main" is the caller's source). */
+  function lineOf(records: readonly ErrorRecord[]): number | null {
+    const frame = records.find((r) => r.type === 2 && r.module === "main" && r.line > 0);
+    if (frame) return frame.line;
+    const compile = records.find((r) => r.type === 0 && r.module === "main" && r.line > 0);
+    return compile ? compile.line : null;
+  }
+  return {
+    done,
+    stop() {
+      stopped = true;
+      current?.watchdog?.end();
+    },
+  };
+}
+```
+Check two things while implementing: (a) `resolveLibraries`' return shape (`sdk/wren/runtime/libraries.ts`) — `resolved.modules` as test-run.ts uses it; (b) the watchdog message constant (`grep -rn "WATCHDOG_MESSAGE" sdk/wren`) — only needed if the timed-out check should match the message instead of the flag; the flag is enough, so drop the import if unused.
+
+- [ ] **Step 4: Run the runner test** — `bun test sdk/wren/runtime/testing/runner.test.ts` → PASS. If `line` comes back off by the prelude's lines, the project source was not interpreted with `{ library: true }`; if `"[error object]"` appears, `Expect` is aborting with an object — fix `expect.wren`.
+
+- [ ] **Step 5: Write the conformance test**
+
+```ts
+// sdk/wren/runtime/testing/conformance.test.ts
+// Upstream wren-testie's own tests (vendor/wren-testie/fixtures) run on OUR
+// module through the runner, and produce the results, reporter call order and
+// TAP text upstream's runner produces (expected/*.json, written from upstream's
+// source). A difference here is a compatibility bug.
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { blankProject } from "../project-model.ts";
+import { runTests } from "./runner.ts";
+import type { TestResult } from "./protocol.ts";
+
+const DIR = new URL("../../../../vendor/wren-testie/fixtures/", import.meta.url);
+const fixtures = readdirSync(DIR).filter((f) => f.endsWith(".wren"));
+
+// A reporter that prints each call, set on every suite so the order is observable.
+const TRACE = `
+class TraceReporter_ {
+  construct new(name) {}
+  start(n) { System.print("start %(n)") }
+  section(n) { System.print("section %(n)") }
+  success(n) { System.print("success %(n)") }
+  fail(n, f) { System.print("fail %(n)") }
+  skip(n) { System.print("skip %(n)") }
+  done() { System.print("done") }
+}
+`;
+
+interface Expected {
+  results: { path: string[]; status: string; message?: string }[];
+  reporter: string[];
+  output?: string;
+}
+
+describe("wren-testie conformance", () => {
+  for (const name of fixtures) {
+    test(name, async () => {
+      const code = readFileSync(new URL(name, DIR), "utf8");
+      const expected = JSON.parse(readFileSync(new URL(`expected/${name.replace(/\.wren$/, ".json")}`, DIR), "utf8")) as Expected;
+      // Results and the module's own output (the TAP fixtures set their reporter).
+      const results: TestResult[] = [];
+      let output = "";
+      await runTests({
+        project: blankProject(),
+        files: [{ id: name, name, code }],
+        onResult: (r) => results.push(r),
+        onOutput: (t) => (output += t),
+      }).done;
+      expect(results.map((r) => ({ path: r.path, status: r.status, ...(r.failure ? { message: r.failure.message } : {}) }))).toEqual(
+        expected.results.map((r) => ({ path: r.path, status: r.status, ...(r.message ? { message: r.message } : {}) })),
+      );
+      if (expected.output !== undefined) expect(output).toBe(expected.output);
+      // The reporter call order: the same file with every suite's reporter replaced by the tracer.
+      const traced = TRACE + code.replace(/Testie\.test\(("[^"]*"),\s*\{[^}]*\}\s*\)/g, "Testie.test($1, {\"reporter\": TraceReporter_})").replace(/Testie\.test\(("[^"]*")\)\s*\{/g, "Testie.test($1, {\"reporter\": TraceReporter_}) {");
+      let trace = "";
+      await runTests({ project: blankProject(), files: [{ id: name, name, code: traced }], onResult: () => {}, onOutput: (t) => (trace += t) }).done;
+      expect(trace.trimEnd().split("\n")).toEqual(expected.reporter);
+    });
+  }
+});
+```
+The `fail.spec` TAP text ends `# at line 12` because the runner passes the failing line into `failed_` (Task 1.2 step 6).
+
+- [ ] **Step 6: Run it** — `bun test sdk/wren/runtime/testing/conformance.test.ts` → PASS for all five fixtures. If `tests/expect.wren`'s "exceptions" test fails on `toAbortWith("Expected error 'foo' but no error occurred")`, `raise_` must still abort with the plain message (not a decorated one).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/conformance.test.ts
+git commit -m "feat(wren): host test runner (one worker VM per file) + testie conformance"
+```
+
+### Task 1.5: Runner edges — timeout, a file that throws at load, two suites, stop
+
+**Files:**
+- Modify: `sdk/wren/runtime/testing/runner.test.ts`, `sdk/wren/runtime/testing/runner.ts`
+
+- [ ] **Step 1: Add the failing tests**
+
+```ts
+  test("a test that computes forever is ended by the suite's timeout and fails; the next test runs", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie
+Testie.test("Slow", {"timeout": 300}) {|it|
+  it.test("spin") { while (true) {} }
+  it.test("after") {}
+}
+`);
+    expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
+    expect(results[0]!.failure?.message).toBe("Timed out after 300 ms");
+  }, 10000);
+
+  test("a file whose top level throws fails the file with the line, before any test", async () => {
+    const problems: unknown[] = [];
+    const { results } = await run(`import "wren-testie/testie" for Testie
+import "nowhere/missing" for Nothing
+Testie.test("A") {|it| it.test("one") {} }
+`, { onProblem: (p) => problems.push(p) });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ path: [], status: "fail" });
+    expect(results[0]!.failure?.line).toBe(2);
+    expect(problems).toHaveLength(1);
+  });
+
+  test("two suites in a file: a user reporter on the first hears only its own calls", async () => {
+    const { output } = await run(`import "wren-testie/testie" for Testie
+class Rec {
+  construct new(n) {}
+  start(n) { System.print("start %(n)") }
+  section(n) {}
+  success(n) { System.print("ok %(n)") }
+  fail(n, f) {}
+  skip(n) {}
+  done() { System.print("done") }
+}
+Testie.test("A", {"reporter": Rec}) {|it| it.test("a1") {} }
+Testie.test("B") {|it| it.test("b1") { System.print("in b1") } }
+`);
+    expect(output.join("")).toBe("start 1\nok a1\ndone\nin b1\n");
+  });
+
+  test("stop() ends the run after the current test", async () => {
+    const results: TestResult[] = [];
+    const handle = runTests({
+      project: withScore(),
+      files: [{ id: "t_1", name: "T", code: `import "wren-testie/testie" for Testie
+Testie.test("A") {|it| it.test("one") {} it.test("two") {} it.test("three") {} }
+` }],
+      onResult: (r) => {
+        results.push(r);
+        if (results.length === 1) handle.stop();
+      },
+    });
+    await handle.done;
+    expect(results).toHaveLength(1);
+  });
+```
+
+- [ ] **Step 2: Run** — `bun test sdk/wren/runtime/testing/runner.test.ts`. Expected: the timeout and stop tests pass with Task 1.4's code; the load-error test may fail if `lineOf` prefers a compile record — a missing import is a RUNTIME error (`Could not load module`) whose stack frame is line 2; verify `records` carries a `type: 2, module: "main", line: 2` frame. Fix `lineOf` if not.
+
+- [ ] **Step 3: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts && git commit -m "test(wren): runner timeout, load failure, two suites, stop"`.
+
+### Task 1.6: The project's `tests:` section (PROJECT_VERSION 10)
+
+**Files:**
+- Modify: `sdk/wren/runtime/project-model.ts` (`PROJECT_VERSION`, `ProjectDoc.tests`, `blankProject`, `codeOnlyProject`, `projectNames`, add/remove/rename/setCode, `serializeProject`, `parseProject`, `shareProject`), `sdk/wren/runtime/project-model.test.ts`, every `apps/wrench/samples/*.wrench` (`version: 9` → `version: 10`)
+- Grep first: `grep -rn "version: 9\|PROJECT_VERSION\|userControls: \[\]" apps sdk --include=*.ts -l` — every object literal that builds a `ProjectDoc` by hand (tests, `made-app.ts`, `new-project.ts`, `make-usercontrol.ts`…) needs `tests: []`; the typecheck lists them.
+
+**Interfaces:**
+- Produces: `ProjectDoc.tests: readonly ModuleDoc[]`; `newTestId()` (`t_` prefix); `testCode(name)` (the starter file); `addTest(p, id?) → { project, id }`; `removeTest(p, id)`; `renameTest(p, id, name, reserved?)`; `setTestCode(p, id, code)`; `testById(p, id)`; YAML key `tests:` (left out when empty, like `userControls`).
+
+- [ ] **Step 1: Write the failing tests** (append to `project-model.test.ts`)
+
+```ts
+describe("tests section", () => {
+  test("a new project has no tests; addTest adds a starter file named Test1 and round-trips", () => {
+    const p = blankProject();
+    expect(p.tests).toEqual([]);
+    const { project, id } = addTest(p);
+    expect(id.startsWith("t_")).toBe(true);
+    expect(project.tests[0]).toMatchObject({ id, name: "Test1" });
+    expect(project.tests[0]!.code).toContain('import "wren-testie/testie" for Testie, Expect');
+    expect(project.tests[0]!.code).toContain('import "system/testing" for Run, Fake');
+    const text = serializeProject(project);
+    expect(text).toContain("\ntests:\n  - id: " + id);
+    expect(parseProject(text)).toEqual(project);
+    // An empty section is left out of the file.
+    expect(serializeProject(p)).not.toContain("tests:");
+  });
+  test("test names share the project's class namespace; rename follows the class line", () => {
+    const { project, id } = addTest(blankProject());
+    expect(() => renameTest(project, id, "Form1")).toThrow();
+    const renamed = renameTest(setTestCode(project, id, "class Test1 {\n}\n"), id, "ScoreTest");
+    expect(renamed.tests[0]).toMatchObject({ name: "ScoreTest", code: "class ScoreTest {\n}\n" });
+    expect(removeTest(renamed, id).tests).toEqual([]);
+  });
+  test("the project format is 10; a version 9 file is refused", () => {
+    expect(PROJECT_VERSION).toBe(10);
+    expect(() => parseProject("version: 9\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
+  });
+  test("projectSource leaves tests out: they compile only in a test VM", () => {
+    const { project } = addTest(blankProject());
+    expect(projectSource(project).units.map((u) => u.kind)).not.toContain("test");
+  });
+});
+```
+
+- [ ] **Step 2: Run** — `bun test sdk/wren/runtime/project-model.test.ts` → FAIL (`addTest` undefined).
+
+- [ ] **Step 3: Implement** — in `project-model.ts`:
+```ts
+export const PROJECT_VERSION = 10 as const;
+export const newTestId = () => randomId("t_");
+/** A new test file: one passing example, the imports a test needs. */
+export function testCode(name: string): string {
+  return [
+    'import "wren-testie/testie" for Testie, Expect',
+    'import "system/testing" for Run, Fake',
+    "",
+    `Testie.test("${name}") {|it, skip|`,
+    '  it.should("pass") {',
+    "    Expect.value(1 + 1).toEqual(2)",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+}
+export function addTest(p: ProjectDoc, id = newTestId()): { project: ProjectDoc; id: string } {
+  const name = freeName(p, "Test");
+  return { project: { ...p, tests: [...p.tests, { id, name, code: testCode(name) }] }, id };
+}
+export function removeTest(p: ProjectDoc, id: string): ProjectDoc {
+  const tests = p.tests.filter((t) => t.id !== id);
+  return tests.length === p.tests.length ? p : { ...p, tests };
+}
+export function testById(p: ProjectDoc, id: string): ModuleDoc | undefined {
+  return p.tests.find((t) => t.id === id);
+}
+export function renameTest(p: ProjectDoc, id: string, name: string, reserved?: ReadonlySet<string>): ProjectDoc {
+  const t = testById(p, id);
+  if (!t || t.name === name) return p;
+  const reason = validateModuleName(p, id, name, reserved);
+  if (reason) throw new Error(reason);
+  return setTest(p, id, { name, code: renameFormClass(t.code, t.name, name) });
+}
+export function setTestCode(p: ProjectDoc, id: string, code: string): ProjectDoc {
+  return setTest(p, id, { code });
+}
+function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc { /* as setModule, over p.tests */ }
+```
+- `ProjectDoc` gains `readonly tests: readonly ModuleDoc[];` (a test module has the same `{ id, name, code }` shape; a test's class line is optional — `renameFormClass` is a no-op when no `class <old>` is present, verify in `code-model.ts`).
+- `projectNames` adds each test's name (`out.set(t.name, \`the test ${t.name}\`)`), so a test cannot be named like a form or module.
+- `blankProject` / `codeOnlyProject`: `tests: []`.
+- `serializeProject`: `...(p.tests.length ? { tests: p.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })) } : {})` after `userControls`.
+- `parseProject`: parse `raw.tests` exactly as `rawModules` (same name check, `code` default `testCode(name)`); `claim(ids, …)` and `claim(names, …)` for each; return `{ …, tests }`.
+- `shareProject`: reconcile `tests` like `modules` (identity kept when unchanged).
+- Samples: `sed -i '' 's/^version: 9$/version: 10/' apps/wrench/samples/*.wrench` and fix every hand-built `ProjectDoc` the typecheck reports (`bun run typecheck`).
+- Make App leaves tests out: in `apps/wrench/index.ts` (the `droplets.makeApp({ … body: serializeProject(entry.store.snapshot()) … })` call, ~line 1216) pass `serializeProject({ ...entry.store.snapshot(), tests: [] })`; `snapshots/` is never copied because Make App copies only the project text and its libraries. Add to `made-app.test.ts`: a project with one test makes an app whose body has no `tests:` key.
+
+- [ ] **Step 4: Run** — `bun test sdk/wren/runtime/project-model.test.ts apps/wrench/samples.test.ts sdk/wren/runtime/project-yaml.test.ts` → PASS; `bun run typecheck` → clean (add `tests: []` wherever it reports a missing property).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add sdk/wren/runtime/project-model.ts sdk/wren/runtime/project-model.test.ts apps/wrench/samples/*.wrench
+git add $(git diff --name-only)   # the hand-built ProjectDoc literals the typecheck pointed at — list them explicitly in the commit, e.g. sdk/wren/runtime/made-app.ts apps/wrench/new-project.ts
+git commit -m "feat(wrench): a project's tests: section (format 10)"
+```
+
+### Task 1.7: Tests in the project store, the Explorer, the editor and the language service
+
+**Files:**
+- Modify: `apps/wrench/project-store.ts` (`tests` signal, `addTest/removeTest/renameTest/setTestCode/testCode(id)`, `reconcile`, `openInitialTabs` untouched), `apps/wrench/project-store.test.ts`, `apps/wrench/view.ts` (`TESTS_FOLDER` node, `testSource(id)` for `buildCode`, Remove via `opts.onRemove`), `apps/wrench/index.ts` (Run menu rows "Add Test", `onRemove` handles a test), `apps/wrench/language-provider.ts:598-602` (test units), `apps/wrench/language-provider.test.ts`
+
+- [ ] **Step 1: Write the failing store test** (append to `project-store.test.ts`)
+
+```ts
+  test("addTest adds a test file and opens its code tab; removeTest closes it", () => {
+    const store = createProjectStore(blankProject());
+    const id = store.addTest();
+    expect(store.tests.get().map((t) => t.name)).toEqual(["Test1"]);
+    expect(store.activeTab.get()).toBe(codeTabId(id));
+    expect(store.testCode(id).get()).toContain("Testie.test(\"Test1\")");
+    store.setTestCode(id, "// edited\n");
+    expect(store.project.get().tests[0]!.code).toBe("// edited\n");
+    store.removeTest(id);
+    expect(store.tests.get()).toEqual([]);
+    expect(store.tabs.get().some((t) => t.unit === id)).toBe(false);
+  });
+```
+and to `language-provider.test.ts`: a project with one test whose source uses `Testie`, asserting `provider.units()` includes `{ id: <test id>, label: "Test1" }` and that `service.diagnostics(testId)` has no `not-imported` for `Testie` (the file imports it).
+
+- [ ] **Step 2: Run** — `bun test apps/wrench/project-store.test.ts apps/wrench/language-provider.test.ts` → FAIL.
+
+- [ ] **Step 3: Implement**
+- `project-store.ts`: mirror every `modules` member for `tests` — `readonly tests: ReadSignal<readonly ModuleDoc[]>`, `addTest(): string` (refuses while running/read-only like `addModule`; `open({ id: codeTabId(id), kind: "code", unit: id })`), `removeTest(id)`, `renameTest(id, name): string | null`, `setTestCode(id, code)`, `testCode(id): ReadSignal<string>` (as `moduleCode`), `reconcile` closes tabs of removed tests and sets the `tests` signal.
+- `view.ts`: `const TESTS_FOLDER = "*tests";` and in `explorerNodes` after the Modules folder:
+```ts
+          ...(p.tests.length
+            ? [{ id: TESTS_FOLDER, label: "Tests", icon: "folder", renamable: false,
+                 children: p.tests.map((t) => ({ id: t.id, label: t.name, icon: "check-double" })) }]
+            : []),
+```
+(the glyph: `grep -n "px-check" css/icons.css` — pick an existing `px-` name such as `check-double`; add one under `img/icons/yore/` only if none fits). `onActivate` for a test id → `project.openCode(id)`; the Explorer's rename path calls `project.renameTest` when the id is a test; `buildCode(unit)` uses `testSource(unit)` (a copy of `moduleSource` over `project.testCode` / `project.setTestCode`, `procedureKind: "static"`, `className: testName(id)`). `cx.action("add-test", () => void project.addTest())`.
+- `index.ts` `extraMenuItems`: after "Add Module": `new Menu("Add Test").icon("check-double").enabled(!isRunning(entryOf(win))).onClick(() => void entryOf(win)?.store.addTest())`. `onRemove(unit)` → if `testById(snapshot, unit)` confirm "Remove the test <name>?" then `store.removeTest(unit)`.
+- `language-provider.ts` `units()`: add `...p.tests.map((t) => ({ id: t.id, source: t.code, label: t.name }))` after modules.
+
+- [ ] **Step 4: Run** — the two test files → PASS; `bun run typecheck`.
+
+- [ ] **Step 5: Commit** — `git add apps/wrench/project-store.ts apps/wrench/project-store.test.ts apps/wrench/view.ts apps/wrench/index.ts apps/wrench/language-provider.ts apps/wrench/language-provider.test.ts && git commit -m "feat(wrench): Tests in the Project Explorer, Add Test, test files as language units"`.
+
+### Task 1.8: Run ▸ Run Tests / Run Tests in File, printing to Output
+
+**Files:**
+- Modify: `apps/wrench/index.ts` (`runTests(entry, filter?)`, menu rows), `apps/wrench/store.ts` (`run-tests` command + `WRENCH_SHORTCUTS["run-tests"] = "mod+;"`), `apps/wrench/view.ts` (action + global key list), `apps/wrench/store.test.ts` (the key mapper), `scripts/check-public-imports.mjs` (PUBLIC_WREN)
+
+- [ ] **Step 1: Failing key-mapper test** (append where `wrenchKeyCommand`'s F5 case is tested in `apps/wrench/store.test.ts`)
+```ts
+  test("Ctrl/⌘+; runs the tests", () => {
+    expect(wrenchKeyCommand({ key: ";", ctrl: true, meta: false, alt: false, shift: false })).toEqual({ type: "run-tests" });
+    expect(wrenchKeyCommand({ key: ";", ctrl: false, meta: true, alt: false, shift: false })).toEqual({ type: "run-tests" });
+  });
+```
+(match the `WrenchKey` shape the file's other tests build.)
+
+- [ ] **Step 2: Run** — `bun test apps/wrench/store.test.ts` → FAIL.
+
+- [ ] **Step 3: Implement**
+- `store.ts`: `| { type: "run-tests" }` in `WrenchKeyCommand`; `"run-tests": "mod+;"` in `WRENCH_SHORTCUTS`; in `wrenchKeyCommand`, beside the `"\\"` chord: `if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === ";") return { type: "run-tests" };`.
+- `scripts/check-public-imports.mjs` PUBLIC_WREN: add `"runtime/testing/runner"`, `"runtime/testing/protocol"`, `"runtime/testing/test-outline"`.
+- `view.ts`: `cx.action("run-tests", () => opts.onRunTests())` and `"run-tests"` in the `global` key list; `WrenchViewOptions` gains `onRunTests: (filter?: TestFilter) => void`.
+- `index.ts`:
+```ts
+  async function runProjectTests(entry: ProjectEntry, filter?: TestFilter): Promise<void> {
+    if (entry.testRun) return;
+    const snapshot = entry.store.snapshot();
+    if (!snapshot.tests.length) {
+      entry.view.output({ kind: "info", text: "// No tests. Add one with Project ▸ Add Test." });
+      return;
+    }
+    const { runTests } = await import("../../sdk/wren/runtime/testing/runner.ts");
+    entry.view.clearOutput();
+    entry.view.dock.show("output").activatePanel("output");
+    entry.view.output({ kind: "info", text: `// Running tests${filter ? ` in ${testName(snapshot, filter.file)}` : ""}…` });
+    const handle = runTests({
+      project: snapshot,
+      files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
+      filter,
+      file: entry.path,
+      libraries: await libraryTexts(entry),       // the same reader startRun's RunInfo.readLibrary uses
+      onResult: (r) => {
+        const mark = r.status === "pass" ? "✓" : r.status === "skip" ? "–" : "✗";
+        const where = r.path.length ? r.path.join(" › ") : testName(snapshot, r.file);
+        entry.view.output({
+          kind: r.status === "fail" ? "error" : "info",
+          text: `${mark} ${where} (${r.ms} ms)${r.failure ? `\n    ${r.failure.message.replace(/\n/g, "\n    ")}` : ""}`,
+          ...(r.failure?.line ? { unit: r.file, line: r.failure.line } : {}),
+        });
+      },
+      onOutput: (text) => entry.view.print({ kind: "stdout", text: text.replace(/\n$/, "") }),
+      onProblem: (p) => { if (p.file) entry.view.setDiagnostics(new Map([[p.file, [{ line: p.line ?? 1, message: p.message, severity: "error" }]]])); },
+    });
+    entry.testRun = handle;
+    const summary = await handle.done;
+    entry.testRun = null;
+    entry.view.output({ kind: summary.failed ? "error" : "info", text: `// ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${summary.ms} ms)` });
+  }
+```
+Menu rows in `extraMenuItems` after "Restart": `new Menu("Run Tests").icon("check-double").shortcutHint(keyOf("run-tests")).onClick(() => { const e = entryOf(win); if (e) void runProjectTests(e); })` and `new Menu("Run Tests in File").enabled(activeUnitIsTest(entryOf(win))).onClick(() => … runProjectTests(e, { file: activeUnit }))`. Wire `onRunTests: (filter) => void runProjectTests(entry, filter)` into the view options. `ProjectEntry` gains `testRun: TestRunHandle | null`; `onQuit`/window close calls `entry.testRun?.stop()`.
+
+- [ ] **Step 4: Verify in the browser** — start `bun run dev -- --port 8123` (unsandboxed per memory), `bunx agent-browser --args "--no-sandbox" open "http://localhost:8123/?user=Eric&saver=0&welcome=0"`, open Wrench, titlebar menu ▸ Add Test, then Run Tests: the Output panel shows `✓ Test1 › pass (N ms)` and the summary. Change `toEqual(2)` to `toEqual(3)`, run again: a `✗` line with the message; clicking it opens the test at line 6. Screenshot to `$TMPDIR/pr1-output.png`.
+
+- [ ] **Step 5: Commit** — `git add apps/wrench/index.ts apps/wrench/view.ts apps/wrench/store.ts apps/wrench/store.test.ts scripts/check-public-imports.mjs && git commit -m "feat(wrench): Run ▸ Run Tests prints results to Output (Ctrl/⌘+;)"`.
+
+### PR 1 gates and PR
+
+- [ ] `bun run lint && bun run format:check && bun run typecheck`
+- [ ] `bun test sdk/wren/stdlib/testie sdk/wren/runtime/testing sdk/wren/runtime/project-model.test.ts sdk/wren/runtime/project-yaml.test.ts apps/wrench/project-store.test.ts apps/wrench/language-provider.test.ts apps/wrench/store.test.ts apps/wrench/samples.test.ts sdk/wren/reference.test.ts sdk/wren/language/diagnostics.test.ts apps/help/reference.test.ts`
+- [ ] `git push -u origin wrench-testing-1` then `gh pr create --base main --title "feat(wrench): testie-compatible tests — module, runner, Tests section, Run ▸ Run Tests" --attach "$TMPDIR/pr1-output.png#Run Tests in Output" --body-file "$TMPDIR/pr1-body.md"` — the body lists the spec deviations 1, 4, 7, 9, 10, 15, 16 and ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+
+---
+
+# PR 2 — `Run` / `TestForm` drivers and `Fake.*`
+
+Branch: `git checkout -b wrench-testing-2 wrench-testing-1` (retarget to `main` after PR 1 merges).
+
+### Task 2.1: Lift the fakes out of `test-run.ts` into `fakes.ts`, with a simulated clock
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/fakes.ts`
+- Test: `sdk/wren/runtime/testing/fakes.test.ts`
+- Modify: `sdk/wren/runtime/test-run.ts:565-620, 1030-1140` (use `createFakes`; behaviour unchanged)
+
+**Interfaces:**
+- Produces:
+```ts
+export interface FakeClock {
+  /** Epoch ms the program's Date reads; fixed at 2003-09-23 10:08:30 local by default (test-run's instant). */
+  now(): number;
+  set(epochMs: number): void;
+  /** Move time on: timers due by then fire in due order (an `every` re-arms, an `after` runs once). */
+  advance(ms: number): Promise<void>;
+}
+export interface FakeDialogs {
+  /** Queue an answer for the next dialog whose message contains `match` ("" matches any). */
+  answer(match: string, choice: string | boolean | null): void;
+  /** Every message shown, in order ("? message" for a prompt). */
+  shown(): readonly string[];
+  /** An unanswered dialog fails the test (true: the default in the runner) or returns its default (test-run's model). */
+  strict: boolean;
+}
+export interface FakeHttp { respond(url: string, body: string, status?: number): void; requests(): readonly string[]; strict: boolean }
+export interface FakeFilesApi { read(path): string | null; write(path, text): void; exists(path): boolean; list(folder): readonly string[]; readonly map: Map<string, string> }
+export interface Fakes {
+  readonly bindings: readonly ServiceBinding[];
+  readonly files: FakeFilesApi; readonly dialogs: FakeDialogs; readonly http: FakeHttp; readonly clock: FakeClock;
+  readonly clipboard: { text: string }; readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
+  readonly printer: { pages(): readonly PrintedDocument[] };
+  /** test-run.ts's TestRunOptions seeds: answers, files, web, network, mailbox, chat, sessions, shelf, sharing, screenName, apps. */
+  readonly timers: FakeTimerTable;     // what test-run's timers()/tick() read
+  reset(): void;                        // fresh state, same bindings (between tests)
+}
+export function createFakes(opts: FakeOptions = {}): Fakes
+```
+`FakeTimerTable` is the `userTimers` array + `makeTimer` from test-run.ts, each timer now carrying `due: number` (clock.now + ms at arm). `tick(id)` keeps its semantics; `advance(ms)` is: `const end = now + ms; loop: pick the live, enabled timer with the smallest due ≤ end; set now = due; fire it (re-arm `every`/`timer` at due + ms, kill `after`); until none; now = end`. Firing runs the same `fn`/`ticks` path `tick` uses and awaits the callbacks' interprets through a `settle` hook the host passes in (`FakeOptions.settle?: () => Promise<number>`).
+
+- [ ] **Step 1: Failing tests** (`fakes.test.ts`, headless: no VM)
+```ts
+import { describe, expect, test } from "bun:test";
+import { createFakes } from "./fakes.ts";
+
+describe("fakes", () => {
+  test("the clock is frozen at test-run's instant and moves only by set/advance", async () => {
+    const f = createFakes();
+    expect(new Date(f.clock.now()).getFullYear()).toBe(2003);
+    f.clock.set(Date.UTC(2026, 0, 1));
+    expect(f.clock.now()).toBe(Date.UTC(2026, 0, 1));
+    await f.clock.advance(1500);
+    expect(f.clock.now()).toBe(Date.UTC(2026, 0, 1) + 1500);
+  });
+  test("advance fires due timers in order; every re-arms, after runs once", async () => {
+    const fired: string[] = [];
+    const f = createFakes();
+    f.timers.make("every", 100, () => void fired.push("e"));
+    f.timers.make("after", 250, () => void fired.push("a"));
+    await f.clock.advance(300);
+    expect(fired).toEqual(["e", "e", "a", "e"]);
+    await f.clock.advance(100);
+    expect(fired).toEqual(["e", "e", "a", "e", "e"]);
+  });
+  test("dialogs: queued answers match by text; strict mode refuses an unanswered one", () => {
+    const f = createFakes();
+    f.dialogs.answer("Save", "Yes");
+    expect(f.dialogs.take("Save changes?", "No")).toBe("Yes");
+    expect(() => f.dialogs.take("Delete?", "No")).toThrow(/no answer was queued for the dialog "Delete\?"/);
+    f.dialogs.strict = false;
+    expect(f.dialogs.take("Delete?", "No")).toBe("No");
+    expect(f.dialogs.shown()).toEqual(["Save changes?", "Delete?", "Delete?"]);
+  });
+  test("http: a stubbed URL answers; an unstubbed one is refused in strict mode and a 404 otherwise", () => {
+    const f = createFakes();
+    f.http.respond("https://x/a", "A");
+    expect(f.http.reply("https://x/a")).toMatchObject({ status: 200, body: "A" });
+    expect(() => f.http.reply("https://x/b")).toThrow(/no response was stubbed for https:\/\/x\/b/);
+    f.http.strict = false;
+    expect(f.http.reply("https://x/b")).toMatchObject({ status: 404 });
+    expect(f.http.requests()).toEqual(["https://x/a", "https://x/b", "https://x/b"]);
+  });
+  test("reset clears state but keeps the binding objects", () => {
+    const f = createFakes();
+    const before = f.bindings;
+    f.files.write("/Home/a.txt", "x");
+    f.reset();
+    expect(f.files.exists("/Home/a.txt")).toBe(false);
+    expect(f.bindings).toBe(before);
+  });
+});
+```
+(`dialogs.take(message, fallback)` and `http.reply(url)` are the internal entry points the stubs call; expose them on the interfaces.)
+
+- [ ] **Step 2: Run** — `bun test sdk/wren/runtime/testing/fakes.test.ts` → FAIL.
+
+- [ ] **Step 3: Implement `fakes.ts`** by MOVING the stub code out of `test-run.ts` (`stub(Files…)`, `Clipboard`, `Dialog`, `Timers`/`Timer`, `DateDesc`, `Audio`, `Identity`, `Http`, `Printer`, `AppsDesc`, the room/mail/nostr/chat/session/shelf/sharing hub bindings) into `createFakes`, parametrized by a mutable `state` object that `reset()` replaces. `DateDesc.now` reads `clock.now()`; `Timers.every/after` and `Timer.new` go through `timers.make(kind, ms, fn, enabled)` which stamps `due = clock.now() + ms`. `Dialog` stubs call `dialogs.take(message, fallback)`: with `strict`, a message with no queued answer throws `new Error(\`no answer was queued for the dialog "${message}"\`)`; test-run passes `strict: false` and seeds `answers` as before (an `answers` seed is `answer("", v)` per entry). `Http` stubs call `http.reply(url)` (strict throws `no response was stubbed for ${url}`; test-run passes `strict: false` + `web` seed). Keep `tones`/`printed`/`clipboard` as they are, behind the `audio`/`printer`/`clipboard` views.
+- Then in `test-run.ts`: `const fakes = createFakes({ answers: opts.answers, files: opts.files, web: opts.web, network, mailbox, chat, sessions, shelf, sharing, screenName, apps, strictDialogs: false, strictHttp: false, settle: () => settled() })` and `hosts.bindings: fakes.bindings`; `timers()`/`tick()`/`messages`/`clipboard`/`tones`/`audio`/`printed` read from `fakes`. Every existing test-run consumer must pass unchanged.
+
+- [ ] **Step 4: Run** — `bun test sdk/wren/runtime/testing/fakes.test.ts sdk/wren/runtime/run-forms.test.ts sdk/wren/runtime/test-painter.test.ts sdk/wren/runtime/document-runtime.test.ts sdk/wren/runtime/tray-model.test.ts apps/wrench/samples.test.ts` → PASS (these are the heaviest consumers of the moved stubs; also run any `*.test.ts` under `sdk/wren/runtime/` that `grep -l "answers:\|files:\|web:" sdk/wren/runtime/*.test.ts` lists).
+
+- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/fakes.ts sdk/wren/runtime/testing/fakes.test.ts sdk/wren/runtime/test-run.ts && git commit -m "refactor(wren): test-run's fakes become createFakes with a simulated clock"`.
+
+### Task 2.2: Promote the headless program host (`startProgramHost`)
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/program-host.ts` (the body of `startTestRun`, moved)
+- Modify: `sdk/wren/runtime/test-run.ts` → a thin wrapper; `scripts/check-public-imports.mjs` PUBLIC_WREN (`runtime/testing/program-host`)
+- Test: `sdk/wren/runtime/testing/program-host.test.ts`
+
+**Interfaces:**
+- Produces: `export interface ProgramHostOptions extends TestRunOptions { readonly fakes?: Fakes; readonly thread?: "main" | "worker"; readonly watchdog?: WrenWatchdogOptions }` and `export async function startProgramHost(p: ProjectDoc, opts: ProgramHostOptions = {}): Promise<ProgramHost>` where `ProgramHost` is today's `TestRun` interface plus `readonly fakes: Fakes`, `focusedControl(): string | null` (the last control a driver touched), `close(form?: string): Promise<number>` (dispatch `[formId, "close"]` through `WrenchHost_.dispatch_`, the modal loop's tuple), `dispose(): Promise<void>`, and `vm` typed as `{ interpret; errors(); output(); dispose; debugger?; watchdog? }` (the host's own capture, not `TestVM`).
+- `startTestRun(p, opts)` in `test-run.ts` = `startProgramHost(p, { ...opts, thread: opts.stepInto ? "worker" : "main" })` and returns the same `TestRun` shape (`vm` as before).
+
+- [ ] **Step 1: Failing test**
+```ts
+// sdk/wren/runtime/testing/program-host.test.ts
+import { describe, expect, test } from "bun:test";
+import { addControl, setCode, setHandler } from "../form-model.ts";
+import { blankProject, replaceForm } from "../project-model.ts";
+import { startProgramHost } from "./program-host.ts";
+import { createFakes } from "./fakes.ts";
+
+function project() {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10, width: 80, height: 24 }, id: "c_b", name: "go" }).doc;
+  doc = setHandler(doc, "c_b", "Click", "goClick");
+  doc = setCode(doc, `import "gui/form" for Form
+import "system/dialog" for Dialog
+import "std/time" for Date
+class Form1 is Form {
+  goClick() { Dialog.alert("now %(Date.now.year)") }
+}
+`);
+  return replaceForm(p, "f_1", doc);
+}
+
+describe("startProgramHost", () => {
+  test("boots on a worker VM with a watchdog and shared fakes; close() unloads the form", async () => {
+    const fakes = createFakes();
+    fakes.clock.set(Date.UTC(2030, 5, 1));
+    const host = await startProgramHost(project(), { fakes, thread: "worker", watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() } });
+    expect(host.shown()).toEqual(["Form1"]);
+    expect(await host.click("go")).toBe(0);
+    expect(fakes.dialogs.shown()).toEqual(["now 2030"]);
+    expect(host.focusedControl()).toBe("go");
+    await host.close();
+    expect(host.shown()).toEqual([]);
+    await host.dispose();
+  });
+  test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
+    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, `import "gui/form" for Form
+class Form1 is Form {
+  Form_Click() { while (true) {} }
+}
+`));
+    const host = await startProgramHost(p, { thread: "worker", watchdog: { budgetMs: 300, onNotResponding: (c) => c.end() } });
+    expect(await host.fire("Form", "Click")).not.toBe(0);
+    await host.dispose();
+  }, 10000);
+});
+```
+(`wireByName` is not used: `setHandler` wires Click explicitly; the second test wires `Form_Click` via `setFormHandler(doc, "Click", "Form_Click")` — use it.)
+
+- [ ] **Step 2: Run** — FAIL (module not found).
+
+- [ ] **Step 3: Implement** — move `startTestRun`'s body into `startProgramHost`. Replace `createTestVM({...})` with `createVM({ thread: opts.thread ?? "main", stdlib: true, modules, mainPath, library, methods, hosts: { bindings: fakes.bindings, onBindings, caller, callbacks }, program, debug (when stepInto), watchdog: opts.watchdog, write: (t) => chunks.push(t), onError: (type, module, line, message) => errors.push(…) })` and expose `vm = { id, interpret, output: () => chunks.join(""), errors: () => errors.slice(), reset, dispose, debugger, watchdog }`. `fakes = opts.fakes ?? createFakes({ …seeds from opts, strictDialogs: false, strictHttp: false })`; when `opts.fakes` is given, the seeds in `opts` are ignored (the caller seeded them). Track `focused` in `click`/`input`/`type`/`fire` (set to the control's name). `close(form?)`: `const id = form ? formOf(form) : p.forms[0]!.id; return vm.interpret(\`WrenchHost_.dispatch_(${JSON.stringify([id, "close"])})\`, { library: true })` then `settled()`. `dispose()` = `vm.dispose()` + dispose fakes' hubs only when the host made them.
+- `test-run.ts` keeps its header comment, re-exports `TestRun`/`TestRunOptions`/`PrintedDocument` types and defines `startTestRun` as the wrapper above (`vm` must still satisfy `TestVM`'s shape: `id`, `interpret`, `output`, `errors`, `reset`, `dispose`, `debugger?`).
+
+- [ ] **Step 4: Run** — `bun test sdk/wren/runtime/testing/program-host.test.ts sdk/wren/runtime/step-into.test.ts sdk/wren/runtime/run-forms.test.ts sdk/wren/runtime/test-painter.test.ts apps/wrench/samples.test.ts` → PASS.
+
+- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/program-host.ts sdk/wren/runtime/testing/program-host.test.ts sdk/wren/runtime/test-run.ts scripts/check-public-imports.mjs && git commit -m "refactor(wren): the headless program host is startProgramHost; test-run wraps it"`.
+
+### Task 2.3: The `system/testing` contract and TypeScript classes
+
+**Files:**
+- Create: `sdk/system/testing/internal/host.ts`, `sdk/system/testing.ts`
+- Generated: `sdk/wren/generated/system/testing/*`, `docs/wren/SIGNATURES.md`, `docs/wren/declarations/system/testing.wren` (by `bun run build:wren-bindings`)
+- Test: `sdk/system/testing.test.ts` (headless, over a fake context)
+
+**Interfaces:**
+- Produces (`internal/host.ts`):
+```ts
+export interface DriverModifiers { readonly shift?: boolean; readonly ctrl?: boolean; readonly alt?: boolean; readonly meta?: boolean }
+export interface FormDriver {
+  readonly name: string;
+  control(name: string): Widget;                       // throws `Form1 has no control "x"`
+  isShown(): boolean;
+  click(name: string): Promise<void>;
+  doubleClick(name: string): Promise<void>;
+  type(name: string, text: string): Promise<void>;
+  press(key: string, modifiers?: DriverModifiers): Promise<void>;
+  select(name: string, value: string): Promise<void>;
+  drag(from: string, to: string): Promise<void>;
+  pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  advance(ms: number): Promise<void>;
+  close(): Promise<void>;
+  open(form: string): Promise<FormDriver>;             // another form of the same running program
+}
+export interface TestingContext {
+  start(): Promise<FormDriver>;
+  open(form: string): Promise<FormDriver>;
+  readonly fakes: Fakes;                               // import type from sdk/wren is NOT allowed here: declare the subset this module needs
+}
+```
+Because `sdk/system` cannot import `sdk/wren`, `host.ts` declares its own `FakeSet` interface (the `files/dialogs/http/clock/clipboard/audio/printer` views with the methods the Wren classes call) and `Fakes` in `fakes.ts` structurally satisfies it (add `satisfies FakeSet` there in Task 2.4).
+```ts
+let provider: (() => TestingContext | null) | null = null;
+/** Installed by the test runner (sdk/wren/runtime/testing/runner.ts). */
+export function setTestingHost(fn: (() => TestingContext | null) | null): void { provider = fn; }
+/** The test running now; throws when none is (Run and Fake work only inside a test). */
+export function currentTest(): TestingContext {
+  const cx = provider?.();
+  if (!cx) throw new YoreError("Run and Fake work only inside a running test.", "NO_TEST");
+  return cx;
+}
+```
+- Produces (`sdk/system/testing.ts`, `@wren-service`): classes `Run` (static `start(): Promise<TestForm>`, `open(form: string): Promise<TestForm>`), `TestForm` (private ctor; `name`, `app: TestApp`, `shown: boolean` getters; `control(name): Widget`; the drivers above returning `Promise<void>`; `close()`), `TestApp` (private ctor; `open(form): Promise<TestForm>`), `Fake` (static getters `files: FakeFiles`, `http: FakeHttp`, `dialogs: FakeDialogs`, `clock: FakeClock`, `clipboard: FakeClipboard`, `audio: FakeAudio`, `printer: FakePrinter`), and the seven fake classes (private ctors):
+  - `FakeFiles`: `write(path, text)`, `read(path): string` (aborts `NOT_FOUND` when absent), `exists(path): boolean`, `list(folder): string[]`.
+  - `FakeHttp`: `respond(url, body)`, `respond(url, status, body)` → one TS method `respond(url: string, bodyOrStatus: string | number, body?: string)` typed with `@wren-type`? No: write two TS overload-free methods `respond(url: string, body: string): void` and `respondWith(url: string, status: number, body: string): void` and give the second `@wren-name respond` — the generator keys overloads by arity, so both become `respond(_,_)` / `respond(_,_,_)`. `requests: string[]` getter.
+  - `FakeDialogs`: `answer(match, choice: string)`, `answerYes(match)`/`answerNo(match)` (a confirm's boolean — `@wren-name` them `answer`? No: a `string | boolean` union param is a `oneOf` of scalars, allowed: `answer(match: string, choice: string | boolean): void`), `shown: string[]` getter.
+  - `FakeClock`: `set(epochMs: number)` (`Date` value crosses as fields; take a `number` and document `Date.now.epoch`), `advance(ms: number): Promise<void>`, `now: number` getter.
+  - `FakeClipboard`: `text: string` getter/setter pair → `text` property via `getText()`/`text(v)` fluent? Keep plain: `read(): string`, `write(text)`.
+  - `FakeAudio`: `played: Record<string, string | number | boolean>[]`? Tone options are JSON — `played: JsonValue` with `@wren-type List(of Map)`.
+  - `FakePrinter`: `pages: number` (count of printed documents' pages) and `text: string` (every printed line joined) — the simplest useful readers; the full `PrintedDocument` shape stays TS-only.
+  Every member: one-sentence JSDoc + a ```` ```wren ```` example. `Run.start`'s example is `if (false) Run.start()` (the harness has no project); `Fake.*` examples run against the harness fakes Task 2.5 installs.
+
+- [ ] **Step 1: Failing test** (`sdk/system/testing.test.ts`)
+```ts
+import { expect, test } from "bun:test";
+import { setTestingHost, currentTest, type TestingContext } from "./testing/internal/host.ts";
+import { Fake, Run } from "./testing.ts";
+
+test("without a runner, Run and Fake abort with NO_TEST", () => {
+  setTestingHost(null);
+  expect(() => currentTest()).toThrow(/only inside a running test/);
+  expect(() => Fake.files).toThrow(/only inside a running test/);
+  await expect(Run.start()).rejects.toThrow(/only inside a running test/);
+});
+
+test("Fake.files reads and writes the active test's files", () => {
+  const files = new Map<string, string>();
+  const cx = { fakes: { files: { read: (p: string) => files.get(p) ?? null, write: (p: string, t: string) => void files.set(p, t), exists: (p: string) => files.has(p), list: () => [...files.keys()] } } } as unknown as TestingContext;
+  setTestingHost(() => cx);
+  Fake.files.write("/Home/a.txt", "hi");
+  expect(Fake.files.read("/Home/a.txt")).toBe("hi");
+  expect(() => Fake.files.read("/Home/b.txt")).toThrow(/NOT_FOUND|There is no/);
+  // The same handle object for the same context (identity for the bindings).
+  expect(Fake.files).toBe(Fake.files);
+  setTestingHost(null);
+});
+```
+(make the first test `async`.)
+
+- [ ] **Step 2: Run** — FAIL.
+
+- [ ] **Step 3: Implement** `host.ts` (above) and `testing.ts` (file-level JSDoc with `@wren-service`, an overview and an `@example` using `Run.start()` under `if (false)`). Each `Fake.<x>` getter: `static get files(): FakeFiles { return FakeFiles.for(currentTest()) }` where `for` is a static maker reading a module-level `WeakMap<TestingContext, FakeFiles>`. Each `TestForm` driver forwards to the `FormDriver`; `control(name)` returns the driver's `Widget`.
+
+- [ ] **Step 4: Generate and check** — `bun run build:wren-bindings` then `bun scripts/build-wren-bindings.mjs --explain Fake` (expect `files` … `printer` as static props), `--explain TestForm` (drivers as methods, `control(_)` returning `Widget`). Fix any generation error it names (an `unknown`, a missing description). Run `bun test sdk/system/testing.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts sdk/wren/gen/not-generated.test.ts apps/help/reference.test.ts` → PASS.
+
+- [ ] **Step 5: Commit** — `git add sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/system/testing.test.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations && git commit -m "feat(system): system/testing — Run, TestForm, Fake.* for Wren tests (generated)"`.
+
+### Task 2.4: The runner installs the testing host; `Run.start()` boots a program VM
+
+**Files:**
+- Modify: `sdk/wren/runtime/testing/runner.ts`, `sdk/wren/runtime/testing/fakes.ts` (`satisfies FakeSet`)
+- Create: `sdk/wren/runtime/testing/form-driver.ts` (`FormDriver` over a `ProgramHost`)
+- Test: `sdk/wren/runtime/testing/form-driver.test.ts`, `sdk/wren/runtime/testing/runner.test.ts` (an end-to-end Wren test using `Run`/`Fake`)
+
+**Interfaces:**
+- Produces: `createFormDriver(host: ProgramHost, formName: string): FormDriver`; in `runner.ts`, a module-level `active: TestingContext | null` with `setTestingHost(() => active)` installed once at import, set for each test's duration, plus a `runLock: Promise<void>` so two `runTests` calls run one after the other (`onWaiting?: () => void` option fires when a run has to wait).
+
+- [ ] **Step 1: Failing driver test**
+```ts
+// sdk/wren/runtime/testing/form-driver.test.ts — over the shopping-list sample
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { parseProject } from "../project-model.ts";
+import { startProgramHost } from "./program-host.ts";
+import { createFakes } from "./fakes.ts";
+import { createFormDriver } from "./form-driver.ts";
+
+const sample = parseProject(readFileSync(new URL("../../../../apps/wrench/samples/shopping-list.wrench", import.meta.url), "utf8"));
+
+describe("FormDriver", () => {
+  test("type + press Enter adds an item; control() is the live widget; a hidden control refuses", async () => {
+    const fakes = createFakes();
+    const host = await startProgramHost(sample, { fakes });
+    const form = createFormDriver(host, "ShoppingForm");
+    await form.type("entry", "milk");
+    await form.press("Enter");
+    expect(host.rows("list")).toHaveLength(1);
+    expect(form.control("entry").kind).toBe("input");
+    await expect(form.click("nope")).rejects.toThrow('ShoppingForm has no control "nope"');
+    host.type("entry", "visible", false);
+    await expect(form.type("entry", "x")).rejects.toThrow("entry is hidden");
+    await host.dispose();
+  });
+  test("advance runs the program's timers on the fake clock", async () => {
+    // a 1-form project with Timers.every(100) { count = count + 1 } in Form_Load — build with setCode as in program-host.test.ts
+    // assert after form.advance(350) that fakes… / host.get(label) shows 3
+  });
+});
+```
+(Check `shopping-list.wrench`'s KeyDown handler name and that Enter adds a row: `rows("list")` — if the sample binds items through a Store, read the Repeater's rows as above.)
+
+- [ ] **Step 2: Run** — FAIL.
+
+- [ ] **Step 3: Implement `form-driver.ts`**
+```ts
+export function createFormDriver(host: ProgramHost, formName: string): FormDriver {
+  const formId = host.formId(formName);          // add `formId(name)` to ProgramHost (formOf)
+  const resolve = (name: string): string => {
+    const id = host.controlId(name, formId);     // add: byName lookup scoped to the form; null → throw
+    if (id === null) throw new Error(`${formName} has no control "${name}"`);
+    if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
+    if (host.get(id, "enabled") === false) throw new Error(`${name} is disabled`);
+    return id;
+  };
+  const failed = (rc: number, what: string) => { if (rc !== 0) throw new Error(`${what} failed: ${host.vm.errors().map((e) => e.message).join("; ")}`); };
+  const driver: FormDriver = {
+    name: formName,
+    control: (name) => host.widget(host.controlId(name, formId) ?? fail(name)),   // add `widget(id)` to ProgramHost
+    isShown: () => host.shown().includes(formName),
+    async click(name) { failed(await host.click(resolve(name)), `click ${name}`); },
+    async doubleClick(name) { failed(await host.fire(resolve(name), "DoubleClick"), `doubleClick ${name}`); },
+    async type(name, text) { failed(await host.input(resolve(name), text), `type into ${name}`); },
+    async press(key, modifiers = {}) {
+      const target = host.focusedControl() ?? "Form";
+      failed(await host.fire(target, "KeyDown", { key, ...modifiers }), `press ${key}`);
+      failed(await host.fire(target, "KeyUp", { key, ...modifiers }), `press ${key}`);
+    },
+    async select(name, value) { const id = resolve(name); host.type(id, "value", value); failed(await host.fire(id, "Change"), `select ${name}`); },
+    async drag(from, to) {
+      const a = resolve(from), b = resolve(to);
+      failed(await host.fire(a, "MouseDown", { x: 1, y: 1 }), `drag ${from}`);
+      failed(await host.fire(b, "MouseMove", { x: 1, y: 1 }), `drag ${from}`);
+      failed(await host.fire(b, "MouseUp", { x: 1, y: 1 }), `drag ${from}`);
+    },
+    async pointer(name, phase, x, y) { failed(await host.fire(resolve(name), phase === "down" ? "MouseDown" : phase === "up" ? "MouseUp" : "MouseMove", { x, y }), `pointer ${name}`); },
+    async advance(ms) { await host.fakes.clock.advance(ms); },
+    async close() { failed(await host.close(formName), `close ${formName}`); },
+    async open(form) { failed(await host.fire("Form", "Load", {}, form) /* or show through WrenchForms_.byId_(id).show() */, `open ${form}`); return createFormDriver(host, form); },
+  };
+  return driver;
+}
+```
+`open(form)` interprets `startSource({ form: host.formId(form) })` as a library line (the same `.show()` the startup uses) — add `showForm(name)` to `ProgramHost` for it. `press` on a `Checkbox`/`Button` with Enter/Space: the KeyDown reaches the form's handler route only; the toolkit's own key activation is not simulated here (document).
+
+- [ ] **Step 4: Wire the runner** — in `runner.ts`:
+```ts
+import { setTestingHost, type TestingContext, type FormDriver } from "../../../system/testing/internal/host.ts";
+let active: TestingContext | null = null;
+setTestingHost(() => active);
+let runLock: Promise<void> = Promise.resolve();
+```
+`runTests` chains on `runLock` (`const mine = runLock.then(run); runLock = mine.catch(() => {}); if (lockBusy) opts.onWaiting?.()`). Per test: `const fakes = createFakes({ strictDialogs: true, strictHttp: true, settle })`; create the test VM with `hosts.bindings: fakes.bindings` ONCE per file (fakes `reset()` between tests; bindings are stable objects). Per test, before `run_`: `let program: ProgramHost | null = null; active = { fakes, start: () => program ? Promise.resolve(createFormDriver(program, program.startupForm())) : boot(), open: (f) => boot().then(d => d.open(f)) }` where `boot()` = `startProgramHost(opts.project, { fakes, thread: "worker", file: opts.file, libraries: opts.libraries, watchdog: { budgetMs: timeoutMs, onNotResponding: (c) => c.end() } })` (a worker: `createVM` requires it for the watchdog). After the test: `active = null; await program?.dispose(); fakes.reset()`. `settle` for `advance` = `() => program?.settled() ?? Promise.resolve(0)` (expose `settled()` on `ProgramHost`). A `startProgramHost` boot failure (the project does not compile) rejects `Run.start()` → the test fails with that message ✓.
+
+- [ ] **Step 5: End-to-end runner test** (append to `runner.test.ts`, over `shopping-list.wrench` parsed as in the driver test)
+```ts
+  test("a Wren test drives the startup form through Run and reads Fake.dialogs", async () => {
+    const results: TestResult[] = [];
+    await runTests({
+      project: sample,
+      files: [{ id: "t", name: "T", code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run, Fake
+Testie.test("Shopping") {|it|
+  it.should("add an item") {
+    var form = Run.start()
+    form.type("entry", "milk")
+    form.press("Enter")
+    Expect.value(form.control("entry").value).toEqual("")
+    Expect.value(form.shown).toBe(true)
+  }
+  it.should("start fresh each test") {
+    var form = Run.start()
+    Expect.value(Run.start()).toBe(form)
+  }
+  it.should("refuse a hidden control, naming it") {
+    var form = Run.start()
+    form.control("entry").visible(false)
+    Expect.that { form.type("entry", "x") }.toAbortWith("entry is hidden")
+  }
+}
+` }],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["add an item", "pass", undefined], ["start fresh each test", "pass", undefined], ["refuse a hidden control, naming it", "pass", undefined],
+    ]);
+  }, 20000);
+```
+(`Expect.value(Run.start()).toBe(form)`: two handles on one host object compare equal in Wren only if the bindings intern by identity — they do (`ids: Map<object, string>`); if `==` on handles is not identity, compare `.name` instead.)
+
+- [ ] **Step 6: Run** — `bun test sdk/wren/runtime/testing/form-driver.test.ts sdk/wren/runtime/testing/runner.test.ts` → PASS.
+
+- [ ] **Step 7: Commit** — `git add sdk/wren/runtime/testing/form-driver.ts sdk/wren/runtime/testing/form-driver.test.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/fakes.ts sdk/wren/runtime/testing/program-host.ts && git commit -m "feat(wren): Run.start boots a program VM per test; form drivers; fakes shared by both VMs"`.
+
+### Task 2.5: Fresh program after close; `Fake.dialogs`, `Fake.http`, `Fake.files`, `Fake.clock` from Wren; Help examples
+
+**Files:**
+- Modify: `sdk/wren/runtime/testing/runner.test.ts`, `runner.ts`, `apps/help/wren-examples.test.ts`
+
+- [ ] **Step 1: Failing tests** (append; project = program-host.test.ts's dialog project plus a `Files.writeText("/Home/list.json", "[]")` in `goClick` and a `Http.fetch("https://api/x").text` into a label — build with `setCode`)
+```ts
+  test("Run.start after close boots a fresh program; Fake.dialogs/files/http/clock drive the program", async () => {
+    // Wren:
+    //   Fake.dialogs.answer("Save", "Yes"); var f = Run.start(); f.click("go")
+    //   Expect.value(Fake.dialogs.shown.count).toEqual(1)
+    //   Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
+    //   f.close(); var g = Run.start(); Expect.value(g.shown).toBe(true)   // a fresh boot, not the closed handle
+    //   Fake.http.respond("https://api/x", "pong"); g.click("fetch"); Expect.value(g.control("label").text).toEqual("pong")
+    //   Fake.clock.set(0); g.click("stamp"); Expect.value(g.control("label").text).toEqual("1970")
+    // and: an unstubbed Http.fetch fails the test naming the URL; an unanswered Dialog.confirm fails naming its text.
+  });
+```
+Write the Wren as a real test file in the test (two tests: one for the happy path, one asserting the two refusals' messages: `no response was stubbed for https://api/other` and `no answer was queued for the dialog "Really?"`).
+
+- [ ] **Step 2: Run** — FAIL where `Run.start()` after `close()` returns the old handle.
+
+- [ ] **Step 3: Implement** — in the runner's context: `start()` boots again when `program && program.shown().length === 0` (the program closed its last form), disposing the old host first. Dialog/Http refusals already throw from the fakes (strict) — the message reaches the Wren fiber as the abort message ✓.
+
+- [ ] **Step 4: Help examples** — in `apps/help/wren-examples.test.ts`'s `fakeDesktop()`, install the testing host for the examples: `setTestingHost(() => exampleContext)` where `exampleContext = { fakes: createFakes({ strictDialogs: false, strictHttp: false }), start: () => Promise.reject(new Error("no project in the examples")), open: … }`. Every `Fake.*` example in `sdk/system/testing.ts` then runs (`Fake.files.write("/Home/x.txt", "hi")` … `//> hi`). Run: `bun test apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts` → PASS.
+
+- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts apps/help/wren-examples.test.ts && git commit -m "feat(wren): fakes from Wren (dialogs, files, http, clock); fresh program after close"`.
+
+### Task 2.6: `advance` with a re-arming `every` is bounded
+
+**Files:**
+- Modify: `sdk/wren/runtime/testing/fakes.test.ts`
+
+- [ ] **Step 1:** Add: an `every(10)` timer whose callback arms another `every(10)` each tick; `await clock.advance(100)` resolves with `now` advanced exactly 100 and at most 10 + 9 + … firings counted — assert the promise settles (wrap in `Promise.race` with a 2 s rejection). **Step 2:** Run → if it hangs, `advance`'s loop must schedule by the snapshot of timers due ≤ end and only re-arm beyond `end` after the loop (fix). **Step 3:** Commit `git add sdk/wren/runtime/testing/fakes.ts sdk/wren/runtime/testing/fakes.test.ts && git commit -m "test(wren): advance() is bounded by its ms even when timers re-arm"`.
+
+### PR 2 gates and PR
+
+- [ ] `bun run lint && bun run format:check && bun run typecheck` (includes `build-wren-bindings --check`)
+- [ ] `bun test sdk/wren/runtime/testing sdk/system/testing.test.ts sdk/wren/runtime/run-forms.test.ts sdk/wren/runtime/step-into.test.ts sdk/wren/runtime/test-painter.test.ts apps/wrench/samples.test.ts apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts`
+- [ ] Browser check: in Wrench, Add Test → paste a `Run.start()` form test against the project's Form1 → Run Tests: Output shows ✓; a `form.click("missing")` test shows ✗ with `Form1 has no control "missing"`. Screenshot `$TMPDIR/pr2-output.png`.
+- [ ] `git push -u origin wrench-testing-2`; `gh pr create --base main --title "feat(system): system/testing — Run, TestForm and Fake.* for Wrench tests" --attach "$TMPDIR/pr2-output.png#A form test in Output"`; body lists deviations 1, 2, 3, 5, 6, 8, 12, 14.
+
+---
+
+# PR 3 — Tests panel, gutter ▶, Debug Test, run on save
+
+Branch: `git checkout -b wrench-testing-3 wrench-testing-2`.
+
+### Task 3.1: The Tests model (pure)
+
+**Files:**
+- Create: `apps/wrench/tests-model.ts`
+- Test: `apps/wrench/tests-model.test.ts`
+
+**Interfaces:**
+- Produces:
+```ts
+export type TestRunPhase = "idle" | "waiting" | "running" | "done";
+export interface TestsModel {
+  readonly phase: ReadSignal<TestRunPhase>;
+  readonly results: ReadSignal<readonly TestResult[]>;
+  readonly filter: Signal<string>;                       // the panel's filter field
+  readonly nodes: ReadSignal<TreeNode[]>;                // file → suite → section → test, filtered
+  readonly summary: ReadSignal<string>;                  // "23 passed, 1 failed, 2 skipped" / "Running… 3 of 26"
+  readonly selected: Signal<string | null>;              // a node id
+  readonly selectedResult: ReadSignal<TestResult | null>;
+  readonly failed: ReadSignal<readonly TestFilter[]>;    // Rerun Failed's filters (one per failed test)
+  readonly marks: ReadSignal<ReadonlyMap<string, readonly { line: number; status: TestStatus }[]>>;  // per file, for the gutter (from outlines + results)
+  begin(expected: readonly { file: string; name: string; outline: readonly TestMark[] }[], filter?: TestFilter): void;
+  waiting(): void;
+  result(r: TestResult): void;
+  finish(summary: TestSummary): void;
+  reset(): void;
+}
+export function createTestsModel(): TestsModel;
+export function nodeId(file: string, path: readonly string[]): string;   // `${file}\u0000${path.join("\u0000")}`
+```
+Node labels: a file node is the test module's name; a test node's icon by status: `check` (pass), `close` (fail), `minus` (skip), `plus` (new-snapshot), `clock` (not run yet) — confirm each `px-` name exists in `css/icons.css`. Timing in the node's `detail`? `TreeNode` has `toggles`/`muted`; put the ms in the label suffix ` (12 ms)` for test rows.
+
+- [ ] **Step 1: Failing tests**
+```ts
+import { describe, expect, test } from "bun:test";
+import { root } from "../../sdk/std/signal.ts";
+import { createTestsModel, nodeId } from "./tests-model.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+
+const CODE = `import "wren-testie/testie" for Testie
+Testie.test("Score") {|it, skip|
+  it.describe("lines") { it.should("one") {} it.should("four") {} }
+  skip.should("later") {}
+}
+`;
+describe("tests model", () => {
+  test("begin lists every known test as pending; results update rows, marks and the summary", () => {
+    root(() => {
+      const m = createTestsModel();
+      m.begin([{ file: "t_1", name: "ScoreTest", outline: testOutline(CODE) }]);
+      expect(m.phase.get()).toBe("running");
+      expect(m.nodes.get()[0]).toMatchObject({ id: "t_1", label: "ScoreTest" });
+      const suite = m.nodes.get()[0]!.children![0]!;
+      expect(suite.label).toBe("Score");
+      expect(suite.children!.map((n) => n.label)).toEqual(["lines", "later"]);
+      m.result({ file: "t_1", path: ["Score", "lines", "one"], status: "pass", ms: 3 });
+      m.result({ file: "t_1", path: ["Score", "lines", "four"], status: "fail", ms: 5, failure: { message: "boom", line: 3 } });
+      m.result({ file: "t_1", path: ["Score", "later"], status: "skip", ms: 0 });
+      expect(m.summary.get()).toBe("Running… 3 of 3");
+      m.finish({ passed: 1, failed: 1, skipped: 1, newSnapshots: 0, ms: 9 });
+      expect(m.summary.get()).toBe("1 passed, 1 failed, 1 skipped (9 ms)");
+      expect(m.marks.get().get("t_1")).toEqual([
+        { line: 2, status: "fail" },         // the suite line takes its worst child's status
+        { line: 3, status: "fail" },         // `lines` section and both tests sit on line 3; the worst wins per line
+        { line: 4, status: "skip" },
+      ]);
+      expect(m.failed.get()).toEqual([{ file: "t_1", path: ["Score", "lines", "four"] }]);
+      m.selected.set(nodeId("t_1", ["Score", "lines", "four"]));
+      expect(m.selectedResult.get()?.failure?.message).toBe("boom");
+    });
+  });
+  test("the filter narrows rows by any path part, case-insensitively", () => {
+    root(() => {
+      const m = createTestsModel();
+      m.begin([{ file: "t_1", name: "ScoreTest", outline: testOutline(CODE) }]);
+      m.filter.set("FOUR");
+      expect(m.nodes.get()[0]!.children![0]!.children![0]!.children!.map((n) => n.label)).toEqual(["four"]);
+    });
+  });
+});
+```
+
+- [ ] **Step 2: Run** — `bun test apps/wrench/tests-model.test.ts` → FAIL. **Step 3:** Implement with signals/computeds (pending rows from the outline's `test`/`skip` marks keyed by `nodeId`; a result replaces the row's status; a result for a path the outline missed is appended under its suite). **Step 4:** Run → PASS. **Step 5:** `git add apps/wrench/tests-model.ts apps/wrench/tests-model.test.ts && git commit -m "feat(wrench): the Tests panel model"`.
+
+### Task 3.2: `CodeEditor.testMarks` — a ▶ gutter with status
+
+**Files:**
+- Modify: `sdk/gui/internal/widgets/code-editor.ts:242-250` (new state + methods), the `CodeEditor` state type it writes, `sdk/platform/renderer/dom/code-editor.ts:1472-1480, 1727, 1790-1840` (gutter width, controls), `sdk/platform/renderer/types.ts` (the `gutter` event's `kind` union)
+- Test: `sdk/gui/internal/widgets/code-editor.test.ts`
+
+**Interfaces:**
+- Produces: `CodeEditor.testMarks(marks: readonly CodeEditorTestMark[] | null): this` with `CodeEditorTestMark = { line: number; status: "none" | "pass" | "fail" | "skip" | "new" }`; `CodeEditor.onTestMarkClick(handler: (line: number, bounds: { left; top; right; bottom }) => void): this`. `null` (default): no gutter; `[]`: the gutter with no marks. Realized in the DOM renderer as a 16px column (after the breakpoint column, before fold) holding a `button` per marked line showing the `play` glyph (`px-play`) tinted by status (none: fg .5, pass: `--c-success`, fail: `--c-danger`, skip: fg .35, new: `--c-accent`); a click applies a `gutter` event with `kind: "test"`, which the widget turns into `onTestMarkClick(line, bounds)`.
+
+- [ ] **Step 1: Failing widget test** (follow the file's existing breakpoint test shape)
+```ts
+test("testMarks is a closed value; a gutter 'test' event reports the line and bounds", () => {
+  const e = new CodeEditor();
+  e.testMarks([{ line: 3, status: "fail" }]);
+  expect(stateOf(e).testMarks).toEqual([{ line: 3, status: "fail" }]);
+  const seen: [number, unknown][] = [];
+  e.onTestMarkClick((line, bounds) => void seen.push([line, bounds]));
+  applyGutter(e, { kind: "test", offset: 12 /* an offset on line 3 */, bounds: { left: 0, top: 0, right: 16, bottom: 20 } });
+  expect(seen[0]![0]).toBe(3);
+});
+```
+(`stateOf`/`applyGutter` are whatever helpers the file already uses for breakpoints — mirror the breakpoint test exactly.)
+
+- [ ] **Step 2: Run** → FAIL. **Step 3:** Implement widget + renderer (the renderer's `button(kind, left, label, glyph)` helper takes `"test"` as a kind; width arithmetic adds `(this.#state.testMarks !== null ? 16 : 0)` in each of the three places breakpoints add 16). **Step 4:** `bun test sdk/gui/internal/widgets/code-editor.test.ts` → PASS; `bun run typecheck` (the no-DOM gate on `sdk/gui` production files). **Step 5:** `git add sdk/gui/internal/widgets/code-editor.ts sdk/gui/internal/widgets/code-editor.test.ts sdk/platform/renderer/dom/code-editor.ts sdk/platform/renderer/types.ts && git commit -m "feat(toolkit): CodeEditor.testMarks — a run gutter with per-line status"`.
+
+### Task 3.3: The Tests panel view, gutter wiring, Rerun Failed, Stop, waiting notice
+
+**Files:**
+- Create: `apps/wrench/tests-view.ts`
+- Modify: `apps/wrench/view.ts` (panel `tests` beside `problems` in `WRENCH_DEFAULT_LAYOUT`'s bottom group and the `closePanel` list; `WrenchViewOptions` gains `tests: TestsModel`, `onRunTests(filter?)`, `onDebugTest(filter)`, `onStopTests()`, `onTestsOnSave(on)`, `testsOnSave: ReadSignal<boolean>`), `apps/wrench/code-view.ts` (`CodeSource.testMarks?: ReadSignal<readonly CodeEditorTestMark[]>`, `onTestMark?`), `apps/wrench/index.ts` (model owned per entry; `runProjectTests` feeds it; Output lines stay)
+
+**Interfaces:**
+- Produces: `createTestsView(opts: { model: TestsModel; onRunAll(): void; onRerunFailed(): void; onStop(): void; onSelect(result: TestResult): void; menu: Menu }): { root: Widget }` — a column: `Toolbar` (`ToolButton` Run All `play` / Rerun Failed `reload` / Stop `stop`, `Spacer`, `SearchField` bound to `model.filter`), a `SplitView` with the `Tree` (nodes from `model.nodes`, `value` ↔ `model.selected`, `onSelect` → `onSelect(result)` when the node has one) and a detail `Box` (the failure message in a `CodeBlock`, then `expected`/`actual` rows as `FormRow`s when present, else "Select a failed test."), a `StatusBar` showing `model.summary` and, while `phase === "waiting"`, "Waiting for another project's tests…".
+
+- [ ] **Step 1:** Write `tests-view.ts`; register the panel:
+```ts
+    .panel({ id: "tests", title: "Tests", icon: "check-double", minWidth: 200, content: testsView.root, menu: testsMenu })
+```
+with `testsMenu = new Menu().items([new Menu("Run tests on save").indicator("check").bindChecked(opts.testsOnSave).onClick(() => opts.onTestsOnSave(!opts.testsOnSave.get()))])` (use the `Menu` API `grep -n "indicator(\|bindChecked(" sdk/gui/menu.ts sdk/gui/internal/menu-tree.ts` shows). Add `"tests"` after `"problems"` in the default bottom tab group and in the closed list.
+- Gutter: `buildCode(unit)` for a test unit passes `testMarks: computed(() => opts.tests.marks.get().get(unit) ?? testOutline(code).filter(m => m.kind !== "section" || true).map(m => ({ line: m.line, status: "none" })))` — every suite/section/test line gets a ▶ with status `none` until a result arrives; `onTestMark(line, bounds)` opens `openMenu({ menu: new Menu().items([new Menu("Run").onClick(() => opts.onRunTests({ file: unit, path })), new Menu("Debug").onClick(() => opts.onDebugTest({ file: unit, path }))]), x: bounds.right, y: bounds.top })` where `path` is the outline mark on that line (the most specific one).
+- Selecting a failure: `onSelect(r)` → `view.showCode(r.file, r.failure?.line ?? 1)`; failures also become editor marks: index.ts keeps `entry.testDiagnostics: Map<unit, CodeEditorDiagnostic[]>` from results (`{ line, message, severity: "error" }`) merged into `setDiagnostics` the way `combinedMarks` merges run marks, cleared on the next run's `begin`.
+- `runProjectTests` now calls `model.begin(files with outlines, filter)` first, `model.result` per result, `model.finish(summary)`; `onWaiting` → `model.waiting()`; Rerun Failed runs `model.failed.get()` one filter at a time (sequential `runProjectTests` calls); Stop → `entry.testRun?.stop()`.
+
+- [ ] **Step 2: Browser verification (agent-browser)** — open Wrench, Add Test, add a second failing test, View ▸ Tests panel: Run All shows the tree with ✓/✗ and the summary; click the ✗ row: the Code tab opens at the failing line with a squiggle; the gutter shows ▶ per test line tinted by status; click a ▶ → Run runs just that test. Screenshots: `$TMPDIR/pr3-panel.png`, `$TMPDIR/pr3-gutter.png`.
+
+- [ ] **Step 3:** `bun run typecheck`; `bun test apps/wrench/tests-model.test.ts apps/wrench/view.test.ts`. **Step 4:** `git add apps/wrench/tests-view.ts apps/wrench/view.ts apps/wrench/code-view.ts apps/wrench/index.ts && git commit -m "feat(wrench): Tests panel, gutter ▶ per test, Rerun Failed, Stop"`.
+
+### Task 3.4: Debug Test
+
+**Files:**
+- Modify: `sdk/wren/runtime/testing/runner.ts` (`debug` option), `apps/wrench/index.ts` (`debugProjectTest(entry, filter)`), `apps/wrench/view.ts` (the debugger panels follow `entry.pause` as they do for a Run)
+- Test: `sdk/wren/runtime/testing/runner.test.ts`
+
+**Interfaces:**
+- Produces: `RunTestsOptions.debug?: { breakpoints: ReadonlyMap<string, readonly number[]>; onPause(pause: WrenDebugPause & { file: string }): void }` → the test VM is created with `debug: { stopOnErrors: true, onPause }` and `vm.debugger.setBreakpoints(lines of that file)` right after creation; `TestRunHandle.debug: { resume(action); breakNow(); setBreakpoints(byUnit); evaluate(source, frame); children(ref); paused(): WrenDebugPause | null } | null`.
+
+- [ ] **Step 1: Failing runner test**
+```ts
+  test("with debug, a breakpoint in the test file stops the test; resume finishes it", async () => {
+    const pauses: number[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: withScore(),
+      files: [{ id: "t_1", name: "T", code: `import "wren-testie/testie" for Testie, Expect
+Testie.test("A") {|it|
+  it.test("one") {
+    var x = Score.clear(1)
+    Expect.value(x).toEqual(100)
+  }
+}
+` }],
+      onResult: () => {},
+      debug: { breakpoints: new Map([["t_1", [5]]]), onPause: (p) => { pauses.push(p.line); handle.debug!.resume("continue"); } },
+    });
+    const summary = await handle.done;
+    expect(pauses).toEqual([5]);
+    expect(summary.passed).toBe(1);
+  }, 10000);
+```
+- [ ] **Step 2: Run** → FAIL. **Step 3:** Implement: pass `debug` through `createVM`; interpret `TestieHost_.run_` with `{ library: true, debug: true }` when debugging (library glue stops only in the caller's program it calls — the test file); the per-test timer must not fire while paused (`watchdog.debugPaused` is handled by the worker client; the runner clears its own timer on `onPause` and re-arms on resume). **Step 4:** Run → PASS.
+- [ ] **Step 5: Wrench wiring** — `debugProjectTest(entry, filter)` = `runProjectTests(entry, filter, { debug: true })`: `breakpoints: entry.breakpoints.lines.get()`, `onPause: (p) => entry.pause.set(toRunPause(p, unit = p.file))` (reuse the mapper `startRun` uses for `RunPause` — the frame's `unit` is the test file, `line` as reported); `opts.debug.*` in the view routes to `entry.testRun?.debug` when a test run is active, else `entry.run?.debug`; the gutter menu's **Debug** row and a Tests-panel row context menu "Debug" call it. Browser check: F9 on a test line, gutter ▶ Debug → Locals shows `x`, F5 continues, the result lands. Screenshot `$TMPDIR/pr3-debug.png`.
+- [ ] **Step 6:** `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts apps/wrench/index.ts apps/wrench/view.ts && git commit -m "feat(wrench): Debug Test runs one test under the debugger in the test worker"`.
+
+### Task 3.5: Run tests on save (per project)
+
+**Files:**
+- Modify: `apps/wrench/settings.ts` (or wherever per-project IDE state is kept — `grep -n "yore.wrench" apps/wrench/settings.ts`), `apps/wrench/index.ts` (`onSave` → run when on), `apps/wrench/settings.test.ts`
+
+- [ ] **Step 1:** Failing test: `testsOnSave(inode)` reads `localStorage["yore.wrench.testsOnSave"]` (a JSON object inode → boolean) through `sdk/platform/storage.ts`'s `readLocalStorage`/`writeLocalStorage`; default false; `setTestsOnSave(inode, on)` persists. **Step 2:** Implement; `onSave` in index.ts: after the save, `if (testsOnSave(entry.id)) void runProjectTests(entry)`. **Step 3:** `bun test apps/wrench/settings.test.ts`. **Step 4:** `git add apps/wrench/settings.ts apps/wrench/settings.test.ts apps/wrench/index.ts && git commit -m "feat(wrench): Run tests on save (per project, Tests panel menu)"`.
+
+### PR 3 gates and PR
+
+- [ ] `bun run lint && bun run format:check && bun run typecheck`
+- [ ] `bun test apps/wrench/tests-model.test.ts apps/wrench/settings.test.ts apps/wrench/view.test.ts sdk/gui/internal/widgets/code-editor.test.ts sdk/wren/runtime/testing apps/wrench/toolbar-rule.test.ts`
+- [ ] agent-browser: write a passing and a failing test, Run All, click through to the failure, Debug one, flip Run tests on save and save. Screenshots `pr3-panel.png`, `pr3-gutter.png`, `pr3-debug.png`.
+- [ ] `git push -u origin wrench-testing-3`; `gh pr create --base main --title "feat(wrench): Tests panel, gutter ▶, Debug Test, run on save" --attach … ×3`; body notes deviation 1's Debug Test consequence.
+
+---
+
+# PR 4 — `Frame` queries, `Snapshot` + review
+
+Branch: `git checkout -b wrench-testing-4 wrench-testing-3`.
+
+### Task 4.1: Replay recorded Painter commands onto any drawing backend
+
+**Files:**
+- Modify: `sdk/platform/drawing/recording-surface.ts` (export `replayCommands`)
+- Test: `sdk/platform/drawing/recording-surface.test.ts`
+
+**Interfaces:**
+- Produces: `export function replayCommands(backend: DrawingBackend, commands: readonly PainterCommand[]): void` — one backend call per command, in order (the inverse of what `RecordingSurface` records; `replayPicture` is the `PictureCommand` twin).
+
+- [ ] **Step 1: Failing test** — record a frame with `makePainter` on a `RecordingSurface` (`clear`, `save`, `translate`, `drawRect`, `drawText`, `restore`), replay it onto a second `RecordingSurface` registered under another id via its `DrawingBackend` face, and assert the second's `end(frame)` equals the first's commands. **Step 2:** FAIL. **Step 3:** Implement a `switch (c.op)` over every `PainterCommand` variant (the compiler's exhaustiveness check over `never` catches a missed one). **Step 4:** PASS. **Step 5:** `git add sdk/platform/drawing/recording-surface.ts sdk/platform/drawing/recording-surface.test.ts && git commit -m "feat(drawing): replayCommands — play a recorded frame onto a backend"`.
+
+### Task 4.2: Rasterise a frame to RGBA and PNG (CanvasKit, in a worker on the page)
+
+**Files:**
+- Create: `sdk/platform/drawing/raster.ts` (client), `sdk/platform/drawing/raster-worker.ts` (module worker), `sdk/platform/drawing/raster-core.ts` (the CanvasKit work, shared by the worker and the bun path)
+- Test: `sdk/platform/drawing/raster.test.ts`
+
+**Interfaces:**
+- Produces (`raster.ts`):
+```ts
+export interface RasterImage { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
+export interface Rasterizer {
+  rasterize(commands: readonly PainterCommand[], size: { width: number; height: number }, scheme: "light" | "dark"): Promise<RasterImage>;
+  encodePng(image: RasterImage): Promise<Uint8Array>;
+  decodePng(png: Uint8Array): Promise<RasterImage>;
+  dispose(): void;
+}
+/** On the page: a module worker owning CanvasKit (workers rule). Under bun (`typeof document === "undefined"`): CanvasKit in-process, as canvaskit-surface.test.ts loads it. */
+export function createRasterizer(): Rasterizer;
+export function diffImages(a: RasterImage, b: RasterImage): { differing: number; diff: RasterImage } | null;   // null when sizes differ; pure
+```
+`raster-core.ts`: `rasterizeWith(kit, …)` builds a `KitSurface(kit, (w, h) => kit.MakeSurface(w, h), { width, height, density: 1 }, { colorScheme: scheme, palette: themePalette(scheme) }, new Map())`, registers it under a fresh id, `replayCommands(surface, commands)` through `drawingBackend(id, frame)`, `flush()`, `snapshot()`; `encodePng` = `kit.MakeImage({ width, height, colorType: RGBA_8888, alphaType: Unpremul, colorSpace: SRGB }, rgba, width * 4).encodeToBytes(kit.ImageFormat.PNG)`; `decodePng` = `kit.MakeImageFromEncoded(bytes).readPixels(0, 0, …)`. The worker protocol: `{ id, op: "rasterize"|"encode"|"decode", … }` → `{ id, result }` with transferables, death handling per `.claude/rules/workers.md`.
+
+- [ ] **Step 1: Failing test** (bun path): rasterise `[clear window, drawRect(2,2,4,4, accent)]` at 10×10 light → `rgba` at (1,1) is the light window colour and at (4,4) the accent (`themePalette("light").accent.rgb`); `encodePng` → bytes start `89 50 4E 47`; `decodePng(encodePng(img))` equals `img`; `diffImages` of two images differing in one pixel reports `differing: 1` and a diff image red there, transparent elsewhere. **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS (`bun test sdk/platform/drawing/raster.test.ts`). **Step 5:** `git add sdk/platform/drawing/raster.ts sdk/platform/drawing/raster-worker.ts sdk/platform/drawing/raster-core.ts sdk/platform/drawing/raster.test.ts && git commit -m "feat(drawing): rasterise recorded frames to RGBA/PNG (CanvasKit in a worker)"`.
+
+### Task 4.3: `Frame` queries (pure) and `TestForm.paint`
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/frame.ts`
+- Test: `sdk/wren/runtime/testing/frame.test.ts`
+- Modify: `sdk/system/testing/internal/host.ts` (`FormDriver.paint(name): Promise<FrameData>`; `FrameData = { commands: PainterCommand[]; width; height; pixel(x, y): Promise<[r,g,b,a]> }`), `sdk/system/testing.ts` (`Frame` class: `commands: JsonValue` (`@wren-type List(of Map)`), `rects`, `circles`, `texts`, `lines`, `paths` getters as lists of records, `textAt(x, y): string | null`, `pixel(x, y): Promise<number[]>` (`[r, g, b, a]`), `size: { width; height }`; `TestForm.paint(name): Promise<Frame>`), `sdk/wren/runtime/testing/form-driver.ts` (`paint` → `host.paint(name)` + the rasterizer for `pixel`), regenerate bindings
+
+**Interfaces:**
+- Produces (`frame.ts`): `frameQueries(commands)` → `{ rects: { x; y; width; height; color: string | null; stroke: boolean }[]; circles: { x; y; radius; color }[]; texts: { text; x; y; size: number; color }[]; lines: { x0; y0; x1; y1; color }[]; paths: number; textAt(x, y): string | null }` where `color` is the PaintSpec's colour text (`paint.color` as recorded) and `textAt` uses RecordingSurface's metric (half the font size per character wide, four fifths tall above the baseline).
+
+- [ ] **Step 1: Failing test** over a hand-built `PainterCommand[]` (one `drawRect`, one `drawRoundRect`, one `drawCircle`, one `drawText` of "hi" at (10, 20) size 16, one `drawLine`, two `drawPath`): `rects` has 2 entries, `texts[0]` is `{ text: "hi", x: 10, y: 20, size: 16 }`, `textAt(12, 15)` → `"hi"`, `textAt(12, 25)` → `null`, `paths` → 2. **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
+- [ ] **Step 5:** `program-host.ts`: `paint(name)` already returns commands; add `paintFrame(name): Promise<{ commands; width; height }>` returning the size it painted at (the same width/height `paintFrame` computes). `form-driver.ts`: `paint(name)` → `{ ...frame, pixel: async (x, y) => { const img = await rasterizer.rasterize(frame.commands, frame, "light"); const i = (y * img.width + x) * 4; return [...img.rgba.subarray(i, i + 4)]; } }` with one `createRasterizer()` per runner, disposed with it. `testing.ts`'s `Frame` wraps `FrameData` with `frameQueries`. Regenerate: `bun run build:wren-bindings`; `--explain Frame`.
+- [ ] **Step 6:** Runner end-to-end (append to `runner.test.ts`, project = test-painter.test.ts's `GAME` form with a Canvas): a Wren test `var f = Run.start().paint("canvas1"); Expect.value(f.rects.count).toEqual(1); Expect.value(f.rects[0]["x"]).toEqual(10); Expect.value(f.textAt(5, 88)).toEqual("size 200x100"); Expect.value(f.pixel(0, 0).count).toEqual(4)` passes.
+- [ ] **Step 7:** `bun test sdk/wren/runtime/testing/frame.test.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/test-painter.test.ts apps/help/wren-examples.test.ts`; `git add sdk/wren/runtime/testing/frame.ts sdk/wren/runtime/testing/frame.test.ts sdk/wren/runtime/testing/form-driver.ts sdk/wren/runtime/testing/program-host.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations && git commit -m "feat(system): Frame — query what a Canvas drew in a test (TestForm.paint)"`.
+
+### Task 4.4: `Snapshot.of(frame|form).matches(name)` — compare, write new, report for review
+
+**Files:**
+- Create: `sdk/wren/runtime/testing/snapshots.ts`
+- Test: `sdk/wren/runtime/testing/snapshots.test.ts`
+- Modify: `protocol.ts` (`TestFailure.snapshot?: { name: string; expectedPath: string; actualPath: string; diffPath: string | null }`; `TestResult.status "new-snapshot"` already exists), `runner.ts` (`snapshots?: SnapshotStore` option; `context.snapshot(...)`), `host.ts` (`TestingContext.snapshot(target: FrameData | FormDriver, name): Promise<"match" | "new" | "different">`), `testing.ts` (`Snapshot` static `of(frame: Frame): SnapshotMatch`, `of(form: TestForm)` → one TS method `of(target: Frame | TestForm)` — a union of two handle classes is a `oneOf` ✓; `SnapshotMatch.matches(name): Promise<void>` aborts on a difference with the message `Snapshot "<name>" differs (N pixels) — review it in the Tests panel.` and records `new`), regenerate
+
+**Interfaces:**
+- Produces (`snapshots.ts`):
+```ts
+export interface SnapshotStore {           // the IDE supplies the folder's reads/writes (VFS); bun tests an in-memory one
+  read(name: string): Promise<Uint8Array | null>;      // snapshots/<name>.png
+  write(name: string, png: Uint8Array): Promise<void>;
+  writeReview(name: string, kind: "new" | "diff", png: Uint8Array): Promise<void>;   // <name>.new.png / <name>.diff.png
+  paths(name: string): { expected: string; actual: string; diff: string };
+}
+export function checkSnapshotName(name: string): string;    // throws on "", "/", "\\", "..", control chars; returns name
+export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, name: string, image: RasterImage): Promise<{ status: "match" | "new" | "different"; differing?: number }>
+```
+`matchSnapshot`: `const stored = await store.read(name)`; none → `store.write(name, await raster.encodePng(image))` → `new`; else decode, `diffImages`; identical → `match`; different (or size mismatch) → write `.new.png` and `.diff.png` → `different`.
+
+- [ ] **Step 1: Failing tests** — in-memory store: first call → `new` and the file exists; same image → `match`; a changed pixel → `different` with `differing: 1`, `.new.png` and `.diff.png` written; `checkSnapshotName("../x")`, `("a/b")`, `("")` throw `Snapshot names are file names: "…" is not one.` (Review Focus 5). **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
+- [ ] **Step 5:** Runner: `RunTestsOptions.snapshots?: SnapshotStore` (when absent, `Snapshot` aborts `Snapshots need a saved project (snapshots/ beside it).`). The context's `snapshot(target, name)`: a `FrameData` → rasterise at 1× light; a `FormDriver` → `host.formSnapshot(formName)`: the form's size as canvas, `clear(window)`, then each Canvas/PictureBox control's recorded frame replayed inside `save/translate(x, y)/clipRect/restore` at the control's rect (add `formSnapshot` to `program-host.ts`, composing `paint`'s commands for every Canvas with a Paint handler and the PictureBox's committed picture replayed through `replayPicture` onto a recording backend). Outcome `new` → the test's result status is `new-snapshot` (the runner marks the current test `new` unless it later fails); `different` → abort with the message above and `failure.snapshot` set from `store.paths(name)`.
+- [ ] **Step 6:** Wrench: `index.ts` builds a VFS `SnapshotStore` over the project's folder (`folder = entry.path.slice(0, lastIndexOf("/"))`, `mkdir(\`${folder}/snapshots\`)` on first write, `readBlob`/`writeBlob` from `sdk/system/files.ts`; a draft project (`/Drafts/`) still works — the folder exists). Tests panel detail for a result with `failure.snapshot`: three `Image`s (`Image.src(await readURL(path))` for expected / actual / diff — `readURL` is `sdk/system/files.ts`'s object-URL reader) in a `Box().flexRow()`, with **Accept** (`writeBlob(expected, await readBlob(actual))`, then `moveToTrash` the `.new`/`.diff`, mark the row `pass`) and **Reject** (trash both); a `new-snapshot` result shows the new image with **Accept** (no-op: already written) and **Reject** (trash it). Toolbar **Accept All** applies Accept to every `different`/`new` result of the run. Regenerate bindings.
+- [ ] **Step 7:** `bun test sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/runner.test.ts` (+ an end-to-end: a Wren test with `Snapshot.of(form.paint("canvas1")).matches("empty board")` is `new-snapshot` on the first run and `pass` on the second, against an in-memory store); browser: run a snapshot test twice, change the drawing, run → the panel's review shows old/new/diff; Accept → green. Screenshot `$TMPDIR/pr4-review.png`.
+- [ ] **Step 8:** `git add sdk/wren/runtime/testing/snapshots.ts sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/protocol.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/program-host.ts sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations apps/wrench/tests-view.ts apps/wrench/index.ts && git commit -m "feat(wrench): picture snapshots — Snapshot.of(…).matches(name) with review (Accept / Reject)"`.
+
+### PR 4 gates and PR
+
+- [ ] `bun run lint && bun run format:check && bun run typecheck`
+- [ ] `bun test sdk/platform/drawing/recording-surface.test.ts sdk/platform/drawing/raster.test.ts sdk/wren/runtime/testing apps/help/wren-examples.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts`
+- [ ] `git push -u origin wrench-testing-4`; `gh pr create --base main --title "feat(wrench): Frame queries and picture snapshots with review" --attach "$TMPDIR/pr4-review.png#Snapshot review"`; body notes deviations 11 and 13.
+
+---
+
+# PR 5 — samples gain tests, the Help chapter, the blog post
+
+Branch: `git checkout -b wrench-testing-5 wrench-testing-4`.
+
+### Task 5.1: Tests in two samples, gated by `samples.test.ts`
+
+**Files:**
+- Modify: `apps/wrench/samples/shopping-list.wrench` (a `tests:` section: a unit test of its Store logic if it has a module, plus a form test: type + Enter adds a row, Backspace on an empty entry does nothing), `apps/wrench/samples/countdown.wrench` (a form test using `Fake.clock`/`form.advance` — read the sample first; if its timer is a tray `Timer`, `advance` drives it), `apps/wrench/samples.test.ts`
+
+- [ ] **Step 1: Failing gate** (append to `samples.test.ts`):
+```ts
+describe("sample tests", () => {
+  for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
+    const p = parseProject(readFileSync(new URL(file, DIR), "utf8"));
+    if (!p.tests.length) continue;
+    test(`${file}: its own tests pass`, async () => {
+      const results: TestResult[] = [];
+      const summary = await runTests({ project: p, files: p.tests, onResult: (r) => results.push(r) }).done;
+      expect(results.filter((r) => r.status === "fail").map((r) => `${r.path.join(" › ")}: ${r.failure?.message}`)).toEqual([]);
+      expect(summary.passed).toBeGreaterThan(0);
+    }, 30000);
+  }
+});
+```
+**Step 2:** Add the `tests:` sections (write them in Wrench, save, copy the YAML — or hand-write; `version: 10` already). **Step 3:** `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts` (the diagnostics gate now scans the test units of shipped samples: zero findings). **Step 4:** `git add apps/wrench/samples/shopping-list.wrench apps/wrench/samples/countdown.wrench apps/wrench/samples.test.ts && git commit -m "feat(wrench): Shopping List and Countdown ship with tests"`.
+
+### Task 5.2: Help ▸ Testing
+
+**Files:**
+- Modify: `apps/wrench/help.md` (a `## Testing` chapter after `## Debugging`)
+
+- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`Run.start`, `Run.open`, `form.control(name)`, the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, `snapshots/` beside the project, review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Shopping List's test file, verbatim). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
+
+### Task 5.3: Blog post
+
+- [ ] Invoke the `session-blog-post` skill for the session that ran PRs 1–5 (one post: the two-VM decision, the `[error object]` discovery, the static-getter/serialized-runs trade, the Random seed gap, the layering contract). File `blog/2026-10-DD-wrench-testing.md` with the frontmatter from `blog/README.md` (full UTC `date`, `session`, `pr`, `tags`, `summary`); no quotes of Eric; do not touch `blog/feed.xml`. `git add blog/2026-10-DD-wrench-testing.md && git commit -m "blog: testing Wrench programs from inside Wrench"`.
+
+### PR 5 gates and PR
+
+- [ ] `bun run lint && bun run format:check && bun run typecheck`; `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts apps/help/reference.test.ts apps/help/content.test.ts`
+- [ ] agent-browser: open the Shopping List sample, Run Tests → all green in the Tests panel; screenshot `$TMPDIR/pr5-sample.png`; Help ▸ Wrench ▸ Testing renders; screenshot `$TMPDIR/pr5-help.png`.
+- [ ] `git push -u origin wrench-testing-5`; `gh pr create --base main --title "docs(wrench): tested samples, Help ▸ Testing, blog post" --attach … ×2`.
+- [ ] After each PR merges: the spec's issue (if one is open) gets a comment per PR; close it after PR 5 with the follow-ups filed as issues: `Fake.random` (fork seed hook), Wren drivers for the mail/rooms/chat fakes, a debugger in the program VM for Debug Test.
+
+---
+
+## Self-review
+
+- **Spec coverage.** § 1.1 testie surface → Tasks 1.2, 1.4 (conformance), 1.5 (two suites). § 1.2 `Run`/`TestForm`/`Fake`/`Frame`/`Snapshot` → 2.3–2.5, 4.3, 4.4 (with deviations 2, 3, 5, 6, 11, 12). § 2 running (worker VM, one VM per file, fresh fakes and program per test, order, timeouts, errors, results, run one, Debug Test) → 1.4, 1.5, 2.4, 3.4. § 3 project `tests:` / Explorer / Add Test / Make App exclusion → 1.6, 1.7 (Make App: Task 1.6 step 3 passes `{ ...snapshot, tests: [] }` to `serializeProject` at `apps/wrench/index.ts:1216`); Run ▸ rows + key → 1.8; Tests panel, gutter, inline marker, run on save → 3.1–3.3, 3.5; snapshot review → 4.4; Help → 5.2. § 4 layout → File Structure; the language service learns `system/testing` through the generated declarations (automatic) and testie through Task 1.2's `DESKTOP_CLASSES`/`IMPORTABLE_MODULES`. § 5 snapshot location, determinism (clock yes; random deferred, deviation 5), `Process.exit` not emulated (deviation 16's local path prints only).
+- **Placeholders.** Task 2.4 step 1's second test and Task 2.5 step 1 sketch their Wren in comments — the implementer writes them out as real test code from the described assertions (the assertions are fully specified). No "TBD"/"similar to" remains.
+- **Type consistency.** `TestResult`/`TestFilter`/`TestSummary` (1.3) are what the runner (1.4), model (3.1) and samples gate (5.1) use; `Fakes` (2.1) is what `startProgramHost` (2.2), the runner (2.4) and the `FakeSet` contract (2.3, structurally) use; `FormDriver` (2.3) is implemented by `createFormDriver` (2.4) and extended with `paint` (4.3); `PainterCommand` flows from `program-host.paint` → `FrameData` → `frameQueries`/`replayCommands` → `Rasterizer`.
+- **Review Focus.** 1 → Task 2.6; 2 → Task 1.5; 3 → Task 1.5; 4 → Task 2.5; 5 → Task 4.4 step 1.

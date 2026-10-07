@@ -347,10 +347,10 @@ describe("migrate-toolkit-class-imports", () => {
   });
 
   test("resolves source-relative toolkit imports without broadening ./toolkit.ts", () => {
-    const source = 'import { RSpan as RetainedSpan } from "./toolkit.ts";';
+    const source = 'import { RBadge as RetainedBadge } from "./toolkit.ts";';
     expect(
       migrateSource("sdk/gui/window-surface.ts", source, { renameWidgetExports: true }).text,
-    ).toBe('import { Span as RetainedSpan } from "./toolkit.ts";');
+    ).toBe('import { Badge as RetainedBadge } from "./toolkit.ts";');
     expect(migrateSource("js/fixture.ts", source, { renameWidgetExports: true }).text).toBe(source);
   });
 
@@ -447,7 +447,7 @@ describe("migrate-toolkit-class-imports", () => {
     const before = [
       'import { Box, } from "../sdk/gui/widgets/box.ts";',
       'import { Button as Action } from "../sdk/gui/widgets/button.ts";',
-      'import type { Label as Caption } from "../sdk/gui/widgets/label.ts";',
+      'import type { Text as Caption } from "../sdk/gui/widgets/text.ts";',
       'import { accentColor as accent, foregroundColor as textColor } from "../sdk/gui/widgets/widget.ts";',
     ].join("\n");
 
@@ -456,7 +456,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(result.text).toBe(
       [
         'import { Box, Button as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
-        'import type { Label as Caption } from "../sdk/gui/toolkit.ts";',
+        'import type { Text as Caption } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
     expect(migrateSource("fixture.ts", result.text).text).toBe(result.text);

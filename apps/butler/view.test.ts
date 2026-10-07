@@ -45,7 +45,7 @@ test("Butler is one retained tree with bounded input and a flow-sized chevron", 
   expect(nodes.some((node) => node.kind === "assistant-character")).toBe(true);
 
   const prompt = nodes.find((node) => node.state.content.icon === "chevron-right");
-  expect(prompt?.parent?.kind).toBe("text-run");
+  expect(prompt?.parent?.kind).toBe("text");
 
   const input = nodes.find((node) => node.kind === "text-area");
   expect(input?.state.control).toMatchObject({ rows: 1, autoGrowRows: 5 });

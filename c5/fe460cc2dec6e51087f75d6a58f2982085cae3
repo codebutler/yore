@@ -1,0 +1,115 @@
+sdk/gui/internal/widgets/strip-labels.test.ts
+  s_14381e875138e7::t_fa4aacf5130fe0 1,13,15-16,19,22
+sdk/gui/internal/widgets/frame-shape.test.ts
+  s_14381e875138e7::t_4f46b9217cb5f3 1-61
+sdk/wren/runtime/layout.ts
+  s_14381e875138e7::t_a63ca336d16889 8-9,93
+sdk/wren/runtime/run-view.ts
+  s_14381e875138e7::t_a63ca336d16889 14,239,442
+sdk/wren/runtime/form-model.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 952
+apps/wrench/collab-sync.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 379
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_14381e875138e7::t_2fa30eec5ba5d5 197
+apps/wrench/sample-catalog.ts
+  s_14381e875138e7::t_a63ca336d16889 106
+sdk/platform/drawing/thread.ts
+  s_14381e875138e7::t_a63ca336d16889 86,103
+sdk/wren/runtime/surface-model.ts
+  s_14381e875138e7::t_a63ca336d16889 71
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_14381e875138e7::t_a63ca336d16889 93
+apps/wrench/samples.test.ts
+  s_14381e875138e7::t_3992194605f8f5 974-975,977-978,981-982,986,996
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_15db40b3a572e2 78,80-86,762-763,774-775,786,851-856,871-874,1120-1124,1127-1128
+sdk/wren/runtime/controls/types.ts
+  s_14381e875138e7::t_a63ca336d16889 27,138-139
+sdk/wren/runtime/layout.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 117
+sdk/gui/internal/widgets/markdown-view.ts
+  s_14381e875138e7::t_acbc6660fab1a5 41-45
+CLAUDE.md
+  s_14381e875138e7::t_15db40b3a572e2 131
+sdk/platform/drawing/canvaskit-surface.test.ts
+  s_14381e875138e7::t_69a2a7f56354d7 200
+  s_14381e875138e7::t_8e97627c2a1081 195,197-199,201,209
+sdk/platform/drawing/picture-worker.ts
+  s_14381e875138e7::t_a63ca336d16889 4
+sdk/platform/drawing/surfaces.ts
+  s_14381e875138e7::t_a63ca336d16889 273
+sdk/gui/internal/window-drawing.ts
+  s_14381e875138e7::t_a63ca336d16889 5
+sdk/wren/runtime/runtime.ts
+  s_14381e875138e7::t_a63ca336d16889 2179
+sdk/platform/drawing/canvaskit-surface.ts
+  s_14381e875138e7::t_a63ca336d16889 908
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 3,79
+apps/settings-yorenet/server-view.ts
+  s_14381e875138e7::t_acbc6660fab1a5 334,365
+sdk/gui/internal/widgets/canvas.ts
+  s_14381e875138e7::t_a63ca336d16889 107
+package.json
+  s_14381e875138e7::t_a45c75ef47ab35 24
+sdk/wren/gen/designer.test.ts
+  s_14381e875138e7::t_113b65c34c644d 61
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_14381e875138e7::t_65e59967a02503 19
+  s_14381e875138e7::t_2061437ff6ff29 26
+apps/wrench/samples/beat-box.wrench
+  s_14381e875138e7::t_569745d915d68c 19,80-81,200-203,206-207,209-210
+apps/wrench/samples/analog-clock.wrench
+  s_14381e875138e7::t_a3246cb360ab08 19,28,47-48,56-59,61-62,66-67,74-77,81,84
+apps/wrench/store.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 778,1021
+.claude/rules/workers.md
+  s_14381e875138e7::t_4dce6f101195cc 78-79
+apps/wrench/language-provider.test.ts
+  s_14381e875138e7::t_88ff4b1ef79509 503,505-511,513
+sdk/wren/runtime/controls/user-control.ts
+  s_14381e875138e7::t_a63ca336d16889 296
+sdk/wren/runtime/run-bridge.ts
+  s_14381e875138e7::t_a63ca336d16889 205-206
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  s_14381e875138e7::t_c24bdbe4045c1e 147
+scripts/migrate-rest-widgets.test.js
+  s_14381e875138e7::t_a45c75ef47ab35 1-47
+apps/wrench/samples/tic-tac-toe.wrench
+  s_14381e875138e7::t_2061437ff6ff29 26
+  s_14381e875138e7::t_65e59967a02503 19
+apps/wrench/samples/desk-setup.wrench
+  s_14381e875138e7::t_2061437ff6ff29 38,107
+sdk/gui/internal/widgets/data-table.ts
+  s_14381e875138e7::t_acbc6660fab1a5 18-19
+apps/wrench/help.md
+  s_14381e875138e7::t_4d7af5d6430efd 39,87,92,113,124,161,200-201,206,286,292-294,299-301,585,737,965,1528-1533,1804
+  s_14381e875138e7::t_078240f45da60c 281,318-319,324,409,435,595,1384,1406
+apps/wrench/props.ts
+  s_14381e875138e7::t_a63ca336d16889 258,900
+sdk/gui/internal/string-list.ts
+  s_14381e875138e7::t_a63ca336d16889 2
+apps/wrench/store.ts
+  s_14381e875138e7::t_a63ca336d16889 1009
+sdk/wren/runtime/form-model.ts
+  s_14381e875138e7::t_a63ca336d16889 200,731
+apps/wrench/samples/bill-splitter.wrench
+  s_14381e875138e7::t_2061437ff6ff29 280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c5fe460cc2dec6e51087f75d6a58f2982085cae3",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

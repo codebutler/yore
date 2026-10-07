@@ -75,9 +75,10 @@ describe("anchors", () => {
 });
 
 describe("sizing", () => {
-  test("Row/Column props, with defaults for anything missing", () => {
+  test("a flowing Box's props, with defaults for anything missing", () => {
     expect(flowOf("row", { gap: 4, padding: 2, justify: "end", items: "start" })).toEqual({
       direction: "row",
+      columns: 1,
       gap: 4,
       padding: 2,
       justify: "end",
@@ -86,6 +87,7 @@ describe("sizing", () => {
     // A toolkit Row's own defaults; a value it does not know is its default.
     expect(flowOf("column", {})).toEqual({
       direction: "column",
+      columns: 1,
       gap: 0,
       padding: 0,
       justify: "start",

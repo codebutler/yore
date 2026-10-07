@@ -611,7 +611,12 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           this.#contents.get(wrapper)?.absolute().inset(0);
         }
         const flow = item.flow;
-        (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
+        (flow.direction === "grid"
+          ? layer.gridCols(flow.columns ?? 1)
+          : flow.direction === "row"
+            ? layer.flexRow()
+            : layer.flexCol()
+        )
           .items(flow.align)
           .justify(flow.justify)
           .gap(flow.gap)

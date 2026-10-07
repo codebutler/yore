@@ -19,7 +19,7 @@ import {
 import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
-import { Grid } from "./internal/widgets/grid.ts";
+import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
 import {
@@ -122,7 +122,7 @@ describe("widget kernel", () => {
   });
 
   test("Grid fluent column modes clear, switch, retain, and recover after rejection", () => {
-    const root = new Grid().gridAutoColumns(80);
+    const root = new Box().flow("grid").gridAutoColumns(80);
     expect(root.state.layout).toMatchObject({ autoColumnsMin: 80 });
 
     expect(() => root.gridAutoFill(0)).toThrow(

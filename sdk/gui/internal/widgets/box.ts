@@ -1,18 +1,99 @@
-// Retained Box widget (#950).
+// Retained Box widget: the one container, with a flow (toolkit consolidation
+// PR 3; it replaced Row, Column and Grid).
 
 import type { PaintRecipe } from "../../../platform/renderer/types.ts";
-import { Widget } from "./widget.ts";
+import { Widget, foregroundColor } from "./widget.ts";
+
+/** How a box lays its children out. */
+export type BoxFlow = "free" | "row" | "column" | "grid";
 
 /**
- * A plain container for other widgets.
+ * A container for other widgets. Its `flow` lays them out: `free` (the
+ * default — they sit where they are placed, as blocks), `row` (left to
+ * right), `column` (top to bottom) or `grid` (`gridColumns` equal columns, filled
+ * row by row).
  *
- * @wren-control icon=square size=120x80 min=10x10 event=Click
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Box, Text
+ * var g = Box.new().flow("grid").gridColumns(2).gap(4).child(Text.new("a")).child(Text.new("b"))
+ * System.print(g.flow) //> grid
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { Box, Button } from "../../sdk/gui/toolkit.ts";
+ * const bar = new Box().flow("row").gap(6).children([new Button("OK"), new Button("Cancel")]);
+ * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
+ * ```
+ *
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gap:Spacing,padding,justify,items:Align,bordered omit=font,foreground,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
  * @wren-container
  */
 export class Box extends Widget {
+  #flow: BoxFlow = "free";
+  #columns = 1;
+  #bordered = false;
+
   /** Makes an empty box. */
   constructor(recipe: PaintRecipe = "plain") {
     super("box", recipe);
+  }
+
+  /**
+   * Sets how the children are laid out: "free", "row", "column" or "grid".
+   *
+   * @wren-design
+   * @wren-default free
+   */
+  flow(value: BoxFlow): this {
+    this.#flow = value;
+    switch (value) {
+      case "row":
+        return this.flexRow();
+      case "column":
+        return this.flexCol();
+      case "grid":
+        return this.gridCols(this.#columns);
+      default:
+        return this.block();
+    }
+  }
+
+  /** How the children are laid out. */
+  getFlow(): BoxFlow {
+    return this.#flow;
+  }
+
+  /**
+   * The number of equal columns a grid box has (1 by default).
+   *
+   * @wren-design min=1
+   * @wren-default 1
+   */
+  gridColumns(value: number): this {
+    this.#columns = Math.max(1, Math.floor(value));
+    return this.#flow === "grid" ? this.gridCols(this.#columns) : this;
+  }
+
+  /** The number of columns a grid box has. */
+  getGridColumns(): number {
+    return this.#columns;
+  }
+
+  /**
+   * Draws a thin border around the box (or, given false, none).
+   *
+   * @wren-design
+   */
+  bordered(value = true): this {
+    this.#bordered = value;
+    return value ? this.border(foregroundColor(0.5), 1) : this.noBorder();
+  }
+
+  /** Whether the box has a border. */
+  isBordered(): boolean {
+    return this.#bordered;
   }
 }

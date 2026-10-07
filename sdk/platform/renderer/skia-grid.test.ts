@@ -5,10 +5,8 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { signal } from "../../std/signal.ts";
 import type { LayoutState, Length, RenderPatch } from "./types.ts";
-import { Grid } from "../../gui/internal/widgets/grid.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { hexColor } from "../../gui/internal/widgets/widget.ts";
-import { Row } from "../../gui/internal/widgets/row.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -23,7 +21,7 @@ const face = new Uint8Array(
   readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
 
-function mountGrid(root: Grid) {
+function mountGrid(root: Box) {
   const surface = kit.MakeSurface(400, 200)!;
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
@@ -60,8 +58,8 @@ function mountGrid(root: Grid) {
 }
 
 test("real Skia grid rejects malformed auto-fill batches before scene mutation", () => {
-  const retained = new Column().w(20).h(10);
-  const root = new Grid().w(200).gridAutoColumns(80).child(retained);
+  const retained = new Box().flow("column").w(20).h(10);
+  const root = new Box().flow("grid").w(200).gridAutoColumns(80).child(retained);
   const { renderer, tree, dispose } = mountGrid(root);
   try {
     const revision = tree.scene.revision;
@@ -82,7 +80,7 @@ test("real Skia grid rejects malformed auto-fill batches before scene mutation",
         expect(tree.rect(retained.id)).toEqual(retainedRect);
       }
 
-    const inserted = new Grid().gridAutoFill(40).snapshot();
+    const inserted = new Box().flow("grid").gridAutoFill(40).snapshot();
     Reflect.deleteProperty(inserted.state.layout, "autoFillColumnWidth");
     Object.setPrototypeOf(inserted.state.layout, { autoFillColumnWidth: 0 });
     expect(() =>
@@ -108,15 +106,29 @@ test("real Skia grid rejects malformed auto-fill batches before scene mutation",
 });
 
 test("real Skia grid retains spans, intrinsic rows and nested flex/grid through relayout", () => {
-  const a = new Column().h(20),
-    b = new Column().h(40);
-  const nestedA = new Column().h(10),
-    nestedB = new Column().h(10);
-  const nested = new Grid(2).gap(2).grow().child(nestedA).child(nestedB);
-  const row = new Row().h(10).gap(2).child(new Column().w(20).h(10)).child(nested);
-  const spanning = new Column().h(30).colSpan(3).child(row);
+  const a = new Box().flow("column").h(20),
+    b = new Box().flow("column").h(40);
+  const nestedA = new Box().flow("column").h(10),
+    nestedB = new Box().flow("column").h(10);
+  const nested = new Box().flow("grid").gridColumns(2).gap(2).grow().child(nestedA).child(nestedB);
+  const row = new Box()
+    .flow("row")
+    .h(10)
+    .gap(2)
+    .child(new Box().flow("column").w(20).h(10))
+    .child(nested);
+  const spanning = new Box().flow("column").h(30).colSpan(3).child(row);
   const label = new Text("tall").minW(0).size(30).lineHeight(1);
-  const root = new Grid(4).w(220).p(8).gap(4).child(a).child(b).child(spanning).child(label);
+  const root = new Box()
+    .flow("grid")
+    .gridColumns(4)
+    .w(220)
+    .p(8)
+    .gap(4)
+    .child(a)
+    .child(b)
+    .child(spanning)
+    .child(label);
   const { renderer, tree, dispose } = mountGrid(root);
   try {
     renderer.draw(tree);
@@ -157,8 +169,9 @@ test("real Skia grid applies reactive tracks and explicit/implicit row updates",
     { unit: "percent", value: 25 },
     { unit: "fraction", value: 1 },
   ]);
-  const children = Array.from({ length: 7 }, () => new Column());
-  const root = new Grid()
+  const children = Array.from({ length: 7 }, () => new Box().flow("column"));
+  const root = new Box()
+    .flow("grid")
     .w(300)
     .gap(10)
     .bindGridTracks(tracks)
@@ -195,11 +208,12 @@ test("real Skia grid applies reactive tracks and explicit/implicit row updates",
 });
 
 test("calculated percentage tracks use the definite grid content box through resize", () => {
-  const a = new Column().h(10),
-    b = new Column().h(10),
-    c = new Column().h(10),
-    d = new Column().h(10);
-  const root = new Grid()
+  const a = new Box().flow("column").h(10),
+    b = new Box().flow("column").h(10),
+    c = new Box().flow("column").h(10),
+    d = new Box().flow("column").h(10);
+  const root = new Box()
+    .flow("grid")
     .w("50%")
     .h(100)
     .p(10)
@@ -229,14 +243,16 @@ test("calculated percentage tracks use the definite grid content box through res
 });
 
 test("a calculated track in an explicitly sized nested grid uses its own content box", () => {
-  const a = new Column().h(10),
-    b = new Column().h(10);
-  const nested = new Grid()
+  const a = new Box().flow("column").h(10),
+    b = new Box().flow("column").h(10);
+  const nested = new Box()
+    .flow("grid")
     .w("50%")
     .gridTracks([calculatedLength(percent(50), "subtract", px(5)), { unit: "fraction", value: 1 }])
     .child(a)
     .child(b);
-  const root = new Grid()
+  const root = new Box()
+    .flow("grid")
     .w(300)
     .gridTracks([
       { unit: "px", value: 200 },
@@ -255,9 +271,10 @@ test("a calculated track in an explicitly sized nested grid uses its own content
 });
 
 test("calculated percentage tracks use the final intrinsic grid size", () => {
-  const a = new Column().w(20).h(10);
-  const b = new Column().w(40).h(10);
-  const root = new Grid()
+  const a = new Box().flow("column").w(20).h(10);
+  const b = new Box().flow("column").w(40).h(10);
+  const root = new Box()
+    .flow("grid")
     .w("max-content")
     .gridTracks([calculatedLength(percent(50), "add", px(10)), { unit: "max-content" }])
     .child(a)
@@ -284,9 +301,10 @@ test("calculated percentage tracks use the final intrinsic grid size", () => {
 });
 
 test("real grid aligns tracks and items and clears retained alignment", () => {
-  const a = new Column().h(10),
-    b = new Column().h(10).alignSelf("end");
-  const root = new Grid()
+  const a = new Box().flow("column").h(10),
+    b = new Box().flow("column").h(10).alignSelf("end");
+  const root = new Box()
+    .flow("grid")
     .w(200)
     .h(100)
     .gridTracks([
@@ -321,10 +339,10 @@ test("real grid aligns tracks and items and clears retained alignment", () => {
 });
 
 test("grid placement follows hidden and detached children without losing identity", () => {
-  const a = new Column().h(10),
-    b = new Column().h(20),
-    c = new Column().h(30);
-  const root = new Grid(2).w(100).gap(4).child(a).child(b).child(c);
+  const a = new Box().flow("column").h(10),
+    b = new Box().flow("column").h(20),
+    c = new Box().flow("column").h(30);
+  const root = new Box().flow("grid").gridColumns(2).w(100).gap(4).child(a).child(b).child(c);
   const { renderer, tree, dispose } = mountGrid(root);
   try {
     renderer.draw(tree);
@@ -352,8 +370,8 @@ test("grid placement follows hidden and detached children without losing identit
 
 for (const flexible of [false, true]) {
   test(`native auto-fill ${flexible ? "flexible" : "fixed"} tracks resize without changing parentage`, () => {
-    const children = Array.from({ length: 5 }, () => new Column().h(10));
-    const root = new Grid().w(300).p(10).gap(10);
+    const children = Array.from({ length: 5 }, () => new Box().flow("column").h(10));
+    const root = new Box().flow("grid").w(300).p(10).gap(10);
     if (flexible) root.gridAutoColumns(80);
     else root.gridAutoFill(80);
     for (const child of children) root.child(child);
@@ -416,8 +434,9 @@ for (const flexible of [false, true]) {
 
 test("max-content tracks use intrinsic text width through resize and content changes", () => {
   const label = new Text("Name").size(20).lineHeight(1).minW(0);
-  const value = new Column().minW(0).h(10);
-  const root = new Grid()
+  const value = new Box().flow("column").minW(0).h(10);
+  const root = new Box()
+    .flow("grid")
     .w(300)
     .h(100)
     .gap(10)
@@ -480,8 +499,8 @@ test("max-content tracks use intrinsic text width through resize and content cha
 
 test("grid row height follows wrapped text and returns to one line after resize", () => {
   const label = new Text("alpha beta").size(20).lineHeight(1).minW(0);
-  const below = new Column().h(10);
-  const root = new Grid(1).w(48).gap(4).child(label).child(below);
+  const below = new Box().flow("column").h(10);
+  const root = new Box().flow("grid").gridColumns(1).w(48).gap(4).child(label).child(below);
   const { renderer, tree, text, dispose } = mountGrid(root);
   try {
     renderer.draw(tree);
@@ -512,8 +531,10 @@ test("grid row height follows wrapped text and returns to one line after resize"
 
 test("min-content automatic rows follow wrapped content without stretching into spare height", () => {
   const label = new Text("alpha beta").size(20).lineHeight(1).minW(0).minH(0);
-  const below = new Column().h(10);
-  const root = new Grid(1)
+  const below = new Box().flow("column").h(10);
+  const root = new Box()
+    .flow("grid")
+    .gridColumns(1)
     .w(48)
     .h(120)
     .gap(4)

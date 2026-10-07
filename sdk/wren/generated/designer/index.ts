@@ -17,7 +17,6 @@ import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
 import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
-import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
@@ -36,7 +35,6 @@ import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { GlyphDesign } from "./Glyph.ts";
-import { GridDesign } from "./Grid.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconGridDesign } from "./IconGrid.ts";
@@ -63,7 +61,6 @@ import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RepeaterDesign } from "./Repeater.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
-import { RowDesign } from "./Row.ts";
 import { SearchFieldDesign } from "./SearchField.ts";
 import { SegmentedDesign } from "./Segmented.ts";
 import { SelectDesign } from "./Select.ts";
@@ -121,7 +118,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CodeEditorDesign,
   ColorPickerDesign,
   ColorPickerPanelDesign,
-  ColumnDesign,
   ComboBoxDesign,
   ConsoleDesign,
   DataTableDesign,
@@ -140,7 +136,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   FolderListDesign,
   FormRowDesign,
   GlyphDesign,
-  GridDesign,
   GroupBoxDesign,
   IconDesign,
   IconGridDesign,
@@ -167,7 +162,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   RadioDesign,
   RepeaterDesign,
   RichTextEditorDesign,
-  RowDesign,
   SearchFieldDesign,
   SegmentedDesign,
   SelectDesign,

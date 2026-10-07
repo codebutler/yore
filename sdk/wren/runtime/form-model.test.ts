@@ -453,8 +453,7 @@ describe("F3 controls", () => {
       "fileList1",
       "shape1",
       "line1",
-      "row1",
-      "column1",
+      "box1",
       "cardTableBar1",
       "cardTableButton1",
       "documentTabs1",
@@ -485,14 +484,12 @@ describe("F3 controls", () => {
       "terminalSurface1",
       "wasm4Console1",
       "artboard1",
-      "box1",
       "designSurface1",
       "dockLayout1",
       "documentLayout1",
       "fieldGroup1",
       "fieldset1",
       "formRow1",
-      "grid1",
       "listDetail1",
       "panel1",
       "spacer1",
@@ -598,8 +595,7 @@ describe("presentation", () => {
       "FileList",
       "Shape",
       "Line",
-      "Row",
-      "Column",
+      "Box",
       "CardTableBar",
       "CardTableButton",
       "DocumentTabs",
@@ -630,14 +626,12 @@ describe("presentation", () => {
       "TerminalSurface",
       "Wasm4Console",
       "Artboard",
-      "Box",
       "DesignSurface",
       "DockLayout",
       "DocumentLayout",
       "FieldGroup",
       "Fieldset",
       "FormRow",
-      "Grid",
       "ListDetail",
       "Panel",
       "Spacer",
@@ -1001,10 +995,11 @@ describe("layout containers and anchors (F8)", () => {
   });
 
   test("a control in a Row is flowed; the Row's children do not anchor", () => {
-    let doc = addControl(blankForm(), "Row", {
+    let doc = addControl(blankForm(), "Box", {
       rect: { x: 0, y: 0, width: 300, height: 40 },
       id: "r",
     }).doc;
+    doc = setProp(doc, "r", "flow", "row");
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b", parent: "r" }).doc;
     expect(isFlowed(doc, "b")).toBe(true);
     expect(isFlowed(doc, "r")).toBe(false);

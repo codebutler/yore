@@ -383,14 +383,70 @@ export function createMigration(spec) {
     return out;
   }
 
+  /** A `.wrench` form's control blocks (`- id:` … up to the next sibling
+   *  key): the type line is renamed, and `spec.wrenchBlock(type, lines)` may
+   *  rewrite the block (add a `props:` value for a merged setting). */
   function migrateWrench(source) {
     const types = spec.wrenchTypes ?? new Map(names.map((n) => [n, target]));
-    return migrateWren(
-      source.replace(/^(\s+type: )([A-Za-z]+)$/gm, (all, head, type) =>
+    const renameType = (text) =>
+      text.replace(/^(\s+type: )([A-Za-z]+)$/, (all, head, type) =>
         types.has(type) ? `${head}${types.get(type)}` : all,
-      ),
-    );
+      );
+    // Blocks nest (a form's `- id:` holds its controls' `- id:`s): the body
+    // of each block is processed first, then the block's own type line —
+    // the first `type:` at the block's key indent.
+    const process = (lines, depth = 0) => {
+      const out = [];
+      let i = 0;
+      while (i < lines.length) {
+        const start = /^(\s*)- id: /.exec(lines[i]);
+        if (!start) {
+          // A block's own type line is the block's; a stray one (a fragment
+          // outside any block) is renamed here.
+          out.push(depth === 0 ? renameType(lines[i]) : lines[i]);
+          i++;
+          continue;
+        }
+        const indent = start[1].length;
+        let end = i + 1;
+        while (end < lines.length && (lines[end].trim() === "" || lineIndent(lines[end]) > indent))
+          end++;
+        let block = [lines[i], ...process(lines.slice(i + 1, end), depth + 1)];
+        const keyIndent = indent + 2;
+        const typeAt = block.findIndex(
+          (l) => lineIndent(l) === keyIndent && /^\s*type: [A-Za-z]+$/.test(l),
+        );
+        const type = typeAt >= 0 ? /type: ([A-Za-z]+)$/.exec(block[typeAt])[1] : null;
+        if (type && types.has(type)) {
+          block[typeAt] = block[typeAt].replace(/type: [A-Za-z]+$/, `type: ${types.get(type)}`);
+          if (spec.wrenchBlock) block = spec.wrenchBlock(type, block);
+        }
+        out.push(...block);
+        i = end;
+      }
+      return out;
+    };
+    return migrateWren(process(source.split("\n")).join("\n"));
   }
+
+  function lineIndent(text) {
+    return /^(\s*)/.exec(text)[1].length;
+  }
+
+  /** Adds `key: value` under a control block's `props:` (made when absent). */
+  function withProp(block, key, value) {
+    const keyIndent = lineIndent(block[0]) + 2;
+    const propsAt = block.findIndex((l) => lineIndent(l) === keyIndent && /^\s*props:\s*$/.test(l));
+    const line = `${" ".repeat(keyIndent + 2)}${key}: ${value}`;
+    if (propsAt >= 0) return [...block.slice(0, propsAt + 1), line, ...block.slice(propsAt + 1)];
+    // After the last plain key of the block (before any nested list).
+    // After the block's own keys (before any nested list, which is deeper).
+    let at = 1;
+    while (at < block.length && lineIndent(block[at]) === keyIndent && !/^\s*- /.test(block[at]))
+      at++;
+    return [...block.slice(0, at), `${" ".repeat(keyIndent)}props:`, line, ...block.slice(at)];
+  }
+  withProp.lineIndent = lineIndent;
 
   /** TypeScript examples inside JSDoc (```ts fences): lines of a doc comment. */
   function migrateDocExamples(source) {
@@ -480,5 +536,13 @@ export function createMigration(spec) {
     console.log(`${write ? "changed" : "would change"} ${changed} files; ${notes.length} notes`);
   }
 
-  return { migrateCode, migrateWren, migrateWrench, migrateDocExamples, migrateFile, run };
+  return {
+    migrateCode,
+    migrateWren,
+    migrateWrench,
+    migrateDocExamples,
+    migrateFile,
+    run,
+    withProp,
+  };
 }

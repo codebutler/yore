@@ -14,7 +14,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_main
-        type: Column
+        type: Box
         name: main
         x: 10
         y: 10
@@ -22,18 +22,20 @@ forms:
         height: 480
         tabIndex: 0
         props:
+          flow: column
           gap: 8
           heightSizing: fill
           items: start
           widthSizing: fill
       - id: c_peoplerow
-        type: Row
+        type: Box
         name: peopleRow
         width: 760
         height: 30
         tabIndex: 1
         parent: c_main
         props:
+          flow: row
           gap: 6
           widthSizing: fill
       - id: c_peoplelabel
@@ -81,25 +83,27 @@ forms:
         props:
           text: Re&move
       - id: c_lists
-        type: Row
+        type: Box
         name: lists
         width: 760
         height: 100
         tabIndex: 6
         parent: c_main
         props:
+          flow: row
           gap: 6
           heightSizing: fill
           items: start
           widthSizing: fill
       - id: c_left
-        type: Column
+        type: Box
         name: whoColumn
         width: 240
         height: 100
         tabIndex: 7
         parent: c_lists
         props:
+          flow: column
           gap: 4
           heightSizing: fill
           items: start
@@ -125,13 +129,14 @@ forms:
           heightSizing: fill
           widthSizing: fill
       - id: c_right
-        type: Column
+        type: Box
         name: itemsColumn
         width: 400
         height: 100
         tabIndex: 10
         parent: c_lists
         props:
+          flow: column
           gap: 4
           heightSizing: fill
           items: start
@@ -158,13 +163,14 @@ forms:
           heightSizing: fill
           widthSizing: fill
       - id: c_itemrow
-        type: Row
+        type: Box
         name: itemRow
         width: 760
         height: 30
         tabIndex: 13
         parent: c_main
         props:
+          flow: row
           gap: 6
           widthSizing: fill
       - id: c_itemname
@@ -233,13 +239,14 @@ forms:
         props:
           text: Remo&ve Item
       - id: c_taxrow
-        type: Row
+        type: Box
         name: taxRow
         width: 760
         height: 30
         tabIndex: 20
         parent: c_main
         props:
+          flow: row
           gap: 6
           widthSizing: fill
       - id: c_taxlabel
@@ -374,13 +381,14 @@ forms:
           foreground: "#b03030"
           widthSizing: fill
       - id: c_actions
-        type: Row
+        type: Box
         name: actions
         width: 760
         height: 32
         tabIndex: 33
         parent: c_main
         props:
+          flow: row
           gap: 6
           justify: end
           widthSizing: fill

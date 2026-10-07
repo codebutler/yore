@@ -59,7 +59,8 @@ export const DesignSurface = defineClass("DesignSurface", {
             flow: t.optional(
               t.record(
                 {
-                  direction: t.enum(["row", "column"]),
+                  direction: t.enum(["row", "column", "grid"]),
+                  columns: t.optional(t.num),
                   gap: t.num,
                   padding: t.num,
                   justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -173,7 +174,8 @@ export const DesignSurface = defineClass("DesignSurface", {
               flow: t.optional(
                 t.record(
                   {
-                    direction: t.enum(["row", "column"]),
+                    direction: t.enum(["row", "column", "grid"]),
+                    columns: t.optional(t.num),
                     gap: t.num,
                     padding: t.num,
                     justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -225,7 +227,8 @@ export const DesignSurface = defineClass("DesignSurface", {
                 flow: t.optional(
                   t.record(
                     {
-                      direction: t.enum(["row", "column"]),
+                      direction: t.enum(["row", "column", "grid"]),
+                      columns: t.optional(t.num),
                       gap: t.num,
                       padding: t.num,
                       justify: t.enum(["start", "center", "end", "between", "around"]),
@@ -271,7 +274,8 @@ export const DesignSurface = defineClass("DesignSurface", {
         flow: t.optional(
           t.record(
             {
-              direction: t.enum(["row", "column"]),
+              direction: t.enum(["row", "column", "grid"]),
+              columns: t.optional(t.num),
               gap: t.num,
               padding: t.num,
               justify: t.enum(["start", "center", "end", "between", "around"]),

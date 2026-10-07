@@ -46,8 +46,7 @@ const TOOLBOX_ORDER = [
   "FileList",
   "Shape",
   "Line",
-  "Row",
-  "Column",
+  "Box",
 ];
 
 /** Every public widget is a control (G1.5): the ones TOOLBOX_ORDER places

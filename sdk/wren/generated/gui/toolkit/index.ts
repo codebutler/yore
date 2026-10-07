@@ -4,15 +4,12 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
 import { FieldGroup } from "./FieldGroup.ts";
-import { Grid } from "./Grid.ts";
 import { Fieldset } from "./Fieldset.ts";
 import { Radio } from "./Radio.ts";
 import { Widget } from "./Widget.ts";
 import { Surface } from "./Surface.ts";
 import { Overlay } from "./Overlay.ts";
 import { Box } from "./Box.ts";
-import { Column } from "./Column.ts";
-import { Row } from "./Row.ts";
 import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
@@ -104,15 +101,12 @@ import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
 export {
   Toolkit,
   FieldGroup,
-  Grid,
   Fieldset,
   Radio,
   Widget,
   Surface,
   Overlay,
   Box,
-  Column,
-  Row,
   Button,
   Checkbox,
   CheckControl,
@@ -203,22 +197,19 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Fieldset, Radio, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Fieldset, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
     FieldGroup,
-    Grid,
     Fieldset,
     Radio,
     Widget,
     Surface,
     Overlay,
     Box,
-    Column,
-    Row,
     Button,
     Checkbox,
     CheckControl,

@@ -12,6 +12,7 @@ import {
   type UserControlSlot,
 } from "./form-model.ts";
 import { controlShape } from "./controls/registry.ts";
+import { flowOfControl } from "./form-model.ts";
 import { formatParams, parseParams } from "./params.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { codeProperties } from "./controls/code-properties.ts";
@@ -66,7 +67,7 @@ export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | stri
     const control = doc.controls.find((c) => c.name === controlName);
     if (!control) return `${doc.form.name} has no control named ${controlName}.`;
     const shape = controlShape(control.type);
-    if (!shape.container || shape.slots.length || shape.slotList || shape.flow)
+    if (!shape.container || shape.slots.length || shape.slotList || flowOfControl(control))
       return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like a Box, GroupBox or PictureBox.`;
     if (out.some((x) => x.control === control.id)) return `${controlName} is a slot twice.`;
     out.push({ name, control: control.id });

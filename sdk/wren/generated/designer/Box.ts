@@ -22,6 +22,38 @@ export const BoxDesign: DesignerControl = {
   slots: [],
   rows: [
     {
+      key: "items",
+      label: "Align",
+      description:
+        'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
+      kind: "enum",
+      options: [
+        {
+          value: "start",
+          label: "Start",
+        },
+        {
+          value: "center",
+          label: "Center",
+        },
+        {
+          value: "end",
+          label: "End",
+        },
+        {
+          value: "stretch",
+          label: "Stretch",
+        },
+        {
+          value: "baseline",
+          label: "Baseline",
+        },
+      ],
+      setter: "items",
+      reader: "getItems",
+      default: "stretch",
+    },
+    {
       key: "allowDrop",
       label: "Allow Drop",
       description:
@@ -41,6 +73,25 @@ export const BoxDesign: DesignerControl = {
       setter: "background",
       reader: "getBackground",
       default: null,
+    },
+    {
+      key: "bordered",
+      label: "Bordered",
+      description: "Draws a thin border around the box (or, given false, none).",
+      kind: "boolean",
+      setter: "bordered",
+      reader: "isBordered",
+      default: false,
+    },
+    {
+      key: "gridColumns",
+      label: "Columns",
+      description: "The number of equal columns a grid box has (1 by default).",
+      kind: "number",
+      min: 1,
+      setter: "gridColumns",
+      reader: "getGridColumns",
+      default: 1,
     },
     {
       key: "draggable",
@@ -87,24 +138,81 @@ export const BoxDesign: DesignerControl = {
       default: true,
     },
     {
-      key: "font",
-      label: "Font",
-      description:
-        "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
-      kind: "font",
-      setter: "font",
-      reader: "getFont",
-      default: "default 14px",
+      key: "flow",
+      label: "Flow",
+      description: 'Sets how the children are laid out: "free", "row", "column" or "grid".',
+      kind: "enum",
+      options: [
+        {
+          value: "free",
+          label: "Free",
+        },
+        {
+          value: "row",
+          label: "Row",
+        },
+        {
+          value: "column",
+          label: "Column",
+        },
+        {
+          value: "grid",
+          label: "Grid",
+        },
+      ],
+      setter: "flow",
+      reader: "getFlow",
+      default: "free",
     },
     {
-      key: "foreground",
-      label: "Foreground",
-      description: "Paints the widget's text a colour (null: its own default again).",
-      kind: "color",
-      theme: true,
-      setter: "foreground",
-      reader: "getForeground",
-      default: null,
+      key: "justify",
+      label: "Justify",
+      description:
+        'Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".',
+      kind: "enum",
+      options: [
+        {
+          value: "start",
+          label: "Start",
+        },
+        {
+          value: "center",
+          label: "Center",
+        },
+        {
+          value: "end",
+          label: "End",
+        },
+        {
+          value: "between",
+          label: "Between",
+        },
+        {
+          value: "around",
+          label: "Around",
+        },
+      ],
+      setter: "justify",
+      reader: "getJustify",
+      default: "start",
+    },
+    {
+      key: "padding",
+      label: "Padding",
+      description: "Sets the padding on all four sides, in pixels (the same as p).",
+      kind: "number",
+      setter: "padding",
+      reader: "getPadding",
+      default: 0,
+    },
+    {
+      key: "gap",
+      label: "Spacing",
+      description: "Sets the space between the children, in pixels.",
+      kind: "number",
+      setter: "gap",
+      reader: "getGap",
+      default: 0,
     },
     {
       key: "tag",
@@ -114,15 +222,6 @@ export const BoxDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
-    },
-    {
-      key: "tooltip",
-      label: "Tooltip",
-      description: "Sets the text shown when the pointer rests on the widget.",
-      kind: "text",
-      setter: "tooltip",
-      reader: "getTooltip",
-      default: "",
     },
     {
       key: "visible",
@@ -165,21 +264,6 @@ export const BoxDesign: DesignerControl = {
       sample: "DragEndSample",
     },
     {
-      name: "DoubleClick",
-      description: "The user double-clicked the widget.",
-      sample: "PressSample",
-    },
-    {
-      name: "KeyDown",
-      description: "A key went down on this widget or one inside it.",
-      sample: "KeySample",
-    },
-    {
-      name: "KeyUp",
-      description: "A key came up on this widget or one inside it.",
-      sample: "KeySample",
-    },
-    {
       name: "MouseDown",
       description: "A mouse button went down over this widget (or one inside it).",
       sample: "MouseSample",
@@ -193,16 +277,6 @@ export const BoxDesign: DesignerControl = {
       name: "MouseMove",
       description: "The mouse moved over this widget (or one inside it).",
       sample: "MouseSample",
-    },
-    {
-      name: "Focus",
-      description: "The focus came to this widget (or one inside it).",
-      sample: "WidgetFocusEvent",
-    },
-    {
-      name: "Blur",
-      description: "The focus left this widget (or one inside it).",
-      sample: "WidgetBlurEvent",
     },
   ],
 };

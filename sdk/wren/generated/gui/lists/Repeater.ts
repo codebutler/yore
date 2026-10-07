@@ -17,7 +17,7 @@ export const Repeater = defineClass("Repeater", {
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {
     direction: prop(
-      t.enum(["row", "column"]),
+      t.enum(["column", "row"]),
       'Which way the rows stack: top to bottom ("column") or left to right ("row").',
       {
         wren: { get: "return this.getDirection()", set: "this.direction(value)" },
@@ -50,14 +50,14 @@ export const Repeater = defineClass("Repeater", {
   },
   methods: {
     direction: method(
-      { value: t.enum(["row", "column"]) },
+      { value: t.enum(["column", "row"]) },
       t.void,
       'Which way the rows stack: top to bottom ("column") or left to right ("row").',
       { fluent: true, nowait: true },
     ),
-    getDirection: method({}, t.enum(["row", "column"]), "Which way the rows stack."),
+    getDirection: method({}, t.enum(["column", "row"]), "Which way the rows stack."),
     bindDirection: method(
-      { signal: t.follows(t.enum(["row", "column"])) },
+      { signal: t.follows(t.enum(["column", "row"])) },
       t.void,
       "Follows a signal with the direction.",
       { wren: "Signal.bind_(this, signal) {|v| this.direction(v) }\nreturn this", fluent: true },

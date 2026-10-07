@@ -75,7 +75,10 @@ export function surfaceImageParts(
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
     const box = instance.widget.z(z);
-    const modes = realizedModes(modesOf(control.props), kind.container === true && !kind.flow);
+    const modes = realizedModes(
+      modesOf(control.props),
+      kind.container === true && !flowOfControl(control),
+    );
     if (flow) flowHost(box, control, modes);
     else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");

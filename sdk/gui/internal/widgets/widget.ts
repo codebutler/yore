@@ -495,7 +495,7 @@ export const length = (value: LengthValue): Length => {
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
- * A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
+ * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
@@ -542,8 +542,8 @@ export class Widget extends WidgetNode {
    * Puts each widget of a list inside this one, in order.
    *
    * ```wren
-   * import "gui/toolkit" for Column, Text
-   * var list = Column.new().children([Text.new("one"), Text.new("two")])
+   * import "gui/toolkit" for Box, Text
+   * var list = Box.new().flow("column").children([Text.new("one"), Text.new("two")])
    * ```
    */
   children(children: readonly WidgetNode[]): this {
@@ -751,17 +751,17 @@ export class Widget extends WidgetNode {
    * floats. Give each gap between children one margin (a renderer may not
    * collapse two).
    */
-  flow(): this {
+  textFlow(): this {
     return this.layout({ mode: "flow" });
   }
 
-  /** In a `flow()` container: sit against this side, out of the flow, with
+  /** In a `textFlow()` container: sit against this side, out of the flow, with
    *  the text after it wrapping beside it; null puts it back in the flow. */
   floatSide(side: "left" | "right" | null): this {
     return this.layout({ float: side ?? undefined });
   }
 
-  /** In a `flow()` container: start below the earlier floats on these
+  /** In a `textFlow()` container: start below the earlier floats on these
    *  sides; null clears nothing. A float that clears its own side stacks
    *  under the float before it instead of beside it. */
   clearFloats(side: "left" | "right" | "both" | null): this {

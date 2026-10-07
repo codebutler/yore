@@ -40,7 +40,7 @@ export const Widget = defineClass("Widget", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Widget",
   description: "The base of every widget: its text, children, layout, colours and input events.",
-  docs: 'A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget\'s. Setters return the widget, so a tree reads as one chain.',
+  docs: 'A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget\'s. Setters return the widget, so a tree reads as one chain.',
   extends: WidgetNode,
   props: {
     text: prop(
@@ -212,7 +212,7 @@ export const Widget = defineClass("Widget", {
       "Puts each widget of a list inside this one, in order.",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/toolkit" for Column, Text\nvar list = Column.new().children([Text.new("one"), Text.new("two")])\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box, Text\nvar list = Box.new().flow("column").children([Text.new("one"), Text.new("two")])\n```',
       },
     ),
     text: method(
@@ -389,7 +389,7 @@ export const Widget = defineClass("Widget", {
     inlineBlock: method({}, t.void, "Like `block`, but the widget flows inline like text.", {
       fluent: true,
     }),
-    flow: method(
+    textFlow: method(
       {},
       t.void,
       "Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).",
@@ -398,13 +398,13 @@ export const Widget = defineClass("Widget", {
     floatSide: method(
       { side: t.optional(t.enum(["left", "right"])) },
       t.void,
-      "In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
+      "In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
       { fluent: true },
     ),
     clearFloats: method(
       { side: t.optional(t.enum(["left", "right", "both"])) },
       t.void,
-      "In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
+      "In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
       { fluent: true },
     ),
     items: method(
@@ -1861,7 +1861,7 @@ export const Widget = defineClass("Widget", {
         wren: "return Signal.each_(this, items, render)",
         fluent: true,
         typeParams: [{ name: "T" }],
-        docs: '```wren\nimport "gui/toolkit" for Column, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       },
     ),
   },

@@ -141,6 +141,14 @@ class Segmented is Box {
   // are given), the first selected.
   construct new(options as List(of SegmentedOption), opts as SegmentedOptions)
 
+  // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
+  // value stay; an "icons" control with no segments gets List and Icons.
+  variant as "tabs" or "pill" or "strip" or "subtle" or "icons"
+
+  // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
+  // value stay; an "icons" control with no segments gets List and Icons.
+  variant=(value as "tabs" or "pill" or "strip" or "subtle" or "icons")
+
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
   // first is selected.
@@ -163,7 +171,11 @@ class Segmented is Box {
   // Selects the segment whose value is `value`.
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
-  // The look it was made with.
+  // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
+  // value stay; an "icons" control with no segments gets List and Icons.
+  variant(value as "tabs" or "pill" or "strip" or "subtle" or "icons") as Segmented
+
+  // The look (`variant`).
   getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"
 
   // Replaces the segments with one per label (its value is the label). The

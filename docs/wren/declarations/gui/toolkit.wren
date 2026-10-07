@@ -2639,11 +2639,11 @@ class Table is Widget {
   construct new()
 
   // The table's header section (made, at the top, the first time it is asked
-  // for).
+  // for; made again if it was taken out or disposed).
   head() as TableHead
 
   // The table's body section (made, after the header, the first time it is
-  // asked for).
+  // asked for; made again if it was taken out or disposed).
   body() as TableBody
 
   // Sizes columns by the first row alone (fast, predictable widths).

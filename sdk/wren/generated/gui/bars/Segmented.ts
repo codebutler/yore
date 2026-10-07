@@ -42,6 +42,11 @@ export const Segmented = defineClass("Segmented", {
     ),
   },
   props: {
+    variant: prop(
+      t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
+      'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
+      { wren: { get: "return this.getVariant()", set: "this.variant(value)" } },
+    ),
     segmentLabels: prop(
       t.list(t.string),
       "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
@@ -60,10 +65,16 @@ export const Segmented = defineClass("Segmented", {
     }),
   },
   methods: {
+    variant: method(
+      { value: t.enum(["tabs", "pill", "strip", "subtle", "icons"]) },
+      t.void,
+      'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
+      { fluent: true, nowait: true },
+    ),
     getVariant: method(
       {},
       t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
-      "The look it was made with.",
+      "The look (`variant`).",
     ),
     segmentLabels: method(
       { labels: t.list(t.string) },

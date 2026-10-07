@@ -44,18 +44,20 @@ export class Table extends Widget {
     super("data-table");
   }
 
-  /** The table's header section (made, at the top, the first time it is asked for). */
+  /** The table's header section (made, at the top, the first time it is
+   *  asked for; made again if it was taken out or disposed). */
   head(): TableHead {
-    if (!this.#head || this.#head.lifecycle === "disposed") {
+    if (!this.#head || this.#head.parent !== this || this.#head.lifecycle === "disposed") {
       this.#head = makeTableHead();
       this.insert(this.#head, 0);
     }
     return this.#head;
   }
 
-  /** The table's body section (made, after the header, the first time it is asked for). */
+  /** The table's body section (made, after the header, the first time it is
+   *  asked for; made again if it was taken out or disposed). */
   body(): TableBody {
-    if (!this.#body || this.#body.lifecycle === "disposed") {
+    if (!this.#body || this.#body.parent !== this || this.#body.lifecycle === "disposed") {
       this.#body = makeTableBody();
       this.child(this.#body);
     }

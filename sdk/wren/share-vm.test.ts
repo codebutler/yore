@@ -174,6 +174,8 @@ var share = Share.host("Shopping")
 var items = Store.new(Item).persist("/Home/items.json").share(share, "items")
 `);
   expect(host.errors()).toEqual([]);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
   expect(
     await print(
       host,
@@ -213,8 +215,9 @@ var items = Store.new(Item).share(share, "items")
       `System.print([items.ids, items.items.value.map {|i| i.text.value }.toList])`,
     ),
   ).toBe("[[b1], [Bread]]");
-  // Nothing wrote the file over with an empty list.
-  await settle();
+  // Nothing wrote the file over with an empty list (a save lands 400 ms
+  // after a change).
+  await new Promise((resolve) => setTimeout(resolve, 500));
   expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
   expect(JSON.parse(files2.get("/Home/other.json")!).length).toBe(1);
 });

@@ -3118,7 +3118,7 @@ try {
       0,
   );
   assert.equal(await page.evaluate(() => window.__retainedVirtualIdentity("Library row 2")), true);
-  await virtualHost.getByRole("option").filter({ hasText: "Library row 4" }).click();
+  await page.evaluate(() => window.__retainedVirtualPress("Library row 4"));
   await page.evaluate(() => window.__retainedVirtualList.scrollToIndex(500));
   await virtualHost.getByText("501. Library row 500", { exact: true }).waitFor();
   const jumpedCount = await virtualHost.getByRole("option").count();

@@ -2,6 +2,7 @@ import { ListView } from "/sdk/gui/internal/widgets/list-view.ts";
 import { Separator } from "/sdk/gui/internal/widgets/separator.ts";
 import { Stack } from "/sdk/gui/internal/widgets/stack.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
+import { BrowserKeyboardComposition } from "/sdk/platform/renderer/browser-keyboard-composition.ts";
 import { DomWindowFrameAttachment } from "/sdk/platform/renderer/dom/window-frame-renderer.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom/dom-renderer.ts";
 import { Window } from "/sdk/gui/internal/widgets/window.ts";
@@ -1626,12 +1627,22 @@ export function mountRetainedVirtualListContract() {
       },
     )
     .fill();
-  const environment = createDomUiEnvironment(host);
+  const environment = createDomUiEnvironment(host, new BrowserKeyboardComposition(window));
   environment.mount(list);
 
   window.__retainedVirtualList = list;
   window.__retainedVirtualItems = items;
   window.__retainedVirtualState = state;
+  // The fixture is body-mounted, outside the desktop's pointer routing, so
+  // a row is pressed from inside the page (as the collection contract does).
+  window.__retainedVirtualPress = (label) => {
+    const row = [...host.querySelectorAll('[role="option"]')].find((row) =>
+      row.textContent.includes(label),
+    );
+    if (!row) throw new Error(`no rendered row reads ${label}`);
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    return row.textContent;
+  };
   window.__retainedVirtualCapture = (label) => {
     window.__retainedVirtualCaptured = [...host.querySelectorAll('[role="option"]')].find((row) =>
       row.textContent.includes(label),

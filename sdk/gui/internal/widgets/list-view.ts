@@ -936,7 +936,8 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       const first = this.#indexAt(this.#scrollTop);
       const visible = this.#virtual!.measureRows
         ? Math.max(1, this.#indexAt(this.#scrollTop + this.#viewportHeight) - first + 1)
-        : Math.max(1, Math.ceil(Math.max(this.#viewportHeight, estimate * 12) / estimate));
+        : // A dozen rows until the viewport has been measured.
+          Math.max(1, Math.ceil((this.#viewportHeight || estimate * 12) / estimate));
       const start = Math.max(0, first - this.#virtual!.overscan);
       const end = Math.min(items.length, first + visible + this.#virtual!.overscan);
       this.#range = { start, end };

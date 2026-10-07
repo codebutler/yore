@@ -480,7 +480,7 @@ export async function runDomWindowFrameProjectionContract() {
 
 export async function runRetainedDomContract() {
   const { WidgetNode, retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Button, Checkbox, Grid, Text, Progress, Select, Slider } = retainedWidgets;
+  const { Box, Button, Checkbox, Text, Progress, Select, Slider } = retainedWidgets;
   const { computed, signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
@@ -531,7 +531,7 @@ export async function runRetainedDomContract() {
     .layout({ height: { unit: "px", value: 50 }, overflowY: "scroll" })
     .semantics({ label: "Contract scroller" })
     .append(tall);
-  const grid = new Grid(3)
+  const grid = new Box().flow("grid").gridColumns(3)
     .gap(5)
     .alignContent("start")
     .ariaLabel("Base grid")

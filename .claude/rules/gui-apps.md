@@ -71,7 +71,8 @@ HTMLElement — using it fails the gate). What you use instead:
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
   `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
-  wired into `bun run typecheck`). The generic container is `Box` (div);
+  wired into `bun run typecheck`). The generic container is `Box` (div), with a
+  `flow`: `free` (the default), `row`, `column` or `grid` (+ `gridColumns(n)`);
   every piece of text is `Text` with a `style` — `body` (the default block),
   `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
   field's), `legend` (a Fieldset's), `section` (the small uppercase group
@@ -1329,7 +1330,7 @@ new Text(markdown("**Saved** `x`"))                    // explicit; strings are 
   (source or resource key; optional float), embed (host widget).
   `markdownDocument(src)` builds one; `MarkdownView` renders it;
   `RichTextEditor.getDocument()/setDocument()` import and export it.
-- **Floats are a layout value, not CSS.** `Widget.flow()` makes a document
+- **Floats are a layout value, not CSS.** `Widget.textFlow()` makes a document
   column (`LayoutState.mode: "flow"`); a child given `floatSide("left" |
   "right")` sits against that side out of the flow, the text of the
   children after it wraps beside it and runs the full width once it ends,

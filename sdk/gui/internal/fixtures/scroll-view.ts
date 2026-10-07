@@ -1,5 +1,4 @@
 import { Color } from "../../../std/color.ts";
-import { Column } from "../widgets/column.ts";
 import { ScrollView } from "../widgets/scroll-view.ts";
 import { Box } from "../widgets/box.ts";
 
@@ -34,7 +33,7 @@ export const mixedOverflowCases = [
 ] as const;
 
 export function mixedOverflowFixture(entry: (typeof mixedOverflowCases)[number]) {
-  const root = new Column().w(20).h(20).hideScrollbar();
+  const root = new Box().flow("column").w(20).h(20).hideScrollbar();
   if (entry.x !== undefined) root.overflow(entry.x);
   root.overflowY(entry.y);
   const child = new Box().w(40).h(40).flexNone();
@@ -51,7 +50,8 @@ export const roundedOverflowPoints = [
 ] as const;
 
 export function roundedOverflowFixture() {
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(20)
     .h(20)
     .overflow("hidden")
@@ -65,7 +65,7 @@ export function roundedOverflowFixture() {
 export const transformedScrollCases = ["translated", "negative", "scaled-host", "nested"] as const;
 
 export function transformedScrollFixture(kind: (typeof transformedScrollCases)[number]) {
-  const root = new Column().w(40).h(40).items("start").overflow("hidden");
+  const root = new Box().flow("column").w(40).h(40).items("start").overflow("hidden");
   const child = new Box()
     .w(20)
     .h(20)
@@ -74,7 +74,7 @@ export function transformedScrollFixture(kind: (typeof transformedScrollCases)[n
   if (kind === "negative") {
     root.children([new Box().w(20).h(60).flexNone(), child.translate(0, -60)]);
   } else if (kind === "nested") {
-    const parent = new Column().w(20).h(20).flexNone().translate(0, 30);
+    const parent = new Box().flow("column").w(20).h(20).flexNone().translate(0, 30);
     parent.child(child.translate(0, 30));
     root.child(parent);
   } else {

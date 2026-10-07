@@ -173,10 +173,10 @@ export class Text extends Widget {
    *
    * @example
    * ```ts
-   * import { Input, Row, Text } from "../../sdk/gui/toolkit.ts";
+   * import { Input, Box, Text } from "../../sdk/gui/toolkit.ts";
    * const name = new Input();
    * const caption = new Text("&Name:").labelFor(name); // Alt+N focuses the field
-   * window.child(new Row().gap(6).children([caption, name]));
+   * window.child(new Box().flow("row").gap(6).children([caption, name]));
    * ```
    */
   labelFor(control: WidgetNode): this {

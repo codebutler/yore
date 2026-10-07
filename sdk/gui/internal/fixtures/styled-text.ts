@@ -2,14 +2,15 @@
 // host and a canvas host (scripts/e2e/fixtures/styled-text.html) so the two
 // realizations can be compared side by side.
 
-import { Column } from "../widgets/column.ts";
+import { Box } from "../widgets/box.ts";
 import { Text } from "../widgets/text.ts";
 import { Color } from "../../../std/color.ts";
 import { icon, markdown, run } from "../../styled-text.ts";
 
 export function styledTextFixture() {
   const links: string[] = [];
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(300)
     .gap(8)
     .p(10)

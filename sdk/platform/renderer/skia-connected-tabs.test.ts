@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { signal } from "../../std/signal.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
 import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -38,7 +37,7 @@ for (const scheme of ["light", "dark"] as const) {
       .bindValue(current)
       .onChange((value) => current.set(value))
       .pane("a", new Box().h(40));
-    const root = new Column().w(W).h(H).p(8).background(Color.window).children([tabs]);
+    const root = new Box().flow("column").w(W).h(H).p(8).background(Color.window).children([tabs]);
     const surface = kit.MakeSurface(W, H)!;
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();

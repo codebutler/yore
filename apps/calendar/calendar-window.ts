@@ -2,7 +2,6 @@
 
 import {
   Box,
-  Grid,
   Icon,
   accentColor as accent,
   foregroundColor as fg,
@@ -39,7 +38,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   let browsing = startOfMonth(opts.getFocus());
 
   const label = new Text().style("inline").grow().align("center").weight(700).size(13);
-  const grid = new Grid(7).gap(1);
+  const grid = new Box().flow("grid").gridColumns(7).gap(1);
   const previous = new Button()
     .look("ghost")
     .tooltip("Previous month")

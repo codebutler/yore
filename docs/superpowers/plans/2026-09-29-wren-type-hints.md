@@ -694,14 +694,14 @@ class BillSplitter is Form {
 Before: `names`, `name` and `e` are untyped past the first step.
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Text, Button, Input
+import "gui/toolkit" for Window, Box, Text, Button, Input
 import "std/signal" for Signal
 
 var names = Signal.new([])
 var count = Signal.computed { names.value.count }
 
 var field = Input.new()
-var list = Column.new()
+var list = Box.new().flow("column")
 list.each(names) {|name| Text.new(name) }
 
 var add = Button.new("Add")
@@ -710,7 +710,7 @@ add.onClick {|e|
   field.value = ""
 }
 
-Window.new().title("Names").child(Row.new().child(field).child(add)).child(list).show()
+Window.new().title("Names").child(Box.new().flow("row").child(field).child(add)).child(list).show()
 ```
 
 After T6, with **one** annotation (an empty list says nothing about its items):

@@ -298,7 +298,7 @@ export class MarkdownView extends Box {
     const last = before.at(-1);
     const above = (last && widgetKernel(last).state.layout.margin?.bottom) ?? 0;
     const flow = new Box()
-      .flow()
+      .textFlow()
       .minW(0)
       .children(this.#blocks(blocks.slice(first), "body", false, above));
     return [...before, flow];

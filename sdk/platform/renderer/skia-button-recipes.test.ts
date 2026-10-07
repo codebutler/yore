@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
@@ -23,7 +23,7 @@ const uiFont = new Uint8Array(
 ).buffer;
 
 function fixture(children: readonly Widget[]) {
-  const root = new Column().w(360).h(240).children(children);
+  const root = new Box().flow("column").w(360).h(240).children(children);
   const surface = kit.MakeSurface(360, 240)!;
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
@@ -182,7 +182,10 @@ test("disabled Tool direct-icon projection follows exact attached nonempty immed
     .enabled(false)
     .children([icon, new Text("Direct").style("inline")]);
   const nestedIcon = new Icon("play");
-  const nested = new Button().look("tool").enabled(false).child(new Column().child(nestedIcon));
+  const nested = new Button()
+    .look("tool")
+    .enabled(false)
+    .child(new Box().flow("column").child(nestedIcon));
   const host = fixture([direct, nested]);
   try {
     expect(host.style(direct).paint.background).toEqual({ token: "button" });

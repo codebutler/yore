@@ -1159,7 +1159,7 @@ export function readProgram(
     // Every placeable widget is a control (G1.5), tagged or not: its
     // category and container stand on their own.
     // `@wren-container` (placed), `@wren-container flow row|column` (a Row
-    // or Column: its properties lay the children out), `… own` (the widget
+    // or Box: its properties lay the children out), `… own` (the widget
     // lays them out itself: a Toolbar).
     const containerWords = (tags.container ?? "").trim().split(/\s+/).filter(Boolean);
     const flowSpec =
@@ -1580,7 +1580,7 @@ export function readProgram(
         typeParams: [{ name: "T" }],
         description:
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
-        docs: '```wren\nimport "gui/toolkit" for Column, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are

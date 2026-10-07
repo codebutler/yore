@@ -6,7 +6,7 @@ import {
   compositeGlyphGeometry,
 } from "../../gui/internal/fixtures/glyph.ts";
 import { glyphIconLayers } from "./glyph-layout.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -238,7 +238,8 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
     },
   };
   const icon = new Icon("close").size(24);
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(48)
     .h(48)
     .foreground(Color.rgb(255, 0, 0))
@@ -304,7 +305,7 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
     },
   };
   const glyph = compositeGlyphFixture();
-  const root = new Column().w(48).h(48).child(glyph);
+  const root = new Box().flow("column").w(48).h(48).child(glyph);
   const mounted = root.mount(renderer, target);
   const tree = renderer.tree(root.id);
   try {

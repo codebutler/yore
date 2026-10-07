@@ -13,7 +13,6 @@ import { customDialog } from "../system/dialog.ts";
 import {
   Box,
   Button,
-  Grid,
   Image,
   Input,
   accentColor as accent,
@@ -112,7 +111,9 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .border(accent(0.35))
     .background(bgInput())
     .foreground(fg());
-  const grid = new Grid(6)
+  const grid = new Box()
+    .flow("grid")
+    .gridColumns(6)
     .gap(4)
     .background(accent(0.15))
     .border(accent(0.4))

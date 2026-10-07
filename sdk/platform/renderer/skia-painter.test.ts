@@ -6,7 +6,6 @@ import type { Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -216,7 +215,7 @@ for (const inset of [false, true])
 
 test("retained scene painting updates actual pixels without rebuilding the widget tree", () => {
   const button = new Button("1").w(100).h(36);
-  const root = new Column().w(120).p(10).child(button);
+  const root = new Box().flow("column").w(120).p(10).child(button);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face });

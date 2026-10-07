@@ -4,7 +4,7 @@ import { Button } from "../../gui/internal/widgets/button.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -17,8 +17,8 @@ const kit = await init({
 });
 type Pointer = Extract<WidgetEvent, { type: "pointer" }>;
 function fixture() {
-  const root = new Column().w(100).h(100),
-    child = new Column().w(20).h(20);
+  const root = new Box().flow("column").w(100).h(100),
+    child = new Box().flow("column").w(20).h(20);
   root.child(child);
   const surface = kit.MakeSurface(100, 100)!;
   const text = new SkiaText(kit, {});
@@ -77,7 +77,7 @@ test("outside presses identify non-interactive content and semantic ancestors", 
   const app = fixture();
   const outside: Extract<WidgetEvent, { type: "outside-press" }>[] = [];
   try {
-    const sibling = new Column().w(20).h(20).controlId("yore-context-menu-forged");
+    const sibling = new Box().flow("column").w(20).h(20).controlId("yore-context-menu-forged");
     app.root.child(sibling);
     app.child.onOutsidePressEvent((event) => {
       outside.push(event);
@@ -130,7 +130,7 @@ test("generic presses retain disabled physical geometry and revalidate after poi
 
     disableOnUp = false;
     app.child.control({ enabled: true });
-    const disabledSibling = new Column().w(20).h(20).control({ enabled: false });
+    const disabledSibling = new Box().flow("column").w(20).h(20).control({ enabled: false });
     app.root.child(disabledSibling).flush();
     app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5 });
     app.renderer.pointer(app.tree, { type: "up", x: 5, y: 25 });
@@ -167,7 +167,7 @@ test("passive hover and parent-hover follow physical presentation ancestry witho
   const passive = app.child
     .hover(new Style().background(Color.accent.withOpacity(0.31)))
     .parentHover(new Style().opacity(0.44));
-  const sibling = new Column().w(20).h(20);
+  const sibling = new Box().flow("column").w(20).h(20);
   try {
     app.root.hover(new Style().background(Color.accent.withOpacity(0.29)));
     app.root.child(sibling).flush();
@@ -220,7 +220,7 @@ test("passive hover and parent-hover follow physical presentation ancestry witho
 test("stationary pointer presentation follows reparenting and hidden topology", () => {
   const app = fixture();
   const oldParent = app.root;
-  const newParent = new Column().w(100).h(40);
+  const newParent = new Box().flow("column").w(100).h(40);
   try {
     app.child.hover(new Style().background(Color.accent.withOpacity(0.32)));
     oldParent.child(newParent).flush();
@@ -249,11 +249,13 @@ test("stationary pointer presentation follows reparenting and hidden topology", 
 
 test("focus-within follows accepted focus through same-tree reparent and retirement", () => {
   const app = fixture();
-  const first = new Column()
+  const first = new Box()
+    .flow("column")
     .w(40)
     .h(40)
     .focusWithin(new Style().background(Color.accent.withOpacity(0.41)));
-  const second = new Column()
+  const second = new Box()
+    .flow("column")
     .w(40)
     .h(40)
     .focusWithin(new Style().background(Color.accent.withOpacity(0.42)));
@@ -326,7 +328,7 @@ test("pointer cursor follows an authored geometric leaf and retires on owner lea
 test("a reentrant outside-press pointer observation supersedes the older hover", () => {
   const app = fixture();
   try {
-    const sibling = new Column().w(20).h(20);
+    const sibling = new Box().flow("column").w(20).h(20);
     app.root.child(sibling);
     app.child.onPointer(() => {});
     app.child.onOutsidePressEvent(() => {
@@ -349,7 +351,8 @@ test("outside-press removal invalidates the captured physical press path", () =>
   const app = fixture();
   let presses = 0;
   try {
-    const sibling = new Column()
+    const sibling = new Box()
+      .flow("column")
       .w(20)
       .h(20)
       .onOutsidePressEvent(() => {
@@ -377,7 +380,7 @@ test("a non-interactive foreground box blocks a covered button until pointer pas
     app.child.onClick(() => {
       presses++;
     });
-    const cover = new Column().absolute().left(0).top(0).w(20).h(20);
+    const cover = new Box().flow("column").absolute().left(0).top(0).w(20).h(20);
     app.root.child(cover).flush();
     const click = () => {
       app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5 });
@@ -904,7 +907,7 @@ test("hover boundaries enter ancestors first, leave descendants first and never 
   const app = fixture();
   const changes: string[] = [];
   const samples: unknown[] = [];
-  const sibling = new Column().w(20).h(20);
+  const sibling = new Box().flow("column").w(20).h(20);
   app.root.onHoverChange((hovered) => changes.push(`root:${hovered}`));
   app.child.onHoverChange((hovered, sample) => {
     changes.push(`child:${hovered}`);
@@ -957,7 +960,8 @@ test("hover callbacks removing an entered child or disposing its root stop stale
 test("reentrant hover moves supersede pending boundaries and the outer pointer down", () => {
   const app = fixture();
   const changes: string[] = [];
-  const sibling = new Column()
+  const sibling = new Box()
+    .flow("column")
     .w(20)
     .h(20)
     .onHoverChange((hovered) => changes.push(`sibling:${hovered}`));
@@ -1206,7 +1210,8 @@ test("outside-press cancellation cannot resurrect a secondary stream or emit con
     });
     app.root
       .child(
-        new Column()
+        new Box()
+          .flow("column")
           .w(20)
           .h(20)
           .onOutsidePress(() => {
@@ -1263,8 +1268,8 @@ test("throwing context callback preserves the exact replacement pointer acquisit
 
 test("a replacement root acquired during secondary down receives no stale context intent", () => {
   const app = fixture();
-  const nextRoot = new Column().w(100).h(100);
-  const nextChild = new Column().w(20).h(20);
+  const nextRoot = new Box().flow("column").w(100).h(100);
+  const nextChild = new Box().flow("column").w(20).h(20);
   nextRoot.child(nextChild);
   let replacement: ReturnType<typeof app.root.mount> | undefined;
   let contexts = 0;

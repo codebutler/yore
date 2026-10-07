@@ -1,10 +1,10 @@
 import { Color } from "../../../std/color.ts";
-import { Column } from "../widgets/column.ts";
-import { Row } from "../widgets/row.ts";
+import { Box } from "../widgets/box.ts";
 import { Slider } from "../widgets/slider.ts";
 
 export function sliderFixture() {
-  const root = new Column()
+  const root = new Box()
+    .flow("column")
     .w(160)
     .h(104)
     .gap(8)
@@ -21,7 +21,8 @@ export function sliderFixture() {
 /** The same four sliders stood up: 0, 50, 100, and a disabled 50, side by
  *  side. A separate fixture so the horizontal one's geometry stays fixed. */
 export function verticalSliderFixture() {
-  const root = new Row()
+  const root = new Box()
+    .flow("row")
     .w(104)
     .h(140)
     .gap(8)

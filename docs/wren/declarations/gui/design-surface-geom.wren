@@ -157,8 +157,12 @@ class DesignChange(of T as DesignSurface) {
 
 // A flow container's layout — the toolkit's row/column box, closed.
 class DesignFlow {
-  // Children side by side (`row`) or stacked (`column`).
-  direction as "row" or "column"
+  // Children side by side (`row`), stacked (`column`) or in `columns` equal
+  // columns (`grid`).
+  direction as "row" or "column" or "grid"
+
+  // A grid's column count.
+  columns as Num or Null
 
   // The space between children, in pixels.
   gap as Num

@@ -13,12 +13,10 @@ import {
   Button,
   Checkbox,
   Color,
-  Column,
   ComboBox,
   Image,
   Input,
   Radio,
-  Row,
   TextArea,
   foregroundColor,
   type KeyStrokeSample,
@@ -338,12 +336,12 @@ function placed(widget: Widget): void {
 }
 
 /** What would be invisible in the designer is outlined dashed so it can be
- *  found and grabbed — a Row or Column without a border, an Image with no
+ *  found and grabbed — a Row or Box without a border, an Image with no
  *  picture (VB6 outlines an empty Image the same way). An outline takes no
  *  space, so the layout is the running form's. */
 function designOutline(widget: Widget): void {
   let invisible: boolean;
-  if (widget instanceof Row || widget instanceof Column) invisible = !widget.isBordered();
+  if (widget instanceof Box && widget.getFlow() !== "free") invisible = !widget.isBordered();
   else if (widget instanceof Image) invisible = !widget.getFile();
   else {
     // Any other control that draws nothing of its own (an empty Box, a

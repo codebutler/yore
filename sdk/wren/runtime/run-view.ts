@@ -14,7 +14,7 @@
 // A control inside a container (GroupBox, PictureBox) is placed in
 // that container's widget, from its top-left: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
-// RadioButtons of one container are one native group. A Row or Column lays
+// RadioButtons of one container are one native group. A Row or Box lays
 // its controls out in a flow box (the toolkit's row/column layout); every
 // other control stays where its anchors put it as its container — the form,
 // when the user resizes its window — changes size. Input (keys,
@@ -51,6 +51,7 @@ import {
 import {
   anchoredRect,
   effectiveAnchors,
+  flowDirection,
   flowOf,
   modesOf,
   realizedModes,
@@ -151,7 +152,7 @@ function liveModes(control: RunControl): ControlModes {
       widthSizing: control.instance.get("widthSizing"),
       heightSizing: control.instance.get("heightSizing"),
     }),
-    kind.container && !kind.flow,
+    kind.container && !flowOfControl(control.spec),
   );
 }
 
@@ -164,7 +165,7 @@ function liveAnchors(control: RunControl) {
   });
 }
 
-/** A Row's or Column's flow props as the running control has them now. */
+/** A flowing Box's flow props as the running control has them now. */
 function liveFlowProps(control: RunControl): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
   for (const key of ["gap", "padding", "justify", "items"]) out[key] = control.instance.get(key);
@@ -312,7 +313,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const slot = slotIn(id);
     return up === null ? null : slot === null ? up : `${up}\u0000${slot}`;
   };
-  const placed: [Box, string][] = [];
+  const placed: [Widget, string][] = [];
   // Each Row/Column's flow box, over its own face.
   const layers = new Map<string, Widget>();
   const flows = new Map<string, FlowProps>();
@@ -353,7 +354,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
-      // A Row or Column is the flow box its controls go in; a Toolbar
+      // A Row or Box is the flow box its controls go in; a Toolbar
       // lays them out itself.
       if (!kind.ownFlow) applyFlow(host, own);
       layers.set(spec.id, host);
@@ -410,8 +411,8 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     controls.set(spec.id, control);
     placed.push([hostFor(control, z, parent), spec.id]);
   }
-  // Every host exists before any goes into its container's (a Row's or
-  // Column's flow box, for their controls).
+  // Every host exists before any goes into its container's (a flowing Box's
+  // flow box, for their controls).
   for (const [host, id] of placed) frameOf(id).child(host);
   // Each Label's access key focuses the control after it in Tab order.
   pointLabels(types, controls.values());
@@ -556,9 +557,13 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     setFlow(id) {
       const control = controls.get(id);
       const layer = layers.get(id);
-      const direction = control ? controlShape(control.spec.type).flow : undefined;
+      const direction = control
+        ? (controlShape(control.spec.type).flow ??
+          flowDirection({ flow: control.instance.get("flow") }))
+        : undefined;
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
+        gridColumns: control.instance.get("gridColumns"),
         gap: control.instance.get("gap"),
         padding: control.instance.get("padding"),
         justify: control.instance.get("justify"),

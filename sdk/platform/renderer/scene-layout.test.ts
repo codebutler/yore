@@ -1,10 +1,8 @@
 import { Color } from "../../std/color.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
-import { Column } from "../../gui/internal/widgets/column.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
-import { Grid } from "../../gui/internal/widgets/grid.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
@@ -71,17 +69,19 @@ test("leaf flex text realizes anonymous-item alignment from final available geom
     .h(10)
     .text("four");
   const plain = new Text("four").w(100).h(30);
-  const root = new Column().children([
-    centeredRow,
-    aroundRow,
-    betweenRow,
-    centeredColumn,
-    stretchedColumn,
-    wrappedRow,
-    overflowingRow,
-    overflowingAroundRow,
-    plain,
-  ]);
+  const root = new Box()
+    .flow("column")
+    .children([
+      centeredRow,
+      aroundRow,
+      betweenRow,
+      centeredColumn,
+      stretchedColumn,
+      wrappedRow,
+      overflowingRow,
+      overflowingAroundRow,
+      plain,
+    ]);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   const flexEnvironment: SceneLayoutEnvironment = {
@@ -239,7 +239,12 @@ test("Slider root cursor defaults preserve thumb-active separation and authored 
   const active = new Slider(50);
   const disabled = new Slider(75).control({ enabled: false });
   const authored = new Slider(100).control({ enabled: false }).cursor("crosshair");
-  const root = new Column().child(resting).child(active).child(disabled).child(authored);
+  const root = new Box()
+    .flow("column")
+    .child(resting)
+    .child(active)
+    .child(disabled)
+    .child(authored);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
@@ -266,7 +271,7 @@ test("scene layout resolves calculated widths against the parent's content box",
   const label = new Text("a deliberately long line").maxW(
     calculatedLength(percent(100), "subtract", px(20)),
   );
-  const root = new Column().w(200).p(10).child(label);
+  const root = new Box().flow("column").w(200).p(10).child(label);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
@@ -286,7 +291,7 @@ test("scene patches propagate measured content, spans and disposal into Yoga", (
   const a = new Text("one"),
     b = new Text("two"),
     c = new Text("three");
-  const root = new Grid(2).w(200).gap(4).child(a).child(b).child(c);
+  const root = new Box().flow("grid").gridColumns(2).w(200).gap(4).child(a).child(b).child(c);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
@@ -315,7 +320,7 @@ test("scene patches propagate measured content, spans and disposal into Yoga", (
 test("inherited letter spacing preserves pixels across a font-size change", () => {
   const inherited = new Text("display").size(26);
   const authored = new Text("button").size(18).letterSpacing(0.05);
-  const root = new Column().child(inherited).child(authored);
+  const root = new Box().flow("column").child(inherited).child(authored);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
@@ -374,7 +379,7 @@ test("inactive frame opacity is a default beneath authored Window paint", () => 
   // Frame paint is renderer-owned: a Window's own fluent styles are content
   // styles, so the authored frame opacity is set on the frame node itself.
   frameOf(authored).opacity(0.63);
-  const root = new Column().children([frameOf(inherited), frameOf(authored)]);
+  const root = new Box().flow("column").children([frameOf(inherited), frameOf(authored)]);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
@@ -519,7 +524,7 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     .h(40)
     .p(5)
     .border(Color.rgb(40, 60, 120), 2);
-  const root = new Column().w(200).child(nested);
+  const root = new Box().flow("column").w(200).child(nested);
   const nestedScene = new RetainedScene(root.snapshot());
   const nestedLayout = new SceneLayout();
   try {
@@ -556,7 +561,14 @@ test("flushes touch Yoga only where its input changed", () => {
     body = new Text("body text"),
     ok = new Button("OK");
   // Start-aligned so each label's box is its measured text width.
-  const root = new Column().w(400).gap(4).items("start").child(title).child(body).child(ok);
+  const root = new Box()
+    .flow("column")
+    .w(400)
+    .gap(4)
+    .items("start")
+    .child(title)
+    .child(body)
+    .child(ok);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   try {
@@ -609,7 +621,7 @@ test("verticalAlignment places a block box's own text and its children", () => {
   const pieces = new Box().w(100).h(60).verticalAlignment("bottom");
   const piece = new Text("x").h(20);
   pieces.child(piece);
-  const root = new Column().children([top, middle, bottom, pieces]);
+  const root = new Box().flow("column").children([top, middle, bottom, pieces]);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
@@ -722,9 +734,9 @@ test("row text flex items realize content minima while authored constraints rema
       width: 20,
     },
   ];
-  const root = new Column().children(
-    rows.map(({ label }) => new Box().flexRow().w(20).child(label)),
-  );
+  const root = new Box()
+    .flow("column")
+    .children(rows.map(({ label }) => new Box().flexRow().w(20).child(label)));
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
@@ -749,9 +761,9 @@ test("automatic text minima include border-box edges but not content-box edges",
     .layout({ boxSizing: "content-box" })
     .padX(5)
     .border({ token: "foreground" }, 1);
-  const root = new Column().children(
-    [border, content].map((label) => new Box().flexRow().w(20).child(label)),
-  );
+  const root = new Box()
+    .flow("column")
+    .children([border, content].map((label) => new Box().flexRow().w(20).child(label)));
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
@@ -831,7 +843,7 @@ test("hidden ancestors suppress intrinsic and aligned text placement until shown
   const column = new Box().flexCol().text("column words");
   const aligned = new Box().layout({ verticalAlignment: "middle" }).text("aligned words");
   const parent = new Box().flexRow().w(300).h(50).hidden().children([row, column, aligned]);
-  const root = new Column().child(parent);
+  const root = new Box().flow("column").child(parent);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   const calls: string[] = [];

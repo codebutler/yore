@@ -13,7 +13,6 @@ import {
   Button,
   Canvas,
   Icon,
-  Grid,
   accentColor as accent,
   foregroundColor as fg,
   viewportWidth,
@@ -209,7 +208,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   // bindWidget is deliberate (tiny list, no retained per-cell state). The
   // month math lives in month-grid.ts (pure, headless).
   const calGrid = bindWidget(() => {
-    const grid = new Grid().gridCols(7).gap(1).size(13);
+    const grid = new Box().flow("grid").gridCols(7).gap(1).size(13);
     for (const d of DOW) {
       const el = cell(d).foreground(accent(0.8)).letterSpacing(0.05);
       el.size(mobile ? 14 : 11);

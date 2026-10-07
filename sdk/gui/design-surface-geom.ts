@@ -65,8 +65,10 @@ export interface DesignItem extends DesignRect {
 
 /** A flow container's layout — the toolkit's row/column box, closed. */
 export interface DesignFlow {
-  /** Children side by side (`row`) or stacked (`column`). */
-  direction: "row" | "column";
+  /** Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`). */
+  direction: "row" | "column" | "grid";
+  /** A grid's column count. */
+  columns?: number;
   /** The space between children, in pixels. */
   gap: number;
   /** The space inside the container's edge, in pixels. */

@@ -8,7 +8,7 @@ import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Button } from "./widgets/button.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
-import { Column } from "./widgets/column.ts";
+import { Box } from "./widgets/box.ts";
 import { Input } from "./widgets/input.ts";
 import { Text } from "./widgets/text.ts";
 
@@ -51,7 +51,7 @@ function form() {
   const caption = new Text("&Name:").labelFor(name);
   const wrap = new Checkbox("&Wrap");
   const plain = new Text("Tom & Jerry &Co");
-  const root = new Column().children([save, other, caption, name, wrap, plain]);
+  const root = new Box().flow("column").children([save, other, caption, name, wrap, plain]);
   const r = renderer();
   const mounted = root.mount(r, "form");
   const inputs = r.mounts[0]!.inputs;

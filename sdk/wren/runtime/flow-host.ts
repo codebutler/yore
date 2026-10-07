@@ -1,4 +1,4 @@
-// A Row's or Column's flow box, and how a placed control is sized — the
+// A flowing Box's flow box, and how a placed control is sized — the
 // toolkit's row/column layout and per-axis sizing (layout.ts decides the
 // modes). Shared by the run window (run-view.ts) and the printed form image
 // (print-view.ts); the designer gets the same layout from DesignSurface.
@@ -9,14 +9,16 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */
 export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
-  return (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
-    .items(flow.align)
-    .justify(flow.justify)
-    .gap(flow.gap)
-    .p(flow.padding);
+  const flowed =
+    flow.direction === "grid"
+      ? layer.gridCols(flow.columns)
+      : flow.direction === "row"
+        ? layer.flexRow()
+        : layer.flexCol();
+  return flowed.items(flow.align).justify(flow.justify).gap(flow.gap).p(flow.padding);
 }
 
-/** The box a Row's or Column's controls flow in (the control's `content`).
+/** The box a flowing Box's controls flow in (the control's `content`).
  *  It is in flow inside the control (a column), filling it — or, when the
  *  control Hugs, sizing it to the controls (the toolkit turns Fill into Hug
  *  there). The control's own face is drawn behind it. */
@@ -24,7 +26,7 @@ export function flowLayer(): Box {
   return new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
 }
 
-/** A control in a Row or Column: in the flow, sized per axis. */
+/** A control in a Row or Box: in the flow, sized per axis. */
 export function flowHost(
   widget: Widget,
   size: { readonly width: number; readonly height: number },

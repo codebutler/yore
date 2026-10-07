@@ -28,10 +28,10 @@
  *
  * @example
  * ```ts
- * import { Button, Column, Text, computed, signal } from "../../sdk/gui/toolkit.ts";
+ * import { Button, Box, Text, computed, signal } from "../../sdk/gui/toolkit.ts";
  * const clicks = signal(0);
  * window.child(
- *   new Column().gap(8).children([
+ *   new Box().flow("column").gap(8).children([
  *     new Button("Click me").onClick(() => clicks.set(clicks.get() + 1)),
  *     new Text().bindText(computed(() => `${clicks.get()} clicks`)),
  *   ]),
@@ -58,7 +58,6 @@ export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
-export { Grid } from "./internal/widgets/grid.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
@@ -67,9 +66,7 @@ export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./internal/widgets/overlay.ts";
-export { Box } from "./internal/widgets/box.ts";
-export { Column } from "./internal/widgets/column.ts";
-export { Row } from "./internal/widgets/row.ts";
+export { Box, type BoxFlow } from "./internal/widgets/box.ts";
 export { Button, type ButtonLook } from "./internal/widgets/button.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";

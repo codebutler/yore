@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Grid } from "../../gui/internal/widgets/grid.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import type { LayoutState, RenderSnapshot } from "./types.ts";
 import {
   validateGridAutoFillLayout,
@@ -25,7 +25,7 @@ test("defensive renderer admission includes inherited snapshot and patch values"
   expect(() => validateGridAutoFillLayoutInput(inherited)).toThrow(
     "autoColumnsMin must be finite and greater than zero",
   );
-  const snapshot: RenderSnapshot = new Grid().snapshot();
+  const snapshot: RenderSnapshot = new Box().flow("grid").snapshot();
   Object.setPrototypeOf(snapshot.state.layout, { autoColumnsMin: 0 });
   expect(() => validateGridAutoFillSnapshot(snapshot)).toThrow(
     "autoColumnsMin must be finite and greater than zero",

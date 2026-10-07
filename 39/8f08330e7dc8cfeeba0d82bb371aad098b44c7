@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-07-toolkit-consolidation.md
+  s_14381e875138e7::t_6f37919d3932ba 218-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "398f08330e7dc8cfeeba0d82bb371aad098b44c7",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

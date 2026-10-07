@@ -1,0 +1,24 @@
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_adb950252e8aae::t_c8d518ae76e9e9 27-28,45-46,49-52,84-85,90,92,98-101,180-195
+  s_adb950252e8aae::t_9b97ea27eb206a 196-199
+sdk/platform/renderer/skia-rich-text.ts
+  s_adb950252e8aae::t_148dfd883b3bd8 475-478
+docs/native-rich-text-editing.md
+  s_adb950252e8aae::t_50cff153f87c09 3632-3633,3652-3653,3658-3659,3677,3682-3683,3702-3704
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "600bb2820cd0e92a1189e3560ce43c7a280094a5",
+  "prompts": {},
+  "sessions": {
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

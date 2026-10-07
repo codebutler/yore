@@ -3366,9 +3366,6 @@ class Input is TextControl {
 // first, which may keep it open, then `onDismiss`). Keys stay with the field
 // that opened it. Open it with `openOverlay()`.
 class Listbox is Widget {
-  // A listbox hung from `options.anchor`, with no rows yet.
-  construct new(options as ListboxOptions)
-
   // Opens the listbox on the desktop's floating layer (it must not be in a
   // tree).
   openOverlay() as Listbox

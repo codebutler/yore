@@ -10,7 +10,7 @@ import {
 } from "../../../platform/renderer/rich-text-style.ts";
 import type { RichTextTreePoint } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 export interface RichFontRun extends RichFontEmphasis {
   readonly from: number;

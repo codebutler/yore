@@ -2,7 +2,7 @@ import {
   richTypingFontAttributes,
   type RichTypingFont,
 } from "../../../platform/renderer/rich-text-style.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richTreePoint, richSelectionPoints } from "./selection.ts";
 import { setRichInlineMark } from "./marks.ts";

@@ -171,13 +171,13 @@ describe("refactorings", () => {
       "class Book {\n  construct new() {}\n  picked(e) {}\n  show() { names.clear() }\n}\n";
     const extra = {
       handlers: () => [
-        { object: "names", event: "Click", method: "picked", sample: "PressSample(of ListBox)" },
+        { object: "names", event: "Click", method: "picked", sample: "PressSample(of ListView)" },
         { object: "names", event: "DblClick", method: null, sample: null },
         {
           object: "names",
           event: "KeyDown",
           method: "namesKey",
-          sample: "KeySample(of ListBox)",
+          sample: "KeySample(of ListView)",
         },
         { object: "Form", own: true, event: "Load", method: null, sample: "FormLoadEvent" },
       ],
@@ -186,7 +186,7 @@ describe("refactorings", () => {
     const list = actionsAt(src, at(src, "names.clear"), undefined, extra);
     expect(list.map((a) => [a.group, a.title])).toEqual([
       ["Generate Event Handler", "DblClick…"],
-      ["Generate Event Handler", "KeyDown: namesKey(e as KeySample(of ListBox))"],
+      ["Generate Event Handler", "KeyDown: namesKey(e as KeySample(of ListView))"],
     ]);
     // Unwired: a command the app runs (it writes the wiring and the method).
     expect(list[0]!.command).toEqual({
@@ -195,13 +195,13 @@ describe("refactorings", () => {
     });
     // Wired but not written: the method, taking the event, and its imports.
     expect(applied(list[1])).toBe(
-      'import "gui/toolkit" for KeySample\nimport "gui/lists" for ListBox\nclass Book {\n  construct new() {}\n  picked(e) {}\n  show() { names.clear() }\n\n  namesKey(e as KeySample(of ListBox)) {\n    \n  }\n}\n',
+      'import "gui/toolkit" for KeySample\nimport "gui/lists" for ListView\nclass Book {\n  construct new() {}\n  picked(e) {}\n  show() { names.clear() }\n\n  namesKey(e as KeySample(of ListView)) {\n    \n  }\n}\n',
     );
     // On the class's name: the form's own events — after the quick fix for
     // the wired method nobody wrote (reported there).
     const form = actionsAt(src, at(src, "Book"), undefined, extra);
     expect(form.map((a) => a.title)).toEqual([
-      "Write namesKey(e as KeySample(of ListBox))",
+      "Write namesKey(e as KeySample(of ListView))",
       "Load…",
     ]);
   });

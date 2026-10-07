@@ -38,7 +38,7 @@ const TOOLBOX_ORDER = [
   "Checkbox",
   "Radio",
   "ComboBox",
-  "ListBox",
+  "ListView",
   "Slider",
   "Image",
   "Progress",

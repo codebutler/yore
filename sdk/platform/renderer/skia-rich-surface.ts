@@ -112,6 +112,13 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** Whether the viewport changed width and its layout is still being made:
+   * until it lands there is no geometry to answer from. */
+  get resizePending(): boolean {
+    const view = this.#presentation.view;
+    return !!view && this.#widths.get(view.layout) !== this.#viewport.width;
+  }
+
   #current() {
     this.#check();
     const view = this.#presentation.view;
@@ -209,6 +216,21 @@ export class SkiaRichSurface {
     this.#check();
     this.#provisional = selection ? { revision, selection } : null;
     this.invalidate();
+  }
+
+  /** A tree selection's painted rectangles, in document coordinates (the ones
+   * `draw` takes), in the presentation on screen; none before one exists. */
+  rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
+    const view = this.#presentation.view;
+    return view ? view.layout.treeRanges(selection) : [];
+  }
+
+  /** A viewport position in document coordinates (`rangeRects`'). */
+  documentPoint(x: number, y: number): { readonly x: number; readonly y: number } {
+    return {
+      x: x - this.#viewport.left + this.#scroll.x,
+      y: y - this.#viewport.top + this.#scroll.y,
+    };
   }
 
   /** Keep a viewport position in view while dragging past an edge. */
@@ -312,7 +334,13 @@ export class SkiaRichSurface {
     caretColor: InputColor,
     selectionColor: InputColor,
     focused: boolean,
-    highlights: readonly { readonly rect: Rect; readonly color: InputColor }[] = [],
+    highlights: readonly {
+      readonly rect: Rect;
+      readonly color: InputColor;
+      /** Glyphs inside the mark are repainted in this colour (the current
+       * find match reads in the foreground, whatever colour its text is). */
+      readonly text?: InputColor;
+    }[] = [],
   ): void {
     this.#check();
     const view = this.#presentation.view;
@@ -328,6 +356,8 @@ export class SkiaRichSurface {
         this.kit.ClipOp.Intersect,
         false,
       );
+      const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
+      view.layout.drawBackground(this.kit, canvas, x, y, visible);
       for (const { rect, color } of highlights) {
         paint.setColor(color);
         canvas.drawRect(
@@ -343,7 +373,30 @@ export class SkiaRichSurface {
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
           paint,
         );
-      view.layout.draw(canvas, x, y, { top: this.#scroll.y, bottom: this.#scroll.y + box.height });
+      view.layout.draw(canvas, x, y, visible, this.kit);
+      for (const { rect, text } of highlights) {
+        if (!text) continue;
+        // Draw the document again inside the mark through a filter that keeps
+        // each glyph's coverage and replaces its colour.
+        const filter = this.kit.ColorFilter.MakeBlend(text, this.kit.BlendMode.SrcIn);
+        const layer = new this.kit.Paint();
+        canvas.save();
+        try {
+          canvas.clipRect(
+            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+            this.kit.ClipOp.Intersect,
+            false,
+          );
+          layer.setColorFilter(filter);
+          canvas.saveLayer(layer);
+          view.layout.draw(canvas, x, y, visible, this.kit);
+          canvas.restore();
+        } finally {
+          canvas.restore();
+          layer.delete();
+          filter.delete();
+        }
+      }
       const { anchor, focus } = selection;
       const collapsed =
         anchor.offset === focus.offset &&

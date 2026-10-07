@@ -1,5 +1,5 @@
 import { richBlockFlow } from "./rich-block-flow.ts";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { RichDocumentSource } from "./rich-document-source.ts";
 import { expect, test } from "bun:test";

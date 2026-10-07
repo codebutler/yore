@@ -25,7 +25,7 @@ forms:
         props:
           text: Packages
       - id: c_pkgs
-        type: ListBox
+        type: ListView
         name: packageList
         x: 10
         y: 34
@@ -69,7 +69,7 @@ forms:
         props:
           text: Synced folders
       - id: c_shares
-        type: ListBox
+        type: ListView
         name: shareList
         x: 10
         y: 246

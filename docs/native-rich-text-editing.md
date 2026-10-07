@@ -3845,3 +3845,180 @@ logical line end the paragraph's direction puts there. Copy and cut with
 nothing selected leave the clipboard alone, as the browser's do (review
 follow-ups on #1489).
 No physical keyboard, mouse or IME hardware was used.
+
+### Page on the Skia renderer: clipboard, context menu and find (step 2b)
+
+- **Clipboard.** Copy and cut write the selection's rendered text (as
+  `innerText` reads it) and, where the host clipboard takes more than text,
+  its HTML: the captured fragment serialized by the shared codec with each
+  theme colour written as the colour it paints now (`rgba(…)` in `style`, the
+  `data-yore-text-color` attribute dropped), as the browser's copy does. Paste
+  asks Page's paste hook first, then pastes HTML (sanitized by the owner's
+  policy) or, with Shift or no HTML, text. With nothing selected, copy and cut
+  leave the clipboard alone. The native binding gained
+  `ys_host_clipboard_read_html` / `ys_host_clipboard_write_rich` over SDL3's
+  MIME clipboard (`text/plain;charset=utf-8`, `text/plain`, `text/html`); the
+  editing host exposes them as `readClipboardHtml` / `writeClipboardRich`.
+  Rebuilt library: `/private/tmp/claude/page-ffi/libyore-skia.dylib` (built by
+  `scripts/native/build-skia-ffi.mjs` from `/private/tmp/pc-skia-1470-cache`
+  with ANGLE); the launcher rebuilds it automatically from the changed sources.
+- **The HTML codec moved down** from `sdk/gui/internal/rich-text/html.ts` to
+  `sdk/platform/renderer/rich-text-html.ts`, so the renderer can serialize
+  without importing the toolkit; the worker and its modules import it from
+  there. The calculator import gate now trusts `vendor/html-parser/` (parse5)
+  and `vendor/css-parser/` as pure string parsers. The port loads the codec
+  lazily, on the first copy.
+- **Context menu.** A secondary press, the menu key or Shift+F10 asks the
+  application for its menu (`rich-text-context-menu`), moving the caret to the
+  pressed place first when it was outside the selection (the shared
+  `richContextMenuTarget`). Page's menu Cut/Copy (`format("cut"/"copy")`) use
+  the same clipboard path.
+- **Find.** `set-highlights` / `reveal-highlight` / `clear-highlights` paint
+  the word processor's marks (accent 0.25, the current one 0.5), mapped once
+  per presentation from offset space onto the tree; reveal selects the match,
+  which scrolls it into view. Marks are dropped when the text they were found
+  in changes, as in the browser. Replace goes through the owner's
+  `replace-ranges`.
+- **Native fonts.** The core native font collection had no `code` role, so any
+  widget asking for `codeFont()` (Page's find bar) threw on the Skia renderer.
+  `code` is now the same face as `mono`, as in the DOM renderer.
+- **Found, not fixed yet:** Page's find bar draws differently on the Skia
+  renderer — its search and replace fields show no field frame and the replace
+  field's placeholder is missing (compare `page-find.png` with
+  `browser-find.png`). A Skia `Input` realization gap, recorded for box 6/7.
+
+Evidence:
+
+- `scripts/native/page-clipboard-gpu.test.ts` (SDL events, real macOS
+  pasteboard): Cmd+C puts `this bold` and `<b>this bold</b>` on the pasteboard;
+  Cmd+V pastes `<i>pasted</i>` from HTML another application wrote, without its
+  `<script>`; Cmd+Shift+V pastes text; a right click inside a selection opens
+  Page's menu and its Copy writes the selection; Cmd+F and typing `fox` marks
+  both matches and selects the first. Screenshots
+  `/tmp/claude/page-shots/page-{context-menu,find}.png`; browser
+  `browser-find.png` (`docs/repros/page-find-browser.ts`).
+- `rich-text-editor-mount.test.ts`: 11 tests, adding rich copy (resolved
+  colour), rich paste (script dropped), a context-menu press that moves the
+  caret, find marks that paint and do not change the document, and replace.
+- Rich, renderer, native, Page and font suites: 811 pass, 0 fail.
+
+Moved out of step 2 into step 3, where they belong: Tab in lists and tables
+(no list or table is drawn yet), opening links (no link is drawn yet), embed
+insert/select/resize/delete (no embed is drawn yet). Drag and drop of text and
+files: browser Page does not do it either under the shared owner (its
+projection is inert and the receiver has no drop handler), so it is new work
+for both renderers, scheduled after step 3.
+
+## Blocks and inline marks on the Skia renderer (step 3a)
+
+The native profile now draws everything Page's toolbar and codec make except
+tables and embeds: nested bulleted and numbered lists, quotes, code, rules,
+paragraph alignment, authored margins (indentation), underline,
+strikethrough, sub/superscript, links and inline highlights.
+
+- **Box layout.** `skia-rich-profile.ts` builds a box tree from the style
+  flow before shaping (horizontal insets: margin, border, padding), shapes
+  every paragraph, then places them with CSS margin collapsing
+  (`SkiaRichDocument.prepare`'s `arrange`). A box with a border or padding
+  stops margins collapsing through it; an empty block with no line box keeps
+  its caret but no height. Box paint (`RichBoxPaint`: block backgrounds,
+  borders, list markers) is drawn behind the selection (`drawBackground`) or
+  with the text.
+- **Measured recipe.** Quote: 0.5em margins, 4/0/4/12px padding, a 3px
+  accent/0.4 left rule, italic in foreground/0.7. Code: Monaspace 13px/1.5,
+  0.5em margins, 8/10px padding, a 1px accent/0.3 border on accent/0.06, no
+  letter spacing, white space kept. Rule: 0.5em margins and Chromium's
+  `1px inset gray`, painted #9a9a9a top/left and #eeeeee bottom/right in
+  both colour schemes (measured). Lists keep the base sheet's zero padding,
+  so nested lists are not indented — as in browser Page.
+- **List markers** follow Chromium's `ListMarker`: disc, circle and square
+  are shapes sized from the item font's rounded ascent (bullet
+  `(a·⅔+1)/2`, `a·⅔+8` before the content); numbered markers are the text
+  `"1. "` in the item's font, ending at the content edge, on the first line's
+  baseline. Unordered lists nested in one list draw circles, in two or more
+  squares; numbering honours `start`, `reversed` and `value`
+  (`rich-list-numbering.ts`, moved down from the shared owner so both use it).
+- **Run paint** (`rich-text-paint.ts`, part of the style flow): decorations
+  propagate with the colour of the box that drew them (one colour per run;
+  different underline and line-through colours are refused), an inline
+  ancestor's `background-color` paints the runs' font boxes (ascent to
+  descent, as the browser paints an inline background — SkParagraph's own
+  background fills the line height, so the paragraph draws it), sub/sup
+  shift the baseline by Chromium's `size/5+1` and `size/3+1` of the parent
+  size, additive when nested, through a new native `TextStyle` baseline
+  shift. CanvasKit's JavaScript TextStyle has no baseline shift, so a
+  CanvasKit host refuses sub/superscript by name (`kit.textBaselineShift`).
+  CSS named colours (`yellow`) resolve from one table in `rich-css-color.ts`.
+- **Links** paint in the accent with an underline; a click that presses and
+  releases over the same link emits the widget's link event (Page opens
+  internal links) and still places the caret; the pointer cursor shows over
+  a link's text.
+- **Quote** in Page's paragraph-style list was broken in both renderers
+  (`formatBlock` rejected `BLOCKQUOTE`). The shared owner now treats a
+  BLOCKQUOTE of inline content as a paragraph style: Quote retags the
+  paragraph and Paragraph retags it back; the style list shows Quote.
+- **innerText** (`rich-rendered-text.ts`) now keeps PRE white space, matching
+  Chromium's `innerText` of the fixture exactly.
+- **Resize fix:** the native caret query no longer throws while a resized
+  layout is being made (it crashed the desktop pump when Page's window was
+  resized).
+
+Evidence: `docs/repros/page-blocks-fixture.ts` is one document with every
+block and mark; `docs/repros/page-blocks.mjs` (browser) and
+`scripts/native/page-blocks-gpu.test.ts` (SDL/Metal desktop, light and dark,
+link click, Enter in a list, Quote) render it at the same window geometry.
+`rich-profile-blocks.test.ts` pins 17 caret probes to Chromium's: every one
+within 0.5px, the 0.21px letter-spacing shift included — except the line
+holding sub/superscript.
+
+**Known gap (fixed by the Skia patch step):** SkParagraph adds a run's
+baseline shift to its line metrics twice (`Run::calculateMetrics` adds it to
+`fCorrectAscent/Descent`, and `Run::correctAscent()` adds it again), so a
+line with sub/superscript is taller than Chromium's (here 36.5px against
+26.95px) and moves what follows down 9.5px. The fix is a SkParagraph patch,
+like the 0.21px letter-spacing shift; both need a native Skia rebuild (and a
+CanvasKit one for the letter spacing). The geometry test pins the current
+offset so it fails once the patch lands.
+
+## Goal progress and how to resume
+
+Kept current at the end of every step so a fresh agent can resume from this
+file alone. Box numbers are the Goal's.
+
+**Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
+clipboard, context menu, find) — all merged. Step 3a (blocks and inline
+marks; branch `feat/page-skia-blocks`) is the open PR. Work continues on
+branches from main (or stacked on the open step), one PR per step.
+
+| Box | State |
+|---|---|
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). Left: tables (3b), embeds and floats (3c: FancyText and Clipart are SVG, and native Skia is built with `skia_enable_svg = false`, so this needs SkSVG in the native build). Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
+| 2 Full native editing | 2a/2b done; link open done (3a). Left: Tab in lists/tables (3b — Tab is unhandled in BOTH renderers today: the editor declares traverse, so it is new shared-owner work), embed insert/select/resize/delete (3c), drag and drop of text/files (new for both renderers). |
+| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf, embed commands (except read-selected-embed → null). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
+| 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
+| 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
+| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label; Skia find-bar Input fields without frames). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs`, light + dark). |
+| 8 Shipped | #1488, #1489, #1524 merged. |
+
+**How to run things here:** FFI library `/private/tmp/claude/blocks-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`; it has the HTML clipboard symbols and the text-style
+baseline shift — rebuild with `bun /private/tmp/claude/blocks-build-ffi.mjs`, which
+calls `scripts/native/build-skia-ffi.mjs` against the Skia cache
+`/private/tmp/pc-skia-1470-cache`, after native source changes; ~30 s); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
+saves PNGs. Browser: `python3 dev-server.py <port>` from this worktree (8751 for step 3), one agent-browser session
+(`pc-blocks`), raw CDP for chords/IME/click counts (see
+`docs/repros/page-editing-browser.ts`). SDL3 event layouts and key codes are in
+`scripts/native/page-editing-gpu.test.ts`; push `SDL_EVENT_WINDOW_FOCUS_GAINED`
+(0x20e) before text input.
+
+**Architecture map:** port `sdk/platform/renderer/skia-rich-text.ts` (commands,
+input, paint) → `skia-rich-surface.ts` (presentation, geometry, provisional
+selection) → `skia-rich-document.ts` (shaped paragraphs; tree↔paragraph
+positions) ← `skia-rich-profile.ts` (the admitted subset and its layout). The
+renderer (`skia-renderer.ts`) routes `keyDefault`, `textInput`,
+`editingTarget`, pointer, wheel and focus to the port. Shared, renderer-neutral
+modules: `rich-editor-key.ts`, `rich-text-input-type.ts`, `rich-text-words.ts`,
+`rich-rendered-text.ts`, `rich-text-embeds.ts`. The DOM counterpart is
+`dom/rich-text.ts` + `dom/rich-text-input.ts`.

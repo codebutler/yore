@@ -5,7 +5,7 @@
 import { signal } from "../../../std/signal.ts";
 import { fileRows, normalizePath } from "../file-rows.ts";
 import { listFolder } from "../file-source.ts";
-import { SelectList, type SelectListItem } from "./select-list.ts";
+import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 
 /**
@@ -25,7 +25,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  * @wren-category Lists
  */
 export class FileList extends Widget {
-  #list = new SelectList<number>()
+  #list = new ListView<number>()
     .empty("")
     .grow()
     .minH(0)
@@ -33,7 +33,7 @@ export class FileList extends Widget {
     .size("inherit")
     .boxBorder()
     .border(foregroundColor(0.35));
-  #rows = signal<readonly SelectListItem<number>[]>([]);
+  #rows = signal<readonly ListViewItem<number>[]>([]);
   #folder: string;
   #pattern: string;
   #files: readonly string[] = [];

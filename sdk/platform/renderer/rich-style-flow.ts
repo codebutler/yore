@@ -3,6 +3,7 @@ import { resolveRichForeground, type RichForegroundEnvironment } from "./rich-fo
 import { normalizeRichTextColor } from "./rich-text-color-value.ts";
 import type { ThemeColor } from "./types.ts";
 import { richBlockFlow, type RichBlockFlow } from "./rich-block-flow.ts";
+import { RICH_TEXT_PAINT, resolveRichTextPaint, type RichTextPaint } from "./rich-text-paint.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import {
   resolveRichElementTypography,
@@ -13,6 +14,8 @@ import {
 export interface RichComputedStyle extends RichTypography {
   readonly foreground: ThemeColor;
   readonly paragraph: RichParagraphContext;
+  /** Run paint: decorations, inline highlight, baseline, spacing, white space. */
+  readonly text: RichTextPaint;
 }
 export interface RichStyleEnvironment extends RichTypographyEnvironment {
   foreground(node: RichTextTreeNode, parent: RichComputedStyle): RichForegroundEnvironment;
@@ -41,25 +44,33 @@ export type RichStyleFlow =
  * layout or drawing object-replacement characters in place of real embeds. */
 export function richStyleFlow(
   root: RichTextTreeNode,
-  initial: RichComputedStyle,
+  initial: Omit<RichComputedStyle, "text"> & { readonly text?: RichTextPaint },
   host: RichStyleEnvironment,
   isEmbed: (node: RichTextTreeNode) => boolean,
 ): RichStyleFlow {
-  const inherit = (node: RichTextTreeNode, parent: RichComputedStyle) =>
-    node.nodeType === 1
-      ? Object.freeze({
-          ...resolveRichElementTypography(parent, node, host),
-          foreground: resolveRichForeground(parent.foreground, node, host.foreground(node, parent)),
-          paragraph: resolveRichParagraphAttributes(parent.paragraph, node.attributes),
-        })
-      : parent;
+  const inherit = (node: RichTextTreeNode, parent: RichComputedStyle, block: boolean) => {
+    if (node.nodeType !== 1) return parent;
+    const colors = host.foreground(node, parent);
+    const foreground = resolveRichForeground(parent.foreground, node, colors);
+    return Object.freeze({
+      ...resolveRichElementTypography(parent, node, host),
+      foreground,
+      paragraph: resolveRichParagraphAttributes(parent.paragraph, node.attributes),
+      text: resolveRichTextPaint(parent.text, node, {
+        foreground,
+        parentSize: parent.size,
+        block,
+        css: (value) => colors.css(value),
+      }),
+    });
+  };
   const compile = (
     flow: RichBlockFlow,
     container: RichTextTreeNode,
     parent: RichComputedStyle,
   ): RichStyleFlow => {
     if (flow.kind === "block") {
-      const computed = inherit(flow.node, parent);
+      const computed = inherit(flow.node, parent, true);
       return Object.freeze({
         ...flow,
         computed,
@@ -75,7 +86,7 @@ export function richStyleFlow(
       inherited: RichComputedStyle,
     ): void => {
       if (node.nodeType === 8) return;
-      const computed = inherit(node, inherited);
+      const computed = inherit(node, inherited, false);
       const embed = isEmbed(node);
       const br = node.namespace === "http://www.w3.org/1999/xhtml" && node.tagName === "BR";
       if (embed || br || node.nodeType === 3) {
@@ -112,8 +123,9 @@ export function richStyleFlow(
       );
     return Object.freeze({ ...flow, computed: parent, runs: Object.freeze(runs) });
   };
-  const captured = Object.freeze({
+  const captured: RichComputedStyle = Object.freeze({
     ...initial,
+    text: initial.text ?? RICH_TEXT_PAINT,
     foreground: normalizeRichTextColor(initial.foreground),
     paragraph: Object.freeze({ ...initial.paragraph }),
     families: Object.freeze(initial.families.map((family) => Object.freeze({ ...family }))),

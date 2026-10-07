@@ -8,7 +8,6 @@ import {
   Button,
   CodeEditor,
   EmptyState,
-  SelectList,
   Tree,
   computed,
   effect,
@@ -20,6 +19,7 @@ import {
   type TreeNode,
   type Window,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
@@ -125,7 +125,7 @@ export function buildCallStackPanel(opts: DebugPanelOpts): Box {
     return pause ? stackRows(pause, opts.unitName) : [];
   });
   const current = computed(() => `f${opts.frame.get()}`);
-  const list = new SelectList<string>()
+  const list = new ListView<string>()
     .bindRows(computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))))
     .bindValue(current)
     .onChange((id) => {

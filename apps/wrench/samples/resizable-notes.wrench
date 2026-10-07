@@ -116,7 +116,7 @@ forms:
           text: History
           widthSizing: fill
       - id: c_history
-        type: ListBox
+        type: ListView
         name: history
         width: 100
         height: 100

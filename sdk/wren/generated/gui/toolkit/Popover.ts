@@ -11,7 +11,7 @@ export const Popover = defineClass("Popover", {
   wire: "gui/toolkit.Popover",
   description:
     "A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).",
-  docs: '```wren\nimport "gui/toolkit" for Popover, Label\nvar tip = Popover.new({\n  "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},\n  "content": Label.new("Saved")\n})\ntip.onDismiss {|e| System.print("gone") }\n```',
+  docs: '```wren\nimport "gui/toolkit" for Popover, Text\nvar tip = Popover.new({\n  "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},\n  "content": Text.new("Saved")\n})\ntip.onDismiss {|e| System.print("gone") }\n```',
   extends: Widget,
   constructors: {
     new: ctor(

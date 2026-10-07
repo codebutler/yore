@@ -176,7 +176,7 @@ export function boundOf(name: string, className: string, env: TypeEnv): Type {
 }
 
 /** How hover, signature labels and completion details spell a type: the
- *  annotation notation itself (`List(of Contact)`, `Button or Label`,
+ *  annotation notation itself (`List(of Contact)`, `Button or Text`,
  *  `Fn(Item) as Bool`), so what is shown is what can be written (T7).
  *  Arguments that say nothing (all `Any`) are left out. */
 export function label(type: Type): string {

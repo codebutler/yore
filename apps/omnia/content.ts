@@ -12,7 +12,6 @@ import {
   Button,
   EmptyState,
   Icon,
-  Label,
   MarkdownView,
   each,
   signal,
@@ -27,6 +26,7 @@ import {
   type DocumentResource,
   type ReadSignal,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { HomeAction, HomeLink } from "./store.ts";
@@ -119,13 +119,13 @@ function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
           .parentHover(new Style().background(accentColor())),
       )
       .child(
-        new Label(link.title)
+        new Text(link.title)
           .size(19)
           .weight("bold")
           .foreground(foregroundColor(0.92))
           .parentHover(new Style().foreground(accentColor())),
       )
-      .child(new Label(link.detail).size(15).italic().foreground(foregroundColor(0.65)))
+      .child(new Text(link.detail).size(15).italic().foreground(foregroundColor(0.65)))
   );
 }
 
@@ -154,7 +154,7 @@ function homeSplash(
     .flexRow()
     .items("baseline")
     .child(
-      new Label("OMNIA")
+      new Text("OMNIA")
         .serif()
         .size(markSize)
         .lineHeight(1)
@@ -162,7 +162,7 @@ function homeSplash(
         .foreground(foregroundColor(0.92)),
     )
     .child(
-      new Label("1911")
+      new Text("1911")
         .serif()
         .size(markSize)
         .lineHeight(1)
@@ -175,7 +175,7 @@ function homeSplash(
     .mB(34)
     .child(wordmark)
     .child(
-      new Label("encyclopedia")
+      new Text("encyclopedia")
         .serif()
         .italic()
         .size(26)
@@ -245,7 +245,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .background(accentColor(0.08))
     .bindHidden(computed(() => notice.get().state === "hidden"))
     .child(
-      new Label().foreground(foregroundColor(0.8)).bindText(
+      new Text().foreground(foregroundColor(0.8)).bindText(
         computed(() => {
           const count = figureCount.get();
           return `${count} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;

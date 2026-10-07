@@ -13,7 +13,7 @@ import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
 import { membersBox } from "../toolkit/host.ts";
-import { membersSpan } from "../toolkit/host.ts";
+import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -93,7 +93,7 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
 };
 export const wrapDataTable = handleClass(D.DataTable, M.DataTable, membersDataTable);
 export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => {
-  const base = membersSpan(o);
+  const base = membersText(o);
   return {
     props: { ...base.props },
     methods: {

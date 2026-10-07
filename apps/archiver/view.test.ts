@@ -108,7 +108,9 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
   expect(nodes.filter((node) => node.kind === "media-player")).toHaveLength(2);
   expect(nodes.some((node) => node.kind === "web-view")).toBe(true);
-  expect(nodes.some((node) => node.kind === "code-block")).toBe(true);
+  expect(
+    nodes.some((node) => node.kind === "text" && node.state.content.textStyle === "codeBlock"),
+  ).toBe(true);
 
   const row = nodes.find(
     (node) =>
@@ -124,7 +126,11 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   renderer.emit(press(viewButton!.id));
   await Promise.resolve();
   expect(calls).toEqual(["view:README.txt"]);
-  expect(descendants(view.root).find((node) => node.kind === "code-block")?.state).toMatchObject({
+  expect(
+    descendants(view.root).find(
+      (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
+    )?.state,
+  ).toMatchObject({
     layout: { hidden: false },
     content: { text: "Retained preview" },
   });

@@ -1580,7 +1580,7 @@ export function readProgram(
         typeParams: [{ name: "T" }],
         description:
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
-        docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+        docs: '```wren\nimport "gui/toolkit" for Column, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
@@ -1731,7 +1731,7 @@ export function readProgram(
       const pWhere = `${where}(${tsName})`;
       if (p.dotDotDotToken) {
         // `...parts: T[]`: Wren has no rest parameters, so it takes one T or
-        // a List of them (`Label.new("hi")`, `Label.new(["Saved ", r])`).
+        // a List of them (`Text.new("hi")`, `Text.new(["Saved ", r])`).
         const restType = checker.getTypeAtLocation(p);
         const elem = checker.isArrayType(restType)
           ? checker.getTypeArguments(restType as ts.TypeReference)[0]

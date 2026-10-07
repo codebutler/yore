@@ -521,7 +521,7 @@ describe("widget kernel", () => {
   test("construction is renderer-free and mount realizes one complete semantic tree", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column").layout({ gap: 8 });
-    root.append(new WidgetNode("label").content({ text: "Hello" }));
+    root.append(new WidgetNode("text").content({ text: "Hello" }));
 
     expect(renderer.mounts).toHaveLength(0);
     const mounted = root.mount(renderer, "desktop");
@@ -533,7 +533,7 @@ describe("widget kernel", () => {
         id: 1,
         kind: "column",
         state: { layout: { gap: 8 } },
-        children: [{ id: 2, kind: "label", state: { content: { text: "Hello" } } }],
+        children: [{ id: 2, kind: "text", state: { content: { text: "Hello" } } }],
       },
     });
     mounted.unmount();
@@ -550,7 +550,7 @@ describe("widget kernel", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");
     const mounted = root.mount(renderer, "desktop");
-    const child = new SnapshotCountingNode("row").append(new WidgetNode("label"));
+    const child = new SnapshotCountingNode("row").append(new WidgetNode("text"));
 
     root.append(child);
 
@@ -689,7 +689,7 @@ describe("widget kernel", () => {
 
   test("replaceChildren preflights every incoming subtree before removing old children", () => {
     const renderer = new DomainAdmissionRecordingRenderer();
-    const first = new WidgetNode("label");
+    const first = new WidgetNode("text");
     const second = new WidgetNode("button");
     const root = new WidgetNode("column").append(first).append(second);
     const mounted = root.mount(renderer, "destination");
@@ -760,7 +760,7 @@ describe("widget kernel", () => {
   });
 
   test("a reentrant flush returns to the outer drain without duplicating a batch", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     class ReentrantFlushRenderer extends RecordingRenderer {
       nested = false;
@@ -787,7 +787,7 @@ describe("widget kernel", () => {
   });
 
   test("bounds runaway reentrant renderer updates without an automatic retry", async () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     class RunawayRenderer extends RecordingRenderer {
       runaway = true;
       generation = 0;
@@ -813,7 +813,7 @@ describe("widget kernel", () => {
   });
 
   test("stops draining when renderer apply unmounts the tree", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     class UnmountingRenderer extends RecordingRenderer {
       override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
@@ -836,7 +836,7 @@ describe("widget kernel", () => {
   });
 
   test("an outer unmount tears down once when apply initiates a nested unmount", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     class NestedUnmountRenderer extends RecordingRenderer {
       override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
@@ -856,7 +856,7 @@ describe("widget kernel", () => {
   });
 
   test("does not issue a command after its flush unmounts the renderer tree", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     class CommandUnmountRenderer extends RecordingRenderer {
       override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
@@ -876,7 +876,7 @@ describe("widget kernel", () => {
   });
 
   test("rejects readiness when its flush unmounts the renderer tree", async () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     class ReadinessUnmountRenderer extends RecordingRenderer {
       readinessCalls = 0;
@@ -899,7 +899,7 @@ describe("widget kernel", () => {
   });
 
   test("does not replay a failed apply batch and preserves separately queued reentrant work", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     class ThrowingRenderer extends RecordingRenderer {
       fail = true;
       override apply(tree: (typeof this.mounts)[number], patches: readonly RenderPatch[]): void {
@@ -932,7 +932,7 @@ describe("widget kernel", () => {
       }
     }
     const renderer = new FinalFlushFailureRenderer();
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     const mounted = field.mount(renderer, "desktop");
     field.content({ text: "pending" });
 
@@ -942,7 +942,7 @@ describe("widget kernel", () => {
   });
 
   test("root retirement runs before disposal and cannot prevent exact renderer teardown", () => {
-    const field = new WidgetNode("label");
+    const field = new WidgetNode("text");
     let mounted: ReturnType<typeof field.mount>;
     const calls: string[] = [];
     class RetirementRenderer extends RecordingRenderer {
@@ -1066,7 +1066,7 @@ describe("widget kernel", () => {
     const root = new WidgetNode("column").onPointerEvent((event) =>
       calls.push(`root ${event.phase}`),
     );
-    const child = new WidgetNode("label").onPointerEvent((event) =>
+    const child = new WidgetNode("text").onPointerEvent((event) =>
       calls.push(`child ${event.phase}`),
     );
     root.append(child).mount(renderer, "desktop");
@@ -1657,7 +1657,7 @@ describe("widget kernel", () => {
     mounted.dispose();
 
     expect(() => root.paint({ opacity: 0.2 })).not.toThrow();
-    expect(() => root.append(new WidgetNode("label"))).not.toThrow();
+    expect(() => root.append(new WidgetNode("text"))).not.toThrow();
     expect(() => root.focus()).not.toThrow();
     expect(() => root.own(() => {})).not.toThrow();
     expect(root.measure()).toEqual({
@@ -1692,7 +1692,7 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const rootA = new WidgetNode("column");
     const rootB = new WidgetNode("column");
-    const child = new WidgetNode("label").onTerminalReadyEvent(() => calls.push("ready"));
+    const child = new WidgetNode("text").onTerminalReadyEvent(() => calls.push("ready"));
     rootA.append(child);
     const mountedA = rootA.mount(first, "a");
     const mountedB = rootB.mount(second, "b");
@@ -1712,7 +1712,7 @@ describe("widget kernel", () => {
       expect.objectContaining({
         type: "children",
         id: rootB.id,
-        children: [expect.objectContaining({ id: child.id, kind: "label" })],
+        children: [expect.objectContaining({ id: child.id, kind: "text" })],
       }),
     );
     second.emit({ type: "terminal-ready", id: child.id, size: { cols: 80, rows: 24 } });
@@ -2100,7 +2100,7 @@ describe("widget kernel", () => {
     const root = new WidgetNode("column");
     const status = new WidgetNode("column");
     const button = new WidgetNode("button").onPressEvent(() => {
-      status.append(new WidgetNode("label"));
+      status.append(new WidgetNode("text"));
     });
     root.append(button).append(status);
     const mounted = root.mount(renderer, "desktop");

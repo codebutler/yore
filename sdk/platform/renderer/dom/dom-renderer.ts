@@ -75,6 +75,7 @@ import type {
   TerminalSurfaceSize,
   TerminalMark,
   TerminalViewport,
+  TextStyle,
   ThemeColor,
   WidgetId,
   WidgetKind,
@@ -1160,6 +1161,26 @@ function projectProgressMotion(root: HTMLElement, reducedMotion: boolean): void 
   );
 }
 
+/** The element a text style is realized as: the inline styles a span, a
+ *  code block a pre, a fieldset's caption the legend, a field's caption a
+ *  label, and every block style a div. Chosen when the element is made. */
+function textElementTag(style: TextStyle | undefined): string {
+  switch (style) {
+    case "inline":
+    case "bold":
+    case "code":
+      return "span";
+    case "codeBlock":
+      return "pre";
+    case "legend":
+      return "legend";
+    case "caption":
+      return "label";
+    default:
+      return "div";
+  }
+}
+
 function elementFor(
   kind: WidgetKind,
   compoundCheckControl = false,
@@ -1225,10 +1246,6 @@ function elementFor(
       return document.createElement("fieldset");
     case "form":
       return document.createElement("form");
-    case "legend":
-      return document.createElement("legend");
-    case "field-label":
-      return document.createElement("label");
     case "data-table":
       return document.createElement("table");
     case "table-head":
@@ -1268,24 +1285,17 @@ function elementFor(
     case "rich-text-editor":
     case "code-editor":
       return document.createElement("div");
-    case "label":
+    case "text":
+      return document.createElement(textElementTag(content.textStyle));
     case "icon-grid-label":
     case "desktop-icon-label":
     case "selection-marquee":
     case "assistant-character":
       return document.createElement("div");
-    case "text-run":
-    case "text":
     case "icon":
     case "badge":
     case "glyph":
       return document.createElement("span");
-    case "code-block":
-      return document.createElement("pre");
-    case "paragraph":
-      return document.createElement("p");
-    case "article":
-      return document.createElement("article");
     case "list":
       return document.createElement("ul");
     case "application-window":

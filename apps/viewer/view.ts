@@ -4,8 +4,6 @@
 // reactive off the signals this file returns, which engine.ts writes.
 
 import {
-  Label,
-  Span,
   Button,
   IconButton,
   Toolbar,
@@ -35,6 +33,7 @@ import {
   Box,
   SplitView,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
@@ -141,7 +140,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .onBlur((v) => h.onPageCommit(v));
   pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
-  const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
+  const pageTotal = new Text().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
   const zoomSelect = new Select([])
@@ -196,15 +195,19 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     if (key.kind === "down" && key.key === "Enter") h.onSearchEnter(key.shift);
   });
   const searchBar = new Box().flexNone().p(8).child(searchField);
-  const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);
+  const searchSummaryLabel = new Text().opacity(0.7).size(13).padX(10).bindText(searchSummary);
   searchSummaryLabel.bindVisible(searchSummaryVisible);
   const resultsBox = each(
     searchMatches,
     (item: SearchMatchItem) => {
-      const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
-      const textEl = new Span(item.before).grow();
-      const markEl = new Span(item.match).background(accent(0.35)).rounded(2);
-      const afterEl = new Span(item.after);
+      const pageTag = new Text(`p.${item.page + 1}`)
+        .style("inline")
+        .flexNone()
+        .opacity(0.6)
+        .size(13);
+      const textEl = new Text(item.before).style("inline").grow();
+      const markEl = new Text(item.match).style("inline").background(accent(0.35)).rounded(2);
+      const afterEl = new Text(item.after).style("inline");
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
       // is a plain div with no focus/tabindex support in the toolkit.
@@ -277,7 +280,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .background(background())
     .z(5);
   emptyOverlay.bindVisible(emptyVisible);
-  const emptyMsgLabel = new Label().opacity(0.7).bindText(emptyMsg);
+  const emptyMsgLabel = new Text().opacity(0.7).bindText(emptyMsg);
   const openBtn = new Button("Open PDF…").tint().onClick(h.onOpen);
   emptyOverlay.child(emptyMsgLabel).child(openBtn);
 
@@ -292,7 +295,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
   loadingOverlay.child(new Progress().w(180));
-  loadingOverlay.child(new Label().opacity(0.7).text("Opening…"));
+  loadingOverlay.child(new Text().opacity(0.7).text("Opening…"));
 
   const scrollWrap = new Box()
     .grow()
@@ -326,9 +329,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
-    .child(new Label().selectable().bindText(statusPageText))
+    .child(new Text().selectable().bindText(statusPageText))
     .child(new Box().grow())
-    .child(new Label().selectable().tabularNums().bindText(statusZoomText));
+    .child(new Text().selectable().tabularNums().bindText(statusZoomText));
 
   const root = window;
   root.fill().minH(0).child(toolbar).child(main).child(status);

@@ -4,7 +4,6 @@
 
 import {
   Box,
-  Label,
   StatusBar,
   EmptyState,
   DataTable,
@@ -13,6 +12,7 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
@@ -174,8 +174,8 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     );
 
   // .mon-net-stats-title
-  const title = (text: string): Label =>
-    new Label().mT(4).size(13).weight(600).foreground(fg(0.85)).text(text);
+  const title = (text: string): Text =>
+    new Text().mT(4).size(13).weight(600).foreground(fg(0.85)).text(text);
 
   // .mon-net-status-sub
   const root = new Box()
@@ -210,9 +210,9 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     .justify("between")
     .gap(8)
     .size(14)
-    .child(new Label().weight(600).foreground(fg(0.95)).wordBreak("break-all").text(c.roomId))
+    .child(new Text().weight(600).foreground(fg(0.95)).wordBreak("break-all").text(c.roomId))
     .child(
-      new Label()
+      new Text()
         .size(12)
         .foreground(fg(0.6))
         .nowrap()
@@ -229,7 +229,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     const peerList = new Box().mT(4).flexRow().items("center").gap(4).flexWrap("wrap");
     for (const p of c.peers) {
       peerList.child(
-        new Label()
+        new Text()
           .selectable()
           .size(12)
           .padY(1)

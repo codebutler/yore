@@ -65,7 +65,7 @@ forms:
           text: "&lower"
           heightSizing: fill
       - id: c_count
-        type: Label
+        type: Text
         name: count
         width: 100
         height: 30
@@ -104,7 +104,7 @@ forms:
           heightSizing: fill
           items: start
       - id: c_histlabel
-        type: Label
+        type: Text
         name: historyLabel
         width: 100
         height: 20
@@ -137,7 +137,7 @@ forms:
           text: "&Clear"
           widthSizing: fill
       - id: c_size
-        type: Label
+        type: Text
         name: sizeLabel
         x: 10
         y: 288

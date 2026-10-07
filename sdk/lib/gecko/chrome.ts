@@ -510,7 +510,7 @@ export async function handlePrompt(
     }
     case "confirmEx": {
       const btns = confirmExButtons(req.flags || 0, req.button0, req.button1, req.button2);
-      const body = new tk.Label().text(message);
+      const body = new tk.Text().text(message);
       const extra = btns.extra.map((label, i) => ({ label, value: i + 1 }));
       const result = await customDialog({
         title,
@@ -530,7 +530,7 @@ export async function handlePrompt(
       const pass = new tk.Input({ bare: true }).flat().w("100%");
       pass.type("password");
       if (req.user) user.value(req.user);
-      const body = new tk.Box().child(new tk.Label().text(message)).child(user).child(pass);
+      const body = new tk.Box().child(new tk.Text().text(message)).child(user).child(pass);
       const ok = await customDialog({
         title: title || "Authentication",
         body,

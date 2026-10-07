@@ -15,7 +15,7 @@ import {
 import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
 import { setTrayField, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
-import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Input, Text } from "../../sdk/gui/toolkit.ts";
 import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
@@ -182,7 +182,7 @@ test("every sample carries its own name, so it never opens as its draft's", asyn
 describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
-    expect(doc.controls.map((c) => c.type)).toEqual(["Label", "Input", "Button"]);
+    expect(doc.controls.map((c) => c.type)).toEqual(["Text", "Input", "Button"]);
     // The greeting's Format is Markdown: its designed text shows formatted.
     expect(doc.controls[0]!.props.format).toBe("markdown");
     const sample = await run(doc);
@@ -999,8 +999,8 @@ describe("Tic-Tac-Toe", () => {
     const project = loadProject("tic-tac-toe.wrench");
     const board = project.forms[0]!.doc.controls.filter((c) => c.parent === "c_board");
     expect(board.map((c) => c.type).sort()).toEqual([
-      ...Array(9).fill("Label"),
       ...Array(4).fill("Line"),
+      ...Array(9).fill("Text"),
     ]);
     const sample = await run(project);
     expect(sample.get("status", "text")).toBe("X to move");
@@ -1489,7 +1489,7 @@ describe("Todo (Code)", () => {
     };
     const boxes = () => all(Checkbox).map((b) => [b.getText(), b.isChecked()]);
     const left = () =>
-      all(Label)
+      all(Text)
         .map((l) => l.getText())
         .find((t) => t.endsWith("left"));
     const button = (text: string, nth = 0) => all(Button).filter((b) => b.getText() === text)[nth]!;
@@ -1675,12 +1675,12 @@ describe("Signature (an add-in, F12.3)", () => {
     expect(sample.get("status", "text")).toBe("Signed.");
     const form = target.storeOf(target.forms.get()[0]!.id)!;
     const label = form.doc.get().controls[0]!;
-    expect(label.name).toBe("label1");
+    expect(label.name).toBe("text1");
     expect(label.props.text).toBe("Made by Ada on 2003-09-23");
     expect(label.width).toBe(300);
     expect(form.code.get().split("\n")[0]).toBe("// Made by Ada on 2003-09-23.");
     // Each is a step of that project's own history.
-    expect(form.history.timeline().steps.map((s) => s.label)).toContain("Add label1");
+    expect(form.history.timeline().steps.map((s) => s.label)).toContain("Add text1");
     sample.vm.dispose();
   });
 

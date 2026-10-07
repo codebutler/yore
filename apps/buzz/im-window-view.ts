@@ -12,12 +12,12 @@ import {
   Button,
   Icon,
   Img,
-  Span,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
@@ -52,15 +52,15 @@ export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
 const receiptColor = (state: string | undefined) =>
   state === "read" ? accent(1) : state === "delivered" ? accent(0.7) : fg(0.4);
 
-function bodySpan(body: MessageBody): Span {
-  const span = new Span();
+function bodySpan(body: MessageBody): Text {
+  const span = new Text().style("inline");
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
       // lineAlign's number overload is EM — a bare -3 would sink the smiley a
       // whole line below its text run.
       span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
     } else {
-      span.child(new Span().text(tok.text));
+      span.child(new Text().style("inline").text(tok.text));
     }
   }
   return applyMessageStyle(span, body.style);
@@ -113,14 +113,15 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .italic()
         .foreground(fg(0.5))
         .letterSpacing(0.03)
-        .child(new Span().foreground(accent(0.4)).text(" — "))
-        .child(new Span().text(m.system))
-        .child(new Span().foreground(accent(0.4)).text(" — "));
+        .child(new Text().style("inline").foreground(accent(0.4)).text(" — "))
+        .child(new Text().style("inline").text(m.system))
+        .child(new Text().style("inline").foreground(accent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
     const row = new Box().mT(2).mB(2).wrapAnywhere();
     row.child(
-      new Span()
+      new Text()
+        .style("inline")
         .weight(400)
         .letterSpacing(0.03)
         .mR(6)
@@ -161,7 +162,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .italic()
     .foreground(fg(0.55))
     .bindVisible(computed(() => !!convo.typing.get()))
-    .child(new Span().bindText(computed(() => convo.typing.get() || "")));
+    .child(new Text().style("inline").bindText(computed(() => convo.typing.get() || "")));
 
   // ── format toolbar ───────────────────────────────────────────────────────
   function toolBtn(glyph: string, sig: Signal<boolean>): Button {
@@ -256,7 +257,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .foreground(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
-      .child(new Span().text(label))
+      .child(new Text().style("inline").text(label))
       .onClick(onClick);
   }
 
@@ -297,9 +298,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .bindName(computed(() => (store.isBuddy(pubkey) ? "user-x" : "user-plus"))),
     )
     .child(
-      new Span().bindText(
-        computed(() => (store.isBuddy(pubkey) ? "Remove Contact" : "Add Contact")),
-      ),
+      new Text()
+        .style("inline")
+        .bindText(computed(() => (store.isBuddy(pubkey) ? "Remove Contact" : "Add Contact"))),
     )
     .onClick(async () => {
       const name = convo.screenName.get();

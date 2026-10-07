@@ -11,10 +11,10 @@ import {
   Button,
   Icon,
   Input,
-  Span,
   accentColor as accent,
   foregroundColor as fg,
   percent,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -87,17 +87,32 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .borderBottom(accent(0.3))
     .foreground(accent(0.9))
     .child(new Icon("buzz").w(96).h(96))
-    .child(new Span().mT(12).size(14).letterSpacing(0.06).foreground(fg(0.75)).text("BUZZ"));
+    .child(
+      new Text()
+        .style("inline")
+        .mT(12)
+        .size(14)
+        .letterSpacing(0.06)
+        .foreground(fg(0.75))
+        .text("BUZZ"),
+    );
 
   const field = new Box()
     .flexCol()
     .gap(4)
     .child(
-      new Span().size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text("Screen Name"),
+      new Text()
+        .style("inline")
+        .size(12)
+        .uppercase()
+        .letterSpacing(0.05)
+        .foreground(fg(0.55))
+        .text("Screen Name"),
     )
     .child(nameInput);
 
-  const statusLine = new Span()
+  const statusLine = new Text()
+    .style("inline")
     .size(12)
     .italic()
     .foreground(accent(0.9))
@@ -121,7 +136,7 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .padX(7)
     .padY(5)
     .bindVisible(computed(() => !!error.get()))
-    .child(new Span().bindText(error));
+    .child(new Text().style("inline").bindText(error));
 
   const form = new Box()
     .flexCol()

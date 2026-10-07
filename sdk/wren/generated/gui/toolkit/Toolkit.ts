@@ -15,7 +15,7 @@ export const Toolkit = defineService("Toolkit", {
   wire: "gui/toolkit.Toolkit",
   description:
     "The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.",
-  docs: 'Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;\nits setters return the widget, so a tree reads as one chain, and\n`children([…])` puts other widgets inside it. Events are blocks:\n`button.onClick { |e| … }`.\n\n```wren\nimport "gui/toolkit" for Button, Label\nvar ok = Button.new("OK")\nSystem.print(ok.text) //> OK\n```',
+  docs: 'Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;\nits setters return the widget, so a tree reads as one chain, and\n`children([…])` puts other widgets inside it. Events are blocks:\n`button.onClick { |e| … }`.\n\n```wren\nimport "gui/toolkit" for Button, Text\nvar ok = Button.new("OK")\nSystem.print(ok.text) //> OK\n```',
   methods: {
     prefersReducedMotion: method(
       {},

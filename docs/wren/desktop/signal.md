@@ -17,7 +17,7 @@ count.value = 5 //> double is 10
 
 A widget follows a signal with `bind<Property>(signal)`, and a container
 makes one child per item of a list with `each(signal) {|item| … }`:
-`Label.new().bindText(Signal.computed { "%(todos.value.count) left" })`.
+`Text.new().bindText(Signal.computed { "%(todos.value.count) left" })`.
 
 A signal changes when it is set to a different value. A List or Map is
 compared by identity, so set a new one (`todos.value = todos.value + [item]`)

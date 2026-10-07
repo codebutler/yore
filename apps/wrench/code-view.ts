@@ -20,7 +20,6 @@ import {
   CodeEditor,
   FormRow,
   Input,
-  Label,
   Segmented,
   Select,
   Spacer,
@@ -37,6 +36,7 @@ import {
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -535,7 +535,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
             .onChange((value) => kind.set(value)),
           { labelWidth: 60 },
         ),
-        new Label("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
+        new Text("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
       ]);
     const ok = await customDialog({
       title: "Add Procedure",
@@ -552,7 +552,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || control) {
       await customDialog({
         title: "Add Procedure",
-        body: new Label(
+        body: new Text(
           control
             ? `"${text}" is a control on this form; name the procedure something else.`
             : `"${text}" is not a procedure name: start it with a lowercase letter.`,

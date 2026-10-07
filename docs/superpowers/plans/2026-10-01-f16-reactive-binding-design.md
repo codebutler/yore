@@ -282,7 +282,7 @@ class is the one the Records editor would generate (§ 3.2), written out so
 the sample stays a code-only project:
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Label, Spacer
+import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Text, Spacer
 import "std/signal" for Signal
 import "lib/store" for Store
 
@@ -326,7 +326,7 @@ class Main {
       return Row.new().gap(8).children([box, Spacer.new(), remove])
     }
 
-    var status = Label.new()
+    var status = Text.new()
     status.text = Signal.computed { left.value == 1 ? "1 thing left" : "%(left.value) things left" }
     var clear = Button.new("Clear Done")
     clear.enabled = Signal.computed { left.value < todos.count }

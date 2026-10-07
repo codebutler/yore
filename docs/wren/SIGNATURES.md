@@ -1772,7 +1772,7 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 - `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))`. Runs when the table's empty area is right-clicked.
 - `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
 
-## FileTile (class is Span, import "gui/lists")
+## FileTile (class is Text, import "gui/lists")
 
 A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
 
@@ -2828,7 +2828,7 @@ A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB
 - `static new()` (Wren) — `new()`. Makes a tile with its caption and figure.
 - `static new(_)` (Wren) — `new(label as String)`. Makes a tile with its caption and figure.
 - `static new(_,_)` (Wren) — `new(label as String, value as String)`. Makes a tile with its caption and figure.
-- `valueWidget` → `gui/status.StatTile.valueWidget` — `valueWidget as Label (read-only)`. The figure's label, for styling it.
+- `valueWidget` → `gui/status.StatTile.valueWidget` — `valueWidget as Text (read-only)`. The figure's label, for styling it.
 - `value` (Wren) — `value as String`. Shows `text` as the figure.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows `text` as the figure.
 - `value(_)` → `gui/status.StatTile.value` — `value(text as String)`. Shows `text` as the figure.
@@ -2871,7 +2871,7 @@ The YoreLink chip: while a document is shared, who hosts it and how many are her
 - `show(_)` → `gui/status.ShareStatus.show` — `show(info as ShareStatusInfo)`. Shows the chip for a session as `info` describes it.
 - `clear()` → `gui/status.ShareStatus.clear` — `clear()`. Hides the chip (nothing is shared).
 
-## EmptyState (class is Label, import "gui/status")
+## EmptyState (class is Text, import "gui/status")
 
 The dim, italic note an empty list or pane shows ("No tasks yet").
 
@@ -3032,36 +3032,11 @@ A grid of `columns` equal columns; its children fill it row by row.
 - `static new()` (Wren) — `new()`. Makes a grid of `columns` columns.
 - `static new(_)` (Wren) — `new(columns as Num)`. Makes a grid of `columns` columns.
 
-## Heading (class is Widget, import "gui/toolkit")
-
-A heading, level 1 (largest) to 6. Its level sets its size and weight from the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size` or `weight` set afterwards win.
-
-- `static new()` (Wren) — `new()`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_)` (Wren) — `new(level as 1 or 2 or 3 or 4 or 5 or 6)`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_,_)` (Wren) — `new(level as 1 or 2 or 3 or 4 or 5 or 6, text as String)`. Makes a heading of a level (1 to 6), with its text.
-- `level` (Wren) — `level as 1 or 2 or 3 or 4 or 5 or 6`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `level=(_)` (Wren) — `level=(value as 1 or 2 or 3 or 4 or 5 or 6)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `level(_)` → `gui/toolkit.Heading.level` — `level(value as 1 or 2 or 3 or 4 or 5 or 6)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `getLevel()` → `gui/toolkit.Heading.getLevel` — `getLevel() as Int`. The heading's level, 1 to 6.
-
 ## Fieldset (class is Widget, import "gui/toolkit")
 
 A bordered group of related controls, with a Legend as its caption.
 
 - `static new()` (Wren) — `new()`. Makes an empty group.
-
-## Legend (class is Widget, import "gui/toolkit")
-
-The caption of a Fieldset.
-
-- `static new()` (Wren) — `new()`. Makes a caption.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption.
-
-## Article (class is Widget, import "gui/toolkit")
-
-A self-contained piece of reading — a post, a help page — as one column of text blocks.
-
-- `static new()` (Wren) — `new()`. Makes an empty article.
 
 ## Radio (class is CheckControl, import "gui/toolkit")
 
@@ -3070,14 +3045,6 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked as Bool)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value as String)`. Sets the name of the set this radio belongs to.
-
-## InlineCode (class is Widget, import "gui/toolkit")
-
-A run of code inside text, in the monospace face; `chip()` gives it a tinted box.
-
-- `static new()` (Wren) — `new()`. Makes inline code from its text (or runs).
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes inline code from its text (or runs).
-- `chip()` → `gui/toolkit.InlineCode.chip` — `chip()`. Draws it in a small tinted, bordered box.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -3625,13 +3592,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## CodeBlock (class is Widget, import "gui/toolkit")
-
-A preformatted block of code or fixed-width text, in the monospace face.
-
-- `static new()` (Wren) — `new()`. Makes a block, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a block, with its text if one is given.
-
 ## PrintHost (class is Box, import "gui/toolkit")
 
 An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
@@ -3641,13 +3601,6 @@ An invisible place to build what is only for paper (a report, a listing): `print
 - `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
 - `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
 
-## FieldLabel (class is Widget, import "gui/toolkit")
-
-The caption of a form field.
-
-- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption, with its text if one is given.
-
 ## FormRow (class is Box, import "gui/toolkit")
 
 A form row: a fixed-width, right-aligned label beside one or more controls.
@@ -3656,7 +3609,7 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_)` (Wren) — `new(labelText as String)`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode))`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
-- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Label (read-only)`. The row's label, for styling it.
+- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Text (read-only)`. The row's label, for styling it.
 
 ## GroupBox (class is Widget, import "gui/toolkit")
 
@@ -3695,7 +3648,7 @@ A titled, bordered box that groups related content. `section(icon, title)` makes
 
 - `static new()` (Wren) — `new()`. Makes a panel, with a small caption title if one is given.
 - `static new(_)` (Wren) — `new(title as String)`. Makes a panel, with a small caption title if one is given.
-- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget as Label or Null (read-only)`. The title label, when the panel was made with a title.
+- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget as Text or Null (read-only)`. The title label, when the panel was made with a title.
 - `borderless()` → `gui/toolkit.Panel.borderless` — `borderless()`. Drops the border, tint and padding: the panel only groups.
 - `headerBand(_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
 - `headerBand(_,_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
@@ -3729,13 +3682,6 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
-## Paragraph (class is Widget, import "gui/toolkit")
-
-A paragraph of text.
-
-- `static new()` (Wren) — `new()`. Makes a paragraph with its text.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a paragraph with its text.
-
 ## SearchField (class is Box, import "gui/toolkit")
 
 A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.
@@ -3754,15 +3700,6 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `onEnter(_)` → `gui/toolkit.SearchField.onEnter` — `onEnter(fn as Fn(SearchFieldEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.SearchField.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.
-
-## SectionHeader (class is Label, import "gui/toolkit")
-
-The small uppercase caption over a group, a list or a panel section.
-
-- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption, with its text if one is given.
-- `divider()` → `gui/toolkit.SectionHeader.divider` — `divider()`. Adds a hairline under the caption.
-- `divider(_)` → `gui/toolkit.SectionHeader.divider` — `divider(color as Color)`. Adds a hairline under the caption.
 
 ## Spacer (class is Box, import "gui/toolkit")
 
@@ -4014,20 +3951,20 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn as Fn(MenuOpenEvent))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
 - `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked, or its shortcut pressed.
 
-## Label (class is Widget, import "gui/toolkit")
+## Text (class is Widget, import "gui/toolkit")
 
-Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
+Text, in one of the toolkit's styles: a string, or runs composed like widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
 
-- `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes a label from its text: strings and runs, in order.
-- `labelFor(_)` → `gui/toolkit.Label.labelFor` — `labelFor(control as WidgetNode)`. Makes the label name a control: its access key (`&Name:`) moves the focus to that control.
-
-## Span (class is Widget, import "gui/toolkit")
-
-A run of text inside a line.
-
-- `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes a run of text from strings and runs, in order.
+- `static new()` (Wren) — `new()`. Makes text from its parts: strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
+- `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
+- `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
+- `chip()` → `gui/toolkit.Text.chip` — `chip()`. Draws the text in a small tinted, bordered box (inline code as a chip).
+- `divider()` → `gui/toolkit.Text.divider` — `divider()`. Adds a hairline under the text (a section caption's rule).
+- `divider(_)` → `gui/toolkit.Text.divider` — `divider(color as Color)`. Adds a hairline under the text (a section caption's rule).
 
 ## GhostButton (class is Button, import "gui/toolkit")
 
@@ -4123,13 +4060,6 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `getPosition()` → `gui/toolkit.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
 - `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 - `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
-
-## Bold (class is Widget, import "gui/toolkit")
-
-Bold text inside a line of text.
-
-- `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes bold text from its text (or runs).
 
 ## Length (value, import "gui/toolkit")
 

@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { ToolButton, Text } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,7 +19,7 @@ const APP_ID = "snake-app";
 interface SnakeWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
+  score: Text;
   pause: ToolButton;
 }
 
@@ -46,7 +46,7 @@ export function create(context: AppFactoryContext) {
       value.pause = new ToolButton("Pause").onClick(() => value.game?.togglePause?.());
       toolbar.child(restart).child(value.pause);
 
-      value.score = new Span("SCORE 0");
+      value.score = new Text("SCORE 0").style("inline");
       statusbar.child(value.score);
       window.child(wrapper);
       value.host = makeWindowedHost({

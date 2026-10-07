@@ -6,7 +6,7 @@ import type { WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { IconButton } from "./icon-button.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { ToolButton } from "./tool-button.ts";
 import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -249,7 +249,7 @@ export class DockPanelFrame extends Box {
   #buildBand(item: DockPanelFrameItem): Box {
     // A narrow rail truncates the title rather than painting it under the
     // header buttons.
-    const title = new Span(item.title).minW(0).nowrap().ellipsis();
+    const title = new Text(item.title).style("inline").minW(0).nowrap().ellipsis();
     const lead = new Box().inlineFlex().items("center").gap(6).minW(0).child(title);
     const band = widgetKernel(
       new Box()
@@ -293,7 +293,7 @@ export class DockPanelFrame extends Box {
         if (at >= 0) this.#onReorder?.(source, at + (after ? 1 : 0));
       });
     for (const item of this.#items) {
-      const label = new Span(item.title);
+      const label = new Text(item.title).style("inline");
       const tab = widgetKernel(
         widgetKernel(new Box("tab-subtle").inlineFlex().items("center").gap(5))
           .semantics({ role: "tab", focusable: true, label: item.title })

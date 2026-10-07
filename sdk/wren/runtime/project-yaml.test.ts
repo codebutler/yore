@@ -228,7 +228,7 @@ describe("structure", () => {
   });
 
   test("a control's x and y are both bare; a Label whose Text is yes keeps it a string", () => {
-    let form = addControl(blankForm(), "Label", {
+    let form = addControl(blankForm(), "Text", {
       rect: { x: 70, y: 30, width: 100, height: 20 },
       id: "c_yes",
       name: "no",

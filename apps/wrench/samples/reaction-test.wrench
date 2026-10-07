@@ -17,7 +17,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_prompt
-        type: Label
+        type: Text
         name: prompt
         x: 20
         y: 12
@@ -27,7 +27,7 @@ forms:
         props:
           text: Click Start, wait for green, then react.
       - id: c_light
-        type: Label
+        type: Text
         name: light
         x: 20
         y: 40
@@ -55,7 +55,7 @@ forms:
         props:
           text: "&Start"
       - id: c_result
-        type: Label
+        type: Text
         name: result
         x: 130
         y: 150
@@ -73,7 +73,7 @@ forms:
       // every key in the window (e.key is " " for Space).
       import "std/color" for Color
       import "std/timers" for Timers
-      import "gui/toolkit" for PressSample, Button, MouseSample, Label, KeySample
+      import "gui/toolkit" for PressSample, Button, MouseSample, Text, KeySample
 
       class Form1 is Form {
         formLoad(e as FormLoadEvent) {
@@ -98,7 +98,7 @@ forms:
           light.text = "Now! Click, or press Space"
         }
 
-        lightMouseDown(e as MouseSample(of Label)) {
+        lightMouseDown(e as MouseSample(of Text)) {
           react("%(e.button) click at %(e.x), %(e.y)")
         }
 

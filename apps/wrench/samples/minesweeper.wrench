@@ -15,7 +15,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_mines
-        type: Label
+        type: Text
         name: mines
         x: 10
         y: 14
@@ -37,7 +37,7 @@ forms:
         props:
           text: "&New Game"
       - id: c_time
-        type: Label
+        type: Text
         name: elapsed
         x: 164
         y: 14
@@ -91,7 +91,7 @@ forms:
           tag: "15 40"
           group: levels
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 318

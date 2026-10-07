@@ -9,8 +9,6 @@
 
 import {
   Box,
-  Label,
-  Span,
   Toolbar,
   ToolButton,
   Badge,
@@ -23,8 +21,8 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   Box as TableCellBox,
-  Span as TableCellSpan,
   type SidebarGroup,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -134,7 +132,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const emptyShown = signal(false);
   const items = signal<MailItem[]>([]);
   function subjectCell(r: MailItem, folder: string) {
-    const label = new TableCellSpan(r.envelope.subject || "(no subject)");
+    const label = new Text(r.envelope.subject || "(no subject)").style("inline");
     if (folder !== "Outbox") return label;
     const attempts = r.envelope.attempts;
     return new TableCellBox()
@@ -143,7 +141,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       .items("center")
       .children([
         label,
-        new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
+        new Text(attempts > 0 ? "attempts: " + attempts : "queued")
+          .style("inline")
           .size(11)
           .foreground(fg(0.5)),
       ]);
@@ -177,14 +176,16 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   }
 
   // ── preview pane ────────────────────────────────────────────────────────────
-  const headLabel = (t: string) => new Span().text(t).weight(700).foreground(fg(0.7));
-  const fromValue = new Span()
+  const headLabel = (t: string) =>
+    new Text().style("inline").text(t).weight(700).foreground(fg(0.7));
+  const fromValue = new Text()
+    .style("inline")
     .cursor("pointer")
     .foreground(accent())
     .onClick(() => opts.onFromClick());
-  const toValue = new Span();
-  const subjValue = new Span();
-  const timeValue = new Label().size(12).foreground(fg(0.55));
+  const toValue = new Text().style("inline");
+  const subjValue = new Text().style("inline");
+  const timeValue = new Text().size(12).foreground(fg(0.55));
   const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()
@@ -227,7 +228,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   });
 
   // ── statusbar (identity) ─────────────────────────────────────────────────────
-  const idValue = new Span()
+  const idValue = new Text()
+    .style("inline")
     .cursor("pointer")
     .foreground(fg(0.85))
     .ellipsis()
@@ -248,7 +250,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .size(14)
     .foreground(fg(0.5))
     .children([
-      new Span().text("Your address:").foreground(fg(0.6)),
+      new Text().style("inline").text("Your address:").foreground(fg(0.6)),
       idValue,
       new Spacer(),
       copyBtn,

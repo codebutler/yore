@@ -28,7 +28,6 @@ import { calculatedLength, percent, px } from "../../sdk/gui/toolkit.ts";
 
 import {
   Box,
-  Span,
   Button,
   GhostButton,
   IconButton,
@@ -51,6 +50,7 @@ import {
   buttonColor as bgButton,
   type SelectOption,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   clampDocSize,
@@ -371,7 +371,7 @@ function listRow(text: string, tools: Box): Box {
     .justify("between")
     .gap(6)
     .padY(1)
-    .child(new Span(text).opacity(0.85))
+    .child(new Text(text).style("inline").opacity(0.85))
     .child(tools);
 }
 
@@ -702,7 +702,7 @@ function buildStylesSection(
     else chip.border(foregroundColor(0.25)).background(input());
     chip
       .child(swatch)
-      .child(new Span(st.name))
+      .child(new Text(st.name).style("inline"))
       .onClick(() => cb.applyStyle(st));
     list.child(chip);
   }
@@ -768,7 +768,7 @@ function buildLayers(
     const lock = iconButton(layer.locked ? "lock" : "unlock", "Lock/unlock layer", () => {
       cb.toggleLayerLocked(layer.id);
     });
-    const name = new Span(layer.name ?? "").mL(2).weight(700);
+    const name = new Text(layer.name ?? "").style("inline").mL(2).weight(700);
     const head = new Box()
       .flexRow()
       .items("center")

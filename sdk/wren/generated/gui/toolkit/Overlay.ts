@@ -12,7 +12,7 @@ export const Overlay = defineClass("Overlay", {
   wire: "gui/toolkit.Overlay",
   description:
     "A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dimming backdrop and whatever panel it holds. A press on the backdrop itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the program decides whether to close it.",
-  docs: '```wren\nimport "gui/toolkit" for Overlay, Label\nvar shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Label.new("Hello"))\nshade.onDismiss {|e| shade.close() }\n// shade.open() dims the desktop and shows the label.\n```',
+  docs: '```wren\nimport "gui/toolkit" for Overlay, Text\nvar shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Text.new("Hello"))\nshade.onDismiss {|e| shade.close() }\n// shade.open() dims the desktop and shows the label.\n```',
   extends: Surface,
   constructors: {
     new: ctor(

@@ -5,7 +5,7 @@ import { Column } from "../../gui/internal/widgets/column.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Grid } from "../../gui/internal/widgets/grid.ts";
-import { Label } from "../../gui/internal/widgets/label.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
@@ -70,7 +70,7 @@ test("leaf flex text realizes anonymous-item alignment from final available geom
     .w(30)
     .h(10)
     .text("four");
-  const plain = new Label("four").w(100).h(30);
+  const plain = new Text("four").w(100).h(30);
   const root = new Column().children([
     centeredRow,
     aroundRow,
@@ -152,7 +152,7 @@ test("leaf flex text realizes anonymous-item alignment from final available geom
 });
 
 test("scene layout derives pill topology from the complete retained sibling order", () => {
-  const hidden = new Label("structural").hidden();
+  const hidden = new Text("structural").hidden();
   const firstPill = new Button("segmented-pill-item").text("first");
   const lastPill = new Button("segmented-pill-item").text("last");
   const root = new Box("segmented-pill-bar").child(hidden).child(firstPill).child(lastPill);
@@ -263,7 +263,7 @@ test("Slider root cursor defaults preserve thumb-active separation and authored 
 });
 
 test("scene layout resolves calculated widths against the parent's content box", () => {
-  const label = new Label("a deliberately long line").maxW(
+  const label = new Text("a deliberately long line").maxW(
     calculatedLength(percent(100), "subtract", px(20)),
   );
   const root = new Column().w(200).p(10).child(label);
@@ -283,9 +283,9 @@ test("scene layout resolves calculated widths against the parent's content box",
 });
 
 test("scene patches propagate measured content, spans and disposal into Yoga", () => {
-  const a = new Label("one"),
-    b = new Label("two"),
-    c = new Label("three");
+  const a = new Text("one"),
+    b = new Text("two"),
+    c = new Text("three");
   const root = new Grid(2).w(200).gap(4).child(a).child(b).child(c);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
@@ -313,8 +313,8 @@ test("scene patches propagate measured content, spans and disposal into Yoga", (
 });
 
 test("inherited letter spacing preserves pixels across a font-size change", () => {
-  const inherited = new Label("display").size(26);
-  const authored = new Label("button").size(18).letterSpacing(0.05);
+  const inherited = new Text("display").size(26);
+  const authored = new Text("button").size(18).letterSpacing(0.05);
   const root = new Column().child(inherited).child(authored);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
@@ -334,7 +334,7 @@ test("inherited letter spacing preserves pixels across a font-size change", () =
 });
 
 test("private collapsed-window layout preserves authored frame and body state", () => {
-  const content = new Label("content");
+  const content = new Text("content");
   const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(content);
   const scene = new RetainedScene(frameOf(root).snapshot()),
     layout = new SceneLayout();
@@ -434,7 +434,7 @@ test("paper frame presentation restricts title layout and resize hit paint", () 
 
 test("collapsed-window presentation uses the latest authored geometry and body lifetime", () => {
   const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(
-    new Label("first"),
+    new Text("first"),
   );
   const scene = new RetainedScene(frameOf(root).snapshot()),
     layout = new SceneLayout();
@@ -552,8 +552,8 @@ test("flushes touch Yoga only where its input changed", () => {
     return original.measure.apply(this, args);
   };
   const reset = () => Object.assign(calls, { children: 0, invalidate: 0, measure: 0 });
-  const title = new Label("title"),
-    body = new Label("body text"),
+  const title = new Text("title"),
+    body = new Text("body text"),
     ok = new Button("OK");
   // Start-aligned so each label's box is its measured text width.
   const root = new Column().w(400).gap(4).items("start").child(title).child(body).child(ok);
@@ -603,18 +603,18 @@ test("flushes touch Yoga only where its input changed", () => {
 });
 
 test("verticalAlignment places a block box's own text and its children", () => {
-  const top = new Label("four").w(100).h(60).verticalAlignment("top");
-  const middle = new Label("four").w(100).h(60).verticalAlignment("middle");
-  const bottom = new Label("four").w(100).h(60).verticalAlignment("bottom").textAlign("right");
+  const top = new Text("four").w(100).h(60).verticalAlignment("top");
+  const middle = new Text("four").w(100).h(60).verticalAlignment("middle");
+  const bottom = new Text("four").w(100).h(60).verticalAlignment("bottom").textAlign("right");
   const pieces = new Box().w(100).h(60).verticalAlignment("bottom");
-  const piece = new Label("x").h(20);
+  const piece = new Text("x").h(20);
   pieces.child(piece);
   const root = new Column().children([top, middle, bottom, pieces]);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
-    const textTop = (widget: Label) =>
+    const textTop = (widget: Text) =>
       (layout.get(widget.id).textRect?.top ?? layout.get(widget.id).contentRect.top) -
       layout.get(widget.id).rect.top;
     expect(textTop(top)).toBe(0);
@@ -696,29 +696,29 @@ test("positioned roots resolve trailing insets, percentages and stretch against 
 
 test("row text flex items realize content minima while authored constraints remain authoritative", () => {
   const rows = [
-    { name: "automatic", label: new Label("long word").grow(), width: 40 },
-    { name: "explicit zero", label: new Label("long word").grow().minW(0), width: 20 },
-    { name: "explicit minimum", label: new Label("long word").grow().minW(12), width: 20 },
-    { name: "specified width", label: new Label("long word").grow().w(15), width: 20 },
-    { name: "maximum", label: new Label("long word").grow().maxW(15), width: 15 },
+    { name: "automatic", label: new Text("long word").grow(), width: 40 },
+    { name: "explicit zero", label: new Text("long word").grow().minW(0), width: 20 },
+    { name: "explicit minimum", label: new Text("long word").grow().minW(12), width: 20 },
+    { name: "specified width", label: new Text("long word").grow().w(15), width: 20 },
+    { name: "maximum", label: new Text("long word").grow().maxW(15), width: 15 },
     {
       name: "hidden overflow",
-      label: new Label("long word").grow().layout({ overflowX: "hidden" }),
+      label: new Text("long word").grow().layout({ overflowX: "hidden" }),
       width: 20,
     },
     {
       name: "auto overflow",
-      label: new Label("long word").grow().layout({ overflowX: "auto" }),
+      label: new Text("long word").grow().layout({ overflowX: "auto" }),
       width: 20,
     },
     {
       name: "scroll overflow",
-      label: new Label("long word").grow().layout({ overflowX: "scroll" }),
+      label: new Text("long word").grow().layout({ overflowX: "scroll" }),
       width: 20,
     },
     {
       name: "computed scroll overflow",
-      label: new Label("long word").grow().layout({ overflowY: "auto" }),
+      label: new Text("long word").grow().layout({ overflowY: "auto" }),
       width: 20,
     },
   ];
@@ -743,8 +743,8 @@ test("row text flex items realize content minima while authored constraints rema
 });
 
 test("automatic text minima include border-box edges but not content-box edges", () => {
-  const border = new Label("word").grow().boxBorder().padX(5).border({ token: "foreground" }, 1);
-  const content = new Label("word")
+  const border = new Text("word").grow().boxBorder().padX(5).border({ token: "foreground" }, 1);
+  const content = new Text("word")
     .grow()
     .layout({ boxSizing: "content-box" })
     .padX(5)
@@ -767,7 +767,7 @@ test("automatic text minima include border-box edges but not content-box edges",
 });
 
 test("text intrinsic minima reuse leaf identity and update for text, typography and styled ranges", () => {
-  const label = new Label("word").grow();
+  const label = new Text("word").grow();
   const root = new Box().flexRow().w(20).child(label);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
@@ -875,7 +875,7 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
       noMinimize: true,
       noMaximize: true,
     };
-    const window = new Window({ frame: options }).child(new Label("A long message ".repeat(50)));
+    const window = new Window({ frame: options }).child(new Text("A long message ".repeat(50)));
     const snapshot = frameOf(window).snapshot();
     const title = snapshot.children.find((child) => child.kind === "window-titlebar")!;
     expect(title.children.some((child) => child.kind === "window-collapse")).toBe(false);

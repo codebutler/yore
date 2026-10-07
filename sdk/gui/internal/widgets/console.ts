@@ -5,7 +5,7 @@ import { signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { VirtualList } from "./virtual-list.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -77,7 +77,7 @@ export class Console extends Box {
   #nextId = 0;
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
-  readonly #promptLabel = new Span(">");
+  readonly #promptLabel = new Text(">").style("inline");
   readonly #subscribers: Array<(event: ConsoleSubmission) => void> = [];
   readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];

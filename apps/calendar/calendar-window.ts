@@ -5,11 +5,12 @@ import {
   GhostButton,
   Grid,
   Icon,
-  Span,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   Style,
+  Text,
+  type Widget,
 } from "../../sdk/gui/toolkit.ts";
 import {
   addMonths,
@@ -37,7 +38,7 @@ export interface CalendarDriver {
 export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   let browsing = startOfMonth(opts.getFocus());
 
-  const label = new Span().grow().align("center").weight(700).size(13);
+  const label = new Text().style("inline").grow().align("center").weight(700).size(13);
   const grid = new Grid(7).gap(1);
   const previous = new GhostButton()
     .tooltip("Previous month")
@@ -75,8 +76,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
 
   function renderMini(): void {
     label.text(formatMonthYear(browsing));
-    const cells = WEEKDAY_SHORT.map((weekday) =>
-      new Span().align("center").size(11).foreground(fg(0.6)).text(weekday),
+    const cells: Widget[] = WEEKDAY_SHORT.map((weekday) =>
+      new Text().style("inline").align("center").size(11).foreground(fg(0.6)).text(weekday),
     );
     const today = new Date(now());
     const focus = opts.getFocus();

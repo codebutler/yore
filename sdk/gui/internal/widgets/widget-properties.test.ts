@@ -12,7 +12,7 @@ import { Badge } from "./badge.ts";
 import { Box } from "./box.ts";
 import { ComboBox } from "./combo-box.ts";
 import { Input } from "./input.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { ListBox } from "./list-box.ts";
 import { Progress } from "./progress.ts";
 import { Slider } from "./slider.ts";
@@ -34,7 +34,7 @@ test("background and foreground take Colors, and null restores the widget's own"
   input.background(null);
   expect(input.getBackground()).toBeNull();
   expect(input.state.paint.background).toEqual(own);
-  const label = new Label("x").foreground(Color.parse("#336699")!);
+  const label = new Text("x").foreground(Color.parse("#336699")!);
   expect(label.getForeground()?.toString()).toBe("#336699");
 });
 
@@ -53,11 +53,11 @@ test("a widget's own look is the default background(null) returns to", () => {
 });
 
 test("font takes a Font value and reads one back", () => {
-  const label = new Label("x").font(new Font("serif", 24, true, true, false));
+  const label = new Text("x").font(new Font("serif", 24, true, true, false));
   expect(label.getFont().toString()).toBe("serif 24px bold italic");
-  expect(new Label("y").getFont().toString()).toBe("default 14px");
+  expect(new Text("y").getFont().toString()).toBe("default 14px");
   // A chrome family name still works.
-  expect(new Label("z").font("monospace").state.paint.typography?.family).toBeDefined();
+  expect(new Text("z").font("monospace").state.paint.typography?.family).toBeDefined();
 });
 
 test("readers for tooltip, text alignment, gap, read-only and max length", () => {

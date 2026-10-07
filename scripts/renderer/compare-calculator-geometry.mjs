@@ -29,7 +29,7 @@ export function compareCalculatorGeometry(dom, skia) {
       button.rect,
       dom.buttons.find((item) => item.text === button.text)?.rect,
     );
-  const display = skia.nodes.find((node) => node.kind === "label");
+  const display = skia.nodes.find((node) => node.kind === "text");
   compare("display", display?.rect, dom.display.rect);
   const body = skia.nodes.find((node) => node.kind === "window-body").rect;
   for (const button of buttons) {

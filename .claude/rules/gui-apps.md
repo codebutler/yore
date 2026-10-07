@@ -71,10 +71,12 @@ HTMLElement — using it fails the gate). What you use instead:
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
   `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
-  wired into `bun run typecheck`). Generic containers are `Box` (div) and
-  `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
-  `InlineCode`, `CodeBlock`, `Article`; forms are `FieldGroup`/`Fieldset`/`Legend`/
-  `FieldLabel`; tabular markup is the `Table` family (Table/TableHead/
+  wired into `bun run typecheck`). The generic container is `Box` (div);
+  every piece of text is `Text` with a `style` — `body` (the default block),
+  `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
+  field's), `legend` (a Fieldset's), `section` (the small uppercase group
+  caption) and `heading1`…`heading6` (type-scale size, bold, heading role);
+  forms are `FieldGroup`/`Fieldset`; tabular markup is the `Table` family (Table/TableHead/
   TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
   as its reactive host). If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
@@ -872,8 +874,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   window. pdf.js, canvases, text layers and observers live in
   `sdk/platform/vendors/pdfjs.ts`; Viewer and Wren (`gui/content`) use the
   same API),
-  `Label` (a plain styled `<div>` text node — the non-semantic
-  fallback when `Para`/`Span`/`Heading` don't fit), the semantic
+  `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a
+  run, and `heading1`…`6`/`section`/`code`/`codeBlock`/`caption`/`legend`
+  carry the other looks and roles — one widget, no per-look class), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
@@ -1090,7 +1093,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
   replaces `.cls('yore-panel')` reaches; `.section(icon, title)` is the framed
   settings/details section — thin rounded border, window colour, a glyph and
-  title band — that Machines and Executor had each hand-rolled), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
+  title band — that Machines and Executor had each hand-rolled), `StatTile` (label-above-value cell), `Text.style("section")` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
@@ -1292,15 +1295,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 Mixed formatting inside one piece of text is **runs**, composed like widgets
 (`sdk/gui/styled-text.ts`, re-exported by the toolkit) — never a row of
-`Span`/`Bold` widgets, which cannot wrap as one paragraph:
+`Text` widgets, which cannot wrap as one paragraph:
 
 ```ts
-new Label("Saved ", run("report.txt").bold().underline(), " — ", run("3 warnings").color(Color.warning))
+new Text("Saved ", run("report.txt").bold().underline(), " — ", run("3 warnings").color(Color.warning))
 label.bindText(computed(() => [run(String(n.get())).bold(), " items left"]))
-new Label(icon("warning-diamond"), " Low disk")        // pixel icon inline, sized to the text
+new Text(icon("warning-diamond"), " Low disk")          // pixel icon inline, sized to the text
 run("show").link("wrench:problems")                    // opens via the URL registry by default
 run("x").link(url).hover((s) => s.underline())         // link hover state
-new Label(markdown("**Saved** `x`"))                   // explicit; strings are never parsed
+new Text(markdown("**Saved** `x`"))                    // explicit; strings are never parsed
 ```
 
 - **Bold in a face with no bold cut is faux bold.** VT323 (the UI face),
@@ -1310,7 +1313,7 @@ new Label(markdown("**Saved** `x`"))                   // explicit; strings are 
   pixel right, in the text's colour): `FAUX_BOLD_ROLES` in
   `sdk/platform/font-assets.ts`, the DOM `[data-yore-bold]` rule over an
   inherited `--yore-faux-bold`, Skia's run shadows. A widget's `weight("bold")`,
-  a `Bold`, a `run(…).bold()` and Markdown `**…**` all get it; never hand-roll
+  a `Text` in the `bold` style, a `run(…).bold()` and Markdown `**…**` all get it; never hand-roll
   a 1px text shadow for emphasis.
 - A run takes the widget type modifiers (`bold`, `italic`, `underline("solid"|"dotted")`,
   `strike`, `color(Color, a?)`, `background(Color, a?)`, relative `size`,
@@ -1419,8 +1422,8 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
   until the next print (the hold flag needs it) or `clearContent()`. Start a
   later page with `widget.pageBreakBefore()` (a layout fragmentation hint,
   `break-before: page`; nothing changes on screen) — on a child in BLOCK flow,
-  not a flex item. A monospace listing is `new CodeBlock(text).codeFont()
-  .preWrap()` (a `<pre>` that wraps at the page edge). Wrench's Print… and its
+  not a flex item. A monospace listing is `new Text(text).style("codeBlock")
+  .codeFont().preWrap()` (a `<pre>` that wraps at the page edge). Wrench's Print… and its
   `Printer` object are the consumers.
 - **Choose the subtree, not the window.** Tasks prints its list, not its
   toolbar/filter tabs/status bar. An app may still hide one thing inside the

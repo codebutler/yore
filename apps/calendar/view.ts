@@ -6,13 +6,11 @@
 
 import {
   Box,
-  Span,
   Toolbar,
   ToolButton,
   Segmented,
   Checkbox,
   SplitView,
-  SectionHeader,
   Spacer,
   signal,
   accentColor as accent,
@@ -21,6 +19,7 @@ import {
   windowColor as bgWindow,
   type Window,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
@@ -68,7 +67,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .w(300)
     .flexNone()
     .mL(2);
-  const title = new Span().weight(700).size(16).foreground(fg(0.9)).align("center");
+  const title = new Text().style("inline").weight(700).size(16).foreground(fg(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")
     .tooltip("Jump to today")
@@ -90,10 +89,10 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
       opts.onFilterChange(new Set(activeCategories));
     });
     const swatch = new Box().w(10).h(10).rounded(2).flexNone().background(hex(cat.color));
-    const name = new Span().text(cat.label);
+    const name = new Text().style("inline").text(cat.label);
     return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
   });
-  const catHeading = new SectionHeader("Categories");
+  const catHeading = new Text("Categories").style("section");
   const catSection = new Box()
     .flexCol()
     .gap(4)

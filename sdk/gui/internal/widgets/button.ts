@@ -3,7 +3,7 @@
 import type { StyledContent } from "../../styled-text.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { Style } from "../style.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
@@ -158,7 +158,7 @@ export class Button extends Widget {
   icon(name: string, label?: string): this {
     this.tint().flexRow().gap(6);
     this.child(new Icon(name));
-    if (label !== undefined) this.child(new Span(label));
+    if (label !== undefined) this.child(new Text(label).style("inline"));
     return this;
   }
 }

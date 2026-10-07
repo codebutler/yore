@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,9 +19,9 @@ const APP_ID = "asteroids-app";
 interface AsteroidsWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
-  lives: Span;
-  level: Span;
+  score: Text;
+  lives: Text;
+  level: Text;
   pause: ToolButton;
 }
 
@@ -50,9 +50,9 @@ export function create(context: AppFactoryContext) {
         .onClick(() => value.game?.togglePause?.());
       toolbar.child(restart).child(value.pause);
 
-      value.score = new Span("SCORE 00000");
-      value.lives = new Span("LIVES 3");
-      value.level = new Span("LEVEL 1");
+      value.score = new Text("SCORE 00000").style("inline");
+      value.lives = new Text("LIVES 3").style("inline");
+      value.level = new Text("LEVEL 1").style("inline");
       statusbar.child(value.score).child(value.lives).child(new Spacer()).child(value.level);
       window.child(wrapper);
       value.host = makeWindowedHost({

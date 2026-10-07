@@ -1,7 +1,7 @@
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Blue Screen of Death for uncaught exceptions. First fault wins; ESC reloads.
 
-import { Box, CodeBlock, Paragraph, Surface } from "../sdk/gui/toolkit.ts";
+import { Box, Surface, Text } from "../sdk/gui/toolkit.ts";
 import { writeClipboardText } from "../sdk/platform/clipboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";
 import { hasSelectedText } from "../sdk/platform/input.ts";
@@ -48,7 +48,7 @@ function showBlueScreen({
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
   const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
-  const prompt = new Paragraph("Press ESC to continue _");
+  const prompt = new Text("Press ESC to continue _");
   let promptResetTimer: ReturnType<typeof setTimeout> | null = null;
   const copy = async (): Promise<void> => {
     if (hasSelectedText() || !(await writeClipboardText(fullText))) return;
@@ -60,15 +60,15 @@ function showBlueScreen({
   const inner = new Box()
     .child(new Box().text("Yore"))
     .child(
-      new Paragraph(
+      new Text(
         "A problem has been detected and the desktop has been shut down to " +
           "prevent damage to your computer.",
       ),
     )
-    .child(new Paragraph(name.toUpperCase()).onClick(copy))
-    .child(new Paragraph(stopLines.join("\n")).onClick(copy));
+    .child(new Text(name.toUpperCase()).onClick(copy))
+    .child(new Text(stopLines.join("\n")).onClick(copy));
   if (stack) {
-    inner.child(new CodeBlock(stack).uiFont().onClick(copy));
+    inner.child(new Text(stack).style("codeBlock").uiFont().onClick(copy));
   }
   inner.child(prompt);
 

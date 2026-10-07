@@ -3,7 +3,7 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Span } from "../toolkit/Span.ts";
+import { Text } from "../toolkit/Text.ts";
 
 export const FileTile = defineClass("FileTile", {
   module: "gui/lists",
@@ -11,7 +11,7 @@ export const FileTile = defineClass("FileTile", {
   description:
     "A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.",
   docs: '```wren\nimport "gui/lists" for FileTile\nvar tile = FileTile.new("Notes.txt")\n```',
-  extends: Span,
+  extends: Text,
   constructors: {
     new: ctor(
       {

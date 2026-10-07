@@ -245,10 +245,10 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  *
  * @example
  * ```ts
- * import { Label, Window, windowColor } from "../../sdk/gui/toolkit.ts";
+ * import { Text, Window, windowColor } from "../../sdk/gui/toolkit.ts";
  * // An app's own window is `cx.window` in its view; a window built in code:
  * const about = new Window().title("About").setBodySize(240, 80);
- * about.flexCol().p(12).background(windowColor()).child(new Label("Made in Yore."));
+ * about.flexCol().p(12).background(windowColor()).child(new Text("Made in Yore."));
  * about.show(window); // a window of the program `window` belongs to
  * ```
  */
@@ -467,9 +467,9 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label, Window
+   * import "gui/toolkit" for Text, Window
    * var win = Window.new()
-   * if (false) win.printContent(Label.new("Only on paper"))
+   * if (false) win.printContent(Text.new("Only on paper"))
    * ```
    */
   printContent(content: WidgetNode, options: PrintOptions = {}): this {
@@ -564,8 +564,8 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Window, Label
-   * Window.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()
+   * import "gui/toolkit" for Window, Text
+   * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
    * ```
    */
   show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {

@@ -9,7 +9,7 @@ import { Grid } from "../../gui/internal/widgets/grid.ts";
 import { hexColor } from "../../gui/internal/widgets/widget.ts";
 import { Row } from "../../gui/internal/widgets/row.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
-import { Label } from "../../gui/internal/widgets/label.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -115,7 +115,7 @@ test("real Skia grid retains spans, intrinsic rows and nested flex/grid through 
   const nested = new Grid(2).gap(2).grow().child(nestedA).child(nestedB);
   const row = new Row().h(10).gap(2).child(new Column().w(20).h(10)).child(nested);
   const spanning = new Column().h(30).colSpan(3).child(row);
-  const label = new Label("tall").minW(0).size(30).lineHeight(1);
+  const label = new Text("tall").minW(0).size(30).lineHeight(1);
   const root = new Grid(4).w(220).p(8).gap(4).child(a).child(b).child(spanning).child(label);
   const { renderer, tree, dispose } = mountGrid(root);
   try {
@@ -415,7 +415,7 @@ for (const flexible of [false, true]) {
 }
 
 test("max-content tracks use intrinsic text width through resize and content changes", () => {
-  const label = new Label("Name").size(20).lineHeight(1).minW(0);
+  const label = new Text("Name").size(20).lineHeight(1).minW(0);
   const value = new Column().minW(0).h(10);
   const root = new Grid()
     .w(300)
@@ -479,7 +479,7 @@ test("max-content tracks use intrinsic text width through resize and content cha
 });
 
 test("grid row height follows wrapped text and returns to one line after resize", () => {
-  const label = new Label("alpha beta").size(20).lineHeight(1).minW(0);
+  const label = new Text("alpha beta").size(20).lineHeight(1).minW(0);
   const below = new Column().h(10);
   const root = new Grid(1).w(48).gap(4).child(label).child(below);
   const { renderer, tree, text, dispose } = mountGrid(root);
@@ -511,7 +511,7 @@ test("grid row height follows wrapped text and returns to one line after resize"
 });
 
 test("min-content automatic rows follow wrapped content without stretching into spare height", () => {
-  const label = new Label("alpha beta").size(20).lineHeight(1).minW(0).minH(0);
+  const label = new Text("alpha beta").size(20).lineHeight(1).minW(0).minH(0);
   const below = new Column().h(10);
   const root = new Grid(1)
     .w(48)

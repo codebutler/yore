@@ -6,7 +6,7 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { Box, Canvas, Span, type CanvasPixels } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, type CanvasPixels, Text } from "../../../sdk/gui/toolkit.ts";
 import { Color } from "../../../sdk/std/color.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
@@ -70,12 +70,17 @@ export const mockBackend: Backend = {
       .padX(12)
       .padY(12)
       .gap(4);
-    const nameLine = new Span("").foreground(Color.rgb(51, 255, 102)).mono();
-    const overlayLine = new Span("")
+    const nameLine = new Text("")
+      .style("inline")
+      .foreground(Color.rgb(51, 255, 102))
+      .mono();
+    const overlayLine = new Text("")
+      .style("inline")
       .foreground(Color.rgb(51, 255, 102))
       .mono()
       .hidden();
-    const statusLine = new Span("")
+    const statusLine = new Text("")
+      .style("inline")
       .foreground(Color.rgb(51, 255, 102))
       .mono()
       .hidden();

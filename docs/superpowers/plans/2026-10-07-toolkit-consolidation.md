@@ -1,0 +1,139 @@
+# Toolkit consolidation — fewer, better widgets
+
+Wrench's Toolbox is generated from every public toolkit widget (`@wren-control`;
+gate: `sdk/wren/runtime/controls/widget-control.test.ts` "every public widget is
+a Toolbox control"). It has ~130 controls because `sdk/gui` has many
+near-duplicates. The fix is at the source: merge the duplicates into fewer
+widgets with a setting, make the designer-only parts internal, and let the
+Toolbox follow. Wrench never hides, annotates or lists anything itself.
+
+Approved by Eric, 2026-10-07. One PR per group, in this order, each stacked on
+the previous one (or off main once it merges). No aliases, shims or
+back-compat anywhere — Wrench is brand new, and saved `.wrench` projects that
+name a removed control type get no migration or loader fallback: the bundled
+samples, templates and tests change to the new widgets and that is all.
+
+## Groups
+
+| # | PR | Result | Replaces |
+|---|---|---|---|
+| 1 | Text | one `Text` with a `style` | Label, Span, Para/Paragraph, Heading, Bold, FieldLabel, Legend, SectionHeader, InlineCode, CodeBlock, Article |
+| 2 | Button | one `Button` with a `look` | Button, GhostButton, ToolButton, IconButton, LabeledToolButton |
+| 3 | Box | one `Box` with a `flow` (free / row / column / grid) | Box, Row, Column, Grid |
+| 4 | List | one `List` (row template, automatic virtualization) | ListBox, SelectList, VirtualList, ListRow; `Listbox` (completion popup) goes internal |
+| 5 | Rest | ComboBox → Select (editable option); GroupBox + Fieldset + Panel → `Frame`; PictureBox → Canvas/Image/Box; Shape + Line → Shape; Image + Img → Image; Tabs + Segmented + ViewToggle → Segmented; Badge + Dot → Badge; Table parts → Table | |
+| 6 | Internal | DesignSurface, WindowFramePreview, PrintHost, CardTableBar, CardTableButton, IconGridLabel, FileTile, Listbox leave the public surface | |
+
+Kept apart on purpose: Link, TabbedPane, DocumentTabs, DataTable, FieldGroup,
+StatTile, Icon/Glyph, Canvas/VectorCanvas, DockLayout, PropertyGrid,
+ToolPalette, CodeEditor, DocumentLayout. If a merge turns out wrong once in the
+code (two widgets really behave differently), keep them apart and say why in
+the PR.
+
+## Per PR
+
+- Change the widget(s); migrate EVERY consumer (apps/, shell/, sdk/, scripts)
+  with a scripted AST codemod (`scripts/migrate-*.mjs`, on `typescript-api`),
+  never by hand across hundreds of sites; hand-fix only what the codemod
+  reports it could not do.
+- Regenerate the Wren bindings (`bun scripts/build-wren-bindings.mjs`), update
+  `TOOLBOX_ORDER`, the Wrench samples/templates/tests, Help docs, Wren docs and
+  `.claude/rules/gui-apps.md`'s widget list. Delete the old widget files and
+  their `wrench-*` icons when unused.
+- Visual parity: before/after agent-browser screenshots of every affected app
+  from a known-good main worktree vs the branch; read the PNGs; upload with
+  `scripts/screenshot-upload.sh`; labelled links in the PR body.
+- Gates: `bun run lint && bun run format:check && bun run typecheck` plus
+  targeted tests for the touched areas; the native-desktop inventory check.
+- One blog post for the whole effort, in the last PR.
+
+## PR 1 — Text (branch `toolkit-consolidate-text`)
+
+### The widget
+
+`Text` (`sdk/gui/internal/widgets/text.ts`, kind `"text"`), constructed from
+strings and runs like Label was: `new Text("Saved ", run("x").bold())`.
+
+`style(value)` / `getStyle()` with a closed `TextStyle`:
+
+| style | was | what it sets |
+|---|---|---|
+| `body` (default) | Label, Para/Paragraph | a block of text; nothing else |
+| `inline` | Span | text inside a line (an inline run among other widgets) |
+| `bold` | Bold | inline, weight bold |
+| `code` | InlineCode | inline, monospace; `chip()` stays as the tinted box |
+| `codeBlock` | CodeBlock | a preformatted block, monospace, whitespace kept |
+| `caption` | FieldLabel | a form field's caption |
+| `legend` | Legend | a Fieldset/GroupBox caption (the frame's notch needs the real role) |
+| `section` | SectionHeader | 12px uppercase, 0.06 letter-spacing, fg 0.55; `divider()` stays |
+| `heading1`…`heading6` | Heading(level) | the type scale's size + bold, role heading with its level |
+
+Style typography is applied the way `Heading.level` already does it: the
+style's values stick only while the caller has not set that property
+(`size`/`weight`/`family`/…) to something of their own, so
+`new Text("x").style("heading1").size(20)` keeps 20 and a later
+`style("heading3")` does not clobber it.
+
+The DOM renderer picks the element from the style at creation (`span` for the
+inline styles, `pre` for codeBlock, `legend`, `label` for caption, `div`
+otherwise — the same elements the old widgets made, so computed styles are
+unchanged) and, for a style change after mount, sets `display` explicitly
+when the element's natural flow no longer matches. `labelFor()` (the `&`
+access key) comes along from Label and applies to any style.
+
+### Decisions
+
+- `Article` had zero consumers and is a container, not text: deleted outright
+  (a `Column` is what it was). Not folded into Text.
+- `Para` alias and `InlineText` (the private base of Text/Bold/InlineCode) go.
+- `WindowTitleChevron`, `FileTile`, `EmptyState` (subclasses of Text/Label)
+  become subclasses of `Text`.
+- `Link` stays its own widget (behaviour: href, external navigation).
+- Wrench: `TOOLBOX_ORDER` "Label" → "Text"; the control is `Text` with a
+  Style row (enum) beside Text/Alignment; its name stem is `text1`. Samples
+  (`type: Label`, `Label.new`), templates and tests are rewritten; no
+  migration.
+- Codemod `scripts/migrate-text-widgets.mjs`: rewrites `new X(args)` and the
+  toolkit import specifiers for each replaced class, `Heading(level, text)`
+  with a literal level to `style("heading<level>")`, and reports (does not
+  rewrite) a file where `Text` is already a different identifier or a level
+  is not a literal — those are fixed by hand.
+
+### Affected apps for the visual check
+
+Everything that used a non-Label text widget plus two Label-heavy apps:
+settings-display, settings-network, settings-yorenet (status, sharing),
+settings-security, chirp, executor (hub, compat), scribe, calendar, spin,
+slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
+(options, a sample form), page, groove, doom/scummvm windows, the Log On
+panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
+History panel.
+
+### As built (PR 1)
+
+- `Text.style()` collided with the retained-boundary gate's "raw style
+  access in GUI" rule, which counted every `.style` property access; the rule
+  now skips a `.style(…)` CALL (a DOM `style` is a property, never a method).
+- The element is chosen when the widget is first realized: a later
+  `style()` updates typography, role and heading level but does not re-tag
+  a `span` as a `div` (or back). In a Wrench form every control is
+  absolutely positioned, so nothing shows there; in flow layout, set the
+  style before the window shows.
+- The section style's colour is the style's own look and yields to a
+  `foreground()` the caller chose, so a Wrench Foreground row survives the
+  rebuild that applies rows in alphabetical order.
+- The codemod (`scripts/migrate-text-widgets.mjs`) had to cover four
+  surfaces, not one: TypeScript by AST (imports from the toolkit barrel AND
+  from sibling widget files, `new X(…)`, type positions, `extends`,
+  `instanceof`); Wren embedded in TypeScript strings and template literals
+  (`Label.new(`, `import "gui/toolkit" for …`, `as`/`is`/`or`/`of` type
+  annotations — with a guard so a TypeScript `SkiaParagraph as Paragraph`
+  alias is not a Wren annotation); ` * ` JSDoc `ts` examples (comments the
+  AST pass never sees, but `apps/help/ts-examples.test.ts` compiles them);
+  and the Wrench scope (`sdk/wren/runtime/`, `apps/wrench/`) where a
+  control TYPE is a string (`addControl(doc, "Label")`) and its default
+  name stem (`label1`, `label1_Click`, `label1Text`) follows the type.
+  Dynamic `await import("…toolkit.ts")` destructuring (eight shell/system
+  files) and the three `extends` sites were hand fixes the codemod reported.
+  Regenerate the Wren bindings AFTER the codemod: the generated docs carry
+  the examples. PRs 2–6 should start from this script's shape.

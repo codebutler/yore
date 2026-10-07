@@ -12,7 +12,6 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { computed } from "../../sdk/std/signal.ts";
 import {
   Box,
-  Label,
   Icon,
   ToolButton,
   Slider,
@@ -21,6 +20,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
@@ -59,7 +59,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const { store, driver, cb } = opts;
 
   // ── display grid ──────────────────────────────────────────────────────────
-  const timeCur = new Label()
+  const timeCur = new Text()
     .bindText(store.timeCur)
     .displayFont()
     .size(20)
@@ -82,7 +82,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("playing", "play"))
     .child(stateIcon("paused", "pause"))
     .child(stateIcon("stopped", "stop"));
-  const timeTot = new Label()
+  const timeTot = new Text()
     .bindText(store.timeTot)
     .uiFont()
     .size(12)
@@ -190,7 +190,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
-  const repeatOne = new Label()
+  const repeatOne = new Text()
     .text("1")
     .size(9)
     .foreground(fg(0.95))

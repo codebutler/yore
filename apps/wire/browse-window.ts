@@ -14,12 +14,11 @@ import {
   DataTable,
   EmptyState,
   Icon as TableCellIcon,
-  Span,
-  Span as TableCellSpan,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
@@ -144,7 +143,8 @@ function browseView(cx: ViewCx, pubkey: string) {
             .flexRow()
             .items("center")
             .child(
-              new Span(c.label)
+              new Text(c.label)
+                .style("inline")
                 .foreground(accent())
                 .cursor("pointer")
                 .hover(new Style().underline())
@@ -167,7 +167,7 @@ function browseView(cx: ViewCx, pubkey: string) {
         byName.clear();
         return rowsSig.get().map((r) => {
           byName.set(r.name, r);
-          const wrap = new TableCellSpan().inlineFlex().items("center").gap(6);
+          const wrap = new Text().style("inline").inlineFlex().items("center").gap(6);
           if (r.kind === "folder") {
             wrap.child(new TableCellIcon("folder").w(14).h(14).opacity(0.7));
           }
@@ -175,7 +175,7 @@ function browseView(cx: ViewCx, pubkey: string) {
           return {
             id: r.name,
             cells: [
-              wrap.child(new TableCellSpan(r.name)),
+              wrap.child(new Text(r.name).style("inline")),
               r.kind === "folder" ? "" : fmtBytes(r.size || 0),
               type,
             ],

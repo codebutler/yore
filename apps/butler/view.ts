@@ -13,8 +13,6 @@ import {
   AssistantCharacter,
   Box,
   Icon,
-  Label,
-  Span,
   TextArea,
   foregroundColor as fg,
   accentColor as accent,
@@ -22,6 +20,7 @@ import {
   windowColor as bgWindow,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
@@ -49,7 +48,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
 
   // Left column: the renderer-owned 64×64 character over the state label.
   const character = new AssistantCharacter();
-  const stateLabel = new Label()
+  const stateLabel = new Text()
     .size(12)
     .letterSpacing(0.05)
     .lineHeight(1)
@@ -111,7 +110,11 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
       }
     });
 
-  const prompt = new Span().flexNone().foreground(fg(0.7)).child(new Icon("chevron-right"));
+  const prompt = new Text()
+    .style("inline")
+    .flexNone()
+    .foreground(fg(0.7))
+    .child(new Icon("chevron-right"));
   const inputRow = new Box()
     .flexRow()
     .items("center")

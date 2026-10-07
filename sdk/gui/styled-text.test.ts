@@ -3,7 +3,7 @@ import { Color } from "../std/color.ts";
 import { icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
 import { resolveRun, toRun, formatRunValue } from "./internal/run-access.ts";
 import { lowerStyledText, raiseStyledText } from "./internal/styled-text-state.ts";
-import { Label } from "./internal/widgets/label.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { signal, computed } from "../std/signal.ts";
 
@@ -184,7 +184,7 @@ describe("markdown", () => {
 
 describe("Label", () => {
   test("parts compose into content state", () => {
-    const label = new Label("Saved ", run("report.txt").bold());
+    const label = new Text("Saved ", run("report.txt").bold());
     expect(label.state.content.text).toBe("Saved report.txt");
     expect(label.state.content.styledText?.ranges).toEqual([
       { start: 6, end: 16, format: { weight: "bold" } },
@@ -192,16 +192,14 @@ describe("Label", () => {
   });
 
   test("a plain label keeps the plain path", () => {
-    const label = new Label("Close");
+    const label = new Text("Close");
     expect(label.state.content.text).toBe("Close");
     expect(label.state.content.styledText).toBeUndefined();
   });
 
   test("bindText follows a signal of runs", () => {
     const n = signal(3);
-    const label = new Label().bindText(
-      computed(() => [run(String(n.get())).bold(), " items left"]),
-    );
+    const label = new Text().bindText(computed(() => [run(String(n.get())).bold(), " items left"]));
     expect(label.state.content.text).toBe("3 items left");
     n.set(12);
     expect(label.state.content.text).toBe("12 items left");
@@ -215,13 +213,13 @@ describe("Label", () => {
 
   test("an unhandled link opens through the environment; onLink overrides", () => {
     const { environment, renderer, links } = recordingEnvironment();
-    const label = new Label("see ", run("problems").link("wrench:problems"));
+    const label = new Text("see ", run("problems").link("wrench:problems"));
     environment.mount(label);
     renderer.emit({ type: "link", id: label.id, href: "wrench:problems" });
     expect(links).toEqual(["wrench:problems"]);
 
     const seen: string[] = [];
-    const custom = new Label(run("x").link("x:1")).onLink((href) => seen.push(href));
+    const custom = new Text(run("x").link("x:1")).onLink((href) => seen.push(href));
     environment.mount(custom);
     renderer.emit({ type: "link", id: custom.id, href: "x:1" });
     expect(seen).toEqual(["x:1"]);
@@ -231,7 +229,7 @@ describe("Label", () => {
 
   test("a link event for an href the text does not carry is not opened", () => {
     const { environment, renderer, links } = recordingEnvironment();
-    const label = new Label("plain");
+    const label = new Text("plain");
     environment.mount(label);
     renderer.emit({ type: "link", id: label.id, href: "evil:thing" });
     expect(links).toEqual([]);

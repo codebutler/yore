@@ -116,7 +116,7 @@ forms:
           anchor: bottom left
           widthSizing: fill
       - id: c_status
-        type: Label
+        type: Text
         name: status
         width: 200
         height: 18

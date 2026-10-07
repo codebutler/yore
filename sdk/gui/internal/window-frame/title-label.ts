@@ -1,4 +1,4 @@
-import { Span as TitleSpan } from "../widgets/span.ts";
+import { Text } from "../widgets/text.ts";
 import { Widget, foregroundColor, windowColor } from "../widgets/widget.ts";
 import { Input } from "../widgets/input.ts";
 import type { Dispose } from "../../widget-kernel.ts";
@@ -11,7 +11,7 @@ export class WindowTitleLabel extends Widget {
   constructor(label: string, suffixText?: string) {
     super("window-title-label");
     this.relative().content({ windowTitleLabel: label });
-    if (suffixText) this.child(new TitleSpan(suffixText));
+    if (suffixText) this.child(new Text(suffixText).style("inline"));
     this.own(() => this.#cancelEdit?.());
   }
 

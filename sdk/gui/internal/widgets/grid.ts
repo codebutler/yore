@@ -7,8 +7,8 @@ import { Widget } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Grid, Label
- * var g = Grid.new(2).gap(4).child(Label.new("a")).child(Label.new("b"))
+ * import "gui/toolkit" for Grid, Text
+ * var g = Grid.new(2).gap(4).child(Text.new("a")).child(Text.new("b"))
  * ```
  *
  * @wren-control icon=icons size=200x120 min=40x30 event=Click

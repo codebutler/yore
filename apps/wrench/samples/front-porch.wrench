@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_namelabel
-        type: Label
+        type: Text
         name: nameLabel
         x: 10
         y: 14
@@ -117,7 +117,7 @@ forms:
         props:
           text: Let neighbors open my s&hell
       - id: c_net
-        type: Label
+        type: Text
         name: netLabel
         x: 10
         y: 284
@@ -127,7 +127,7 @@ forms:
         props:
           text: ""
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 312

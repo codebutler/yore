@@ -9,12 +9,8 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Widget,
-  Span,
-  FieldLabel,
   Fieldset,
-  Legend,
   Table,
   TableHead,
   TableBody,
@@ -41,6 +37,7 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { on } from "../../sdk/system/bus.ts";
@@ -127,7 +124,8 @@ class IpInput {
   private octets: Input[];
 
   constructor(initial: string) {
-    this.root = new Span()
+    this.root = new Text()
+      .style("inline")
       .flexRow()
       .border(accent(0.4))
       .background(bgInput())
@@ -165,7 +163,14 @@ class IpInput {
       this.root.child(inp);
       if (i < 3) {
         this.root.child(
-          new Span().size(16).foreground(fg(0.6)).padY(0).padX(1).noSelect().text("."),
+          new Text()
+            .style("inline")
+            .size(16)
+            .foreground(fg(0.6))
+            .padY(0)
+            .padX(1)
+            .noSelect()
+            .text("."),
         );
       }
     });
@@ -244,17 +249,18 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */
   function checkRow(box: Checkbox, label: string): Widget {
-    return new FieldLabel()
+    return new Text()
+      .style("caption")
       .flexRow()
       .gap(7)
       .cursor("pointer")
       .child(box)
-      .child(new Span().size(16).text(label));
+      .child(new Text().style("inline").size(16).text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -378,12 +384,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(12)
     .padB(0)
     .child(
-      new FieldLabel()
+      new Text()
+        .style("caption")
         .flexRow()
         .gap(7)
         .cursor("pointer")
         .child(enableCheck)
-        .child(new Span().text("Enable virtual network")),
+        .child(new Text().style("inline").text("Enable virtual network")),
     )
     .child(
       groupBox("IP address").child(
@@ -438,7 +445,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     }),
     (p) =>
       p === PORTS_EMPTY
-        ? new Span()
+        ? new Text()
+            .style("inline")
             .size(16)
             .opacity(0.55)
             .italic()
@@ -452,12 +460,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
-            .child(new Span().text(`${p.id}  ${p.mac}`))
+            .child(new Text().style("inline").text(`${p.id}  ${p.mac}`))
             // Slot state (#434): a port past the 8-slot tap pool waits and
             // auto-attaches when a slot frees — surface that instead of the
             // old silent no-network.
             .child(
-              new Span()
+              new Text()
+                .style("inline")
                 .size(14)
                 .italic()
                 .opacity(0.65)
@@ -610,14 +619,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ["End address:", dhcpEndInput.root],
           ]),
         )
-        .child(new Label().size(14).opacity(0.6).mT(4).text("Leases"))
+        .child(new Text().size(14).opacity(0.6).mT(4).text("Leases"))
         .child(leasesTable),
     )
     .child(
       groupBox("Router Advertisements")
         .child(checkRow(raCheck, "Enable Router Advertisements"))
         .child(
-          new Span()
+          new Text()
+            .style("inline")
             .size(14)
             .foreground(fg(0.55))
             .mT(2)
@@ -747,12 +757,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(12)
     .padB(0)
     .child(
-      new FieldLabel()
+      new Text()
+        .style("caption")
         .flexRow()
         .gap(7)
         .cursor("pointer")
         .child(wanCheck)
-        .child(new Span().text("Route guest traffic to the internet (Wisp uplink)")),
+        .child(
+          new Text().style("inline").text("Route guest traffic to the internet (Wisp uplink)"),
+        ),
     )
     .child(
       groupBox("Gateway")
@@ -767,7 +780,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .mT(2)
             .child(new Dot(8).bindLight(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
             .child(
-              new Span()
+              new Text()
+                .style("inline")
                 .size(14)
                 .foreground(fg(0.7))
                 .bindText(computed(() => udpCap.get().text)),
@@ -794,7 +808,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ),
         )
         .child(
-          new Span()
+          new Text()
+            .style("inline")
             .size(14)
             .foreground(fg(0.6))
             .mT(2)
@@ -820,10 +835,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(7)
             .items("center")
             .child(new Dot(9).bindLight(wanDotColor))
-            .child(new Span().size(16).foreground(fg(0.85)).bindText(wanStatusText)),
+            .child(
+              new Text().style("inline").size(16).foreground(fg(0.85)).bindText(wanStatusText),
+            ),
         )
         .child(
-          new Span()
+          new Text()
+            .style("inline")
             .size(14)
             .foreground(accent(0.9))
             .mT(2)
@@ -856,7 +874,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .bindVisible(computed(() => !!validation.get())),
     )
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .size(14)
         .opacity(0.75)
         .foreground(accent(0.9))
@@ -915,7 +934,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     // window's own border.
     .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(btnRow)
-    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
+    .child(
+      new StatusBar().flexNone().wFull().child(new Text().style("inline").bindText(statusBarText)),
+    );
 
   onCleanup(
     on(TOPIC_VNET_STATE, () => {

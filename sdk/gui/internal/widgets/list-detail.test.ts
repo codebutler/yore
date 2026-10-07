@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Box } from "./box.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { ListDetail } from "./list-detail.ts";
 import { accentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
@@ -18,7 +18,7 @@ test("ListDetail tints the detail pane only when asked", () => {
 });
 
 test("ListDetail still composes ratio splits and pane headers", () => {
-  const listHeader = new Label().text("Events");
+  const listHeader = new Text().text("Events");
   const list = new Box();
   const panes = new ListDetail(list, new Box(), { mode: "ratio", defaultRatio: 0.35, listHeader });
   expect(panes.paneA.state.layout.basis).toEqual({ unit: "percent", value: 35 });

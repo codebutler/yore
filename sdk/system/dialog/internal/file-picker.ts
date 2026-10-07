@@ -422,8 +422,8 @@ export async function pickPath({
     .normalWhitespace()
     .child(view.root);
   if (savebar) wrap.child(savebar);
-  if (description) wrap.child(new tk.Label().text(description).flexNone().padX(8).padY(4));
-  if (fileAccept) wrap.child(new tk.Label().text(`File types: ${fileAccept}`).padX(8).padY(4));
+  if (description) wrap.child(new tk.Text().text(description).flexNone().padX(8).padY(4));
+  if (fileAccept) wrap.child(new tk.Text().text(`File types: ${fileAccept}`).padX(8).padY(4));
 
   // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own

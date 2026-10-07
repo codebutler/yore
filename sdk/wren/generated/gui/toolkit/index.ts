@@ -5,12 +5,8 @@ import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
 import { FieldGroup } from "./FieldGroup.ts";
 import { Grid } from "./Grid.ts";
-import { Heading } from "./Heading.ts";
 import { Fieldset } from "./Fieldset.ts";
-import { Legend } from "./Legend.ts";
-import { Article } from "./Article.ts";
 import { Radio } from "./Radio.ts";
-import { InlineCode } from "./InlineCode.ts";
 import { Widget } from "./Widget.ts";
 import { Surface } from "./Surface.ts";
 import { Overlay } from "./Overlay.ts";
@@ -21,18 +17,14 @@ import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
-import { CodeBlock } from "./CodeBlock.ts";
 import { PrintHost } from "./PrintHost.ts";
-import { FieldLabel } from "./FieldLabel.ts";
 import { FormRow } from "./FormRow.ts";
 import { GroupBox } from "./GroupBox.ts";
 import { Link } from "./Link.ts";
 import { ListDetail } from "./ListDetail.ts";
 import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
-import { Paragraph } from "./Paragraph.ts";
 import { SearchField } from "./SearchField.ts";
-import { SectionHeader } from "./SectionHeader.ts";
 import { Spacer } from "./Spacer.ts";
 import { TabbedPane } from "./TabbedPane.ts";
 import { Table } from "./Table.ts";
@@ -44,8 +36,7 @@ import { TableRow } from "./TableRow.ts";
 import { TextArea } from "./TextArea.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
-import { Label } from "./Label.ts";
-import { Span } from "./Span.ts";
+import { Text } from "./Text.ts";
 import { GhostButton } from "./GhostButton.ts";
 import { Input } from "./Input.ts";
 import { Listbox } from "./Listbox.ts";
@@ -53,7 +44,6 @@ import { QuickOpen } from "./QuickOpen.ts";
 import { Popover } from "./Popover.ts";
 import { IconButton } from "./IconButton.ts";
 import { SplitView } from "./SplitView.ts";
-import { Bold } from "./Bold.ts";
 import { Length } from "./Length.ts";
 import { ScreenBounds } from "./ScreenBounds.ts";
 import { ThemeColor } from "./ThemeColor.ts";
@@ -117,12 +107,8 @@ export {
   Toolkit,
   FieldGroup,
   Grid,
-  Heading,
   Fieldset,
-  Legend,
-  Article,
   Radio,
-  InlineCode,
   Widget,
   Surface,
   Overlay,
@@ -133,18 +119,14 @@ export {
   Checkbox,
   CheckControl,
   TextControl,
-  CodeBlock,
   PrintHost,
-  FieldLabel,
   FormRow,
   GroupBox,
   Link,
   ListDetail,
   Panel,
   Style,
-  Paragraph,
   SearchField,
-  SectionHeader,
   Spacer,
   TabbedPane,
   Table,
@@ -156,8 +138,7 @@ export {
   TextArea,
   Window,
   Menu,
-  Label,
-  Span,
+  Text,
   GhostButton,
   Input,
   Listbox,
@@ -165,7 +146,6 @@ export {
   Popover,
   IconButton,
   SplitView,
-  Bold,
   Length,
   ScreenBounds,
   ThemeColor,
@@ -227,7 +207,7 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Fieldset, Radio, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -235,12 +215,8 @@ export const MODULE = {
     Toolkit,
     FieldGroup,
     Grid,
-    Heading,
     Fieldset,
-    Legend,
-    Article,
     Radio,
-    InlineCode,
     Widget,
     Surface,
     Overlay,
@@ -251,18 +227,14 @@ export const MODULE = {
     Checkbox,
     CheckControl,
     TextControl,
-    CodeBlock,
     PrintHost,
-    FieldLabel,
     FormRow,
     GroupBox,
     Link,
     ListDetail,
     Panel,
     Style,
-    Paragraph,
     SearchField,
-    SectionHeader,
     Spacer,
     TabbedPane,
     Table,
@@ -274,8 +246,7 @@ export const MODULE = {
     TextArea,
     Window,
     Menu,
-    Label,
-    Span,
+    Text,
     GhostButton,
     Input,
     Listbox,
@@ -283,7 +254,6 @@ export const MODULE = {
     Popover,
     IconButton,
     SplitView,
-    Bold,
     Length,
     ScreenBounds,
     ThemeColor,

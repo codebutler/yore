@@ -11,7 +11,6 @@
 
 import {
   Box as ToolbarBox,
-  Label,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -31,6 +30,7 @@ import {
   type Window,
   Slide,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
@@ -190,7 +190,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .borderBottom(accentColor(0.4))
     .size(12)
     .foreground(foregroundColor(0.85))
-    .child(new Label().text("PLAYING").letterSpacing(0.08))
+    .child(new Text().text("PLAYING").letterSpacing(0.08))
     .child(
       new Button("Stop")
         .size(13)

@@ -14,7 +14,7 @@ forms:
       maximizable: false
     controls:
       - id: c_readout
-        type: Label
+        type: Text
         name: readout
         x: 20
         y: 16

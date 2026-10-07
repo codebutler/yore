@@ -8,7 +8,6 @@ import {
   Box,
   CodeEditor,
   GhostButton,
-  Label,
   Notice,
   Spacer,
   signal,
@@ -16,6 +15,7 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
   type Window,
+  Text,
 } from "../../gui/toolkit.ts";
 import { foldRegions, outline, separatorLines } from "../outline.ts";
 import { wireCodeLanguage, type CodeLanguageOpts } from "./editor.ts";
@@ -83,7 +83,7 @@ export function buildDeclarationView(
     .padX(10)
     .padY(4)
     .children([
-      new Label(`${decl.className} — read-only declaration, generated from its reference.`)
+      new Text(`${decl.className} — read-only declaration, generated from its reference.`)
         .size(13)
         .foreground(fg(0.7)),
       new Spacer(),

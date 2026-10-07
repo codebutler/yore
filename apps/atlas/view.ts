@@ -8,7 +8,6 @@
 
 import {
   Box,
-  Span,
   Toolbar,
   ToolButton,
   Icon,
@@ -23,6 +22,7 @@ import {
   type Window,
   type ReadSignal,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -90,7 +90,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
         state.query.set(c.name);
         engine.goToCity(c);
       })
-      .child(new Span().text(c.state ? `${c.name}, ${c.state}` : c.name));
+      .child(new Text().style("inline").text(c.state ? `${c.name}, ${c.state}` : c.name));
 
   const suggestList = each(state.suggestions, suggestRow)
     .absolute()
@@ -127,8 +127,8 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   toolbar.child(new Box().grow()); // pushes the search field to the toolbar's end
   toolbar.child(searchWrap);
 
-  const coords = new Span().opacity(0.8);
-  const msg = new Span().opacity(0.9).ellipsis();
+  const coords = new Text().style("inline").opacity(0.8);
+  const msg = new Text().style("inline").opacity(0.9).ellipsis();
   coords.bindText(state.coords);
   msg.bindText(state.message);
   const status = new StatusBar().flexRow().justify("between").gap(12);

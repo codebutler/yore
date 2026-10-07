@@ -32,10 +32,10 @@ export type RepeaterDirection = "column" | "row";
  * @example
  * ```wren
  * import "gui/lists" for Repeater
- * import "gui/toolkit" for Label
+ * import "gui/toolkit" for Text
  * import "std/signal" for Signal
  * var names = Signal.new(["Ada", "Grace"])
- * var list = Repeater.new().gap(4).each(names) {|n| Label.new(n) }
+ * var list = Repeater.new().gap(4).each(names) {|n| Text.new(n) }
  * list.rowsSelectable = true
  * list.onSelectionChange {|e| System.print(e.selectedIndex) }
  * list.selectedIndex = 1
@@ -44,11 +44,11 @@ export type RepeaterDirection = "column" | "row";
  *
  * @example
  * ```ts
- * import { Label, Repeater } from "../../sdk/gui/toolkit.ts";
+ * import { Text, Repeater } from "../../sdk/gui/toolkit.ts";
  * import { each } from "../../sdk/gui/each.ts";
  * import { signal } from "../../sdk/std/signal.ts";
  * const names = signal(["Ada", "Grace"]);
- * const list = each(names, (n) => new Label(n), new Repeater().gap(4));
+ * const list = each(names, (n) => new Text(n), new Repeater().gap(4));
  * list.rowsSelectable(true).onSelectionChange((index) => console.log(index));
  * ```
  *

@@ -29,7 +29,7 @@ forms:
           gap: 2
           rowsSelectable: true
       - id: c_name
-        type: Label
+        type: Text
         name: nameLabel
         x: 0
         y: 0
@@ -68,7 +68,7 @@ forms:
         props:
           text: "&Delete"
       - id: c_nameCaption
-        type: Label
+        type: Text
         name: nameCaption
         x: 240
         y: 20
@@ -93,7 +93,7 @@ forms:
             twoWay: true
         props: {}
       - id: c_phoneCaption
-        type: Label
+        type: Text
         name: phoneCaption
         x: 240
         y: 56
@@ -118,7 +118,7 @@ forms:
             twoWay: true
         props: {}
       - id: c_emailCaption
-        type: Label
+        type: Text
         name: emailCaption
         x: 240
         y: 92
@@ -143,7 +143,7 @@ forms:
             twoWay: true
         props: {}
       - id: c_problems
-        type: Label
+        type: Text
         name: problems
         x: 240
         y: 132
@@ -156,7 +156,7 @@ forms:
         props:
           foreground: "#b03030"
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 240
         y: 250

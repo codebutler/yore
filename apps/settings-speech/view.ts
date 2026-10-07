@@ -11,8 +11,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
-  Span,
   Button,
   Checkbox,
   Select,
@@ -20,6 +18,7 @@ import {
   Icon,
   FormRow,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -161,9 +160,9 @@ function speechView(
           .justify("between")
           .size(16)
           .opacity(0.65)
-          .child(new Span().text("Slower"))
-          .child(new Span().text("Default"))
-          .child(new Span().text("Faster")),
+          .child(new Text().style("inline").text("Slower"))
+          .child(new Text().style("inline").text("Default"))
+          .child(new Text().style("inline").text("Faster")),
       ),
     { align: "start" },
   );
@@ -175,7 +174,7 @@ function speechView(
     alerts.set(setAlertPrefs(patch));
   };
 
-  const alertsIntro = new Label()
+  const alertsIntro = new Text()
     .size(16)
     .opacity(0.75)
     .text(
@@ -222,13 +221,13 @@ function speechView(
     .justify("between")
     .size(16)
     .opacity(0.65)
-    .children(DELAY_STEPS.map((s) => new Span().text(String(s))));
+    .children(DELAY_STEPS.map((s) => new Text().style("inline").text(String(s))));
 
   const delayRow = new Box()
     .flexRow()
     .items("start")
     .gap(8)
-    .child(new Label().flexNone().text("Wait before speaking:"))
+    .child(new Text().flexNone().text("Wait before speaking:"))
     .child(
       new Box()
         .grow()
@@ -236,7 +235,7 @@ function speechView(
         .gap(2)
         .child(delaySlider)
         .child(delayTicks)
-        .child(new Label().size(16).opacity(0.65).textAlign("center").text("Seconds")),
+        .child(new Text().size(16).opacity(0.65).textAlign("center").text("Seconds")),
     )
     .child(
       speakerButton(() => {
@@ -260,7 +259,7 @@ function speechView(
   const optionsRow = new Box()
     .flexRow()
     .gap(8)
-    .child(new Label().flexNone().text("Options:"))
+    .child(new Text().flexNone().text("Options:"))
     .child(
       new Select([
         { value: "voice", label: "Voice" },

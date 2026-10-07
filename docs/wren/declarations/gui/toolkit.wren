@@ -363,57 +363,9 @@ class Grid is Widget {
   construct new(columns as Num)
 }
 
-// A heading, level 1 (largest) to 6. Its level sets its size and weight from
-// the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size`
-// or `weight` set afterwards win.
-class Heading is Widget {
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new()
-
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new(level as 1 or 2 or 3 or 4 or 5 or 6)
-
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new(level as 1 or 2 or 3 or 4 or 5 or 6, text as String)
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level as 1 or 2 or 3 or 4 or 5 or 6
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level=(value as 1 or 2 or 3 or 4 or 5 or 6)
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level(value as 1 or 2 or 3 or 4 or 5 or 6) as Heading
-
-  // The heading's level, 1 to 6.
-  getLevel() as Int
-}
-
 // A bordered group of related controls, with a Legend as its caption.
 class Fieldset is Widget {
   // Makes an empty group.
-  construct new()
-}
-
-// The caption of a Fieldset.
-class Legend is Widget {
-  // Makes a caption.
-  construct new()
-
-  // Makes a caption.
-  construct new(text as String)
-}
-
-// A self-contained piece of reading — a post, a help page — as one column of
-// text blocks.
-class Article is Widget {
-  // Makes an empty article.
   construct new()
 }
 
@@ -428,19 +380,6 @@ class Radio is CheckControl {
 
   // Sets the name of the set this radio belongs to.
   group(value as String) as Radio
-}
-
-// A run of code inside text, in the monospace face; `chip()` gives it a
-// tinted box.
-class InlineCode is Widget {
-  // Makes inline code from its text (or runs).
-  construct new()
-
-  // Makes inline code from its text (or runs).
-  construct new(parts as String or Run or List(of String or Run))
-
-  // Draws it in a small tinted, bordered box.
-  chip() as InlineCode
 }
 
 // The base of every widget: its text, children, layout, colours and input
@@ -2235,15 +2174,6 @@ class TextControl is Widget {
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
 }
 
-// A preformatted block of code or fixed-width text, in the monospace face.
-class CodeBlock is Widget {
-  // Makes a block, with its text if one is given.
-  construct new()
-
-  // Makes a block, with its text if one is given.
-  construct new(text as String)
-}
-
 // An invisible place to build what is only for paper (a report, a listing):
 // `printContent` puts content in it and prints it without ever showing it.
 class PrintHost is Box {
@@ -2263,15 +2193,6 @@ class PrintHost is Box {
   clearContent() as PrintHost
 }
 
-// The caption of a form field.
-class FieldLabel is Widget {
-  // Makes a caption, with its text if one is given.
-  construct new()
-
-  // Makes a caption, with its text if one is given.
-  construct new(text as String)
-}
-
 // A form row: a fixed-width, right-aligned label beside one or more controls.
 class FormRow is Box {
   // Makes a row of `labelText` beside the control (or controls).
@@ -2287,7 +2208,7 @@ class FormRow is Box {
   construct new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)
 
   // The row's label, for styling it.
-  labelWidget as Label // read-only
+  labelWidget as Text // read-only
 }
 
 // A titled frame around related widgets. What it holds flows inside the
@@ -2361,7 +2282,7 @@ class Panel is Box {
   construct new(title as String)
 
   // The title label, when the panel was made with a title.
-  titleWidget as Label or Null // read-only
+  titleWidget as Text or Null // read-only
 
   // Drops the border, tint and padding: the panel only groups.
   borderless() as Panel
@@ -2462,15 +2383,6 @@ class Style {
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Style
 }
 
-// A paragraph of text.
-class Paragraph is Widget {
-  // Makes a paragraph with its text.
-  construct new()
-
-  // Makes a paragraph with its text.
-  construct new(text as String)
-}
-
 // A search box: a magnifier, a bare text field and a clear button. It keeps
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
@@ -2519,21 +2431,6 @@ class SearchField is Box {
   // A key went down or up in the box; the sample's `preventDefault` stops
   // what it would do, `consume` stops it reaching the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
-}
-
-// The small uppercase caption over a group, a list or a panel section.
-class SectionHeader is Label {
-  // Makes a caption, with its text if one is given.
-  construct new()
-
-  // Makes a caption, with its text if one is given.
-  construct new(text as String)
-
-  // Adds a hairline under the caption.
-  divider() as SectionHeader
-
-  // Adds a hairline under the caption.
-  divider(color as Color) as SectionHeader
 }
 
 // Empty space that grows to push its neighbours apart in a row or column.
@@ -3294,28 +3191,52 @@ class Menu {
   onClick(fn as Fn(MenuClickEvent))
 }
 
-// Text in a block: a string, or runs composed like widgets — `new
-// Label("Saved ", run("report.txt").bold(), " — ", run("3
+// Text, in one of the toolkit's styles: a string, or runs composed like
+// widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3
 // warnings").color(Color.warning))`.
-class Label is Widget {
-  // Makes a label from its text: strings and runs, in order.
+class Text is Widget {
+  // Makes text from its parts: strings and runs, in order.
   construct new()
 
-  // Makes a label from its text: strings and runs, in order.
+  // Makes text from its parts: strings and runs, in order.
   construct new(parts as String or Run or List(of String or Run))
 
-  // Makes the label name a control: its access key (`&Name:`) moves the focus
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
+
+  // The text's style.
+  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+
+  // Makes the text name a control: its access key (`&Name:`) moves the focus
   // to that control.
-  labelFor(control as WidgetNode) as Label
-}
+  labelFor(control as WidgetNode) as Text
 
-// A run of text inside a line.
-class Span is Widget {
-  // Makes a run of text from strings and runs, in order.
-  construct new()
+  // Draws the text in a small tinted, bordered box (inline code as a chip).
+  chip() as Text
 
-  // Makes a run of text from strings and runs, in order.
-  construct new(parts as String or Run or List(of String or Run))
+  // Adds a hairline under the text (a section caption's rule).
+  divider() as Text
+
+  // Adds a hairline under the text (a section caption's rule).
+  divider(color as Color) as Text
 }
 
 // A button with no chrome of its own: a row's inline action, a close glyph.
@@ -3550,15 +3471,6 @@ class SplitView is Box {
   // `legacyKey` is an older storage key to read once when the split's own is
   // empty (same "1"/"0" text).
   storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null
-}
-
-// Bold text inside a line of text.
-class Bold is Widget {
-  // Makes bold text from its text (or runs).
-  construct new()
-
-  // Makes bold text from its text (or runs).
-  construct new(parts as String or Run or List(of String or Run))
 }
 
 // A length: pixels, ems, characters, a percentage of the parent, a share of

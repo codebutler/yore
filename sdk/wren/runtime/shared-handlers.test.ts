@@ -16,12 +16,12 @@ import { preludeForms, preludeSource } from "./prelude.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 
-/** button1 ("1"), button2 ("2"), a label1 display and a Checkbox. */
+/** button1 ("1"), button2 ("2"), a text1 display and a Checkbox. */
 function keypad(code: string): FormDoc {
   let doc = blankForm();
   doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
   doc = addControl(doc, "Button", { rect: { x: 100, y: 0 }, id: "b2" }).doc;
-  doc = addControl(doc, "Label", { rect: { x: 0, y: 100 }, id: "l1" }).doc;
+  doc = addControl(doc, "Text", { rect: { x: 0, y: 100 }, id: "l1" }).doc;
   doc = addControl(doc, "Checkbox", { rect: { x: 0, y: 200 }, id: "k1" }).doc;
   doc = setProp(doc, "b1", "text", "1");
   doc = setProp(doc, "b2", "text", "2");
@@ -39,7 +39,7 @@ describe("shared handlers", () => {
 import "gui/toolkit" for Button, PressSample
 class Form1 is Form {
   digitClick(e) {
-    label1.text = label1.text + e.source.text
+    text1.text = text1.text + e.source.text
     System.print([e is PressSample, e.source is Button, e.source == button2])
   }
 }
@@ -49,7 +49,7 @@ class Form1 is Form {
     await sample.fire("button1", "Click");
     await sample.fire("button2", "Click");
     await sample.fire("checkbox1", "Click");
-    expect(sample.get("label1", "text")).toBe("12checkbox1");
+    expect(sample.get("text1", "text")).toBe("12checkbox1");
     expect(sample.vm.output()).toBe(
       "[true, true, false]\n[true, true, true]\n[true, false, false]\n",
     );
@@ -62,7 +62,7 @@ class Form1 is Form {
 import "gui/toolkit" for KeySample, MouseSample
 class Form1 is Form {
   anyDown(e) {
-    System.print([e is MouseSample, e.source == label1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
+    System.print([e is MouseSample, e.source == text1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
   }
   anyKey(e) { System.print([e is KeySample, e.kind, e.key, e.repeat, e.shift, e.ctrl]) }
   button1_KeyUp(e) { System.print([e.kind, e.key]) }
@@ -71,7 +71,7 @@ class Form1 is Form {
     doc = setHandler(BUILTIN_CONTROLS, doc, ["b1", "l1"], "MouseDown", "anyDown");
     doc = setHandler(BUILTIN_CONTROLS, doc, ["b1"], "KeyDown", "anyKey");
     const sample = await run(doc);
-    await sample.fire("label1", "MouseDown", {
+    await sample.fire("text1", "MouseDown", {
       button: "right",
       x: 7,
       y: 9,
@@ -202,7 +202,7 @@ class Form1 is Form {
     const sample = await run(doc);
     expect(sample.vm.output()).toBe("[true, [1, 2], [], 4]\n");
     expect(sample.get("button1", "enabled")).toBe(false);
-    expect(sample.get("label1", "enabled")).toBe(true);
+    expect(sample.get("text1", "enabled")).toBe(true);
     sample.vm.dispose();
   });
 });
@@ -219,7 +219,7 @@ class Form1 is Form {
       b.text = "#%(i)"
       b.move(i * 40, 50, 30, 30)
       var n = i
-      b.onClick {|e| label1.text = "#%(n) was %(n)" }
+      b.onClick {|e| text1.text = "#%(n) was %(n)" }
       this.add(b)
     }
     System.print(this.controls.count)
@@ -235,7 +235,7 @@ class Form1 is Form {
     // Visible straight away: nothing is hidden by default.
     expect(sample.get(made[1]!, "visible")).toBe(true);
     await sample.fire(made[1]!, "Click");
-    expect(sample.get("label1", "text")).toBe("#2 was 2");
+    expect(sample.get("text1", "text")).toBe("#2 was 2");
     sample.vm.dispose();
   });
 

@@ -10,14 +10,13 @@ import {
   Dot,
   Icon,
   Image,
-  Label,
   Select,
-  Span,
   accentColor as accent,
   buttonColor as bgButton,
   each,
   foregroundColor as fg,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -109,7 +108,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   }
 
   // ── self header ──────────────────────────────────────────────────────────
-  const selfName = new Span()
+  const selfName = new Text()
+    .style("inline")
     .size(14)
     .foreground(fg(0.9))
     .letterSpacing(0.03)
@@ -151,7 +151,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .foreground(fg(0.7))
       .bindVisible(computed(() => !!sharing.get().music))
       .child(new Icon("music").size(10).foreground(accent(0.7)))
-      .child(new Span().bindText(computed(() => sharing.get().music)));
+      .child(new Text().style("inline").bindText(computed(() => sharing.get().music)));
     const gameRow = new Box()
       .flexRow()
       .items("center")
@@ -160,7 +160,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .foreground(fg(0.7))
       .bindVisible(computed(() => !!sharing.get().game))
       .child(new Icon("gamepad").size(10).foreground(accent(0.7)))
-      .child(new Span().bindText(computed(() => sharing.get().game)));
+      .child(new Text().style("inline").bindText(computed(() => sharing.get().game)));
     sharingLine.child(musicRow).child(gameRow);
   }
 
@@ -189,7 +189,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     const isSel = computed(() => selected.get() === target.pubkey);
     const status = target.status || "offline";
     const dotBucket = DOT_COLOR[status] || "gray";
-    const nameSpan = new Span().ellipsis().text(target.screenName || "(unknown)");
+    const nameSpan = new Text()
+      .style("inline")
+      .ellipsis()
+      .text(target.screenName || "(unknown)");
     const textCol = new Box().grow().minW(0).flexCol().lineHeight(1.15).child(nameSpan);
     if (target.nowPlaying) {
       textCol.child(
@@ -201,7 +204,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .foreground(fg(0.55))
           .ellipsis()
           .child(new Icon("music").size(10).foreground(accent(0.7)))
-          .child(new Span().text(target.nowPlaying)),
+          .child(new Text().style("inline").text(target.nowPlaying)),
       );
     }
     if (target.playingGame) {
@@ -214,7 +217,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .foreground(fg(0.55))
           .ellipsis()
           .child(new Icon("gamepad").size(10).foreground(accent(0.7)))
-          .child(new Span().text(target.playingGame)),
+          .child(new Text().style("inline").text(target.playingGame)),
       );
     }
 
@@ -239,7 +242,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     const warn = signal(0);
     store.warnLevelFor(target.pubkey).then((l) => warn.set(l));
     row.child(
-      new Label()
+      new Text()
         .size(11)
         .background(accent(0.2))
         .foreground(fg(0.85))
@@ -270,9 +273,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .cursor("pointer")
       .hover(new Style().background(accent(0.1)))
       .child(new Icon(item.isPrivate ? "lock" : "hash").foreground(accent(0.8)).w(14))
-      .child(new Span().text(item.label))
+      .child(new Text().style("inline").text(item.label))
       .child(
-        new Span()
+        new Text()
+          .style("inline")
           .size(11)
           .foreground(fg(0.5))
           .text(item.count ? "(" + item.count + ")" : ""),
@@ -306,9 +310,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .cursor("pointer")
       .onClick(() => collapsed.set(!collapsed.get()))
       .child(collapseIcon)
-      .child(new Span().text(" " + title + " "))
+      .child(new Text().style("inline").text(" " + title + " "))
       .child(
-        new Span()
+        new Text()
+          .style("inline")
           .size(11)
           .foreground(fg(0.45))
           .bindText(computed(() => countLabel(itemsSig.get().length))),
@@ -369,7 +374,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .size(12)
     .foreground(fg(0.7))
     .bindVisible(computed(() => !!bannerText.get()))
-    .child(new Span().bindText(bannerText));
+    .child(new Text().style("inline").bindText(bannerText));
 
   // ── footer ────────────────────────────────────────────────────────────────
   function footBtn(

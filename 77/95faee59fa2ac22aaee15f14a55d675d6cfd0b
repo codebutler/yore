@@ -1,0 +1,37 @@
+sdk/gui/internal/widgets/list-view-row.ts
+  s_14381e875138e7::t_0f099ab05caae0 54-71
+sdk/gui/internal/widgets/console.ts
+  s_14381e875138e7::t_0f099ab05caae0 465
+docs/wren/SIGNATURES.md
+  s_adb950252e8aae::t_a05bb40139d44e 1930
+docs/wren/declarations/gui/lists.wren
+  s_adb950252e8aae::t_53a2ee9d86a4b6 732-736
+sdk/wren/generated/gui/lists/ListViewRow.ts
+  s_adb950252e8aae::t_eb1b1f11dd254d 29-34
+sdk/wren/generated/gui/lists/host.ts
+  s_adb950252e8aae::t_729b3b9ac1e77e 478-480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7795faee59fa2ac22aaee15f14a55d675d6cfd0b",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_ab19cae79f3b41::t_082f60092189be 12,169-170,188-191,194-195,198,206-210,214,369-383,421,424-436,439,446,450-458
+  s_ab19cae79f3b41::t_808536ffd3c733 196-197,199-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fd659cbe06d2324671b56d1bedaff8b8a91c0e8",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

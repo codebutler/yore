@@ -1,0 +1,19 @@
+docs/renderer-boundary-audit.md
+  s_5813708495801f::t_48f621c7b2ff1c 1-655
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05a3e5546997ffce5fef9c648edb2afe69fbce9d",
+  "prompts": {},
+  "sessions": {
+    "s_5813708495801f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "583cc438-1a14-4b4d-bdcc-7ed60ef095af",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

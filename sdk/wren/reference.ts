@@ -438,6 +438,7 @@ export const IMPORTABLE_MODULES: Readonly<Record<string, readonly string[]>> = {
   "std/json": ["JSON"],
   "std/signal": ["Signal", "Computed"],
   "lib/store": ["Store", "Query", "StoreHistory"],
+  "lib/share": ["Share"],
 };
 
 /** The module that defines a class a program must import, or null for a
@@ -723,6 +724,7 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   { name: "Store", file: "sdk/lib/store.wren", module: "lib/store" },
   { name: "Query", file: "sdk/lib/store.wren", module: "lib/store" },
   { name: "StoreHistory", file: "sdk/lib/store.wren", module: "lib/store" },
+  { name: "Share", file: "sdk/lib/share.wren", module: "lib/share" },
   { name: "Ensure", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "Error", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "ArgumentError", file: "sdk/wren/stdlib/ensure.wren", module: null },

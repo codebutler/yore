@@ -13,7 +13,7 @@ import {
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
-import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { setTrayField, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
 import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
@@ -139,6 +139,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "rolodex.wrench",
     "serpent.wrench",
     "shelf.wrench",
+    "shopping-list.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
     "sketchbook.wrench",
@@ -712,8 +713,9 @@ describe("Rolodex", () => {
       const save = sample.timers().find((t) => t.kind === "after");
       expect(save).toBeDefined();
       await sample.tick(save!.id);
+      // Each record is saved with the stable id it carries on the wire.
       expect(JSON.parse(files.get("/Home/Documents/Rolodex.json")!)).toEqual([
-        { name: "Ada", phone: "", email: "" },
+        { name: "Ada", phone: "", email: "", id: expect.stringMatching(/^[a-z0-9]{8,}$/) },
       ]);
       // A second contact, then Delete removes the selected one.
       await sample.fire("addButton", "Click");
@@ -1875,5 +1877,75 @@ describe("Jotter (a document app, G7.1)", () => {
       "<!doctype html>\n<pre>a &lt; b &amp; c</pre>\n",
     );
     sample.vm.dispose();
+  });
+});
+
+describe("Shopping List", () => {
+  test("two runs on one YoreLink: the host's tray Share hosts, a copy with the invite joins, the Store's records cross by id both ways, and undo is each side's own", async () => {
+    const sessions = createTestSessionHub();
+    const host = await run(loadProject("shopping-list.wrench"), { sessions, screenName: "Ada" });
+    let peer: Awaited<ReturnType<typeof run>> | null = null;
+    try {
+      expect(host.vm.errors()).toEqual([]);
+      expect(host.get("status", "text")).toBe("connected · 1 here · 0 items");
+      host.type("entry", "value", "Milk");
+      await host.fire("entry", "KeyDown", { key: "Enter" });
+      expect(host.vm.errors()).toEqual([]);
+      let rows = host.rows("list");
+      expect(
+        rows.map((r) => [host.get(r.boughtBox!, "text"), host.get(r.whoLabel!, "text")]),
+      ).toEqual([["Milk", "Ada"]]);
+      // The invite the Share… sheet shows (posted as the Share was made).
+      host.vm.reset();
+      await host.vm.interpret("System.print(Forms.ShoppingForm.share.invite)", { library: true });
+      const invite = host.vm.output().trim();
+      expect(invite.startsWith("yorelink:")).toBe(true);
+      // Grace runs the same project with the invite in the Share's Invite row.
+      const project = loadProject("shopping-list.wrench");
+      const joined = {
+        ...project,
+        forms: project.forms.map((f) => ({
+          ...f,
+          doc: setTrayField(f.doc, "t_share", "invite", invite),
+        })),
+      };
+      peer = await run(joined, { sessions, screenName: "Grace" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(peer.vm.errors()).toEqual([]);
+      expect(peer.get("status", "text")).toBe("connected · 2 here · 1 items");
+      expect(host.get("status", "text")).toBe("connected · 2 here · 1 items");
+      rows = peer.rows("list");
+      expect(
+        rows.map((r) => [peer!.get(r.boughtBox!, "text"), peer!.get(r.whoLabel!, "text")]),
+      ).toEqual([["Milk", "Ada"]]);
+      // Grace adds Bread and ticks Milk: Ada's form shows both, in place.
+      peer.type("entry", "value", "Bread");
+      await peer.fire("entry", "KeyDown", { key: "Enter" });
+      await peer.click(rows[0]!.boughtBox!);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(peer.vm.errors()).toEqual([]);
+      rows = host.rows("list");
+      expect(
+        rows.map((r) => [
+          host.get(r.boughtBox!, "text"),
+          host.get(r.boughtBox!, "checked"),
+          host.get(r.whoLabel!, "text"),
+        ]),
+      ).toEqual([
+        ["Milk", true, "Ada"],
+        ["Bread", false, "Grace"],
+      ]);
+      expect(host.get("status", "text")).toBe("connected · 2 here · 2 items");
+      // Ada's undo takes back her own last step (adding Milk), not Grace's
+      // tick; Grace sees Milk go.
+      await host.vm.interpret(storeHistorySource("f_1", "t_items", "undo"), { library: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(host.vm.errors()).toEqual([]);
+      expect(peer.rows("list").map((r) => peer!.get(r.boughtBox!, "text"))).toEqual(["Bread"]);
+      expect(host.rows("list").map((r) => host.get(r.boughtBox!, "text"))).toEqual(["Bread"]);
+    } finally {
+      peer?.vm.dispose();
+      host.vm.dispose();
+    }
   });
 });

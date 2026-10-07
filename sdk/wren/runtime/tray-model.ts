@@ -123,6 +123,13 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
         description:
           "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only.",
       },
+      {
+        key: "share",
+        label: "Share",
+        kind: "text",
+        description:
+          "A Share component of this form (its name) to mirror the records through, so everyone in its session holds them: the list is named after this Store. Empty: not shared.",
+      },
     ],
     events: [
       {
@@ -138,6 +145,32 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
         sample: "String",
       },
     ],
+  },
+  {
+    kind: "Share",
+    label: "Share",
+    icon: "user-plus",
+    description:
+      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's titlebar menu has Share…, which shows the invite.",
+    module: "lib/share",
+    className: "Share",
+    rows: [
+      {
+        key: "session",
+        label: "Session",
+        kind: "text",
+        description:
+          "The session's name, shown to the people who join (the form's name when empty).",
+      },
+      {
+        key: "invite",
+        label: "Invite",
+        kind: "text",
+        description:
+          "An invite (yorelink:join?…) to join instead of hosting; empty: host. A made app opened with an invite joins it here.",
+      },
+    ],
+    events: [],
   },
 ];
 
@@ -210,7 +243,20 @@ export function trayMakerSource(item: TrayItemSpec): string {
       if (!of || !/^[A-Z][A-Za-z0-9]*$/.test(of))
         return `Fiber.abort(${JSON.stringify(`${item.name}: a Store needs one of the project's Records in its Of row.`)})`;
       const path = typeof item.props.persist === "string" ? item.props.persist.trim() : "";
-      return path ? `Store.new(${of}).persist(${JSON.stringify(path)})` : `Store.new(${of})`;
+      const share = typeof item.props.share === "string" ? item.props.share.trim() : "";
+      let made = `Store.new(${of})`;
+      if (path) made += `.persist(${JSON.stringify(path)})`;
+      // The Share is another tray item of the form, by name (made before
+      // this one: the tray is made in order).
+      if (share) made += `.share(${share}, ${JSON.stringify(item.name)})`;
+      return made;
+    }
+    case "Share": {
+      const session = typeof item.props.session === "string" ? item.props.session.trim() : "";
+      const invite = typeof item.props.invite === "string" ? item.props.invite.trim() : "";
+      // An empty Invite row asks the host for one the program was opened
+      // with (a made app's invite), else hosts.
+      return `Share.open(${session ? JSON.stringify(session) : "WrenchTray_.sessionName_(this)"}, WrenchTray_.invite_(${JSON.stringify(invite)}))`;
     }
     default: {
       // A generated kind: its class's constructor takes its rows as a map.

@@ -284,6 +284,23 @@ export interface RunDiagnostic {
   readonly message: string;
 }
 
+/** What a tray Share's session is now, as the VM posts it (`wrench.share`). */
+export interface TrayShareInfo {
+  readonly invite: string;
+  readonly role: string;
+  readonly state: string;
+  readonly hostName: string;
+  readonly members: readonly {
+    readonly name: string;
+    readonly role: string;
+    readonly isSelf: boolean;
+  }[];
+}
+interface TrayShareState extends TrayShareInfo {
+  /** The tray item's id. */
+  readonly id: string;
+}
+
 export interface RunCallbacks {
   /** Run log: lifecycle and errors (the Output panel). */
   output(entry: RunOutput): void;
@@ -572,6 +589,9 @@ interface RunForm {
   /** Its first tray Store's history, mirrored from the VM for the window's
    *  History panel and Ctrl+Z (F16 § 10.5); null until the Store posts. */
   storeHistory: StoreHistoryMirror | null;
+  /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
+   *  the titlebar's Share… sheet shows. */
+  share: TrayShareState | null;
 }
 
 /** A tray Store's history as the page holds it (F16 § 10.5): the VM posts
@@ -673,6 +693,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       userClose: false,
       parts: [],
       storeHistory: null,
+      share: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -722,6 +743,65 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function hasTrayStore(f: RunForm): boolean {
     return (f.doc.tray ?? []).some((t) => t.kind === "Store");
+  }
+  function hasTrayShare(f: RunForm): boolean {
+    return (f.doc.tray ?? []).some((t) => t.kind === "Share");
+  }
+  /** The invite sheet of each form with a tray Share (makeShareInfo). */
+  const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
+  /** The titlebar menu's Share… row for a form with a tray Share: the
+   *  invite sheet (who is here, Copy link, Stop — which leaves the session). */
+  function trayShareRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
+    const row = new Menu("Share…").onClick(() => {
+      const share = f.share;
+      if (!share || !f.win) return;
+      let sheet = trayShareSheets.get(f);
+      if (!sheet) {
+        sheet = makeShareInfo({
+          app: info.app,
+          role: share.role === "host" ? "host" : "peer",
+          link: share.invite,
+          parentWin: f.win,
+          onStop: () => {
+            trayShareSheets.get(f)?.close();
+            trayShareSheets.delete(f);
+            void interpret(trayShareLeaveSource(f.id, share.id), true);
+          },
+        });
+        trayShareSheets.set(f, sheet);
+      }
+      updateTrayShareSheet(f);
+      void sheet.toggle();
+    });
+    const refresh = () => row.enabled(!!f.share);
+    refresh();
+    return { rows: [row], refresh };
+  }
+  function updateTrayShareSheet(f: RunForm): void {
+    const sheet = trayShareSheets.get(f);
+    const share = f.share;
+    if (!sheet || !share) return;
+    sheet.update({
+      participants: share.members.map((m) => ({
+        name: m.name,
+        role: m.role,
+        isSelf: m.isSelf,
+        pubkey: null,
+      })),
+      state: share.state,
+      hostName: share.hostName,
+    });
+  }
+  /** An invite the launch asked to open, for a form's tray Share to join
+   *  (a made app opened with its invite); null once taken, or when the
+   *  program was not launched by one. */
+  let pendingTrayInvite: string | null = null;
+  function hasAnyTrayShare(): boolean {
+    return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
+  }
+  /** Stop in the Share… sheet: the tray Share leaves its session. */
+  function trayShareLeaveSource(fid: string, id: string): string {
+    return `WrenchTray_.own_(WrenchForms_.byId_(${JSON.stringify(fid)}), ${JSON.stringify(id)}).leave()`;
   }
   /** The titlebar menu's Undo / Redo / History rows for a form with a tray
    *  Store (what a document window's menu carries); `refresh` reads their
@@ -1417,7 +1497,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // window's is the document menu, with the form's menus in it.
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
-          : f.doc.menus.length || hasTrayStore(f)
+          : f.doc.menus.length || hasTrayStore(f) || hasTrayShare(f)
             ? { titleMenu: true }
             : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
@@ -1508,23 +1588,36 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (!f.document && (hasTrayStore(f) || (f.doc.menus.length && f.menus))) {
+    if (!f.document && (hasTrayStore(f) || hasTrayShare(f) || (f.doc.menus.length && f.menus))) {
       // The form's own menus, with a tray Store's Undo / Redo / History
-      // rows in front of them (a document window's menu has the same).
+      // rows and a tray Share's Share… in front of them (a document
+      // window's menu has the same).
       let root = f.menus?.root ?? new Menu();
+      const lead: Menu[] = [];
+      const refreshes: (() => void)[] = [];
       if (hasTrayStore(f)) {
         const { rows, refresh } = storeHistoryRows(f);
+        lead.push(...rows);
+        refreshes.push(refresh);
+      }
+      if (hasTrayShare(f)) {
+        const { rows, refresh } = trayShareRows(f);
+        if (lead.length) lead.push(new Menu().separator());
+        lead.push(...rows);
+        refreshes.push(refresh);
+      }
+      if (lead.length) {
         if (f.menus) {
-          rows.forEach((row, i) => root.add(row, i));
-          root.add(new Menu().separator(), rows.length);
+          lead.forEach((row, i) => root.add(row, i));
+          root.add(new Menu().separator(), lead.length);
         } else {
-          root = new Menu().replaceItems(rows);
+          root = new Menu().replaceItems(lead);
         }
-        root.onOpen(refresh);
+        root.onOpen(() => refreshes.forEach((fn) => fn()));
       }
       installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory),
+        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory && !f.share),
       });
     }
     if (!sheet && placed) {
@@ -2316,6 +2409,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.bindingFailed": json((fid: string, label: string) => {
       cb.bindingFailed?.(docFormId(fid), label);
       return null;
+    }),
+    // A tray Share was made, or its session changed (F16 § 7.5): what the
+    // form window's Share… sheet shows.
+    "wrench.share": json((fid: string, id: string, state: TrayShareInfo) => {
+      const f = forms.get(fid);
+      if (!f) return null;
+      f.share = { id, ...state };
+      updateTrayShareSheet(f);
+      return null;
+    }),
+    // A tray Share with no invite of its own asks whether the program was
+    // opened with one (a made app's invite); the first form's Share takes it.
+    "wrench.invite": json(() => {
+      const invite = pendingTrayInvite;
+      pendingTrayInvite = null;
+      return invite;
     }),
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
@@ -3692,6 +3801,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
         if (launchPaths) launchJoins.push(intent.url);
         else enqueue(async () => void (await joinDocumentNow(intent.url)));
+        return;
+      }
+      // An invite for a form's tray Share (F16 § 7.5): the first Share made
+      // after this joins it instead of hosting. One that arrives once the
+      // form has loaded is reported, not joined (the Share was made at Load).
+      if (intent.kind === "url" && intent.rest.startsWith("join?") && hasAnyTrayShare()) {
+        pendingTrayInvite = intent.url;
+        if (!launchPaths)
+          cb.output({
+            kind: "error",
+            text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",
+          });
         return;
       }
       deliverIntent(program, intent);

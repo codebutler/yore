@@ -499,14 +499,40 @@ class WrenchTray_ {
     return items[id]
   }
   // Unload: a Timer is cancelled, a Store disposed (its pending save
-  // written); the rest are let go with the form.
-  static drop_(form, timers, stores) {
+  // written), a Share's session left; the rest are let go with the form.
+  static drop_(form, timers, stores, shares) {
     if (__items == null) return
     var items = __items[form.fid_]
     if (items == null) return
     for (id in timers) if (items.containsKey(id)) items[id].cancel()
     for (id in stores) if (items.containsKey(id)) items[id].dispose()
+    for (id in shares) if (items.containsKey(id)) items[id].leave()
     __items.remove(form.fid_)
+  }
+  // A tray Share's session name: its Session row, else the form's name.
+  static sessionName_(form) { form.title }
+  // A tray Share's invite: its Invite row, else one the program was opened
+  // with (a made app launched by an invite), else null — it hosts.
+  static invite_(text) {
+    if (text is String && text.trim() != "") return text
+    return Host.callJSON("wrench.invite")
+  }
+  // A tray Share reaches the form window's Share… (F16 § 7.5): its invite
+  // and role are posted when it is made, and its state and members as they
+  // change.
+  static share_(form, id) {
+    var share = own_(form, id)
+    var fid = form.fid_
+    var post = Fn.new {
+      Host.postJSON("wrench.share", [fid, id, {
+        "invite": share.invite,
+        "role": share.role,
+        "state": share.state.value,
+        "hostName": share.hostName.value,
+        "members": share.members.value.map {|m| {"name": m.name, "role": m.role, "isSelf": m.isSelf} }.toList
+      }])
+    }
+    Signal.effect(post, "Share.post")
   }
   // A Store's history reaches the form window's History panel (F16 § 10.5):
   // its timeline is posted now and after every change; the panel's undo,
@@ -886,6 +912,10 @@ export function preludeSource(
           "}",
         ]
       : ["class WrenchStore_ {", "  static items_(v) { null }", "}"]),
+    // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
+    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
+      ? ['import "lib/share" for Share']
+      : []),
     // The project's Records (F16 § 3): their classes before anything that
     // names them.
     ...records.map(recordSource),
@@ -1085,6 +1115,8 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
       ),
       // A Store's history shows in the form window's History panel.
       ...(t.kind === "Store" ? [`    WrenchTray_.history_(this, ${wrenString(t.id)})`] : []),
+      // A Share's invite shows in the form window's Share… sheet.
+      ...(t.kind === "Share" ? [`    WrenchTray_.share_(this, ${wrenString(t.id)})`] : []),
     ]),
     "  }",
     `  trayDrop_() { WrenchTray_.drop_(this, [${(form.tray ?? [])
@@ -1092,6 +1124,9 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
       .map((t) => wrenString(t.id))
       .join(", ")}], [${(form.tray ?? [])
       .filter((t) => t.kind === "Store")
+      .map((t) => wrenString(t.id))
+      .join(", ")}], [${(form.tray ?? [])
+      .filter((t) => t.kind === "Share")
       .map((t) => wrenString(t.id))
       .join(", ")}]) }`,
     // The bound rows (F16 § 5): bindings_() makes them after tray_() and

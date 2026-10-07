@@ -15,11 +15,17 @@
 // re-applying its inverse as a new, unrecorded change (§ 7.4, § 12.2);
 // `transact(label) { … }` makes many changes one step, and a field's edits
 // coalesce per burst as a document editor's do. `persist(path)` reads the
-// file now (a JSON array of the records' plain shape, `<Name>Data`), saves
-// 400 ms after the last change, and reads it again when another program
-// writes it (the history then starts over, saying so).
+// file now (a JSON array of the records' plain shape, `<Name>Data`, each
+// with a stable `id` the Store gives it), saves 400 ms after the last
+// change, and reads it again when another program writes it (the history
+// then starts over, saying so). `share(link, name)` (F16.9, § 7.5) mirrors
+// the records through a Share's shared list by that id: a remote change
+// lands in the records in place, and a local one is written to the list
+// once the host is there (last writer wins per record); undo stays this
+// peer's own transactions (§ 12.3).
 
 import "main" for Ensure
+import "random" for Random
 import "std/signal" for Signal, Computed
 import "std/json" for JSON
 import "system/files" for Files
@@ -28,15 +34,18 @@ import "std/timers" for Timer
 // One record the Store holds: the effect that tracks its cells (disposed
 // when it leaves) and the plain shape it had the last time it looked.
 class Tracked_ {
-  construct new(record, dispose, snapshot) {
+  construct new(record, dispose, snapshot, id) {
     _record = record
     _dispose = dispose
     _snapshot = snapshot
+    _id = id
   }
   record { _record }
   dispose { _dispose }
   snapshot { _snapshot }
   snapshot=(v) { _snapshot = v }
+  // The record's stable id on the wire (a file, a shared list).
+  id { _id }
 }
 
 // A Store's undo history: steps of inverse operations, a position, and the
@@ -198,6 +207,9 @@ class Store(of T) {
     _watch = null
     _readyFns = []
     _failedFns = []
+    _shared = null
+    _link = null
+    _pulling = false
   }
 
   // Every record, in order: a Computed, so a Repeater's Items or a formula
@@ -328,6 +340,37 @@ class Store(of T) {
   }
   // The path `persist` keeps it in, or null.
   path as FilePath or Null { _path }
+  // Mirrors the records through the shared list called name of a Share
+  // (lib/share): everyone in its session holds the same records, by each
+  // one's id. A change someone else makes lands in the records in place;
+  // a change made here is written to the list once the host is there
+  // (`state` is "loading" until then, and nothing can be added or removed).
+  // A Store may persist and share both: the host keeps the file. Returns
+  // the Store, so `Store.new(Item).share(link, "items")` reads as one.
+  share(link, name as String) as Store(of T) {
+    Ensure.string(name, "name")
+    if (_shared != null) Fiber.abort("The Store is already shared.")
+    _link = link
+    _shared = link.list(name)
+    var self = this
+    _shared.onChange {|e|
+      if (!e.local) self.pullShared_()
+    }
+    // The host is there (or is us): the records are the list's, and ready.
+    Signal.effect(Fn.new {
+      var can = link.canEdit.value
+      if (can) {
+        self.pullShared_()
+        if (self.stateCell_.value == "loading") self.stateCell_.set("ready")
+      } else if (self.stateCell_.value == "ready") {
+        self.stateCell_.set("loading")
+      }
+    }, "Store.share")
+    return this
+  }
+  stateCell_ { _state }
+  // The records' ids, in order (what a shared list keys them by).
+  ids as List(of String) { _items.value.map {|r| idOf_(r) }.toList }
   // Runs fn once the Store is ready (now, when it already is).
   onReady(fn as Fn) as Store(of T) {
     if (_state.value == "ready") {
@@ -367,14 +410,18 @@ class Store(of T) {
   load_(path) {
     var fiber = Fiber.new {
       var items = []
+      var ids = []
       if (Files.exists(path)) {
         var text = Files.readText(path)
         _lastWritten = text
         var data = JSON.parse(text)
         if (!(data is List)) Fiber.abort("%(path) is not a list of records.")
-        for (d in data) items.add(_type.from(d))
+        for (d in data) {
+          items.add(_type.from(d))
+          ids.add(Store.idIn_(d))
+        }
       }
-      replaceAll_(items)
+      replaceAll_(items, ids)
     }
     fiber.try()
     if (fiber.error != null) {
@@ -400,8 +447,10 @@ class Store(of T) {
     var error = load_(_path)
     if (error == null) _history.clear("Reloaded from %(Store.nameOf_(_path))")
   }
-  // Something changed: save soon (a burst of changes is one write).
+  // Something changed: the shared list hears it now, and the file is
+  // saved soon (a burst of changes is one write).
   dirty_() {
+    if (!_pulling) pushShared_()
     if (_path == null) return
     if (_saveTimer != null) _saveTimer.cancel()
     var self = this
@@ -410,10 +459,123 @@ class Store(of T) {
   save_() {
     _saveTimer = null
     if (_path == null) return
-    var text = JSON.stringify(_items.value.map {|r| r.data }.toList)
+    var text = JSON.stringify(_items.value.map {|r| plain_(r) }.toList)
     if (text == _lastWritten) return
     _lastWritten = text
     Files.writeText(_path, text)
+  }
+  // A record's plain shape with its id: what a file and a shared list hold.
+  plain_(record) {
+    var d = {}
+    for (entry in record.data) d[entry.key] = entry.value
+    d["id"] = idOf_(record)
+    return d
+  }
+  idOf_(record) {
+    var t = trackedOf_(record)
+    return t == null ? null : t.id
+  }
+  static idIn_(d) {
+    var id = (d is Map && d.containsKey("id")) ? d["id"] : null
+    return id is String && id != "" ? id : Store.newId_()
+  }
+  // A new id: the clock (ms, base 36) and six random characters. Random's
+  // default seed is the same in every VM, so it is seeded from the clock
+  // here, and the clock part keeps two programs' ids apart.
+  static newId_() {
+    var digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    if (__random == null) __random = Random.new((System.clock * 1000000).floor)
+    var ms = (System.clock * 1000).floor
+    var out = ""
+    while (ms > 0) {
+      out = digits[ms % 36] + out
+      ms = (ms / 36).floor
+    }
+    for (i in 1..6) out = out + digits[__random.int(digits.count)]
+    return out
+  }
+  static sameShape_(a, b) {
+    if (!(a is Map) || !(b is Map) || a.count != b.count) return false
+    for (entry in a) {
+      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) return false
+    }
+    return true
+  }
+
+  // ── Sharing (F16 § 7.5, § 12.3) ───────────────────────────────────────
+
+  // The list changed elsewhere: its entries are the records now, by id —
+  // a new id is a record made from its shape, a missing one is gone, a
+  // changed field is set through the record's cell, and the order is the
+  // list's. Nothing is recorded: a remote change is the document changing
+  // under this peer, as in a shared text.
+  pullShared_() {
+    if (_shared == null) return
+    var entries = _shared.toList()
+    var byId = {}
+    var order = []
+    for (d in entries) {
+      if (!(d is Map)) continue
+      var id = Store.idIn_(d)
+      byId[id] = d
+      order.add(id)
+    }
+    _pulling = true
+    _applying = true
+    var fiber = Fiber.new {
+      Signal.batch {
+        var kept = {}
+        for (t in _tracked.toList) {
+          if (byId.containsKey(t.id)) {
+            kept[t.id] = t.record
+          } else {
+            if (Object.same(_selection.value, t.record)) _selection.set(null)
+            untrack_(t.record)
+          }
+        }
+        var list = []
+        for (id in order) {
+          var d = byId[id]
+          var record = kept[id]
+          if (record == null) {
+            record = _type.from(d)
+            track_(record, id)
+          } else {
+            for (entry in d) {
+              if (entry.key == "id") continue
+              var cell = record.cell_(entry.key)
+              if (cell is Signal && cell.value != entry.value) cell.set(entry.value)
+            }
+            var t = trackedOf_(record)
+            if (t != null) t.snapshot = record.data
+          }
+          list.add(record)
+        }
+        _items.set(list)
+      }
+    }
+    fiber.try()
+    _applying = false
+    _pulling = false
+    // The host keeps the file: a peer's change is saved here too.
+    if (_path != null) dirty_()
+    if (fiber.error != null) Fiber.abort(fiber.error)
+  }
+  // The records changed here: the list gets what differs, record by record
+  // (last writer wins), once the host is there to take it.
+  pushShared_() {
+    if (_shared == null || !_link.canEdit.value) return
+    var want = _items.value.map {|r| plain_(r) }.toList
+    var have = _shared.toList()
+    for (i in 0...want.count) {
+      if (i >= have.count) {
+        _shared.add(want[i])
+      } else if (!Store.sameShape_(have[i], want[i])) {
+        _shared.set(i, want[i])
+      }
+    }
+    var extra = have.count - want.count
+    if (extra > 0) for (i in 0...extra) _shared.removeAt(want.count)
   }
 
   indexOf_(item) {
@@ -426,18 +588,25 @@ class Store(of T) {
     return null
   }
   // Replaces every record (a load): what is gone stops being tracked.
-  replaceAll_(items) {
+  replaceAll_(items) { replaceAll_(items, null) }
+  replaceAll_(items, ids) {
     _applying = true
     for (t in _tracked) t.dispose.call()
     _tracked = []
     _items.set(items)
-    for (r in items) track_(r)
+    var i = 0
+    for (r in items) {
+      track_(r, ids == null ? null : ids[i])
+      i = i + 1
+    }
     _selection.set(null)
     _applying = false
   }
   // Follows a record's cells: a change to one is a "field → value" step
-  // (coalesced per burst) and makes the Store dirty.
-  track_(record) {
+  // (coalesced per burst) and makes the Store dirty. `id` is the record's
+  // on the wire; null gives it a new one.
+  track_(record) { track_(record, null) }
+  track_(record, id) {
     var self = this
     var tracked = null
     var dispose = Signal.root {|dispose|
@@ -448,7 +617,7 @@ class Store(of T) {
       }, "Store.track")
       return dispose
     }
-    tracked = Tracked_.new(record, dispose, record.data)
+    tracked = Tracked_.new(record, dispose, record.data, id == null ? Store.newId_() : id)
     _tracked.add(tracked)
   }
   untrack_(record) {
@@ -484,8 +653,10 @@ class Store(of T) {
     dirty_()
   }
   // A change the program made: applied, then recorded (or joined to the
-  // open transaction) and saved soon.
+  // open transaction) and saved soon. A shared Store takes none until the
+  // host is there.
   change_(label, ops) {
+    if (_shared != null && !_link.canEdit.value) Fiber.abort("The Store is shared and its host is not here yet; it cannot be changed.")
     Signal.batch {
       for (op in ops) apply_(op)
     }

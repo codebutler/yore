@@ -145,6 +145,23 @@ program writes the file — the history then starts over, saying so. A
 missing file is an empty Store. Returns the Store, so
 `Store.new(Todo).persist(path)` reads as one.
 
+### share(link, name)
+
+Mirrors the records through the shared list called `name` of a
+[Share](help://ref:lib/share:Share) (`store.share(share, "items")`): everyone
+in its session holds the same records, by each one's `id`. A change someone
+else makes lands in the records in place (nothing is recorded: the document
+changed under you); a change made here is written to the list once the host
+is there — `state` is `"loading"` until then, and nothing can be added or
+removed — and the last writer of a record wins. Undo stays this program's
+own steps. A Store may `persist` and `share` both: the host keeps the file.
+Returns the Store.
+
+### ids
+
+The records' ids, in order: the stable `id` each record carries in the file
+and the shared list.
+
 ### path
 
 The path `persist` keeps the Store in, or null.

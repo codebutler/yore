@@ -1,0 +1,23 @@
+sdk/platform/tone-renderer.ts
+  s_282bde6ee11cbc::t_b7eeb6cd6e053b 209-211,232,268-280
+scripts/measure-tone-renderer.ts
+  s_282bde6ee11cbc::t_1c00969517d71b 1-78
+sdk/platform/audio-playback.test.ts
+  s_282bde6ee11cbc::t_e843e904b3def7 75,78-88,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e4805090909e2e6bcdf976e37c28ac73ce9d7f9",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

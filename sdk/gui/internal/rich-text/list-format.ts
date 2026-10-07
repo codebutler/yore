@@ -10,7 +10,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Group adjacent selected paragraphs, within each existing parent, into a
  * list. Keep paragraph identity and formatting inside its new list item. */

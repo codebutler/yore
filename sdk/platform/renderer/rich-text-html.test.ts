@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml, serializeRichHtml, type RichHtmlPolicy } from "./html.ts";
-import { buildOffsetMap } from "../../../platform/text-offsets.ts";
+import { parseRichHtml, serializeRichHtml, type RichHtmlPolicy } from "./rich-text-html.ts";
+import { buildOffsetMap } from "../text-offsets.ts";
 const policy: RichHtmlPolicy = {
   dropTags: ["script", "iframe", "object", "embed", "template"],
   dropAttrPrefixes: ["on"],
@@ -124,7 +124,7 @@ test("inert source parsing retains noscript fallback text as DOMParser does", ()
 });
 
 test("shared word-processor policy admits existing artwork and custom links through the codec", async () => {
-  const { wordProcessorPolicy } = await import("../../../platform/renderer/rich-text-policy.ts");
+  const { wordProcessorPolicy } = await import("./rich-text-policy.ts");
   const custom: string[] = [];
   const result = parseRichHtml(
     '<p onclick="bad()"><a href=" javascript:bad()">bad</a><a href=" page:open ">local</a><a href="https://example.test/">web</a><img src="https://example.test/art.svg"><img class="clipart" src="img/clipart/art.svg"><img src="data:image/svg+xml;base64,PHN2Zz4="></p>',
@@ -140,7 +140,7 @@ test("shared word-processor policy admits existing artwork and custom links thro
 });
 
 test("custom-link policy failure retains exact identity", async () => {
-  const { wordProcessorPolicy } = await import("../../../platform/renderer/rich-text-policy.ts");
+  const { wordProcessorPolicy } = await import("./rich-text-policy.ts");
   const failure = new Error("link registry retired");
   let caught: unknown;
   try {

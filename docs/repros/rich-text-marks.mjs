@@ -1,6 +1,6 @@
 // Semantic mark comparison against the current browser command engine.
 // This is rendered-style evidence, not native input or IME acceptance.
-import { parseRichHtml, serializeRichHtml } from "../../sdk/gui/internal/rich-text/html.ts";
+import { parseRichHtml, serializeRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { setRichInlineMark } from "../../sdk/gui/internal/rich-text/marks.ts";
 import { buildOffsetMap } from "../../sdk/platform/text-offsets.ts";
 

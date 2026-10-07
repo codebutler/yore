@@ -18,3 +18,16 @@ export function resolveRichTreePoint(
     throw new Error("Rich selection boundary is invalid");
   return node;
 }
+
+/** The path of a node in the tree, or null when it is not in it. */
+export function richTreePath(
+  root: RichTextTreeNode,
+  target: RichTextTreeNode,
+): readonly number[] | null {
+  if (root === target) return [];
+  for (let index = 0; index < root.childNodes.length; index++) {
+    const inner = richTreePath(root.childNodes[index], target);
+    if (inner) return [index, ...inner];
+  }
+  return null;
+}

@@ -14,6 +14,7 @@
 #include <SDL3/SDL_metal.h>
 #include <atomic>
 #include <cstring>
+#include <string>
 #include <deque>
 #include <cstdio>
 #include <cstdlib>
@@ -474,6 +475,63 @@ YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
     require(text && n > 0 && text[n - 1] == 0 && !std::memchr(text, 0, n - 1),
             "invalid clipboard text span");
     return SDL_SetClipboardText(reinterpret_cast<const char *>(text)) ? 1 : 0;
+  });
+}
+
+YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    get<MetalHost>(h);
+    if (!SDL_HasClipboardData("text/html"))
+      return uint32_t(0);
+    size_t size = 0;
+    std::unique_ptr<void, decltype(&SDL_free)> data(
+        SDL_GetClipboardData("text/html", &size), SDL_free);
+    require(bool(data), SDL_GetError());
+    auto result = std::make_shared<Bytes>();
+    result->data = SkData::MakeWithCopy(data.get(), size);
+    require(bool(result->data), "clipboard copy failed");
+    return put(result);
+  });
+}
+
+namespace {
+struct RichClipboard {
+  std::string text;
+  std::string html;
+};
+const char *const kRichClipboardTypes[] = {"text/plain;charset=utf-8",
+                                           "text/plain", "text/html"};
+const void *RichClipboardData(void *userdata, const char *mime,
+                              size_t *size) {
+  auto content = static_cast<RichClipboard *>(userdata);
+  const std::string &value =
+      mime && std::strcmp(mime, "text/html") == 0 ? content->html : content->text;
+  *size = value.size();
+  return value.data();
+}
+void RichClipboardCleanup(void *userdata) {
+  delete static_cast<RichClipboard *>(userdata);
+}
+} // namespace
+
+YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
+                                             size_t n, const uint8_t *html,
+                                             size_t m) noexcept {
+  return boundary<int>(-1, [&] {
+    get<MetalHost>(h);
+    require(text && n > 0 && text[n - 1] == 0 && !std::memchr(text, 0, n - 1),
+            "invalid clipboard text span");
+    require(html && m > 0 && html[m - 1] == 0 && !std::memchr(html, 0, m - 1),
+            "invalid clipboard HTML span");
+    auto content = new RichClipboard{
+        std::string(reinterpret_cast<const char *>(text), n - 1),
+        std::string(reinterpret_cast<const char *>(html), m - 1)};
+    // SDL owns the content from here and releases it through the cleanup.
+    return SDL_SetClipboardData(RichClipboardData, RichClipboardCleanup,
+                                content, const_cast<const char **>(kRichClipboardTypes),
+                                3)
+               ? 1
+               : 0;
   });
 }
 

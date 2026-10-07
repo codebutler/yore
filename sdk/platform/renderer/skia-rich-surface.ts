@@ -211,6 +211,13 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** A tree selection's painted rectangles, in document coordinates (the ones
+   * `draw` takes), in the presentation on screen; none before one exists. */
+  rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
+    const view = this.#presentation.view;
+    return view ? view.layout.treeRanges(selection) : [];
+  }
+
   /** Keep a viewport position in view while dragging past an edge. */
   scrollTowards(x: number, y: number): void {
     const box = this.#viewport;
@@ -312,7 +319,13 @@ export class SkiaRichSurface {
     caretColor: InputColor,
     selectionColor: InputColor,
     focused: boolean,
-    highlights: readonly { readonly rect: Rect; readonly color: InputColor }[] = [],
+    highlights: readonly {
+      readonly rect: Rect;
+      readonly color: InputColor;
+      /** Glyphs inside the mark are repainted in this colour (the current
+       * find match reads in the foreground, whatever colour its text is). */
+      readonly text?: InputColor;
+    }[] = [],
   ): void {
     this.#check();
     const view = this.#presentation.view;
@@ -343,7 +356,31 @@ export class SkiaRichSurface {
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
           paint,
         );
-      view.layout.draw(canvas, x, y, { top: this.#scroll.y, bottom: this.#scroll.y + box.height });
+      const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
+      view.layout.draw(canvas, x, y, visible);
+      for (const { rect, text } of highlights) {
+        if (!text) continue;
+        // Draw the document again inside the mark through a filter that keeps
+        // each glyph's coverage and replaces its colour.
+        const filter = this.kit.ColorFilter.MakeBlend(text, this.kit.BlendMode.SrcIn);
+        const layer = new this.kit.Paint();
+        canvas.save();
+        try {
+          canvas.clipRect(
+            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+            this.kit.ClipOp.Intersect,
+            false,
+          );
+          layer.setColorFilter(filter);
+          canvas.saveLayer(layer);
+          view.layout.draw(canvas, x, y, visible);
+          canvas.restore();
+        } finally {
+          canvas.restore();
+          layer.delete();
+          filter.delete();
+        }
+      }
       const { anchor, focus } = selection;
       const collapsed =
         anchor.offset === focus.offset &&

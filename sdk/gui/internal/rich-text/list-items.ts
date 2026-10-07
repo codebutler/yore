@@ -7,7 +7,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 export function editRichListItems(
   state: RichDocumentState,

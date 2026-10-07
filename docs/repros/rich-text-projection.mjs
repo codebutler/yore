@@ -4,7 +4,7 @@ export async function probeRichProjection() {
   const { buildRichTextProjection } =
     await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
   const { buildOffsetMap } = await import("../../sdk/platform/text-offsets.ts");
-  const { parseRichHtml } = await import("../../sdk/gui/internal/rich-text/html.ts");
+  const { parseRichHtml } = await import("../../sdk/platform/renderer/rich-text-html.ts");
   const { wordProcessorPolicy } = await import("../../sdk/platform/renderer/rich-text-policy.ts");
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-10000px;top:0";

@@ -3845,3 +3845,107 @@ logical line end the paragraph's direction puts there. Copy and cut with
 nothing selected leave the clipboard alone, as the browser's do (review
 follow-ups on #1489).
 No physical keyboard, mouse or IME hardware was used.
+
+### Page on the Skia renderer: clipboard, context menu and find (step 2b)
+
+- **Clipboard.** Copy and cut write the selection's rendered text (as
+  `innerText` reads it) and, where the host clipboard takes more than text,
+  its HTML: the captured fragment serialized by the shared codec with each
+  theme colour written as the colour it paints now (`rgba(…)` in `style`, the
+  `data-yore-text-color` attribute dropped), as the browser's copy does. Paste
+  asks Page's paste hook first, then pastes HTML (sanitized by the owner's
+  policy) or, with Shift or no HTML, text. With nothing selected, copy and cut
+  leave the clipboard alone. The native binding gained
+  `ys_host_clipboard_read_html` / `ys_host_clipboard_write_rich` over SDL3's
+  MIME clipboard (`text/plain;charset=utf-8`, `text/plain`, `text/html`); the
+  editing host exposes them as `readClipboardHtml` / `writeClipboardRich`.
+  Rebuilt library: `/private/tmp/claude/page-ffi/libyore-skia.dylib` (built by
+  `scripts/native/build-skia-ffi.mjs` from `/private/tmp/pc-skia-1470-cache`
+  with ANGLE); the launcher rebuilds it automatically from the changed sources.
+- **The HTML codec moved down** from `sdk/gui/internal/rich-text/html.ts` to
+  `sdk/platform/renderer/rich-text-html.ts`, so the renderer can serialize
+  without importing the toolkit; the worker and its modules import it from
+  there. The calculator import gate now trusts `vendor/html-parser/` (parse5)
+  and `vendor/css-parser/` as pure string parsers. The port loads the codec
+  lazily, on the first copy.
+- **Context menu.** A secondary press, the menu key or Shift+F10 asks the
+  application for its menu (`rich-text-context-menu`), moving the caret to the
+  pressed place first when it was outside the selection (the shared
+  `richContextMenuTarget`). Page's menu Cut/Copy (`format("cut"/"copy")`) use
+  the same clipboard path.
+- **Find.** `set-highlights` / `reveal-highlight` / `clear-highlights` paint
+  the word processor's marks (accent 0.25, the current one 0.5), mapped once
+  per presentation from offset space onto the tree; reveal selects the match,
+  which scrolls it into view. Marks are dropped when the text they were found
+  in changes, as in the browser. Replace goes through the owner's
+  `replace-ranges`.
+- **Native fonts.** The core native font collection had no `code` role, so any
+  widget asking for `codeFont()` (Page's find bar) threw on the Skia renderer.
+  `code` is now the same face as `mono`, as in the DOM renderer.
+- **Found, not fixed yet:** Page's find bar draws differently on the Skia
+  renderer — its search and replace fields show no field frame and the replace
+  field's placeholder is missing (compare `page-find.png` with
+  `browser-find.png`). A Skia `Input` realization gap, recorded for box 6/7.
+
+Evidence:
+
+- `scripts/native/page-clipboard-gpu.test.ts` (SDL events, real macOS
+  pasteboard): Cmd+C puts `this bold` and `<b>this bold</b>` on the pasteboard;
+  Cmd+V pastes `<i>pasted</i>` from HTML another application wrote, without its
+  `<script>`; Cmd+Shift+V pastes text; a right click inside a selection opens
+  Page's menu and its Copy writes the selection; Cmd+F and typing `fox` marks
+  both matches and selects the first. Screenshots
+  `/tmp/claude/page-shots/page-{context-menu,find}.png`; browser
+  `browser-find.png` (`docs/repros/page-find-browser.ts`).
+- `rich-text-editor-mount.test.ts`: 11 tests, adding rich copy (resolved
+  colour), rich paste (script dropped), a context-menu press that moves the
+  caret, find marks that paint and do not change the document, and replace.
+- Rich, renderer, native, Page and font suites: 811 pass, 0 fail.
+
+Moved out of step 2 into step 3, where they belong: Tab in lists and tables
+(no list or table is drawn yet), opening links (no link is drawn yet), embed
+insert/select/resize/delete (no embed is drawn yet). Drag and drop of text and
+files: browser Page does not do it either under the shared owner (its
+projection is inert and the receiver has no drop handler), so it is new work
+for both renderers, scheduled after step 3.
+
+## Goal progress and how to resume
+
+Kept current at the end of every step so a fresh agent can resume from this
+file alone. Box numbers are the Goal's.
+
+**Merged / open PRs:** #1488 (mount, merged), #1489 (2a native input; open,
+auto-merge), 2b (clipboard, context menu, find; branch
+`feat/page-skia-clipboard`, stacked on #1489). Work continues on branches
+stacked on the previous one (or on main once it merges), one PR per step.
+
+| Box | State |
+|---|---|
+| 1 Nothing refused | Not started. Profile (`skia-rich-profile.ts`) admits P/DIV/H1–H6, SPAN/BR/B/STRONG/I/EM/FONT/SMALL/BIG, styles font-family/size/style/weight/line-height/color. Refused: lists, blockquote, pre, tables, hr, alignment, indentation, links, u/s/sub/sup, highlight, embeds. |
+| 2 Full native editing | 2a (#1489) and 2b done: typing, IME, keys, navigation, mouse, clipboard (text + HTML), context menu, find/replace marks. Left: Tab in lists/tables, link open, embed insert/select/resize/delete (all with step 3), drag and drop of text/files (new for both renderers). |
+| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf, embed commands (except read-selected-embed → null). The HTML codec is now in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
+| 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
+| 5 Accessibility + 0.21px | Not started. |
+| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label; Skia find-bar Input fields without frames). |
+| 7 Verification | Editing journey on both renderers (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`). |
+| 8 Shipped | #1488 merged. |
+
+**How to run things here:** FFI library `/private/tmp/claude/page-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`; it has the HTML clipboard symbols — rebuild with
+`scripts/native/build-skia-ffi.mjs` after native source changes); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
+saves PNGs. Browser: `python3 dev-server.py 8743`, one agent-browser session
+(`pc-page-skia`), raw CDP for chords/IME/click counts (see
+`docs/repros/page-editing-browser.ts`). SDL3 event layouts and key codes are in
+`scripts/native/page-editing-gpu.test.ts`; push `SDL_EVENT_WINDOW_FOCUS_GAINED`
+(0x20e) before text input.
+
+**Architecture map:** port `sdk/platform/renderer/skia-rich-text.ts` (commands,
+input, paint) → `skia-rich-surface.ts` (presentation, geometry, provisional
+selection) → `skia-rich-document.ts` (shaped paragraphs; tree↔paragraph
+positions) ← `skia-rich-profile.ts` (the admitted subset and its layout). The
+renderer (`skia-renderer.ts`) routes `keyDefault`, `textInput`,
+`editingTarget`, pointer, wheel and focus to the port. Shared, renderer-neutral
+modules: `rich-editor-key.ts`, `rich-text-input-type.ts`, `rich-text-words.ts`,
+`rich-rendered-text.ts`, `rich-text-embeds.ts`. The DOM counterpart is
+`dom/rich-text.ts` + `dom/rich-text-input.ts`.

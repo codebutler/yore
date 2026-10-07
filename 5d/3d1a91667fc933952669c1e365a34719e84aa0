@@ -1,0 +1,424 @@
+docs/superpowers/plans/2026-10-07-toolkit-consolidation.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 23,175-217
+apps/wrench/store.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 819,826
+apps/wrench/samples/bill-splitter.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 121,155
+docs/wren/declarations/gui/lists.wren
+  s_7d96605db072cb::t_f07dd5d95adbc8 55-58,116-117,119-121,519-531,534-536,538-544,547,550,553,556-557,559-560,562-563,565-566,568-601,604-610,612-614,616-623,626-648,650-651,653-654,656-675,677-741,1192-1242,1414-1416,1423-1425,1432-1435,1437-1439
+  s_7d96605db072cb::t_6243b4391762b0 1436,1440
+sdk/wren/generated/gui/lists/ListView.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-279
+apps/settings-screensaver/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 21-22,95,97-106,108,134-142
+sdk/platform/renderer/rich-rendered-text.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 16-17,19,26,28-29,34-38,45
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,21-26,40-44,71-76,132-168
+  s_7d96605db072cb::t_47254a2d31abb5 169
+apps/wrench/props.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 223
+docs/repros/rich-text-projection.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 7
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 16
+sdk/gui/internal/rich-text/style-runs.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 7
+docs/repros/page-blocks-fixture.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-35
+sdk/gui/internal/rich-text/font-state.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+apps/wrench/samples/shelf.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 28,72
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,90-91,100-183
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,95
+docs/repros/rich-text-font-state.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 4
+sdk/gui/internal/rich-text/marks.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-8
+docs/wren/SIGNATURES.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 1707,1709,1859-1932,2091-2118,2228,2230,2232,2235,2237,2239-2246
+sdk/gui/internal/rich-text/list-merge.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 9
+sdk/wren/generated/gui/lists/IndexRange.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1,10,13
+sdk/wren/generated/system/nostr/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,124
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 23,54
+sdk/wren/runtime/form-model.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 448,587,678,754
+sdk/platform/renderer/rich-style-flow.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3
+sdk/platform/renderer/rich-paragraph-source.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+blog/2026-10-07-one-list-that-a-script-can-fill.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-145
+apps/terminal/remote-picker.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 29,31,97,104
+apps/wrench/collab-sync.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 158,162-163,172,176-177
+sdk/gui/internal/widgets/listbox.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 46-47,58,60,66-68,83,204-206,258
+sdk/wren/gen/emit-ts.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1062,1068-1073
+apps/wrench/problems.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 43,77,97
+sdk/gui/internal/rich-text/deletion.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 9
+sdk/wren/generated/gui/lists/ListViewItemDoubleClickEvent.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-21
+sdk/platform/renderer/skia-rich-presentation.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/platform/renderer/skia-rich-profile.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,5,8-18,21-22,39-44,51-56,69-77,86-89,94-98,120-304,334,367,375-450,452-464,466-627,629
+sdk/gui/lists.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 6,13-14,19-20,46-55
+sdk/wren/runtime/prelude.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 37,46,74,121,125,133,228,230,259
+apps/wrench/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 84,3772-3799,3801,3803
+sdk/wren/generated/gui/lists/ListViewContentHeightChangeEvent.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-18
+blog/2026-10-07-page-on-skia-clipboard-and-find.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-85
+apps/beacon/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 49-50,683,717,743-751
+apps/wrench/samples/glyph-finder.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 40,67,101
+scripts/native/page-journey.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-197
+sdk/gui/internal/rich-text/font-state.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 13
+scripts/migrate-list-widgets.test.js
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-44
+sdk/gui/internal/rich-text/document.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 13
+apps/cards/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,27,31,83,186
+package.json
+  s_7d96605db072cb::t_f07dd5d95adbc8 24
+sdk/gui/internal/rich-text/format-command.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 36-38
+apps/installer/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 22,226-255
+sdk/gui/internal/rich-text/list-items.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 10
+sdk/gui/internal/rich-text/list-indent.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3
+scripts/migrate-list-widgets.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-70
+sdk/gui/internal/rich-text/list-outdent.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,11
+sdk/gui/internal/rich-text/selection-context.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/gui/internal/widgets/console.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,201,461,530-531
+sdk/gui/internal/widgets/list-scheduling.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,7,23
+sdk/gui/internal/rich-text/document.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 20
+sdk/platform/renderer/rich-block-flow.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/platform/renderer/rich-context-target.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-4
+sdk/wren/generated/system/dialog/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,186-187
+sdk/platform/renderer/rich-css-color.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 29-76,81
+apps/tasks/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 23-24,200-219,258,260
+sdk/platform/native/skia/metal.mm
+  s_7d96605db072cb::t_f07dd5d95adbc8 17,481-536
+  s_7d96605db072cb::t_3f3fdde93db349 537
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2,25-32
+  s_7d96605db072cb::t_692ebd76bec210 33-34
+sdk/platform/renderer/skia-rich-surface.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 115-121,221-235,337-343,359-360,376-399
+sdk/platform/renderer/rich-text-selection.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 21-33
+docs/repros/rich-text-clipboard.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,30
+sdk/wren/generated/system/files/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 5-9,304-305
+  s_7d96605db072cb::t_b9bfce6e5ed02c 4
+apps/wrench/samples/contacts-library.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 17
+shell/file-manager/path-bar.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 6,23,189-192
+sdk/gui/internal/rich-text/inline-lines.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,87-89,98-100
+sdk/gui/internal/widgets/list-view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-1056
+sdk/wren/generated/net/http/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,59
+sdk/platform/native/skia/ffi.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 246-250,395-398,816,1071,1077,1501-1521
+sdk/platform/renderer/skia-rich-plan.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/gui/internal/widgets/list-view.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-113
+sdk/gui/internal/rich-text/clipboard.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 5
+apps/wrench/debug-view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 22,128
+sdk/wren/generated/gui/lists/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 346,362-370,378-383,388-425,427-438,442-446,457-461,465-488,712-715,771,773-775,777,786
+sdk/gui/internal/rich-text/list-format.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 13
+blog/feed.xml
+  s_7d96605db072cb::t_f07dd5d95adbc8 8-58
+sdk/wren/generated/system/mail/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,102
+sdk/wren/generated/net/chat/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,141
+sdk/platform/renderer/rich-list-numbering.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-29
+sdk/wren/generated/net/rooms/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,127-130
+sdk/platform/renderer/rich-text-words.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/platform/renderer/skia-rich-text.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 44-48,60-68,83-90,158-164,173-174,333,344-376,527-529,539-543,553-583,588-590,594,605-607,612-678,729,750-755,772-802,810-811,997-1013,1015-1024,1026,1041-1044
+sdk/platform/renderer/rich-text-html.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-157
+apps/wrench/samples/drag-and-drop.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 28,63,91,143,152-153,163-164,180-181,202-203,219
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 16,80,84,93
+sdk/platform/native/skia/abi.h
+  s_7d96605db072cb::t_f07dd5d95adbc8 369-374
+sdk/gui/internal/rich-text/break.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 12
+apps/wrench/samples/address-book.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 19,82,110
+apps/wrench/samples/resizable-notes.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 119
+sdk/gui/internal/rich-text/composition.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 5
+sdk/wren/generated/designer/ListView.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-245
+sdk/gui/internal/rich-text/block-format.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 12,14-16
+sdk/platform/renderer/skia-api.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 49-53,140,159-160
+sdk/wren/generated/system/audio/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,148-150
+apps/wrench/new-project-view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 25,310
+apps/wrench/samples/note-to-self.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 19
+apps/wrench/samples/chat-room.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 19
+apps/wrench/samples/hashtag-wall.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 19
+blog/2026-10-07-page-on-skia-blocks.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-152
+sdk/gui/internal/widgets/file-list.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 8,28,36
+sdk/gui/internal/rich-text/marks.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 14
+sdk/wren/generated/gui/document/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,78
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 1,5,484,578-581,858-859,861,1584-1585,1608-1611,1614,1616,1619-1624,1630-1639,1641,1646-1647,1654-1655
+apps/wrench/language-provider.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 122
+docs/native-rich-text-editing.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 3848-4024
+sdk/wren/generated/gui/toolkit/Listbox.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,16
+sdk/gui/internal/rich-text/clipboard.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/wren/generated/net/yorelink/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,177-180
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,59
+sdk/gui/internal/rich-text/range.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 7
+sdk/wren/generated/gui/lists/ListViewChangeEvent.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-21
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2,26-28
+sdk/wren/generated/gui/lists/index.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 13-14,24-26,41-43,63-64,74-76,91-93,106,119-120,130-132,147-149
+sdk/gui/internal/rich-text/block-format.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 3,236-250
+  s_7d96605db072cb::t_c24f443bbf6e53 251
+apps/wrench/samples/sticky-notes.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 34,72,107
+sdk/gui/internal/rich-text/selection.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+docs/repros/page-blocks.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-52
+.claude/rules/gui-apps.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 141-149,160-163,447,913,1034,1070-1082,1088,1110,1392,1456
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 396,401,424,435
+sdk/gui/internal/rich-text/worker.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 13
+sdk/gui/internal/rich-text/list-conversion.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1,9
+sdk/gui/internal/widgets/console.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,9,86,385,461-465,467-469
+sdk/gui/internal/widgets/history-panel.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 9,105-106
+sdk/platform/renderer/rich-document-source.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/platform/renderer/rich-editing-contract.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 18-28
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+sdk/platform/renderer/skia-paragraph.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 29-34,997,999-1004,1307,1313,1317-1321
+  s_7d96605db072cb::t_4eb0d161571df1 1322-1323
+sdk/wren/generated/gui/lists/ListViewRow.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-39
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 37,46-53,135-136,214-215,221,441,445-446,486-618
+apps/wrench/samples/front-porch.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 62
+sdk/platform/renderer/skia-rich-document.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 7,34-90,142,205-208,255-256,270,272,275-324,326-337,550-617,624-627,633-641
+apps/executor/hub-view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 17,31,211-224
+apps/wrench/samples/buzz-lounge.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 29
+sdk/platform/renderer/skia-rich-plan.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 6,14-35,63,68-76,87-93,111
+sdk/wren/generated/system/speech/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,106
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 83,87,133
+sdk/platform/font-assets.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 35-37
+sdk/gui/internal/rich-text/paragraph-normalization.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 5,37-39
+sdk/wren/gen/designer.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 75
+sdk/wren/generated/system/notify/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,83-84
+sdk/wren/generated/system/scripting/apps/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,99
+sdk/wren/runtime/drag-drop.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 20,24-25,32,34-35,37,39,42,46,56,58-62,65,67-68,75,77,81,84,89,97-98,103,114,129,136,140-141,149-150,158,165,178,180,196-198,201
+scripts/native/page-clipboard-gpu.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-77
+sdk/wren/generated/gui/toolkit/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2461,2479-2480,2621-2622
+sdk/wren/generated/gui/content/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1098,1148
+scripts/native/desktop.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 594-595
+apps/wrench/references.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 96,123,186
+apps/help/wren-examples.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 44-45,157-158,162-167
+apps/help/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 47,340-353,355-361,419-437
+sdk/gui/internal/widgets/folder-list.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 9,30,38
+sdk/wren/generated/lib/archive/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,52
+scripts/check-calculator-imports.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 33-35
+sdk/wren/generated/gui/lists/ListViewItem.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-31
+sdk/platform/renderer/skia-renderer.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 151-154,459-467,2679-2685,4078-4094,4847-4859
+sdk/wren/generated/net/socket/host.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4-9,103-105
+sdk/platform/renderer/rich-text-paint.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-122
+sdk/wren/runtime/controls/registry.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 41
+sdk/gui/internal/rich-text/list-exit.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2
+apps/settings-packages/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 23-24,129,150-170,172-183,201-220
+  s_7d96605db072cb::t_28be31f4f7b5dd 221
+docs/repros/page-find-browser.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-44
+CLAUDE.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 131
+sdk/gui/internal/widgets/history-panel.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 36,133,147,170,238
+sdk/wren/language/actions.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 174,180,189,198,204
+sdk/gui/internal/widgets/quick-open.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 26,160,180
+sdk/gui/internal/rich-text/links.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 15
+apps/wrench/samples/flashcards.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 76,137,189
+docs/native-desktop-inventory-review.json
+  s_7d96605db072cb::t_f07dd5d95adbc8 15-16,22-24,29-38,189-220
+  s_7d96605db072cb::t_c4a9c786c55dab 221-223
+sdk/wren/generated/gui/lists/Lists.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 4,11-15
+sdk/platform/native/skia/bindings.cc
+  s_7d96605db072cb::t_f07dd5d95adbc8 735-736,746-747,749-750,752-754,784,786
+sdk/gui/internal/rich-text/worker-client.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 132-144
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 10
+docs/repros/rich-text-range.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 10
+sdk/gui/internal/rich-text/range.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2-6
+sdk/platform/renderer/rich-style-flow.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 6,17-18,47,51-66,73,89,126,128
+apps/wrench/samples/phone-book.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 62
+apps/wrench/help.md
+  s_7d96605db072cb::t_f07dd5d95adbc8 1390,1392,1396,1399
+docs/repros/rich-text-marks.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 3
+scripts/e2e/retained-dom-renderer.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 2770-2771,3104,3110,3117-3118,3121,3124,3127-3128,3136
+scripts/migrate-widgets-lib.mjs
+  s_7d96605db072cb::t_f07dd5d95adbc8 24,140,142,234-237,496-504,517-518
+sdk/wren/generated/designer/index.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 49,147
+sdk/wren/generated/gui/lists/ListViewRowRequest.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-25
+shell/file-manager/folder-view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 72-73,1055-1071,1076,1099-1101
+scripts/native/page-editing-gpu.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 2,7-9,17-18,20-23,26,29,42-43,48,63,81,91,101,107
+scripts/native/page-blocks-gpu.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-108
+sdk/platform/renderer/rich-text-paint.test.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-50
+apps/omnia/view.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 35,229-239,241-244
+apps/wrench/samples/card-file.wrench
+  s_7d96605db072cb::t_f07dd5d95adbc8 63,131,151
+sdk/gui/internal/widgets/list-view-row.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-83
+sdk/gui/internal/rich-text/paragraph-state.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 7
+sdk/platform/renderer/rich-text-html.ts
+  s_7d96605db072cb::t_f07dd5d95adbc8 1-187
+apps/help/sdk-index.json
+  s_7d96605db072cb::t_2a36e87b26f97c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5d3d1a91667fc933952669c1e365a34719e84aa0",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

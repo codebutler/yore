@@ -1,3 +1,4 @@
+import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
 // Renderer-owned rich-text capability widget (#950).
 
 import type { StyledDocument } from "../../styled-document.ts";
@@ -103,6 +104,29 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Capture accepted editing work for persistence. Later input belongs to a
+   * later checkpoint; callers must retain request order when writing snapshots. */
+  async checkpointHtml(): Promise<string> {
+    const result = this.#result({ type: "checkpoint-html" });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text checkpoint");
+    return result.value;
+  }
+
+  /** Await the accepted export snapshot, resolving live theme colors in the host. */
+  async checkpointStandaloneHtml(): Promise<string> {
+    const result = this.#result({ type: "checkpoint-html", standalone: true });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text checkpoint");
+    return result.value;
+  }
+
+  /** Await a plain-data tree snapshot for structured export. */
+  async checkpointNodes(): Promise<readonly RichTextHtmlNode[]> {
+    const result = this.#result({ type: "checkpoint-nodes" });
+    if (result.type !== "nodes-task")
+      throw new Error("renderer returned no rich-text node checkpoint");
+    return result.value;
+  }
+
   /** The content as HTML (Page's file format; theme colours stay theme colours). */
   getHtml(): string {
     // Before it is mounted, what setHtml gave it (the renderer loads it then).
@@ -114,6 +138,35 @@ export class RichTextEditor extends Widget {
    *  written as the colour it paints now. */
   getStandaloneHtml(): string {
     return this.#string({ type: "read-standalone-html" });
+  }
+
+  /** Await document admission and presentation before establishing a save baseline. */
+  async loadHtml(html: string): Promise<string> {
+    const result = this.#result({ type: "load-html", html });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
+    return result.value;
+  }
+
+  /** Await remote document admission without resetting an equivalent baseline. */
+  async receiveHtml(html: string): Promise<string> {
+    const result = this.#result({ type: "receive-html", html });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text receipt");
+    return result.value;
+  }
+
+  /** Undo or redo one accepted edit and await its presentation. */
+  async historyAction(action: "undo" | "redo"): Promise<string> {
+    const result = this.#result({ type: "history-action", action });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich-text history receipt");
+    return result.value;
+  }
+
+  /** Null identifies the legacy browser owner, which does not expose its stack. */
+  history() {
+    const result = this.#result({ type: "read-history" });
+    if (result.type !== "history") throw new Error("renderer returned no rich-text history");
+    return result.value;
   }
 
   /** Replaces the content with HTML (a Page file's). Before the editor is on
@@ -199,9 +252,16 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Inserts inline HTML at the selection (or over `at`). */
-  insertInline(html: string, at?: RichTextRange): this {
-    return this.#write({ type: "insert-inline", html, ...(at === undefined ? {} : { at }) });
+  /** Insert inline HTML at the selection (or over `at`) and await presentation. */
+  async insertInline(html: string, at?: RichTextRange): Promise<string> {
+    const result = this.#result({
+      type: "insert-inline",
+      html,
+      ...(at === undefined ? {} : { at }),
+    });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich insertion receipt");
+    return result.value;
   }
 
   /** The link at a text position, or null. */
@@ -211,14 +271,16 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Links a range to an address (null: unlinks it), optionally replacing its text. */
-  setLink(range: RichTextRange, href: string | null, text?: string): this {
-    return this.#write({
+  /** Link a range to an address (null unlinks it), optionally replacing its text. */
+  async setLink(range: RichTextRange, href: string | null, text?: string): Promise<string> {
+    const result = this.#result({
       type: "set-link",
       range,
       href,
       ...(text === undefined ? {} : { text }),
     });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich link receipt");
+    return result.value;
   }
 
   /** Marks ranges (a find's matches), one of them as the current. */
@@ -236,6 +298,14 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "reveal-highlight", index });
   }
 
+  /** Await one replacement batch before refreshing search or persisting it. */
+  async replaceRanges(ranges: readonly RichTextRange[], text: string): Promise<string> {
+    const result = this.#result({ type: "replace-ranges", ranges, text });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich replacement receipt");
+    return result.value;
+  }
+
   /** Replaces a range with plain text. */
   replaceRange(range: RichTextRange, text: string): this {
     return this.#write({ type: "replace-range", range, text });
@@ -243,8 +313,10 @@ export class RichTextEditor extends Widget {
 
   /** Paste plain text over `range`, line breaks included, leaving the caret
    *  after it. Fires no input event: the caller records the edit. */
-  pasteText(range: RichTextRange, text: string): this {
-    return this.#write({ type: "paste-text", range, text });
+  async pasteText(range: RichTextRange, text: string): Promise<string> {
+    const result = this.#result({ type: "paste-text", range, text });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich paste receipt");
+    return result.value;
   }
 
   /** The embed that is selected, or null. */
@@ -279,16 +351,20 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Replaces an embed with new HTML; the new embed's id, or null when the old one is gone. */
-  replaceEmbed(embedId: string, html: string): string | null {
+  /** Replace an embed, returning its new id or null when the original is gone. */
+  async replaceEmbed(embedId: string, html: string): Promise<string | null> {
     const result = this.#result({ type: "replace-embed", embedId, html });
-    if (result.type !== "nullable-string") throw new Error("renderer returned no embed id");
+    if (result.type !== "nullable-string-task")
+      throw new Error("renderer returned no embed receipt");
     return result.value;
   }
 
-  /** Deletes an embed. */
-  removeEmbed(embedId: string): this {
-    return this.#write({ type: "remove-embed", embedId });
+  /** Delete an embed and await the resulting document. */
+  async removeEmbed(embedId: string): Promise<string> {
+    const result = this.#result({ type: "remove-embed", embedId });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no object deletion receipt");
+    return result.value;
   }
 
   /** Selects an embed (null: none). */
@@ -296,13 +372,17 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "select-embed", embedId });
   }
 
-  /** Floats an embed left or right, or puts it inline. */
-  setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): this {
-    return this.#write({ type: "set-embed-layout", embedId, layout });
+  /** Float an embed left or right, or put it inline, then await presentation. */
+  async setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): Promise<string> {
+    const result = this.#result({ type: "set-embed-layout", embedId, layout });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no object layout receipt");
+    return result.value;
   }
 
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
+    this.control({ readOnly: !editable });
     return this.#write({ type: "set-editable", editable });
   }
 
@@ -335,6 +415,11 @@ export class RichTextEditor extends Widget {
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
     return this.onRichTextInputEvent((event) => handler(event.sample));
+  }
+
+  /** Failed host input retains the original rejection value. */
+  onError(handler: (error: RichTextFailure) => void): this {
+    return this.onRichTextErrorEvent((event) => handler(richTextFailure(event.error)));
   }
 
   onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {

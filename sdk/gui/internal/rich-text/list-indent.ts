@@ -1,0 +1,47 @@
+import { editRichListItems } from "./list-items.ts";
+import type { RichDocumentState, RichDocumentOptions } from "./document.ts";
+import type { RichHtmlNode } from "./html.ts";
+
+/** Move selected items beneath their preceding sibling in one transaction. */
+export function indentRichList(
+  state: RichDocumentState,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  return editRichListItems(state, options, "Indent list", ({ root, selected, replaceChildren }) => {
+    const visit = (node: RichHtmlNode): RichHtmlNode => {
+      if (options.offsets?.isEmbed?.(node)) return node;
+      const children = node.childNodes.map(visit);
+      if (node.tagName !== "UL" && node.tagName !== "OL") return replaceChildren(node, children);
+      const output: RichHtmlNode[] = [];
+      let previous = -1;
+      children.forEach((child, index) => {
+        if (selected.has(node.childNodes[index]) && previous >= 0) {
+          const parent = output[previous];
+          const last = parent.childNodes.at(-1);
+          const nested =
+            last && last.tagName === node.tagName
+              ? replaceChildren(last, [...last.childNodes, child])
+              : {
+                  nodeType: 1,
+                  namespace: "http://www.w3.org/1999/xhtml",
+                  tagName: node.tagName,
+                  attributes: {},
+                  childNodes: [child],
+                };
+          output[previous] = replaceChildren(
+            parent,
+            last && last.tagName === node.tagName
+              ? [...parent.childNodes.slice(0, -1), nested]
+              : [...parent.childNodes, nested],
+          );
+        } else {
+          output.push(child);
+          if (child.tagName === "LI" && !selected.has(node.childNodes[index]))
+            previous = output.length - 1;
+        }
+      });
+      return replaceChildren(node, output);
+    };
+    return visit(root);
+  });
+}

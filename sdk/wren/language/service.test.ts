@@ -11,6 +11,7 @@ import {
   completionSymbolsAt,
 } from "../../platform/renderer/code-editor-completion.ts";
 import { docSummary, loadWrenLibrary, memberName, type WrenLibrary } from "./library.ts";
+import { checkWren } from "../compile-check.ts";
 import { createWrenLanguageService, declarationClass, declarationUnit } from "./service.ts";
 import type { LangClass, LanguageProvider } from "./types.ts";
 
@@ -338,5 +339,95 @@ describe("scripted objects (Slide's shape: a receiver, globals, a model)", () =>
     );
     expect(completionMembersAt(scope, ["G"], 3)?.map((m) => m.name)).toContain("keys");
     expect(s.declaration("Card")?.source).toContain("class Card {");
+  });
+});
+
+// A constructor makes an instance of the class the call names, and the three
+// places that show a member's head say so. The library's typed one-liner
+// cannot: `construct` takes no `as` in the fork's grammar, so the result is
+// the editor's to add — and a subclass call reads the subclass, not the
+// class that declared the constructor.
+const MADE = `import "gui/toolkit" for Button
+class MyButton is Button {}
+class Book {
+  construct new(title as String) { _title = title }
+  title as String { _title }
+}
+var b = Button.new("OK")
+var m = MyButton.new("OK")
+var k = Book.new("Dune")
+`;
+
+describe("what a constructor makes", () => {
+  const provider: LanguageProvider = {
+    units: () => [{ id: "main", source: MADE, label: "main.wren" }],
+  };
+  const svc = () => createWrenLanguageService({ library: () => library, provider });
+
+  test("hover names the result, on the class the call names", () => {
+    const s = svc();
+    // Not `static Button.new()`: a constructor is not read as a static method.
+    expect(s.hover("main", "Button.new", { line: 7, col: 16 })?.text).toBe(
+      "Button.new() as Button",
+    );
+    expect(s.hover("main", "MyButton.new", { line: 8, col: 18 })?.text).toBe(
+      "MyButton.new() as MyButton",
+    );
+    expect(s.hover("main", "Book.new", { line: 9, col: 14 })?.text).toBe(
+      "Book.new(title as String) as Book",
+    );
+    expect(s.hover("main", "Button.new", { line: 7, col: 16 })?.help).toEqual({
+      wrenClass: "Button",
+    });
+  });
+
+  test("signature help names the result", () => {
+    const s = svc();
+    expect(s.signatureHelp("main", { line: 7, col: 20 })?.signatures.map((x) => x.label)).toEqual([
+      "Button.new() as Button",
+      "Button.new(labelOrRecipe as String) as Button",
+    ]);
+    expect(s.signatureHelp("main", { line: 8, col: 22 })?.signatures.map((x) => x.label)).toEqual([
+      "MyButton.new() as MyButton",
+      "MyButton.new(labelOrRecipe as String) as MyButton",
+    ]);
+    expect(s.signatureHelp("main", { line: 9, col: 18 })?.signatures.map((x) => x.label)).toEqual([
+      "Book.new(title as String) as Book",
+    ]);
+  });
+
+  test("the completion list's detail names the result", () => {
+    const s = svc();
+    const scope = s.completionScope("main");
+    const detail = (chain: string[], name: string) =>
+      completionMembersAt(scope, chain)?.find((m) => m.name === name)?.detail;
+    expect(detail(["Button"], "new")).toBe("new() as Button");
+    expect(detail(["MyButton"], "new")).toBe("new() as MyButton");
+    // A user member's row is its display as written (the completion list
+    // does not annotate parameters), plus the result this adds.
+    expect(detail(["Book"], "new")).toBe("new(title) as Book");
+    // Any other member is untouched.
+    expect(detail(["Timers"], "every")).toBe("every(ms as Num, fn as Fn()) as Timer");
+    expect(detail(["Book", "new"], "title")).toBe("title");
+  });
+
+  test("the declaration view stays Wren a program could write", async () => {
+    const s = svc();
+    const source = s.declaration("Button")!.source;
+    // No `as` on a `construct`: the fork's compiler rejects one.
+    expect(source).toContain("  construct new(labelOrRecipe as String)");
+    expect(source).not.toMatch(/construct [^\n]*\) as /);
+    expect(
+      await checkWren("class Foo {\n  construct new(a as Num) as Foo { _a = a }\n}\n"),
+    ).toMatchObject([
+      { message: expect.stringContaining("constructor cannot have a return type") },
+    ]);
+  });
+
+  test("inference through a constructor still works", () => {
+    const s = svc();
+    const scope = s.completionScope("main");
+    expect(completionMembersAt(scope, ["MyButton", "new"])?.map((m) => m.name)).toContain("tint");
+    expect(completionMembersAt(scope, ["Book", "new"])?.map((m) => m.name)).toContain("title");
   });
 });

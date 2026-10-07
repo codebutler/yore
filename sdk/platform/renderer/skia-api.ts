@@ -47,7 +47,7 @@ export interface SkiaTextStyle {
   halfLeading?: boolean;
   letterSpacing?: number;
   /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
-   *  cut). CanvasKit draws them; the native binding ignores them for now. */
+   *  cut). CanvasKit and the native binding both draw them. */
   shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
 }
 export interface SkiaStrutStyle {
@@ -59,13 +59,17 @@ export interface SkiaStrutStyle {
   heightMultiplier?: number;
   /** Absolute CSS line box height, including zero. Requires the pinned Skia CSS patch. */
   cssLineHeight?: number;
+  /** CSS font metrics for natural and explicit struts. Requires the CSS-metrics source patch. */
+  cssMetrics?: boolean;
 }
 export interface SkiaParagraphStyle {
   disableHinting?: boolean;
   applyRoundingHack?: boolean;
+  allowEmergencyWrap?: boolean;
   maxLines?: number;
   ellipsis?: string;
   textAlign?: SkiaEnum;
+  textDirection?: SkiaEnum;
   textStyle?: SkiaTextStyle;
   strutStyle?: SkiaStrutStyle;
 }
@@ -124,9 +128,10 @@ export interface SkiaApi {
   StrokeCap: { Square: SkiaEnum; Round: SkiaEnum; Butt: SkiaEnum };
   StrokeJoin: { Miter: SkiaEnum; Round: SkiaEnum; Bevel: SkiaEnum };
   FillType: { EvenOdd: SkiaEnum; Winding: SkiaEnum };
-  FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum };
+  FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum; Oblique: SkiaEnum };
   FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
   TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
+  TextDirection: { LTR: SkiaEnum; RTL: SkiaEnum };
   RectHeightStyle: { Max: SkiaEnum };
   RectWidthStyle: { Tight: SkiaEnum };
   DecorationStyle: { Dotted: SkiaEnum };
@@ -359,6 +364,8 @@ export interface SkiaParagraphBuilder {
 
 export interface SkiaTypefaceFontProvider {
   registerFont(bytes: ArrayBuffer | Uint8Array, family: string): void;
+  /** Native opt-in OS family lookup. Missing families return false without mutation. */
+  registerSystemFamily?(family: string, alias: string): boolean;
   delete(): void;
   countFamilies(): number;
 }

@@ -1,3 +1,8 @@
+import { RichEditingController } from "./internal/rich-text/controller.ts";
+import type {
+  PrepareRichEditingHost,
+  RichEditingHost,
+} from "../platform/renderer/rich-editing-host.ts";
 import {
   TextEditingSession,
   editingPosition,
@@ -372,6 +377,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "key") return "keyboard";
   if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
+  if (type === "rich-text-error") return "richTextError";
   if (type === "rich-text-paste") return "richTextPaste";
   if (type === "rich-text-selection") return "richTextSelection";
   if (type === "rich-text-link") return "richTextLink";
@@ -745,6 +751,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-input", handler, phase);
+  }
+
+  protected onRichTextErrorEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-error" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-error", handler, phase);
   }
 
   protected onRichTextPasteEvent(
@@ -2124,6 +2137,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     WidgetId,
     { generation: number; authored: string; session: TextEditingSession }
   >();
+  readonly #richEditors = new Map<
+    WidgetId,
+    { generation: number; controller: RichEditingController }
+  >();
   #tree!: TTree;
   #started = false;
   #stopped = false;
@@ -2266,6 +2283,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
     const inputs: WidgetHostInputSink = {
       event: eventSink,
+      attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
       editing: (id, request) => this.#editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
         this.#editing(id, { session, input: { type: "read" } });
@@ -3638,6 +3656,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           owner.session.dispose();
         }
         this.#editors.delete(current.id);
+        this.#retireRichEditor(current.id);
         this.#retiringInput.delete(current.id);
       }
     }
@@ -4416,6 +4435,132 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
   }
 
+  #retireRichEditor(id: WidgetId): void {
+    const owner = this.#richEditors.get(id);
+    if (!owner) return;
+    this.#richEditors.delete(id);
+    this.environment!.retirement.own(owner.controller.dispose());
+  }
+
+  #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
+    const node = this.#find(id);
+    if (!node || this.#stopped || node._root !== this || node.kind !== "rich-text-editor")
+      throw new Error("Rich editing requires an active rich-text widget");
+    if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
+    const generation = node._attachmentGeneration;
+    const existing = this.#richEditors.get(id);
+    if (existing?.generation === generation)
+      throw new Error("Rich editing host is already attached");
+    if (existing) this.#retireRichEditor(id);
+    const retired = new Error("Rich editing host is retired");
+    const assertActive = () => {
+      if (
+        this.#stopped ||
+        node._root !== this ||
+        node._attachmentGeneration !== generation ||
+        this.#retiringInput.has(id)
+      )
+        throw retired;
+    };
+    const controller = new RichEditingController(
+      (href) => {
+        assertActive();
+        const response = this.#dispatch({ type: "rich-text-url-policy", id, href });
+        return response.type === "rich-text-url-policy" && response.allowed;
+      },
+      async (value, signal) => {
+        assertActive();
+        const commit = await prepare(value, signal);
+        return () => {
+          assertActive();
+          commit();
+        };
+      },
+    );
+    const canEdit = () => {
+      assertActive();
+      return !(widgetKernel(node).state.control.readOnly ?? false);
+    };
+    this.#richEditors.set(id, { generation, controller });
+    return Object.freeze({
+      session: controller.session,
+      get presented() {
+        assertActive();
+        return controller.presented;
+      },
+      open: async (source) => {
+        assertActive();
+        return controller.open(source);
+      },
+      load: async (source) => {
+        assertActive();
+        return controller.load(source);
+      },
+      input: async (command) => {
+        assertActive();
+        return controller.input(command, widgetKernel(node).state.control.readOnly ?? false);
+      },
+      apply: async (request) => {
+        assertActive();
+        return controller.apply(request, widgetKernel(node).state.control.readOnly ?? false);
+      },
+      format: async (command, value) => {
+        assertActive();
+        return controller.format(
+          command,
+          value,
+          widgetKernel(node).state.control.readOnly ?? false,
+        );
+      },
+      copyInput: async (write) => {
+        assertActive();
+        return controller.copyInput(write);
+      },
+      cutInput: async (write) => {
+        assertActive();
+        return controller.cutInput(write, canEdit);
+      },
+      copySelection: async (revision, write) => {
+        assertActive();
+        return controller.copySelection(revision, write);
+      },
+      cutSelection: async (revision, write) => {
+        assertActive();
+        return controller.cutSelection(revision, write, canEdit);
+      },
+      pasteSelection: async (revision, read) => {
+        assertActive();
+        return controller.pasteSelection(revision, read, canEdit);
+      },
+      selectFromHost: async (resolve) => {
+        assertActive();
+        return controller.selectFromHost(async (value, signal) => {
+          assertActive();
+          const selection = await resolve(value, signal);
+          assertActive();
+          return selection;
+        });
+      },
+      refreshPresentation: async () => {
+        assertActive();
+        return controller.refreshPresentation();
+      },
+      checkpoint: async (prepare) => {
+        assertActive();
+        return controller.checkpoint(async (snapshot, signal) => {
+          assertActive();
+          const nodes = await prepare(snapshot, signal);
+          assertActive();
+          return nodes;
+        });
+      },
+      flush: async () => {
+        assertActive();
+        return controller.flush();
+      },
+    } satisfies RichEditingHost);
+  }
+
   #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
     const node = this.#find(id);
     if (!node || this.#stopped || node._root !== this)
@@ -4709,6 +4854,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#focusCompletions.clear();
     for (const owner of this.#editors.values()) owner.session.dispose();
     this.#editors.clear();
+    for (const id of this.#richEditors.keys()) attempt(() => this.#retireRichEditor(id));
     this.#buttonStates.clear();
     this.#buttonKeyOperations.clear();
     for (const entry of this.#sliders.values()) attempt(() => entry.controller.cancel());

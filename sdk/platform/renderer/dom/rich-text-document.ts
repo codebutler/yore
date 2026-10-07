@@ -27,9 +27,13 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 function wrapRange(text: string, format: TextRangeFormat): string {
   let html = escape(text).replace(/\n/g, "<br>");
   const style: string[] = [];
+  if (format.fontStyle || format.italic === false)
+    style.push(`font-style:${format.fontStyle ?? "normal"}`);
   if (format.foreground) style.push(`color:${cssColor(format.foreground)}`);
   if (format.background) style.push(`background-color:${cssColor(format.background)}`);
   if (format.scale !== undefined && !format.chip) style.push(`font-size:${format.scale}em`);
+  if (typeof format.weight === "number" || format.weight === "normal")
+    style.push(`font-weight:${format.weight}`);
   if (format.opacity !== undefined) style.push(`opacity:${format.opacity}`);
   if (style.length) html = `<span style="${escape(style.join(";"))}">${html}</span>`;
   if (format.chip || format.family === "code" || format.family === "mono")
@@ -37,7 +41,7 @@ function wrapRange(text: string, format: TextRangeFormat): string {
   if (format.baseline) html = `<${format.baseline}>${html}</${format.baseline}>`;
   if (format.strike) html = `<s>${html}</s>`;
   if (format.underline) html = `<u>${html}</u>`;
-  if (format.italic) html = `<i>${html}</i>`;
+  if (format.italic && !format.fontStyle) html = `<i>${html}</i>`;
   if (format.weight === "bold") html = `<b>${html}</b>`;
   return html;
 }
@@ -192,7 +196,7 @@ export function readInline(nodes: Iterable<Node>): StyledTextState {
     let next: TextRangeFormat = format;
     let nextLink = link;
     if (tag === "B" || tag === "STRONG") next = { ...next, weight: "bold" };
-    if (tag === "I" || tag === "EM") next = { ...next, italic: true };
+    if (tag === "I" || tag === "EM") next = { ...next, italic: true, fontStyle: undefined };
     if (tag === "U") next = { ...next, underline: true };
     if (tag === "S" || tag === "STRIKE" || tag === "DEL") next = { ...next, strike: true };
     if (tag === "SUP") next = { ...next, baseline: "super" };
@@ -204,8 +208,17 @@ export function readInline(nodes: Iterable<Node>): StyledTextState {
     const background = node.style.backgroundColor ? parseColor(node.style.backgroundColor) : null;
     if (background) next = { ...next, background };
     const weight = node.style.fontWeight;
-    if (weight === "bold" || Number(weight) >= 600) next = { ...next, weight: "bold" };
-    if (node.style.fontStyle === "italic") next = { ...next, italic: true };
+    if (weight === "bold" || weight === "normal") next = { ...next, weight };
+    else if (
+      weight &&
+      Number.isFinite(Number(weight)) &&
+      Number(weight) >= 1 &&
+      Number(weight) <= 1000
+    )
+      next = { ...next, weight: Number(weight) };
+    const fontStyle = node.style.fontStyle;
+    if (fontStyle === "normal" || fontStyle === "italic" || fontStyle === "oblique")
+      next = { ...next, fontStyle };
     const scale = /^([\d.]+)em$/.exec(node.style.fontSize);
     if (scale) next = { ...next, scale: Number(scale[1]) };
     if (tag === "A") {

@@ -1,0 +1,5 @@
+{
+  "packages": ["parse5", "entities"],
+  "expects": ["parse", "parseFragment", "serialize", "serializeOuter", "defaultTreeAdapter"],
+  "tsNoCheck": true
+}

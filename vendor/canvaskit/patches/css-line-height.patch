@@ -1,24 +1,44 @@
 diff --git a/modules/canvaskit/npm_build/types/index.d.ts b/modules/canvaskit/npm_build/types/index.d.ts
-index 5cef68712a..9e63c7e3b0 100644
+index 5cef687..f72281c 100644
 --- a/modules/canvaskit/npm_build/types/index.d.ts
 +++ b/modules/canvaskit/npm_build/types/index.d.ts
-@@ -3250,6 +3250,8 @@ export interface StrutStyle {
+@@ -1302,6 +1302,8 @@ export interface ParagraphStyle {
+     textHeightBehavior?: TextHeightBehavior;
+     textStyle?: TextStyle;
+     applyRoundingHack?: boolean;
++    /** False preserves oversized words at Unicode line-break boundaries. */
++    allowEmergencyWrap?: boolean;
+ }
+ 
+ export interface PositionWithAffinity {
+@@ -3250,6 +3252,10 @@ export interface StrutStyle {
      halfLeading?: boolean;
      leading?: number;
      forceStrutHeight?: boolean;
 +    /** Explicit CSS line height in pixels, using Blink-compatible metric distribution. */
 +    cssLineHeight?: number;
++    /** CSS font metrics and fractional line heights, including natural struts. */
++    cssMetrics?: boolean;
  }
  
  export interface TextFontFeatures {
 diff --git a/modules/canvaskit/paragraph.js b/modules/canvaskit/paragraph.js
-index 9c93a89f71..a910de8b15 100644
+index 9c93a89..191799d 100644
 --- a/modules/canvaskit/paragraph.js
 +++ b/modules/canvaskit/paragraph.js
-@@ -130,6 +130,9 @@
+@@ -95,6 +95,7 @@
+       s['textHeightBehavior'] = s['textHeightBehavior'] || CanvasKit.TextHeightBehavior.All;
+       s['textStyle'] = CanvasKit.TextStyle(s['textStyle']);
+       s['applyRoundingHack'] = s['applyRoundingHack'] !== false;
++      s['allowEmergencyWrap'] = s['allowEmergencyWrap'] !== false;
+       return s;
+     };
+ 
+@@ -130,6 +131,10 @@
          s['halfLeading'] = s['halfLeading'] || false;
          s['leading'] = s['leading'] || 0;
          s['forceStrutHeight'] = s['forceStrutHeight'] || false;
++        s['cssMetrics'] = s['cssMetrics'] || false;
 +        if (s['cssLineHeight'] == null) {
 +          s['cssLineHeight'] = -1;
 +        }
@@ -26,18 +46,27 @@ index 9c93a89f71..a910de8b15 100644
      }
  
 diff --git a/modules/canvaskit/paragraph_bindings.cpp b/modules/canvaskit/paragraph_bindings.cpp
-index f5d80b3476..4832c04b22 100644
+index f5d80b3..50cb228 100644
 --- a/modules/canvaskit/paragraph_bindings.cpp
 +++ b/modules/canvaskit/paragraph_bindings.cpp
-@@ -106,6 +106,7 @@ struct SimpleStrutStyle {
+@@ -106,6 +106,8 @@ struct SimpleStrutStyle {
      SkScalar leading;
      bool strutEnabled;
      bool forceStrutHeight;
 +    SkScalar cssLineHeight;
++    bool cssMetrics;
  };
  
  para::StrutStyle toStrutStyle(const SimpleStrutStyle& s) {
-@@ -138,6 +139,7 @@ para::StrutStyle toStrutStyle(const SimpleStrutStyle& s) {
+@@ -131,6 +133,7 @@ para::StrutStyle toStrutStyle(const SimpleStrutStyle& s) {
+         ss.setHeightOverride(true);
+     }
+     ss.setHalfLeading(s.halfLeading);
++    ss.setCSSMetrics(s.cssMetrics);
+ 
+     if (s.leading != 0) {
+         ss.setLeading(s.leading);
+@@ -138,6 +141,7 @@ para::StrutStyle toStrutStyle(const SimpleStrutStyle& s) {
  
      ss.setStrutEnabled(s.strutEnabled);
      ss.setForceStrutHeight(s.forceStrutHeight);
@@ -45,18 +74,43 @@ index f5d80b3476..4832c04b22 100644
  
      return ss;
  }
-@@ -814,7 +816,8 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
+@@ -267,6 +271,7 @@ struct SimpleParagraphStyle {
+     SimpleTextStyle textStyle;
+     SimpleStrutStyle strutStyle;
+     bool applyRoundingHack;
++    bool allowEmergencyWrap;
+ };
+ 
+ para::ParagraphStyle toParagraphStyle(const SimpleParagraphStyle& s) {
+@@ -293,6 +298,7 @@ para::ParagraphStyle toParagraphStyle(const SimpleParagraphStyle& s) {
+         ps.setMaxLines(s.maxLines);
+     }
+     ps.setApplyRoundingHack(s.applyRoundingHack);
++    ps.setAllowEmergencyWrap(s.allowEmergencyWrap);
+     ps.setTextHeightBehavior(s.textHeightBehavior);
+     ps.setReplaceTabCharacters(s.replaceTabCharacters);
+     return ps;
+@@ -803,6 +809,7 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
+         .field("textHeightBehavior",   &SimpleParagraphStyle::textHeightBehavior)
+         .field("textStyle",            &SimpleParagraphStyle::textStyle)
+         .field("strutStyle",           &SimpleParagraphStyle::strutStyle)
++        .field("allowEmergencyWrap",   &SimpleParagraphStyle::allowEmergencyWrap)
+         .field("applyRoundingHack",    &SimpleParagraphStyle::applyRoundingHack);
+ 
+     value_object<SimpleStrutStyle>("StrutStyle")
+@@ -814,7 +821,9 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
          .field("heightMultiplier", &SimpleStrutStyle::heightMultiplier)
          .field("halfLeading",      &SimpleStrutStyle::halfLeading)
          .field("leading",          &SimpleStrutStyle::leading)
 -        .field("forceStrutHeight", &SimpleStrutStyle::forceStrutHeight);
 +        .field("forceStrutHeight", &SimpleStrutStyle::forceStrutHeight)
++        .field("cssMetrics",       &SimpleStrutStyle::cssMetrics)
 +        .field("cssLineHeight",    &SimpleStrutStyle::cssLineHeight);
  
      value_object<SimpleTextStyle>("TextStyle")
          .field("_colorPtr",             &SimpleTextStyle::colorPtr)
 diff --git a/modules/skparagraph/include/ParagraphStyle.h b/modules/skparagraph/include/ParagraphStyle.h
-index 4a34c8e131..9e70cd5906 100644
+index 4a34c8e..6d1f05e 100644
 --- a/modules/skparagraph/include/ParagraphStyle.h
 +++ b/modules/skparagraph/include/ParagraphStyle.h
 @@ -10,6 +10,7 @@
@@ -67,14 +121,13 @@ index 4a34c8e131..9e70cd5906 100644
  #include <limits>
  #include <string>
  #include <utility>
-@@ -48,11 +49,28 @@ struct StrutStyle {
+@@ -48,11 +49,31 @@ struct StrutStyle {
      void setHalfLeading(bool halfLeading) { fHalfLeading = halfLeading; }
      bool getHalfLeading() const { return fHalfLeading; }
  
 +    // Applies Blink-style 26.6 line-height canonicalization and asymmetric
-+    // leading only when strut and height override are enabled. Fractional
-+    // per-line advancement additionally requires a forced-height strut;
-+    // hosts must omit this field for CSS `normal`.
++    // leading when strut and height override are enabled. Hosts must omit
++    // this field for CSS `normal` and opt into its metrics with setCSSMetrics.
 +    void setCSSLineHeight(SkScalar cssLineHeight) {
 +        if (!SkIsFinite(cssLineHeight) || cssLineHeight < 0) {
 +            fCSSLineHeight = -1;
@@ -86,6 +139,9 @@ index 4a34c8e131..9e70cd5906 100644
 +        }
 +    }
 +    SkScalar getCSSLineHeight() const { return fCSSLineHeight; }
++    // Opt into CSS font metrics without requiring an explicit line height.
++    void setCSSMetrics(bool value) { fCSSMetrics = value; }
++    bool getCSSMetrics() const { return fCSSMetrics; }
 +
      bool operator==(const StrutStyle& rhs) const {
          return this->fEnabled == rhs.fEnabled &&
@@ -93,23 +149,111 @@ index 4a34c8e131..9e70cd5906 100644
                 this->fForceHeight == rhs.fForceHeight &&
                 this->fHalfLeading == rhs.fHalfLeading &&
 +               this->fCSSLineHeight == rhs.fCSSLineHeight &&
++               this->fCSSMetrics == rhs.fCSSMetrics &&
                 nearlyEqual(this->fLeading, rhs.fLeading) &&
                 nearlyEqual(this->fHeight, rhs.fHeight) &&
                 nearlyEqual(this->fFontSize, rhs.fFontSize) &&
-@@ -73,6 +91,7 @@ private:
+@@ -73,6 +94,8 @@ private:
      // true: half leading.
      // false: scale ascent/descent with fHeight.
      bool fHalfLeading;
 +    SkScalar fCSSLineHeight;
++    bool fCSSMetrics = false;
  };
  
  struct ParagraphStyle {
+@@ -85,7 +108,8 @@ struct ParagraphStyle {
+                this->fDefaultTextStyle == rhs.fDefaultTextStyle &&
+                this->fReplaceTabCharacters == rhs.fReplaceTabCharacters &&
+                this->fFakeMissingFontStyles == rhs.fFakeMissingFontStyles &&
+-               this->fRenderSoftHyphens == rhs.fRenderSoftHyphens;
++               this->fRenderSoftHyphens == rhs.fRenderSoftHyphens &&
++               this->fAllowEmergencyWrap == rhs.fAllowEmergencyWrap;
+     }
+ 
+     const StrutStyle& getStrutStyle() const { return fStrutStyle; }
+@@ -128,6 +152,9 @@ struct ParagraphStyle {
+     bool getReplaceTabCharacters() const { return fReplaceTabCharacters; }
+     void setReplaceTabCharacters(bool value) { fReplaceTabCharacters = value; }
+ 
++    bool getAllowEmergencyWrap() const { return fAllowEmergencyWrap; }
++    void setAllowEmergencyWrap(bool value) { fAllowEmergencyWrap = value; }
++
+     bool getApplyRoundingHack() const { return fApplyRoundingHack; }
+     void setApplyRoundingHack(bool value) { fApplyRoundingHack = value; }
+ 
+@@ -151,6 +178,7 @@ private:
+     bool fReplaceTabCharacters;
+     bool fFakeMissingFontStyles;
+     bool fApplyRoundingHack = true;
++    bool fAllowEmergencyWrap = true;
+     bool fLetterSpacingByCSSSpec = false;
+     bool fRenderSoftHyphens = false;
+ };
+diff --git a/modules/skparagraph/src/OneLineShaper.cpp b/modules/skparagraph/src/OneLineShaper.cpp
+index 17bcbfd..fda3ff6 100644
+--- a/modules/skparagraph/src/OneLineShaper.cpp
++++ b/modules/skparagraph/src/OneLineShaper.cpp
+@@ -215,7 +215,8 @@ void OneLineShaper::finish(const Block& block, SkScalar height, SkScalar& advanc
+                     block.fStyle.getHalfLeading(),
+                     block.fStyle.getBaselineShift(),
+                     this->fParagraph->fRuns.size(),
+-                    advanceX
++                    advanceX,
++                    block.fStyle.getHeightOverride()
+                 );
+         auto piece = &this->fParagraph->fRuns.back();
+ 
+@@ -649,7 +650,8 @@ bool OneLineShaper::shape() {
+             auto blockSpan = SkSpan<Block>(&block, 1);
+ 
+             // Start from the beginning (hoping that it's a simple case one block - one run)
+-            fHeight = block.fStyle.getHeightOverride() ? block.fStyle.getHeight() : 0;
++            fHeightOverride = block.fStyle.getHeightOverride();
++            fHeight = fHeightOverride ? block.fStyle.getHeight() : 0;
+             fUseHalfLeading = block.fStyle.getHalfLeading();
+             fBaselineShift = block.fStyle.getBaselineShift();
+             fAdvance = SkVector::Make(advanceX, 0);
+diff --git a/modules/skparagraph/src/OneLineShaper.h b/modules/skparagraph/src/OneLineShaper.h
+index e33f9d1..d576c15 100644
+--- a/modules/skparagraph/src/OneLineShaper.h
++++ b/modules/skparagraph/src/OneLineShaper.h
+@@ -96,7 +96,8 @@ private:
+                                            fUseHalfLeading,
+                                            fBaselineShift,
+                                            ++fUniqueRunId,
+-                                           fAdvance.fX);
++                                           fAdvance.fX,
++                                           fHeightOverride);
+         return fCurrentRun->newRunBuffer();
+     }
+ 
+@@ -115,6 +116,7 @@ private:
+     ParagraphImpl* fParagraph;
+     TextRange fCurrentText;
+     SkScalar fHeight;
++    bool fHeightOverride = false;
+     bool fUseHalfLeading;
+     SkScalar fBaselineShift;
+     SkVector fAdvance;
 diff --git a/modules/skparagraph/src/ParagraphCache.cpp b/modules/skparagraph/src/ParagraphCache.cpp
-index 91d19a59af..21d53ba778 100644
+index 91d19a5..1c3b794 100644
 --- a/modules/skparagraph/src/ParagraphCache.cpp
 +++ b/modules/skparagraph/src/ParagraphCache.cpp
-@@ -195,6 +195,7 @@ uint32_t ParagraphCacheKey::computeHash() const {
+@@ -169,6 +169,8 @@ uint32_t ParagraphCacheKey::computeHash() const {
+         hash = mix(hash, SkGoodHash()(relax(ts.fStyle.getWordSpacing())));
+         hash = mix(hash, SkGoodHash()(ts.fStyle.getLocale()));
+         hash = mix(hash, SkGoodHash()(relax(ts.fStyle.getHeight())));
++        hash = mix(hash, SkGoodHash()(ts.fStyle.getHeightOverride()));
++        hash = mix(hash, SkGoodHash()(ts.fStyle.getHalfLeading()));
+         hash = mix(hash, SkGoodHash()(relax(ts.fStyle.getBaselineShift())));
+         for (auto& ff : ts.fStyle.getFontFamilies()) {
+             hash = mix(hash, SkGoodHash()(ff));
+@@ -193,8 +195,10 @@ uint32_t ParagraphCacheKey::computeHash() const {
+         hash = mix(hash, SkGoodHash()(relax(strutStyle.getLeading())));
+         hash = mix(hash, SkGoodHash()(relax(strutStyle.getFontSize())));
          hash = mix(hash, SkGoodHash()(strutStyle.getHeightOverride()));
++        hash = mix(hash, SkGoodHash()(strutStyle.getCSSMetrics()));
          hash = mix(hash, SkGoodHash()(strutStyle.getFontStyle()));
          hash = mix(hash, SkGoodHash()(strutStyle.getForceStrutHeight()));
 +        hash = mix(hash, SkGoodHash()(SkFloat2Bits(strutStyle.getCSSLineHeight())));
@@ -117,30 +261,35 @@ index 91d19a59af..21d53ba778 100644
              hash = mix(hash, SkGoodHash()(ff));
          }
 diff --git a/modules/skparagraph/src/ParagraphImpl.cpp b/modules/skparagraph/src/ParagraphImpl.cpp
-index c102c2adf3..ab3cdd40b6 100644
+index c102c2a..9ae9e8c 100644
 --- a/modules/skparagraph/src/ParagraphImpl.cpp
 +++ b/modules/skparagraph/src/ParagraphImpl.cpp
-@@ -720,13 +720,28 @@ void ParagraphImpl::resolveStrut() {
+@@ -720,13 +720,32 @@ void ParagraphImpl::resolveStrut() {
      SkFont font(typefaces.front(), strutStyle.getFontSize());
      SkFontMetrics metrics;
      font.getMetrics(&metrics);
 -    const SkScalar strutLeading = strutStyle.getLeading() < 0 ? 0 : strutStyle.getLeading() * strutStyle.getFontSize();
 +    const bool useCSSLineHeight =
 +            strutStyle.getHeightOverride() && strutStyle.getCSSLineHeight() >= 0;
-+    const SkScalar strutLeading = useCSSLineHeight
++    const bool useCSSMetrics = useCSSLineHeight || strutStyle.getCSSMetrics();
++    const SkScalar strutLeading = useCSSMetrics
 +            ? 0
 +            : (strutStyle.getLeading() < 0 ? 0
 +                                           : strutStyle.getLeading() * strutStyle.getFontSize());
  
-     if (strutStyle.getHeightOverride()) {
+-    if (strutStyle.getHeightOverride()) {
++    if (strutStyle.getHeightOverride() || useCSSMetrics) {
          SkScalar strutAscent = 0.0f;
          SkScalar strutDescent = 0.0f;
-+        if (useCSSLineHeight) {
++        if (useCSSMetrics) {
 +            // Match CSS inline layout: round primary font metrics, floor the
 +            // ascent half-leading, and assign the remainder to descent.
 +            const SkScalar roundedAscent = std::round(-metrics.fAscent);
 +            const SkScalar roundedDescent = std::round(metrics.fDescent);
-+            const SkScalar targetHeight = strutStyle.getCSSLineHeight();
++            const SkScalar targetHeight = useCSSLineHeight ? strutStyle.getCSSLineHeight()
++                    : strutStyle.getHeightOverride()
++                    ? static_cast<SkScalar>(std::floor(static_cast<double>(strutStyle.getHeight() * strutStyle.getFontSize()) * 64.0) / 64.0)
++                    : roundedAscent + roundedDescent + std::round(metrics.fLeading);
 +            const SkScalar leading = targetHeight - roundedAscent - roundedDescent;
 +            const SkScalar ascentLeading = std::floor(leading / 2.0f);
 +            strutAscent = -roundedAscent - ascentLeading;
@@ -151,11 +300,11 @@ index c102c2adf3..ab3cdd40b6 100644
              const auto occupiedHeight = metrics.fDescent - metrics.fAscent;
              auto flexibleHeight = strutStyle.getHeight() * strutStyle.getFontSize() - occupiedHeight;
              // Distribute the flexible height evenly over and under.
-@@ -753,6 +768,11 @@ void ParagraphImpl::resolveStrut() {
+@@ -753,6 +772,11 @@ void ParagraphImpl::resolveStrut() {
                  strutLeading);
      }
      fStrutMetrics.setForceStrut(this->paragraphStyle().getStrutStyle().getForceStrutHeight());
-+    if (useCSSLineHeight) {
++    if (useCSSMetrics) {
 +        // Preserve the 26.6-canonical authored height for each line. The
 +        // default SkParagraph policy rounds every line height to an integer.
 +        fStrutMetrics.setRoundHeight(false);
@@ -164,7 +313,7 @@ index c102c2adf3..ab3cdd40b6 100644
  
  BlockRange ParagraphImpl::findAllBlocks(TextRange textRange) {
 diff --git a/modules/skparagraph/src/ParagraphStyle.cpp b/modules/skparagraph/src/ParagraphStyle.cpp
-index 4b02a47f63..3ff28881a7 100644
+index 4b02a47..3ff2888 100644
 --- a/modules/skparagraph/src/ParagraphStyle.cpp
 +++ b/modules/skparagraph/src/ParagraphStyle.cpp
 @@ -16,6 +16,7 @@ StrutStyle::StrutStyle() {
@@ -175,11 +324,102 @@ index 4b02a47f63..3ff28881a7 100644
      fEnabled = false;
  }
  
+diff --git a/modules/skparagraph/src/Run.cpp b/modules/skparagraph/src/Run.cpp
+index 3b62307..b4507ca 100644
+--- a/modules/skparagraph/src/Run.cpp
++++ b/modules/skparagraph/src/Run.cpp
+@@ -21,7 +21,8 @@ Run::Run(ParagraphImpl* owner,
+          bool useHalfLeading,
+          SkScalar baselineShift,
+          size_t index,
+-         SkScalar offsetX)
++         SkScalar offsetX,
++         bool heightOverride)
+     : fOwner(owner)
+     , fTextRange(firstChar + info.utf8Range.begin(), firstChar + info.utf8Range.end())
+     , fClusterRange(EMPTY_CLUSTERS)
+@@ -33,6 +34,7 @@ Run::Run(ParagraphImpl* owner,
+     , fOffsets(fGlyphData->offsets)
+     , fClusterIndexes(fGlyphData->clusterIndexes)
+     , fHeightMultiplier(heightMultiplier)
++    , fHeightOverride(heightOverride)
+     , fUseHalfLeading(useHalfLeading)
+     , fBaselineShift(baselineShift)
+ {
+@@ -50,6 +52,7 @@ Run::Run(ParagraphImpl* owner,
+     fClusterIndexes.push_back_n(info.glyphCount + 1);
+     info.fFont.getMetrics(&fFontMetrics);
+ 
++    fPlaceholderIndex = std::numeric_limits<size_t>::max();
+     this->calculateMetrics();
+ 
+     // To make edge cases easier:
+@@ -58,19 +61,39 @@ Run::Run(ParagraphImpl* owner,
+     fClusterIndexes[info.glyphCount] = this->leftToRight() ? info.utf8Range.end() : info.utf8Range.begin();
+     fEllipsis = false;
+     fHyphen = false;
+-    fPlaceholderIndex = std::numeric_limits<size_t>::max();
+ }
+ 
+ void Run::calculateMetrics() {
+     fCorrectAscent = fFontMetrics.fAscent - fFontMetrics.fLeading * 0.5;
+     fCorrectDescent = fFontMetrics.fDescent + fFontMetrics.fLeading * 0.5;
+     fCorrectLeading = 0;
+-    if (SkScalarNearlyZero(fHeightMultiplier)) {
++    // Placeholder ascent/descent describe an authored box, not font metrics.
++    const bool cssMetrics = !this->isPlaceholder() && fOwner &&
++            (fOwner->paragraphStyle().getStrutStyle().getCSSMetrics() ||
++             fOwner->paragraphStyle().getStrutStyle().getCSSLineHeight() >= 0);
++    if (!fHeightOverride && SkScalarNearlyZero(fHeightMultiplier)) {
++        if (cssMetrics) {
++            const SkScalar ascent = std::round(-fFontMetrics.fAscent);
++            const SkScalar descent = std::round(fFontMetrics.fDescent);
++            const SkScalar leading = std::round(fFontMetrics.fLeading);
++            const SkScalar ascentLeading = std::floor(leading / 2.0f);
++            fCorrectAscent = -ascent - ascentLeading;
++            fCorrectDescent = descent + leading - ascentLeading;
++        }
+         return;
+     }
+     const auto runHeight = fHeightMultiplier * fFont.getSize();
+     const auto fontIntrinsicHeight = fCorrectDescent - fCorrectAscent;
+-    if (fUseHalfLeading) {
++    if (fHeightOverride && cssMetrics) {
++        // Match the opted-in CSS strut's metric policy for each inline run.
++        const SkScalar ascent = std::round(-fFontMetrics.fAscent);
++        const SkScalar descent = std::round(fFontMetrics.fDescent);
++        const SkScalar target = static_cast<SkScalar>(std::floor(static_cast<double>(runHeight) * 64.0) / 64.0);
++        const SkScalar leading = target - ascent - descent;
++        const SkScalar ascentLeading = std::floor(leading / 2.0f);
++        fCorrectAscent = -ascent - ascentLeading;
++        fCorrectDescent = descent + leading - ascentLeading;
++    } else if (fUseHalfLeading) {
+         const auto extraLeading = (runHeight - fontIntrinsicHeight) / 2;
+         fCorrectAscent -= extraLeading;
+         fCorrectDescent += extraLeading;
 diff --git a/modules/skparagraph/src/Run.h b/modules/skparagraph/src/Run.h
-index b56e7a6ab2..b77b44d405 100644
+index b56e7a6..63db0ba 100644
 --- a/modules/skparagraph/src/Run.h
 +++ b/modules/skparagraph/src/Run.h
-@@ -377,11 +377,13 @@ public:
+@@ -61,7 +61,8 @@ public:
+         bool useHalfLeading,
+         SkScalar baselineShift,
+         size_t index,
+-        SkScalar shiftX);
++        SkScalar shiftX,
++        bool heightOverride = false);
+     Run(const Run&) = default;
+     Run& operator=(const Run&) = delete;
+     Run(Run&&) = default;
+@@ -207,6 +208,7 @@ private:
+ 
+     SkFontMetrics fFontMetrics;
+     const SkScalar fHeightMultiplier;
++    const bool fHeightOverride;
+     const bool fUseHalfLeading;
+     const SkScalar fBaselineShift;
+     SkScalar fCorrectAscent;
+@@ -377,11 +379,13 @@ public:
      InternalLineMetrics() {
          clean();
          fForceStrut = false;
@@ -193,7 +433,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      InternalLineMetrics(SkScalar a, SkScalar d, SkScalar l) {
-@@ -392,6 +394,7 @@ public:
+@@ -392,6 +396,7 @@ public:
          fRawDescent = d;
          fRawLeading = l;
          fForceStrut = false;
@@ -201,7 +441,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      InternalLineMetrics(SkScalar a, SkScalar d, SkScalar l, SkScalar ra, SkScalar rd, SkScalar rl) {
-@@ -402,6 +405,7 @@ public:
+@@ -402,6 +407,7 @@ public:
          fRawDescent = rd;
          fRawLeading = rl;
          fForceStrut = false;
@@ -209,7 +449,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      InternalLineMetrics(const SkFont& font, bool forceStrut) {
-@@ -414,6 +418,7 @@ public:
+@@ -414,6 +420,7 @@ public:
          fRawDescent = metrics.fDescent;
          fRawLeading = metrics.fLeading;
          fForceStrut = forceStrut;
@@ -217,7 +457,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      void add(Run* run) {
-@@ -445,6 +450,7 @@ public:
+@@ -445,6 +452,7 @@ public:
          fRawAscent = SK_ScalarMax;
          fRawDescent = SK_ScalarMin;
          fRawLeading = 0;
@@ -225,7 +465,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      bool isClean() {
-@@ -466,6 +472,7 @@ public:
+@@ -466,12 +474,14 @@ public:
              metrics.fRawAscent = fRawAscent;
              metrics.fRawDescent = fRawDescent;
              metrics.fRawLeading = fRawLeading;
@@ -233,7 +473,14 @@ index b56e7a6ab2..b77b44d405 100644
          } else {
              // This is another of those flutter changes. To be removed...
              metrics.fAscent = std::min(metrics.fAscent, fAscent - fLeading / 2.0f);
-@@ -481,7 +488,10 @@ public:
+             metrics.fDescent = std::max(metrics.fDescent, fDescent + fLeading / 2.0f);
+             metrics.fRawAscent = std::min(metrics.fRawAscent, fRawAscent - fRawLeading / 2.0f);
+             metrics.fRawDescent = std::max(metrics.fRawDescent, fRawDescent + fRawLeading / 2.0f);
++            metrics.fRoundHeight = metrics.fRoundHeight && fRoundHeight;
+         }
+     }
+ 
+@@ -481,7 +491,10 @@ public:
      }
  
      SkScalar height() const {
@@ -245,7 +492,7 @@ index b56e7a6ab2..b77b44d405 100644
      }
  
      void update(SkScalar a, SkScalar d, SkScalar l) {
-@@ -505,9 +515,11 @@ public:
+@@ -505,9 +518,11 @@ public:
      SkScalar rawAscent() const { return fRawAscent; }
      SkScalar rawDescent() const { return fRawDescent; }
      void setForceStrut(bool value) { fForceStrut = value; }
@@ -257,3 +504,136 @@ index b56e7a6ab2..b77b44d405 100644
  
      friend class ParagraphImpl;
      friend class TextWrapper;
+diff --git a/modules/skparagraph/src/TextLine.cpp b/modules/skparagraph/src/TextLine.cpp
+index b9c2466..139f644 100644
+--- a/modules/skparagraph/src/TextLine.cpp
++++ b/modules/skparagraph/src/TextLine.cpp
+@@ -655,12 +655,16 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+ 
+     class ShapeHandler final : public SkShaper::RunHandler {
+     public:
+-        ShapeHandler(SkScalar lineHeight,
++        ShapeHandler(ParagraphImpl* owner,
++                     bool heightOverride,
++                     SkScalar lineHeight,
+                      bool useHalfLeading,
+                      SkScalar baselineShift,
+                      const SkString& ellipsis,
+                      bool isHyphen)
+             : fRun(nullptr)
++            , fOwner(owner)
++            , fHeightOverride(heightOverride)
+             , fLineHeight(lineHeight)
+             , fUseHalfLeading(useHalfLeading)
+             , fBaselineShift(baselineShift)
+@@ -677,7 +681,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+ 
+         Buffer runBuffer(const RunInfo& info) override {
+             SkASSERT(!fRun);
+-            fRun = std::make_unique<Run>(nullptr, info, 0, fLineHeight, fUseHalfLeading, fBaselineShift, 0, 0);
++            fRun = std::make_unique<Run>(fOwner, info, 0, fLineHeight, fUseHalfLeading,
++                                         fBaselineShift, 0, 0, fHeightOverride);
+             return fRun->newRunBuffer();
+         }
+ 
+@@ -692,6 +697,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+         void commitLine() override {}
+ 
+         std::unique_ptr<Run> fRun;
++        ParagraphImpl* fOwner;
++        bool fHeightOverride;
+         SkScalar fLineHeight;
+         bool fUseHalfLeading;
+         SkScalar fBaselineShift;
+@@ -713,7 +720,9 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+     }
+ 
+     auto shaped = [&](sk_sp<SkTypeface> typeface, sk_sp<SkFontMgr> fallback) -> std::unique_ptr<Run> {
+-        ShapeHandler handler(run.heightMultiplier(),
++        ShapeHandler handler(fOwner,
++                             textStyle.getHeightOverride(),
++                             run.heightMultiplier(),
+                              run.useHalfLeading(),
+                              run.baselineShift(),
+                              ellipsis,
+diff --git a/modules/skparagraph/src/TextStyle.cpp b/modules/skparagraph/src/TextStyle.cpp
+index de2dee3..155c433 100644
+--- a/modules/skparagraph/src/TextStyle.cpp
++++ b/modules/skparagraph/src/TextStyle.cpp
+@@ -109,6 +109,8 @@ bool TextStyle::equalsByFonts(const TextStyle& that) const {
+            nearlyEqual(fLetterSpacing, that.fLetterSpacing) &&
+            nearlyEqual(fWordSpacing, that.fWordSpacing) &&
+            nearlyEqual(fHeight, that.fHeight) &&
++           fHeightOverride == that.fHeightOverride &&
++           fHalfLeading == that.fHalfLeading &&
+            nearlyEqual(fBaselineShift, that.fBaselineShift) &&
+            nearlyEqual(fFontSize, that.fFontSize) &&
+            fLocale == that.fLocale;
+@@ -155,6 +157,7 @@ bool TextStyle::matchOneAttribute(StyleType styleType, const TextStyle& other) c
+                    fFontFamilies == other.fFontFamilies &&
+                    fFontSize == other.fFontSize &&
+                    fHeight == other.fHeight &&
++                   fHeightOverride == other.fHeightOverride &&
+                    fHalfLeading == other.fHalfLeading &&
+                    fBaselineShift == other.fBaselineShift &&
+                    fFontArguments == other.fFontArguments;
+diff --git a/modules/skparagraph/src/TextWrapper.cpp b/modules/skparagraph/src/TextWrapper.cpp
+index 718687c..4edf10d 100644
+--- a/modules/skparagraph/src/TextWrapper.cpp
++++ b/modules/skparagraph/src/TextWrapper.cpp
+@@ -49,7 +49,7 @@ struct LineBreakerWithLittleRounding {
+ 
+ // Since we allow cluster clipping when they don't fit
+ // we have to work with stretches - parts of clusters
+-void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack) {
++void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack, bool allowEmergencyWrap) {
+ 
+     reset();
+     fEndLine.metrics().clean();
+@@ -64,7 +64,8 @@ void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool appl
+         } else if (
+                 // TODO: Trying to deal with flutter rounding problem. Must be removed...
+                 SkScalar width = fWords.width() + fClusters.width() + cluster->width();
+-                breaker.breakLine(width)) {
++                breaker.breakLine(width) &&
++                (allowEmergencyWrap || !fWords.empty() || cluster->run().isPlaceholder())) {
+             if (cluster->isWhitespaceBreak()) {
+                 // It's the end of the word
+                 fClusters.extend(cluster);
+@@ -90,6 +91,13 @@ void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool appl
+                 break;
+             }
+ 
++            // CSS normal wrapping moves a whole word to the next line. With
++            // no preceding word the overflow branch above is skipped, so an
++            // oversized first word remains intact until a legal break.
++            if (!allowEmergencyWrap) {
++                break;
++            }
++
+             // Walk further to see if there is a too long word, cluster or glyph
+             SkScalar nextWordLength = fClusters.width();
+             SkScalar nextShortWordLength = nextWordLength;
+@@ -303,7 +311,8 @@ void TextWrapper::breakTextIntoLines(ParagraphImpl* parent,
+     bool needEllipsis = false;
+     while (fEndLine.endCluster() != end) {
+ 
+-        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack());
++        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack(),
++                        parent->paragraphStyle().getAllowEmergencyWrap());
+ 
+         auto lastLine = (hasEllipsis && unlimitedLines) || fLineNumber >= maxLines;
+         needEllipsis = hasEllipsis && !endlessLine && lastLine;
+diff --git a/modules/skparagraph/src/TextWrapper.h b/modules/skparagraph/src/TextWrapper.h
+index d4b89cf..e17448a 100644
+--- a/modules/skparagraph/src/TextWrapper.h
++++ b/modules/skparagraph/src/TextWrapper.h
+@@ -213,7 +213,7 @@ private:
+         fHardLineBreak = false;
+     }
+ 
+-    void lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack);
++    void lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack, bool allowEmergencyWrap);
+     void moveForward(bool hasEllipsis);
+     void trimEndSpaces(TextAlign align);
+     std::tuple<Cluster*, size_t, SkScalar> trimStartSpaces(Cluster* endOfClusters);

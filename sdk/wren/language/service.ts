@@ -219,7 +219,13 @@ const analyses = new Map<string, UnitScopes>();
 function analyze(source: string): UnitScopes {
   let a = analyses.get(source);
   if (!a) {
+    const started = performance.now();
     a = analyzeUnit(source);
+    langDebug("analyze", {
+      bytes: source.length,
+      tokens: a.tokens.length,
+      ms: performance.now() - started,
+    });
     analyses.set(source, a);
     // A small cache: the files open in an editor, a few edits deep.
     if (analyses.size > 64) analyses.delete(analyses.keys().next().value!);
@@ -1818,11 +1824,22 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       case "member": {
         const { owner, member } = r;
         if (!owner || !member) return null;
+        // A constructor makes an instance of the class the call names (a
+        // subclass included), and says so — the library's typed one-liner
+        // carries no result of its own, since `construct` cannot be
+        // annotated. It is read on that class, and is not `static`.
+        const ctor = member.kind === "constructor";
+        const made = r.type && !isStaticType(r.type) ? r.type : undefined;
+        const on = (ctor ? made && classNameOf(made) : undefined) || owner.name;
         const head = (
-          member.typed ??
-          memberHead(member, r.type && !isStaticType(r.type) ? { returns: r.type } : {})
+          member.typed
+            ? `${member.typed}${ctor && made ? ` as ${printType(made)}` : ""}`
+            : memberHead(member, {
+                ...(made ? { returns: made } : {}),
+                ...(ctor ? { constructorResult: true } : {}),
+              })
         ).replace(/^(static|construct) /, "");
-        const text = `${member.isStatic ? "static " : ""}${owner.name}.${head}`;
+        const text = `${member.isStatic && !ctor ? "static " : ""}${on}.${head}`;
         const where =
           fromSource(owner) && member.definition?.kind === "source"
             ? `Declared in ${owner.name}, ${lineOfDef(member.definition)}.`
@@ -1874,7 +1891,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           : m.kind === "getter" || m.kind === "constant"
             ? "property"
             : "method",
-      detail: m.typed ?? m.display.replace(/^(static|construct) /, ""),
+      // A constructor's row says what the call makes (`new() as Button`).
+      detail: `${m.typed ?? m.display.replace(/^(static|construct) /, "")}${
+        m.kind === "constructor" && viaClass ? ` as ${viaClass}` : ""
+      }`,
       ...(m.description || owner.name
         ? { info: [m.description, `${owner.name}`].filter(Boolean).join("\n\n") }
         : {}),
@@ -2095,13 +2115,19 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // In the notation, seen from the receiver (`List(of Num).add(item as
     // Num)`); a core primitive's names come from its page's heading, and an
     // unannotated override's result from what it overrides.
-    const returns = m.typed ? undefined : inferMember(owner, m);
+    // A constructor makes an instance of the class the call names, whether
+    // or not the library typed its signature.
+    const ctor = m.kind === "constructor";
+    const made = ctor ? classType(classNameOf(via) ?? owner.name) : undefined;
+    const returns = made ?? (m.typed ? undefined : inferMember(owner, m));
     const head = (
-      m.typed ??
-      memberHead(m, {
-        seen: (t) => asSeenFrom(t, via, owner.name, env),
-        ...(returns ? { returns } : {}),
-      })
+      m.typed
+        ? `${m.typed}${made ? ` as ${printType(made)}` : ""}`
+        : memberHead(m, {
+            seen: (t) => asSeenFrom(t, via, owner.name, env),
+            ...(returns ? { returns } : {}),
+            ...(ctor ? { constructorResult: true } : {}),
+          })
     ).replace(/^(static|construct) /, "");
     const label = `${prefix}${head}`;
     return {
@@ -2434,6 +2460,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // What the program declares and every place it is used, resolved by the
   // same rules as the rest of this file.
   const index: SymbolIndex = createSymbolIndex({
+    trace: (phase, details) => langDebug(phase, details),
     provider,
     library: opts.library,
     units: () => provider.units(),

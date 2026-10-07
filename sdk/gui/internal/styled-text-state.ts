@@ -19,12 +19,13 @@ import {
   type RunFormat,
   type StyledContent,
 } from "../styled-text.ts";
-import { resolveRun, toRun } from "./run-access.ts";
+import { resolveRun, toRun, formatRunValue } from "./run-access.ts";
 
 export function rangeFormat(format: RunFormat): TextRangeFormat {
   const out: { -readonly [K in keyof TextRangeFormat]: TextRangeFormat[K] } = {};
   if (format.weight) out.weight = format.weight;
   if (format.italic !== undefined) out.italic = format.italic;
+  if (format.fontStyle !== undefined) out.fontStyle = format.fontStyle;
   if (format.underline !== undefined) out.underline = format.underline;
   if (format.underline && format.underlineStyle === "dotted") out.underlineStyle = "dotted";
   if (format.code) out.chip = true;
@@ -107,7 +108,11 @@ function formatRun(text: string, format: TextRangeFormat): Run {
   if (format.family) value = value.font(format.family);
   if (format.opacity !== undefined) value = value.opacity(format.opacity);
   if (format.baseline) value = value.baseline(format.baseline);
-  return value;
+  return formatRunValue(value, {
+    ...(format.weight === undefined ? {} : { weight: format.weight }),
+    ...(format.italic === undefined ? {} : { italic: format.italic }),
+    ...(format.fontStyle === undefined ? {} : { fontStyle: format.fontStyle }),
+  });
 }
 
 /** Runs from the closed state (an editor's import): the inverse of

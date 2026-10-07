@@ -214,11 +214,9 @@ canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
 #content > * { pointer-events: auto; }
 #content.fonts-loaded { opacity: 1; }
 
-#content p, #content h2 {
+#content p {
   border-radius: 0;
   padding: 10px 10px;
-}
-#content p {
   font-family: 'Cairo', sans-serif;
   font-size: 18px;
   font-weight: 400;
@@ -228,22 +226,11 @@ canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
   cursor: var(--cursor-text);
   color: rgb(var(--c-fg) / 0.65);
 }
-#content h2:hover { background: rgb(var(--c-accent) / 0.06); }
-
-h2 {
-  font-family: 'Cairo', sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  margin-top: 50px;
-  cursor: var(--cursor-text);
-  color: rgb(var(--c-fg) / 0.45);
-}
-
-/* The /dev/codebutler footer h1 lived here in the pre-taskbar layout.
-   It's been replaced by the Start menu's "eric@codebutler:~ $" banner
-   as the personal-branding surface. */
+/* The old homepage's section headings (a Cairo, uppercase, dimmed global
+   \`h2\` with dashed dividers) and its footer \`h1\` lived here in the
+   pre-taskbar layout. They are gone: the desktop draws no heading elements
+   of its own, and bare \`h1\`/\`h2\` rules in this layer reached into every
+   window body — Page documents' headings were their only remaining match. */
 
 /* Form controls — global defaults so every app gets the same look.
    Apps can override with their own classes when they need to. We use
@@ -602,16 +589,6 @@ progress:not([value])::-webkit-progress-bar {
 .fade-in.visible {
   opacity: 1;
   transform: scale(1);
-}
-
-/* Section dividers */
-#content h2::before {
-  content: '';
-  display: block;
-  width: 100%;
-  height: 0;
-  border-top: 1px dashed rgb(var(--c-accent) / 0.15);
-  margin-bottom: 10px;
 }
 
 /* Vignette overlay */
@@ -1038,10 +1015,6 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    live here. */
 @media (prefers-color-scheme: dark) {
   #content p              { color: rgb(var(--c-fg) / 0.95); }
-  #content h2:hover       { background: rgb(var(--c-accent) / 0.05); }
-  h2                      { color: rgb(var(--c-fg) / 0.95); }
-  h1                      { color: rgb(var(--c-accent) / 0.35); }
-  #content h2::before     { border-top-color: rgb(var(--c-accent) / 0.12); }
   .subtitle               { color: rgb(var(--c-fg) / 0.35); }
   .links a                { color: rgb(var(--c-accent) / 0.65); }
   .links a:hover          { color: rgb(var(--c-fg) / 0.8); background: rgb(var(--c-accent) / 0.05); }

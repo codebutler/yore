@@ -17,7 +17,7 @@ import { desktopFontsLoaded } from "../../../platform/renderer/dom/desktop-boots
 import { viewport } from "../../../platform/viewport.ts";
 import {
   bindWindowFrame,
-  installBrowserFrameBridges,
+  browserDesktopPolicy,
   registerSemanticWindow,
   semanticWindowHandle,
 } from "./semantic-window.ts";
@@ -43,9 +43,9 @@ export function browserWindowRoot(
   environment: UiEnvironment,
   presentation: BrowserWindowPresentation,
 ): DesktopRootHost {
-  installBrowserFrameBridges();
   return createDomWindowRoot(environment, {
     ...presentation,
+    policy: browserDesktopPolicy,
     register: registerSemanticWindow,
     genieEnabled: () => fxEnabled("genie"),
     mount: (win, renderer, root, env) => widgetKernel(win).mount(renderer, root, env),

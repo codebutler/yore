@@ -6,8 +6,15 @@ import {
   modalHostElement,
   hostModal,
   attachSheet,
+  setDialogWorkingAreaProvider,
+  type DialogArea,
   type ModalHost,
 } from "./dialog-host.ts";
+import {
+  registerDesktopPointerBridge,
+  registerWindowFrameDetachBridge,
+  registerWindowFrameOwnerBridge,
+} from "./window-frame-renderer.ts";
 import { hostsEnabled, wrapWindow } from "./compositor.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetId, WidgetRenderer } from "../types.ts";
@@ -15,6 +22,19 @@ import type { WidgetId, WidgetRenderer } from "../types.ts";
 export interface BrowserWindowPresentation {
   readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
   readonly loadCanvasKit: CanvasKitLoader;
+}
+
+/** The desktop policy the DOM renderer's frame callbacks reach. The window
+ *  system supplies it; this root installs it as the renderer's bridges. */
+export interface DomDesktopPolicy {
+  /** A frame is about to leave the document. */
+  detach(frame: WindowHandle): void;
+  /** A frame was given (or lost) an owner window. */
+  setOwner(frame: WindowHandle, owner: WindowHandle | null): void;
+  /** The bare desktop was pressed. */
+  deactivateDesktop(): void;
+  /** Where dialogs centre and maximized sheets fit. */
+  workingArea(): DialogArea;
 }
 
 interface DomWindowPresentationRequest {
@@ -40,8 +60,14 @@ export function createDomWindowRoot(
     ): UiMount;
     frameId(win: Window): WidgetId;
     zIndex(win: Window): number | null;
+    policy: DomDesktopPolicy;
   },
 ) {
+  const { policy } = presentation;
+  registerWindowFrameDetachBridge((frame) => policy.detach(frame));
+  registerWindowFrameOwnerBridge((frame, owner) => policy.setOwner(frame, owner));
+  registerDesktopPointerBridge(() => policy.deactivateDesktop());
+  setDialogWorkingAreaProvider(() => policy.workingArea());
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination
   // through nested sheets so a child of a screen modal cannot fall behind the

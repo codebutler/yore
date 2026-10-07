@@ -73,10 +73,10 @@ export const FRAME_UNSAVED_CLOSE = {
 ```
 
 The DOM's CSS is now generated from that value instead of a hand-typed
-`rgb(200, 60, 60) 28%`, so the two renderers can't drift. The advisor pass
-on the plan was blunt about the alternative — a command the DOM honors and
-Skia swallows is exactly the silent gap this epic exists to kill — so Skia
-had to actually paint it:
+`rgb(200, 60, 60) 28%`, so the two renderers can't drift. Review
+of the plan pushed back on the easy alternative — a command the DOM honors
+and Skia swallows is exactly the silent gap this epic exists to kill — so
+Skia had to actually paint it:
 
 ![Three windows on the Skia renderer; the top one's close button carries the pink unsaved wash](assets/window-state-on-the-semantic-window/skia-unsaved-close.png)
 
@@ -143,16 +143,21 @@ There's no native desktop in this sandbox, so the proof is a new Bun test,
 uses: a Skia environment, the desktop window system and the shared mount
 transaction, with no DOM in the process. It drives minimize, restore by
 mount id, the unsaved paint, close actions, a progress dialog's ×,
-virtual-desktop moves, the carry commands and focus restore. On `main`,
-every one of those either did nothing or threw.
+virtual-desktop moves, the carry commands and focus restore. Minimizing by
+Window and moving between desktops already worked natively — their DOM
+writes were extras. The rest did not: `restoreWindow("dock-amp")` found
+nothing, `progressDialog` threw, a dialog's close action was never stored,
+the unsaved mark and the prompt reading it fell through to another flag, a
+carried member's settle never fired, and focus was never restored.
 
 ## What's left
 
 The two files that still import `renderer/dom` under `sdk/system/windows`
-are browser host glue. One is the handle map and the DOM bridges, which now
-live together in `semantic-window.ts` and are installed by
-`browserWindowRoot`. The other is `browser-window-mounts.ts`'s bootstrap
-imports. Both belong to #1502, which moves the browser composition out of
+are browser host glue. One is `semantic-window.ts`: the handle map and the
+desktop policy the DOM renderer calls back into. The DOM window root now
+registers those bridges itself from a policy object the window system hands
+it, instead of policy importing the renderer to install them. The other is
+`browser-window-mounts.ts`'s bootstrap imports. Both belong to #1502, which moves the browser composition out of
 shared code. Native still rejects tray-minimizing windows (`trayId`). That
 goes through shell anchors, which is D5, also #1502's.
 

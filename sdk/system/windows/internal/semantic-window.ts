@@ -3,9 +3,10 @@
 // lives on the semantic Window (window-state.ts, window-policy-state.ts and
 // accepted frame state). What remains here is the browser host's own wiring:
 // the handle <-> Window map, the frame-lifetime observers that keep the
-// registry honest when the DOM removes a frame, and the bridges the DOM
-// renderer calls back into. The browser root installs it (browserWindowRoot);
-// the native host never loads it.
+// registry honest when the DOM removes a frame, and the desktop policy the DOM
+// renderer calls back into. Only the browser root (browserWindowRoot) puts it
+// to work; on the native host the module may load (mount.ts re-exports from
+// browser-window-mounts.ts) but nothing registers a frame.
 
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -13,12 +14,6 @@ import {
   WindowHandle,
   type WindowHandle as WindowHandleType,
 } from "../../../platform/renderer/dom/window.ts";
-import {
-  registerDesktopPointerBridge,
-  registerWindowFrameDetachBridge,
-  registerWindowFrameOwnerBridge,
-} from "../../../platform/renderer/dom/window-frame-renderer.ts";
-import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dom/dialog-host.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { workingArea } from "./index.ts";
@@ -112,18 +107,16 @@ export function bindWindowFrame(
   });
 }
 
-let bridgesInstalled = false;
-
-/** Install the window system's answers to the DOM renderer's callbacks. */
-export function installBrowserFrameBridges(): void {
-  if (bridgesInstalled) return;
-  bridgesInstalled = true;
-  registerWindowFrameDetachBridge((frame) => {
-    // The renderer invokes this bridge immediately BEFORE native removal.
-    // Capture semantic identity now, but publish settlement from the
-    // handle's real disconnect boundary. app-mount's earlier disconnect owner
-    // disposes the MountedWidgetTree first, so subscribers observe a
-    // completed lifetime and never need a post-disposal handle lookup.
+/** The window system's answers to the DOM renderer's frame callbacks; the
+ *  DOM window root installs them as the renderer's bridges (its
+ *  DomDesktopPolicy, checked where browserWindowRoot hands it over). */
+export const browserDesktopPolicy = Object.freeze({
+  detach(frame: WindowHandleType) {
+    // The renderer invokes this immediately BEFORE native removal. Capture
+    // semantic identity now, but publish settlement from the handle's real
+    // disconnect boundary. app-mount's earlier disconnect owner disposes the
+    // MountedWidgetTree first, so subscribers observe a completed lifetime and
+    // never need a post-disposal handle lookup.
     const registration = registrations.get(frame);
     if (registration?.current()) {
       const settle = registration.detachedSettlement();
@@ -138,14 +131,14 @@ export function installBrowserFrameBridges(): void {
     // mounted disposal.
     const semanticWindow = semanticWindowForHandle(frame);
     if (semanticWindow) desktopWindowSystem().removeFromActiveStack(semanticWindow);
-  });
-  registerWindowFrameOwnerBridge((frame, owner) => {
+  },
+  setOwner(frame: WindowHandleType, owner: WindowHandleType | null) {
     const semanticWindow = semanticWindowForHandle(frame);
     if (!semanticWindow) return;
     desktopWindowSystem().setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
-  });
-  registerDesktopPointerBridge(() => {
+  },
+  deactivateDesktop() {
     desktopWindowSystem().deactivateDesktop();
-  });
-  setDialogWorkingAreaProvider(workingArea);
-}
+  },
+  workingArea,
+});

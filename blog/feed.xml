@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T18:34:00Z</updated>
+  <updated>2026-10-07T19:30:00Z</updated>
+  <entry>
+    <title>Typing into Page on the Skia renderer</title>
+    <id>2026-10-07-typing-into-page-on-skia</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-typing-into-page-on-skia.md"/>
+    <published>2026-10-07T19:30:00Z</published>
+    <updated>2026-10-07T19:30:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="editing"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="input"/>
+    <summary>Wiring keys, text, IME and the mouse from SDL into the shared rich editing owner, and checking every step against the browser on the same journey — which found two bugs in browser Page that nobody had noticed, and one that the native port had inherited.</summary>
+    <link rel="related" href="73616cf1-069d-4c51-b9d9-9c3465c86623" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-typing-into-page-on-skia.md"/>
+  </entry>
   <entry>
     <title>Page opens on the Skia renderer</title>
     <id>2026-10-07-page-opens-on-skia</id>

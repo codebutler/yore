@@ -86,6 +86,9 @@ const light = [
   // The TypeScript tree reorganization (docs/superpowers/plans/2026-09-24-ts-tree-reorg.md).
   ["bun", ["scripts/check-public-imports.mjs"]],
   ["bun", ["scripts/check-layer-direction.mjs"]],
+  // Renderer-boundary rule 4 (.claude/rules/platform-layering.md): shared
+  // services and shell chrome stay off the DOM renderer.
+  ["bun", ["scripts/check-renderer-dom-imports.mjs"]],
   ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 

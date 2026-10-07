@@ -87,6 +87,8 @@ Its messages contain cell values and geometry. The DOM implementation paints
 those cells on a canvas; Skia paints the same state through the existing
 renderer. The pinned vendor artifacts did not change.
 
+![Terminal on the browser Skia desktop, showing shell input, prompt marks and ANSI colors.](./assets/terminal-policy-before-pixels/skia.png)
+
 Stable positions were more subtle than row numbers. A resize can reflow a
 prompt into a different row, and the history limit can remove old rows. The
 native engine already has tracked grid references for this. The adapter keeps
@@ -146,7 +148,13 @@ the PTY's column count. Measuring on a detached canvas restored the reference's
 ## Verification has boundaries too
 
 The real WASM model, worker adoption, native key modes and CanvasKit pixels
-run headlessly. The browser comparison exercises actual Terminal typing,
+run headlessly. A temporary integration of the pending browser Skia host also
+runs the actual Terminal app. That caught two errors the first pixel test did
+not: pointer coordinates included the window's content offset, and a completed
+selection retained its pointer lifetime, blocking the next resize gesture.
+Both now have targeted regression coverage. Clipboard-event testing also
+preserves paste provenance through the host text-input boundary, so bracketed
+paste is not mistaken for ordinary typing. The browser comparison exercises actual Terminal typing,
 scrollback, search, copy, resize, colors and host OSC effects. The native SDL
 shell journey is checked in as an opt-in test, but the local FFI cache predates
 a required symbol. Attempting an isolated rebuild then hit the cache's source

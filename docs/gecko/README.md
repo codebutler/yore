@@ -14,19 +14,39 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
-published the verified IPv6 image on 2026-10-06 UTC. The live ISO is
-`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
-(70,516,736 bytes), with wrapper `0d638b2c2b142c86a2e3955f70abf0575f80d1ef`
-and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1426) includes the exact
-[pointer](./candidate-0d638b2.json), local and independent-publisher IPv6 checks,
-and all 148 passing browser regressions. A fresh profile downloaded the exact
-image through the normal installer and rendered a literal-IPv6 page with its
-heading, paragraph, table, and themed form input.
+[Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)
+published the combined native-save and YoreUI scrollbar disc on 2026-10-06 UTC.
+The live ISO is
+`3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed`
+(70,451,200 bytes), with wrapper `2c370e93129aec638bab7f0b3c13638c3e745b14`
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`. The tested wrapper
+has the same tree as merged engine `490ac0750b91252b1574443967bbfe73cdb33d58`.
+[Release evidence](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-2c370e9)
+and the [exact pointer](./candidate-2c370e9.json) identify the verified bytes.
 
-The previous native-picker/font image remains available for rollback at
-`history/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.json`.
+On deployed Surf, the public image passed 144 checks:
+[18 scrollbars](./candidate-2c370e9-scrollbars.json),
+[57 browser/WebGL/form-theme and engine replacement](./candidate-2c370e9-browser.json),
+[23 saves](./candidate-2c370e9-saves.json),
+[33 pickers/fonts](./candidate-2c370e9-inputs.json), and
+[13 redraw checks](./candidate-2c370e9-repaint.json), with zero pixel mismatches
+and no resize. The real [fresh installer](./candidate-2c370e9-fresh-install.json)
+and [production upgrade plus six reloads](./candidate-2c370e9-upgrade-production.json)
+retained the exact candidate hash. These pre-promotion tests substitute only the
+channel manifest; the ISO download, installer UI, integrity verification and
+engine stay real. [Local upgrade/reload evidence](./candidate-2c370e9-upgrade-local.json)
+uses the production-shaped development server.
+
+After promotion, [fresh installation](./candidate-2c370e9-live-fresh.json) and
+[upgrade plus six reloads](./candidate-2c370e9-live-upgrade.json) passed against
+the real live channel with native fetch and no manifest override. Both retained
+the exact promoted hash. The archived rollback pointer matches the previous
+live pointer byte for byte.
+
+The previous redraw image remains available for rollback at
+`history/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.json`.
+Its [historical release evidence](https://github.com/codebutler/pc/pull/1450)
+and [pointer](./candidate-dbc43e5.json) remain available.
 The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
 [installer report](./candidate-616ead7-installers.json) retain their historical
 results, including the separate discovery and startup investigations.
@@ -34,6 +54,134 @@ results, including the separate discovery and startup investigations.
 Surf uses Gecko as its only browser engine; the start and connection screens
 are native YoreUI widgets. The package installs on first navigation.
 Earlier candidate sections below retain their pre-promotion state as history.
+
+## Native save bridge
+
+Surf's Save Page, Save Link, Save Image and Save Media actions use the privileged
+engine `save()` command. Ordinary attachment responses and `download` links use
+Gecko's helper-app launcher and transfer observer, retaining the original
+response rather than fetching it again from the host. The minimal GRE supplies
+these components in `EmbedSaves.sys.mjs`; it does not load Firefox's download UI.
+
+The generic `onSave(request, { signal })` callback asks shared YoreUI to choose
+a YoreFS destination. The selected path remains in a host-owned closure. Gecko
+receives only its basename and writes to a unique temporary guest directory.
+On completion, bounded binary chunks cross the bridge and a worker assembles
+the Blob before the host writes it. Errors reach a Save Failed dialog. Existing
+files require replacement confirmation; folders cannot be replaced by a save.
+A path changed during the download requires fresh confirmation.
+
+Save Page is explicitly **HTML only**: it serializes the loaded document with
+absolute links, without bundling its external resources. Resource saves retain
+the current document's principal, referrer and cookie settings. Navigation or
+owner disposal withdraws pending UI and rejects late destination replies.
+This is buffered saving, without a background download manager or streaming API.
+
+The save probe uses actual guest pointer input, the shared destination picker,
+read-only disc errors and VFS byte readback:
+
+```sh
+node scripts/e2e/surf-gecko-saves-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-saves
+```
+
+`GECKO_PROBE_ISO_URL` selects an exact local image. Append `baseline` against the
+shipped host/engine to record its former no-op Save Page action. The probe
+enables compositing, keeps launch flags stable and explicitly shows scrollbars.
+Set `yore.gecko.saveDebug=1` for chooser, destination and write-stage diagnostics.
+This bridge requires its rebuilt engine disc and is included in the live image above.
+
+The [optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37495531080)
+is wrapper `ab76c8440ecff675131b94688dc86837290c3c8d`, still on Puter
+`f08e4aa189eb02015568aea1085dab77a187c330`. Its locally packaged ISO is
+`e5c56e1553dc43f0e9d3830584e31d80993fe8450cff458f49e0a0df9b66f4a9`
+(70,451,200 bytes). This hash identifies local packaging, not a published disc.
+
+Local browser validation passed [23 save checks](candidate-ab76c84-local-saves.json),
+[33 picker/font checks](candidate-ab76c84-local-inputs.json), and
+[13 composited redraw checks](candidate-ab76c84-local-repaint.json). The save
+checks include Unicode filenames, empty and binary payloads, an 8 MiB SHA-256
+comparison, reopening saved HTML, overwrites, read-only and folder errors,
+content-driven navigation and independent window lifetimes. The first candidate
+`c1bce58` failed helper-app downloads because it read the final target instead
+of the completed `.part` file; it is superseded by `ab76c84`.
+
+The approved [prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-ab76c84)
+and [immutable packaging run](https://github.com/codebutler/pc/actions/runs/37509468125)
+produce [candidate `ab76c84`](candidate-ab76c84.json),
+`ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914`
+(70,451,200 bytes). The downloaded release archive matches the tested archive
+byte for byte, and the public disc passes SHA-256 verification. This save-only candidate
+was not promoted; the combined save/scrollbar release above supersedes it.
+
+Using the public image URL directly, the exact published disc passed
+[23 save checks](candidate-ab76c84-saves.json),
+[33 picker/font checks](candidate-ab76c84-inputs.json), and
+[13 composited redraw checks](candidate-ab76c84-repaint.json). All seven redraw
+samples matched the rendered surface with zero pixel mismatches and no resizes.
+The save picker was visually checked in light and dark accent themes, including
+the settled read-only error dialog.
+
+## Native scrollbars
+
+The headless engine's default Android scrollbar backend reserves 6px gutters
+without visible desktop controls. Wrapper `2c370e93129aec638bab7f0b3c13638c3e745b14`
+selects the desktop drawing backend, 16px scrollbars, single end arrows and
+non-overlay behavior. Gecko still owns scroll layout, input and hit testing.
+
+The host's UA stylesheet styles anonymous XUL scrollbar parts using the same
+YoreUI palette, opacity values, borders and shared chevron artwork as desktop
+scrollbars. Keep the outer scrollbar's native appearance: removing it collapses
+the gutter. Theme and accent changes update existing pages and embedded frames.
+Page-authored `scrollbar-width: none` and `overflow: hidden` remain effective.
+
+```sh
+node scripts/e2e/surf-gecko-scrollbars-probe.mjs \
+  http://127.0.0.1:8847 /tmp/candidate.json /tmp/gecko-scrollbars
+```
+
+The probe explicitly disables agent-browser's scrollbar hiding, measures page,
+nested, textarea and iframe gutters, and drives real arrow, drag, wheel and
+keyboard input. Append `baseline` to capture the shipped engine for comparison.
+The [baseline](candidate-2c370e9-scrollbar-baseline.json) measured 6px gutters.
+The [early diagnostic run](candidate-2c370e9-scrollbar-diagnostic.json) passed
+18 checks using explicit temporary preferences. The
+[optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37499193719)
+then passed [all 18 checks from a fresh start](candidate-2c370e9-local-scrollbars.json),
+without diagnostic preference changes. The long-page screenshot confirms a
+16px minimum thumb length.
+
+The [local disc manifest](candidate-2c370e9-local.json) identifies ISO
+`f27976797e262e048fa5875a35ee3a66bab1942085fb602280a8ca13f35e2bf4`
+(70,451,200 bytes). It describes local packaging, not a published candidate.
+The same artifact passed [23 native save checks](candidate-2c370e9-local-saves.json)
+and [13 composited redraw checks](candidate-2c370e9-local-repaint.json), plus
+[55 browser and form-theme checks](candidate-2c370e9-local-browser.json).
+Use `GECKO_PROBE_ISO_URL` with a served local ISO for these local manifests; their
+content-addressed URLs have not been published.
+This change follows the native save bridge (#1456), is tracked by #1465,
+and is included in the combined live image above.
+
+## Installer and reload verification
+
+`scripts/e2e/surf-gecko-reload-probe.mjs BASE OLD_POINTER|fresh EXPECTED_POINTER OUT`
+checks the real installer and exact persisted disc bytes. Upgrade mode performs
+six further desktop/engine reloads. `GECKO_PROBE_CANDIDATE_CHANNEL=1` selects a
+candidate manifest after desktop boot, without substituting any ISO bytes.
+Omit it after promotion to verify the actual live channel and native fetch.
+`GECKO_PROBE_STARTUP_DIAGNOSTICS=0` disables the optional startup observer;
+`GECKO_PROBE_KEEP_OPEN=1` preserves a failed session for investigation.
+
+The [plain-desktop control](./candidate-2c370e9-startup-control.json) reproduced
+#1458 with no Gecko installed: agent-browser 0.38.2's CLI `reload` returned the
+older, non-isolated bootstrap document, with no driver relaunch. A full navigation
+and then `location.reload()` in the same session both booted a newer isolated
+document. The probe now requests a real page reload through agent-browser and
+asserts advancing `performance.timeOrigin` and cross-origin isolation before
+opening Surf. It neither reconnects the debugger nor forces a paint. This
+isolates the failure to the driver's reload path; the internal CDP cause remains
+a driver follow-up. Failed production attempts are retained in
+[the startup investigation report](./candidate-2c370e9-startup-failure.json).
 
 ## IPv6 socket release
 
@@ -48,7 +196,7 @@ and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
 produce [candidate `0d638b2`](./candidate-0d638b2.json),
 `374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
 (70,516,736 bytes). Puter remains pinned to `f08e4aa`.
-This image is now the live channel described above.
+This historical image has been superseded by the redraw release described above.
 
 The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
 and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).

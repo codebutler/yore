@@ -8,6 +8,7 @@ import { desktopWindowSystem } from "./internal/desktop-window-binding.ts";
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
+  closeWindow,
   destroyWindowGroup,
   hideSingleWindow,
   showSingleWindow,
@@ -18,9 +19,15 @@ import { captureProcessScope } from "../apps.ts";
 import { setWindowCloseAction } from "./internal/window-policy-state.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
 import type { Window } from "../../gui/toolkit.ts";
+import type {
+  DocumentLayout,
+  DocumentLayoutTab,
+  DocumentWindowHost,
+  DocumentWindowRequest,
+} from "../../gui/document-layout.ts";
 import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
-import { effect, untrack } from "../../std/signal.ts";
+import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
@@ -414,4 +421,141 @@ export const floatDockPanel: DockFloatHost = {
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };
+
+// ── Editor windows (DocumentLayout tear-off) ──
+//
+// A DocumentLayout tears a tab off into a new window by asking its app's
+// window host; `sdk/gui` cannot mount one itself. This is the default host: a
+// bare document window — a normal titlebar and a task button, holding only
+// the app's DocumentLayout — OWNED by the window the tab came from, so it
+// stacks above it, hides while it is minimized, hidden or on another desktop,
+// and closes with it. The app fills the window (`build`, a layout with the
+// source's drag key) and moves the tab's record in (`adopt`); the live pane
+// follows on its own. An emptied editor window closes, and `closed` hands any
+// tabs still in it back to the app. Wrench's editor windows are the consumer.
+
+export interface EditorWindowSpec<T extends DocumentLayoutTab> {
+  /** The window's visible title; a signal retitles it as it changes (a
+   *  project renamed by Save As). */
+  readonly label?: string | ReadSignal<string>;
+  /** Fill the new window; return its DocumentLayout (same key as the source). */
+  build(editor: Window, request: DocumentWindowRequest): DocumentLayout<T>;
+  /** Move the dragged tab's record into the new window (once per tab when
+   *  a stored window is reopened: `request.tab` names each in turn). */
+  adopt(editor: Window, request: DocumentWindowRequest): void;
+  /** The window is closing; any tabs still in it are the app's to rehome.
+   *  `ownerClosed`: it goes because its owner closed — leave the tabs where
+   *  they are, so a persisted layout still lists this window. */
+  closed?(editor: Window, info: { readonly ownerClosed: boolean }): void;
+}
+
+let editorSerial = 0;
+
+export function editorWindowHost<T extends DocumentLayoutTab>(
+  spec: EditorWindowSpec<T>,
+): DocumentWindowHost {
+  return {
+    async open(request) {
+      const { rect } = request;
+      // A tab moved on out of an editor window goes with the window that owns
+      // that one: the editor window it leaves closes once it is empty, and
+      // would take a window it owned with it (and the tab inside).
+      let owner = request.owner;
+      for (
+        let up = desktopWindowSystem().ownerOf(owner);
+        up;
+        up = desktopWindowSystem().ownerOf(up)
+      )
+        owner = up;
+      const label = spec.label;
+      let layout: DocumentLayout<T> | null = null;
+      const { win } = await mountToolkitWindow(
+        {
+          app: owner.app() ?? "editor",
+          // The frame name must be unique per app; the visible label is the app's.
+          title: `editor-window:${++editorSerial}`,
+          label: typeof label === "string" ? label : label && untrack(() => label.get()),
+          minimized: true,
+          isolated: true,
+          width: rect.width,
+          height: rect.height,
+          minWidth: 320,
+          minHeight: 200,
+        },
+        (editor) => {
+          layout = spec.build(editor, request);
+          return layout;
+        },
+      );
+      // The owner closed while this window mounted (a project closed as its
+      // stored windows reopened): the close guard below would never fire.
+      if (owner.lifecycle !== "mounted" || owner.isClosed()) {
+        if (win.lifecycle === "mounted") destroyWindowGroup(win);
+        return;
+      }
+      desktopWindowSystem().setOwner(win, owner);
+      win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+      if (label && typeof label !== "string") {
+        const stopRetitle = effect(() => {
+          const text = label.get();
+          untrack(() => {
+            if (win.lifecycle === "mounted") win.title(text);
+          });
+        });
+        win.own(stopRetitle);
+      }
+
+      let first = true;
+      let shown = false;
+      const stopFollowing = effect(() => {
+        const away = owner.isSuspended();
+        untrack(() => {
+          if (win.lifecycle !== "mounted") return;
+          // A reopened (restored) window must not take the owner's focus.
+          const action = floatOwnerFollow(first, away, !request.restore);
+          if (action === "hide") hideSingleWindow(win);
+          else if (action === "show" || action === "show-and-restore-owner") {
+            showSingleWindow(win);
+            // Only a reopened window's first show gives the owner back its
+            // place; coming back from minimize or another desktop raises
+            // nothing (and so steals no focus from what is in front).
+            if (request.restore && !shown) desktopWindowSystem().bringToFront(owner);
+            shown = true;
+          }
+          first = false;
+        });
+      });
+      // Once, however the window goes: its own close, its owner's, or a
+      // destroy that skips close.
+      let torn = false;
+      const teardown = (ownerClosed = false) => {
+        if (torn) return;
+        torn = true;
+        stopFollowing();
+        stopOwnerClose();
+        spec.closed?.(win, { ownerClosed });
+      };
+      // Destroyed, not closed, with its owner: closeWindow refuses a window
+      // still animating (fading in, or out with a minimized owner), and an
+      // editor window must never outlive the window that owns it.
+      const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+        if (closing !== owner) return;
+        teardown(true);
+        if (win.lifecycle === "mounted") destroyWindowGroup(win);
+      });
+      onWindowClose(win, () => teardown());
+      win.own(() => teardown());
+      const built = layout as DocumentLayout<T> | null;
+      built?.onEmpty(() => {
+        if (win.lifecycle === "mounted") closeWindow(win);
+      });
+      const restore = request.restore;
+      if (restore) {
+        for (const tab of restore.tabs) spec.adopt(win, { ...request, tab });
+        built?.arrange(restore.value);
+      } else spec.adopt(win, request);
+    },
+  };
+}
+
 setDockFloatHost(floatDockPanel);

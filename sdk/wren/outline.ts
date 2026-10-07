@@ -37,43 +37,18 @@ export interface Token {
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_]/;
 const DIGIT = /[0-9]/;
-// Longest first, so `...` wins over `..` and `==` over `=`.
-const PUNCTS = [
-  "...",
-  "..",
-  "==",
-  "!=",
-  "<=",
-  ">=",
-  "<<",
-  ">>",
-  "&&",
-  "||",
-  "{",
-  "}",
-  "(",
-  ")",
-  "[",
-  "]",
-  ",",
-  ".",
-  "=",
-  "+",
-  "-",
-  "*",
-  "/",
-  "%",
-  "<",
-  ">",
-  "!",
-  "~",
-  "?",
-  ":",
-  "&",
-  "|",
-  "^",
-  "#",
-];
+// Only multi-character operators need lookahead. Single punctuation (and
+// unknown characters in incomplete source) already falls back to the current
+// character. Longest first within each prefix keeps `...` ahead of `..`.
+const PUNCTS: Readonly<Record<string, readonly string[]>> = {
+  ".": ["...", ".."],
+  "=": ["=="],
+  "!": ["!="],
+  "<": ["<=", "<<"],
+  ">": [">=", ">>"],
+  "&": ["&&"],
+  "|": ["||"],
+};
 
 /** Tokenize Wren source. Comments and whitespace are dropped; everything else
  *  becomes a token with its 1-based line. `trivia` keeps comments and line
@@ -202,7 +177,7 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
       advance(k);
       continue;
     }
-    const punct = PUNCTS.find((p) => source.startsWith(p, i)) ?? ch;
+    const punct = PUNCTS[ch]?.find((p) => source.startsWith(p, i)) ?? ch;
     out.push({
       kind: "punct",
       text: punct,
@@ -682,9 +657,9 @@ function parseMember(
   };
 }
 
-/** Classes and their members, best effort. Never throws. */
-export function outline(source: string): Outline {
-  const tokens = tokenize(source);
+/** Classes and their members, best effort. Never throws. Callers that already
+ * tokenized the same source without trivia can reuse that immutable token list. */
+export function outline(source: string, tokens: readonly Token[] = tokenize(source)): Outline {
   const eofLine = lastLine(source);
   const classes: OutlineClass[] = [];
   const records: OutlineRecord[] = [];

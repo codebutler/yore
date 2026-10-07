@@ -1,3 +1,4 @@
+import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
 // This vocabulary is deliberately closed and semantic. It must not grow
@@ -70,7 +71,7 @@ import type {
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
-import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import type {
   SheetAction,
   SheetCellCommit,
@@ -168,7 +169,9 @@ export type {
 } from "./terminal-surface-contract.ts";
 export type {
   ExternalDropFile,
+  FileDragSnapshot,
   FileDragExport,
+  FileDragEntry,
   FileDragSource,
   FileDropTarget,
 } from "./file-transfer-contract.ts";
@@ -1793,6 +1796,12 @@ export type WidgetEvent =
     }
   | { readonly type: "file-drop-leave"; readonly id: WidgetId }
   | {
+      readonly type: "file-drop-error";
+      readonly id: WidgetId;
+      readonly error: unknown;
+      readonly targetRevision?: number;
+    }
+  | {
       readonly type: "file-drop";
       readonly id: WidgetId;
       /** Exact toolkit target captured before asynchronous external reads. */
@@ -2275,7 +2284,7 @@ export type WidgetEventResponse =
       readonly type: "file-drag-start";
       readonly paths: readonly string[];
       readonly itemId?: string;
-      readonly export: FileDragExport | null;
+      readonly export: FileDragSnapshot | null;
     }
   | {
       readonly type: "file-drop-over";
@@ -2398,6 +2407,24 @@ export interface HeldKeyOperationReceipt {
 }
 
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  /** Execute a closed editing operation in the mounted shared toolkit owner. */
+  editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
+  /** Prepare visual navigation in that same mounted owner before ordered dispatch. */
+  prepareEditingNavigation?(
+    id: WidgetId,
+    session: EditingPresentation["session"],
+    right: boolean,
+    extend: boolean,
+  ): Promise<void>;
+  /** Host editing effects share the environment's awaited retirement barrier. */
+  retireEditingWork?(work: Promise<void>): void;
+  prepareEditingPointer?(
+    id: WidgetId,
+    session: EditingPresentation["session"],
+    offset: number,
+  ): Promise<readonly EditingPointerRun[]>;
+  /** Shared keyboard focus ownership, independent of window activation chrome. */
+  editingFocused?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;
   /** Tests a current physical retained path before a host performs a user
    * interaction default. `targetWidgets` is nearest target first. */

@@ -663,7 +663,7 @@ async function probeWebrtc(opts: {
   onHost?: () => void;
   onSrflx?: (s: string) => void;
 }) {
-  if (MOCK_NET) return true;
+  if (MOCK_NET) return { ok: true, reason: "mock-network", candidates: [] };
   const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = opts || {};
   for (let i = 0; i < attempts; i++) {
     const result = await probeWebRtcConnectivity(STUN_URLS, timeoutMs, {
@@ -681,10 +681,10 @@ async function probeWebrtc(opts: {
       (result.candidates || []).length,
       "candidates",
     );
-    if (result.ok) return true;
+    if (result.ok || result.reason === "rtcpc-unavailable" || i === attempts - 1) return result;
     if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400));
   }
-  return false;
+  return { ok: false, reason: "no-attempts", candidates: [] };
 }
 
 // Signaling-relay reachability probe. Joins a throwaway room with our
@@ -780,7 +780,7 @@ async function runConnect() {
   cancelRequested = false;
 
   setConnectProgress("Checking WebRTC…", 0.2);
-  const webrtcOk = await probeWebrtc({
+  const webrtc = await probeWebrtc({
     onHost: () => {
       if (cancelRequested) return;
       console.log("[network] WebRTC: local host candidate up");
@@ -792,10 +792,12 @@ async function runConnect() {
     },
   });
   if (cancelRequested) return cancelledConnect();
-  if (!webrtcOk) {
+  if (!webrtc.ok) {
+    if (webrtc.reason === "rtcpc-unavailable")
+      return failConnect("webrtc-unavailable", "YoreNet is not supported by this host yet.");
     return failConnect(
       "webrtc-blocked",
-      "WebRTC is blocked. YoreNet requires UDP traffic, which appears blocked on this network.",
+      "YoreNet could not establish a WebRTC connection. Check your network and try again.",
     );
   }
 

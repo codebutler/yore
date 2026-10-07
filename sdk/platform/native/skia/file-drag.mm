@@ -1,18 +1,98 @@
 #import "file-drag.h"
 #include <cstdio>
 #include <cstdlib>
+#include <sys/stat.h>
+#include <errno.h>
 
 static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != nullptr; }
+
+static NSError *exportError(NSString *message) {
+  return [NSError errorWithDomain:@"YoreFileExport" code:1
+      userInfo:@{NSLocalizedDescriptionKey: message}];
+}
+static BOOL validName(NSString *name) {
+  if (![name isKindOfClass:[NSString class]] || !name.length || [name isEqual:@"."] || [name isEqual:@".."]) return NO;
+  for (NSUInteger index = 0; index < name.length; index++) {
+    unichar c = [name characterAtIndex:index];
+    if (c == '/' || c == ':' || c == '\\' || c == 0) return NO;
+  }
+  return YES;
+}
+// Validate and deep-copy before admitting a drag. No promise borrows a mutable
+// caller tree, and every directory has one unambiguous set of child names.
+static NSArray *snapshotEntries(NSArray *entries, unsigned depth = 0) {
+  if (![entries isKindOfClass:[NSArray class]] || depth >= 256) return nil;
+  NSMutableArray *result = [NSMutableArray array];
+  NSMutableSet *names = [NSMutableSet set];
+  for (NSDictionary *entry in entries) {
+    if (![entry isKindOfClass:[NSDictionary class]]) return nil;
+    NSString *name = entry[@"name"];
+    if (!validName(name) || [names containsObject:name]) return nil;
+    [names addObject:name];
+    if (entry[@"children"]) {
+      if (entry[@"data"]) return nil;
+      NSArray *children = snapshotEntries(entry[@"children"], depth + 1);
+      if (!children) return nil;
+      [result addObject:@{@"name": [name copy], @"children": children}];
+    } else {
+      if (![entry[@"data"] isKindOfClass:[NSData class]]) return nil;
+      [result addObject:@{@"name": [name copy], @"data": [entry[@"data"] copy]}];
+    }
+  }
+  return [result copy];
+}
+static BOOL writeEntry(NSDictionary *entry, NSURL *url, NSError **error) {
+  if (!entry[@"children"])
+    return [entry[@"data"] writeToURL:url options:NSDataWritingWithoutOverwriting error:error];
+  if (mkdir(url.fileSystemRepresentation, 0700) != 0) {
+    *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+    return NO;
+  }
+  for (NSDictionary *child in entry[@"children"])
+    if (!writeEntry(child, [url URLByAppendingPathComponent:child[@"name"]], error)) return NO;
+  return YES;
+}
+static BOOL writeDirectory(NSDictionary *entry, NSURL *url, NSError **error) {
+  // Build privately beside the destination, then publish without replacing an
+  // existing file/directory. Empty directories are explicit tree nodes.
+  NSURL *stage = [[url URLByDeletingLastPathComponent] URLByAppendingPathComponent:
+      [@".yore-export-" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
+  // Own the staging root before recursive construction so a failed mkdir can
+  // never authorize deleting somebody else's directory.
+  if (mkdir(stage.fileSystemRepresentation, 0700) != 0) {
+    *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+    return NO;
+  }
+  BOOL written = YES;
+  @try {
+    for (NSDictionary *child in entry[@"children"]) {
+      if (!writeEntry(child, [stage URLByAppendingPathComponent:child[@"name"]], error)) {
+        written = NO;
+        break;
+      }
+    }
+    if (written && renamex_np(stage.fileSystemRepresentation, url.fileSystemRepresentation, RENAME_EXCL) == 0) return YES;
+    if (written) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+  } @catch (NSException *exception) {
+    *error = exportError(exception.reason ?: exception.name);
+  }
+  NSError *cleanup = nil;
+  if (![[NSFileManager defaultManager] removeItemAtURL:stage error:&cleanup])
+    *error = exportError([NSString stringWithFormat:@"%@; staging cleanup failed: %@", (*error).localizedDescription, cleanup.localizedDescription]);
+  return NO;
+}
 
 // One immutable snapshot per OS promise. The provider retains this delegate
 // through userInfo, so a late callback never reads a subsequent drag's bytes.
 @interface YoreFilePromise : NSObject <NSFilePromiseProviderDelegate>
+@property(nonatomic, readonly) NSDictionary *entry;
 @property(nonatomic, readonly) NSData *bytes;
 @property(nonatomic, readonly) NSString *name;
 @property(nonatomic, readonly) NSOperationQueue *queue;
 @property(atomic) BOOL writeEnded;
 @property(atomic, copy) NSString *failure;
 - (instancetype)initWithName:(NSString *)name data:(NSData *)data;
+- (instancetype)initWithEntry:(NSDictionary *)entry;
 - (void)retire;
 - (BOOL)writing;
 @end
@@ -22,9 +102,15 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   BOOL _retired;
 }
 - (instancetype)initWithName:(NSString *)name data:(NSData *)data {
+  return [self initWithEntry:@{@"name": name, @"data": data}];
+}
+- (instancetype)initWithEntry:(NSDictionary *)entry {
+  NSArray *snapshot = snapshotEntries(@[entry]);
+  if (!snapshot) return nil;
   if ((self = [super init])) {
-    _name = [name copy];
-    _bytes = [data copy];
+    _entry = snapshot[0];
+    _name = _entry[@"name"];
+    _bytes = _entry[@"data"];
     _queue = [[NSOperationQueue alloc] init];
     _queue.maxConcurrentOperationCount = 1;
   }
@@ -53,7 +139,8 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   NSError *error = nil;
   if (traceDrag()) std::fprintf(stderr, "[native-file-drag] write %s bytes=%lu\n", url.path.UTF8String, (unsigned long)self.bytes.length);
   @try {
-    [self.bytes writeToURL:url options:NSDataWritingWithoutOverwriting error:&error];
+    if (self.entry[@"children"]) writeDirectory(self.entry, url, &error);
+    else writeEntry(self.entry, url, &error);
   } @catch (NSException *exception) {
     error = [NSError errorWithDomain:@"YoreFileExport" code:1
         userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: exception.name}];
@@ -70,8 +157,7 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
 @property(nonatomic, strong) NSEvent *mouseEvent;
 @property(nonatomic) BOOL dragEnded;
 @property(nonatomic) BOOL expectsWrite;
-@property(nonatomic, strong) YoreFilePromise *promise;
-@property(nonatomic, strong) NSFilePromiseProvider *provider;
+@property(nonatomic, strong) NSArray<YoreFilePromise *> *promises;
 @end
 
 @implementation YoreFileDragPeer
@@ -91,32 +177,52 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   return self;
 }
 - (BOOL)pending {
-  return !self.dragEnded || self.promise.writing || (self.expectsWrite && !self.promise.writeEnded);
+  if (!self.dragEnded) return YES;
+  for (YoreFilePromise *promise in self.promises)
+    if (promise.writing || (self.expectsWrite && !promise.writeEnded)) return YES;
+  return NO;
 }
-- (NSString *)failure { return self.promise.failure; }
+- (NSString *)failure {
+  NSMutableArray *failures = [NSMutableArray array];
+  for (YoreFilePromise *promise in self.promises)
+    if (promise.failure) [failures addObject:[NSString stringWithFormat:@"%@: %@", promise.name, promise.failure]];
+  return failures.count ? [failures componentsJoinedByString:@"; "] : nil;
+}
 - (BOOL)beginFile:(NSString *)name data:(NSData *)data {
-  if ([self pending] || !self.mouseEvent || !self.view.window) return NO;
-  if (!name.length || [name isEqual:@"."] || [name isEqual:@".."] ||
-      [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/:"]].location != NSNotFound)
-    return NO;
-  [self.promise retire];
-  self.promise = [[YoreFilePromise alloc] initWithName:name data:data];
+  return [self beginFiles:@[name] data:@[data]];
+}
+- (BOOL)beginFiles:(NSArray<NSString *> *)names data:(NSArray<NSData *> *)data {
+  if (names.count != data.count) return NO;
+  NSMutableArray *entries = [NSMutableArray array];
+  for (NSUInteger index = 0; index < names.count; index++)
+    [entries addObject:@{@"name": names[index], @"data": data[index]}];
+  return [self beginEntries:entries];
+}
+- (BOOL)beginEntries:(NSArray<NSDictionary *> *)entries {
+  NSArray *snapshot = snapshotEntries(entries);
+  if ([self pending] || !self.mouseEvent || !self.view.window || !snapshot.count) return NO;
+  for (YoreFilePromise *promise in self.promises) [promise retire];
+  NSMutableArray *promises = [NSMutableArray array];
+  NSMutableArray *items = [NSMutableArray array];
+  NSPoint point = [self.view convertPoint:self.mouseEvent.locationInWindow fromView:nil];
+  NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:@"/nonexistent-yore-export"];
+  for (NSUInteger index = 0; index < snapshot.count; index++) {
+    YoreFilePromise *promise = [[YoreFilePromise alloc] initWithEntry:snapshot[index]];
+    NSFilePromiseProvider *provider = [[NSFilePromiseProvider alloc] initWithFileType:promise.entry[@"children"] ? @"public.folder" : @"public.data" delegate:promise];
+    provider.userInfo = promise;
+    NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:provider];
+    [item setDraggingFrame:NSMakeRect(point.x + index * 3, point.y + index * 3, 32, 32) contents:icon];
+    [promises addObject:promise];
+    [items addObject:item];
+  }
+  self.promises = promises;
   self.dragEnded = NO;
   self.expectsWrite = NO;
-  self.provider = [[NSFilePromiseProvider alloc] initWithFileType:@"public.data" delegate:self.promise];
-  self.provider.userInfo = self.promise;
-  NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:self.provider];
-  NSPoint point = [self.view convertPoint:self.mouseEvent.locationInWindow fromView:nil];
-  if (traceDrag()) std::fprintf(stderr, "[native-file-drag] begin %s at %.1f,%.1f event=%ld\n", name.UTF8String, point.x, point.y, (long)self.mouseEvent.type);
-  NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:@"/nonexistent-yore-export"];
-  [item setDraggingFrame:NSMakeRect(point.x, point.y, 32, 32) contents:icon];
-  NSDraggingSession *session = [self.view beginDraggingSessionWithItems:@[item]
-      event:self.mouseEvent source:self];
+  NSDraggingSession *session = [self.view beginDraggingSessionWithItems:items event:self.mouseEvent source:self];
   if (!session) {
     self.dragEnded = YES;
-    [self.promise retire];
-    self.provider = nil;
-    self.promise = nil;
+    for (YoreFilePromise *promise in self.promises) [promise retire];
+    self.promises = nil;
     return NO;
   }
   session.animatesToStartingPositionsOnCancelOrFail = YES;
@@ -130,14 +236,14 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   if (traceDrag()) std::fprintf(stderr, "[native-file-drag] end %.1f,%.1f operation=%lu\n", point.x, point.y, (unsigned long)operation);
   self.expectsWrite = operation != NSDragOperationNone;
   self.dragEnded = YES;
-  if (!self.expectsWrite) [self.promise retire];
+  if (!self.expectsWrite) for (YoreFilePromise *promise in self.promises) [promise retire];
 }
 - (void)draggingSession:(NSDraggingSession *)session movedToPoint:(NSPoint)point {
   if (traceDrag()) std::fprintf(stderr, "[native-file-drag] move %.1f,%.1f\n", point.x, point.y);
 }
 - (void)detach {
   if (self.mouseMonitor) { [NSEvent removeMonitor:self.mouseMonitor]; self.mouseMonitor = nil; }
-  [self.promise retire];
+  for (YoreFilePromise *promise in self.promises) [promise retire];
   self.mouseEvent = nil;
   self.view = nil;
 }

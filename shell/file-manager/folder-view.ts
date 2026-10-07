@@ -1,3 +1,6 @@
+import { notify } from "../../sdk/system/notify.ts";
+import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
 // Miller columns (the NeXT/Finder column browser).
@@ -46,7 +49,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/internal/status.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
-import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
+import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -522,7 +525,7 @@ export function createFolderView(opts: {
       if (!at) return;
       openIconMenu(x, y, menuEntry(at.entry), {
         onOpen: (en) => onOpen(en as FolderEntry),
-        onRename: (onCommit) => void at.tile.beginRename().then((name) => name && onCommit(name)),
+        onRename: (onCommit) => void commitFileTileRename(at.tile, onCommit),
         parent: opts.parent ?? null,
       });
     });
@@ -531,6 +534,7 @@ export function createFolderView(opts: {
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
       });
     });
 
@@ -565,7 +569,11 @@ export function createFolderView(opts: {
         if (!paths.includes(entry.path)) return [entry.path];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const p of paths) {
@@ -598,6 +606,10 @@ export function createFolderView(opts: {
         onDrop: async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
@@ -621,6 +633,10 @@ export function createFolderView(opts: {
       onDrop: async (paths) => {
         for (const path of paths) await dropOnFolder(path, targetPath);
       },
+      onExternalDropError: (error) =>
+        notify(
+          `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onExternalDrop: async (files) => {
         if (files.length) await importExternalDropFilesInto(files, targetPath);
       },
@@ -743,17 +759,17 @@ export function createFolderView(opts: {
         if (!entry) return;
         openIconMenu(event.x, event.y, menuEntry(entry), {
           onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) =>
-            void rowLabels
-              .get(entry.path)
-              ?.beginRename()
-              .then((name) => name && onCommit(name)),
+          onRename: (onCommit) => {
+            const label = rowLabels.get(entry.path);
+            if (label) void commitIconGridLabelRename(label, onCommit);
+          },
           parent: opts.parent ?? null,
         });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
           onRefresh: () => refresh(),
+          parent: opts.parent ?? null,
         });
       })
       .persist("folder-view.list");
@@ -833,7 +849,11 @@ export function createFolderView(opts: {
         const paths = [...sel];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const path of paths) {
@@ -863,6 +883,10 @@ export function createFolderView(opts: {
         onDrop: async (paths) => {
           for (const path of paths) await dropOnFolder(path, entry.path);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, entry.path);
         },
@@ -880,7 +904,10 @@ export function createFolderView(opts: {
     const strip = new Box().flexRow().items("stretch").grow().minH(0).minW(0).scrollX();
     // Right-click past the last column acts on the deepest open folder.
     strip.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, browsedFolder(), { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, browsedFolder(), {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     return strip;
@@ -989,7 +1016,10 @@ export function createFolderView(opts: {
       focusEntry(path === currentPath ? null : path);
     });
     box.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, path, { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, path, {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     if (isFolderWritable(path)) configureFolderDropTarget(box, path);
@@ -1065,11 +1095,10 @@ export function createFolderView(opts: {
     row.onRightClick((event) => {
       openIconMenu(event.x, event.y, menuEntry(entry), {
         onOpen: (value) => onOpen(value as FolderEntry),
-        onRename: (onCommit) =>
-          void column.labels
-            .get(entry.path)
-            ?.beginRename()
-            .then((name) => name && onCommit(name)),
+        onRename: (onCommit) => {
+          const label = column.labels.get(entry.path);
+          if (label) void commitIconGridLabelRename(label, onCommit);
+        },
         parent: opts.parent ?? null,
       });
       return { type: "consume" };

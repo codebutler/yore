@@ -438,3 +438,110 @@ test("toolkit hide-on-close stays local and retains the hidden instance until qu
     host.environment.dispose();
   }
 });
+
+test("each toolkit show resolves to its own window's value, prepared before it shows", async () => {
+  const host = fixture();
+  const owner = processScope("probe");
+  const windows = createAppWindowContext(owner.scope, {
+    mounts: host.mounts,
+    windowSystem: host.system,
+    show: (win) => host.system.show(win),
+    hide: (win) => host.system.hide(win),
+    close: (win) => host.system.close(win),
+    onBeforeClose: () => () => {},
+  });
+  let builds = 0;
+  const app = toolkitApp(
+    { appId: "probe", windows } as AppFactoryContext,
+    { app: "probe", title: "Multi" },
+    () => ({ n: ++builds, prepared: false }),
+  );
+  try {
+    const [a, b] = await Promise.all([
+      app.show((value) => {
+        value.prepared = true;
+      }),
+      app.show(),
+    ]);
+    expect(a?.n).not.toBe(b?.n);
+    expect([a?.n, b?.n].sort()).toEqual([1, 2]);
+    expect(a?.prepared).toBe(true);
+    expect(b?.prepared).toBe(false);
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("sheet owner retirement cancels mounting without hiding a presentation failure", async () => {
+  const { SheetOwnerRetired } = await import("./window-presentation-contract.ts");
+  for (const fail of [false, true]) {
+    const host = recordingEnvironment();
+    const gate = deferred<void>();
+    const failure = new Error("presentation failed after owner retirement");
+    let started = false;
+    let setups = 0;
+    const system = new DesktopWindowSystem(host.scheduler, {
+      windowsChanged: () => {},
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const base = environmentDesktopWindowComposition(host.environment);
+    const mounts = createSemanticWindowMounts(
+      {
+        ...base,
+        transients: true,
+        presentation: {
+          ...base.presentation,
+          completeWindowMount: async (_window, request) => {
+            if (!request.sheet) return;
+            started = true;
+            await gate.promise;
+            if (fail) throw failure;
+          },
+        },
+      },
+      system,
+      () => {},
+    );
+    try {
+      const parent = await mounts.mountWindow(
+        { app: "probe", title: "Owner", body: new Box() },
+        null,
+      );
+      const pending = mounts.mountWindow(
+        {
+          app: "dialog",
+          title: "Export",
+          sheet: parent,
+          body: new Box(),
+          setup: () => setups++,
+        },
+        null,
+      );
+      const observed = pending.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      for (let attempt = 0; !started && attempt < 100; attempt++) await Promise.resolve();
+      expect(started).toBe(true);
+      parent.dispose();
+      gate.resolve();
+      const error = await observed;
+      if (fail) expect(error).toBe(failure);
+      else {
+        expect(error).toBeInstanceOf(SheetOwnerRetired);
+        expect((error as InstanceType<typeof SheetOwnerRetired>).owner).toBe(parent);
+      }
+      expect(setups).toBe(0);
+      expect(host.environment.mountedRoots).toBe(0);
+      expect(system.windows()).toEqual([]);
+    } finally {
+      mounts.dispose();
+      system.dispose();
+      host.environment.dispose();
+    }
+  }
+});

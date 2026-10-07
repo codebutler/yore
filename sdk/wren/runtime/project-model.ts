@@ -157,6 +157,10 @@ export interface AppSpec {
   /** A document app (G7): the form that shows one file per window, and the
    *  files it makes. null: not a document app. */
   readonly document: DocumentSpec | null;
+  /** Who gets the pointer while it plays on the desktop as a game: the
+   *  game's own forms ("own"), or the windows and icons beneath it
+   *  ("desktop": the game watches it with Screen.onPointer). */
+  readonly pointer: "own" | "desktop";
   /** The apps one project registers as when it ships with the desktop (a
    *  game on the desktop and the same game in a window): each its own id,
    *  kind and Start-menu place, each started at its own form. Empty: the
@@ -271,6 +275,7 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   verbs: [],
   events: [],
   document: null,
+  pointer: "own",
   entries: [],
 };
 
@@ -367,6 +372,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.packages.length) out.packages = [...spec.packages];
   if (spec.launch !== "raise") out.launch = spec.launch;
   if (spec.closeToTray) out.closeToTray = true;
+  if (spec.pointer !== "own") out.pointer = spec.pointer;
   const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
   if (spec.verbs.length)
     out.verbs = spec.verbs.map((v) => ({
@@ -491,6 +497,9 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
+  const pointer = raw.pointer ?? "own";
+  if (pointer !== "own" && pointer !== "desktop")
+    throw new FormParseError(`${at}.pointer must be own or desktop.`);
   const kindOf = (v: unknown, where: string): AppKind => {
     const k = v ?? "app";
     if (!APP_KINDS.includes(k as AppKind))
@@ -520,6 +529,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     verbs,
     events,
     document,
+    pointer,
     entries,
   };
   const problem = appSpecProblem(spec);

@@ -13,6 +13,7 @@ import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
   DOCK_SIDES,
+  DOCK_SIZE_POLICY,
   activatePanel,
   autoHideExtent,
   autoHideSideOf,
@@ -25,7 +26,6 @@ import {
   floatingOf,
   groupsIn,
   guidesAt,
-  hasCenter,
   hitTest,
   isPanelOpen,
   isPanelVisible,
@@ -49,8 +49,8 @@ import {
   type DockLayoutValue,
   type DockPath,
   type DockRect,
+  type DockLeaf,
   type DockSide,
-  type DockSplit,
   type DockTabs,
   type DockTree,
   type DropTarget,
@@ -69,6 +69,12 @@ import {
   type Signal,
 } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
+import {
+  adoptSplitShell,
+  createSplitShell,
+  type SplitShell as SplitShellOf,
+  type SplitShellOptions,
+} from "../split-shell.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-panel-frame.ts";
@@ -146,14 +152,7 @@ interface PanelEntry {
   asked: boolean;
 }
 
-interface SplitShell {
-  readonly kind: "split";
-  node: DockSplit;
-  readonly widget: Box;
-  readonly slots: Box[];
-  readonly dividers: SplitDivider[];
-  sizes: number[];
-}
+type SplitShell = SplitShellOf<DockLeaf>;
 
 interface TabsShell {
   readonly kind: "tabs";
@@ -432,6 +431,17 @@ export class DockLayout extends Box {
   #onPanelNeeded: ((id: string) => void) | null = null;
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
+  /** How this layout's splits size, resize, and commit (split-shell.ts). A
+   *  field initializer, so it exists before the constructor's first render. */
+  readonly #splitShell: SplitShellOptions<DockLeaf> = {
+    policy: DOCK_SIZE_POLICY,
+    label: "Resize panels",
+    minExtent: (node, axis) => this.#minExtent(node, axis),
+    onCommit: (shell) => {
+      const path = this.#pathOf(shell.node);
+      if (path) this.#apply((value) => resizeSplit(value, path, shell.sizes));
+    },
+  };
 
   /** An empty layout: give it `panel`s and a `center`. */
   constructor(options: DockLayoutOptions = {}) {
@@ -934,19 +944,21 @@ export class DockLayout extends Box {
       const children = node.children.map((child) =>
         this.#build(child, previous, next, claimed, moves, fresh),
       );
+      const widgets = children.map((child) => child.widget);
       for (const candidate of previous.values()) {
         if (candidate.kind !== "split" || claimed.has(candidate)) continue;
-        if (candidate.node.axis !== node.axis || candidate.slots.length !== children.length)
-          continue;
-        if (!candidate.slots.every((slot, i) => children[i]!.widget.parent === slot)) continue;
-        candidate.node = node;
-        candidate.sizes = [...node.sizes];
-        this.#applySizes(candidate, node);
+        if (!adoptSplitShell(candidate, node, widgets, DOCK_SIZE_POLICY)) continue;
         shell = candidate;
         break;
       }
       if (!shell) {
-        shell = this.#buildSplit(node, children, moves, fresh);
+        // A shell built this render has no state to lose; a retained one
+        // moves only once its slot is live.
+        shell = createSplitShell(node, this.#splitShell, (slot, index) => {
+          const child = children[index]!;
+          if (fresh.has(child)) slot.child(child.widget);
+          else moves.push(() => slot.child(child.widget));
+        });
         fresh.add(shell);
       }
     }
@@ -1054,75 +1066,6 @@ export class DockLayout extends Box {
     }
   }
 
-  #buildSplit(
-    node: DockSplit,
-    children: readonly Shell[],
-    moves: (() => void)[],
-    fresh: Set<Shell>,
-  ): SplitShell {
-    const widget = new Box().grow().minW(0).minH(0);
-    if (node.axis === "x") widget.flexRow().items("stretch");
-    else widget.flexCol().items("stretch");
-    const shell: SplitShell = {
-      kind: "split",
-      node,
-      widget,
-      slots: [],
-      dividers: [],
-      sizes: [...node.sizes],
-    };
-    const parts: Widget[] = [];
-    children.forEach((child, index) => {
-      const slot = new Box().flexCol().items("stretch").minW(0).minH(0);
-      // A shell built this render has no state to lose; a retained one moves
-      // only once its slot is live.
-      if (fresh.has(child)) slot.child(child.widget);
-      else moves.push(() => slot.child(child.widget));
-      shell.slots.push(slot);
-      if (index > 0) {
-        const divider = this.#buildDivider(shell, index - 1);
-        shell.dividers.push(divider);
-        parts.push(divider.handle);
-      }
-      parts.push(slot);
-    });
-    widget.children(parts);
-    this.#applySizes(shell, node);
-    return shell;
-  }
-
-  #applySizes(shell: SplitShell, node: DockSplit): void {
-    const centered = node.children.some(hasCenter);
-    const total = shell.sizes.reduce((sum, size) => sum + size, 0) || 1;
-    shell.slots.forEach((slot, index) => {
-      const size = shell.sizes[index]!;
-      if (centered && hasCenter(node.children[index]!)) {
-        widgetKernel(slot).layout({ grow: 1, shrink: 1, basis: px(0) });
-      } else if (centered) {
-        widgetKernel(slot).layout({
-          grow: 0,
-          shrink: 0,
-          basis: px(size),
-          ...(node.axis === "x" ? { width: px(size) } : { height: px(size) }),
-        });
-      } else {
-        widgetKernel(slot).layout({ grow: (size / total) * 100, shrink: 1, basis: px(0) });
-      }
-    });
-    shell.dividers.forEach((divider, index) => {
-      const before = node.children[index]!;
-      const after = node.children[index + 1]!;
-      // A center-bearing split stores the center child as the sentinel weight
-      // 1 and every other child in pixels. When the center sits before this
-      // divider, the separator's position is the following fixed child's size.
-      const now =
-        centered && hasCenter(before) && !hasCenter(after)
-          ? shell.sizes[index + 1]!
-          : shell.sizes[index]!;
-      divider.value(Math.round(now), 0, undefined);
-    });
-  }
-
   /** Slide-out floor for `side`: the panel's declared minimum on that axis,
    *  and never below the global dock floor. */
   #autoHideMin(panel: string, side: DockSide): number {
@@ -1142,76 +1085,6 @@ export class DockLayout extends Box {
     }
     const parts = node.children.map((child) => this.#minExtent(child, axis));
     return node.axis === axis ? parts.reduce((sum, part) => sum + part, 0) : Math.max(...parts);
-  }
-
-  /** Divider `index` sits between slots `index` and `index + 1`. A drag moves
-   *  the live slots only; the model hears about it once, on release. */
-  #buildDivider(shell: SplitShell, index: number): SplitDivider {
-    let startA = 0;
-    let startB = 0;
-    let startSizes: number[] = [];
-    const extent = (slot: Box) => {
-      const rect = slot.measure();
-      return shell.node.axis === "x" ? rect.width : rect.height;
-    };
-    const begin = () => {
-      startA = extent(shell.slots[index]!);
-      startB = extent(shell.slots[index + 1]!);
-      startSizes = [...shell.sizes];
-    };
-    const move = (delta: number) => {
-      const node = shell.node;
-      const a = node.children[index]!;
-      const b = node.children[index + 1]!;
-      const pair = startA + startB;
-      if (pair <= 0) return;
-      const minA = Math.min(this.#minExtent(a, node.axis), pair / 2);
-      const minB = Math.min(this.#minExtent(b, node.axis), pair / 2);
-      const nextA = Math.min(pair - minB, Math.max(minA, startA + delta));
-      const nextB = pair - nextA;
-      const sizes = [...startSizes];
-      if (node.children.some(hasCenter)) {
-        if (!hasCenter(a)) sizes[index] = Math.round(nextA);
-        if (!hasCenter(b)) sizes[index + 1] = Math.round(nextB);
-      } else {
-        const weight = startSizes[index]! + startSizes[index + 1]!;
-        sizes[index] = (weight * nextA) / pair;
-        sizes[index + 1] = (weight * nextB) / pair;
-      }
-      shell.sizes = sizes;
-      this.#applySizes(shell, node);
-    };
-    return createSplitDivider({
-      axis: shell.node.axis,
-      color: accentColor(0.3),
-      hoverColor: accentColor(0.6),
-      label: "Resize panels",
-      onDragStart: begin,
-      onDragMove: move,
-      onDragCancel: () => {
-        shell.sizes = [...startSizes];
-        this.#applySizes(shell, shell.node);
-      },
-      onKey: (key, big) => {
-        begin();
-        const stride = big ? 80 : 8;
-        const split = shell.node;
-        const before = split.children[index]!;
-        const after = split.children[index + 1]!;
-        // valueNow is the fixed child after a leading center, while a positive
-        // delta grows the leading child. Flip the key so ArrowRight/End raise
-        // the announced size and ArrowLeft/Home lower it.
-        const reportsFollowing =
-          split.children.some(hasCenter) && hasCenter(before) && !hasCenter(after);
-        const step =
-          key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6;
-        move(reportsFollowing ? -step : step);
-      },
-      onCommit: () => {
-        const path = this.#pathOf(shell.node);
-        if (path) this.#apply((value) => resizeSplit(value, path, shell.sizes));
-      },
-    });
   }
 
   #pathOf(target: DockTree): DockPath | null {

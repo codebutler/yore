@@ -3,7 +3,9 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ScreenPointerEvent } from "./ScreenPointerEvent.ts";
 import { ScreenRect } from "./ScreenRect.ts";
+import { ScreenRightClickEvent } from "./ScreenRightClickEvent.ts";
 
 export const Screen = defineService("Screen", {
   module: "system/screen",
@@ -26,7 +28,23 @@ export const Screen = defineService("Screen", {
       t.list(t.value(ScreenRect)),
       "What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.",
       {
-        docs: 'Ask when you need it (a wallpaper asks before each step of its\nsimulation): the user moves windows at any time.\n\n```wren\nimport "system/screen" for Screen\nfor (r in Screen.obstacles()) System.print("%(r.left),%(r.top) %(r.width)x%(r.height)")\nSystem.print(Screen.obstacles() is List) //> true\n```',
+        docs: 'Ask when you need it (a wallpaper asks before each step of its\nsimulation): the user moves windows at any time. Each one says what it\nis (`kind`), which one it is (`id`, kept while it stays), and for an\napp\'s window the window itself (`window`), so a game can roll up the\nwindow it hits.\n\n```wren\nimport "system/screen" for Screen\nfor (r in Screen.obstacles()) System.print("%(r.kind) %(r.left),%(r.top) %(r.width)x%(r.height)")\nSystem.print(Screen.obstacles() is List) //> true\n```',
+      },
+    ),
+    onPointer: method(
+      { handler: t.fn({ e: t.value(ScreenPointerEvent) }) },
+      t.void,
+      "Calls handler with the pointer's presses, releases and moves anywhere on the desktop, until the program ends.",
+      {
+        docs: 'A game playing over the desktop that leaves the pointer to the windows\nbeneath it (Project Properties ▸ App ▸ Pointer: The desktop\'s) watches it\nhere: the windows, icons and taskbar keep working, and `overChrome` says\nwhether the pointer is over one of them. Moves come at most once a\ndisplay frame (the latest one).\n\n```wren\nimport "system/screen" for Screen\nScreen.onPointer {|e|\n  if (e.phase == "down" && !e.overChrome) System.print("%(e.button) at %(e.x),%(e.y)")\n}\n```',
+      },
+    ),
+    onRightClick: method(
+      { handler: t.fn({ e: t.value(ScreenRightClickEvent) }) },
+      t.void,
+      "Takes right clicks on the bare desktop: calls handler with each, and the desktop's menu does not open for them, until the program ends.",
+      {
+        docs: 'Right clicks on a window, the taskbar or an icon are left to them. A\ngame on the desktop that uses the right button (flagging a mine) takes\nthem here.\n\n```wren\nimport "system/screen" for Screen\nScreen.onRightClick {|e| System.print("flag at %(e.x),%(e.y)") }\n```',
       },
     ),
   },

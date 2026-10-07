@@ -40,6 +40,7 @@ import {
 } from "../outline.ts";
 import {
   analyzeUnit,
+  visibleLocal,
   offsetOf,
   positionOf,
   tokenIndexFrom,
@@ -259,21 +260,6 @@ function guardsOf(scopes: UnitScopes): GuardTable {
     guardTables.set(scopes, table);
   }
   return table;
-}
-
-const localsByName = new WeakMap<UnitScopes, Map<string, LocalName[]>>();
-function localsNamed(scopes: UnitScopes, name: string): readonly LocalName[] {
-  let byName = localsByName.get(scopes);
-  if (!byName) {
-    byName = new Map();
-    for (const l of scopes.locals) {
-      const list = byName.get(l.name);
-      if (list) list.push(l);
-      else byName.set(l.name, [l]);
-    }
-    localsByName.set(scopes, byName);
-  }
-  return byName.get(name) ?? [];
 }
 
 /** Where each name is assigned (`name = …`, not after a dot), per
@@ -1658,10 +1644,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       };
     }
     // Locals: the innermost visible declaration before the position.
-    const local = localsNamed(ctx.scopes, name)
-      .filter((l) => ctx.offset >= l.from && ctx.offset <= l.to)
-      .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
-      .sort((a, b) => b.from - a.from)[0];
+    const local = visibleLocal(ctx.scopes, name, ctx.offset);
     if (local) {
       // Narrowed at this use by the guards before it (§ 5.2): a local, a
       // parameter or a loop variable — never a module variable, which any
@@ -2098,7 +2081,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       need(rows.element);
       for (const m of rows.members) need(m.type);
     }
-    return { symbols, types: [...types.values()] };
+    return {
+      symbols,
+      types: [...types.values()],
+      ...(unit ? { sourceDocument: unit.source } : {}),
+    };
   }
 
   // ── Signature help ───────────────────────────────────────────────────────

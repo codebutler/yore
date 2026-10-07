@@ -243,6 +243,8 @@ export type {
   SlideTextEdit,
   ExternalDropFile,
   FileDragExport,
+  FileDragEntry,
+  FileDragSnapshot,
   FileDragSource,
   FileDropTarget,
   // Renderer colour values (a camera text grid's, a rich-text colour's).

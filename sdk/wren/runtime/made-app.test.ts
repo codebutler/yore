@@ -24,6 +24,7 @@ function harness(
   opts: {
     endAtStart?: string;
     launch?: "raise" | "new-window";
+    pointer?: "own" | "desktop";
     file?: string;
     libraries?: Record<string, string>;
   } = {},
@@ -64,7 +65,11 @@ function harness(
     },
     load: async () => {
       const project = blankProject();
-      const app = { ...project.project.app, launch: opts.launch ?? "raise" };
+      const app = {
+        ...project.project.app,
+        launch: opts.launch ?? "raise",
+        pointer: opts.pointer ?? "own",
+      };
       return {
         project: { ...project, project: { ...project.project, app } },
         title: "Clock",
@@ -222,6 +227,17 @@ describe("made visual lifecycle (G5)", () => {
     // Escape leaves through the registry (quitApp), which stops it.
     desktop.onExit();
     expect(h.log).toEqual(["quit"]);
+  });
+
+  test("a game that leaves the pointer to the desktop says so to its layer (B4)", async () => {
+    const own = harness();
+    madeVisualInstance("droplet:Clock", "game", own.deps).start();
+    await flush();
+    expect(own.runs[0]!.info.desktop!.pointer).toBe("own");
+    const through = harness({ pointer: "desktop" });
+    madeVisualInstance("droplet:Clock", "game", through.deps).start();
+    await flush();
+    expect(through.runs[0]!.info.desktop!.pointer).toBe("desktop");
   });
 
   test("stop ends the run once; the registry's stop after it is a no-op", async () => {

@@ -6,10 +6,10 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
+import type { DocumentLayout } from "../../sdk/gui/document-layout.ts";
 import {
   Box,
   Button,
-  DocumentTabs,
   Label,
   TerminalSurface,
   accentColor,
@@ -103,7 +103,7 @@ export interface TerminalDriver {
   closeTab(id: string): void;
   hasTab(id: string): boolean;
   detachTab(id: string): DetachedTab | null;
-  adoptTab(det: DetachedTab, targetId: string | null, after: boolean): void;
+  adoptTab(det: DetachedTab): void;
   activate(id: string): void;
   cycle(dir: number): void;
   focusActive(): void;
@@ -129,19 +129,18 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  tabs: DocumentTabs,
+  tabs: DocumentLayout<TerminalTab>,
   store: TerminalStore,
   callbacks: TerminalDriverCallbacks,
 ): TerminalDriver {
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
 
-  // The tab well hosts each pane: it parents the screen the first time its tab
+  // The layout hosts each pane: it parents the screen the first time its tab
   // is activated, hides it while another tab is active (the shell keeps
-  // running), and disposes it when the id leaves the store's list.
-  tabs.onPaneNeeded((id) =>
-    tabs.paneContent(id, heavy.get(id)?.screen ?? new Box().absolute().inset(0)),
-  );
+  // running), moves it — alive — when the tab moves to another group or
+  // window, and disposes it when the id leaves every Terminal window.
+  tabs.pane((tab) => heavy.get(tab.id)?.screen ?? new Box().absolute().inset(0));
 
   function killHeavy(rec: TabHeavy): void {
     if (rec.closed) return;
@@ -174,25 +173,25 @@ export function createTerminalDriver(
   }
 
   function cycle(dir: number): void {
-    const ids = store.ids();
+    // Ctrl+Tab walks the focused group's strip, in its order.
+    const ids = [...tabs.focusedTabs()];
     if (ids.length < 2) return;
     const index = ids.indexOf(store.activeId.get() ?? "");
     activate(ids[(index + dir + ids.length) % ids.length]);
   }
 
   function removeTab(rec: TabHeavy, closeWindow: () => void): void {
-    const index = store.ids().indexOf(rec.id);
     const wasActive = store.activeId.get() === rec.id;
     heavy.delete(rec.id);
+    // The layout picks the next tab — a neighbour in the same group — and
+    // writes it to `activeId`; fit and focus whatever it chose.
     store.removeTab(rec.id);
     if (store.count() === 0) {
       closeWindow();
       return;
     }
-    if (wasActive) {
-      const rest = store.ids();
-      activate(rest[Math.min(index, rest.length - 1)]);
-    }
+    const next = store.activeId.get();
+    if (wasActive && next) activate(next);
   }
 
   function closeTab(id: string): void {
@@ -210,9 +209,8 @@ export function createTerminalDriver(
     const rec = heavy.get(id);
     const tab = store.getTab(id);
     if (!rec || !tab) return null;
-    // Take the pane out of the well ALIVE — the tab is moving to another
-    // window, not closing, so it must not be disposed with the id.
-    tabs.releaseContent(id);
+    // The tab is moving to another window, not closing: its record leaves this
+    // store, and the layout holds the live pane for the window it lands in.
     removeTab(rec, () => queueMicrotask(() => callbacks.onEmpty()));
     return { tab, heavy: rec };
   }
@@ -222,7 +220,7 @@ export function createTerminalDriver(
     rec.isActive = () => heavy.get(rec.id) === rec && store.activeId.get() === rec.id;
   }
 
-  function adoptTab(detached: DetachedTab, targetId: string | null, after: boolean): void {
+  function adoptTab(detached: DetachedTab): void {
     if (disposed) {
       killHeavy(detached.heavy);
       return;
@@ -236,7 +234,7 @@ export function createTerminalDriver(
     } else {
       store.reserveNumber(detached.tab.n);
     }
-    store.insertTab(detached.tab, targetId, after);
+    store.adoptTab(detached.tab);
     activate(detached.tab.id);
   }
 

@@ -163,14 +163,12 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
   const separator = () => new Menu().separator();
   const items: Menu[] = [
     documentCfg.newDocument
-      ? new Menu("New…").onClick(() => void documentCfg.newDocument?.(win))
-      : new Menu("New").onClick(() => void doNew(documentCfg)),
-    new Menu("Open…").onClick(() => void doOpen(documentCfg)),
+      ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
+      : new Menu("New").onClick(() => doNew(documentCfg)),
+    new Menu("Open…").onClick(() => doOpen(documentCfg)),
     // Filled as it opens, so an empty Recents is still a (disabled) submenu.
     liveMenu("Recents", () =>
-      recents.map((p) =>
-        new Menu(literalCaption(basename(p))).onClick(() => void documentCfg.open(p)),
-      ),
+      recents.map((p) => new Menu(literalCaption(basename(p))).onClick(() => documentCfg.open(p))),
     )
       .enabled(recents.length > 0)
       .inCommandPalette(false),
@@ -186,33 +184,31 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
       new Menu("Undo")
         .shortcutHint(standardShortcut("undo"))
         .enabled(history.canUndo())
-        .onClick(() => void history.undo()),
+        .onClick(() => history.undo()),
       new Menu("Redo")
         .shortcutHint(standardShortcut("redo"))
         .enabled(history.canRedo())
-        .onClick(() => void history.redo()),
+        .onClick(() => history.redo()),
     );
     // History — the shared History panel, for any history that names its
     // steps (createHistory() does). Loaded on first use.
     if (history.timeline) {
-      items.push(new Menu("History").onClick(() => void showDocumentHistory(win)));
+      items.push(new Menu("History").onClick(() => showDocumentHistory(win)));
     }
     items.push(separator());
   }
   if (draft) {
-    items.push(new Menu("Save…").enabled(!!path).onClick(() => void doSave(win, documentCfg)));
+    items.push(new Menu("Save…").enabled(!!path).onClick(() => doSave(win, documentCfg)));
   } else {
     items.push(
-      new Menu("Move…").enabled(!!path && writable).onClick(() => void doMove(win, documentCfg)),
+      new Menu("Move…").enabled(!!path && writable).onClick(() => doMove(win, documentCfg)),
     );
   }
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, no item is added.
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
-  items.push(
-    new Menu("Duplicate").enabled(!!path).onClick(() => void doDuplicate(win, documentCfg)),
-  );
+  items.push(new Menu("Duplicate").enabled(!!path).onClick(() => doDuplicate(win, documentCfg)));
   // Revert to ▸ — VFS version history (see sdk/system/files/internal/user-fs.js header). Shown
   // only for apps that installed a version-history policy:
   //   enabled() — live predicate, e.g. off during a collab session (a
@@ -245,9 +241,7 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
                 v.label
                   ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
                   : new Date(v.ts).toLocaleString(),
-              ).onClick(
-                () => void doRevert(win, documentCfg, inode as string, v.vid, v.ts, v.label),
-              ),
+              ).onClick(() => doRevert(win, documentCfg, inode as string, v.vid, v.ts, v.label)),
             ),
         ),
     );
@@ -259,7 +253,7 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
     items.push(
       new Menu("Name This Version…")
         .enabled(!!path && writable)
-        .onClick(() => void nameDocumentVersion(win)),
+        .onClick(() => nameDocumentVersion(win)),
     );
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
@@ -557,7 +551,7 @@ async function doOpen(documentCfg: DocumentCfg) {
     okLabel: "Open",
   });
   if (!picked) return;
-  documentCfg.open(picked);
+  await documentCfg.open(picked);
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
@@ -612,6 +606,9 @@ async function doMove(win: DocWin, documentCfg: DocumentCfg) {
 }
 
 async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
+  // Copy the live editor contents, not the previous debounced save. Resolve the
+  // source path afterward because saving may overlap an inode-preserving move.
+  await getWindowRevert(win)?.flush?.();
   const vfs = documentVfs(documentCfg);
   const path = await currentPath(win, vfs);
   if (!path) return;
@@ -694,8 +691,15 @@ export function installDocumentClose(
     });
   });
   setWindowCloseAction(win, async () => {
-    if (ownerClose) await ownerClose();
-    else await discardAndDestroy(win, documentCfg);
+    if (ownerClose) {
+      await ownerClose();
+      return;
+    }
+    await removeDocumentDraft(win, { ...documentCfg, vfs });
+    // Keep physical teardown with the close operation that owns authorization.
+    // Starting a separate animated destroy here lets native close resolve while
+    // the document editor is still mounted.
+    return "continue-default" as const;
   });
 }
 

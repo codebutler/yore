@@ -1,0 +1,91 @@
+// File-management policy shared by desktop icons and every Filer view.
+import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function reportFileOperation<T>(
+  label: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    notify(`${label}: ${describe(error)}`);
+    throw error;
+  }
+}
+
+export async function renameFile(
+  id: string,
+  name: string,
+  files: AppVfs = boundFileSystem(),
+): Promise<void> {
+  if (!name.trim() || name === "." || name === ".." || name.includes("/") || name.includes("\0"))
+    throw new Error("Choose a name without slashes or null characters.");
+  // Collision protection is checked inside the Home storage transaction.
+  await files.renameById(id, { name, overwrite: false });
+}
+
+const duplicateQueues = new WeakMap<AppVfs, Promise<void>>();
+
+export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): Promise<void> {
+  const previous = duplicateQueues.get(files) ?? Promise.resolve();
+  const operation = previous
+    .catch(() => {})
+    .then(async () => {
+      const entry = await files.stat(path);
+      if (!entry) throw new Error(`File no longer exists: ${path}`);
+      const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+      const basename = path.slice(path.lastIndexOf("/") + 1);
+      const dot = entry.type === "folder" ? -1 : basename.lastIndexOf(".");
+      const base =
+        dot > 0 ? `${basename.slice(0, dot)} copy${basename.slice(dot)}` : `${basename} copy`;
+      const name = await files.uniqueName(parent, base);
+      const staging = `${parent === "/" ? "" : parent}/.duplicate-${crypto.randomUUID()}`;
+      const copy = await files.copy(path, staging);
+      try {
+        await files.renameById(copy.id!, { name, overwrite: false });
+      } catch (error) {
+        try {
+          if ((await files.pathFor(copy.id!)) === staging) await files.remove(staging);
+        } catch (cleanup) {
+          throw new AggregateError([error, cleanup], "Duplicate publication and cleanup failed");
+        }
+        throw error;
+      }
+    });
+  duplicateQueues.set(files, operation);
+  void operation
+    .finally(() => {
+      if (duplicateQueues.get(files) === operation) duplicateQueues.delete(files);
+    })
+    .catch(() => {});
+  return operation;
+}
+
+export async function confirmEmptyTrash(parent: DialogParent = null): Promise<void> {
+  const files = boundFileSystem();
+  const items = await reportFileOperation("Couldn’t read Trash", () => files.list("/Home/Trash"));
+  if (!items.length) return;
+  if (
+    !(await confirmDialog(
+      `Permanently delete ${items.length} item${items.length === 1 ? "" : "s"} from Trash? This can’t be undone.`,
+      { parent, title: "Empty Trash", okLabel: "Empty Trash" },
+    ))
+  )
+    return;
+  // Delete only the items shown by this confirmation, using their stable IDs.
+  // Entries restored while the dialog was open must survive.
+  await reportFileOperation("Couldn’t empty Trash", async () => {
+    for (const item of items) {
+      if (!item.id) continue;
+      const path = await files.pathFor(item.id);
+      if (path?.startsWith("/Home/Trash/")) await files.remove(path);
+    }
+  });
+}

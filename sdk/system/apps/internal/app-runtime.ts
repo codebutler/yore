@@ -387,6 +387,24 @@ export function createAppRuntime({
   // settles. This is the only disposed-state exception: no replacement record
   // can be created while these captured records quiesce.
   const quiescingRecords = new Set<ProcessRecord>();
+  const quitReceipts = new WeakMap<ProcessRecord, Promise<void>>();
+  function retireInstance(rec: ProcessRecord, instance: AppInstance | null = rec.instance) {
+    const existing = quitReceipts.get(rec);
+    if (existing) return existing;
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const receipt = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    quitReceipts.set(rec, receipt);
+    try {
+      Promise.resolve(instance?.onQuit?.()).then(resolve, reject);
+    } catch (error) {
+      reject(error);
+    }
+    return receipt;
+  }
   // Vite-only module overrides. Production never populates this map; in
   // development an accepted app update lands here so the next factory instance
   // comes from the revised native-ESM graph rather than the manifest thunk's
@@ -805,7 +823,7 @@ export function createAppRuntime({
     rec.operationRevision++;
     if (invokeLifecycle) {
       try {
-        const completion = instance?.onQuit?.();
+        const completion = retireInstance(rec, instance);
         if (completion && typeof completion.then === "function")
           void completion.catch((error) => console.error("[registry] onQuit rejected:", id, error));
       } catch (e) {
@@ -848,19 +866,33 @@ export function createAppRuntime({
         (w) => !windowSystem(w).group() || windowSystem(w).isGroupLead(),
       );
       for (const w of leads) {
-        let closed = false;
-        try {
-          closed = await raceOperation(operation, windowPolicy.close(w));
-        } catch (error) {
-          if (error instanceof AppRuntimeDisposedError) throw error;
-          console.error("[registry] quit close threw:", id, error);
-        }
+        const closed = await raceOperation(operation, windowPolicy.close(w));
         if (disposed || processes.get(id) !== rec || rec.operationRevision !== revision) return;
         if (!closed) return;
       }
       await raceOperation(operation, delayOperation(windowPolicy.showHideMilliseconds));
       assertOperation(operation);
-      if (processes.get(id) === rec && rec.operationRevision === revision) discardRecord(id, rec);
+      if (processes.get(id) === rec && rec.operationRevision === revision) {
+        const failures: unknown[] = [];
+        try {
+          await raceOperation(operation, retireInstance(rec));
+        } catch (error) {
+          if (error instanceof AppRuntimeDisposedError) throw error;
+          failures.push(error);
+        }
+        assertOperation(operation);
+        if (processes.get(id) === rec && rec.operationRevision === revision) {
+          if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
+            try {
+              rec.instance?.stop?.();
+            } catch (error) {
+              failures.push(error);
+            }
+          discardRecord(id, rec, rec.instance, false, failures);
+        }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length > 1) throw new AggregateError(failures, "Application quit failed");
+      }
     } finally {
       if (settle && rec) {
         rec.quitting = null;
@@ -885,7 +917,7 @@ export function createAppRuntime({
   function maybeQuit(id: string) {
     assertLive();
     const rec = processes.get(id);
-    if (!rec) return;
+    if (!rec || rec.quitting) return;
     if (rec.keepsRunning()) return;
     discardRecord(id, rec);
   }
@@ -1307,7 +1339,7 @@ export function createAppRuntime({
     if (!rec?.windows.has(appWindow)) return;
     if (settlement.disposition === "detached") unregisterWindow(id, appWindow);
     scheduleOperation(() => {
-      if (processes.get(id) === rec && !rec.keepsRunning()) discardRecord(id, rec);
+      if (processes.get(id) === rec && !rec.quitting && !rec.keepsRunning()) discardRecord(id, rec);
     }, 0);
   });
 
@@ -1767,7 +1799,7 @@ export function createAppRuntime({
         recordsToDispose.map(async ([, rec]) => {
           const recordFailures: unknown[] = [];
           try {
-            await rec.instance?.onQuit?.();
+            await retireInstance(rec);
           } catch (error) {
             recordFailures.push(error);
           }

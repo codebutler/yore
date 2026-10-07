@@ -1,5 +1,6 @@
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { SheetOwnerRetired } from "../../windows/internal/window-presentation-contract.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import {
   closeWindowPresentation,
@@ -476,14 +477,17 @@ export function openDialog({
         });
       })
       .catch((error) => {
+        const cancelled = error instanceof SheetOwnerRetired && error.owner === parentWin;
         void close().then(
-          () => reject(error),
+          () => (cancelled ? resolve(cancelValue) : reject(error)),
           (cleanup) =>
-            reject(
-              cleanup === error
-                ? error
-                : new AggregateError([error, cleanup], "Dialog mount failed"),
-            ),
+            cancelled && cleanup === error
+              ? resolve(cancelValue)
+              : reject(
+                  cleanup === error
+                    ? error
+                    : new AggregateError([error, cleanup], "Dialog mount failed"),
+                ),
         );
       });
   });

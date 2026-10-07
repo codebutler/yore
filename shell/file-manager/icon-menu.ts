@@ -1,3 +1,9 @@
+import {
+  duplicateFile,
+  renameFile,
+  reportFileOperation,
+  confirmEmptyTrash,
+} from "./file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
@@ -7,7 +13,6 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
-  renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
   remove as vfsRemove,
@@ -123,13 +128,9 @@ function renameEntry(
   onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
 ) {
   if (onRename) {
-    onRename(async (next) => {
-      try {
-        await vfsRenameById(entry.id || entry.path, { name: next, parentId: undefined });
-      } catch (error) {
-        console.error("[icon-menu] rename failed:", error);
-      }
-    });
+    onRename((next) =>
+      reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+    );
     return;
   }
   // Surface owners provide the inline editor callback. A caller that does
@@ -310,34 +311,43 @@ export async function openIconMenu(
     new Menu("Rename")
       // Host folders can't be renamed — the File System Access API has
       // no directory move(); files rename fine.
-      .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
+      .enabled(
+        desktopEnvironment().services.textInput === true &&
+          !!onRename &&
+          writable &&
+          !inTrash &&
+          !(isHost && entry.type === "folder"),
+      )
       .onClick(() => void renameEntry(entry, onRename)),
+    new Menu("Duplicate")
+      .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
+      .onClick(() =>
+        reportFileOperation("Couldn’t duplicate file", () => duplicateFile(entry.path)),
+      ),
     new Menu("Make Alias").enabled(canMakeAlias).onClick(() => void makeAlias(entry)),
     ...(pinItem ? [pinItem] : []),
     inTrash
-      ? new Menu("Restore").onClick(() => void vfsRestoreFromTrash(entry.path))
+      ? new Menu("Restore").onClick(() =>
+          reportFileOperation("Couldn’t restore file", () => vfsRestoreFromTrash(entry.path)),
+        )
       : isHost
         ? // Trash is a move into /Home/Trash — it can't cross the mount
           // boundary. Host entries get a real delete instead, gated on a
           // confirm since there's no undo.
-          new Menu("Delete").enabled(writable).onClick(() => {
-            void (async () => {
-              const name = entry.label || entry.name || "this item";
-              const ok = await confirmDialog(
-                `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
-                { parent, title: "Delete", okLabel: "Delete" },
-              );
-              if (!ok) return;
-              try {
-                await vfsRemove(entry.path);
-              } catch (err) {
-                console.error("[icon-menu] host delete failed:", err);
-              }
-            })();
+          new Menu("Delete").enabled(writable).onClick(async () => {
+            const name = entry.label || entry.name || "this item";
+            const ok = await confirmDialog(
+              `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
+              { parent, title: "Delete", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await reportFileOperation("Couldn’t delete file", () => vfsRemove(entry.path));
           })
         : new Menu("Move to Trash")
             .enabled(writable)
-            .onClick(() => void vfsMoveToTrash(entry.path)),
+            .onClick(() =>
+              reportFileOperation("Couldn’t move file to Trash", () => vfsMoveToTrash(entry.path)),
+            ),
     new Menu().separator(),
     ...(canShowVersions
       ? [
@@ -356,7 +366,7 @@ export function openFolderMenu(
   x: number,
   y: number,
   folderPath: string,
-  { onRefresh }: { onRefresh?: () => void } = {},
+  { onRefresh, parent = null }: { onRefresh?: () => void; parent?: DialogParent } = {},
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
@@ -367,6 +377,9 @@ export function openFolderMenu(
   const newMenu = new Menu("New").enabled(writable);
   newMenu.onOpen(() => newMenu.replaceItems(newItemsFor(folderPath)));
   const items = [
+    ...(folderPath === "/Home/Trash"
+      ? [new Menu("Empty Trash").onClick(() => confirmEmptyTrash(parent)), new Menu().separator()]
+      : []),
     newMenu,
     new Menu().separator(),
     new Menu("Refresh").onClick(() => void onRefresh?.()),

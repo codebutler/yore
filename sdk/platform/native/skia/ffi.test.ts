@@ -260,3 +260,130 @@ gpuTest(
     }
   },
 );
+
+nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and ownership", () => {
+  const strict = createNativeSkia(library!);
+  const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const face = new Uint8Array(
+    readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const inspect = (owner: ReturnType<typeof createNativeSkia>, system: boolean) => {
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ mono: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const surface = owner.kit.MakeSurface(360, 64)!;
+    const style = { family: "mono", size: 20, lineHeight: 1.4, nowrap: true } as const;
+    try {
+      surface.getCanvas().clear(owner.kit.TRANSPARENT);
+      text.draw(surface.getCanvas(), "Authored café e\u0301", style, 0, 0, 360, owner.kit.WHITE);
+      const supplied = surface.getCanvas().readPixels(0, 0, info(owner.kit, 360, 64));
+      if (system) {
+        for (const value of ["😀", "仮名", "中文", "العربية", "👩‍👩‍👧‍👦"]) {
+          const shape = text.editingLayout(value, style, 360);
+          try {
+            expect(shape.width).toBeGreaterThan(0);
+            const strut = text.editingLayout("", style, 360);
+            try {
+              expect(shape.height).toBe(strut.height);
+            } finally {
+              strut.dispose();
+            }
+            shape.draw(surface.getCanvas(), 0, 0);
+          } finally {
+            shape.dispose();
+          }
+        }
+      } else {
+        expect(() => text.editingLayout("😀仮", style, 360)).toThrow("Missing glyph");
+      }
+      return supplied;
+    } finally {
+      surface.dispose();
+      text.dispose();
+      fonts.dispose();
+    }
+  };
+  try {
+    expect(inspect(desktop, true)).toEqual(inspect(strict, false));
+    expect(desktop.resources).toBe(0);
+    expect(strict.resources).toBe(0);
+  } finally {
+    desktop.dispose();
+    strict.dispose();
+  }
+  expect(desktop.resources).toBe(0);
+  expect(strict.resources).toBe(0);
+});
+
+nativeTest(
+  "native visual line metrics match CanvasKit UTF-16 boundaries and geometry",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    const shape = (kit: SkiaApi, value: string, width: number) => {
+      const fonts = kit.TypefaceFontProvider.Make();
+      fonts.registerFont(face, "metrics");
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({ textStyle: { fontFamilies: ["metrics"], fontSize: 14 } }),
+        fonts,
+      );
+      try {
+        builder.addText(value + "\u200b");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(width);
+          const lines = paragraph.getLineMetrics();
+          expect(lines).toHaveLength(paragraph.getNumberOfLines());
+          const glyphs = lines.flatMap((line) =>
+            [0, 1, width / 2, width - 1, width + 2].map((x) => {
+              const info = paragraph.getClosestGlyphInfoAtCoordinate(
+                x,
+                line.baseline - line.ascent / 2,
+              );
+              return info
+                ? {
+                    range: info.graphemeClusterTextRange,
+                    bounds: Array.from(info.graphemeLayoutBounds),
+                    direction: info.dir.value,
+                    ellipsis: info.isEllipsis,
+                  }
+                : null;
+            }),
+          );
+          return { lines, glyphs };
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+        fonts.delete();
+      }
+    };
+    try {
+      for (const value of [
+        "",
+        "alpha beta gamma delta\r\nlast\n",
+        "café e\u0301 😀 following words",
+        "one\n\ntwo\n",
+      ]) {
+        for (const width of [40, 90, 240]) {
+          const actual = shape(owner.kit, value, width);
+          const expected = shape(web, value, width);
+          expect(actual).toEqual(expected);
+          for (const line of actual.lines) {
+            expect(line.startIndex).toBeLessThanOrEqual(value.length + 1);
+            expect(line.endIncludingNewline).toBeLessThanOrEqual(value.length + 1);
+          }
+        }
+      }
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);

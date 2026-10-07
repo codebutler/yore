@@ -1,6 +1,7 @@
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
+import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { sheetGlueRects } from "../../../platform/renderer/sheet-layout.ts";
 import { effect, untrack } from "../../../std/signal.ts";
@@ -288,6 +289,8 @@ export async function presentTransientWindow(
       : () => {};
     setPresentationTeardown(win, kind, teardown);
     await environment.services.fonts.ready(["ui", "mono", "display"]);
+    if (parent && (parent.lifecycle !== "mounted" || parent.isClosed()))
+      throw new SheetOwnerRetired(parent);
     if (win.lifecycle !== "mounted") throw new Error("Transient window retired during mount");
     frameSystem(win).reveal(!!parent);
     await peer.appear();

@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
+import { notify } from "../../sdk/system/notify.ts";
 import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
+import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { Database } from "bun:sqlite";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -25,6 +27,7 @@ import type {
   ServiceStoreName,
 } from "../../sdk/platform/service-storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
+import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -489,20 +492,35 @@ export async function createNativeRenderer(options: {
       import("../../sdk/platform/font-assets.ts"),
     ],
   );
-  const cleanups: Array<() => void> = [];
+  const cleanups: Array<() => void | Promise<void>> = [];
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
-  const dispose = () => {
-    const failures: unknown[] = [];
-    for (let i = cleanups.length - 1; i >= 0; i--) {
-      try {
-        cleanups[i]();
-        cleanups.splice(i, 1);
-      } catch (error) {
-        failures.push(error);
+  let disposing: Promise<void> | null = null;
+  const dispose = (): Promise<void> => {
+    if (disposing) return disposing;
+    const operation = (async () => {
+      const failures: unknown[] = [];
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try {
+          const pending = cleanups[i]();
+          if (pending) await pending;
+          cleanups.splice(i, 1);
+        } catch (error) {
+          failures.push(error);
+        }
       }
-    }
-    if (failures.length) throw new AggregateError(failures, "Native renderer cleanup failed");
+      if (failures.length) throw new AggregateError(failures, "Native renderer cleanup failed");
+    })();
+    disposing = operation;
+    void operation.then(
+      () => {
+        disposing = null;
+      },
+      () => {
+        disposing = null;
+      },
+    );
+    return operation;
   };
   try {
     const assets = checkoutAssets(options.repository);
@@ -535,6 +553,7 @@ export async function createNativeRenderer(options: {
               duration,
             })
         : undefined,
+      { systemFontFallback: true },
     );
     cleanups.push(() => native.dispose());
     const window = native.createWindow(options.width ?? 1024, options.height ?? 720);
@@ -543,14 +562,24 @@ export async function createNativeRenderer(options: {
     const keyboard = new keyboardModule.UiKeyboard();
     cleanups.push(() => keyboard.dispose());
     const text = new textModule.SkiaText(native.kit, fonts);
-    cleanups.push(() => text.dispose());
+    cleanups.push(async () => {
+      await text.layoutsSettled();
+      text.dispose();
+    });
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
+      editingHost: {
+        keyboardPlatform: "mac",
+        readClipboard: () => window.readClipboardText(),
+        writeClipboard: (text) => window.writeClipboardText(text),
+        textInput: (rect, active) => window.textInput(rect, active),
+      },
       text: { ownership: "supplied", value: text },
       services: {
         ownership: "supplied",
         value: {
+          textInput: true,
           preferences:
             typeof options.preferences === "function"
               ? options.preferences(window)
@@ -614,8 +643,25 @@ export async function createNativeRenderer(options: {
         },
       },
     });
-    cleanups.push(() => host.dispose());
+    cleanups.push(async () => {
+      const failures: unknown[] = [];
+      try {
+        host.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await host.environment.retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Native host retirement failed");
+    });
+    const accessibility = createNativeTextAccessibility(host.renderer, window);
+    cleanups.push(() => accessibility.dispose());
     return {
+      accessibility,
       host,
       window,
       scheduler,
@@ -639,7 +685,7 @@ export async function createNativeRenderer(options: {
     };
   } catch (initializationError) {
     try {
-      dispose();
+      await dispose();
     } catch (cleanupError) {
       throw new AggregateError(
         [initializationError, cleanupError],
@@ -914,6 +960,10 @@ export async function startNativeDesktop(options: {
             if (root.role === "window" && kinds.includes("window"))
               result.push({
                 id: `window:${root.rootId}`,
+                kind: "window",
+                // A window's tree is keyed by its frame widget, the root.
+                frame:
+                  tree.scene.get(root.rootId).kind === "application-window" ? root.rootId : null,
                 ...root.measure().rect,
               });
             tree.scene.walk((node) => {
@@ -926,7 +976,7 @@ export async function startNativeDesktop(options: {
               if (!kind || !kinds.includes(kind)) return;
               const rect = tree.rect(node.id);
               if (rect.width > 0 && rect.height > 0)
-                result.push({ id: `${kind}:${node.id}`, ...rect });
+                result.push({ id: `${kind}:${node.id}`, kind, frame: null, ...rect });
             });
           }
           return result;
@@ -1012,17 +1062,33 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => router.dispose());
+    let exportActive = false;
+    const reportTransferError = (error: unknown) => {
+      console.error("[native-file-transfer]", error);
+      notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
+    };
     renderer.host.renderer.exportFile = (file) => {
       renderer.window.capture(false);
-      const accepted = renderer.window.exportFile(file.name, file.bytes);
-      if (!accepted) renderer.window.capture(true);
+      let accepted: boolean;
+      try {
+        accepted = renderer.window.exportFiles(file.files);
+      } catch (error) {
+        renderer.window.capture(true);
+        reportTransferError(error);
+        return false;
+      }
+      if (accepted) exportActive = true;
+      if (!accepted) {
+        renderer.window.capture(true);
+        reportTransferError(new Error("The OS could not accept this file export"));
+      }
       return accepted;
     };
     cleanups.push(async () => {
       renderer.host.renderer.exportFile = undefined;
       // AppKit owns an accepted drag/promise until cancellation or the actual
       // write callback finishes. Keep its event pump alive while retiring it.
-      while (renderer.window.fileExportPending()) {
+      while (exportActive && renderer.window.fileExportPending()) {
         renderer.window.poll();
         await Bun.sleep(4);
       }
@@ -1031,16 +1097,25 @@ export async function startNativeDesktop(options: {
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
       accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
       cancel: () => renderer.host.renderer.cancelExternalFileDrag(),
-      onError: (error) => console.error("[native-file-drop]", error),
+      onError: reportTransferError,
     });
     cleanups.push(() => externalDrop.dispose());
     let previous = renderer.window.poll();
+    let inputFocused = previous.focused;
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
     let buttons = 0;
     const pump = () => {
       audio.pump();
       const status = renderer.window.poll();
+      if (exportActive) {
+        try {
+          exportActive = renderer.window.fileExportPending();
+        } catch (error) {
+          exportActive = false;
+          reportTransferError(error);
+        }
+      }
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
       preferences.updateOs(status);
@@ -1056,8 +1131,15 @@ export async function startNativeDesktop(options: {
           nativeTime: status.presentedAt,
         });
       previous = status;
+      const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
+      renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
+      renderer.accessibility.update(inputFocused);
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind === 17 || kind === 18 || kind === 19) {
+          if (inputFocused) renderer.accessibility.event(v, text);
+          continue;
+        }
         if (kind >= 13 && kind <= 16) {
           if ([...pointerShields].some((block) => block())) {
             externalDrop.cancel();
@@ -1086,10 +1168,19 @@ export async function startNativeDesktop(options: {
           return;
         }
         if (kind === 10) {
+          inputFocused = false;
+          renderer.host.renderer.textInput({ type: "focus", focused: false });
+          renderer.window.textInput(null);
+          renderer.accessibility.update(false);
           externalDrop.cancel();
           for (const callback of blurObservers) callback();
           router.recoverGeometry(() => {});
           buttons = 0;
+          continue;
+        }
+        if (kind === 11) {
+          inputFocused = true;
+          renderer.host.renderer.textInput({ type: "focus", focused: true });
           continue;
         }
         if (kind >= 2 && kind <= 5) {
@@ -1139,6 +1230,7 @@ export async function startNativeDesktop(options: {
               y: v[3],
               button,
               buttons,
+              modifiers: nativeShortcutModifiers(v[8]),
               pointerType: "mouse",
               streamCapture: capture,
             },
@@ -1166,8 +1258,8 @@ export async function startNativeDesktop(options: {
           const sample = {
             ...mapped.value,
             ...mapped.value.modifiers,
-            composing: false,
-            inText: false,
+            composing: renderer.host.renderer.editingTarget()?.composing ?? false,
+            inText: renderer.host.renderer.editingTarget() !== null,
             preventDefault() {},
             stopPropagation() {
               stopped = true;
@@ -1177,10 +1269,21 @@ export async function startNativeDesktop(options: {
             },
           };
           for (const callback of keyObservers) callback(sample);
-          if (!stopped) router.key({ ...mapped.value, composing: false }, admission);
+          if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
         } else if (kind === 8 || kind === 9) {
           if ([...pointerShields].some((block) => block())) continue;
-          throw new Error("Native text event has no editing-session owner");
+          if (!inputFocused) continue;
+          const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
+          renderer.host.renderer.textInput(
+            kind === 8
+              ? { type: "text", text }
+              : {
+                  type: "preedit",
+                  text,
+                  start: offset(v[13]),
+                  length: offset(v[13] + Math.max(0, v[14])) - offset(v[13]),
+                },
+          );
         }
         options.trace?.({
           kind: "input-dispatched",

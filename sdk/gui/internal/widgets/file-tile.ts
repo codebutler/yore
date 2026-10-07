@@ -5,7 +5,7 @@
 // caller's (it needs the file system); the tile only draws them.
 
 import { Glyph, type GlyphSpec } from "./glyph.ts";
-import { IconGridLabel } from "./icon-grid-label.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
 import { Span } from "./span.ts";
 import { foregroundColor } from "./widget.ts";
 
@@ -20,6 +20,18 @@ export interface FileTileBadges {
 }
 
 export type FileTileSync = "up" | "down" | null;
+
+let commitRename: (
+  tile: FileTile,
+  commit: (name: string) => void | Promise<void>,
+) => Promise<string | null>;
+/** Internal file-manager commit with rollback on failure. */
+export function commitFileTileRename(
+  tile: FileTile,
+  commit: (name: string) => void | Promise<void>,
+): Promise<string | null> {
+  return commitRename(tile, commit);
+}
 
 const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
 
@@ -37,6 +49,9 @@ const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
  * @wren-category Lists
  */
 export class FileTile extends Span {
+  static {
+    commitRename = (tile, commit) => commitIconGridLabelRename(tile.#label, commit);
+  }
   readonly #glyph: Glyph;
   readonly #label: IconGridLabel;
 

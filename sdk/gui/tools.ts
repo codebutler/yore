@@ -112,6 +112,24 @@ export {
 } from "./internal/dock-layout-model.ts";
 export { DesignSurface } from "./internal/widgets/design-surface.ts";
 export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
+export {
+  DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentLayoutGroup,
+  type DocumentLayoutOptions,
+  type DocumentPlacement,
+  type DocumentWindowHost,
+  type DocumentWindowRequest,
+} from "./internal/widgets/document-layout.ts";
+export type { DocumentLayoutTab } from "./internal/widgets/document-tab-row.ts";
+export type {
+  DocDirection,
+  DocGroup,
+  DocSide,
+  DocSplit,
+  DocTree,
+  DocumentLayoutValue,
+} from "./internal/document-layout-model.ts";
 export type {
   DesignItem,
   DesignSize,

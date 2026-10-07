@@ -105,9 +105,22 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
 
   // Sandboxed preview: the empty sandbox neutralizes an .html file's <script>
   // so it can't run against the app; srcdoc is driven by setPreviewHtml.
-  const previewFrame = new WebView().sandbox("").grow().minW(0).background(bgWindow());
+  const previewPane = new Box().flexCol().grow().minW(0);
+  let previewFrame: WebView | null = null;
+  let previewHtml = "";
+  const realizePreview = () => {
+    if (!previewFrame) {
+      previewFrame = new WebView()
+        .sandbox("")
+        .grow()
+        .minW(0)
+        .background(bgWindow())
+        .document(previewHtml);
+      previewPane.child(previewFrame);
+    }
+  };
 
-  const split = new SplitView(editor, previewFrame, {
+  const split = new SplitView(editor, previewPane, {
     mode: "ratio",
     persistKey: SPLIT_KEY,
     min: SPLIT_MIN,
@@ -154,9 +167,13 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       chars.text(charsLabel(c));
     },
     setPreviewHtml: (html) => {
-      previewFrame.document(html);
+      previewHtml = html;
+      previewFrame?.document(html);
     },
-    setPreviewVisible: (v) => previewVisible.set(v),
+    setPreviewVisible: (v) => {
+      if (v) realizePreview();
+      previewVisible.set(v);
+    },
     setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
     setPreviewToggleActive: (v) => {
       previewToggleActive.set(v);

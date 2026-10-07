@@ -20,6 +20,7 @@ import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
+import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
@@ -1109,11 +1110,8 @@ describe("widget kernel", () => {
       paths: () => ["/Home/readme.txt"],
       prepareExport: async () => {
         prepareCount++;
-        return {
-          name: "readme.txt",
-          mime: "text/plain",
-          bytes: new Uint8Array([1, 2]),
-        };
+        const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
+        return { files: [file], download: file };
       },
       onStart: (paths: readonly string[]) => void (started = paths),
       onEnd: () => void (ended = true),
@@ -1160,7 +1158,7 @@ describe("widget kernel", () => {
     expect(renderer.emit({ type: "file-drag-start", id: widget.id })).toMatchObject({
       type: "file-drag-start",
       paths: ["/Home/readme.txt"],
-      export: { name: "readme.txt", mime: "text/plain" },
+      export: { download: { name: "readme.txt", mime: "text/plain" } },
     });
     expect(started).toEqual(["/Home/readme.txt"]);
     renderer.emit({ type: "file-drag-end", id: widget.id });
@@ -2197,13 +2195,146 @@ describe("widget kernel", () => {
   };
 
   test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
-    const { renderer, mounted, press } = tabKeyFixture();
+    const { renderer, editor, mounted, press } = tabKeyFixture();
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
-    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(
+      renderer.keyDefaults.map(({ id, sample }) => ({ id, key: sample.key, shift: sample.shift })),
+    ).toEqual([
+      { id: editor.id, key: "Tab", shift: false },
+      { id: editor.id, key: "Tab", shift: true },
+    ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
+  });
+
+  test("an editor re-parented under its root keeps taking input from its live surface", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = renderer.mounts[0].inputs;
+    const before = inputs.editing(editor.id, { input: { type: "read" } });
+    // A document tab moved to another split group: the same editor, a new
+    // attachment, and its surface still holds the session it was given.
+    second.append(editor);
+    expect(() =>
+      inputs.editing(editor.id, { session: before.session, input: { type: "read" } }),
+    ).not.toThrow();
+    mounted.dispose();
+  });
+
+  test("an editor's undo history survives a move to another group or window", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = () => renderer.mounts.at(-1)!.inputs;
+    const type = (text: string) => inputs().editing(editor.id, { input: { type: "text", text } });
+    const undo = () =>
+      inputs().editing(editor.id, { input: { type: "command", action: { type: "undo" } } });
+    type("one");
+    // Split into another group: a new attachment under the same root.
+    second.append(editor);
+    expect(undo().document).toBe("");
+    type("two");
+    // Torn off into another window: another root takes the same editor.
+    const otherRoot = new WidgetNode("column");
+    const other = otherRoot.mount(renderer, "desktop");
+    otherRoot.append(editor);
+    expect(undo().document).toBe("");
+    other.dispose();
+    mounted.dispose();
+  });
+
+  test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const next = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(next);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: editor.id, focused: true });
+    inputs.editing(editor.id, {
+      input: {
+        type: "key",
+        key: "m",
+        platform: "other",
+        modifiers: { ctrl: true, meta: false, alt: false, shift: false },
+      },
+    });
+    const sample = {
+      kind: "down" as const,
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    expect(inputs.key(sample)).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.filter((c) => c.type === "focus").at(-1)).toMatchObject({
+      id: next.id,
+    });
+    expect(editor.state.control.tabKey).toBe("input");
+    mounted.dispose();
+  });
+
+  test("Tab selects a single-line value only after current focus confirmation", () => {
+    for (const outcome of ["confirmed", "pending", "rejected", "detached"] as const) {
+      const renderer = new RecordingRenderer();
+      const first = new WidgetNode("button");
+      const field = new WidgetNode("text-field").control({ value: "suggested", focusStop: true });
+      const root = new WidgetNode("column").append(first).append(field);
+      const mounted = root.mount(renderer, "desktop");
+      mounted.selectInputLead(true);
+      const inputs = renderer.mounts[0].inputs;
+      inputs.observeFocus({ id: first.id, focused: true });
+      renderer.focusOutcome = outcome === "detached" ? "pending" : outcome;
+      inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+      const selections = () => renderer.commands.filter((c) => c.type === "set-text-selection");
+      if (outcome !== "confirmed") expect(selections()).toEqual([]);
+      if (outcome === "pending" || outcome === "detached") {
+        const token = renderer.focusRequests.at(-1)!.token;
+        if (outcome === "detached") root.remove(field);
+        inputs.resolveFocus(token, true);
+      }
+      expect(selections()).toEqual(
+        outcome === "confirmed" || outcome === "pending"
+          ? [{ type: "set-text-selection", id: field.id, selection: { start: 0, end: 9 } }]
+          : [],
+      );
+      mounted.dispose();
+    }
   });
 
   test("Escape then Tab is the escape route out of a tabKey input control", () => {
@@ -2226,7 +2357,7 @@ describe("widget kernel", () => {
     const spent = renderer.commands.length;
     // Focus never actually left, so the control still owns the key — and the
     // window closed with the Tab that used it.
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2236,7 +2367,7 @@ describe("widget kernel", () => {
     press("Escape");
     press("a");
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2262,7 +2393,7 @@ describe("widget kernel", () => {
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });

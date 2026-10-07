@@ -1,3 +1,4 @@
+import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
 // stamps a desktop-icon host for each, and re-renders on any change
@@ -32,7 +33,6 @@ import {
   watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
-  emptyTrash,
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
@@ -66,7 +66,7 @@ import {
 } from "./section-layout.ts";
 import { dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
-import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
+import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
@@ -355,7 +355,7 @@ function createDesktop() {
               () => void openFileEntry({ type: "folder", path: "/Home/Trash" }),
             ),
             new Menu().separator(),
-            new Menu("Empty Trash").enabled(!isEmpty).onClick(() => void emptyTrash()),
+            new Menu("Empty Trash").enabled(!isEmpty).onClick(() => confirmEmptyTrash()),
           ]),
         ),
       onAcceptDrop: (srcPath: string) =>
@@ -504,7 +504,7 @@ function createDesktop() {
           position: spec.position!,
           fixed: spec.fixed,
           srcPath: spec.isBuiltin ? null : spec.id,
-          prepareExport: spec.isBuiltin ? undefined : () => prepareFileDragExport(spec.id),
+          prepareExport: spec.isBuiltin ? undefined : (paths) => prepareFileDragSnapshot(paths),
           folderDropPath: spec.folderDropPath,
           onOpen: spec.open,
           onContextMenu: ({ x, y }) => spec.contextMenu(x, y),

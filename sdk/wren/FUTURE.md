@@ -69,12 +69,11 @@ to what's reachable via `is`, `.toString`, and `Object.same`. If we ever
 want full fiber/class introspection we'd need C-side foreigns; not worth it
 until something concrete depends on it.
 
-## Wren-as-language in CodeMirror
+## Wren syntax structure
 
-`sdk/platform/code-editor-vendor.ts` exports the existing `wrenStreamParser` only as a nested
-parser inside `<?wren ?>` regions of markdown/html. Script Editor uses the
-same parser top-level via `language: "wren"`. The parser is StreamLanguage
-(tokenizer-only, no AST) — fine for highlighting, won't support things like
+`sdk/gui/internal/editor-syntax.ts` classifies Wren both at the top level and
+inside `<?wren ?>` regions of Markdown/HTML. Script Editor selects it with
+`language: "wren"`. This remains lexical classification (no Wren AST) — fine for highlighting, won't support things like
 parser-driven indentation, structural folding, or smart bracket matching
 beyond the regex. A real lezer grammar would unlock those; not worth it
 until a user complains about indent.

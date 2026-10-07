@@ -48,7 +48,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   expect(renderer.mounts).toHaveLength(1);
   const nodes = descendants(view.root);
   const editor = nodes.find((node) => node.kind === "code-editor");
-  const preview = nodes.find((node) => node.kind === "web-view");
+  expect(nodes.some((node) => node.kind === "web-view")).toBe(false);
   expect(editor?.state.content.codeEditor).toEqual({
     document: "hello",
     language: "markdown",
@@ -79,9 +79,10 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     placeholder: null,
     collaboration: null,
   });
-  expect(preview?.state.content.webSandbox).toBe("");
-
   view.setPreviewHtml("<p>hello</p>");
+  view.setPreviewVisible(true);
+  const preview = descendants(view.root).find((node) => node.kind === "web-view");
+  expect(preview?.state.content.webSandbox).toBe("");
   view.setPreviewVisible(true);
   view.setPreviewToggleVisible(true);
   view.setStatus({ line: 2, col: 3, words: 1, chars: 5 });

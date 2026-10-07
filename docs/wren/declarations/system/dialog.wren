@@ -99,6 +99,7 @@ record PromptOptions {
 }
 
 record SaveFileOptions {
+  description as String or Null
   title as String or Null
   folder as String or Null
   name as String or Null

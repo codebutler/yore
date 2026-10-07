@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import {
+  beginExternalDropImports,
+  importExternalDropFilesInto,
+  importDropFilesInto,
+} from "./external-drop.ts";
+import { beginMagicSnifferSession } from "../../sdk/system/files/internal/magic.ts";
+import {
+  beginFileExports,
+  prepareFileDragSnapshot,
+} from "../../sdk/system/files/internal/file-transfer.ts";
+
+test("shared import preserves folders, collisions and exact bytes; batch export captures the whole selection", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-directory-import-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  const files = applicationVfs(owner);
+  await owner.init();
+  const unbind = bindFileSystem({ ...files, invalidate: owner.invalidate });
+  const closeExports = beginFileExports();
+  const closeImports = beginExternalDropImports();
+  const closeMagic = beginMagicSnifferSession();
+  try {
+    await files.mkdir("/Home/Documents/Folder");
+    const bytes = new Uint8Array([0, 255, 128, 3]);
+    const paths = await importExternalDropFilesInto(
+      [
+        {
+          name: "Folder",
+          children: [
+            { name: "空", children: [] },
+            { name: "é.bin", mime: "application/octet-stream", bytes },
+            { name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() },
+          ],
+        },
+      ],
+      "/Home/Documents",
+    );
+    expect(paths).toEqual(["/Home/Documents/Folder (2)"]);
+    expect(await files.list(paths[0] + "/空")).toEqual([]);
+    const copy = await files.readBlob(paths[0] + "/é.bin");
+    expect(new Uint8Array(await copy!.arrayBuffer())).toEqual(bytes);
+    const exported = await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/empty"]);
+    expect(exported?.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
+    expect(exported && "bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(
+      bytes,
+    );
+    expect(exported && "bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(
+      0,
+    );
+    expect(exported?.download.mime).toBe("application/zip");
+    expect(
+      (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".import-")),
+    ).toBe(false);
+  } finally {
+    await closeExports();
+    await closeImports();
+    await closeMagic();
+    unbind();
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test("import captures its filesystem before file IO and disposal waits for the acquired import", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-import-owner-"));
+  await mkdir(join(root, "first"));
+  await mkdir(join(root, "second"));
+  const first = createNativeVfs({ rootDirectory: join(root, "first"), catalog: {} });
+  const second = createNativeVfs({ rootDirectory: join(root, "second"), catalog: {} });
+  await first.init();
+  await second.init();
+  const files = applicationVfs(first);
+  let unbind = bindFileSystem({ ...files, invalidate: first.invalidate });
+  const closeImports = beginExternalDropImports();
+  const closeMagic = beginMagicSnifferSession();
+  try {
+    let finish!: (bytes: ArrayBuffer) => void;
+    const file = new File([""], "owned");
+    file.arrayBuffer = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const pending = importDropFilesInto([file], "/Home/Documents");
+    let closed = false;
+    const closing = closeImports().then(() => {
+      closed = true;
+    });
+    unbind();
+    unbind = bindFileSystem({ ...applicationVfs(second), invalidate: second.invalidate });
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    finish(new Uint8Array([0, 255]).buffer);
+    await pending;
+    await closing;
+    expect(await first.stat("/Home/Documents/owned")).not.toBeNull();
+    expect(await second.stat("/Home/Documents/owned")).toBeNull();
+  } finally {
+    await closeImports();
+    await closeMagic();
+    unbind();
+    await first.dispose();
+    await second.dispose();
+    await rm(root, { recursive: true });
+  }
+});

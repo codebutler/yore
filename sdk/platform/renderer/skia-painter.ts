@@ -1,3 +1,4 @@
+import type { SkiaEditorSurface } from "./skia-editor.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
@@ -84,6 +85,8 @@ export class SkiaPainter {
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  editorFocused: (id: WidgetId) => boolean = () => false;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -1058,7 +1061,34 @@ export class SkiaPainter {
               layerPaint.delete();
             }
           }
-          if (item.text !== null) {
+          const editor = this.editor(id);
+          if (editor) {
+            editor.style = {
+              family: node.kind === "code-editor" ? "mono" : "ui",
+              size: 14,
+              lineHeight: 1.4,
+              align: style.typography?.align,
+            };
+            editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.folding = node.state.content.codeEditor?.foldRanges != null;
+            editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
+            editor.codeActions = node.state.content.codeEditor?.codeActions != null;
+            editor.password = node.state.control.inputType === "password";
+            editor.readOnly =
+              node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;
+            // An absent motion preference keeps the caret steady.
+            editor.reducedMotion = this.reducedMotion() !== false;
+            editor.colorFor = (value) => this.#color(value, foreground);
+            editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
+            editor.draw(
+              canvas,
+              content,
+              this.kit.Color(...foreground.rgb, foreground.opacity),
+              this.#color({ token: "accent", opacity: 0.3 }, foreground),
+              this.editorFocused(id),
+            );
+          }
+          if (item.text !== null && !editor) {
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();

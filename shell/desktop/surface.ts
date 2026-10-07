@@ -1,3 +1,5 @@
+import { notify } from "../../sdk/system/notify.ts";
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
@@ -10,7 +12,7 @@ import {
   foregroundColor,
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
-import { SelectionMarquee, beginIconGridLabelRenameAt } from "../../sdk/gui/desktop.ts";
+import { SelectionMarquee } from "../../sdk/gui/desktop.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type {
   DesktopArea,
@@ -155,6 +157,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       const imported = paths.filter((path) => !isDesktopVfsPath(path));
       if (imported.length) return options.onDesktopDrop?.(imported, point);
     },
+    onExternalDropError: (error) =>
+      notify(
+        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+      ),
     onExternalDrop: options.onExternalDrop,
   });
   root.outsidePress(true).onOutsidePress(() => selectMany(new Set()));
@@ -258,6 +264,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         });
         widgetKernel(tile).fileDragSource({
           prepareExport: model.prepareExport,
+          onExportError: (error) =>
+            notify(
+              `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           paths: () =>
             model.srcPath
               ? selected.has(model.id) && selected.size > 1
@@ -300,6 +310,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             paintSelection();
             return model.onDrop?.(paths);
           },
+          onExternalDropError: (error) =>
+            notify(
+              `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           onExternalDrop: model.onExternalDrop
             ? (files) => {
                 paintSelection();
@@ -405,10 +419,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     dispose,
     beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {
       const label = views.get(id)?.label;
-      if (label && !disposed)
-        void beginIconGridLabelRenameAt(label, label.rect().width).then(
-          (name) => name && onCommit(name),
-        );
+      if (label && !disposed) void commitIconGridLabelRename(label, onCommit, label.rect().width);
     },
     install() {
       if (disposed || installed) return () => {};

@@ -34,7 +34,7 @@ function setup(options: ConstructorParameters<typeof Console>[0] = {}) {
   };
   // The command line's keys, as the renderer reports them: Enter submits the
   // document; Up on the first line / Down on the last ask for history (the
-  // renderer decides the line — see code-editor-vendor.ts).
+  // renderer decides the line — see text-editing.ts).
   const key = (key: "Enter" | "ArrowUp" | "ArrowDown") =>
     key === "Enter"
       ? renderer.emit({ type: "code-editor-submit", id: prompt!, document: value() ?? "" })
@@ -219,10 +219,7 @@ test("optional scrollback limit and focusPrompt commands", async () => {
   widget.focusPrompt();
   await settle();
   expect(
-    renderer.commands.some(
-      (command) =>
-        command.type === "code-editor" && command.id === prompt && command.action.type === "focus",
-    ),
+    renderer.commands.some((command) => command.type === "focus" && command.id === prompt),
   ).toBe(true);
   mounted.dispose();
 });

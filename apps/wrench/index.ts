@@ -600,6 +600,8 @@ export function create() {
             breakpoints,
             pause,
             false,
+            "wrench:" + id,
+            "wrench.layout." + id,
           ),
         ),
     );
@@ -731,10 +733,14 @@ export function create() {
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
     isPeer: boolean,
+    dragKey: string,
+    layoutKey?: string,
   ): WrenchViewOpts {
     const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
+      dragKey,
+      layoutKey,
       runState,
       appliedCode,
       onApplyCode: () => {
@@ -1491,6 +1497,9 @@ export function create() {
             breakpoints,
             pause,
             true,
+            // One key per session: tab ids are per project, so two peer
+            // windows sharing a key would take each other's panes.
+            "wrench-peer:" + descriptor.roomId,
           ),
         ),
     );

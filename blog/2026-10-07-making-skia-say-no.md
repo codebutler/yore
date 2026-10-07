@@ -3,7 +3,7 @@ title: "Making Skia say no"
 date: 2026-10-07T20:08:45Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: f5a5b46c-a2c4-407b-a83c-0a20a374eb44
-pr: https://github.com/codebutler/pc/pull/1526
+pr: https://github.com/codebutler/pc/pull/1527
 tags: [skia, renderer, native, architecture, gates]
 summary: >
   The Skia renderer admitted widgets it never painted and drew recipes it

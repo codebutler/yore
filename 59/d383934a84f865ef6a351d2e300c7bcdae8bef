@@ -1,0 +1,19 @@
+docs/wren/desktop/store.md
+  s_a3f7d33098bbd5::t_151499c27c6f9e 157-159,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "59d383934a84f865ef6a351d2e300c7bcdae8bef",
+  "prompts": {},
+  "sessions": {
+    "s_a3f7d33098bbd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0211bc5-ede3-4773-8f58-5a26c75c7ff2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

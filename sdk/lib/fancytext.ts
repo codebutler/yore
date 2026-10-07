@@ -5,7 +5,6 @@ import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
 import { Box, Button, Input, Image, Text } from "../gui/toolkit.ts";
 import { FANCY_TEXT_STYLES, renderFancyText, type FancyTextStyle } from "./internal/fancy-text.ts";
-import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export { FANCY_TEXT_STYLES };
 
@@ -27,7 +26,7 @@ export async function openFancyTextPicker(
   { initialText = "", initialStyle = null }: FancyTextPickerOptions = {},
   parent: DialogParent = null,
 ): Promise<{ text: string; styleId: number } | null> {
-  const wrap = new Box().controlId("ft-picker").block().w(406);
+  const wrap = new Box().controlId("ft-picker").flexCol().gap(8).w(406);
   const label = new Text("Your Text").style("inline").controlId("ft-label");
   const input = new Input()
     .controlId("ft-text")
@@ -37,8 +36,14 @@ export async function openFancyTextPicker(
     .inlineBlock()
     .w(139)
     .h(24);
-  const grid = new Box().controlId("ft-grid").block();
-  wrap.children([label, input, grid]);
+  const grid = new Box()
+    .controlId("ft-grid")
+    .flow("grid")
+    .gridColumns(3)
+    .gap(6)
+    .maxH(360)
+    .scrollY();
+  wrap.children([new Box().flexRow().gap(8).children([label, input]), grid]);
 
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0]!.id;
   let acceptDialog = () => {};
@@ -49,16 +54,17 @@ export async function openFancyTextPicker(
     if (!rendered) return;
     const canvas = new Image(`data:image/svg+xml,${encodeURIComponent(rendered.markup)}`)
       .flexNone()
-      .w(300)
-      .h((300 * rendered.height) / rendered.width);
+      .w(112)
+      .h(72)
+      .fit("contain");
     const tile = new Button()
       .controlId(`ft-tile-${style.id}`)
       .tooltip(style.name)
       .minW(0)
       .lineAlign("top");
     tile.child(canvas);
-    widgetKernel(tile).onPressEvent(() => selectTile(style.id));
-    canvas.onDoubleClick(() => {
+    tile.onClick(() => selectTile(style.id));
+    tile.onDoubleClick(() => {
       selectTile(style.id);
       acceptDialog();
     });
@@ -68,9 +74,11 @@ export async function openFancyTextPicker(
 
   function selectTile(id: number): void {
     selectedId = id;
+    for (const [key, tile] of tiles) tile.pressed(key === id);
   }
 
   for (const style of FANCY_TEXT_STYLES) buildTile(style);
+  selectTile(selectedId);
 
   input.onInput((value) => {
     for (const style of FANCY_TEXT_STYLES) {
@@ -78,11 +86,7 @@ export async function openFancyTextPicker(
       const canvas = tile?.childNodes[0];
       if (!(canvas instanceof Image)) continue;
       const rendered = renderFancyText(value, style.id);
-      if (rendered)
-        canvas
-          .source(`data:image/svg+xml,${encodeURIComponent(rendered.markup)}`)
-          .w(300)
-          .h((300 * rendered.height) / rendered.width);
+      if (rendered) canvas.source(`data:image/svg+xml,${encodeURIComponent(rendered.markup)}`);
     }
   });
 

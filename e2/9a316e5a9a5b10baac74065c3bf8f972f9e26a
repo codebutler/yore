@@ -1,0 +1,42 @@
+shell/window-shortcuts.ts
+  s_a6da46ca6a289a::t_596d50b31aac50 20
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_a6da46ca6a289a::t_2901cacf816404 9-13,42
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_a6da46ca6a289a::t_f146be9b3553a0 84-91
+sdk/system/windows/internal/window-actions.ts
+  s_a6da46ca6a289a::t_f146be9b3553a0 198-199,202,207-209
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_a6da46ca6a289a::t_1d32908f502e2a 10,18-23,46
+shell/desktop-runtime.ts
+  s_a6da46ca6a289a::t_4baad44fe32fd0 168
+sdk/system/windows/internal/state.ts
+  s_a6da46ca6a289a::t_4baad44fe32fd0 3,10,15
+sdk/system/windows/internal/index.ts
+  s_a6da46ca6a289a::t_3e74fe8f23e19b 117-118,132,145-146,154-155,158
+sdk/system/windows/internal/semantic-window.ts
+  s_a6da46ca6a289a::t_000ca6b00bf55d 1-8,11,16-25,50-55,58-80,83-85,88-150
+sdk/system/windows.test.ts
+  s_a6da46ca6a289a::t_ae04f3f07380ef 4,21,30-33,37,40,49-50,61-63,66-76,80-81,101,104,109,112-115,117-129,135-138,140-141,144-146,148,150,155,161-169,171,173,177-181,183,185-186,189-190,194-195,197,199-205,211-222,224,229,233,235,237,243-245,251-256,261,267,269-277,283-286,288,295-297,302,306,308-310,317-319,325-331,338
+scripts/check-window-policy-dom.mjs
+  s_a6da46ca6a289a::t_f4333a5e2be632 42-57,104-111
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_a6da46ca6a289a::t_4baad44fe32fd0 15,123,126
+  s_a6da46ca6a289a::t_e48095017fcf69 11,129-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e29a316e5a9a5b10baac74065c3bf8f972f9e26a",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

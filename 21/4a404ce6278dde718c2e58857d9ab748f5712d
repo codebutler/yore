@@ -1,0 +1,137 @@
+package.json
+  s_14381e875138e7::t_62799ac9364978 24
+sdk/platform/native/webgl/frames.h
+  s_14381e875138e7::t_ff3e4c00fa560b 1-20
+sdk/platform/renderer/skia-canvas.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 165-197
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 19-23,103,112-125,143-145,297-303,461,547-553,642,657-690,1493,1570-1571,1574,1590-1638,2011-2041,5225-5226,5264-5273
+  s_14381e875138e7::t_9981d631a1231d 18
+docs/native-desktop-inventory-review.json
+  s_14381e875138e7::t_f96c46e5fabb24 15
+  s_14381e875138e7::t_62799ac9364978 16,26-27,30,186-189
+  s_14381e875138e7::t_ff3e4c00fa560b 29,32,41,120-185
+  s_14381e875138e7::t_70f55ea49201ec 28,31
+docs/native-webgl.md
+  s_14381e875138e7::t_ff3e4c00fa560b 1-117
+scripts/native/native-desktop-manual-launch.test.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 107-110,114-126
+  s_14381e875138e7::t_6a03c81387b2cd 127-128
+sdk/gui/internal/widgets/canvas.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 8,73-77,172-173,351-355,366
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 231
+sdk/platform/native/webgl/artifacts.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-44
+sdk/lib/webgl.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-55
+sdk/platform/renderer/skia-capability-admission.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 130-132,135
+sdk/platform/native/webgl/angle.mm
+  s_14381e875138e7::t_ff3e4c00fa560b 1-780
+docs/native-desktop-manual.md
+  s_14381e875138e7::t_ff3e4c00fa560b 49-61,115-116
+  s_14381e875138e7::t_a224929171c987 117
+docs/repros/webgl-worker-loss-worker.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-36
+scripts/native/teapot-gpu.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-189
+blog/2026-10-06-a-rename-should-not-erase-another-file.md
+  s_14381e875138e7::t_ff3e4c00fa560b 126-203
+docs/repros/webgl-parity-worker.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-252
+scripts/native/native-desktop-manual-launch.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 81-104,109,124-125,133-139,151
+scripts/native/worker-surface-gpu.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-169
+apps/teapot/motion.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-22
+sdk/platform/canvas.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 10-13,15,28-36,76,82-83
+sdk/platform/native/webgl/drawing-buffer.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-153
+scripts/native/desktop.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 2,485-486,572-583,587,683,804-811,815
+scripts/native/build-skia-ffi.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 10-13,49-74,106-111,144,164,166-177
+sdk/platform/native/webgl/skia-image.mm
+  s_14381e875138e7::t_ff3e4c00fa560b 1-49
+sdk/platform/native/webgl/webgl1.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-926
+sdk/platform/native/webgl/webgl1.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-2917
+sdk/platform/native/webgl/worker-webgl.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-106
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 72-73,526
+sdk/platform/renderer/skia-worker-canvas.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-216
+scripts/native/webgl-parity-gpu.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-79
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 643-648,659-660
+apps/teapot/index.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 74
+scripts/native/launch-macos-native-desktop.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 26-30,49,56-61
+sdk/platform/native/webgl/worker-surfaces.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-97
+scripts/native/native-desktop-development.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 9-16,46-54
+apps/teapot/teapot-worker.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 20-24,26-28,32,65-66,73-81,85-93,95-98,102,104-106,118-125,134-136,142,148-150
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 67-82
+sdk/platform/renderer/yoga-layout.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 79-80
+apps/teapot/renderer.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-156
+sdk/gui/canvas-surface.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 99-102,108,110
+blog/2026-10-07-native-worker-webgl.md
+  s_14381e875138e7::t_ff3e4c00fa560b 1-172
+scripts/native/fixtures/drawing-buffer-worker.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-99
+scripts/native/angle-dependencies.test.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 1-127
+sdk/platform/native/skia/metal.mm
+  s_14381e875138e7::t_ff3e4c00fa560b 55
+sdk/platform/renderer/worker-surface-contract.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-56
+sdk/platform/native/skia/ffi.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 355-357,1268-1271,1278-1288,1499-1500
+sdk/platform/renderer/yoga-layout.test.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 19-37
+sdk/platform/webgl-worker.ts
+  s_14381e875138e7::t_ff3e4c00fa560b 1-72
+sdk/platform/native/skia/abi.h
+  s_14381e875138e7::t_ff3e4c00fa560b 74
+blog/feed.xml
+  s_14381e875138e7::t_ff3e4c00fa560b 8-27
+scripts/native/build-angle-dependencies.mjs
+  s_14381e875138e7::t_ff3e4c00fa560b 1-230
+apps/help/sdk-index.json
+  s_14381e875138e7::t_c14db2b1932e5b 1
+vendor/angle/SOURCE.md
+  s_14381e875138e7::t_cc26350154068c 1-75
+vendor/angle/manifest.json
+  s_14381e875138e7::t_3958107470162b 1-36
+vendor/angle/native.gn
+  s_14381e875138e7::t_5131bed16931e2 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "214a404ce6278dde718c2e58857d9ab748f5712d",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

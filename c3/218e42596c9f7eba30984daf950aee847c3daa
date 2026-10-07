@@ -1,0 +1,59 @@
+blog/2026-10-06-a-rename-should-not-erase-another-file.md
+  s_c4b48ba8b8282d::t_1dd47776ecec4e 167-203
+docs/native-teapot-prototype.md
+  s_c4b48ba8b8282d::t_9b68c329155461 19-21,27,31,51-64,104,111,131,159-182
+package.json
+  s_556a238fcd6197::t_eb8901e43a06a3 24
+scripts/native/angle-dependencies.test.mjs
+  s_c4b48ba8b8282d::t_76c4ba8882ac31 1-127
+scripts/native/build-angle-dependencies.mjs
+  s_c4b48ba8b8282d::t_6357399d4d82ba 1-230
+scripts/native/build-skia-ffi.mjs
+  s_6e03fa3fb4523e::t_ba3035474e218c 54,64,68,70
+scripts/native/teapot-prototype-worker.ts
+  s_556a238fcd6197::t_39934c580b618b 4,13-14
+scripts/native/teapot-prototype.test.ts
+  s_556a238fcd6197::t_4bfb556c880b1e 6
+scripts/native/teapot-prototype.ts
+  s_556a238fcd6197::t_3bf307b429e059 14,18
+sdk/platform/native/webgl/artifacts.ts
+  s_c4b48ba8b8282d::t_04cb741caed418 1-44
+vendor/angle/SOURCE.md
+  s_6e03fa3fb4523e::t_6735cfd348344c 1-74
+vendor/angle/manifest.json
+  s_556a238fcd6197::t_7445fe133b8548 1-36
+vendor/angle/native.gn
+  s_556a238fcd6197::t_3877bf369496ce 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3218e42596c9f7eba30984daf950aee847c3daa",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

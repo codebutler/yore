@@ -41,6 +41,13 @@ export function resolveRichForeground(
   if (tag === "FONT" && node.attributes.color) defaults = host.css(node.attributes.color);
   if (tag === "A") defaults = { token: "accent", opacity: 1 };
   if (tag === "BLOCKQUOTE") defaults = { token: "foreground", opacity: 0.7 };
+  // The desktop base sheet tints every h1 in dark mode (base-styles.ts) and
+  // the word-processor recipe does not override it; light mode inherits.
+  if (tag === "H1")
+    defaults = {
+      light: "light" in defaults ? defaults.light : defaults,
+      dark: { token: "accent", opacity: 0.35 },
+    };
   let declarations = parseRichStyle(node.attributes.style ?? "");
   if (declarations.some((value) => value.property.startsWith("--")))
     throw new Error("Rich foreground custom-property scope is unresolved");

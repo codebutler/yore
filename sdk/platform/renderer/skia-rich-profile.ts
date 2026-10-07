@@ -16,7 +16,33 @@ import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 const inheritedLetterSpacing = WINDOW_TYPOGRAPHY.letterSpacing * WINDOW_TYPOGRAPHY.size;
 
 const html = "http://www.w3.org/1999/xhtml";
-const tags = new Set(["P", "DIV", "SPAN", "BR", "B", "STRONG", "I", "EM", "FONT", "SMALL", "BIG"]);
+const tags = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "SPAN",
+  "BR",
+  "B",
+  "STRONG",
+  "I",
+  "EM",
+  "FONT",
+  "SMALL",
+  "BIG",
+]);
+// Block margins in em of the block's own size, as Page computes them: the
+// word-processor recipe's h1/h3 rules; the base sheet resets the others to 0.
+// H2 also inherits the global h2 rule (Cairo, uppercase, spacing), so it stays
+// unadmitted until that context is reproduced.
+const blockMargins: Readonly<Record<string, readonly [number, number]>> = {
+  H1: [0.5, 0.3],
+  H3: [0.5, 0.3],
+};
+const padding = { top: 16, right: 20, bottom: 16, left: 20 } as const;
 const properties = new Set([
   "font-family",
   "font-size",
@@ -130,22 +156,36 @@ export async function prepareSkiaRichProfile(
   const source = new RichDocumentSource(flow, () => false);
   const plans: RichParagraphPlan[] = [];
   const missing = new Set<string>();
+  // CSS margin collapsing: adjoining margins (siblings, a block and its first
+  // or last child, and both margins of an empty block) collapse to the largest.
+  // Admitted blocks have no border or padding, so every margin between two
+  // line boxes adjoins; the root's padding keeps its children's margins in.
+  let collapsed = 0;
+  let applied = 0;
+  const margin = (value: number) => {
+    collapsed = Math.max(collapsed, value);
+  };
   const visit = (item: RichStyleFlow): void => {
     if (item.kind === "block") {
+      const [top, bottom] =
+        item.node.nodeType === 1 ? (blockMargins[item.node.tagName ?? ""] ?? [0, 0]) : [0, 0];
+      margin(top * item.computed.size);
       item.children.forEach(visit);
+      margin(bottom * item.computed.size);
       return;
     }
     const result = skiaRichParagraphPlan(
       item,
       {
-        gapBefore: plans.length ? 0 : 16,
-        insetLeft: 20,
-        insetRight: 20,
+        gapBefore: (plans.length ? 0 : padding.top) + collapsed - applied,
+        insetLeft: padding.left,
+        insetRight: padding.right,
         whitespace: "normal",
       },
       fonts,
       paint,
     );
+    const collapseEmpty = item.path.length > 0 && item.source.hardBreaks.length === 0;
     plans.push({
       ...result.plan,
       style: {
@@ -153,11 +193,18 @@ export async function prepareSkiaRichProfile(
         wordBreak: "normal",
         letterSpacing: inheritedLetterSpacing / item.computed.size,
       },
-      collapseEmpty: item.path.length > 0 && item.source.hardBreaks.length === 0,
+      collapseEmpty,
     });
+    // An empty block has no line box: margins keep collapsing through it.
+    // Collapsible white space alone makes no line box either.
+    if (collapseEmpty && /^[ \t\n\r]*$/.test(item.source.text)) applied = collapsed;
+    else collapsed = applied = 0;
     result.missingFamilies.forEach((name) => missing.add(name));
   };
   visit(flow);
-  plans[plans.length - 1] = { ...plans[plans.length - 1], gapAfter: 16 };
+  plans[plans.length - 1] = {
+    ...plans[plans.length - 1],
+    gapAfter: collapsed - applied + padding.bottom,
+  };
   return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing]);
 }

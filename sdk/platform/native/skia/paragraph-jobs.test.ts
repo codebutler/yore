@@ -976,7 +976,9 @@ for (const direction of ["ltr", "rtl"] as const)
         const serif = fonts.resolveSystemFamily("Times New Roman")!;
         expect(compiled.style).toBe("normal");
         const paint: StyledParagraphPaint = {
-          color(value) {
+          color(color) {
+            // A light-mode fixture: an H1 is adaptive (dark mode tints it).
+            const value = "light" in color ? color.light : color;
             if (!("rgb" in value)) throw new Error("Expected resolved fixture RGB");
             return owner.kit.Color4f(
               value.rgb[0] / 255,

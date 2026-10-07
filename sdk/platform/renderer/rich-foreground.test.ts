@@ -51,3 +51,12 @@ test("semantic color realization replaces color priority but respects all priori
   expect(() => resolve("SPAN", { style: "color:var(--custom)" })).toThrow("Unresolved");
   expect(() => resolve("SPAN", { ...attributes, style: "--c-accent:0 0 0" })).toThrow("unresolved");
 });
+test("an H1 takes the base sheet's dark-mode accent and inherits in light mode", () => {
+  const dark = { token: "accent", opacity: 0.35 } as const;
+  expect(resolve("H1")).toEqual({ light: parent, dark });
+  const fixed = { rgb: [10, 60, 180], opacity: 1 } as const;
+  expect(resolve("H1", {}, fixed)).toEqual({ light: fixed, dark });
+  // An authored colour beats the sheet in both modes.
+  expect(resolve("H1", { style: "color:#ff00cc" })).toEqual({ rgb: [255, 0, 204], opacity: 1 });
+  expect(resolve("H3")).toEqual(parent);
+});

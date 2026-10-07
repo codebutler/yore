@@ -3534,3 +3534,30 @@ half the letter spacing (a Flutter compatibility shift marked "must be
 removed" upstream), so native carets and glyphs sit 0.21px right of
 Chromium's. Removing it needs another reviewed SkParagraph patch flag and a
 CanvasKit/native rebuild; the native viewport test pins the shift until then.
+
+### Headings and collapsing block margins
+
+The native profile now admits H1 and H3–H6. Page's computed values, measured
+with `docs/repros/rich-block-margins.mjs` at a 200px content width:
+
+| Block | Font | Margins | Colour |
+|---|---|---|---|
+| H1 | 700 25.2px / 37.8px | 12.6px 0 7.56px | inherited (light); `accent / 0.35` (dark, base sheet's global `h1`) |
+| H3 | 700 16.8px / 25.2px | 8.4px 0 5.04px | inherited |
+| H4–H6 | 700, UA sizes (14 / 11.62 / 9.38px) | 0 (base reset) | inherited |
+
+`<p>a</p><h1>Head</h1><p>b</p><h1></h1><p>c</p><h3>Three</h3><h1>End</h1>`
+puts the blocks at tops 16 / 49.59 / 94.94 / 128.53 / 128.53 / 157.92 / 195.70:
+adjoining margins collapse to the largest, an empty heading's own margins
+collapse through it, and a heading inside a division collapses through the
+division. The compiler reproduces this with one running collapse over the
+document order (admitted blocks have no border or padding, so every margin
+between two line boxes adjoins; the root's padding keeps the first and last
+margins inside). A native test matches every top and the total height within
+0.1px of Chromium (its 1/64px layout grid), plus the nested and
+whitespace-only cases. The dark-mode H1 tint reaches the painter as an adaptive
+colour, so a scheme change repaints it.
+
+H2 stays rejected: it also inherits the global `h2` rule (Cairo, uppercase,
+0.15em spacing, 0.45 opacity). Blockquote and pre need border and background
+painting the paragraph plan does not model yet, so they stay rejected too.

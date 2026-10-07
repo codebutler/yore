@@ -637,6 +637,26 @@ test("a word wider than the room beside a float overflows into it, never throws"
   }
 });
 
+test("plain preformatted code preserves spaces and hard lines without wrapping", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1, pre: true } as const;
+  try {
+    expect(text.measure("alpha  beta\n  gamma", style, 20).lines).toBe(2);
+    expect(text.measure("alpha\r\nbeta", style)).toEqual(text.measure("alpha\nbeta", style));
+    expect(text.measure("alpha  beta", style).maxContentWidth).toBeGreaterThan(
+      text.measure("alpha beta", style).maxContentWidth,
+    );
+    const metrics = text.measure("alpha beta", style, 20);
+    expect(metrics.minContentWidth).toBe(metrics.maxContentWidth);
+    expect(metrics.lines).toBe(1);
+    expect(text.measure("alpha\n", style).lines).toBe(2);
+    expect(() => text.measure("alpha\tbeta", style)).toThrow("tab-stop");
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
 test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines", () => {
   const { fonts, text } = makeText();
   const style = { family: "ui", size: 20, lineHeight: 1, preWrap: true } as const;

@@ -120,7 +120,21 @@ test("unresolved fonts and missing glyphs fail explicitly", () => {
     expect(() => text.measure("1", { size: "inherit" })).toThrow("resolved");
     expect(() => text.measure("1", { family: "display", size: 20 })).toThrow("not registered");
     expect(() => text.measure("🙂", { size: 20 })).toThrow("Missing glyph");
-    expect(() => text.measure("1\n2", { size: 20, pre: true })).toThrow("preformatted");
+  } finally {
+    text.dispose();
+  }
+});
+
+test("plain preformatted text preserves spaces and hard lines without soft wrapping", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const style = { size: 20, lineHeight: 1, pre: true } as const;
+  try {
+    // A three-character line stays three characters wide even in a one-pixel
+    // column. The explicit newline, rather than the width, makes line two.
+    expect(text.measure(" 12\n3 ", style, 1)).toMatchObject({ width: 24, height: 40 });
+    expect(text.intrinsic(" 12\n3 ", style)).toEqual({ minWidth: 24, maxWidth: 24 });
+    expect(text.measure(" 12\r\n3 ", style, 1)).toEqual(text.measure(" 12\n3 ", style, 1));
+    expect(() => text.measure("1\t2", style)).toThrow("tab-stop");
   } finally {
     text.dispose();
   }

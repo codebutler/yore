@@ -201,6 +201,9 @@ export class Listbox extends Widget {
   }
 
   #position(): void {
+    // An anchor that is not on screen (a field built but never shown) has
+    // no place to hang the listbox from; it stays where it is.
+    if (this.#options.anchor.lifecycle !== "mounted") return;
     const raw = this.#options.anchor.measure();
     const gap = this.#options.gap ?? 4;
     const anchor = {

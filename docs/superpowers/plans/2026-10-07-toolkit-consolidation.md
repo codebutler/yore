@@ -154,3 +154,21 @@ change, what the old look wrote is removed where the caller left it alone.
 look names). The codemod engine moved to `scripts/migrate-widgets-lib.mjs`
 (table-driven; Wren imports can move modules: `gui/bars` → `gui/toolkit`),
 with `migrate-text-widgets.mjs` and `migrate-button-widgets.mjs` as specs.
+
+## PR 3 — Box (branch `toolkit-consolidate-box`, stacked on PR 2)
+
+`Box.flow(…)`: `free` (default), `row`, `column`, `grid` (+ `gridColumns`,
+named so because `DataTable extends Box` already has `columns(specs)`);
+`bordered()` from Row/Column. `Widget.flow()` (the float-containing block
+formatting context) became `textFlow()` to free the name. Wrench's biggest
+change: a container's flow was a TYPE trait (`controlShape(type).flow`, from
+`@wren-container flow row`); it is now the Box's own `flow` prop, read by
+`flowOfControl(control)` at every site that asked the type (form-model,
+run-view, print-view, surface-model, the designer outline). Own-flow
+containers (Toolbar, StatusBar) keep the static spec. Grid flow reaches the
+designer and the run window through `FlowProps.columns`. Switching a
+populated Box between free and a flow keeps the children's stored x/y
+(ignored while flowing) — no conversion. The `.wrench` migration gained a
+per-control-block hook so a `type: Row` control gets `props.flow: row`
+(blocks nest: a form's `- id:` holds its controls'), and the samples were
+written back through the canonical writer.

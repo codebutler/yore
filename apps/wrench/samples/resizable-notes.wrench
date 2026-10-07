@@ -16,7 +16,7 @@ forms:
         Resize: formResize
     controls:
       - id: c_tools
-        type: Row
+        type: Box
         name: tools
         x: 10
         y: 10
@@ -24,6 +24,7 @@ forms:
         height: 36
         tabIndex: 0
         props:
+          flow: row
           gap: 6
           items: start
           padding: 3
@@ -91,7 +92,7 @@ forms:
           heightSizing: fill
           widthSizing: fill
       - id: c_side
-        type: Column
+        type: Box
         name: side
         x: 370
         y: 54
@@ -100,6 +101,7 @@ forms:
         tabIndex: 6
         props:
           anchor: top right
+          flow: column
           gap: 6
           heightSizing: fill
           items: start

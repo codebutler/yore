@@ -43,11 +43,6 @@ export const membersFieldGroup = (o: M.FieldGroup): ClassImpl<typeof D.FieldGrou
   };
 };
 export const wrapFieldGroup = handleClass(D.FieldGroup, M.FieldGroup, membersFieldGroup);
-export const membersGrid = (o: M.Grid): ClassImpl<typeof D.Grid> => {
-  const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapGrid = handleClass(D.Grid, M.Grid, membersGrid);
 export const membersFieldset = (o: M.Fieldset): ClassImpl<typeof D.Fieldset> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -157,8 +152,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       inlineBlock: (_a, _c) => {
         o.inlineBlock();
       },
-      flow: (_a, _c) => {
-        o.flow();
+      textFlow: (_a, _c) => {
+        o.textFlow();
       },
       floatSide: (a, _c) => {
         o.floatSide(nul(a.side));
@@ -1356,39 +1351,27 @@ export const membersOverlay = (o: M.Overlay): ClassImpl<typeof D.Overlay> => {
 export const wrapOverlay = handleClass(D.Overlay, M.Overlay, membersOverlay);
 export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      flow: (a, _c) => {
+        o.flow(a.value);
+      },
+      getFlow: (_a, _c) => o.getFlow(),
+      gridColumns: (a, _c) => {
+        o.gridColumns(a.value);
+      },
+      getGridColumns: (_a, _c) => o.getGridColumns(),
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapBox = handleClass(D.Box, M.Box, membersBox);
-export const membersColumn = (o: M.Column): ClassImpl<typeof D.Column> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      bordered: (a, _c) => {
-        o.bordered(opt(a.value));
-      },
-      isBordered: (_a, _c) => o.isBordered(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapColumn = handleClass(D.Column, M.Column, membersColumn);
-export const membersRow = (o: M.Row): ClassImpl<typeof D.Row> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      bordered: (a, _c) => {
-        o.bordered(opt(a.value));
-      },
-      isBordered: (_a, _c) => o.isBordered(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapRow = handleClass(D.Row, M.Row, membersRow);
 export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
   const base = membersWidget(o);
   return {
@@ -2473,7 +2456,6 @@ export const bindings: readonly ServiceBinding[] = [
     windowColor: (_a, _c) => M.windowColor(),
   }),
   constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
-  constructorsOf(D.Grid, { new: (a, _c) => wrapGrid.wrap(new M.Grid(opt(a.columns))) }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
   constructorsOf(D.Surface, {
@@ -2489,8 +2471,6 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),
-  constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
-  constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
   constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.label))) }),
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),

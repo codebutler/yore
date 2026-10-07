@@ -4,7 +4,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { radioFixture } from "../../gui/internal/fixtures/radio.ts";
 import { Radio } from "../../gui/internal/widgets/radio.ts";
 import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import {
   createSemanticGroupScope,
   type SemanticGroupScope,
@@ -327,7 +327,7 @@ test("a checked radio subtree inserted before a selected peer remains preferred"
   try {
     const firstIncoming = new Radio(true).group("fixture-radio-group");
     const incoming = new Radio(true).group("fixture-radio-group");
-    const subtree = new Column().append(firstIncoming).append(incoming);
+    const subtree = new Box().flow("column").append(firstIncoming).append(incoming);
     host.root.insert(subtree, 0).flush();
     expect(host.root.childNodes[0]).toBe(subtree);
     expect(firstIncoming.isChecked()).toBe(false);
@@ -430,7 +430,7 @@ test("a checkbox group string never joins a radio peer set", () => {
 test("reparenting the pressed radio suppresses activation", () => {
   const host = fixture();
   try {
-    const destination = new Column();
+    const destination = new Box().flow("column");
     host.root.append(destination).flush();
     host.radios[1].onClick(() => {
       destination.append(host.radios[1]);

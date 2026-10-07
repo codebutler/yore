@@ -13,7 +13,7 @@ const WORDS =
 
 export function floatFlowFixture() {
   const root = new Box()
-    .flow()
+    .textFlow()
     .w(300)
     .p(10)
     .background(Color.window)

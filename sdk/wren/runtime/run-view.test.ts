@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
-import { addControl, blankForm } from "./form-model.ts";
+import { addControl, blankForm, setProp } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
 import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
 
@@ -27,10 +27,11 @@ class LayoutRenderer extends RecordingRenderer {
 
 function flowForm() {
   let doc = blankForm();
-  doc = addControl(doc, "Row", {
+  doc = addControl(doc, "Box", {
     rect: { x: 10, y: 10, width: 200, height: 40 },
     id: "c_row",
   }).doc;
+  doc = setProp(doc, "c_row", "flow", "row");
   doc = addControl(doc, "Button", {
     rect: { x: 0, y: 0, width: 40, height: 24 },
     id: "c_btn",

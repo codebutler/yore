@@ -354,15 +354,6 @@ class FieldGroup is Widget {
   onSubmit(fn as Fn(FieldGroupSubmitEvent))
 }
 
-// A grid of `columns` equal columns; its children fill it row by row.
-class Grid is Widget {
-  // Makes a grid of `columns` columns.
-  construct new()
-
-  // Makes a grid of `columns` columns.
-  construct new(columns as Num)
-}
-
 // A bordered group of related controls, with a Legend as its caption.
 class Fieldset is Widget {
   // Makes an empty group.
@@ -701,24 +692,24 @@ class Widget is WidgetNode {
   // beside it is narrowed to the room left. The box's height includes its
   // floats. Give each gap between children one margin (a renderer may not
   // collapse two).
-  flow() as Widget
+  textFlow() as Widget
 
-  // In a `flow()` container: sit against this side, out of the flow, with the
-  // text after it wrapping beside it; null puts it back in the flow.
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
   floatSide() as Widget
 
-  // In a `flow()` container: sit against this side, out of the flow, with the
-  // text after it wrapping beside it; null puts it back in the flow.
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
   floatSide(side as "left" or "right") as Widget
 
-  // In a `flow()` container: start below the earlier floats on these sides;
-  // null clears nothing. A float that clears its own side stacks under the
-  // float before it instead of beside it.
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
   clearFloats() as Widget
 
-  // In a `flow()` container: start below the earlier floats on these sides;
-  // null clears nothing. A float that clears its own side stacks under the
-  // float before it instead of beside it.
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
   clearFloats(side as "left" or "right" or "both") as Widget
 
   // Sets how the children line up across the row or column: "start",
@@ -1926,54 +1917,54 @@ class Overlay is Surface {
   onDismiss(fn as Fn(OverlayDismissEvent))
 }
 
-// A plain container for other widgets.
+// A container for other widgets. Its `flow` lays them out: `free` (the
+// default — they sit where they are placed, as blocks), `row` (left to
+// right), `column` (top to bottom) or `grid` (`gridColumns` equal columns,
+// filled row by row).
 class Box is Widget {
   // Makes an empty box.
   construct new()
 
   // Makes an empty box.
   construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
-}
 
-// A container that lays its children out top to bottom.
-class Column is Widget {
-  // Makes an empty column.
-  construct new()
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow as "free" or "row" or "column" or "grid"
 
-  // Draws a thin border around the column (or, given false, none).
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow=(value as "free" or "row" or "column" or "grid")
+
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns as Num
+
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns=(value as Num)
+
+  // Draws a thin border around the box (or, given false, none).
   bordered as Bool
 
-  // Draws a thin border around the column (or, given false, none).
+  // Draws a thin border around the box (or, given false, none).
   bordered=(value as Bool)
 
-  // Draws a thin border around the column (or, given false, none).
-  bordered() as Column
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow(value as "free" or "row" or "column" or "grid") as Box
 
-  // Draws a thin border around the column (or, given false, none).
-  bordered(value as Bool) as Column
+  // How the children are laid out.
+  getFlow() as "free" or "row" or "column" or "grid"
 
-  // Whether the column has a border.
-  isBordered() as Bool
-}
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns(value as Num) as Box
 
-// A container that lays its children out left to right.
-class Row is Widget {
-  // Makes an empty row.
-  construct new()
+  // The number of columns a grid box has.
+  getGridColumns() as Num
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered as Bool
+  // Draws a thin border around the box (or, given false, none).
+  bordered() as Box
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered=(value as Bool)
+  // Draws a thin border around the box (or, given false, none).
+  bordered(value as Bool) as Box
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered() as Row
-
-  // Draws a thin border around the row (or, given false, none).
-  bordered(value as Bool) as Row
-
-  // Whether the row has a border.
+  // Whether the box has a border.
   isBordered() as Bool
 }
 

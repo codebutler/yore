@@ -90,15 +90,15 @@ System.print(Text.new("hi").text)
 test("children build a tree; one host object is one Wren object", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Column, Row, Text, Button
+import "gui/toolkit" for Box, Text, Button
 var ok = Button.new("OK")
-var col = Column.new().gap(6).padding(8).children([
+var col = Box.new().flow("column").gap(6).padding(8).children([
   Text.new("Title"),
-  Row.new().children([ok, Button.new("Cancel")])
+  Box.new().flow("row").children([ok, Button.new("Cancel")])
 ])
 Probe.keep(col)
 Probe.keep(ok)
-System.print(col is Column)
+System.print(col is Box)
 `);
   expect(r.errors).toEqual([]);
   expect(r.out).toBe("true\n");
@@ -204,12 +204,12 @@ System.print(f.error)
 test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Column, Text, Button
+import "gui/toolkit" for Box, Text, Button
 import "std/signal" for Signal
 var todos = Signal.new(["milk"])
 var left = Signal.computed { "%(todos.value.count) left" }
 var status = Text.new().bindText(left)
-var list = Column.new().each(todos) {|t| Text.new(t) }
+var list = Box.new().flow("column").each(todos) {|t| Text.new(t) }
 var go = Button.new("Go").bindEnabled(Signal.computed { todos.value.count <= 2 })
 Probe.keep(status)
 Probe.keep(list)

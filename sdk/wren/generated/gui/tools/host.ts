@@ -496,7 +496,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              flow: r?.flow == null ? undefined : compact(r.flow),
+              flow: r?.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
               sizing: r?.sizing == null ? undefined : compact(r.sizing),
             }))(x),
           ),
@@ -510,7 +510,12 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.itemContent(a.id, wrapWidget.unwrap(a.widget));
       },
       itemSlot: (a, _c) => {
-        o.itemSlot(a.id, a.name, wrapWidget.unwrap(a.widget), compact(a.flow));
+        o.itemSlot(
+          a.id,
+          a.name,
+          wrapWidget.unwrap(a.widget),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.flow),
+        );
       },
       selection: (a, _c) => {
         o.selection([...a.ids]);

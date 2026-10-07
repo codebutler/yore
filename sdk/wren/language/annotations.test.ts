@@ -885,13 +885,13 @@ describe("generated VM rules (T6b)", () => {
   };
 
   test("each's block gets what the followed list holds", () => {
-    const source = `import "gui/toolkit" for Column, Text
+    const source = `import "gui/toolkit" for Box, Text
 import "std/signal" for Signal
 var names = Signal.new(["Ada", "Grace"])
 var shown = Signal.computed { names.value.map {|n| n.count }.toList }
-Column.new().each(names) {|name| /*signal*/ }
-Column.new().each(shown) {|length| /*computed*/ }
-Column.new().each(Signal.new([])) {|item| /*unknown*/ }
+Box.new().flow("column").each(names) {|name| /*signal*/ }
+Box.new().flow("column").each(shown) {|length| /*computed*/ }
+Box.new().flow("column").each(Signal.new([])) {|item| /*unknown*/ }
 `;
     expect(typeAt(source, "/*signal*/", "name")).toEqual(parseType("String"));
     expect(typeAt(source, "/*computed*/", "length")).toEqual(parseType("Num"));

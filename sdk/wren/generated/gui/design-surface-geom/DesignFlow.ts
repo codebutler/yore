@@ -10,14 +10,17 @@ export const DesignFlow = defineValue("DesignFlow", {
   description: "A flow container's layout — the toolkit's row/column box, closed.",
   docs: "",
   fields: {
-    direction: t.enum(["row", "column"]),
+    direction: t.enum(["row", "column", "grid"]),
+    columns: t.optional(t.num),
     gap: t.num,
     padding: t.num,
     justify: t.enum(["start", "center", "end", "between", "around"]),
     align: t.enum(["start", "center", "end", "stretch", "baseline"]),
   },
   fieldDocs: {
-    direction: "Children side by side (`row`) or stacked (`column`).",
+    direction:
+      "Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).",
+    columns: "A grid's column count.",
     gap: "The space between children, in pixels.",
     padding: "The space inside the container's edge, in pixels.",
     justify: "Where the children sit along the flow.",

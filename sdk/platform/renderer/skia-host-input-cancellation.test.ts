@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import type { WidgetEvent } from "./types.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -19,7 +19,7 @@ const kit = await init({
 type PointerEvent = Extract<WidgetEvent, { readonly type: "pointer" }>;
 
 function fixture(
-  root: Column,
+  root: Box,
   width = 160,
   height = 120,
   hooks: { readonly geometryRead?: () => void; readonly invalidate?: () => void } = {},
@@ -69,7 +69,7 @@ function fixture(
   };
 }
 
-function multiFixture(roots: readonly Column[], width = 160, height = 120) {
+function multiFixture(roots: readonly Box[], width = 160, height = 120) {
   const surface = kit.MakeSurface(width, height)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
@@ -93,7 +93,7 @@ function multiFixture(roots: readonly Column[], width = 160, height = 120) {
     },
   };
   const mounts = new Set<{ dispose(): void }>();
-  const mount = (root: Column) => {
+  const mount = (root: Box) => {
     root.w(width).h(height);
     const mounted = root.mount(renderer, target);
     mounts.add(mounted);
@@ -135,15 +135,15 @@ const spaceDown = {
 } as const;
 
 test("pointer loss keeps the first chord owner and leaves focus and unrelated streams alone", () => {
-  const first = new Column().w(40).h(20).tabIndex(0);
-  const second = new Column().w(40).h(20);
-  const other = new Column().w(40).h(20);
+  const first = new Box().flow("column").w(40).h(20).tabIndex(0);
+  const second = new Box().flow("column").w(40).h(20);
+  const other = new Box().flow("column").w(40).h(20);
   const events: Array<{ owner: string; event: PointerEvent }> = [];
   first.onPointerEvent((event) => events.push({ owner: "first", event }));
   second.onPointerEvent((event) => events.push({ owner: "second", event }));
   other.onPointerEvent((event) => events.push({ owner: "other", event }));
   let rejectGeometry = false;
-  const host = fixture(new Column().children([first, second, other]), 160, 120, {
+  const host = fixture(new Box().flow("column").children([first, second, other]), 160, 120, {
     geometryRead: () => {
       if (rejectGeometry) throw new Error("cancellation read live geometry");
     },
@@ -213,13 +213,13 @@ test("pointer loss keeps the first chord owner and leaves focus and unrelated st
 
 test("intermediate chord releases preserve capture and lifetime in either release order", () => {
   for (const releasePrimaryFirst of [false, true]) {
-    const target = new Column().w(40).h(20);
+    const target = new Box().flow("column").w(40).h(20);
     const phases: string[] = [];
     target.onPointerEvent((event) => {
       if (event.phase !== "enter" && event.phase !== "leave") phases.push(event.phase);
       if (event.phase === "down" && event.button === 0) target.capturePointer(event.pointerId);
     });
-    const host = fixture(new Column().child(target));
+    const host = fixture(new Box().flow("column").child(target));
     try {
       host.renderer.pointer(host.tree, {
         type: "down",
@@ -283,7 +283,7 @@ test("host cancellation retires shared Button, check, and Slider pointer coordin
       if (event.phase !== "enter" && event.phase !== "leave") current.push(event.phase);
       phases.set(event.pointerId, current);
     });
-  const host = fixture(new Column().children([button, check, slider]));
+  const host = fixture(new Box().flow("column").children([button, check, slider]));
   try {
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 5, pointerId: 21 });
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 25, pointerId: 22 });
@@ -312,7 +312,7 @@ test("host cancellation retires shared Button, check, and Slider pointer coordin
 test("recursive cancellation cannot redeliver and preserves a same-id replacement stream", () => {
   const first = new Button("First").w(80).h(20);
   const second = new Button("Second").w(80).h(20);
-  const host = fixture(new Column().children([first, second]));
+  const host = fixture(new Box().flow("column").children([first, second]));
   let cancels = 0;
   let presses = 0;
   first.onPointerEvent((event) => {
@@ -358,8 +358,8 @@ test("recursive cancellation cannot redeliver and preserves a same-id replacemen
 });
 
 test("invalidation can replace the retiring pointer without stale sample writes", () => {
-  const first = new Column().w(40).h(20);
-  const second = new Column().w(40).h(20);
+  const first = new Box().flow("column").w(40).h(20);
+  const second = new Box().flow("column").w(40).h(20);
   const phases: string[] = [];
   first.onPointerEvent(
     (event) =>
@@ -372,7 +372,7 @@ test("invalidation can replace the retiring pointer without stale sample writes"
   let replaceOnInvalidate = false;
   let replaced = false;
   let host!: ReturnType<typeof fixture>;
-  host = fixture(new Column().children([first, second]), 160, 120, {
+  host = fixture(new Box().flow("column").children([first, second]), 160, 120, {
     invalidate: () => {
       if (!replaceOnInvalidate || replaced) return;
       replaced = true;
@@ -411,14 +411,14 @@ test("invalidation can replace the retiring pointer without stale sample writes"
 });
 
 test("invalidation disposal cannot repopulate a stopped pointer ledger", () => {
-  const target = new Column().w(40).h(20);
+  const target = new Box().flow("column").w(40).h(20);
   const phases: string[] = [];
   target.onPointerEvent(
     (event) => event.phase !== "enter" && event.phase !== "leave" && phases.push(event.phase),
   );
   let disposeOnInvalidate = false;
   let host!: ReturnType<typeof fixture>;
-  host = fixture(new Column().child(target), 160, 120, {
+  host = fixture(new Box().flow("column").child(target), 160, 120, {
     invalidate: () => {
       if (disposeOnInvalidate) host.dispose();
     },
@@ -445,7 +445,7 @@ test("invalidation disposal cannot repopulate a stopped pointer ledger", () => {
 
 test("a pointer-cancel callback can acquire a same-widget key operation without stale session blur", () => {
   const button = new Button("Go").w(80).h(20);
-  const host = fixture(new Column().child(button));
+  const host = fixture(new Box().flow("column").child(button));
   button.onPointerEvent((event) => {
     if (event.phase === "cancel") host.renderer.keySample(host.tree, spaceDown);
   });
@@ -476,7 +476,7 @@ test("a pointer-cancel callback can acquire a same-widget key operation without 
 
 test("ordinary session loss clears a focused Button's pointer and Space operations", () => {
   const button = new Button("Go").w(80).h(20);
-  const host = fixture(new Column().child(button));
+  const host = fixture(new Box().flow("column").child(button));
   let presses = 0;
   widgetKernel(button).onPressEvent(() => presses++);
   try {
@@ -514,7 +514,7 @@ test("ordinary session loss clears a focused Button's pointer and Space operatio
 test("held-key receipts expose only live check and Slider coordinator state", () => {
   const check = new Checkbox("Check").w(80).h(20);
   const slider = new Slider(50).w(120).h(20);
-  const root = new Column().children([check, slider]);
+  const root = new Box().flow("column").children([check, slider]);
   const host = fixture(root);
   const absent = new Button("Absent");
   try {
@@ -557,8 +557,8 @@ test("held-key receipts expose only live check and Slider coordinator state", ()
 });
 
 test("a handled key callback without a shared arm is not an acquisition", () => {
-  const target = new Column().w(80).h(20).tabIndex(0);
-  const host = fixture(new Column().child(target));
+  const target = new Box().flow("column").w(80).h(20).tabIndex(0);
+  const host = fixture(new Box().flow("column").child(target));
   let handled = false;
   target.onKeyEvent(() => ({ type: "consume" }));
   target.onPointerEvent((event) => {
@@ -589,7 +589,7 @@ test("a handled key callback without a shared arm is not an acquisition", () => 
 
 test("a key acquired and released inside pointer cancellation does not retain focus", () => {
   const button = new Button("Go").w(80).h(20);
-  const host = fixture(new Column().child(button));
+  const host = fixture(new Box().flow("column").child(button));
   let presses = 0;
   widgetKernel(button).onPressEvent(() => presses++);
   button.onPointerEvent((event) => {
@@ -621,7 +621,7 @@ test("a key acquired and released inside pointer cancellation does not retain fo
 
 test("session blur preserves same-widget focus and key reacquired by the blur callback", () => {
   const button = new Button("Go").w(80).h(20);
-  const host = fixture(new Column().child(button));
+  const host = fixture(new Box().flow("column").child(button));
   const focus: boolean[] = [];
   let reacquire = false;
   button.onFocusEvent((event) => {
@@ -656,7 +656,7 @@ test("layout-time held-key acquisition is revalidated while a completed key perm
   for (const releaseBeforeLayoutReturns of [false, true]) {
     const button = new Button("Go").w(80).h(20);
     let observeGeometry = () => {};
-    const host = fixture(new Column().child(button), 160, 120, {
+    const host = fixture(new Box().flow("column").child(button), 160, 120, {
       geometryRead: () => observeGeometry(),
     });
     try {
@@ -691,7 +691,7 @@ test("focus cancellation revalidates its acquisition after layout observation re
   const first = new Button("First").w(80).h(20);
   const second = new Button("Second").w(80).h(20);
   let observeGeometry = () => {};
-  const host = fixture(new Column().children([first, second]), 160, 120, {
+  const host = fixture(new Box().flow("column").children([first, second]), 160, 120, {
     geometryRead: () => observeGeometry(),
   });
   try {
@@ -713,8 +713,8 @@ test("focus cancellation revalidates its acquisition after layout observation re
 });
 
 test("session cancellation continues after callback failures and is safe after disposal", () => {
-  const first = new Column().w(40).h(20);
-  const second = new Column().w(40).h(20).tabIndex(0);
+  const first = new Box().flow("column").w(40).h(20);
+  const second = new Box().flow("column").w(40).h(20).tabIndex(0);
   const phases: string[] = [];
   let replace = true;
   first.onPointerEvent((event) => {
@@ -736,7 +736,7 @@ test("session cancellation continues after callback failures and is safe after d
   second.onPointerEvent(
     (event) => event.phase !== "enter" && event.phase !== "leave" && phases.push(event.phase),
   );
-  const host = fixture(new Column().children([first, second]));
+  const host = fixture(new Box().flow("column").children([first, second]));
   try {
     second.focus();
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 5, pointerId: 41 });
@@ -761,8 +761,8 @@ test("session cancellation continues after callback failures and is safe after d
 test("batch session cancellation preserves pointer, focus, and key reacquired in a later root", () => {
   const trigger = new Button("Trigger").w(80).h(20);
   const target = new Button("Target").w(80).h(20);
-  const firstRoot = new Column().child(trigger);
-  const secondRoot = new Column().child(target);
+  const firstRoot = new Box().flow("column").child(trigger);
+  const secondRoot = new Box().flow("column").child(target);
   const host = multiFixture([firstRoot, secondRoot]);
   const [first, second] = host.mounted;
   let originalPointer: unknown;
@@ -829,7 +829,10 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
 test("batch session cancellation preserves a later primary arm and capture in an existing chord", () => {
   const trigger = new Button("Trigger").w(80).h(20);
   const target = new Button("Target").w(80).h(20);
-  const host = multiFixture([new Column().child(trigger), new Column().child(target)]);
+  const host = multiFixture([
+    new Box().flow("column").child(trigger),
+    new Box().flow("column").child(target),
+  ]);
   const [first, second] = host.mounted;
   target.onPointerEvent((event) => {
     if (event.phase === "down" && event.button === 0) target.capturePointer(event.pointerId);
@@ -891,9 +894,9 @@ test("batch session cancellation preserves a later primary arm and capture in an
 
 test("batch session cancellation ignores a later root removed and replaced by an earlier callback", () => {
   const trigger = new Button("Trigger").w(80).h(20);
-  const secondRoot = new Column().child(new Button("Second").w(80).h(20));
-  const replacementRoot = new Column().child(new Button("Replacement").w(80).h(20));
-  const host = multiFixture([new Column().child(trigger), secondRoot]);
+  const secondRoot = new Box().flow("column").child(new Button("Second").w(80).h(20));
+  const replacementRoot = new Box().flow("column").child(new Button("Replacement").w(80).h(20));
+  const host = multiFixture([new Box().flow("column").child(trigger), secondRoot]);
   const [first, oldSecond] = host.mounted;
   let replacement: ReturnType<typeof host.mount> | null = null;
   trigger.onPointerEvent((event) => {
@@ -944,7 +947,7 @@ test("batch session cancellation ignores a later root removed and replaced by an
 
 test("batch session cancellation deduplicates roots and continues through callback failures", () => {
   const controls = ["first", "second", "third"].map((label) => new Button(label).w(80).h(20));
-  const hosts = controls.map((control) => new Column().child(control));
+  const hosts = controls.map((control) => new Box().flow("column").child(control));
   const host = multiFixture(hosts);
   const cancels = [0, 0, 0];
   controls.forEach((control, index) =>
@@ -992,9 +995,12 @@ test("batch session cancellation deduplicates roots and continues through callba
 });
 
 test("hover-only batch cancellation preserves a later root's same-widget observation identity", () => {
-  const first = new Column().w(40).h(20);
-  const second = new Column().w(40).h(20);
-  const host = multiFixture([new Column().child(first), new Column().child(second)]);
+  const first = new Box().flow("column").w(40).h(20);
+  const second = new Box().flow("column").w(40).h(20);
+  const host = multiFixture([
+    new Box().flow("column").child(first),
+    new Box().flow("column").child(second),
+  ]);
   const [a, b] = host.mounted;
   const changes: boolean[] = [];
   second.onHoverChange((hovered) => changes.push(hovered));
@@ -1018,8 +1024,8 @@ test("hover-only batch cancellation preserves a later root's same-widget observa
 });
 
 test("hover cancellation uses retained geometry and continues leaves after callback errors", () => {
-  const child = new Column().w(40).h(20);
-  const root = new Column().child(child);
+  const child = new Box().flow("column").w(40).h(20);
+  const root = new Box().flow("column").child(child);
   const changes: string[] = [];
   let rejectGeometry = false;
   const host = fixture(root, 160, 120, {

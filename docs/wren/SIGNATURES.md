@@ -1110,7 +1110,8 @@ Geometry is in the frame of the item's parent (the surface when it has none). A 
 
 A flow container's layout — the toolkit's row/column box, closed.
 
-- `direction` — `direction as "row" or "column"`. Children side by side (`row`) or stacked (`column`).
+- `direction` — `direction as "row" or "column" or "grid"`. Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).
+- `columns` — `columns as Num or Null`. A grid's column count.
 - `gap` — `gap as Num`. The space between children, in pixels.
 - `padding` — `padding as Num`. The space inside the container's edge, in pixels.
 - `justify` — `justify as "start" or "center" or "end" or "between" or "around"`. Where the children sit along the flow.
@@ -1982,17 +1983,17 @@ A selectable list row: leading and trailing slots around its content, the hover 
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
-- `direction` (Wren) — `direction as "row" or "column"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
-- `direction=(_)` (Wren) — `direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction` (Wren) — `direction as "column" or "row"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction=(_)` (Wren) — `direction=(value as "column" or "row" or Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
 - `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "row" or "column")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
-- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "row" or "column"`. Which way the rows stack.
-- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Follows a signal with the direction.
+- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "column" or "row")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "column" or "row"`. Which way the rows stack.
+- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Follows a signal with the direction.
 - `empty(_)` → `gui/lists.Repeater.empty` — `empty(text as String)`. Sets the note shown while there are no rows.
 - `getEmpty()` → `gui/lists.Repeater.getEmpty` — `getEmpty() as String`. The note shown while there are no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the note shown while there are no rows.
@@ -2705,7 +2706,7 @@ A cell was edited.
 
 A column or row was dragged to a new size.
 
-- `axis` — `axis as "row" or "column"`. "column" or "row".
+- `axis` — `axis as "column" or "row"`. "column" or "row".
 - `index` — `index as Num`. Its number, from 1.
 - `size` — `size as Num`. Its new size, in pixels.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
@@ -2985,13 +2986,6 @@ Fields that submit together: Enter in one of them raises onSubmit.
 - `static new()` (Wren) — `new()`. Makes an empty group.
 - `onSubmit(_)` → `gui/toolkit.FieldGroup.onSubmit` — `onSubmit(fn as Fn(FieldGroupSubmitEvent))`. The user submitted the group (Enter in one of its fields).
 
-## Grid (class is Widget, import "gui/toolkit")
-
-A grid of `columns` equal columns; its children fill it row by row.
-
-- `static new()` (Wren) — `new()`. Makes a grid of `columns` columns.
-- `static new(_)` (Wren) — `new(columns as Num)`. Makes a grid of `columns` columns.
-
 ## Fieldset (class is Widget, import "gui/toolkit")
 
 A bordered group of related controls, with a Legend as its caption.
@@ -3093,11 +3087,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
 - `block()` → `gui/toolkit.Widget.block` — `block()`. Lays the children out top to bottom as blocks (no flex).
 - `inlineBlock()` → `gui/toolkit.Widget.inlineBlock` — `inlineBlock()`. Like `block`, but the widget flows inline like text.
-- `flow()` → `gui/toolkit.Widget.flow` — `flow()`. Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).
-- `floatSide()` → `gui/toolkit.Widget.floatSide` — `floatSide()`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
-- `floatSide(_)` → `gui/toolkit.Widget.floatSide` — `floatSide(side as "left" or "right")`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
-- `clearFloats()` → `gui/toolkit.Widget.clearFloats` — `clearFloats()`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
-- `clearFloats(_)` → `gui/toolkit.Widget.clearFloats` — `clearFloats(side as "left" or "right" or "both")`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
+- `textFlow()` → `gui/toolkit.Widget.textFlow` — `textFlow()`. Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).
+- `floatSide()` → `gui/toolkit.Widget.floatSide` — `floatSide()`. In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `floatSide(_)` → `gui/toolkit.Widget.floatSide` — `floatSide(side as "left" or "right")`. In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `clearFloats()` → `gui/toolkit.Widget.clearFloats` — `clearFloats()`. In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
+- `clearFloats(_)` → `gui/toolkit.Widget.clearFloats` — `clearFloats(side as "left" or "right" or "both")`. In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `getItems()` → `gui/toolkit.Widget.getItems` — `getItems() as "start" or "center" or "end" or "stretch" or "baseline"`. How the children line up across the row or column ("stretch" where none was set).
 - `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value as "auto" or "start" or "center" or "end" or "stretch" or "baseline")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
@@ -3447,32 +3441,23 @@ A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dim
 
 ## Box (class is Widget, import "gui/toolkit")
 
-A plain container for other widgets.
+A container for other widgets. Its `flow` lays them out: `free` (the default — they sit where they are placed, as blocks), `row` (left to right), `column` (top to bottom) or `grid` (`gridColumns` equal columns, filled row by row).
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
 - `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")`. Makes an empty box.
-
-## Column (class is Widget, import "gui/toolkit")
-
-A container that lays its children out top to bottom.
-
-- `static new()` (Wren) — `new()`. Makes an empty column.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the column (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the column (or, given false, none).
-- `bordered()` → `gui/toolkit.Column.bordered` — `bordered()`. Draws a thin border around the column (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Column.bordered` — `bordered(value as Bool)`. Draws a thin border around the column (or, given false, none).
-- `isBordered()` → `gui/toolkit.Column.isBordered` — `isBordered() as Bool`. Whether the column has a border.
-
-## Row (class is Widget, import "gui/toolkit")
-
-A container that lays its children out left to right.
-
-- `static new()` (Wren) — `new()`. Makes an empty row.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the row (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the row (or, given false, none).
-- `bordered()` → `gui/toolkit.Row.bordered` — `bordered()`. Draws a thin border around the row (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Row.bordered` — `bordered(value as Bool)`. Draws a thin border around the row (or, given false, none).
-- `isBordered()` → `gui/toolkit.Row.isBordered` — `isBordered() as Bool`. Whether the row has a border.
+- `flow` (Wren) — `flow as "free" or "row" or "column" or "grid"`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).
+- `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
+- `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
+- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
+- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
 
 ## Button (class is Widget, import "gui/toolkit")
 

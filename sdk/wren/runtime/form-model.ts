@@ -45,7 +45,14 @@ import {
   type TrayItemSpec,
 } from "./tray-model.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
-import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
+import {
+  anchoredRect,
+  axisMode,
+  effectiveAnchors,
+  flowDirection,
+  flowOf,
+  type FlowProps,
+} from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 
@@ -685,13 +692,16 @@ export function slotNames(container: ControlSpec): string[] {
   return shape.slots.map((s) => s.name);
 }
 
-/** A Row's or Column's layout; null for any other control. */
+/** A flowing container's layout — a Box whose `flow` prop is row, column or
+ *  grid, or a widget that lays its children out itself (a Toolbar); null for
+ *  a placed container and any other control. */
 export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
-  const direction = control ? controlShape(control.type).flow : undefined;
-  return control && direction ? flowOf(direction, control.props) : null;
+  if (!control) return null;
+  const direction = controlShape(control.type).flow ?? flowDirection(control.props);
+  return direction ? flowOf(direction, control.props) : null;
 }
 
-/** Whether the control's container lays it out (a Row or Column), so its
+/** Whether the control's container lays it out (a Row or Box), so its
  *  Left/Top mean nothing and anchors do not apply. */
 export function isFlowed(doc: FormDoc, id: string): boolean {
   const parent = parentOf(doc, id);
@@ -700,8 +710,8 @@ export function isFlowed(doc: FormDoc, id: string): boolean {
 
 /** The container `parent` (null = the form) went from `was` to `now`: move
  *  and size its anchored children to match, and — for each child container
- *  whose size changed — its children too. Flowed children are the Row's or
- *  Column's to lay out. */
+ *  whose size changed — its children too. Flowed children are the flowing
+ *  Box's to lay out. */
 function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now: Size): void {
   if (was.width === now.width && was.height === now.height) return;
   const parents = parentMap(controls);
@@ -721,14 +731,14 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
 /** A GroupBox or PictureBox that Hugs an axis is as big as the controls
  *  placed in it, plus the margin its first control keeps from its left edge
  *  (at least 8) — its children sit at Left/Top, so the box is sized from
- *  their rectangles, innermost boxes first. (A Row or Column hugs in the
+ *  their rectangles, innermost boxes first. (A Row or Box hugs in the
  *  layout instead: its controls flow.) Returns `doc` when nothing changes. */
 export function fitHuggingBoxes(doc: FormDoc): FormDoc {
   const parents = parentMap(doc.controls);
   const hugging = doc.controls.filter(
     (c) =>
       isContainerType(c.type) &&
-      !controlShape(c.type).flow &&
+      !flowOfControl(c) &&
       (axisMode(c.props, "width") === "hug" || axisMode(c.props, "height") === "hug"),
   );
   if (!hugging.length) return doc;

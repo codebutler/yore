@@ -1,11 +1,12 @@
 import { Color } from "../../../std/color.ts";
 import { Checkbox } from "../widgets/checkbox.ts";
-import { Column } from "../widgets/column.ts";
+import { Box } from "../widgets/box.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 export function checkboxFixture() {
   const root = widgetKernel(
-    new Column()
+    new Box()
+      .flow("column")
       .w(120)
       .h(48)
       .gap(6)

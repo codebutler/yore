@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import type { ButtonControlInput, FocusObservation, WidgetHostInputSink } from "./types.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -18,7 +18,7 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
   const button = new Button("Go").w(20).h(20);
   const second = new Button("Second").w(20).h(20);
   const third = new Button("Third").w(20).h(20);
-  const root = new Column().w(80).h(80).children([button, second, third]);
+  const root = new Box().flow("column").w(80).h(80).children([button, second, third]);
   const surface = kit.MakeSurface(80, 80)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
@@ -138,7 +138,7 @@ test("Button pointer leave preserves its active operation through re-entry and r
 
 test("an authored child cursor does not steal its parent Button hover", () => {
   const host = fixture();
-  const leaf = new Column().w(20).h(20).cursor("crosshair");
+  const leaf = new Box().flow("column").w(20).h(20).cursor("crosshair");
   try {
     host.renderer.apply(host.tree, [
       { type: "children", id: host.button.id, children: [leaf.snapshot()] },

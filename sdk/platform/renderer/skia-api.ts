@@ -65,6 +65,7 @@ export interface SkiaStrutStyle {
 export interface SkiaParagraphStyle {
   disableHinting?: boolean;
   applyRoundingHack?: boolean;
+  allowEmergencyWrap?: boolean;
   maxLines?: number;
   ellipsis?: string;
   textAlign?: SkiaEnum;

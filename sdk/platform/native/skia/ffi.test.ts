@@ -11,6 +11,63 @@ import { singleFaceFontAssets } from "../../font-assets.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+nativeTest(
+  "native normal wrapping matches CanvasKit and browser-measured Unicode word breaks",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    // Chromium, loaded Monaspace Krypton at 20px, normal white-space/word-break,
+    // 100px content width. NBSP stays inside a word; a hyphen permits a break.
+    const cases = [
+      ["a supercalifragilistic b c", ["a", "supercalifragilistic", "b c"]],
+      ["one two three four", ["one two", "three", "four"]],
+      ["alpha\u00a0beta gamma", ["alpha\u00a0beta", "gamma"]],
+      ["ab-cdefghijkl mn", ["ab-", "cdefghijkl", "mn"]],
+      ["abcdefghijk", ["abcdefghijk"]],
+    ] as const;
+    const inspect = (kit: SkiaApi, source: string) => {
+      const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+      const text = new SkiaParagraphText(kit, fonts);
+      const shape = text.editingLayout(
+        source,
+        { family: "ui", size: 20, lineHeight: 1.4, wordBreak: "normal" },
+        100,
+      );
+      try {
+        return {
+          rows: shape
+            .getLineMetrics()
+            .map((line) => source.slice(line.startIndex, line.endExcludingWhitespaces)),
+          carets: Array.from({ length: source.length + 1 }, (_, offset) => shape.caret(offset, 1)),
+          height: shape.height,
+          width: shape.width,
+        };
+      } finally {
+        shape.dispose();
+        text.dispose();
+        fonts.dispose();
+      }
+    };
+    try {
+      for (const [source, rows] of cases) {
+        const reference = inspect(web, source);
+        expect(reference.rows).toEqual([...rows]);
+        expect(reference.height).toBeCloseTo(rows.length * 28, 4);
+        expect(inspect(owner.kit, source)).toEqual(reference);
+      }
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
 const info = (kit: SkiaApi, width: number, height: number) => ({
   width,
   height,

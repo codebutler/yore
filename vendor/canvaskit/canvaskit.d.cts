@@ -1302,6 +1302,8 @@ export interface ParagraphStyle {
     textHeightBehavior?: TextHeightBehavior;
     textStyle?: TextStyle;
     applyRoundingHack?: boolean;
+    /** False preserves oversized words at Unicode line-break boundaries. */
+    allowEmergencyWrap?: boolean;
 }
 
 export interface PositionWithAffinity {

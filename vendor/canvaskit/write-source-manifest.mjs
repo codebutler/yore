@@ -15,9 +15,9 @@ const sha256 = Object.fromEntries(
   ),
 );
 const expected = {
-  "canvaskit.cjs": "61c45f5f2be36413d69893709a75794d48312bfe42e49821461b55c3be6dda7a",
-  "canvaskit.wasm": "44ecb6a9c31d218cd01c294530c23711bdbd7f26c04425de19d2355f7e96c260",
-  "canvaskit.d.cts": "f6dc5fb5d6ceacbb0c64a7a260d1890022f9089e04a9b0fc403bb06a1f4150cf",
+  "canvaskit.cjs": "2ba647a6dc5186f874b2e9805e020a069f75b7f34f8811f1082c74b40084547d",
+  "canvaskit.wasm": "7e083c5886084b2c2e5ce3b9bcbf777c1e55532f5b91f44335ae55178fc5b328",
+  "canvaskit.d.cts": "383ed3802fc692e793c698a097e6b4a7d5148730afb786c38dff9e5dfd70d102",
   LICENSE: "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
 };
 for (const name of files)
@@ -30,7 +30,7 @@ const recipe = {
   image:
     "docker.io/emscripten/emsdk@sha256:8acec700a48dbff5250afc1e3ee545b7c002b689043ee82c277de6481a237fd7",
   patches: {
-    "css-line-height.patch": "377e9462fb011ce68ddb943c14fbeb386c67d25a7d22164b04ad44d0f1c78fbf",
+    "css-line-height.patch": "c2a1145cda4eded65ff029b2cb5164c19078ad7a34a930ca2e30432ced39a173",
     "memory.patch": "7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9",
   },
   flags: [

@@ -1,8 +1,17 @@
 diff --git a/modules/canvaskit/npm_build/types/index.d.ts b/modules/canvaskit/npm_build/types/index.d.ts
-index 5cef687..f57fcb1 100644
+index 5cef687..f72281c 100644
 --- a/modules/canvaskit/npm_build/types/index.d.ts
 +++ b/modules/canvaskit/npm_build/types/index.d.ts
-@@ -3250,6 +3250,10 @@ export interface StrutStyle {
+@@ -1302,6 +1302,8 @@ export interface ParagraphStyle {
+     textHeightBehavior?: TextHeightBehavior;
+     textStyle?: TextStyle;
+     applyRoundingHack?: boolean;
++    /** False preserves oversized words at Unicode line-break boundaries. */
++    allowEmergencyWrap?: boolean;
+ }
+ 
+ export interface PositionWithAffinity {
+@@ -3250,6 +3252,10 @@ export interface StrutStyle {
      halfLeading?: boolean;
      leading?: number;
      forceStrutHeight?: boolean;
@@ -14,10 +23,18 @@ index 5cef687..f57fcb1 100644
  
  export interface TextFontFeatures {
 diff --git a/modules/canvaskit/paragraph.js b/modules/canvaskit/paragraph.js
-index 9c93a89..17f0205 100644
+index 9c93a89..191799d 100644
 --- a/modules/canvaskit/paragraph.js
 +++ b/modules/canvaskit/paragraph.js
-@@ -130,6 +130,10 @@
+@@ -95,6 +95,7 @@
+       s['textHeightBehavior'] = s['textHeightBehavior'] || CanvasKit.TextHeightBehavior.All;
+       s['textStyle'] = CanvasKit.TextStyle(s['textStyle']);
+       s['applyRoundingHack'] = s['applyRoundingHack'] !== false;
++      s['allowEmergencyWrap'] = s['allowEmergencyWrap'] !== false;
+       return s;
+     };
+ 
+@@ -130,6 +131,10 @@
          s['halfLeading'] = s['halfLeading'] || false;
          s['leading'] = s['leading'] || 0;
          s['forceStrutHeight'] = s['forceStrutHeight'] || false;
@@ -29,7 +46,7 @@ index 9c93a89..17f0205 100644
      }
  
 diff --git a/modules/canvaskit/paragraph_bindings.cpp b/modules/canvaskit/paragraph_bindings.cpp
-index f5d80b3..a492723 100644
+index f5d80b3..50cb228 100644
 --- a/modules/canvaskit/paragraph_bindings.cpp
 +++ b/modules/canvaskit/paragraph_bindings.cpp
 @@ -106,6 +106,8 @@ struct SimpleStrutStyle {
@@ -57,7 +74,31 @@ index f5d80b3..a492723 100644
  
      return ss;
  }
-@@ -814,7 +818,9 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
+@@ -267,6 +271,7 @@ struct SimpleParagraphStyle {
+     SimpleTextStyle textStyle;
+     SimpleStrutStyle strutStyle;
+     bool applyRoundingHack;
++    bool allowEmergencyWrap;
+ };
+ 
+ para::ParagraphStyle toParagraphStyle(const SimpleParagraphStyle& s) {
+@@ -293,6 +298,7 @@ para::ParagraphStyle toParagraphStyle(const SimpleParagraphStyle& s) {
+         ps.setMaxLines(s.maxLines);
+     }
+     ps.setApplyRoundingHack(s.applyRoundingHack);
++    ps.setAllowEmergencyWrap(s.allowEmergencyWrap);
+     ps.setTextHeightBehavior(s.textHeightBehavior);
+     ps.setReplaceTabCharacters(s.replaceTabCharacters);
+     return ps;
+@@ -803,6 +809,7 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
+         .field("textHeightBehavior",   &SimpleParagraphStyle::textHeightBehavior)
+         .field("textStyle",            &SimpleParagraphStyle::textStyle)
+         .field("strutStyle",           &SimpleParagraphStyle::strutStyle)
++        .field("allowEmergencyWrap",   &SimpleParagraphStyle::allowEmergencyWrap)
+         .field("applyRoundingHack",    &SimpleParagraphStyle::applyRoundingHack);
+ 
+     value_object<SimpleStrutStyle>("StrutStyle")
+@@ -814,7 +821,9 @@ EMSCRIPTEN_BINDINGS(Paragraph) {
          .field("heightMultiplier", &SimpleStrutStyle::heightMultiplier)
          .field("halfLeading",      &SimpleStrutStyle::halfLeading)
          .field("leading",          &SimpleStrutStyle::leading)
@@ -69,7 +110,7 @@ index f5d80b3..a492723 100644
      value_object<SimpleTextStyle>("TextStyle")
          .field("_colorPtr",             &SimpleTextStyle::colorPtr)
 diff --git a/modules/skparagraph/include/ParagraphStyle.h b/modules/skparagraph/include/ParagraphStyle.h
-index 4a34c8e..4edbfcc 100644
+index 4a34c8e..6d1f05e 100644
 --- a/modules/skparagraph/include/ParagraphStyle.h
 +++ b/modules/skparagraph/include/ParagraphStyle.h
 @@ -10,6 +10,7 @@
@@ -121,6 +162,34 @@ index 4a34c8e..4edbfcc 100644
  };
  
  struct ParagraphStyle {
+@@ -85,7 +108,8 @@ struct ParagraphStyle {
+                this->fDefaultTextStyle == rhs.fDefaultTextStyle &&
+                this->fReplaceTabCharacters == rhs.fReplaceTabCharacters &&
+                this->fFakeMissingFontStyles == rhs.fFakeMissingFontStyles &&
+-               this->fRenderSoftHyphens == rhs.fRenderSoftHyphens;
++               this->fRenderSoftHyphens == rhs.fRenderSoftHyphens &&
++               this->fAllowEmergencyWrap == rhs.fAllowEmergencyWrap;
+     }
+ 
+     const StrutStyle& getStrutStyle() const { return fStrutStyle; }
+@@ -128,6 +152,9 @@ struct ParagraphStyle {
+     bool getReplaceTabCharacters() const { return fReplaceTabCharacters; }
+     void setReplaceTabCharacters(bool value) { fReplaceTabCharacters = value; }
+ 
++    bool getAllowEmergencyWrap() const { return fAllowEmergencyWrap; }
++    void setAllowEmergencyWrap(bool value) { fAllowEmergencyWrap = value; }
++
+     bool getApplyRoundingHack() const { return fApplyRoundingHack; }
+     void setApplyRoundingHack(bool value) { fApplyRoundingHack = value; }
+ 
+@@ -151,6 +178,7 @@ private:
+     bool fReplaceTabCharacters;
+     bool fFakeMissingFontStyles;
+     bool fApplyRoundingHack = true;
++    bool fAllowEmergencyWrap = true;
+     bool fLetterSpacingByCSSSpec = false;
+     bool fRenderSoftHyphens = false;
+ };
 diff --git a/modules/skparagraph/src/OneLineShaper.cpp b/modules/skparagraph/src/OneLineShaper.cpp
 index 17bcbfd..fda3ff6 100644
 --- a/modules/skparagraph/src/OneLineShaper.cpp
@@ -508,3 +577,63 @@ index de2dee3..155c433 100644
                     fHalfLeading == other.fHalfLeading &&
                     fBaselineShift == other.fBaselineShift &&
                     fFontArguments == other.fFontArguments;
+diff --git a/modules/skparagraph/src/TextWrapper.cpp b/modules/skparagraph/src/TextWrapper.cpp
+index 718687c..4edf10d 100644
+--- a/modules/skparagraph/src/TextWrapper.cpp
++++ b/modules/skparagraph/src/TextWrapper.cpp
+@@ -49,7 +49,7 @@ struct LineBreakerWithLittleRounding {
+ 
+ // Since we allow cluster clipping when they don't fit
+ // we have to work with stretches - parts of clusters
+-void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack) {
++void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack, bool allowEmergencyWrap) {
+ 
+     reset();
+     fEndLine.metrics().clean();
+@@ -64,7 +64,8 @@ void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool appl
+         } else if (
+                 // TODO: Trying to deal with flutter rounding problem. Must be removed...
+                 SkScalar width = fWords.width() + fClusters.width() + cluster->width();
+-                breaker.breakLine(width)) {
++                breaker.breakLine(width) &&
++                (allowEmergencyWrap || !fWords.empty() || cluster->run().isPlaceholder())) {
+             if (cluster->isWhitespaceBreak()) {
+                 // It's the end of the word
+                 fClusters.extend(cluster);
+@@ -90,6 +91,13 @@ void TextWrapper::lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool appl
+                 break;
+             }
+ 
++            // CSS normal wrapping moves a whole word to the next line. With
++            // no preceding word the overflow branch above is skipped, so an
++            // oversized first word remains intact until a legal break.
++            if (!allowEmergencyWrap) {
++                break;
++            }
++
+             // Walk further to see if there is a too long word, cluster or glyph
+             SkScalar nextWordLength = fClusters.width();
+             SkScalar nextShortWordLength = nextWordLength;
+@@ -303,7 +311,8 @@ void TextWrapper::breakTextIntoLines(ParagraphImpl* parent,
+     bool needEllipsis = false;
+     while (fEndLine.endCluster() != end) {
+ 
+-        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack());
++        this->lookAhead(maxWidth, end, parent->getApplyRoundingHack(),
++                        parent->paragraphStyle().getAllowEmergencyWrap());
+ 
+         auto lastLine = (hasEllipsis && unlimitedLines) || fLineNumber >= maxLines;
+         needEllipsis = hasEllipsis && !endlessLine && lastLine;
+diff --git a/modules/skparagraph/src/TextWrapper.h b/modules/skparagraph/src/TextWrapper.h
+index d4b89cf..e17448a 100644
+--- a/modules/skparagraph/src/TextWrapper.h
++++ b/modules/skparagraph/src/TextWrapper.h
+@@ -213,7 +213,7 @@ private:
+         fHardLineBreak = false;
+     }
+ 
+-    void lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack);
++    void lookAhead(SkScalar maxWidth, Cluster* endOfClusters, bool applyRoundingHack, bool allowEmergencyWrap);
+     void moveForward(bool hasEllipsis);
+     void trimEndSpaces(TextAlign align);
+     std::tuple<Cluster*, size_t, SkScalar> trimStartSpaces(Cluster* endOfClusters);

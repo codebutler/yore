@@ -3465,3 +3465,22 @@ attempt additionally failed an audio fixture's ephemeral localhost bind; that
 file passes all six tests with localhost access, as does that test in the full
 rerun. Native geometry tests above explicitly supply the native library; their
 skips in the default full gate are not native acceptance.
+
+### Normal line breaking without emergency splits
+
+The vendored SkParagraph patch adds `ParagraphStyle::allowEmergencyWrap`
+(default true, upstream behavior). False keeps an oversized word whole until a
+legal Unicode line break, as CSS `word-break: normal` / `overflow-wrap: normal`
+does; the line overflows instead. CanvasKit exposes it as
+`ParagraphStyle.allowEmergencyWrap`, and the native binding takes it as an
+optional fifteenth paragraph-record value. `SkiaParagraphText` requests it for
+`wordBreak: "normal"`, so the rich profile no longer rejects widths below
+min-content; plain/code editor wrapping keeps emergency breaks.
+
+A native test compares rows, every caret and the extent against CanvasKit for
+cases measured in Chromium (Monaspace Krypton 20px, 100px width): an oversized
+word between short ones, ordinary wrapping, a no-break space inside a word, a
+hyphen break and a lone oversized word. CanvasKit and the native archives were
+rebuilt from the reviewed patch (`vendor/canvaskit/build-source.sh`); the
+manifests record the new patch and output hashes. Browser Page screenshots
+before and after are byte-identical (the DOM path is unchanged).

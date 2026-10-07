@@ -26,33 +26,41 @@ const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
 
-nativeTest("normal rich wrapping rejects emergency splits without leaking shapes", async () => {
-  const owner = createNativeSkia(library!);
-  const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: face }));
-  const style = { family: "ui", size: 14, lineHeight: 1.5 } as const;
-  try {
-    const baseline = owner.resources;
-    await expect(
-      text.editingLayoutAsync("unbreakable", { ...style, wordBreak: "normal" }, 10),
-    ).rejects.toThrow("normal line-break lowering");
-    expect(owner.resources).toBe(baseline);
-    const editor = await text.editingLayoutAsync("unbreakable", style, 10);
-    expect(editor.getLineMetrics().length).toBeGreaterThan(1);
-    editor.dispose();
-    const paragraph = await text.editingLayoutAsync(
-      "one two three",
-      { ...style, wordBreak: "normal" },
-      55,
-    );
-    expect(paragraph.getLineMetrics().length).toBeGreaterThan(1);
-    paragraph.dispose();
-  } finally {
-    await text.layoutsSettled();
-    text.dispose();
-    expect(owner.resources).toBe(0);
-    owner.dispose();
-  }
-});
+nativeTest(
+  "normal rich wrapping preserves overflowing words without changing editor wrapping",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: face }));
+    const style = { family: "ui", size: 14, lineHeight: 1.5 } as const;
+    try {
+      const baseline = owner.resources;
+      const normal = await text.editingLayoutAsync(
+        "unbreakable",
+        { ...style, wordBreak: "normal" },
+        10,
+      );
+      expect(normal.getLineMetrics().length).toBe(1);
+      expect(normal.width).toBeGreaterThan(10);
+      normal.dispose();
+      expect(owner.resources).toBe(baseline);
+      const editor = await text.editingLayoutAsync("unbreakable", style, 10);
+      expect(editor.getLineMetrics().length).toBeGreaterThan(1);
+      editor.dispose();
+      const paragraph = await text.editingLayoutAsync(
+        "one two three",
+        { ...style, wordBreak: "normal" },
+        55,
+      );
+      expect(paragraph.getLineMetrics().length).toBeGreaterThan(1);
+      paragraph.dispose();
+    } finally {
+      await text.layoutsSettled();
+      text.dispose();
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
 
 nativeTest(
   "native rich vertical navigation visits every soft-wrapped row at trailing affinity",

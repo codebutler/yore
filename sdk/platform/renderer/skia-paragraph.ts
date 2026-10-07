@@ -325,6 +325,7 @@ export class SkiaParagraphText {
       new this.kit.ParagraphStyle({
         disableHinting: true,
         applyRoundingHack: false,
+        allowEmergencyWrap: style.wordBreak !== "normal",
         maxLines: paintEllipsis ? 1 : undefined,
         ellipsis: paintEllipsis ? "…" : undefined,
         textAlign:
@@ -970,16 +971,6 @@ export class SkiaParagraphText {
         if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
         if (paragraph.unresolvedCodepoints().length)
           throw new Error(`Missing glyph in paragraph font ${family}`);
-        // Rich document CSS opts into normal word breaking. SkParagraph's
-        // default emergency wrapping is appropriate for editor text but must
-        // not silently split an unbreakable authored word in that profile.
-        if (
-          style.wordBreak === "normal" &&
-          !singleLine &&
-          inlineWidth !== undefined &&
-          inlineWidth + 0.001 < paragraph.getMinIntrinsicWidth()
-        )
-          throw new Error("Rich paragraph overflow requires normal line-break lowering");
         lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
         lineHeight = paragraph.getHeight();
         if (!Number.isFinite(lineWidth) || lineWidth < 0)

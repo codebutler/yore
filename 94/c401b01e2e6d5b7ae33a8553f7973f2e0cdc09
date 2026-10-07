@@ -1,0 +1,25 @@
+apps/wrench/help.md
+  s_ee305627db57e4::t_220a1999f8efec 1287-1377,1853-1859
+blog/2026-10-07-live-cords-and-shared-stores.md
+  s_ee305627db57e4::t_989cd54ac0ee24 1-169
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_ee305627db57e4::t_4a397080ef88e0 900-918
+sdk/wren/runtime/runtime.ts
+  s_ee305627db57e4::t_7d835c8af32121 2060-2063,2077-2082
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94c401b01e2e6d5b7ae33a8553f7973f2e0cdc09",
+  "prompts": {},
+  "sessions": {
+    "s_ee305627db57e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3aaf0394-6289-49c2-8b34-aec45d2484d2",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

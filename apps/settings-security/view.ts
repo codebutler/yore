@@ -10,9 +10,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
-  Span,
-  Bold,
   Select,
   Icon,
   Panel,
@@ -21,6 +18,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
@@ -57,8 +55,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       .child(new Icon(name).w(iconSize).h(iconSize).foreground(accent(0.9)));
   }
 
-  const hint = (text: string): Label =>
-    new Label().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
+  const hint = (text: string): Text =>
+    new Text().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
   // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
@@ -108,8 +106,10 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         .gap(3)
         .grow()
         .minW(0)
-        .child(new Bold().size(19).letterSpacing(0.04).text("Security"))
-        .child(new Span().size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine)),
+        .child(new Text().style("bold").size(19).letterSpacing(0.04).text("Security"))
+        .child(
+          new Text().style("inline").size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine),
+        ),
     );
 
   // ── script permissions (issue #66) ──
@@ -136,7 +136,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 .flexNone(),
             )
             .child(
-              new Span()
+              new Text()
+                .style("inline")
                 .grow()
                 .foreground(fg(0.95))
                 .ellipsis()
@@ -185,13 +186,15 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 .grow()
                 .minW(0)
                 .child(
-                  new Span()
+                  new Text()
+                    .style("inline")
                     .foreground(fg(0.95))
                     .ellipsis()
                     .text(grant.title || grant.path),
                 )
                 .child(
-                  new Span()
+                  new Text()
+                    .style("inline")
                     .size(13)
                     .foreground(fg(0.55))
                     .ellipsis()

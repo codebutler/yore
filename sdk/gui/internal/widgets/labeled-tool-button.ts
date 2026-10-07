@@ -3,7 +3,7 @@
 import { Style } from "../style.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { accentColor, foregroundColor } from "./widget.ts";
 
 /**
@@ -22,7 +22,7 @@ import { accentColor, foregroundColor } from "./widget.ts";
  */
 export class LabeledToolButton extends GhostButton {
   readonly #icon: Icon;
-  readonly #label: Label;
+  readonly #label: Text;
   #iconName: string;
   #labelText: string;
 
@@ -32,7 +32,7 @@ export class LabeledToolButton extends GhostButton {
     this.#iconName = icon;
     this.#labelText = label;
     this.#icon = new Icon(icon).w(22).h(22);
-    this.#label = new Label(label).size(12);
+    this.#label = new Text(label).size(12);
     this.flexCol()
       .items("center")
       .justify("center")

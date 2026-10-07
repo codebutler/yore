@@ -2,7 +2,7 @@
 
 import type { ReadSignal, Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
 
 const STRIP_RECIPE = {
@@ -33,7 +33,8 @@ export class Tab<T extends string> extends Box {
     // A connected tab shrinks when the strip runs out of room, so its label
     // needs a box of its own to ellipsize in (text-overflow does not apply to
     // the tab's own flex container).
-    if (variant === "connected") this.child(new Span(option.label).ellipsis().minW(0));
+    if (variant === "connected")
+      this.child(new Text(option.label).style("inline").ellipsis().minW(0));
     else this.text(option.label);
     this.semantics({ role: "tab", focusable: true })
       .bindSelected(selected)

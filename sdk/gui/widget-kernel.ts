@@ -1762,8 +1762,8 @@ export class WidgetNode {
    *
    *  @example
    *  ```wren
-   *  import "gui/toolkit" for Label
-   *  var sheet = Label.new("Invoice")
+   *  import "gui/toolkit" for Text
+   *  var sheet = Text.new("Invoice")
    *  if (false) sheet.print({"orientation": "landscape", "margin": "narrow"})
    *  ```
    */

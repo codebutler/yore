@@ -216,7 +216,7 @@ class DataTable is Box {
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
 // syncing badges. Place it in an `IconGrid` tile.
-class FileTile is Span {
+class FileTile is Text {
   // A tile named `title`, with the glyph `spec` (a plain file's when null).
   construct new()
 

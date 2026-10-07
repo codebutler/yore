@@ -12,7 +12,7 @@ forms:
       height: 200
     controls:
       - id: c_foodLabel
-        type: Label
+        type: Text
         name: foodLabel
         x: 20
         y: 30
@@ -33,7 +33,7 @@ forms:
           Changed: ratingChanged
         props: {}
       - id: c_serviceLabel
-        type: Label
+        type: Text
         name: serviceLabel
         x: 20
         y: 80
@@ -68,7 +68,7 @@ forms:
           value: 4
           caption: Noise
       - id: c_summary
-        type: Label
+        type: Text
         name: summary
         x: 20
         y: 164

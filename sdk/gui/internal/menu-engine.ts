@@ -25,7 +25,7 @@
 import { Color } from "../../std/color.ts";
 import { Box } from "./widgets/box.ts";
 import { Icon } from "./widgets/icon.ts";
-import { Span } from "./widgets/span.ts";
+import { Text } from "./widgets/text.ts";
 import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
@@ -873,7 +873,10 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     row.child(chip);
   }
   // `&Open` underlines the O; typing O while the menu is open chooses it.
-  const label = new Span().text(captionContent(it.label ?? "").content).grow();
+  const label = new Text()
+    .style("inline")
+    .text(captionContent(it.label ?? "").content)
+    .grow();
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
@@ -883,8 +886,9 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   // Key glyphs the UI face lacks (⌘, ⇧, ⇥) fall back to a font with a taller
   // line; a fixed line height keeps a row with a shortcut as tall as one
   // without (⌃⇥ grew Surf's Next Tab row from 26px to 41px).
-  if (it.shortcut) row.child(new Span(it.shortcut).flexNone().mL(16).opacity(0.55).lineHeight(1));
-  if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
+  if (it.shortcut)
+    row.child(new Text(it.shortcut).style("inline").flexNone().mL(16).opacity(0.55).lineHeight(1));
+  if (hasSub) row.child(new Text("▸").style("inline").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);
     row.setIndicator(indicator).child(indicator);

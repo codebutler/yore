@@ -11,7 +11,7 @@ export const PrintHost = defineClass("PrintHost", {
   wire: "gui/toolkit.PrintHost",
   description:
     "An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.",
-  docs: '```wren\nimport "gui/toolkit" for PrintHost, Label\nvar host = PrintHost.new()\n```',
+  docs: '```wren\nimport "gui/toolkit" for PrintHost, Text\nvar host = PrintHost.new()\n```',
   extends: Box,
   constructors: { new: ctor({}, "Makes an empty, zero-size host.", { host: true }) },
   methods: {

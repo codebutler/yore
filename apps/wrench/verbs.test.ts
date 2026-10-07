@@ -16,7 +16,7 @@ test("addControl: a control below the others, named or the Toolbox's next name; 
   const project = createProjectStore(blankProject());
   const form = project.storeOf("f_1")!;
   expect(addControl(project, { type: "button" })).toBe("button1");
-  expect(addControl(project, { type: "Label", name: "heading" })).toBe("heading");
+  expect(addControl(project, { type: "Text", name: "heading" })).toBe("heading");
   const [button, heading] = form.doc.get().controls;
   expect(heading!.y).toBeGreaterThan(button!.y);
   expect(form.history.timeline().steps.map((s) => s.label)).toEqual(["Add button1", "Add heading"]);

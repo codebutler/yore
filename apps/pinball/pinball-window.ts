@@ -25,9 +25,9 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import {
   Box,
   Canvas,
-  Label,
   accentColor as accent,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { PlayfieldFrame, PlayfieldTable, Segment } from "./playfield-frame.ts";
@@ -347,8 +347,8 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
       return;
     }
     overlay
-      .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
-      .child(new Label().text("Click to play again").size(18).foreground(fg(0.7)))
+      .child(new Text().text("GAME OVER").size(42).letterSpacing(0.04))
+      .child(new Text().text("Click to play again").size(18).foreground(fg(0.7)))
       .display("flex")
       .pulse(1600);
   }

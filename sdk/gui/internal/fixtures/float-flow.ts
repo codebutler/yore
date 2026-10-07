@@ -4,7 +4,7 @@
 // compared side by side.
 
 import { Box } from "../widgets/box.ts";
-import { Paragraph } from "../widgets/paragraph.ts";
+import { Text } from "../widgets/text.ts";
 import { Color } from "../../../std/color.ts";
 import { run } from "../../styled-text.ts";
 
@@ -30,7 +30,7 @@ export function floatFlowFixture() {
     .floatSide("right")
     .child(new Box().w(90).h(60).background(Color.accent.withOpacity(0.6)))
     .child(new Box().w(90).h(50).background(Color.success.withOpacity(0.6)));
-  const first = new Paragraph()
+  const first = new Text()
     .text([
       "Beside the float ",
       run("these words wrap").bold().color(Color.accent),
@@ -40,7 +40,7 @@ export function floatFlowFixture() {
     ])
     .mB(8);
   const rule = new Box().flexCol().h(0).borderTop(Color.foreground.withOpacity(0.4)).mB(8);
-  const second = new Paragraph().text(WORDS);
+  const second = new Text().text(WORDS);
   // A later float that clears the first run and stacks under it.
   const seal = new Box()
     .w(60)
@@ -50,7 +50,7 @@ export function floatFlowFixture() {
     .background(Color.danger.withOpacity(0.6))
     .floatSide("right")
     .clearFloats("right");
-  const third = new Paragraph().text(WORDS);
+  const third = new Text().text(WORDS);
   root.children([side, first, rule, second, seal, third]);
   return { root, side, first, rule, second, seal, third };
 }

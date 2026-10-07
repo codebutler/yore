@@ -8,10 +8,8 @@ import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Checkbox,
   Fieldset,
-  Legend,
   FormRow,
   GhostButton,
   Select,
@@ -19,6 +17,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -118,7 +117,7 @@ function accentPicker(current: Signal<AccentId>): Box {
         .minW(36)
         .child(swatch)
         .child(
-          new Label()
+          new Text()
             .size(11)
             .h(14)
             .lineHeight(1.2)
@@ -153,7 +152,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     accent.set(accentId());
   }
 
-  const unsupportedNote = new Label()
+  const unsupportedNote = new Text()
     .size(14)
     .opacity(0.75)
     .lineHeight(1.35)
@@ -199,7 +198,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(4)
-    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Theme"))
+    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Theme"))
     .child(
       (() => {
         const colorRow = new FormRow("Color", accentPicker(accent), {
@@ -221,7 +220,15 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Window effects"))
+    .child(
+      new Text()
+        .style("legend")
+        .size(14)
+        .foreground(fg(0.7))
+        .padY(0)
+        .padX(4)
+        .text("Window effects"),
+    )
     .children(canFx ? [] : [unsupportedNote])
     .children(fxBoxes)
     .child(closeRow);
@@ -250,7 +257,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
+    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
     .child(cyberBox)
     .child(cyberSoundBox);
 
@@ -267,10 +274,18 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Window placement"))
+    .child(
+      new Text()
+        .style("legend")
+        .size(14)
+        .foreground(fg(0.7))
+        .padY(0)
+        .padX(4)
+        .text("Window placement"),
+    )
     .child(snapBox)
     .child(
-      new Label()
+      new Text()
         .size(14)
         .opacity(0.65)
         .lineHeight(1.3)

@@ -23,7 +23,7 @@ import { Box } from "./box.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for PrintHost, Label
+ * import "gui/toolkit" for PrintHost, Text
  * var host = PrintHost.new()
  * ```
  *

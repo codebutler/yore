@@ -7,7 +7,7 @@ test("window title label keeps leading text separate from its suffix child", () 
   expect(label.snapshot()).toMatchObject({
     kind: "window-title-label",
     state: { content: { windowTitleLabel: "Draft" } },
-    children: [{ kind: "text-run", state: { content: { text: " *" } } }],
+    children: [{ kind: "text", state: { content: { text: " *" } } }],
   });
 
   const renderer = new RecordingRenderer();

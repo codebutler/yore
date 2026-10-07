@@ -72,7 +72,7 @@ forms:
         props:
           strokeWidth: 3
       - id: c_cell0
-        type: Label
+        type: Text
         name: cell0
         x: 5
         y: 5
@@ -87,7 +87,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell1
-        type: Label
+        type: Text
         name: cell1
         x: 85
         y: 5
@@ -102,7 +102,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell2
-        type: Label
+        type: Text
         name: cell2
         x: 165
         y: 5
@@ -117,7 +117,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell3
-        type: Label
+        type: Text
         name: cell3
         x: 5
         y: 85
@@ -132,7 +132,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell4
-        type: Label
+        type: Text
         name: cell4
         x: 85
         y: 85
@@ -147,7 +147,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell5
-        type: Label
+        type: Text
         name: cell5
         x: 165
         y: 85
@@ -162,7 +162,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell6
-        type: Label
+        type: Text
         name: cell6
         x: 5
         y: 165
@@ -177,7 +177,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell7
-        type: Label
+        type: Text
         name: cell7
         x: 85
         y: 165
@@ -192,7 +192,7 @@ forms:
           font: display 48px
           textAlign: center
       - id: c_cell8
-        type: Label
+        type: Text
         name: cell8
         x: 165
         y: 165
@@ -217,7 +217,7 @@ forms:
         props:
           strokeWidth: 2
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 40
         y: 284
@@ -244,7 +244,7 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color
-      import "gui/toolkit" for PressSample, Button, Label
+      import "gui/toolkit" for PressSample, Button, Text
 
       class Game is Form {
         formLoad(e as FormLoadEvent) {
@@ -255,15 +255,15 @@ forms:
           newGame_()
         }
 
-        cell0Click(e as PressSample(of Label)) { play_(0) }
-        cell1Click(e as PressSample(of Label)) { play_(1) }
-        cell2Click(e as PressSample(of Label)) { play_(2) }
-        cell3Click(e as PressSample(of Label)) { play_(3) }
-        cell4Click(e as PressSample(of Label)) { play_(4) }
-        cell5Click(e as PressSample(of Label)) { play_(5) }
-        cell6Click(e as PressSample(of Label)) { play_(6) }
-        cell7Click(e as PressSample(of Label)) { play_(7) }
-        cell8Click(e as PressSample(of Label)) { play_(8) }
+        cell0Click(e as PressSample(of Text)) { play_(0) }
+        cell1Click(e as PressSample(of Text)) { play_(1) }
+        cell2Click(e as PressSample(of Text)) { play_(2) }
+        cell3Click(e as PressSample(of Text)) { play_(3) }
+        cell4Click(e as PressSample(of Text)) { play_(4) }
+        cell5Click(e as PressSample(of Text)) { play_(5) }
+        cell6Click(e as PressSample(of Text)) { play_(6) }
+        cell7Click(e as PressSample(of Text)) { play_(7) }
+        cell8Click(e as PressSample(of Text)) { play_(8) }
 
         newGame_() {
           _board = List.filled(9, "")

@@ -9,7 +9,6 @@
 
 import {
   Box,
-  Label,
   Input,
   Icon,
   GhostButton,
@@ -19,7 +18,6 @@ import {
   Toolbar,
   ToolButton,
   NavGroup,
-  Span,
   FieldGroup,
   Sidebar,
   Throbber,
@@ -31,6 +29,7 @@ import {
   percent,
   Style,
   Menu,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -228,7 +227,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   function makeItem(value: string, label: string): SidebarItemSpec {
     return {
       id: value,
-      label: new Span(label).ellipsis().maxW(percent(100)),
+      label: new Text(label).style("inline").ellipsis().maxW(percent(100)),
       // Server rows stack name-over-host.
       stacked: true,
     };
@@ -406,7 +405,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   // ── Assembly ────────────────────────────────────────────────────────
 
-  const statusText = new Label().bindText(
+  const statusText = new Text().bindText(
     computed(() => {
       const n = serverCount.get();
       return `${n} server${n === 1 ? "" : "s"}`;

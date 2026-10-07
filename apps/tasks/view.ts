@@ -12,7 +12,6 @@ import {
   Button,
   Icon,
   Input,
-  Label,
   ListRow,
   Repeater,
   Segmented,
@@ -22,6 +21,7 @@ import {
   transparentColor as transparent,
   warningColor as warn,
   type PressSample,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
@@ -218,7 +218,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
 
   const status = new StatusBar()
     .gap(6)
-    .child(new Label().bindText(computed(() => countText(remaining.get(), items.get().length))))
+    .child(new Text().bindText(computed(() => countText(remaining.get(), items.get().length))))
     .child(new Box().grow())
     .child(
       new Button()
@@ -267,8 +267,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));
   }
 
-  function labelView(t: Task): Label {
-    const label = new Label()
+  function labelView(t: Task): Text {
+    const label = new Text()
       .grow()
       .minW(0)
       .size(16)

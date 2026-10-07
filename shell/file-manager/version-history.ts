@@ -67,7 +67,7 @@ function isImageBody(snapshot: { type?: string; body?: string } | null | undefin
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
 function note(tk: Toolkit, text: string) {
-  return new tk.Label().size(13).foreground(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
+  return new tk.Text().size(13).foreground(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
 }
 
 // Render a collapsed line diff (version → current) into `panel` (a Box
@@ -75,12 +75,14 @@ function note(tk: Toolkit, text: string) {
 // a presentational column, not icons — they're diff notation, same as a
 // terminal diff (kept as literal +/− characters, not glyph sprites).
 function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentBody: string) {
-  const { Box, Span, CodeBlock } = tk;
+  const { Box, Text } = tk;
   const lines = diffLines(versionBody, currentBody);
   const diff = lines && collapseContext(lines);
   if (!diff) {
     panel.child(note(tk, "Too large to diff — showing this version's content."));
-    panel.child(new CodeBlock(versionBody).maxH(160).scrollY().size(14).lineHeight(1.25).m(0));
+    panel.child(
+      new Text(versionBody).style("codeBlock").maxH(160).scrollY().size(14).lineHeight(1.25).m(0),
+    );
     return;
   }
   if (!diff.some((l) => l.kind === "del" || l.kind === "add")) {
@@ -103,11 +105,12 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
     if (line.kind === "del") row.foreground(tk.warningColor(1)).background(tk.warningColor(0.08));
     else if (line.kind === "add") row.foreground(tk.shareColor(1)).background(tk.shareColor(0.08));
-    const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
+    const marker = new Text(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
+      .style("inline")
       .flexNone()
       .w(tk.ch(1))
       .noSelect();
-    const text = new Span(line.text || " ");
+    const text = new Text(line.text || " ").style("inline");
     row.child(marker).child(text);
     box.child(row);
   }
@@ -118,7 +121,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
   const version = await readVersionById(entryId, vid);
   const snapshot = version?.snapshot;
   if (!snapshot) {
-    panel.child(new tk.Label().text("This version is gone."));
+    panel.child(new tk.Text().text("This version is gone."));
     return;
   }
   if (isImageBody(snapshot)) {
@@ -160,7 +163,7 @@ export async function buildVersionPreview(entryId: string, vid: number) {
     await buildPreview(tk, panel, entryId, vid);
   } catch (err) {
     console.error("[version-history] preview failed:", err);
-    panel.child(new tk.Label().text("Preview failed."));
+    panel.child(new tk.Text().text("Preview failed."));
   }
   return panel;
 }
@@ -173,7 +176,7 @@ export async function openVersionHistory(
   parent: DialogParent = null,
 ) {
   const tk = await loadToolkit();
-  const { Box, Label, Button } = tk;
+  const { Box, Text, Button } = tk;
 
   const list = new Box()
     .grow()
@@ -181,7 +184,7 @@ export async function openVersionHistory(
     .scrollY()
     .border(tk.foregroundColor(0.25))
     .background(tk.inputColor());
-  const status = new Label().minH(18).mT(6).size(13).foreground(tk.foregroundColor(0.65));
+  const status = new Text().minH(18).mT(6).size(13).foreground(tk.foregroundColor(0.65));
   const body = new Box().flexCol().grow().minH(0).minW(0);
   body.child(list).child(status);
 
@@ -194,11 +197,11 @@ export async function openVersionHistory(
 
   function versionRow(v: SavedVersionView, indent: number, inSession: boolean) {
     const role = inSession && v.role !== "step" ? v.role : "";
-    const title = new Label()
+    const title = new Text()
       .ellipsis()
       .text(v.name ?? v.when)
       .weight(v.name ? "bold" : "normal");
-    const detail = new Label()
+    const detail = new Text()
       .size(13)
       .foreground(tk.foregroundColor(0.55))
       .nowrap()
@@ -230,7 +233,7 @@ export async function openVersionHistory(
         await buildPreview(tk, panel, entry.id, v.vid);
       } catch (err) {
         console.error("[version-history] preview failed:", err);
-        panel.child(new Label().text("Preview failed."));
+        panel.child(new Text().text("Preview failed."));
       }
       panel.setHidden(false);
       viewBtn.text("Hide");
@@ -304,7 +307,7 @@ export async function openVersionHistory(
   }
 
   function heading(text: string) {
-    list.child(new tk.SectionHeader(text).padX(8).padT(8).padB(2));
+    list.child(new tk.Text(text).style("section").padX(8).padT(8).padB(2));
   }
 
   async function refresh() {
@@ -315,7 +318,7 @@ export async function openVersionHistory(
     ]);
     if (versions.length === 0) {
       list.child(
-        new Label()
+        new Text()
           .padX(10)
           .padY(14)
           .italic()
@@ -339,9 +342,9 @@ export async function openVersionHistory(
       const face = new Box().flexRow().items("center").gap(6).minW(0).grow();
       if (g.appIcon) face.child(new tk.Icon(g.appIcon).w(16).h(16).flexNone());
       face
-        .child(new Label().weight("bold").nowrap().text(g.appName))
+        .child(new Text().weight("bold").nowrap().text(g.appName))
         .child(
-          new Label()
+          new Text()
             .size(13)
             .foreground(tk.foregroundColor(0.6))
             .ellipsis()

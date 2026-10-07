@@ -24,10 +24,10 @@ import {
   Box,
   Canvas,
   Icon,
-  Span,
   hexColor as hex,
   rgbColor as rgb,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 import { isBootCancelled } from "../../sdk/lib/emscripten.ts";
@@ -69,9 +69,10 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     .font("'VT323', monospace")
     .children([
       new Icon("computer").w(44).h(44).opacity(0.85),
-      new Span("Booting DOSBox…").m(0).size(18).letterSpacing(0.04),
+      new Text("Booting DOSBox…").style("inline").m(0).size(18).letterSpacing(0.04),
     ]);
-  const errorMsg = new Span("DOSBox failed to start.")
+  const errorMsg = new Text("DOSBox failed to start.")
+    .style("inline")
     .m(0)
     .size(18)
     .letterSpacing(0.04)

@@ -27,12 +27,12 @@ try {
     await page.evaluate(async () => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
       return {
-        sameConstructor: toolkit.Para === toolkit.Paragraph,
-        constructorName: toolkit.Paragraph.name,
-        oldAliasPresent: "RParagraph" in toolkit,
+        sameConstructor: new toolkit.Text().getStyle() === "body",
+        constructorName: toolkit.Text.name,
+        oldAliasPresent: "Paragraph" in toolkit || "Para" in toolkit,
       };
     }),
-    { sameConstructor: true, constructorName: "Paragraph", oldAliasPresent: false },
+    { sameConstructor: true, constructorName: "Text", oldAliasPresent: false },
   );
 
   await page.evaluate(() => {

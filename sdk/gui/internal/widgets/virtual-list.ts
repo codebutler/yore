@@ -51,9 +51,9 @@ export interface IndexRange {
  * @example
  * ```wren
  * import "gui/lists" for VirtualList
- * import "gui/toolkit" for Label
+ * import "gui/toolkit" for Text
  * var list = VirtualList.new({"estimateSize": 24})
- * list.onRowNeeded {|e| list.setRow(e.key, Label.new("Row %(e.index)")) }
+ * list.onRowNeeded {|e| list.setRow(e.key, Text.new("Row %(e.index)")) }
  * list.keys((0...1000).map {|i| "r%(i)" }.toList)
  * ```
  *

@@ -4,7 +4,7 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
-import { Label } from "../toolkit/Label.ts";
+import { Text } from "../toolkit/Text.ts";
 
 export const StatTile = defineClass("StatTile", {
   module: "gui/status",
@@ -21,7 +21,7 @@ export const StatTile = defineClass("StatTile", {
     ),
   },
   props: {
-    valueWidget: prop(t.handle(Label), "The figure's label, for styling it.", { readOnly: true }),
+    valueWidget: prop(t.handle(Text), "The figure's label, for styling it.", { readOnly: true }),
     value: prop(t.string, "Shows `text` as the figure.", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
       bind: "bindValue",

@@ -24,8 +24,8 @@ export type ListDetailOpts = ListDetailOptions;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListDetail, Label
- * var md = ListDetail.new(Label.new("list"), Label.new("detail"), {"defaultPx": 200})
+ * import "gui/toolkit" for ListDetail, Text
+ * var md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})
  * ```
  *
  * @wren-control icon=library size=320x200 min=60x40

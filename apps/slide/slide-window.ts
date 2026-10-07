@@ -11,17 +11,16 @@ import {
   Button,
   Color,
   ColorPicker,
-  FieldLabel,
   Input,
   Select,
   Slide,
   CodeEditor,
-  Label,
   signal,
   computed,
   foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -821,7 +820,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const body = new Box();
 
     const typeRow = new Box().mB(8);
-    typeRow.child(new FieldLabel("Shape").flexCol().mB(2));
+    typeRow.child(new Text("Shape").style("caption").flexCol().mB(2));
     const typeSelect = new Select([
       { value: "rect", label: "Rectangle" },
       { value: "ellipse", label: "Ellipse" },
@@ -833,7 +832,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     body.child(typeRow);
 
     const strokeRow = new Box().mB(8);
-    strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
+    strokeRow.child(new Text("Stroke").style("caption").flexCol().mB(2));
     const strokeColor = new ColorPicker(Color.parse(object.stroke ?? "") ?? Color.hex("#000000"));
     const strokeWidth = new Input({ bare: true })
       .type("range")
@@ -845,7 +844,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     body.child(strokeRow);
 
     const fillRow = new Box().mB(8);
-    fillRow.child(new FieldLabel("Fill").flexCol().mB(2));
+    fillRow.child(new Text("Fill").style("caption").flexCol().mB(2));
     const hasFill = object.fill && object.fill !== "none";
     const fillSelect = new Select([
       { value: "none", label: "No fill" },
@@ -940,13 +939,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const body = new Box();
 
     const labelRow = new Box().mB(8);
-    labelRow.child(new FieldLabel("Label").flexCol().mB(2));
+    labelRow.child(new Text("Label").style("caption").flexCol().mB(2));
     const labelInput = new Input({ bare: true }).wFull().boxBorder().value(draft.label);
     labelRow.child(labelInput);
     body.child(labelRow);
 
     const linkRow = new Box().mB(8);
-    linkRow.child(new FieldLabel("Link to").flexCol().mB(2));
+    linkRow.child(new Text("Link to").style("caption").flexCol().mB(2));
     const linkSelect = new Select([
       { value: "rel:next", label: "Next card" },
       { value: "rel:prev", label: "Previous card" },
@@ -963,7 +962,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     body.child(linkRow);
 
     const urlRow = new Box().mB(8).setHidden();
-    urlRow.child(new FieldLabel("URL").flexCol().mB(2));
+    urlRow.child(new Text("URL").style("caption").flexCol().mB(2));
     const urlInput = new Input({ bare: true })
       .wFull()
       .boxBorder()
@@ -974,7 +973,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     body.child(urlRow);
 
     const fileRow = new Box().mB(8).setHidden();
-    fileRow.child(new FieldLabel("File").flexCol().mB(2));
+    fileRow.child(new Text("File").style("caption").flexCol().mB(2));
     const fileInput = new Input({ bare: true }).w("80%").boxBorder().readOnly().value(draft.path);
     const choose = new Button("Choose…");
     let pickRequested = false;
@@ -987,7 +986,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     body.child(fileRow);
 
     const scriptRow = new Box().mB(8).setHidden();
-    scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
+    scriptRow.child(new Text("Script (Wren)").style("caption").flexCol().mB(2));
     // A real Wren code editor, compact: highlighting, brackets, find, folds,
     // line numbers, completion; long lines scroll rather than wrap.
     const scriptInput = new CodeEditor()
@@ -1083,13 +1082,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .gap(8)
         .w(440)
         .children([
-          new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
+          new Text('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
             .size(12)
             .foreground(fg(0.55))
             .ellipsis()
             .minW(0)
             .grow(),
-          new Label()
+          new Text()
             .bindText(computed(() => problemsSummary(code.problems.get())))
             .bindVisible(computed(() => code.problems.get().length > 0))
             .size(12)

@@ -6,7 +6,7 @@ import { Button } from "../../gui/internal/widgets/button.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { GhostButton } from "../../gui/internal/widgets/ghost-button.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
-import { Span } from "../../gui/internal/widgets/span.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { ToolButton } from "../../gui/internal/widgets/tool-button.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
@@ -179,7 +179,9 @@ test("Tool transient press, semantic press, and authored states retain distinct 
 
 test("disabled Tool direct-icon projection follows exact attached nonempty immediate children", () => {
   const icon = new Icon("play");
-  const direct = new ToolButton().enabled(false).children([icon, new Span("Direct")]);
+  const direct = new ToolButton()
+    .enabled(false)
+    .children([icon, new Text("Direct").style("inline")]);
   const nestedIcon = new Icon("play");
   const nested = new ToolButton().enabled(false).child(new Column().child(nestedIcon));
   const host = fixture([direct, nested]);

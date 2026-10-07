@@ -9,10 +9,10 @@ import {
   Box,
   Checkbox,
   FormRow,
-  Label,
   Select,
   foregroundColor as fg,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   MARGINS,
@@ -56,11 +56,11 @@ export function printDialogBody(initial: PrintWhat, page: PageSetup): DialogBody
     .minW(280)
     .children([
       new FormRow("Range:", range, { labelWidth: 70, labelAlign: "left", gap: 8, align: "center" }),
-      new Label("Print what:"),
+      new Text("Print what:"),
       box("Form Image", "formImage"),
       box("Code", "code"),
       box("Form As Text", "formAsText"),
-      new Label(`Page: ${pageSetupSummary(page)} (Print Setup… changes it)`)
+      new Text(`Page: ${pageSetupSummary(page)} (Print Setup… changes it)`)
         .foreground(fg(0.7))
         .size(12)
         .mT(4),
@@ -94,7 +94,7 @@ export function printSetupBody(initial: PageSetup): DialogBody<PageSetup> {
     .children([
       row("Orientation", orientation),
       row("Margins", margin),
-      new Label("Paper size is the printer's own; choose it in the print dialog.")
+      new Text("Paper size is the printer's own; choose it in the print dialog.")
         .foreground(fg(0.7))
         .size(12)
         .mT(4),

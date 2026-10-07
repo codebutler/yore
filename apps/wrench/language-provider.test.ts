@@ -776,7 +776,7 @@ describe("Star Rating: a UserControl (F15.2)", () => {
     expect(svc.diagnostics("f_1")).toEqual([]);
     // Inside the UserControl, its controls are members of its class.
     const score = cell(svc, p, "u_rating", 'score.text = "%(n) / 5"', "score");
-    expect(score.hover?.text).toBe("Rating.score: Label");
+    expect(score.hover?.text).toBe("Rating.score: Text");
     expect(score.definition).toEqual({ kind: "provider", ref: "control:u_rating:c_score" });
     // The class it is declared on is the object model's UserControl.
     const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });

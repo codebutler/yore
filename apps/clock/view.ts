@@ -10,7 +10,6 @@
 
 import {
   Box,
-  Label,
   Button,
   Canvas,
   Icon,
@@ -18,6 +17,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   viewportWidth,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -151,14 +151,14 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .items("center")
     .lineHeight(1.1)
     .child(
-      new Label()
+      new Text()
         .size(mobile ? 32 : 22)
         .foreground(accent(0.95))
         .letterSpacing(0.05)
         .bindText(timeText),
     )
     .child(
-      new Label()
+      new Text()
         .size(mobile ? 18 : 14)
         .foreground(fg(0.7))
         .letterSpacing(0.04)
@@ -179,7 +179,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
         cx.dispatch(action);
       });
 
-  const calTitle = new Label()
+  const calTitle = new Text()
     .grow()
     .align("center")
     .bindText(computed(() => `${MONTHS[viewMonth.get()]} ${viewYear.get()}`));
@@ -196,8 +196,8 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .child(calTitle)
     .child(navBtn("chevron-right-2", "next-month", "Next month"));
 
-  const cell = (text: string): Label => {
-    const el = new Label()
+  const cell = (text: string): Text => {
+    const el = new Text()
       .align("center")
       .padY(mobile ? 8 : 2)
       .text(text);

@@ -9,7 +9,7 @@ export const Notice = defineClass("Notice", {
   module: "gui/status",
   wire: "gui/status.Notice",
   description: "An inline banner with a tinted left rule: an info note, or an error.",
-  docs: '```wren\nimport "gui/status" for Notice\nimport "gui/toolkit" for Label\nvar warning = Notice.new("error").p(8).child(Label.new("Could not save."))\n```',
+  docs: '```wren\nimport "gui/status" for Notice\nimport "gui/toolkit" for Text\nvar warning = Notice.new("error").p(8).child(Text.new("Could not save."))\n```',
   extends: Box,
   constructors: {
     new: ctor(

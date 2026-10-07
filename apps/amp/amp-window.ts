@@ -12,7 +12,7 @@ import {
   Icon,
   accentColor as accent,
   foregroundColor as fg,
-  Span,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
@@ -72,12 +72,12 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // Hosts / built surfaces. The marquee and playlist are ordinary retained
   // widgets; only the audio engine remains imperative.
   let nowPlayingHost: Box | null = null;
-  let nowPlayingText: Span | null = null;
+  let nowPlayingText: Text | null = null;
   let vizCanvas: Canvas | null = null;
   let playlist: Box | null = null;
   const playlistRows = new Map<
     string,
-    { row: Box; number: Span; status: Icon; hovered: boolean }
+    { row: Box; number: Text; status: Icon; hovered: boolean }
   >();
   let seqHandle: SequencerHandle | null = null;
   let seek: ReturnType<typeof createSeekBar> | null = null;
@@ -121,7 +121,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // keyframe animation restarts from the top on every track change — the
     // pre-port clearChildren()+fresh-span behavior.
     nowPlayingText?.dispose();
-    const span = new Span(text).inlineBlock();
+    const span = new Text(text).style("inline").inlineBlock();
     host.replaceChildren([span]);
     nowPlayingText = span;
     const measure = (): void => {
@@ -180,11 +180,12 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     playlistRows.clear();
     list.clearChildren();
     store.library.forEach((item, i) => {
-      const number = new Span(String(i + 1).padStart(2, "0"))
+      const number = new Text(String(i + 1).padStart(2, "0"))
+        .style("inline")
         .foreground(fg(0.45))
         .minW(22)
         .align("right");
-      const title = new Span(item.title).grow().minW(0).ellipsis();
+      const title = new Text(item.title).style("inline").grow().minW(0).ellipsis();
       const status = new Icon("more-horizontal")
         .flexNone()
         .w(12)

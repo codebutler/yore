@@ -202,9 +202,9 @@ export async function messageDialog(
   message: string,
   opts: MessageBoxOptions = {},
 ): Promise<string | null> {
-  const { Box, Label, Icon } = await loadToolkit();
+  const { Box, Text, Icon } = await loadToolkit();
   const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
-  const text = new Label(message).preWrap().maxW(420);
+  const text = new Text(message).preWrap().maxW(420);
   const body = new Box().flexRow().items("start").gap(12);
   if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
   body.child(text);
@@ -493,7 +493,7 @@ export function progressDialog(
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
       destroyFn = (frame) => destroyWindowGroup(requireSemanticWindow(frame));
-      const { Box, Label, Button, Progress } = tk;
+      const { Box, Text, Button, Progress } = tk;
       const mobile = isMobile();
 
       const bodyBox = new Box()
@@ -506,7 +506,7 @@ export function progressDialog(
         .size(17)
         .lineHeight(1.3);
       if (mobile) bodyBox.padX(20).padY(20);
-      const label = new Label().text(message);
+      const label = new Text().text(message);
       labelRef = label;
       // A fresh <progress> carries no `value` → the base sheet's indeterminate
       // marching hatch (js/base-sheet.js `progress:not([value])`). Callers that
@@ -620,9 +620,9 @@ export async function promptDialog(
   message: string,
   opts: PromptOptions = {},
 ): Promise<string | null> {
-  const { Box, Label, Input } = await loadToolkit();
+  const { Box, Text, Input } = await loadToolkit();
   const body = new Box();
-  if (message) body.child(new Label().text(message));
+  if (message) body.child(new Text().text(message));
   // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);

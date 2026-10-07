@@ -17,7 +17,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
   wire: "gui/tools.DocumentTabs",
   description:
     "A strip of document tabs over the panes they show, as in an editor: the app owns the list (`tabs`), the strip reports presses, closes and drags as requests, and each tab's pane is built the first time it is in front (`onPaneNeeded` → `paneContent`), then kept while it is hidden.",
-  docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/tools" for DocumentTabs\nvar tabs = DocumentTabs.new()\ntabs.onPaneNeeded {|e| tabs.paneContent(e.id, Label.new("Page %(e.id)")) }\ntabs.onClose {|e| System.print("close %(e.id)?") }\ntabs.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two", "dirty": true}])\ntabs.activeTab = "b"\nSystem.print(tabs.activeTab) //> b\n```',
+  docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/tools" for DocumentTabs\nvar tabs = DocumentTabs.new()\ntabs.onPaneNeeded {|e| tabs.paneContent(e.id, Text.new("Page %(e.id)")) }\ntabs.onClose {|e| System.print("close %(e.id)?") }\ntabs.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two", "dirty": true}])\ntabs.activeTab = "b"\nSystem.print(tabs.activeTab) //> b\n```',
   extends: Box,
   constructors: { new: ctor({}, "An empty strip: give it `tabs`.", { host: true }) },
   props: {

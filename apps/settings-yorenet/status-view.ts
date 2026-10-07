@@ -8,8 +8,6 @@
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
-  Span,
-  Bold,
   Button,
   Badge,
   Dot,
@@ -23,6 +21,7 @@ import {
   warningColor as warn,
   autoLength,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -180,7 +179,7 @@ export function buildStatusView(): StatusViewHandle {
   // ── shared little builders ──
 
   const hint = (text: string) =>
-    new Span().size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
+    new Text().style("inline").size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
 
@@ -216,8 +215,8 @@ export function buildStatusView(): StatusViewHandle {
       new Box()
         .flexCol()
         .gap(1)
-        .child(new Bold().size(18).letterSpacing(0.04).text("YoreNet Fabric"))
-        .child(new Span().size(14).foreground(fg(0.6)).bindText(stateLabel)),
+        .child(new Text().style("bold").size(18).letterSpacing(0.04).text("YoreNet Fabric"))
+        .child(new Text().style("inline").size(14).foreground(fg(0.6)).bindText(stateLabel)),
     )
     .child(new Spacer())
     .child(connectBtn);
@@ -279,7 +278,8 @@ export function buildStatusView(): StatusViewHandle {
         .gap(8)
         .items("start")
         .child(
-          new Span()
+          new Text()
+            .style("inline")
             .grow()
             .minW(0)
             .codeFont()

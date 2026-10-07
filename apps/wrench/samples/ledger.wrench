@@ -41,7 +41,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 8
         y: 298

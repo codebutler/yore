@@ -36,7 +36,7 @@ function flowForm() {
     id: "c_btn",
     parent: "c_row",
   }).doc;
-  doc = addControl(doc, "Label", {
+  doc = addControl(doc, "Text", {
     rect: { x: 8, y: 80, width: 60, height: 16 },
     id: "c_lbl",
   }).doc;
@@ -149,7 +149,7 @@ describe("run view slots and own flow", () => {
       id: "c_a",
       parent: "c_split",
     }).doc;
-    doc = addControl(doc, "Label", {
+    doc = addControl(doc, "Text", {
       rect: { x: 8, y: 8, width: 60, height: 16 },
       id: "c_b",
       parent: "c_split",

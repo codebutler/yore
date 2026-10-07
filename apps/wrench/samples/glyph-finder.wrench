@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_findlabel
-        type: Label
+        type: Text
         name: findLabel
         x: 10
         y: 14
@@ -49,7 +49,7 @@ forms:
         props:
           font: default 14px
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 300

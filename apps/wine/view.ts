@@ -26,13 +26,13 @@
 
 import {
   Box,
-  Label,
   Progress,
   signal,
   percent,
   foregroundColor as fg,
   windowColor as bgWindow,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 export interface WineViewHandle {
@@ -67,10 +67,10 @@ export function buildWineView(
     .padX(16)
     .background(bgWindow())
     .bindVisible(booting)
-    .child(new Label().text(label || "Windows program").size(15));
+    .child(new Text().text(label || "Windows program").size(15));
   panel.child(progress);
   panel.child(
-    new Label().bindText(status).size(13).foreground(fg(0.65)).align("center").wrapAnywhere(),
+    new Text().bindText(status).size(13).foreground(fg(0.65)).align("center").wrapAnywhere(),
   );
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.

@@ -11,7 +11,6 @@
 
 import {
   Box,
-  Label,
   GhostButton,
   Icon,
   StatusBar,
@@ -25,6 +24,7 @@ import {
   type CodeEditorLanguage,
   type CodeEditorSelection,
   type ShareStatusInfo,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -129,10 +129,10 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   }).bindShowB(previewVisible);
 
   // ── Statusbar ─────────────────────────────────────────────────────────
-  const lineCol = new Label().text("Line 1, Col 1").tabularNums();
-  const words = new Label().text("0 words");
-  const chars = new Label().text("0 chars").tabularNums();
-  const sep = () => new Label().text("·").foreground(fg(0.45)).padX(2);
+  const lineCol = new Text().text("Line 1, Col 1").tabularNums();
+  const words = new Text().text("0 words");
+  const chars = new Text().text("0 chars").tabularNums();
+  const sep = () => new Text().text("·").foreground(fg(0.45)).padX(2);
 
   const previewToggle = new GhostButton()
     .child(new Icon("eye").w(14).h(14))

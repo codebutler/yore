@@ -239,7 +239,7 @@ export async function renderCalculatorScenario({
         tree.scene.walk((node) => {
           if (node.kind === "button" && node.state.semantics.selected)
             selected.push(node.state.content.text);
-          if (node.kind === "label") labels.push(node.state.content.text);
+          if (node.kind === "text") labels.push(node.state.content.text);
         });
         assert.deepEqual(selected, sample.pending ? [sample.pending] : []);
         assert.ok(

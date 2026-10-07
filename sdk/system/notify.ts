@@ -30,8 +30,6 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 
 import {
   Box,
-  Span,
-  Bold,
   Button,
   Progress,
   accentColor as accent,
@@ -39,6 +37,7 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
+  Text,
 } from "../gui/toolkit.ts";
 import type { Dispose } from "../gui/widget-kernel.ts";
 
@@ -177,7 +176,7 @@ function actionRow(
 
 function buildToast(opts: { title?: string } = {}): {
   toast: Box;
-  body: Span;
+  body: Text;
   dismiss: () => void;
 } {
   const host = ensureContainer();
@@ -200,8 +199,9 @@ function buildToast(opts: { title?: string } = {}): {
     .motion(["opacity", "transform"], 150);
   // The native toast title was a block-level div. Keep that geometry here;
   // Bold is inline by default because most app copy composes it into a line.
-  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).foreground(accent()));
-  const body = new Span().preWrap();
+  if (opts.title)
+    toast.child(new Text(opts.title).style("bold").display("block").mB(2).foreground(accent()));
+  const body = new Text().style("inline").preWrap();
   toast.child(body);
   host.child(toast);
   toastCount++;

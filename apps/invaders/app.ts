@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,8 +19,8 @@ const APP_ID = "invaders-app";
 interface InvadersWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
-  lives: Span;
+  score: Text;
+  lives: Text;
 }
 
 export function create(context: AppFactoryContext) {
@@ -45,8 +45,8 @@ export function create(context: AppFactoryContext) {
       const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
       toolbar.child(restart);
 
-      value.score = new Span("SCORE 0");
-      value.lives = new Span("LIVES 3");
+      value.score = new Text("SCORE 0").style("inline");
+      value.lives = new Text("LIVES 3").style("inline");
       statusbar.child(value.score).child(new Spacer()).child(value.lives);
       window.child(wrapper);
       value.host = makeWindowedHost({

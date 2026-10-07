@@ -33,9 +33,9 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for TabbedPane, Label
+ * import "gui/toolkit" for TabbedPane, Text
  * var tabs = TabbedPane.new([{"value": "a", "label": "General"}, {"value": "b", "label": "Advanced"}])
- * tabs.pane("a", Label.new("General settings")).pane("b", Label.new("Advanced settings"))
+ * tabs.pane("a", Text.new("General settings")).pane("b", Text.new("Advanced settings"))
  * System.print(tabs.value) //> a
  * ```
  *

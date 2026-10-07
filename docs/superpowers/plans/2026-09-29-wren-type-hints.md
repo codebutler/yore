@@ -694,7 +694,7 @@ class BillSplitter is Form {
 Before: `names`, `name` and `e` are untyped past the first step.
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Label, Button, Input
+import "gui/toolkit" for Window, Column, Row, Text, Button, Input
 import "std/signal" for Signal
 
 var names = Signal.new([])
@@ -702,7 +702,7 @@ var count = Signal.computed { names.value.count }
 
 var field = Input.new()
 var list = Column.new()
-list.each(names) {|name| Label.new(name) }
+list.each(names) {|name| Text.new(name) }
 
 var add = Button.new("Add")
 add.onClick {|e|
@@ -719,7 +719,7 @@ After T6, with **one** annotation (an empty list says nothing about its items):
 var names as Signal(of List(of String)) = Signal.new([])
 var count = Signal.computed { names.value.count }      // Computed(of Num): the block's declared result
 
-list.each(names) {|name| Label.new(name) }             // name as String, from each's declared Fn(T)
+list.each(names) {|name| Text.new(name) }             // name as String, from each's declared Fn(T)
 add.onClick {|e|                                       // e as PressSample, from onClick's declared Fn
   names.value = names.value + [field.value]
   names.value = names.value + [field]                  // type-mismatch: Input is not a String

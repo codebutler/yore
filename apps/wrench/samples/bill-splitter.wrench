@@ -37,7 +37,7 @@ forms:
           gap: 6
           widthSizing: fill
       - id: c_peoplelabel
-        type: Label
+        type: Text
         name: peopleLabel
         width: 60
         height: 24
@@ -104,7 +104,7 @@ forms:
           heightSizing: fill
           items: start
       - id: c_wholabel
-        type: Label
+        type: Text
         name: whoLabel
         width: 100
         height: 20
@@ -137,7 +137,7 @@ forms:
           items: start
           widthSizing: fill
       - id: c_itemslabel
-        type: Label
+        type: Text
         name: itemsLabel
         width: 100
         height: 20
@@ -243,7 +243,7 @@ forms:
           gap: 6
           widthSizing: fill
       - id: c_taxlabel
-        type: Label
+        type: Text
         name: taxLabel
         width: 34
         height: 24
@@ -274,7 +274,7 @@ forms:
         props:
           font: default 14px
       - id: c_tiplabel
-        type: Label
+        type: Text
         name: tipLabel
         width: 50
         height: 24
@@ -352,7 +352,7 @@ forms:
           text: "&After tax"
           tooltip: Tip on the total after tax, not just the items
       - id: c_summary
-        type: Label
+        type: Text
         name: summary
         width: 100
         height: 24
@@ -363,7 +363,7 @@ forms:
           font: default 14px bold
           widthSizing: fill
       - id: c_status
-        type: Label
+        type: Text
         name: status
         width: 100
         height: 22

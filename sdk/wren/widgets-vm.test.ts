@@ -66,7 +66,7 @@ const run = async (source: string) => {
 test("construct, chain, read and write a widget's properties", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Button, Checkbox, Label
+import "gui/toolkit" for Button, Checkbox, Text
 import "gui/values" for Slider
 var b = Button.new("Go").tooltip("Starts it").enabled(false).tag("go")
 System.print(b.text)
@@ -81,7 +81,7 @@ System.print(c.checked)
 var s = Slider.new(5, 0, 10, 1)
 s.value = 7
 System.print(s.value)
-System.print(Label.new("hi").text)
+System.print(Text.new("hi").text)
 `);
   expect(r.errors).toEqual([]);
   expect(r.out).toBe("Go\nfalse\nStop true go\ntrue\nfalse\n7\nhi\n");
@@ -90,10 +90,10 @@ System.print(Label.new("hi").text)
 test("children build a tree; one host object is one Wren object", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Column, Row, Label, Button
+import "gui/toolkit" for Column, Row, Text, Button
 var ok = Button.new("OK")
 var col = Column.new().gap(6).padding(8).children([
-  Label.new("Title"),
+  Text.new("Title"),
   Row.new().children([ok, Button.new("Cancel")])
 ])
 Probe.keep(col)
@@ -138,10 +138,10 @@ b.onClick {|e| System.print("clicked at %(e.x),%(e.y) shift=%(e.shift)") }
 test("a property given a reactive value binds it; link writes a cell back; a flush is one batch", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Label, Checkbox
+import "gui/toolkit" for Text, Checkbox
 import "std/signal" for Signal
 var n = Signal.new(1)
-var label = Label.new()
+var label = Text.new()
 label.text = Signal.computed { "%(n.value) left" }
 var done = Signal.new(false)
 var box = Checkbox.new("Done").linkChecked(done)
@@ -204,12 +204,12 @@ System.print(f.error)
 test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Column, Label, Button
+import "gui/toolkit" for Column, Text, Button
 import "std/signal" for Signal
 var todos = Signal.new(["milk"])
 var left = Signal.computed { "%(todos.value.count) left" }
-var status = Label.new().bindText(left)
-var list = Column.new().each(todos) {|t| Label.new(t) }
+var status = Text.new().bindText(left)
+var list = Column.new().each(todos) {|t| Text.new(t) }
 var go = Button.new("Go").bindEnabled(Signal.computed { todos.value.count <= 2 })
 Probe.keep(status)
 Probe.keep(list)
@@ -236,11 +236,11 @@ System.print(status.text)
 test("a computed that reads a widget's property follows the user's input", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Label
+import "gui/toolkit" for Text
 import "gui/values" for Slider
 import "std/signal" for Signal
 var s = Slider.new(5, 0, 10, 1)
-var shown = Label.new().bindText(Signal.computed { "at %(s.value)" })
+var shown = Text.new().bindText(Signal.computed { "at %(s.value)" })
 s.onInput {|e| System.print("input %(e.value)") }
 Probe.keep(s)
 Probe.keep(shown)

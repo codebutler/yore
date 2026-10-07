@@ -117,7 +117,7 @@ forms:
         tabIndex: 7
         props: {}
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 8
         y: 404

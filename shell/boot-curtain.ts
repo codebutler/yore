@@ -1,4 +1,4 @@
-import { Box, Para, accentColor, windowColor } from "../sdk/gui/toolkit.ts";
+import { Box, accentColor, windowColor, Text } from "../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { BootCurtain, BootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
@@ -8,10 +8,10 @@ import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
 export function createRetainedBootPresentation(
   environment: UiEnvironment,
 ): BootPresentation & { dispose(): void } {
-  const curtains = new Map<BootCurtain, { unmount(): void; label: Para }>();
+  const curtains = new Map<BootCurtain, { unmount(): void; label: Text }>();
   function mountBootCurtain(): BootCurtain {
     const token: BootCurtain = { kind: "boot-curtain" };
-    const label = new Para().hidden(true).foreground(accentColor());
+    const label = new Text().hidden(true).foreground(accentColor());
     const root = new Box()
       .fixed()
       .inset(0)

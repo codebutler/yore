@@ -14,7 +14,7 @@ modules:
       // given a formula (a Computed) follows it, and a Checkbox linked to a
       // Todo's done cell writes it back when ticked. Todo is the project's
       // Record (the Explorer's Records folder): its text and done are cells.
-      import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Label, Spacer
+      import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Text, Spacer
       import "std/signal" for Signal
 
       class Main {
@@ -46,7 +46,7 @@ modules:
           }
 
           // A property given a formula follows it.
-          var left = Label.new()
+          var left = Text.new()
           left.text = Signal.computed {
             var n = todos.value.count {|t| !t.done.value }
             return n == 1 ? "1 thing left" : "%(n) things left"

@@ -5,7 +5,7 @@ import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import { percent, accentColor, foregroundColor } from "./widget.ts";
 
@@ -20,7 +20,7 @@ export class Select extends Box {
   readonly #value = signal("");
   readonly #open = signal(false);
   readonly #changeHandlers: Array<(value: string) => void> = [];
-  readonly #label: Span;
+  readonly #label: Text;
   readonly #caret: Icon;
   #handle: MenuHandle | null = null;
   #disabled = false;
@@ -30,7 +30,7 @@ export class Select extends Box {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    this.#label = new Span().noPointer();
+    this.#label = new Text().style("inline").noPointer();
     this.#caret = new Icon("chevron-down-2")
       .absolute()
       .right(3)

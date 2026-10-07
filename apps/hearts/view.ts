@@ -10,7 +10,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Button,
   Icon,
   Spacer,
@@ -20,6 +19,7 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
@@ -73,7 +73,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
   const menu = new CardTableBar()
-    .child(new Label().text("Hearts").serif().size(20).foreground(fg()).padX(4))
+    .child(new Text().text("Hearts").serif().size(20).foreground(fg()).padX(4))
     .child(new Spacer())
     .child(newBtn)
     .child(muteBtn);
@@ -119,7 +119,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     // the 2px row gap actually applies — on the outer box it would only
     // space the single host.
     .child(
-      each(scoreRows, (row) => new Label().text(row))
+      each(scoreRows, (row) => new Text().text(row))
         .flexCol()
         .gap(2),
     );
@@ -141,7 +141,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .foreground(fg())
     .align("center")
     .child(
-      new Label().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
+      new Text().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
     )
     .child(
       each(matchRows, (row) => {
@@ -152,13 +152,13 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
           .padX(6)
           .size(18)
           .child(
-            new Label()
+            new Text()
               .w(24)
               .flexNone()
               .text(String(row.place) + "."),
           )
-          .child(new Label().grow().text(row.seat))
-          .child(new Label().flexNone().text(String(row.score)));
+          .child(new Text().grow().text(row.seat))
+          .child(new Text().flexNone().text(String(row.score)));
         return row.winner ? line.background(accent(0.16)).weight(600) : line;
       }),
     )

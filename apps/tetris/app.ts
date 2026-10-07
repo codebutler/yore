@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Span, ToolButton, signal } from "../../sdk/gui/toolkit.ts";
+import { ToolButton, signal, Text } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 import * as musicRaw from "./audio.ts";
@@ -28,9 +28,9 @@ const APP_ID = "tetris-app";
 interface TetrisWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  score: Span;
-  lines: Span;
-  level: Span;
+  score: Text;
+  lines: Text;
+  level: Text;
   pause: ToolButton;
   musicActive: { get(): boolean; set(value: boolean): void };
   musicSyncId: ReturnType<typeof setInterval> | null;
@@ -74,9 +74,9 @@ export function create(context: AppFactoryContext) {
         });
       toolbar.child(restart).child(value.pause).child(musicButton);
 
-      value.score = new Span("SCORE 0");
-      value.lines = new Span("LINES 0");
-      value.level = new Span("LEVEL 1");
+      value.score = new Text("SCORE 0").style("inline");
+      value.lines = new Text("LINES 0").style("inline");
+      value.level = new Text("LEVEL 1").style("inline");
       statusbar.child(value.score).child(value.lines).child(value.level);
       window.child(wrapper);
       value.host = makeWindowedHost({

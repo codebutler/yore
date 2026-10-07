@@ -9,8 +9,8 @@ import { Box } from "./box.ts";
  * @example
  * ```wren
  * import "gui/bars" for StatusBar
- * import "gui/toolkit" for Label
- * var bar = StatusBar.new().child(Label.new("Ready"))
+ * import "gui/toolkit" for Text
+ * var bar = StatusBar.new().child(Text.new("Ready"))
  * ```
  *
  * @wren-control icon=dock size=240x22 min=40x16 event=Click

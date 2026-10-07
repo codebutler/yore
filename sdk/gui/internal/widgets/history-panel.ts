@@ -31,9 +31,8 @@ import { computed, effect, signal, type ReadSignal } from "../../../std/signal.t
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { Notice } from "./notice.ts";
-import { SectionHeader } from "./section-header.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 import { foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -127,8 +126,8 @@ function sessionGlyph(icon: string | undefined, expanded: boolean): WidgetNode {
     .child(glyph(icon));
 }
 
-function note(text: string): Label {
-  return new Label(text).size(13).padX(10).padY(4).foreground(foregroundColor(0.6));
+function note(text: string): Text {
+  return new Text(text).size(13).padX(10).padY(4).foreground(foregroundColor(0.6));
 }
 
 type SavedRow = SelectListItem<string> & { readonly version?: number; readonly session?: string };
@@ -284,12 +283,12 @@ export class HistoryPanel extends Box {
       .scrollY()
       .gap(2)
       .children([
-        new SectionHeader("Now").padX(10).padT(4),
+        new Text("Now").style("section").padX(10).padT(4),
         off,
         stepList,
         cleared,
         dropped,
-        new SectionHeader("Saved").padX(10).padT(8),
+        new Text("Saved").style("section").padX(10).padT(8),
         savedList,
         noSaved,
       ]);
@@ -357,7 +356,7 @@ export class HistoryPanel extends Box {
       .flexCol()
       .gap(4)
       .children([
-        new Label("")
+        new Text("")
           .size(13)
           .padX(10)
           .foreground(foregroundColor(0.7))

@@ -7,7 +7,6 @@ import {
   Box,
   untrack,
   Button,
-  CodeBlock,
   Icon,
   SearchField,
   Toolbar,
@@ -20,6 +19,7 @@ import {
   type ReadSignal,
   type Signal,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
@@ -160,8 +160,9 @@ export function monSelectableRow(on: ReadSignal<boolean>, pick: () => void): Box
 /** .mon-bus-detail-panel / .mon-net-detail-panel — the payload <pre>:
  *  12px, accent-.06 face, pre-wrap + break-all; dim italic when showing
  *  the "(select …)" placeholder. */
-export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolean>): CodeBlock {
-  return new CodeBlock()
+export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolean>): Text {
+  return new Text()
+    .style("codeBlock")
     .m(0)
     .scroll()
     .padY(8)

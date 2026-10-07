@@ -7,7 +7,6 @@
 
 import {
   Box,
-  Label,
   Toolbar,
   ToolButton,
   Spacer,
@@ -18,6 +17,7 @@ import {
   DataTable,
   Progress,
   windowColor as bgWindow,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -125,7 +125,7 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
       opts.onRun(row.demo);
     });
 
-  const status = new Label().text(`${opts.groups.length} categories`);
+  const status = new Text().text(`${opts.groups.length} categories`);
   const progressPct = signal<number | null>(null);
   const progress = new Progress().w(140).bindVisible(computed(() => progressPct.get() != null));
   progress.own(

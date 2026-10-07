@@ -14,7 +14,6 @@
 
 import {
   Box,
-  Span,
   Link,
   Img,
   Sidebar,
@@ -33,6 +32,7 @@ import {
   type Window,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -228,34 +228,41 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // ── statusbar ──
   // One inline line rebuilt on selection/filter/set change; the set label is
   // a hyperlink to its upstream source when one is configured.
-  function sep(): Span {
-    return new Span().text("  ·  ");
+  function sep(): Text {
+    return new Text().style("inline").text("  ·  ");
   }
-  function setLabelWidget(set: IconSet): Span | Link {
-    return set.source ? new Link(set.source, set.label) : new Span().text(set.label);
+  function setLabelWidget(set: IconSet): Text | Link {
+    return set.source
+      ? new Link(set.source, set.label)
+      : new Text().style("inline").text(set.label);
   }
-  function nounCredit(d: GlyphData, file: string): Span {
+  function nounCredit(d: GlyphData, file: string): Text {
     const a = d.nounAttribution[file];
-    const span = new Span();
+    const span = new Text().style("inline");
     if (!a) return span.text("(attribution missing — add to noun-project/attribution.json)");
-    span.child(new Span().text(`"${a.name}" icon by ${a.creator} from `));
-    span.child(a.url ? new Link(a.url, "Noun Project") : new Span().text("Noun Project"));
-    span.child(new Span().text(" CC BY 3.0"));
+    span.child(new Text().style("inline").text(`"${a.name}" icon by ${a.creator} from `));
+    span.child(
+      a.url ? new Link(a.url, "Noun Project") : new Text().style("inline").text("Noun Project"),
+    );
+    span.child(new Text().style("inline").text(" CC BY 3.0"));
     return span;
   }
   const statusLine = bindWidget(() => {
-    const line = new Span();
+    const line = new Text().style("inline");
     const d = data.get();
     if (!d) return line;
     const sel = activeSelection.get();
-    const parts: Array<Span | Link> = [];
+    const parts: Array<Text | Link> = [];
     if (sel) {
       const set = SET_BY_ID[sel.setId];
       const stem = sel.file.replace(/\.svg$/, "");
       const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
-      parts.push(setLabelWidget(set), new Span().text(stem));
+      parts.push(setLabelWidget(set), new Text().style("inline").text(stem));
       if (emoji) {
-        parts.push(new Span().text(emoji), new Span().text(codepointLabel(emoji)));
+        parts.push(
+          new Text().style("inline").text(emoji),
+          new Text().style("inline").text(codepointLabel(emoji)),
+        );
       }
       if (set.id === "noun-project") parts.push(nounCredit(d, sel.file));
     } else {
@@ -267,8 +274,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         : `${totalCount} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
-        isAll ? new Span().text("all sets") : setLabelWidget(SET_BY_ID[active.get()]),
-        new Span().text(summary),
+        isAll
+          ? new Text().style("inline").text("all sets")
+          : setLabelWidget(SET_BY_ID[active.get()]),
+        new Text().style("inline").text(summary),
       );
     }
     parts.forEach((p, i) => {

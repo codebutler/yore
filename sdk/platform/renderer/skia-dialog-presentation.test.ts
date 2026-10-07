@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Window, Label } from "../../gui/toolkit.ts";
+import { Window, Text } from "../../gui/toolkit.ts";
 import { CORE_FONT_FACES, CORE_FONT_ASSETS, type LoadedCoreFonts } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -47,7 +47,7 @@ test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
           noMaximize: true,
           noResize: true,
         },
-      }).child(new Label("Shared message").p(12));
+      }).child(new Text("Shared message").p(12));
       const mounted = root.mount(renderer, {
         kit,
         surface,

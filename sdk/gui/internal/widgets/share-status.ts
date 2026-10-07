@@ -3,7 +3,7 @@
 import { Style } from "../style.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { autoLength, shareColor, warningColor } from "./widget.ts";
 import type { WindowDocument } from "../document.ts";
 
@@ -38,7 +38,7 @@ export interface ShareStatusInfo {
  * @wren-category Status
  */
 export class ShareStatus extends Box {
-  readonly #label = new Span().size(12);
+  readonly #label = new Text().style("inline").size(12);
 
   #document: WindowDocument | null = null;
 

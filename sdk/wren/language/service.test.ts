@@ -240,8 +240,8 @@ describe("a widget property and its same-named fluent setter", () => {
   // reading `input.value` is a String, calling `label.text("Hi")` gives the
   // Label back. The chain walk knows which one a step was.
   const SOURCE = [
-    'import "gui/toolkit" for Input, Label',
-    'var label = Label.new("x")',
+    'import "gui/toolkit" for Input, Text',
+    'var label = Text.new("x")',
     "var input = Input.new()",
     "var trimmed = input.value.trim()",
     'label.text("Hi").tooltip("Greets")',
@@ -264,7 +264,7 @@ describe("a widget property and its same-named fluent setter", () => {
       "(variable) trimmed as String",
     );
     // A called setter gives the Label back — not the String `text` reads.
-    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same as Label");
+    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same as Text");
     expect(s.diagnostics("main")).toEqual([]);
   });
 

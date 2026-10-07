@@ -9,7 +9,6 @@
 
 import {
   Box,
-  Label,
   StatusBar,
   Canvas,
   Panel,
@@ -22,6 +21,7 @@ import {
   rgbColor,
   effect,
   type ReadSignal,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
@@ -146,7 +146,7 @@ export function buildPerformanceTab(): Box {
 
 interface PerfPanel {
   panel: Panel;
-  stats: Label;
+  stats: Text;
 }
 function buildPanel(
   title: string,
@@ -174,7 +174,7 @@ function buildPanel(
     .child(vmeter)
     .child(spark);
   // .mon-perf-stats
-  const stats = new Label().size(14).tabularNums().foreground(fg(0.9));
+  const stats = new Text().size(14).tabularNums().foreground(fg(0.9));
   const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
 }

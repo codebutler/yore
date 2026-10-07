@@ -6,7 +6,6 @@
 
 import {
   Box,
-  Label,
   Button,
   Input,
   TextArea,
@@ -30,6 +29,7 @@ import {
   type SelectListItem,
   type Window,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -290,7 +290,7 @@ function cardsView(cx: ViewCx): {
       .gap(8)
       .marginY(2)
       .padX(4)
-      .child(new Label().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
+      .child(new Text().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
       .child(input);
     return { row, input };
   }

@@ -13,7 +13,7 @@ export const Listbox = defineClass("Listbox", {
   wire: "gui/toolkit.Listbox",
   description:
     "A floating list of rows hung from a widget — a completion or suggestion popup. The program gives the rows (`rows`) and which one is highlighted (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered one (`onHover`), and its dismissal by an outside press (`onDismissRequest` first, which may keep it open, then `onDismiss`). Keys stay with the field that opened it. Open it with `openOverlay()`.",
-  docs: '```wren\nimport "gui/toolkit" for Listbox, Label\nvar field = Label.new("Type here")\nvar list = Listbox.new({"anchor": field})\nlist.rows([Label.new("apple"), Label.new("apricot")]).highlight(0)\nlist.onActivate {|e| System.print(e.index) }\n```',
+  docs: '```wren\nimport "gui/toolkit" for Listbox, Text\nvar field = Text.new("Type here")\nvar list = Listbox.new({"anchor": field})\nlist.rows([Text.new("apple"), Text.new("apricot")]).highlight(0)\nlist.onActivate {|e| System.print(e.index) }\n```',
   extends: Widget,
   constructors: {
     new: ctor(

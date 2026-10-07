@@ -5,8 +5,6 @@
 import {
   LabeledToolButton,
   Box,
-  Label,
-  Span,
   GhostButton,
   Toolbar,
   ToolbarSeparator,
@@ -17,7 +15,6 @@ import {
   AudioPlayer,
   VideoPlayer,
   WebView,
-  CodeBlock,
   each,
   foregroundColor as fg,
   buttonColor as bgButton,
@@ -26,6 +23,7 @@ import {
   percent,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -58,7 +56,7 @@ function crumbButton(label: string, icon: string | null, onClick: () => void): G
     .hover(new Style().background(fg(0.08)))
     .onClick(onClick);
   if (icon) b.child(new Icon(icon).w(14).h(14));
-  b.child(new Span(label));
+  b.child(new Text(label).style("inline"));
   return b;
 }
 
@@ -166,7 +164,12 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       return {
         id: rowId(r),
         cells: [
-          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
+          new Box()
+            .inlineFlex()
+            .items("center")
+            .gap(6)
+            .child(rowIcon(r))
+            .child(new Text(r.name).style("inline")),
           r.kind === "up" ? "" : formatSize(r.size || 0),
           type,
           r.kind === "file" ? formatDate(r.mtime) : "",
@@ -215,10 +218,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .align("center")
     .p(24)
     .child(new Icon("archive").w(48).h(48).opacity(0.5))
-    .child(new Label().text("No archive open"))
-    .child(
-      new Label().size(12).opacity(0.8).text("Use Open to choose a .zip, .rar, .7z, .tar.gz…"),
-    );
+    .child(new Text().text("No archive open"))
+    .child(new Text().size(12).opacity(0.8).text("Use Open to choose a .zip, .rar, .7z, .tar.gz…"));
   emptyState.bindVisible(computed(() => !store.archiveOpen.get()));
   table.bindVisible(store.archiveOpen);
 
@@ -226,10 +227,10 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar().selectable();
-  status.child(new Label().bindText(store.statusText));
+  status.child(new Text().bindText(store.statusText));
 
   // ── Preview overlay ──────────────────────────────────────────────
-  const previewName = new Label().weight(700).ellipsis().grow();
+  const previewName = new Text().weight(700).ellipsis().grow();
   previewName.bindText(computed(() => store.preview.get().name));
   const closeBtn = new GhostButton()
     .inlineFlex()
@@ -244,7 +245,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .foreground(fg(0.9))
     .hover(new Style().background(fg(0.08)))
     .child(new Icon("external-link").w(14).h(14))
-    .child(new Span("Close"))
+    .child(new Text("Close").style("inline"))
     .onClick(() => store.closePreview());
   const previewBar = new Box()
     .flexRow()
@@ -295,7 +296,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     }),
   );
 
-  const textPre = new CodeBlock()
+  const textPre = new Text()
+    .style("codeBlock")
     .w(percent(100))
     .preWrap()
     .wordBreak("break-word")
@@ -305,8 +307,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   textPre.bindText(computed(() => store.preview.get().text));
 
   const unsupported = new Box().flexCol().items("center").foreground(fg(0.6)).align("center");
-  unsupported.child(new Label().text("No preview for this file type.")).child(
-    new Label()
+  unsupported.child(new Text().text("No preview for this file type.")).child(
+    new Text()
       .size(12)
       .opacity(0.8)
       .bindText(

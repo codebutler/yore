@@ -20,10 +20,10 @@ import {
   Menu,
   WebView,
   Icon,
-  Span,
   hexColor as hex,
   rgbColor as rgb,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
@@ -111,8 +111,10 @@ export function createRetroDriver(
       new Box()
         .marginY(2)
         .children([
-          new Span(`${sys.label} `),
-          new Span(sys.exts.map((e: string) => "." + e).join(" ")).foreground(hex("#6e6e6e")),
+          new Text(`${sys.label} `).style("inline"),
+          new Text(sys.exts.map((e: string) => "." + e).join(" "))
+            .style("inline")
+            .foreground(hex("#6e6e6e")),
         ]),
     );
   }
@@ -121,8 +123,8 @@ export function createRetroDriver(
       .w(48)
       .h(48)
       .background(rgb(85, 85, 85)),
-    new Span("No cartridge loaded").size(20).foreground(hex("#c8c8c8")),
-    new Span("File > Open ROM… to start a game").size(15),
+    new Text("No cartridge loaded").style("inline").size(20).foreground(hex("#c8c8c8")),
+    new Text("File > Open ROM… to start a game").style("inline").size(15),
     list,
   ]);
   stage.child(launch);

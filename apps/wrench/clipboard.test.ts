@@ -10,7 +10,7 @@ import { copyControls, duplicateControls, pasteControls, pasteName } from "./cli
 
 function doc2(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  return addControl(a.doc, "Label", { rect: { x: 200, y: 100 }, id: "c_b" }).doc;
+  return addControl(a.doc, "Text", { rect: { x: 200, y: 100 }, id: "c_b" }).doc;
 }
 
 describe("clipboard", () => {
@@ -42,7 +42,7 @@ describe("clipboard", () => {
     const other = pasteControls(blankForm(), payload);
     expect(other.doc.controls.map((c) => [c.name, c.x, c.y])).toEqual([
       ["button1", 40, 60],
-      ["label1", 200, 100],
+      ["text1", 200, 100],
     ]);
   });
 
@@ -51,10 +51,10 @@ describe("clipboard", () => {
       renameControl(doc2(), "c_b", "free"),
       "class Form1 is Form {\n  total { 0 }\n}\n",
     );
-    expect(pasteName({ name: "free", type: "Label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "total", type: "Label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "Old", type: "Label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "kept", type: "Label" }, doc)).toBe("kept");
+    expect(pasteName({ name: "free", type: "Text" }, doc)).toBe("text1");
+    expect(pasteName({ name: "total", type: "Text" }, doc)).toBe("text1");
+    expect(pasteName({ name: "Old", type: "Text" }, doc)).toBe("text1");
+    expect(pasteName({ name: "kept", type: "Text" }, doc)).toBe("kept");
   });
 
   test("a paste the edge would clamp back onto itself cascades up-left instead", () => {
@@ -92,7 +92,7 @@ describe("clipboard", () => {
   test("duplicate is copy + paste in one step", () => {
     const out = duplicateControls(doc2(), ["c_b"]);
     expect(out.doc.controls).toHaveLength(3);
-    expect(out.doc.controls.at(-1)).toMatchObject({ name: "label2", x: 210, y: 110 });
+    expect(out.doc.controls.at(-1)).toMatchObject({ name: "text2", x: 210, y: 110 });
     expect(duplicateControls(doc2(), []).ids).toEqual([]);
   });
 });

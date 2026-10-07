@@ -480,7 +480,7 @@ export async function runDomWindowFrameProjectionContract() {
 
 export async function runRetainedDomContract() {
   const { WidgetNode, retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Button, Checkbox, Grid, Heading, Label, Progress, Select, Slider } = retainedWidgets;
+  const { Box, Button, Checkbox, Grid, Text, Progress, Select, Slider } = retainedWidgets;
   const { computed, signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
@@ -521,7 +521,7 @@ export async function runRetainedDomContract() {
     .padX(12)
     .ariaLabel("Contract compound button")
     .tooltip("Contract tooltip")
-    .child(new Label("Open compound"))
+    .child(new Text("Open compound"))
     .onClick((event) => {
       compoundPressBounds = event.bounds;
     });
@@ -535,12 +535,12 @@ export async function runRetainedDomContract() {
     .gap(5)
     .alignContent("start")
     .ariaLabel("Base grid")
-    .children([new Label("one"), new Label("two"), new Label("three")]);
+    .children([new Text("one"), new Text("two"), new Text("three")]);
   const stack = new Stack()
     .h(30)
     .ariaLabel("Base stack")
     .child(new Box().ariaLabel("Stack overlay"));
-  const heading = new Heading(2, "Base heading");
+  const heading = new Text("Base heading").style("heading2");
   const separator = new Separator();
   const checkbox = new Checkbox()
     .ariaLabel("Contract checkbox")
@@ -577,7 +577,7 @@ export async function runRetainedDomContract() {
   const collection = new List(collectionItems)
     .key((item) => item.id)
     .selection(collectionSelection)
-    .row((item) => new Label().bindText(computed(() => item.get().label)))
+    .row((item) => new Text().bindText(computed(() => item.get().label)))
     .h(80)
     .scrollY()
     .ariaLabel("Contract collection");
@@ -926,7 +926,7 @@ export async function runRetainedDomContract() {
 // browser runner; this module only exposes toolkit state and native observations.
 export function mountRetainedButtonContract() {
   const { retainedWidgets } = window.__retainedDomModules;
-  const { Box, Button, Label } = retainedWidgets;
+  const { Box, Button, Text } = retainedWidgets;
   const form = document.createElement("form");
   form.id = "retained-button-contract-host";
   form.style.cssText =
@@ -985,7 +985,7 @@ export function mountRetainedButtonContract() {
       }
       if (state.appendStatusOnPress) {
         state.appendStatusOnPress = false;
-        alternate.append(new Label("Unrelated status"));
+        alternate.append(new Text("Unrelated status"));
         root.flush();
       }
     })
@@ -1212,7 +1212,7 @@ export function mountRetainedTreeContract() {
 
 export function mountRetainedSplitViewContract(seedStorage = true) {
   const { retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Label, SplitView } = retainedWidgets;
+  const { Box, Text, SplitView } = retainedWidgets;
   const { signal } = reactive;
   const pixelKey = "yore-splitter.retained-split-contract";
   const ratioKey = "retained-split-ratio-contract";
@@ -1241,12 +1241,12 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
   const pixelA = new Box()
     .ariaLabel("Split pixel pane A")
     .bg(retainedWidgets.accent(0.08))
-    .child(new Label("Pixel pane A").p(8));
+    .child(new Text("Pixel pane A").p(8));
   const pixelB = new Box()
     .grow()
     .ariaLabel("Split pixel pane B")
     .bg(retainedWidgets.accent(0.03))
-    .child(new Label("Pixel pane B").p(8));
+    .child(new Text("Pixel pane B").p(8));
   const pixelSplit = new SplitView(pixelA, pixelB, {
     persistKey: "retained-split-contract",
     defaultPx: 120,
@@ -1261,12 +1261,12 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
     .grow()
     .ariaLabel("Split ratio pane A")
     .bg(retainedWidgets.accent(0.08))
-    .child(new Label("Ratio pane A").p(8));
+    .child(new Text("Ratio pane A").p(8));
   const ratioB = new Box()
     .grow()
     .ariaLabel("Split ratio pane B")
     .bg(retainedWidgets.accent(0.03))
-    .child(new Label("Ratio pane B").p(8));
+    .child(new Text("Ratio pane B").p(8));
   const ratioSplit = new SplitView(ratioA, ratioB, {
     mode: "ratio",
     axis: "y",
@@ -1326,7 +1326,7 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
 
 export function mountRetainedRailFilterContract() {
   const { retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Label, SearchField, Sidebar } = retainedWidgets;
+  const { Box, Text, SearchField, Sidebar } = retainedWidgets;
   const { signal } = reactive;
   const current = signal("all");
   const query = signal("");
@@ -1356,7 +1356,7 @@ export function mountRetainedRailFilterContract() {
           {
             id: "games",
             label: "Games",
-            trailing: new Label("new").opacity(0.6),
+            trailing: new Text("new").opacity(0.6),
             onContext: (event) => state.contexts.push(`${event.clientX}:${event.clientY}`),
           },
           { id: "empty", label: "No programs", disabled: true },
@@ -1376,7 +1376,7 @@ export function mountRetainedRailFilterContract() {
     .grow()
     .p(12)
     .child(search)
-    .child(new Label("Filter contract").mT(16).opacity(0.6));
+    .child(new Text("Filter contract").mT(16).opacity(0.6));
   const root = new Box().flexRow().items("stretch").fill().gap(12).children([sidebar, content]);
   const environment = createDomUiEnvironment(host);
   environment.mount(root);
@@ -1428,7 +1428,7 @@ export function mountRetainedRailFilterContract() {
 
 export function mountRetainedReorderContract() {
   const { retainedWidgets } = window.__retainedDomModules;
-  const { Box, Button, Label } = retainedWidgets;
+  const { Box, Button, Text } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-reorder-contract-host";
   host.style.cssText = [
@@ -1458,7 +1458,7 @@ export function mountRetainedReorderContract() {
       .ariaLabel(`Reorder ${label}`)
       .reorderItem(id)
       .onDrag((event) => state.drags.push(`${id}:${event.phase}:${event.deltaX}`))
-      .child(new Label(label).grow());
+      .child(new Text(label).grow());
     if (id === "alpha") {
       item.child(
         new Button()
@@ -1514,7 +1514,7 @@ export function mountRetainedReorderContract() {
 
 export function mountRetainedIconGridContract() {
   const { retainedWidgets, keyboard } = window.__retainedDomModules;
-  const { Box, IconGrid, Label } = retainedWidgets;
+  const { Box, IconGrid, Text } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-icon-grid-contract-host";
   host.style.cssText = [
@@ -1536,8 +1536,8 @@ export function mountRetainedIconGridContract() {
       .flexCol()
       .items("center")
       .gap(5)
-      .child(new Label(glyph).size(28).lineHeight(1))
-      .child(new Label(label).size(14));
+      .child(new Text(glyph).size(28).lineHeight(1))
+      .child(new Text(label).size(14));
   const grid = new IconGrid()
     .fill()
     .tile(tileContent("▣", "Documents"), {
@@ -1600,7 +1600,7 @@ export function mountRetainedIconGridContract() {
 
 export function mountRetainedVirtualListContract() {
   const { retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Label, VirtualList } = retainedWidgets;
+  const { Box, Text, VirtualList } = retainedWidgets;
   const { computed, onCleanup, signal } = reactive;
   const host = document.createElement("div");
   host.id = "retained-virtual-list-contract-host";
@@ -1639,7 +1639,7 @@ export function mountRetainedVirtualListContract() {
         .hover((style) => style.bg(retainedWidgets.accent(0.08)))
         .onClick(() => state.presses.push(item.get().id))
         .child(
-          new Label()
+          new Text()
             .tabularNums()
             .bindText(computed(() => `${index.get() + 1}. ${item.get().label}`)),
         );

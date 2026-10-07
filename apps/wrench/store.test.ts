@@ -11,11 +11,11 @@ describe("createWrenchStore", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
-    store.armCreate("Label");
-    expect(store.tool.get()).toEqual({ kind: "create", token: "Label" });
+    store.armCreate("Text");
+    expect(store.tool.get()).toEqual({ kind: "create", token: "Text" });
     store.applyChange({
       type: "create",
-      token: "Label",
+      token: "Text",
       x: 30,
       y: 40,
       width: 0,
@@ -23,11 +23,11 @@ describe("createWrenchStore", () => {
       dragged: false,
     });
     const [control] = store.doc.get().controls;
-    expect(control).toMatchObject({ name: "label1", x: 30, y: 40, width: 100, height: 20 });
+    expect(control).toMatchObject({ name: "text1", x: 30, y: 40, width: 100, height: 20 });
     expect(store.selection.get()).toEqual([control!.id]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toHaveLength(1);
-    expect(store.status.get()).toBe("label1 — 30, 40 × 100 × 20");
+    expect(store.status.get()).toBe("text1 — 30, 40 × 100 × 20");
   });
 
   test("draw-to-size keeps the rubber-banded rect", () => {
@@ -89,7 +89,7 @@ describe("createWrenchStore", () => {
     expect(store.items.get()).toEqual([]);
     store.applyChange({
       type: "create",
-      token: "Label",
+      token: "Text",
       x: 0,
       y: 0,
       width: 0,
@@ -98,7 +98,7 @@ describe("createWrenchStore", () => {
     });
     store.applyChange({
       type: "create",
-      token: "Label",
+      token: "Text",
       x: 0,
       y: 50,
       width: 0,
@@ -244,7 +244,7 @@ describe("history", () => {
     const store = createWrenchStore(blankForm());
     store.applyChange({
       type: "create",
-      token: "Label",
+      token: "Text",
       x: 0,
       y: 0,
       width: 0,
@@ -391,11 +391,11 @@ describe("edit and format commands", () => {
 
   test("a sticky tool stays armed after placing; the pointer tool clears it", () => {
     const store = createWrenchStore(blankForm());
-    store.armCreate("Label", true);
+    store.armCreate("Text", true);
     const place = (x: number) =>
       store.applyChange({
         type: "create",
-        token: "Label",
+        token: "Text",
         x,
         y: 0,
         width: 0,
@@ -404,12 +404,12 @@ describe("edit and format commands", () => {
       });
     place(0);
     place(120);
-    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["label1", "label2"]);
-    expect(store.tool.get()).toEqual({ kind: "create", token: "Label" });
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["text1", "text2"]);
+    expect(store.tool.get()).toEqual({ kind: "create", token: "Text" });
     expect(store.sticky.get()).toBe(true);
     store.pointerTool();
     expect(store.sticky.get()).toBe(false);
-    store.armCreate("Label");
+    store.armCreate("Text");
     place(240);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
   });
@@ -622,18 +622,14 @@ describe("code (F4)", () => {
 describe("Outline panel", () => {
   function three() {
     let doc = seeded();
-    doc = addControl(doc, "Label", { rect: { x: 200, y: 60 }, id: "c_b" }).doc;
+    doc = addControl(doc, "Text", { rect: { x: 200, y: 60 }, id: "c_b" }).doc;
     doc = addControl(doc, "Button", { rect: { x: 40, y: 160 }, id: "c_c" }).doc;
     return createWrenchStore(doc);
   }
 
   test("the outline follows the document in z-order", () => {
     const store = three();
-    expect(store.outline.get().map((e) => e.control.name)).toEqual([
-      "button1",
-      "label1",
-      "button2",
-    ]);
+    expect(store.outline.get().map((e) => e.control.name)).toEqual(["button1", "text1", "button2"]);
     store.selection.set(["c_a"]);
     store.bringToFront();
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["c_b", "c_c", "c_a"]);
@@ -649,7 +645,7 @@ describe("Outline panel", () => {
     // Not bound to the selection: nothing was selected.
     expect(store.selection.get()).toEqual([]);
     expect(store.renameObject("c_b", "go")).toBe("There is already a control named go on Form1.");
-    expect(store.renameObject("c_b", "Label")).toMatch(/lowercase letter/);
+    expect(store.renameObject("c_b", "Text")).toMatch(/lowercase letter/);
     expect(store.renameObject("c_b", "hide")).toMatch(/member of every form/);
     expect(store.renameObject("", "form1")).toMatch(/capital letter/);
     expect(store.renameObject("", "Main")).toBeNull();
@@ -793,7 +789,7 @@ describe("named history steps", () => {
     const place = (type: string, x: number) =>
       store.applyChange({ type: "create", token: type, x, y: 10, dragged: false });
     place("Button", 10);
-    place("Label", 100);
+    place("Text", 100);
     const [button, label] = store.doc.get().controls;
     store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
     store.selection.set([button!.id]);
@@ -805,7 +801,7 @@ describe("named history steps", () => {
     const labels = () => store.history.timeline().steps.map((s) => s.label);
     expect(labels()).toEqual([
       "Add button1",
-      "Add label1",
+      "Add text1",
       "Move button1",
       "Text → Go",
       "Rename button1 → ok",
@@ -813,7 +809,7 @@ describe("named history steps", () => {
       "Delete 2 controls",
     ]);
     store.history.jumpTo(2);
-    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["button1", "label1"]);
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["button1", "text1"]);
     expect(labels()).toHaveLength(7);
     expect(store.history.timeline().position).toBe(2);
   });
@@ -909,7 +905,7 @@ describe("shared handlers in the designer (F11)", () => {
   function two() {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    return addControl(doc, "Label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+    return addControl(doc, "Text", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
   }
 
   test("New handler… hands every selected control's event to a new method(e), one step", () => {
@@ -950,9 +946,9 @@ describe("shared handlers in the designer (F11)", () => {
       "no option",
     );
     expect(store.editProperty({ key: "on:Click", value: "shared", phase: "commit" })).toBeNull();
-    const caret = store.ensureHandler("label1", "Click");
+    const caret = store.ensureHandler("text1", "Click");
     expect(caret?.line).toBe(3);
-    expect(store.doc.get().code).not.toContain("label1Click");
+    expect(store.doc.get().code).not.toContain("text1Click");
   });
 });
 
@@ -991,7 +987,7 @@ describe("WRENCH_SHORTCUTS", () => {
 
 describe("sizing (Fixed / Hug / Fill)", () => {
   test("a handle drag makes its axis Fixed; a handle double-click makes it Hug; each one step", () => {
-    const base = addControl(blankForm(), "Label", {
+    const base = addControl(blankForm(), "Text", {
       rect: { x: 10, y: 10, width: 80, height: 20 },
       id: "l",
     }).doc;
@@ -1017,7 +1013,7 @@ describe("sizing (Fixed / Hug / Fill)", () => {
       props: { widthSizing: "fixed", heightSizing: "hug" },
     });
     const labels = store.history.timeline().steps.map((s) => s.label);
-    expect(labels.slice(-2)).toEqual(["Size → Hug: label1", "Resize label1"]);
+    expect(labels.slice(-2)).toEqual(["Size → Hug: text1", "Resize text1"]);
     store.history.undo();
     expect(store.doc.get().controls[0]!.props.widthSizing).toBe("hug");
   });

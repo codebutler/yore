@@ -246,15 +246,15 @@ class Main is Form {
 — and a window built in code after G1.2:
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Label, Button, Input
+import "gui/toolkit" for Window, Column, Row, Text, Button, Input
 import "std/signal" for Signal
 
 var todos = Signal.new([])
 var left = Signal.computed { todos.value.count { |t| !t["done"] } }
 Window.new().title("Todo").children([
   Column.new().gap(6).padding(8)
-    .each(todos) { |todo| Row.new().children([Label.new(todo["text"])]) },
-  Label.new().bindText(Signal.computed { "%(left.value) left" })
+    .each(todos) { |todo| Row.new().children([Text.new(todo["text"])]) },
+  Text.new().bindText(Signal.computed { "%(left.value) left" })
 ]).show()
 ```
 

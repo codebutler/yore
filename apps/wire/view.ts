@@ -20,10 +20,8 @@ import {
   EmptyState,
   GhostButton,
   Input,
-  Label,
   Progress,
   Select,
-  Span,
   Tabs,
   TextArea,
   accentColor as accent,
@@ -33,6 +31,7 @@ import {
   transparentColor as transparent,
   windowColor as bgWindow,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -152,8 +151,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .onClick(() => store.cancelSearch()),
     );
 
-  function userCell(r: SearchRow): Span {
-    const span = new Span(r.user).tooltip("Right-click for actions");
+  function userCell(r: SearchRow): Text {
+    const span = new Text(r.user).style("inline").tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
       openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
@@ -249,7 +248,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .gap(8)
     .flexNone()
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .foreground(fg(0.7))
         .size(14)
         .bindText(computed(() => countLabel(store.resultCount(), "result"))),
@@ -289,7 +289,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           const row = new Box().flexRow().items("center").gap(6).padX(4).padY(2);
           if (w.hits > 0) row.background(accent(0.18));
           row.child(
-            new Span(w.label)
+            new Text(w.label)
+              .style("inline")
               .grow()
               .cursor("pointer")
               .tooltip("Click to run this search")
@@ -304,7 +305,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           if (w.hits > 0) {
             row.child(
-              new Span(String(w.hits))
+              new Text(String(w.hits))
+                .style("inline")
                 .background(accent())
                 .foreground(bgWindow())
                 .padX(6)
@@ -338,9 +340,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .cursor("pointer")
         .foreground(fg())
         .onClick(() => wishOpen.set(!wishOpen.get()))
-        .child(new Span().bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
+        .child(new Text().style("inline").bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
         .child(
-          new Span().bindText(
+          new Text().style("inline").bindText(
             computed(() => {
               const n = store.wishRows().length;
               return "Wishlist" + (n ? ` (${n})` : "");
@@ -401,9 +403,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .background(c.online ? rgb(51, 187, 51) : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
-          row.child(new Span(c.name).grow().foreground(fg()));
+          row.child(new Text(c.name).style("inline").grow().foreground(fg()));
           row.child(
-            new Span(c.online ? `${c.libCount} files` : "offline").foreground(fg(0.6)).size(13),
+            new Text(c.online ? `${c.libCount} files` : "offline")
+              .style("inline")
+              .foreground(fg(0.6))
+              .size(13),
           );
           row.child(
             new GhostButton("×")
@@ -434,7 +439,11 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .flexRow()
         .justify("between")
         .foreground(fg(0.7))
-        .child(new Span().bindText(computed(() => countLabel(store.contacts().length, "contact")))),
+        .child(
+          new Text()
+            .style("inline")
+            .bindText(computed(() => countLabel(store.contacts().length, "contact"))),
+        ),
     )
     .child(hotListBody);
 
@@ -501,9 +510,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .items("center")
     .gap(6)
     .foreground(fg())
-    .child(new Span("Tagged: "))
+    .child(new Text("Tagged: ").style("inline"))
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .weight(700)
         .bindText(
           computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
@@ -516,27 +526,38 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(
       new Box()
         .foreground(fg())
-        .child(new Span("Indexed: "))
-        .child(new Span().weight(700).bindText(computed(() => String(store.libraryStats().count))))
+        .child(new Text("Indexed: ").style("inline"))
         .child(
-          new Span().bindText(computed(() => ` files (${fmtBytes(store.libraryStats().bytes)})`)),
+          new Text()
+            .style("inline")
+            .weight(700)
+            .bindText(computed(() => String(store.libraryStats().count))),
+        )
+        .child(
+          new Text()
+            .style("inline")
+            .bindText(computed(() => ` files (${fmtBytes(store.libraryStats().bytes)})`)),
         ),
     )
     .child(taggedRow)
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .foreground(fg(0.7))
         .size(14)
         .bindText(computed(() => store.libraryStats().kinds)),
     )
     .child(
-      new Span().foreground(fg()).bindText(
-        computed(() => {
-          const s = store.libraryStats();
-          const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
-          return `Last scan: ${when}${s.scanning ? " · scanning…" : ""}`;
-        }),
-      ),
+      new Text()
+        .style("inline")
+        .foreground(fg())
+        .bindText(
+          computed(() => {
+            const s = store.libraryStats();
+            const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
+            return `Last scan: ${when}${s.scanning ? " · scanning…" : ""}`;
+          }),
+        ),
     );
 
   const libraryPane = pane("library")
@@ -635,7 +656,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return new Box()
       .flexCol()
       .gap(4)
-      .child(new Label().text(title).size(16).foreground(fg()))
+      .child(new Text().text(title).size(16).foreground(fg()))
       .child(tableWrap);
   }
 
@@ -690,8 +711,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         computed(() => store.lobbyLines()),
         (line: LobbyLine) => {
           const row = new Box().padY(1);
-          row.child(new Span(line.screenName + ": ").foreground(accent()).weight(700));
-          row.child(new Span(line.body).foreground(line.kind === "self" ? fg(0.7) : fg()));
+          row.child(
+            new Text(line.screenName + ": ").style("inline").foreground(accent()).weight(700),
+          );
+          row.child(
+            new Text(line.body).style("inline").foreground(line.kind === "self" ? fg(0.7) : fg()),
+          );
           return row;
         },
         new Box().flexCol(),
@@ -709,7 +734,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(
       each(
         computed(() => store.lobbyMembers()),
-        (name) => new Span(name).padX(8).foreground(fg()),
+        (name) => new Text(name).style("inline").padX(8).foreground(fg()),
         new Box().flexCol(),
       ),
     );
@@ -729,7 +754,11 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .padY(4)
         .border(accent(0.3))
         .size(14)
-        .child(new Span("Public room. Everyone running Wire can read what you type here.")),
+        .child(
+          new Text("Public room. Everyone running Wire can read what you type here.").style(
+            "inline",
+          ),
+        ),
     )
     .child(
       new Box().grow().minH(0).flexRow().items("stretch").gap(6).child(scrollback).child(members),

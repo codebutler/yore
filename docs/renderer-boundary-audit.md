@@ -180,12 +180,13 @@ CSS font string (`:201-204`). CLAUDE.md bans shared layers knowing apps.
 factory registered by the composition root; status as a composed
 `Label`/`EmptyState`.
 
-### A12. `assistant-character`
-Butler's character is renderer code: `butler-*` CSS keyframes, a robot mask,
-"zZz", the waveform→mouth envelope maths (`dom/assistant-character.ts:13-81`),
-and an open-string `gesture` (`types.ts:1176`). Skia rejects it.
-**Fix:** compose `Icon` + `Label` + a `VectorCanvas` mouth; envelope maths and
-gesture keyframes as shared data. Delete the kind.
+### A12. `assistant-character` — composed (#1522)
+The renderer kind and DOM character surface are deleted. `AssistantCharacter`
+in `sdk/gui` composes `Icon`, `Text` (the former Label), and a plain
+`VectorCanvas`; its waveform envelope is pure shared math and its closed
+`AssistantGesture` union selects shared typed keyframes. The toolkit's host-clock
+keyframe player supplies the same transforms, opacity and saturation to both
+renderers. Full Skia character admission depends on VectorCanvas support (#1539).
 
 ### A13. `canvas` camera profile
 Cam's decisions live in the renderer: the mask's chroma green `#00b140`, an

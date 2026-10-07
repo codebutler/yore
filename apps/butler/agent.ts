@@ -1,3 +1,4 @@
+import type { AssistantGesture } from "../../sdk/gui/pictures.ts";
 // Microsoft Agent-compatible character controller for Butler.
 //
 // This recreates the scripting surface of the classic Microsoft Agent
@@ -105,10 +106,8 @@ export const STANDARD_ANIMATIONS = [
 ];
 
 // Gesture categories — the visual vocabulary the robot silhouette can
-// actually perform. Each maps to an `.is-<category>` class on the sprite
-// (see style.css) plus a default duration (ms) used when the CSS animation
-// gives no `animationend` (or as a safety cap for looping idles).
-export const GESTURES: Record<string, number> = {
+// actually perform. Durations bound the controller queue; the toolkit owns the poses.
+export const GESTURES: Record<AssistantGesture, number> = {
   idle: 1200,
   blink: 600,
   nod: 700,
@@ -134,7 +133,7 @@ export const GESTURES: Record<string, number> = {
 // Map every Standard Animation name → a gesture category. Names not in the
 // standard set still resolve if they contain a direction or a known word;
 // otherwise resolveAnimation() returns null and the caller can decide.
-const ANIMATION_MAP: Record<string, string> = {
+const ANIMATION_MAP: Record<string, AssistantGesture> = {
   acknowledge: "nod",
   pleased: "nod",
   alert: "surprised",
@@ -203,7 +202,7 @@ const ANIMATION_MAP: Record<string, string> = {
  * @param {string} name
  * @returns {string|null}
  */
-export function resolveAnimation(name?: string): string | null {
+export function resolveAnimation(name?: string): AssistantGesture | null {
   if (typeof name !== "string") return null;
   const key = name.trim().toLowerCase();
   if (!key) return null;
@@ -247,7 +246,7 @@ export function durationForSpeed(speed?: number | null) {
  * are injected as typed commands so this queue owns no native node or event.
  */
 export function createAgent(deps: {
-  setGesture: (gesture: string | null) => void;
+  setGesture: (gesture: AssistantGesture | null) => void;
   windowRect: () => { left: number; top: number; width: number; height: number } | null;
   moveWindow: (left: number, top: number, durationMs: number) => Promise<void>;
   speak: (text: string) => Promise<unknown>; // Butler's revealAndSpeak
@@ -271,7 +270,7 @@ export function createAgent(deps: {
 
   // Apply one semantic gesture for its declared cycle. The renderer decides
   // how that state is painted (including reduced-motion behavior).
-  function playGesture(category: string) {
+  function playGesture(category: AssistantGesture) {
     return new Promise<void>((resolve) => {
       const dur = GESTURES[category] ?? 900;
       let done = false;

@@ -2,7 +2,6 @@ import type { PaintRecipe, RenderPatch, RenderSnapshot, WidgetId, WidgetKind } f
 import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
-  | "assistant-character"
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
@@ -17,7 +16,6 @@ export type SkiaUnsupportedDomainKind =
   | "slide-paint-layer";
 
 export type SkiaRequiredCapability =
-  | "assistant-character-surface"
   | "canvas-surface"
   | "rich-text-surface"
   | "code-editor-surface"
@@ -31,7 +29,6 @@ export type SkiaRequiredCapability =
   | "slide-surface";
 
 export type SkiaCapabilityOwner =
-  | "native-renderer:assistant-character"
   | "native-renderer:canvas"
   | "native-editor:rich-text"
   | "native-editor:code"
@@ -73,10 +70,6 @@ const CAMERA_REQUIREMENT: UnsupportedDomainRequirement = {
 };
 
 const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
-  "assistant-character": {
-    required: "assistant-character-surface",
-    owner: "native-renderer:assistant-character",
-  },
   canvas: { required: "canvas-surface", owner: "native-renderer:canvas" },
   "rich-text-editor": {
     required: "rich-text-surface",

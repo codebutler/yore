@@ -3,6 +3,7 @@
 // This module owns no native representation. Concrete widgets extend Widget
 // from their own modules; the DOM renderer lowers its typed state privately.
 
+import { sampleMotion, validateMotion, type MotionSequence } from "../../motion.ts";
 import type {
   Length,
   MotionProperty,
@@ -512,6 +513,8 @@ export class Widget extends WidgetNode {
     to: Color.accent.withOpacity(0.4),
     durationMs: 1400,
   };
+  #cancelKeyframes: (() => void) | null = null;
+  #keyframesRevision = 0;
   #cancelMotion: (() => void) | null = null;
   static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
@@ -528,6 +531,7 @@ export class Widget extends WidgetNode {
   protected constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.own(() => this.#cancelMotion?.());
+    this.own(() => this.#cancelKeyframes?.());
     this.paint({ recipe });
     // A recipe that holds absolutely placed parts (a Select's caret, a
     // scroller's overlays) is their containing block, in every renderer.
@@ -1479,8 +1483,11 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** The point the widget scales and rotates about. */
-  transformOrigin(x: "left" | "center" | "right", y: "top" | "center" | "bottom"): this {
+  /** The point the widget scales and rotates about; numbers are fractions of its size. */
+  transformOrigin(
+    x: "left" | "center" | "right" | number,
+    y: "top" | "center" | "bottom" | number,
+  ): this {
     return this.paint({
       transform: { ...this.state.paint.transform, originX: x, originY: y },
     });
@@ -1513,6 +1520,72 @@ export class Widget extends WidgetNode {
     delayMs = 0,
   ): this {
     return this.paint({ motion: { properties, durationMs, easing, delayMs } });
+  }
+
+  /** Stops a keyframe sequence and restores the widget's resting paint. */
+  stopKeyframes(): this {
+    this.#cancelKeyframes?.();
+    this.#cancelKeyframes = null;
+    this.#keyframesRevision++;
+    return this;
+  }
+
+  /** Plays typed poses once on the owning host's clock, then restores the resting paint. */
+  keyframes(sequence: MotionSequence): this {
+    validateMotion(sequence);
+    this.stopKeyframes();
+    const revision = this.#keyframesRevision;
+    this.afterMount(() => {
+      if (revision !== this.#keyframesRevision) return;
+      const environment = this.requireEnvironment();
+      if (environment.services.preferences.read().reducedMotion) return;
+      const { scheduler, preferences } = environment.services;
+      const { transform, opacity, saturation, motion } = this.state.paint;
+      const start = scheduler.now();
+      let cancelFrame = () => {};
+      let unsubscribe = () => {};
+      const restore = () => {
+        cancelFrame();
+        unsubscribe();
+        this.#cancelKeyframes = null;
+        if (this.lifecycle !== "disposed") this.paint({ transform, opacity, saturation, motion });
+      };
+      const tick = (now: number) => {
+        if (
+          this.lifecycle !== "mounted" ||
+          this.environment !== environment ||
+          preferences.read().reducedMotion ||
+          now - start >= sequence.durationMs
+        ) {
+          restore();
+          return;
+        }
+        const pose = sampleMotion(sequence, now - start);
+        this.paint({
+          motion: undefined,
+          transform: {
+            ...transform,
+            translateX: pose.translateX,
+            translateY: pose.translateY,
+            scaleX: pose.scaleX,
+            scaleY: pose.scaleY,
+            rotateDegrees: pose.rotateDegrees,
+          },
+          opacity: (opacity ?? 1) * pose.opacity,
+          saturation:
+            saturation === undefined && pose.saturation === 1
+              ? undefined
+              : (saturation ?? 1) * pose.saturation,
+        });
+        cancelFrame = scheduler.frame(tick);
+      };
+      this.#cancelKeyframes = restore;
+      unsubscribe = preferences.subscribe(() => {
+        if (preferences.read().reducedMotion) restore();
+      });
+      tick(start);
+    });
+    return this;
   }
 
   /** Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`. */

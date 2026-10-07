@@ -17,7 +17,7 @@ import {
   admitRichHtmlTree,
   type RichHtmlNode,
   type RichHtmlPolicy,
-} from "./html.ts";
+} from "../../../platform/renderer/rich-text-html.ts";
 
 /** Paths index structural children, never serialized markup or offset text. */
 export type RichNodePath = readonly number[];

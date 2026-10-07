@@ -1,5 +1,5 @@
 import type { RichDocumentSnapshot } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { richSelectionPoints } from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";

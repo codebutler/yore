@@ -9,7 +9,7 @@ import {
   type RichDocumentState,
   type RichDocumentSnapshot,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const paragraphs = new Set(["P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"]);
 import type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";

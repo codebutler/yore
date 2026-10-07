@@ -32,6 +32,9 @@ export const CORE_FONT_FACES = {
 export const CORE_FONT_ASSETS = {
   ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols, CORE_FONT_FACES.krypton],
   mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
+  // One monospace face, as in the DOM renderer: "code" is the programming-text
+  // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
+  code: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   display: [
     CORE_FONT_FACES.bitcount,

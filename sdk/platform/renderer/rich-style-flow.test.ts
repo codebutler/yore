@@ -1,6 +1,6 @@
 import { richParagraphLayoutStyle } from "./rich-text-style.ts";
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { richStyleFlow, type RichStyleFlow } from "./rich-style-flow.ts";
 import { parseRichFontFamilies } from "./rich-text-families.ts";

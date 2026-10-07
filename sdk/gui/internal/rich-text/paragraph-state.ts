@@ -4,7 +4,7 @@ import {
 } from "../../../platform/renderer/rich-text-style.ts";
 import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichDocumentSnapshot } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { selectedRichParagraphs, type RichParagraphTag } from "./block-format.ts";
 
 export interface RichParagraphFormatState {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "./html.ts";
+import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
 import { richSelectionPoints, richSelectionOffsets } from "./selection.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";

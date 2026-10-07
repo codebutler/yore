@@ -2,7 +2,7 @@ export type { RichSelectionFragment } from "../../../platform/renderer/rich-edit
 import { BLOCK_TAGS, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Range.cloneContents over the admitted tree. This is a clipboard fragment,
  * not a document reparse: partial table/link/formatting ancestors stay intact. */

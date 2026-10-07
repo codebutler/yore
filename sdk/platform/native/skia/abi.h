@@ -366,6 +366,12 @@ YORE_EXPORT uint32_t ys_gradient_sweep(float x, float y, const float *colors,
 YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
                                         size_t n) YORE_NOEXCEPT;
+/* The clipboard's HTML (text/html), or 0 when it holds none. */
+YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) YORE_NOEXCEPT;
+/* Offer the same content as plain text and HTML, both NUL-terminated. */
+YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
+                                             size_t n, const uint8_t *html,
+                                             size_t m) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
                                     size_t n) YORE_NOEXCEPT;

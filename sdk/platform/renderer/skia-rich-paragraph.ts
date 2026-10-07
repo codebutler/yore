@@ -16,6 +16,8 @@ export class SkiaRichParagraph {
   private constructor(
     readonly offsets: RichTextWhitespace,
     private readonly shape: Shape,
+    /** The paragraph's base direction, which maps the Left and Right keys. */
+    readonly direction: "ltr" | "rtl",
   ) {}
 
   static async prepare(
@@ -55,7 +57,7 @@ export class SkiaRichParagraph {
       }
       throw signal.reason;
     }
-    return new SkiaRichParagraph(offsets, shape);
+    return new SkiaRichParagraph(offsets, shape, style.direction ?? "ltr");
   }
 
   get height(): number {

@@ -18,7 +18,11 @@ const nativeTest = library ? test : test.skip;
 const WIDTH = 320,
   HEIGHT = 200;
 
-async function mountEditor(initialHtml?: string, framed = false) {
+async function mountEditor(
+  initialHtml?: string,
+  framed = false,
+  keyboardPlatform: "mac" | "other" = "other",
+) {
   const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
   const { kit } = native;
   const face = new Uint8Array(
@@ -30,8 +34,19 @@ async function mountEditor(initialHtml?: string, framed = false) {
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const clipboard = { text: "kept" as string | null, writes: 0 };
   const host = await createSkiaDesktopEnvironment({
     kit,
+    editingHost: {
+      keyboardPlatform,
+      readClipboard: () => clipboard.text,
+      writeClipboard: (text) => {
+        clipboard.writes++;
+        clipboard.text = text;
+        return true;
+      },
+      textInput: () => {},
+    },
     frame: {
       surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
       surfacePixels: { width: WIDTH, height: HEIGHT },
@@ -109,6 +124,7 @@ async function mountEditor(initialHtml?: string, framed = false) {
     return { red, dark, light };
   };
   return {
+    clipboard,
     host,
     keyboard,
     rootId,
@@ -395,6 +411,64 @@ nativeTest("the wheel scrolls a long document and the caret stays in the editor"
     });
     const after = host.renderer.editingTarget()!.caret!;
     expect(after.top).toBeCloseTo(before.top - 48, 3);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("copy and cut with nothing selected leave the clipboard alone", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, keyboard, clipboard } = fixture;
+  try {
+    fixture.draw();
+    await editor.loadHtml("<p>words here</p>");
+    editor.focus();
+    for (const key of ["c", "x"]) {
+      keyboard.dispatch({ kind: "down", ...keyInput(key, { ctrl: true }) });
+      keyboard.dispatch({ kind: "up", ...keyInput(key, { ctrl: true }) });
+    }
+    expect(await editor.checkpointHtml()).toBe("<p>words here</p>");
+    expect(clipboard).toEqual({ text: "kept", writes: 0 });
+    // A selection is copied.
+    editor.select({ from: 0, to: 5 });
+    keyboard.dispatch({ kind: "down", ...keyInput("c", { ctrl: true }) });
+    await editor.checkpointHtml();
+    expect(clipboard).toEqual({ text: "words", writes: 1 });
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("Left and Right follow the paragraph's direction, as in Chromium", async () => {
+  const fixture = await mountEditor(undefined, true, "mac");
+  const { editor, keyboard } = fixture;
+  try {
+    fixture.draw();
+    // Measured in Chromium (macOS selection.modify): in a right-to-left
+    // paragraph Left moves forward and Right back, by character and by word,
+    // and Cmd+Left reaches the logical end; a left-to-right paragraph moves
+    // through a right-to-left run in logical order.
+    await editor.loadHtml('<p dir="rtl">אבג דהו</p><p>ab אבג cd</p>');
+    editor.focus();
+    const walk = async (start: number, key: string, modifiers: object, steps: number) => {
+      editor.select({ from: start, to: start });
+      await editor.checkpointHtml();
+      const seen: number[] = [];
+      for (let step = 0; step < steps; step++) {
+        keyboard.dispatch({ kind: "down", ...keyInput(key, modifiers) });
+        await editor.checkpointHtml();
+        seen.push(editor.selection()!.from);
+      }
+      return seen;
+    };
+    expect(await walk(0, "ArrowLeft", {}, 4)).toEqual([1, 2, 3, 4]);
+    expect(await walk(0, "ArrowRight", {}, 2)).toEqual([0, 0]);
+    expect(await walk(0, "ArrowLeft", { alt: true }, 3)).toEqual([3, 7, 8]);
+    expect(await walk(7, "ArrowRight", { alt: true }, 2)).toEqual([4, 0]);
+    expect(await walk(2, "ArrowLeft", { meta: true }, 1)).toEqual([7]);
+    expect(await walk(2, "ArrowRight", { meta: true }, 1)).toEqual([0]);
+    // "ab אבג cd" starts at offset 8 (after the first paragraph's newline).
+    expect(await walk(8, "ArrowRight", {}, 9)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
   } finally {
     await fixture.dispose();
   }

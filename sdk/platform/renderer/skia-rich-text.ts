@@ -441,21 +441,26 @@ export class SkiaRichText {
   }
 
   #navigate(navigation: NonNullable<ReturnType<typeof richEditorNavigation>>): Promise<unknown> {
-    const direction =
-      navigation.direction === "left" || navigation.direction === "backward" ? -1 : 1;
-    const { extend } = navigation;
+    const { direction, extend } = navigation;
+    // Left and Right stay physical: the layout resolves them with the
+    // paragraph's direction. Up, Down, Home and End are already logical.
+    const logical = direction === "left" || direction === "backward" ? -1 : 1;
+    const physical = direction === "left" || direction === "right" ? direction : null;
     switch (navigation.granularity) {
       case "line":
-        return this.#surface.moveVertical(direction, extend);
+        return this.#surface.moveVertical(logical, extend);
       case "character":
       case "word":
-        return this.#surface.moveHorizontal(direction, navigation.granularity, extend);
+        if (!physical) throw new Error("Rich character and word moves are Left or Right");
+        return this.#surface.moveHorizontal(physical, navigation.granularity, extend);
       case "lineboundary":
-        return this.#surface.moveBoundary("line", direction, extend);
+        return physical
+          ? this.#surface.moveLineEdge(physical, extend)
+          : this.#surface.moveBoundary("line", logical, extend);
       case "paragraphboundary":
-        return this.#surface.moveBoundary("paragraph", direction, extend);
+        return this.#surface.moveBoundary("paragraph", logical, extend);
       case "documentboundary":
-        return this.#surface.moveBoundary("document", direction, extend);
+        return this.#surface.moveBoundary("document", logical, extend);
     }
   }
 
@@ -465,7 +470,11 @@ export class SkiaRichText {
     const clipboard = this.services.clipboard;
     if (!clipboard) throw new Error("Rich clipboard requires a host clipboard service");
     if (cut && !this.#editable) return false;
+    // With nothing selected the browser's copy leaves the clipboard alone (its
+    // deferred write is rejected), and so does this one. The key is still the
+    // editor's, so it does nothing else either.
     const write = async (fragment: RichSelectionFragment) => {
+      if (!fragment.offsetText) return;
       if (!clipboard.write(richRenderedText(fragment.root, isRichEmbed)))
         throw new Error("The host clipboard refused the copied text");
     };

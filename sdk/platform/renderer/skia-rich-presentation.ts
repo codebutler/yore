@@ -10,6 +10,7 @@ type Layout = Pick<
   | "treeHit"
   | "treeVertical"
   | "treeHorizontal"
+  | "treeLineEdge"
   | "treeBoundary"
   | "draw"
   | "dispose"

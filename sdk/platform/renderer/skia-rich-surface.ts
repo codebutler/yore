@@ -242,9 +242,23 @@ export class SkiaRichSurface {
     return { snapshot, x: position.x, affinity: position.affinity };
   }
 
-  async moveHorizontal(direction: -1 | 1, granularity: "character" | "word", extend = false) {
+  /** Left/Right keys keep their physical direction down to the layout, where
+   * the paragraph's base direction resolves it. */
+  async moveHorizontal(
+    physical: "left" | "right",
+    granularity: "character" | "word",
+    extend = false,
+  ) {
     const { snapshot, position } = await this.#navigate(
-      (view, point) => view.layout.treeHorizontal(point, direction, granularity, this.#affinity),
+      (view, point) => view.layout.treeHorizontal(point, physical, granularity, this.#affinity),
+      extend,
+    );
+    return { snapshot, affinity: position.affinity };
+  }
+
+  async moveLineEdge(physical: "left" | "right", extend = false) {
+    const { snapshot, position } = await this.#navigate(
+      (view, point) => view.layout.treeLineEdge(point, physical, this.#affinity),
       extend,
     );
     return { snapshot, affinity: position.affinity };

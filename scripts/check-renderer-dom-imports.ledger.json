@@ -1,7 +1,5 @@
 [
-  "sdk/lib/fancytext.ts -> sdk/platform/renderer/dom/fancy-text.ts  // A14: FancyText to SVG belongs in a shared VectorCanvas scene",
   "sdk/lib/linux/internal/wayland-window-body-size.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
-  "sdk/lib/markdown.ts -> sdk/platform/renderer/dom/markdown-source.ts  // A9: HTML conversion leaves renderer/dom",
   "sdk/lib/toy-shell.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
   "sdk/lib/toy-shell/internal/types.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
   "sdk/net/yorelink/internal/yorelink-doc.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
@@ -10,7 +8,6 @@
   "sdk/system/dialog/internal/open-dialog.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
   "sdk/system/documents.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
   "sdk/system/web/document.ts -> sdk/platform/renderer/dom/web-document-policy.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
-  "sdk/system/web/document.ts -> sdk/platform/renderer/dom/web-document-source.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/local-gateway.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-document.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",

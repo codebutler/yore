@@ -237,9 +237,9 @@ export class SkiaParagraphText {
     const emergencyWrap = style.wordBreak === "break-word";
     if (style.wrapAnywhere || style.wordBreak === "break-all")
       throw new Error("Paragraph emergency word breaking is not implemented yet");
-    if (style.pre || style.preLine || (style.preWrap && styled))
+    if (style.preLine || ((style.pre || style.preWrap) && styled))
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
-    if (style.preWrap && value.includes("\t"))
+    if ((style.pre || style.preWrap) && value.includes("\t"))
       throw new Error("Paragraph tab-stop layout is not implemented yet");
     const collapsed = editing
       ? {
@@ -255,14 +255,15 @@ export class SkiaParagraphText {
       ? value
       : pieces
         ? pieces.map((piece) => piece.text).join("")
-        : canvasText && !style.preWrap
+        : canvasText && !style.preWrap && !style.pre
           ? value.replace(/[\t\n\f\r]/g, " ")
           : range
             ? collapsed.content.slice(range.from, range.to)
             : collapsed.content;
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
-    const singleLine = style.nowrap || style.ellipsis;
+    // `pre` preserves hard line breaks but never wraps at the available width.
+    const singleLine = style.nowrap || style.ellipsis || style.pre;
     const cssLineHeight =
       typeof style.lineHeight === "number"
         ? style.lineHeight * size
@@ -506,7 +507,7 @@ export class SkiaParagraphText {
     const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
     const content = pieces
       ? pieces.map((piece) => piece.text).join("")
-      : style.preWrap
+      : style.preWrap || style.pre
         ? (style.uppercase ? value.toUpperCase() : value)
             .replace(/\r\n?/g, "\n")
             .replace(/\f/g, " ")
@@ -524,7 +525,12 @@ export class SkiaParagraphText {
     wrap: readonly WrapBand[] | null,
   ): wrap is readonly WrapBand[] {
     return (
-      !!wrap?.length && width !== undefined && !style.vertical && !style.nowrap && !style.ellipsis
+      !!wrap?.length &&
+      width !== undefined &&
+      !style.vertical &&
+      !style.nowrap &&
+      !style.ellipsis &&
+      !style.pre
     );
   }
 

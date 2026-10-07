@@ -8,13 +8,12 @@ import { resolve, relative } from "node:path";
 export const DOM_BACKEND = "sdk/platform/renderer/dom/";
 export const DEFERRED_VENDOR_ADAPTERS = "sdk/platform/vendors/";
 export const CONTENT_SOURCES = new Map([
-  ["apps/beacon/service/rss.ts", "RSS article metadata markup in isolated reader content"],
   ["apps/omnia/content.ts", "HtmlView-isolated encyclopedia article styles"],
   ["apps/omnia/sections.ts", "Dictionary article markup passed to isolated HtmlView"],
   ["apps/omnia/store.ts", "Encyclopedia contents document passed to isolated HtmlView"],
   ["apps/surf/store.ts", "Surf WebView documents (about and error pages)"],
   ["apps/page/export.ts", "Serialized HTML file export, not desktop chrome"],
-  ["sdk/lib/markdown.ts", "Standalone Markdown/HTML reader documents"],
+  ["sdk/std/internal/markdown-source.ts", "Standalone Markdown/HTML reader documents"],
   ["sdk/system/web/internal/directory-page.ts", "HTTP directory response document"],
   ["shell/system-defaults.ts", "Seeded user website document"],
   ["shell/file-manager/quick-look.ts", "Isolated WebView document preview"],

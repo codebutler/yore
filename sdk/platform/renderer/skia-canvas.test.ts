@@ -1,10 +1,11 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
-import { canvasSkiaSurface, claimCanvasSkia } from "../../gui/canvas-surface.ts";
+import { canvasDrawing, claimCanvasDrawing } from "../../gui/canvas-surface.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -18,7 +19,7 @@ const kit = await init({
 
 function fixture() {
   const canvas = new Canvas().backing(4, 3).w(4).h(3).pixelated();
-  claimCanvasSkia(canvas);
+  claimCanvasDrawing(canvas);
   const root = new Box().flow("column").w(4).h(3).child(canvas);
   const surface = kit.MakeSurface(4, 3)!;
   const text = new SkiaText(kit, {
@@ -80,14 +81,11 @@ function fixture() {
   };
 }
 
-test("Skia loans an actual host-owned CanvasKit Surface and paints its presentation", async () => {
+test("Skia paints Painter values and rejects operations after detach", async () => {
   const current = fixture();
   expect(current.tree.canvasSurfaces.size).toBe(0);
-  const receipt = canvasSkiaSurface(current.canvas);
-  expect(receipt.kit).toBe(kit);
-  expect(receipt.current()).toBe(true);
-  receipt.surface.getCanvas().clear(kit.parseColorString("#cc2244"));
-  receipt.present();
+  const receipt = canvasDrawing(current.canvas);
+  receipt.paint((p) => p.clear(Color.hex("#cc2244")));
   expect(current.tree.canvasSurfaces.size).toBe(1);
   expect(current.invalidations()).toBe(1);
   const frame = current.frame();
@@ -96,26 +94,22 @@ test("Skia loans an actual host-owned CanvasKit Surface and paints its presentat
 
   current.root.remove(current.canvas);
   await Promise.resolve();
-  expect(receipt.current()).toBe(false);
   expect(current.tree.canvasSurfaces.size).toBe(0);
-  expect(() => receipt.present()).toThrow("stale");
+  expect(() => receipt.readPixels()).toThrow();
   current.dispose();
 });
 
-test("Skia Canvas resize invalidates the old raw-surface receipt and preserves new ownership", () => {
+test("Skia Canvas drawing resolves the current backing after resize", () => {
   const current = fixture();
-  const old = canvasSkiaSurface(current.canvas);
-  old.surface.getCanvas().clear(kit.parseColorString("#123456"));
-  old.present();
+  const old = canvasDrawing(current.canvas);
+  old.paint((p) => p.clear(Color.hex("#123456")));
 
   current.canvas.backing(8, 6);
-  expect(old.current()).toBe(false);
-  expect(() => old.present()).toThrow("stale");
-  const replacement = canvasSkiaSurface(current.canvas);
-  expect(replacement.current()).toBe(true);
-  expect([replacement.surface.width(), replacement.surface.height()]).toEqual([8, 6]);
+  expect([old.width, old.height]).toEqual([8, 6]);
+  const replacement = canvasDrawing(current.canvas);
+  expect([replacement.readPixels().width, replacement.readPixels().height]).toEqual([8, 6]);
   current.dispose();
-  expect(replacement.current()).toBe(false);
+  expect(() => replacement.readPixels()).toThrow();
 });
 
 test("Skia Canvas reports old-generation cleanup failure as an accepted resize", () => {
@@ -139,13 +133,10 @@ test("Skia Canvas reports old-generation cleanup failure as an accepted resize",
     () => true,
     () => {},
   );
-  const old = owner.receipt();
 
   expect(() => owner.resize(8, 6)).toThrow(CanvasBackingCommittedError);
-  expect(old.current()).toBe(false);
-  const current = owner.receipt();
-  expect(current.current()).toBe(true);
-  expect([current.surface.width(), current.surface.height()]).toEqual([8, 6]);
+  expect(() => owner.resize(8, 6)).not.toThrow();
+  expect(surfaces).toHaveLength(0);
   owner.dispose();
 });
 

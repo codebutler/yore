@@ -601,7 +601,8 @@ export class SkiaTree {
     }
     for (const [id, canvas] of this.canvasSurfaces) {
       const node = attached.has(id) ? this.scene.get(id) : undefined;
-      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") continue;
+      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "drawing")
+        continue;
       canvas.dispose();
       this.canvasSurfaces.delete(id);
     }
@@ -611,8 +612,8 @@ export class SkiaTree {
     const node = attachedSceneNode(this, id);
     if (!node) throw new Error("Skia canvas-surface command requires an attached Canvas");
     const state = node.state.content.canvasSurface;
-    if (node.kind !== "canvas" || state?.profile !== "skia")
-      throw new Error("Skia canvas-surface command requires an admitted skia Canvas");
+    if (node.kind !== "canvas" || state?.profile !== "drawing")
+      throw new Error("Skia canvas-surface command requires an admitted drawing Canvas");
     const current = this.canvasSurfaces.get(id);
     if (current) return current;
     if (state.width === undefined || state.height === undefined || !state.fixed)
@@ -625,7 +626,7 @@ export class SkiaTree {
       () =>
         !this.stopped &&
         this.canvasSurfaces.get(id) === created &&
-        attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "skia",
+        attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "drawing",
       () => {
         if (!this.stopped) this.target.invalidate?.();
       },
@@ -2133,9 +2134,7 @@ export class SkiaWidgetRenderer
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };
         }
-        if (command.action.type === "borrow-skia-surface")
-          return { type: "canvas-skia-surface", receipt: tree.canvasSurface(command.id).receipt() };
-        throw new Error(`Skia Canvas does not support ${command.action.type}`);
+        return tree.canvasSurface(command.id).command(command.action);
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };

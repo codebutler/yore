@@ -1,7 +1,6 @@
 // brush-window.ts — Brush's canvas driver. The stacked artwork, preview, and
 // cursor canvases plus resize affordances are regular toolkit widgets composed
-// into the view's canvas Box. Artwork uses the host-owned real CanvasKit
-// Surface; Brush owns and disposes only the Paint/Image values it creates.
+// into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
 import {
@@ -15,10 +14,10 @@ import {
   type CanvasPixels,
 } from "../../sdk/gui/toolkit.ts";
 import {
-  canvasSkiaSurface,
+  canvasDrawing,
   canvasSurfaceReady,
-  claimCanvasSkia,
-  type CanvasKitSurfaceReceipt,
+  claimCanvasDrawing,
+  type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
@@ -93,8 +92,8 @@ export interface BrushEntry {
   path: string | null;
   /** App lifecycle callback; keeps this graphics driver free of document-host imports. */
   markEdited(): void;
-  /** Host-owned CanvasKit surface receipt used for local and remote replay. */
-  baseSurface: CanvasKitSurfaceReceipt | null;
+  /** Persistent artwork used for local and remote replay. */
+  baseSurface: CanvasDrawing | null;
   tool: string;
   size: number;
   fg: string;
@@ -148,7 +147,7 @@ interface BrushSaveClock {
   clearTimeout(timer: ReturnType<typeof setTimeout>): void;
 }
 
-type BrushSaveEncoder = (surface: CanvasKitSurfaceReceipt) => string;
+type BrushSaveEncoder = (surface: CanvasDrawing) => string;
 
 class BrushResizeRejectedError extends Error {
   constructor(cause: unknown) {
@@ -180,10 +179,10 @@ export function createBrushDriver(
 ): BrushDriver {
   const view = entry.view;
 
-  // The artwork and the stroke preview each borrow a real CanvasKit surface;
+  // The artwork and the stroke preview each claim persistent drawing storage;
   // the claim is made before mount so the renderer creates it with the canvas.
   const mkCanvas = (): Canvas =>
-    claimCanvasSkia(
+    claimCanvasDrawing(
       new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated(),
     );
   const base = mkCanvas().cursor("crosshair").touchAction("none");
@@ -200,18 +199,18 @@ export function createBrushDriver(
     .setHidden(true);
   const clearCursors = (w: number, h: number) =>
     cursors.scene({ width: w, height: h, content: [], overlay: [] });
-  let baseSurface: CanvasKitSurfaceReceipt | null = null;
-  let previewSurface: CanvasKitSurfaceReceipt | null = null;
+  let baseSurface: CanvasDrawing | null = null;
+  let previewSurface: CanvasDrawing | null = null;
   let backingWidth = 480;
   let backingHeight = 320;
 
-  function currentBase(): CanvasKitSurfaceReceipt {
-    if (!baseSurface?.current()) throw new Error("Brush base surface is not ready");
+  function currentBase(): CanvasDrawing {
+    if (!baseSurface) throw new Error("Brush base surface is not ready");
     return baseSurface;
   }
 
-  function currentPreview(): CanvasKitSurfaceReceipt {
-    if (!previewSurface?.current()) throw new Error("Brush preview surface is not ready");
+  function currentPreview(): CanvasDrawing {
+    if (!previewSurface) throw new Error("Brush preview surface is not ready");
     return previewSurface;
   }
 
@@ -277,11 +276,11 @@ export function createBrushDriver(
     try {
       base.backing(w, h);
       baseChanged = true;
-      baseSurface = canvasSkiaSurface(base);
+      baseSurface = canvasDrawing(base);
       phase = "preview";
       preview.backing(w, h);
       previewChanged = true;
-      previewSurface = canvasSkiaSurface(preview);
+      previewSurface = canvasDrawing(preview);
       phase = "cursor";
       clearCursors(w, h);
       cursorChanged = true;
@@ -289,8 +288,8 @@ export function createBrushDriver(
       const rollbackFailures: unknown[] = [];
       if (phase !== "cursor") {
         try {
-          const attempted = canvasSkiaSurface(phase === "base" ? base : preview);
-          const committed = attempted.surface.width() === w && attempted.surface.height() === h;
+          const attempted = canvasDrawing(phase === "base" ? base : preview);
+          const committed = attempted.width === w && attempted.height === h;
           if (phase === "base") baseChanged = committed;
           else previewChanged = committed;
         } catch (ownershipReadFailure) {
@@ -301,7 +300,7 @@ export function createBrushDriver(
         canvas: Canvas,
         changed: boolean,
         pixels: CanvasPixels | null,
-      ): CanvasKitSurfaceReceipt => {
+      ): CanvasDrawing => {
         if (changed) {
           try {
             canvas.backing(oldWidth, oldHeight);
@@ -309,9 +308,9 @@ export function createBrushDriver(
             rollbackFailures.push(rollback);
           }
         }
-        let receipt: CanvasKitSurfaceReceipt;
+        let receipt: CanvasDrawing;
         try {
-          receipt = canvasSkiaSurface(canvas);
+          receipt = canvasDrawing(canvas);
         } catch (rollback) {
           rollbackFailures.push(rollback);
           throw rollback;
@@ -379,25 +378,20 @@ export function createBrushDriver(
     const target = currentBase();
     let image;
     try {
-      // CanvasKit performs the actual decode before any published canvas
-      // dimension or pixel changes. There is intentionally no browser Image
-      // fallback with different validation semantics.
-      image = decodeBrushImage(target.kit, body);
+      // Validate the image before publishing any dimension or pixel changes.
+      image = decodeBrushImage(target, body);
     } catch {
       return; // same silence as the classic img.onerror path
     }
     try {
-      const width = image.width();
-      const height = image.height();
+      const width = image.width;
+      const height = image.height;
       resizeCanvas(width, height);
       const resized = currentBase();
       fillBrushSurface(resized, entry.bg);
-      resized.surface.getCanvas().drawImage(image, 0, 0);
-      resized.present();
+      resized.paint((painter) => painter.drawImage(image, 0, 0));
     } catch (err) {
       console.error("[brush] draw failed:", err);
-    } finally {
-      image.delete();
     }
   }
 
@@ -418,7 +412,7 @@ export function createBrushDriver(
     const id = entry.id;
     let body: string;
     try {
-      // Snapshot and CanvasKit PNG encoding complete synchronously before the
+      // Snapshot and PNG encoding complete synchronously before the
       // window can release its host-owned surface. The immutable body is then
       // serialized behind every previously accepted write.
       body = encodeSave(currentBase());
@@ -850,12 +844,12 @@ export function createBrushDriver(
   });
 
   const ready = (async () => {
-    // Mount completion makes both host-owned CanvasKit surfaces borrowable.
+    // Mount completion makes both drawing surfaces ready.
     // Every resize below invalidates the prior receipt, so the driver always
     // reacquires before drawing again.
     await Promise.all([canvasSurfaceReady(base), canvasSurfaceReady(preview)]);
-    baseSurface = canvasSkiaSurface(base);
-    previewSurface = canvasSkiaSurface(preview);
+    baseSurface = canvasDrawing(base);
+    previewSurface = canvasDrawing(preview);
     entry.baseSurface = baseSurface;
     fillBrushSurface(baseSurface, entry.bg);
     clearBrushSurface(previewSurface);

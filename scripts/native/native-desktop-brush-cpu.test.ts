@@ -11,7 +11,7 @@ interface BrushCpuResult {
   readonly rootDirectory: string;
   readonly catalogApps: number;
   readonly windows: number;
-  readonly canvasProfile: "skia";
+  readonly canvasProfile: "drawing";
   readonly pointerClassification: "synthetic-router" | "none";
   readonly initialDraftCount: number;
   readonly inode: string;
@@ -88,8 +88,8 @@ test("full catalog Brush draws through the CPU router and reopens one SQLite ino
   expect(drawn.pid).not.toBe(reopened.pid);
   expect(drawn.catalogApps).toBe(Object.keys(APP_TABLE).length);
   expect(reopened.catalogApps).toBe(Object.keys(APP_TABLE).length);
-  expect(drawn.canvasProfile).toBe("skia");
-  expect(reopened.canvasProfile).toBe("skia");
+  expect(drawn.canvasProfile).toBe("drawing");
+  expect(reopened.canvasProfile).toBe("drawing");
   expect(drawn.pointerClassification).toBe("synthetic-router");
   expect(reopened.pointerClassification).toBe("none");
   expect(drawn.initialDraftCount).toBe(0);

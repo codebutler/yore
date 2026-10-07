@@ -45,7 +45,7 @@ gpu(
       ];
       const canvas = walk(entry.view.canvasHost).find(
         (widget) =>
-          widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "skia",
+          widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "drawing",
       )!;
       const bounds = tree.visualRect(canvas.id);
       expect(bounds.width).toBeGreaterThan(100);

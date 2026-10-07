@@ -57,10 +57,9 @@ for (const path of sources.sort()) {
           : null;
     if (
       file.startsWith("apps/") &&
-      file !== "apps/brush/strokes.ts" &&
       moduleSpecifier &&
       ts.isStringLiteralLike(moduleSpecifier) &&
-      /(?:^|\/)canvaskit(?:\/|\.|$)/i.test(moduleSpecifier.text)
+      /(?:^|\/)(?:canvaskit|skia-api)(?:\/|\.|$)/i.test(moduleSpecifier.text)
     )
       failures.push(`${location(source, node)}: application code cannot import CanvasKit`);
     ts.forEachChild(node, visit);
@@ -75,5 +74,5 @@ if (failures.length) {
 }
 
 console.log(
-  "✓ Canvas capability declaration gate: only Brush's reviewed Skia driver imports CanvasKit.",
+  "✓ Canvas capability declaration gate: no application imports CanvasKit or Skia vendor types.",
 );

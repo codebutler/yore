@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import type { CanvasKitSurfaceReceipt } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import { Canvas, RecordingRenderer } from "../../sdk/gui/toolkit.ts";
+import {
+  canvasDrawing,
+  claimCanvasDrawing,
+  type CanvasDrawing,
+} from "../../sdk/gui/canvas-surface.ts";
+import { executeCanvasDrawing } from "../../sdk/platform/renderer/canvas-drawing.ts";
 import type { BrushDraft } from "./brush-window.ts";
 import {
   applyStroke,
@@ -17,23 +23,22 @@ const kit = await init({
 
 function surface(width = 16, height = 12) {
   const value = kit.MakeSurface(width, height)!;
-  let current = true;
   let presentations = 0;
-  const receipt: CanvasKitSurfaceReceipt = Object.freeze({
-    type: "canvaskit-surface",
-    kit,
-    surface: value,
-    current: () => current,
-    present: () => {
-      if (!current) throw new Error("stale");
+  const canvas = claimCanvasDrawing(new Canvas().backing(width, height));
+  const renderer = new RecordingRenderer();
+  renderer.command = (_tree, command) => {
+    if (command.type !== "canvas-surface") throw new Error("Unexpected command");
+    return executeCanvasDrawing(kit, value, command.action, () => {
       presentations++;
-    },
-  });
+    });
+  };
+  canvas.mount(renderer, "brush");
   return {
-    receipt,
+    receipt: canvasDrawing(canvas),
+    value,
     presentations: () => presentations,
     dispose() {
-      current = false;
+      canvas.dispose();
       value.dispose();
     },
   };
@@ -54,7 +59,7 @@ function draft(tool: string): BrushDraft {
   };
 }
 
-function coloredPixels(target: CanvasKitSurfaceReceipt): readonly string[] {
+function coloredPixels(target: CanvasDrawing): readonly string[] {
   const pixels = readBrushPixels(target);
   const result: string[] = [];
   for (let y = 0; y < pixels.height; y++) {
@@ -94,7 +99,7 @@ test("Brush point stamps retain the exact filled-square pixel footprint", () => 
 
 test("Brush replays every drawing tool through real CanvasKit primitives", () => {
   const target = surface();
-  target.receipt.surface.getCanvas().clear(kit.WHITE);
+  target.value.getCanvas().clear(kit.WHITE);
   for (const tool of ["pencil", "brush", "eraser", "line", "rect", "ellipse", "fill"])
     applyStroke(
       tool === "fill" ? { ...draft(tool), point: { x: 15, y: 11 } } : draft(tool),
@@ -109,15 +114,11 @@ test("Brush replays every drawing tool through real CanvasKit primitives", () =>
 
 test("Brush PNG storage stays a data URL encoded and decoded by CanvasKit", async () => {
   const source = surface(3, 2);
-  source.receipt.surface.getCanvas().clear(kit.parseColorString("#336699"));
+  source.value.getCanvas().clear(kit.parseColorString("#336699"));
   const dataURL = encodeBrushSurface(source.receipt);
   expect(dataURL.startsWith("data:image/png;base64,")).toBe(true);
-  const image = decodeBrushImage(kit, dataURL);
-  try {
-    expect([image.width(), image.height()]).toEqual([3, 2]);
-  } finally {
-    image.delete();
-  }
+  const image = decodeBrushImage(source.receipt, dataURL);
+  expect([image.width, image.height]).toEqual([3, 2]);
 
   const destination = surface(3, 2);
   await applyStroke({ ...draft("image"), dataURL }, destination.receipt);
@@ -129,8 +130,46 @@ test("Brush PNG storage stays a data URL encoded and decoded by CanvasKit", asyn
 });
 
 test("Brush refuses malformed image bytes and stale presentation receipts", async () => {
-  expect(() => decodeBrushImage(kit, "data:image/png;base64,AA==")).toThrow("could not decode");
   const target = surface();
+  expect(() => decodeBrushImage(target.receipt, "data:image/png;base64,AA==")).toThrow(
+    "could not decode",
+  );
   target.dispose();
-  expect(() => applyStroke(draft("line"), target.receipt)).toThrow("stale");
+  expect(() => applyStroke(draft("line"), target.receipt)).toThrow("not mounted");
+});
+
+test("Painter stroke rasterization and PNG bytes match the former direct drawing path", () => {
+  const target = surface(32, 24);
+  const reference = kit.MakeSurface(32, 24)!;
+  try {
+    const pen = new kit.Paint();
+    pen.setAntiAlias(false);
+    pen.setColor(kit.parseColorString("#123456"));
+    pen.setStyle(kit.PaintStyle.Stroke);
+    pen.setStrokeWidth(3);
+    pen.setStrokeCap(kit.StrokeCap.Square);
+    pen.setStrokeJoin(kit.StrokeJoin.Miter);
+    try {
+      for (const tool of ["brush", "line", "rect", "ellipse"]) {
+        const stroke = draft(tool);
+        applyStroke(stroke, target.receipt);
+        const c = reference.getCanvas();
+        if (tool === "brush") c.drawLine(1, 2, 4, 5, pen);
+        if (tool === "line") c.drawLine(2, 3, 8, 9, pen);
+        if (tool === "rect") c.drawRect(kit.LTRBRect(2, 3, 8, 9), pen);
+        if (tool === "ellipse") c.drawOval(kit.LTRBRect(2, 3, 8, 9), pen);
+        const image = reference.makeImageSnapshot();
+        try {
+          expect(target.receipt.encodePng()).toEqual(image.encodeToBytes(kit.ImageFormat.PNG)!);
+        } finally {
+          image.delete();
+        }
+      }
+    } finally {
+      pen.delete();
+    }
+  } finally {
+    target.dispose();
+    reference.dispose();
+  }
 });

@@ -90,6 +90,7 @@ export type PainterCommand =
       /** An image: its encoded size in bytes, not its bytes. */
       readonly op: "drawImage";
       readonly bytes: number;
+      readonly encoded?: Uint8Array;
       readonly x: number;
       readonly y: number;
       readonly width: number | null;
@@ -139,7 +140,7 @@ export class RecordingSurface implements DrawingSurface {
   #commands: PainterCommand[] = [];
   readonly #backend: DrawingBackend;
 
-  constructor() {
+  constructor(options: { images?: "bytes" | "length"; metrics?: "estimate" | "reject" } = {}) {
     const push = (c: PainterCommand) => {
       this.#commands.push(c);
     };
@@ -162,10 +163,27 @@ export class RecordingSurface implements DrawingSurface {
       drawQuad: (x, y, width, height, radii, fill, border) =>
         push({ op: "drawQuad", x, y, width, height, radii, fill, border }),
       drawImage: (image, x, y, width, height, paint) =>
-        push({ op: "drawImage", bytes: image.byteLength, x, y, width, height, paint }),
+        push({
+          op: "drawImage",
+          bytes: image.byteLength,
+          ...(options.images === "bytes" ? { encoded: new Uint8Array(image) } : {}),
+          x,
+          y,
+          width,
+          height,
+          paint,
+        }),
       drawText: (text, x, y, paint, font) => push({ op: "drawText", text, x, y, paint, font }),
-      measureText: (text, font) => text.length * (font?.size ?? DEFAULT_TEXT_SIZE) * 0.5,
-      textAscent: (font) => (font?.size ?? DEFAULT_TEXT_SIZE) * 0.8,
+      measureText: (text, font) => {
+        if (options.metrics === "reject")
+          throw new Error("Persistent Painter does not support text measurement");
+        return text.length * (font?.size ?? DEFAULT_TEXT_SIZE) * 0.5;
+      },
+      textAscent: (font) => {
+        if (options.metrics === "reject")
+          throw new Error("Persistent Painter does not support text measurement");
+        return (font?.size ?? DEFAULT_TEXT_SIZE) * 0.8;
+      },
       save: () => push({ op: "save" }),
       saveLayer: (paint) => push({ op: "saveLayer", paint }),
       restore: () => push({ op: "restore" }),

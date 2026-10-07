@@ -69,11 +69,11 @@ test("waveforms retain Web Audio phases, normalization and harmonic content", ()
     expect(data[1]).toBeGreaterThan(0);
     expect(amplitude(data, 3) / amplitude(data, 1)).toBeCloseTo(
       waveform === "triangle" ? 1 / 9 : 1 / 3,
-      5,
+      2,
     );
     expect(amplitude(data, 2) / amplitude(data, 1)).toBeCloseTo(
       waveform === "sawtooth" ? 0.5 : 0,
-      5,
+      2,
     );
   }
 });
@@ -130,4 +130,12 @@ test("bounded duration, input validation and finite source exhaustion", () => {
   expect(source.done).toBe(true);
   expect(source.read(2048).length).toBe(0);
   expect(() => source.read(2049)).toThrow(RangeError);
+});
+
+test("fractional phase rounding at a discontinuity never doubles a waveform's peak", () => {
+  for (const waveform of ["square", "sawtooth", "triangle"] as const)
+    for (const frequency of [4000, 8000, 12000, 23999]) {
+      const data = render({ waveform, frequency, volume: 1 });
+      expect(Math.max(...data.map(Math.abs))).toBeLessThanOrEqual(1);
+    }
 });

@@ -73,11 +73,28 @@ export function playSystemTone(options: SystemToneOptions): void {
 }
 
 /** Platform effects can supply their authored envelope without owning a graph. */
-export function playSynthTone(options: ToneRenderOptions): void {
+export function playSynthTone(
+  options: ToneRenderOptions,
+  outputGain: () => number = () => 1,
+): void {
   try {
     ensureAudio();
     const now = audioNow();
-    const source = createToneRenderer(options, audioSampleRate(), now);
+    const renderer = createToneRenderer(options, audioSampleRate(), now);
+    const source: PcmSource = {
+      sampleRate: renderer.sampleRate,
+      get done() {
+        return renderer.done;
+      },
+      read(frames) {
+        const data = renderer.read(frames);
+        const gain = outputGain();
+        if (!Number.isFinite(gain) || gain < 0 || gain > 1)
+          throw new RangeError("Invalid effect gain");
+        for (let i = 0; i < data.length; i++) data[i] *= gain;
+        return data;
+      },
+    };
     const host = audioHost();
     if (host) host.playPcm(source);
     else playBrowserPcm(source, now);

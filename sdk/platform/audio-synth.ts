@@ -30,12 +30,14 @@ export interface AudioSynthBus {
 export function createAudioSynthBus(): AudioSynthBus {
   let desiredGain = 0.5;
   const play = (options: ToneRenderOptions) =>
-    playSynthTone({
-      ...options,
-      volume: options.volume * desiredGain,
-      attack: 0.005,
-      linearAttack: true,
-    });
+    playSynthTone(
+      {
+        ...options,
+        attack: 0.005,
+        linearAttack: true,
+      },
+      () => desiredGain,
+    );
   return {
     prime() {
       try {

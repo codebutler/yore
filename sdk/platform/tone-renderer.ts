@@ -64,30 +64,43 @@ export interface ToneRenderOptions extends SystemToneOptions {
 
 const TAU = 2 * Math.PI;
 
-/** Web Audio's sine-series phases, with harmonics above Nyquist removed.
- * Recurrence avoids a sin() per harmonic. The finite series normalization
- * preserves the built-in oscillator's Gibbs-peak normalization.
+/** Polynomial corrections across a discontinuity suppress aliased harmonics
+ * in constant work per sample, even for subsonic pitches. */
+function polyBlep(phase: number, step: number): number {
+  if (phase < step) {
+    const t = phase / step;
+    return 2 * t - t * t - 1;
+  }
+  if (phase > 1 - step) {
+    const t = (phase - 1) / step;
+    return t * t + 2 * t + 1;
+  }
+  return 0;
+}
+function polyBlamp(phase: number, step: number): number {
+  if (phase < step) return (1 - phase / step) ** 3 / 3;
+  if (phase > 1 - step) return (1 + (phase - 1) / step) ** 3 / 3;
+  return 0;
+}
+
+/** Web Audio sine-series phases and Gibbs-peak normalization. Polynomial
+ * band limiting replaces host-specific oscillator tables without aliasing
+ * the naive native square/saw discontinuities into the audible spectrum.
  * https://www.w3.org/TR/webaudio/#oscillatornode
  */
 function wave(shape: SystemToneOptions["waveform"], phase: number, hz: number, rate: number) {
-  const angle = TAU * phase;
-  const sine = Math.sin(angle);
-  if (shape === "sine") return sine;
-  const cosine = Math.cos(angle);
-  let sn = sine,
-    cn = cosine,
-    sum = 0;
-  const harmonics = Math.min(2048, Math.ceil(rate / (2 * hz)) - 1);
-  for (let n = 1; n <= harmonics; n++) {
-    if (shape === "sawtooth") sum += ((n % 2 ? 1 : -1) * sn) / n;
-    else if (n % 2) sum += shape === "square" ? sn / n : ((n % 4 === 1 ? 1 : -1) * sn) / (n * n);
-    const next = sn * cosine + cn * sine;
-    cn = cn * cosine - sn * sine;
-    sn = next;
-  }
+  if (hz >= rate / 2) return 0;
+  if (shape === "sine") return Math.sin(TAU * phase);
+  const step = hz / rate;
+  const shifted = phase < 0.5 ? phase + 0.5 : phase - 0.5;
+  if (shape === "square")
+    return ((phase < 0.5 ? 1 : -1) + polyBlep(phase, step) - polyBlep(shifted, step)) * 0.8489;
+  if (shape === "sawtooth") return (2 * shifted - 1 - polyBlep(shifted, step)) * 0.8489;
   return (
-    sum *
-    (shape === "triangle" ? 8 / Math.PI ** 2 : ((shape === "square" ? 4 : 2) / Math.PI) * 0.8489)
+    1 -
+    4 * Math.abs(((phase + 0.25) % 1) - 0.5) -
+    4 * step * polyBlamp((phase + 0.75) % 1, step) +
+    4 * step * polyBlamp((phase + 0.25) % 1, step)
   );
 }
 

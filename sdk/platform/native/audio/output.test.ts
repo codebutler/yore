@@ -195,11 +195,13 @@ test("system noise and every card effect reach native PCM with the shared sample
         frequency: 440,
         duration: 0.1,
         decay: 0.1,
-        volume: 0.12,
+        volume: 0.2,
         waveform: "sine",
         attack: 0.005,
         linearAttack: true,
-      }).read(2048),
+      })
+        .read(2048)
+        .map((x) => x * 0.6),
     );
     setMasterGainValue(0);
     expect([...streams.values()].every((s) => s.gain === 0)).toBe(true);

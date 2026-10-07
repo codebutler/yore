@@ -19,10 +19,12 @@ record NavGroupOptions {
 record SegmentedOption {
   value as String
   label as String
+  icon as String or Null
+  trailing as WidgetNode or Null
 }
 
 record SegmentedOptions {
-  variant as "tabs" or "pill" or Null
+  variant as "tabs" or "pill" or "strip" or "subtle" or "icons" or Null
 }
 
 record StatusToggleLook {
@@ -30,23 +32,6 @@ record StatusToggleLook {
   offIcon as String or Null
   tipOn as String
   tipOff as String
-}
-
-record TabOption {
-  value as String
-  label as String
-  trailing as WidgetNode or Null
-}
-
-record TabsOptions {
-  variant as "connected" or "strip" or "subtle" or Null
-  subtle as Bool or Null
-}
-
-record ViewToggleOption {
-  value as String
-  icon as String
-  label as String
 }
 
 // A small icon toggle for a status bar — show or hide a sidebar, mute. A
@@ -137,17 +122,23 @@ class ToolbarSeparator is Box {
   construct new()
 }
 
-// A row of mutually exclusive filter buttons (All / Active / Completed). Its
-// `value` is the selected segment's; a click changes it and reports the new
-// one through `onChange`.
+// A control that picks one of a few values: filter buttons (All / Active /
+// Completed), a tab strip over a body the caller owns, or the icon buttons
+// that switch a list between views. Its `value` is the selected segment's; a
+// click (or, on a tab strip, an arrow key) changes it and reports the new one
+// through `onChange`. A strip over panes that should read as one framed
+// control is a `TabbedPane`.
 class Segmented is Box {
-  // Makes the control over `options`, the first selected.
+  // Makes the control over `options` (for "icons", List and Icons when none
+  // are given), the first selected.
   construct new()
 
-  // Makes the control over `options`, the first selected.
+  // Makes the control over `options` (for "icons", List and Icons when none
+  // are given), the first selected.
   construct new(options as List(of SegmentedOption))
 
-  // Makes the control over `options`, the first selected.
+  // Makes the control over `options` (for "icons", List and Icons when none
+  // are given), the first selected.
   construct new(options as List(of SegmentedOption), opts as SegmentedOptions)
 
   // Replaces the segments with one per label (its value is the label). The
@@ -171,6 +162,9 @@ class Segmented is Box {
 
   // Selects the segment whose value is `value`.
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // The look it was made with.
+  getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"
 
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
@@ -205,112 +199,6 @@ class Segmented is Box {
 
   // Runs when the user selects another segment, with its value.
   onChange(fn as Fn(SegmentedChangeEvent))
-}
-
-// A bare tab strip over a body the caller owns. Its `value` is the selected
-// tab's value; a click or an arrow key changes it and reports the new one
-// through `onChange`. It has no panel to connect to, so it draws `strip` (or
-// `subtle`); a strip over panes that should read as one framed control is a
-// `TabbedPane`.
-class Tabs is Box {
-  // Makes a strip of the tabs `options`, the first selected.
-  construct new()
-
-  // Makes a strip of the tabs `options`, the first selected.
-  construct new(options as List(of TabOption))
-
-  // Makes a strip of the tabs `options`, the first selected.
-  construct new(options as List(of TabOption), opts as TabsOptions)
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels as List(of String)
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels=(value as List(of String))
-
-  // The note shown while it has no tabs ("" shows none).
-  empty as String
-
-  // The note shown while it has no tabs ("" shows none).
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Selects the tab whose value is `value`.
-  value as String
-
-  // Selects the tab whose value is `value`.
-  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels(labels as List(of String)) as Tabs
-
-  // The tabs' labels, in order.
-  getTabLabels() as List(of String)
-
-  // The note shown while it has no tabs ("" shows none).
-  empty(text as String) as Tabs
-
-  // The note shown while it has no tabs.
-  getEmpty() as String
-
-  // Follows a signal of the note shown while it has no tabs (see `empty`).
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Tabs
-
-  // Selects the tab whose value is `value`.
-  value(value as String) as Tabs
-
-  // The selected tab's value.
-  getValue() as String
-
-  // `value()` that follows a signal.
-  bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Tabs
-
-  // Links value both ways to a cell (a Signal): the cell drives it, and its
-  // Change writes the cell.
-  linkValue(cell as Signal(of String)) as Tabs
-
-  // Runs when the user selects another tab, with its value.
-  onChange(fn as Fn(TabsChangeEvent))
-}
-
-// The bordered pair (or row) of icon buttons that switches a list between
-// views — list and icons. Its `value` is the selected view's; a click changes
-// it and reports the new one through `onChange`.
-class ViewToggle is Box {
-  // Makes the toggle over `options` (List and Icons when none are given), the
-  // first selected.
-  construct new()
-
-  // Makes the toggle over `options` (List and Icons when none are given), the
-  // first selected.
-  construct new(options as List(of ViewToggleOption))
-
-  // Selects the view whose value is `value`.
-  value as String
-
-  // Selects the view whose value is `value`.
-  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Selects the view whose value is `value`.
-  value(value as String) as ViewToggle
-
-  // The selected view's value.
-  getValue() as String
-
-  // `value()` that follows a signal.
-  bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ViewToggle
-
-  // Links value both ways to a cell (a Signal): the cell drives it, and its
-  // Change writes the cell.
-  linkValue(cell as Signal(of String)) as ViewToggle
-
-  // Runs when the user selects another view, with its value.
-  onChange(fn as Fn(ViewToggleChangeEvent))
 }
 
 // A row of tool buttons along the top of a window. When the window is too
@@ -358,24 +246,6 @@ class NavGroupHomeEvent(of T as NavGroup) {
 // What a Segmented's Change event carries.
 class SegmentedChangeEvent(of T as Segmented) {
   // Runs when the user selects another segment, with its value.
-  value as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Tabs's Change event carries.
-class TabsChangeEvent(of T as Tabs) {
-  // Runs when the user selects another tab, with its value.
-  value as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ViewToggle's Change event carries.
-class ViewToggleChangeEvent(of T as ViewToggle) {
-  // Runs when the user selects another view, with its value.
   value as String
 
   // The object the event happened to: the one whose handler or block it is.

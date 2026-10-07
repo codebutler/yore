@@ -21,14 +21,14 @@ import {
   Checkbox,
   FormRow,
   Icon,
-  Img,
-  Panel,
   Select,
   StatusBar,
   TabbedPane,
   foregroundColor as fg,
   Text,
   ListView,
+  Image,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
@@ -75,7 +75,7 @@ export interface ExecutorHubHandle {
 
 function appGlyph(icon: string) {
   return icon.startsWith("data:")
-    ? new Img().src(icon).w(24).h(24)
+    ? new Image().lazy().fill().pixelated().source(icon).w(24).h(24)
     : new Icon(icon.replace(/^px-/, "")).size(22);
 }
 
@@ -182,8 +182,8 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .scrollY()
     .gap(10)
     .p(10)
-    .child(new Panel().section("monitor", "Desktop").child(desktopBody))
-    .child(new Panel().section("cpu", "Engine").child(engineBody))
+    .child(new Frame().look("panel").section("monitor", "Desktop").child(desktopBody))
+    .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody))
     .child(
       new Text(
         "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",

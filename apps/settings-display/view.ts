@@ -9,7 +9,6 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Checkbox,
-  Fieldset,
   FormRow,
   Select,
   foregroundColor as fg,
@@ -18,6 +17,7 @@ import {
   Style,
   Text,
   Button,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -191,7 +191,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     labelAlign: "left",
   });
 
-  const theme = new Fieldset()
+  const theme = new Frame()
     .border(fg(0.35))
     .padT(6)
     .padX(12)
@@ -213,7 +213,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       })(),
     );
 
-  const effects = new Fieldset()
+  const effects = new Frame()
     .border(fg(0.35))
     .padT(6)
     .padX(12)
@@ -250,7 +250,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       setFxEnabled("cyberSounds", on);
       cyberSnd.set(on);
     });
-  const cyberSet = new Fieldset()
+  const cyberSet = new Frame()
     .border(fg(0.35))
     .padT(6)
     .padX(12)
@@ -267,7 +267,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     snap.set(on);
   });
 
-  const placement = new Fieldset()
+  const placement = new Frame()
     .border(fg(0.35))
     .padT(6)
     .padX(12)

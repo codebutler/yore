@@ -33,11 +33,11 @@ const TOOLBOX_ORDER = [
   "Text",
   "Input",
   "TextArea",
-  "GroupBox",
+  "Frame",
   "Button",
   "Checkbox",
   "Radio",
-  "ComboBox",
+  "Select",
   "ListView",
   "Slider",
   "Image",
@@ -45,7 +45,7 @@ const TOOLBOX_ORDER = [
   "FolderList",
   "FileList",
   "Shape",
-  "Line",
+  "Shape",
   "Box",
 ];
 

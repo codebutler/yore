@@ -2,7 +2,7 @@
 //
 // Every control sizes each axis one of three ways (Figma auto layout's
 // resizing modes, the toolkit's `Sizing`): Fixed (its Width / Height), Hug
-// (its content's size — VB's AutoSize; a Row, Column or GroupBox Hugs its
+// (its content's size — VB's AutoSize; a Row, Column or Frame Hugs its
 // children) or Fill (its container's space). In a Row or Box, Fill along
 // the flow shares the free space with the other Fill children and Fill
 // across it stretches. Placed at Left/Top (on the form, in a GroupBox or a

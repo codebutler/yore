@@ -3,16 +3,29 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { TableBody } from "./TableBody.ts";
+import { TableHead } from "./TableHead.ts";
 import { Widget } from "./Widget.ts";
 
 export const Table = defineClass("Table", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Table",
-  description: "A table of rows and cells: TableHead and TableBody of TableRows of TableCells.",
-  docs: '```wren\nimport "gui/toolkit" for Table, TableBody, TableRow, TableCell\nvar t = Table.new().child(TableBody.new().child(TableRow.new().child(TableCell.new("1")).child(TableCell.new("2"))))\n```',
+  description:
+    "A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.",
+  docs: '```wren\nimport "gui/toolkit" for Table\nvar t = Table.new()\nvar head = t.head().row()\nhead.headerCell("Name")\nhead.headerCell("Age")\nvar row = t.body().row()\nrow.cell("Ada")\nrow.cell("36")\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty table.", { host: true }) },
   methods: {
+    head: method(
+      {},
+      t.handle(TableHead),
+      "The table's header section (made, at the top, the first time it is asked for).",
+    ),
+    body: method(
+      {},
+      t.handle(TableBody),
+      "The table's body section (made, after the header, the first time it is asked for).",
+    ),
     fixedLayout: method(
       {},
       t.void,

@@ -6,7 +6,6 @@ import {
   Tree,
   StatusToggle,
   Toolbar,
-  ViewToggle,
   Box,
   Button,
   Icon,
@@ -19,6 +18,7 @@ import {
   type TreeNode,
   Style,
   Text,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -96,11 +96,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
   // #420, picker-family PR-A4: promoted off this hand-rolled recipe once
   // the file picker became a second consumer).
-  const modeToggle = new ViewToggle<FilerViewMode>([
-    { value: "list", icon: "bulletlist", label: "List view" },
-    { value: "icons", icon: "grid-2x2", label: "Icon view" },
-    { value: "columns", icon: "view-columns", label: "Column view" },
-  ])
+  const modeToggle = new Segmented<FilerViewMode>(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
+    ],
+    { variant: "icons" },
+  )
     .bindValue(viewMode)
     .onChange((value) => viewMode.set(value));
 

@@ -593,7 +593,7 @@ called anything.
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
   height), `button1.bringToFront()` and `sendToBack()`.
-- **Options.** A ListBox's or ComboBox's `options` is its List of texts
+- **Options.** A ListBox's or Select's `options` is its List of texts
   (assign a whole list: `listBox1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,
   `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,

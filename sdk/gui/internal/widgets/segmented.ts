@@ -1,34 +1,83 @@
-// Segmented widget infrastructure (#950).
+// Segmented widget: one control for picking one of a few values (toolkit
+// consolidation PR 5 folded Tabs and ViewToggle in). The look is a variant:
+// filter buttons ("tabs", "pill"), a tab strip over a body the caller owns
+// ("strip", "subtle"; the tab strip TabbedPane also draws), or icon buttons
+// that switch a list between views ("icons").
 
+import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Button, setButtonRecipe } from "./button.ts";
+import { Icon } from "./icon.ts";
+import { tabStripRecipe } from "./tab.ts";
+import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
+import { accentColor, foregroundColor } from "./widget.ts";
+
+/** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
+ *  the default) or as pills ("pill"); a tab strip over a body ("strip", or
+ *  the lighter "subtle"); or a bordered row of icon buttons that switch a
+ *  list between views ("icons"). */
+export type SegmentedVariant = "tabs" | "pill" | "strip" | "subtle" | "icons";
 
 /** How a segmented control is drawn. */
 export interface SegmentedOptions {
-  /** "tabs" (the default: a flat bar of filter tabs) or "pill". */
-  readonly variant?: "tabs" | "pill";
+  /** The look (see `SegmentedVariant`); "tabs" by default. */
+  readonly variant?: SegmentedVariant;
 }
 
-/** One segment: the value it selects and its label. */
+/** One segment: the value it selects, its label, and (for some looks) a
+ *  glyph or a widget after the label. */
 export interface SegmentedOption<T extends string> {
   /** What selecting the segment makes the control's value. */
   readonly value: T;
-  /** The segment's text. */
+  /** The segment's text (an icon segment's tooltip and name). */
   readonly label: string;
+  /** The segment's glyph: what an "icons" segment shows. */
+  readonly icon?: string;
+  /** A widget after a tab's label, such as a count badge ("strip"/"subtle"). */
+  readonly trailing?: WidgetNode;
 }
 
+/** The usual pair of views: a list and icons. */
+const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
+  { value: "list", icon: "bulletlist", label: "List view" },
+  { value: "icons", icon: "grid-2x2", label: "Icon view" },
+];
+
 /**
- * A row of mutually exclusive filter buttons (All / Active / Completed). Its
- * `value` is the selected segment's; a click changes it and reports the new
- * one through `onChange`.
+ * A control that picks one of a few values: filter buttons (All / Active /
+ * Completed), a tab strip over a body the caller owns, or the icon buttons
+ * that switch a list between views. Its `value` is the selected segment's; a
+ * click (or, on a tab strip, an arrow key) changes it and reports the new one
+ * through `onChange`. A strip over panes that should read as one framed
+ * control is a `TabbedPane`.
  *
  * @example
  * ```wren
  * import "gui/bars" for Segmented
  * var filter = Segmented.new([{"value": "all", "label": "All"}, {"value": "done", "label": "Done"}])
  * System.print(filter.value) //> all
+ * var views = Segmented.new([{"value": "all", "label": "All"}, {"value": "mine", "label": "Mine"}], {"variant": "strip"})
+ * views.value = "mine"
+ * System.print(views.value) //> mine
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { Segmented } from "../../sdk/gui/toolkit.ts";
+ * import { signal } from "../../sdk/std/signal.ts";
+ * const view = signal("list");
+ * const toggle = new Segmented(
+ *   [
+ *     { value: "list", icon: "bulletlist", label: "List view" },
+ *     { value: "icons", icon: "grid-2x2", label: "Icon view" },
+ *   ],
+ *   { variant: "icons" },
+ * )
+ *   .bindValue(view)
+ *   .onChange((value) => view.set(value));
  * ```
  *
  * @wren-control icon=view-columns size=200x26 min=40x18 event=Change
@@ -37,41 +86,105 @@ export interface SegmentedOption<T extends string> {
 export class Segmented<T extends string = string> extends Box {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
-  /** Whether it was made with nothing to show. */
+  readonly #variant: SegmentedVariant;
+  /** Whether it has nothing to show. */
   readonly #none = signal(false);
-  /** "No options" while it has nothing to show. */
+  /** The note shown while it has nothing to show. */
   readonly #emptyNote = new EmptyNote(
     () => this.#none.get(),
     (note) => this.relative().child(note),
   );
-
-  readonly #pill: boolean;
   #options: readonly SegmentedOption<T>[] = [];
   #buttons: Button[] = [];
+  #strip: TabStripFill<T> | null = null;
 
-  /** Makes the control over `options`, the first selected. */
-  constructor(options: readonly SegmentedOption<NoInfer<T>>[] = [], opts: SegmentedOptions = {}) {
-    const pill = opts.variant === "pill";
-    super(pill ? "segmented-pill-bar" : "segmented-bar");
-    this.#pill = pill;
-    this.#current = signal<T>((options[0]?.value ?? "") as T);
-    this.#build(options);
+  /** Makes the control over `options` (for "icons", List and Icons when none
+   *  are given), the first selected. */
+  constructor(options?: readonly SegmentedOption<NoInfer<T>>[], opts: SegmentedOptions = {}) {
+    const variant = opts.variant ?? "tabs";
+    super(
+      variant === "strip" || variant === "subtle"
+        ? tabStripRecipe(variant)
+        : variant === "pill"
+          ? "segmented-pill-bar"
+          : variant === "icons"
+            ? "plain"
+            : "segmented-bar",
+    );
+    this.#variant = variant;
+    const given =
+      options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
+    this.#current = signal<T>((given[0]?.value ?? "") as T);
+    if (variant === "strip" || variant === "subtle") {
+      this.semantics({ role: "tablist" });
+      this.#strip = fillTabStrip(this, given, this.#current, variant, (value) =>
+        this.#report(value),
+      );
+      this.#options = given;
+      this.#none.set(given.length === 0);
+    } else if (variant === "icons") {
+      this.flexRow()
+        .items("stretch")
+        .flexNone()
+        .border(accentColor(0.35))
+        .paintBackground(accentColor(0.06));
+      this.#build(given);
+    } else this.#build(given);
+    this.#emptyNote.set(variant === "strip" || variant === "subtle" ? "No tabs" : "No options");
+  }
+
+  /** The look it was made with. */
+  getVariant(): SegmentedVariant {
+    return this.#variant;
+  }
+
+  #report(value: T): void {
+    for (const callback of this.#changeCallbacks) callback(value);
+  }
+
+  #pick(value: T): void {
+    if (this.#current.get() === value) return;
+    this.#current.set(value);
+    this.#report(value);
   }
 
   #build(options: readonly SegmentedOption<T>[]): void {
     const current = this.#current;
     for (const button of this.#buttons) button.dispose();
     this.#options = options;
-    this.#buttons = options.map((option) => {
+    if (this.#strip) {
+      this.#buttons = [];
+      this.#strip.set(options);
+      this.#none.set(options.length === 0);
+      return;
+    }
+    const icons = this.#variant === "icons";
+    this.#buttons = options.map((option, index) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
-      return setButtonRecipe(new Button(), this.#pill ? "segmented-pill-item" : "segmented-item")
-        .text(option.label)
-        .bindPressed(selected)
-        .onClick(() => {
-          if (current.get() === option.value) return;
-          current.set(option.value);
-          for (const callback of this.#changeCallbacks) callback(option.value);
-        });
+      const button = icons
+        ? new Button()
+            .look("ghost")
+            .inlineFlex()
+            .flexNone()
+            .justify("center")
+            .minW(0)
+            .w(28)
+            .p(0)
+            .rounded(0)
+            .noBorder()
+            .lineHeight(1)
+            .foreground(foregroundColor())
+            .hover(new Style().background(accentColor(0.12)))
+            .tooltip(option.label)
+            .ariaLabel(option.label)
+            .selectedStyle(new Style().background(accentColor(0.22)).foreground(accentColor()))
+            .child(new Icon(option.icon ?? "image").w(16).h(16))
+        : setButtonRecipe(
+            new Button(),
+            this.#variant === "pill" ? "segmented-pill-item" : "segmented-item",
+          ).text(option.label);
+      if (icons && index > 0) button.borderLeft(accentColor(0.35));
+      return button.bindPressed(selected).onClick(() => this.#pick(option.value));
     });
     this.#buttons.forEach((button, index) => this.insert(button, index));
     this.#none.set(options.length === 0);

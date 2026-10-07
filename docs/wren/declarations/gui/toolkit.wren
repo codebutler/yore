@@ -178,6 +178,17 @@ record SurfaceOptions {
   marker as "context-menu" or "desktop" or Null
 }
 
+record TabOption {
+  value as String
+  label as String
+  trailing as WidgetNode or Null
+}
+
+record TabsOptions {
+  variant as "connected" or "strip" or "subtle" or Null
+  subtle as Bool or Null
+}
+
 record WindowFrameAppearance {
   clientDecorated as Bool or Null
   independentStack as Bool or Null
@@ -354,10 +365,73 @@ class FieldGroup is Widget {
   onSubmit(fn as Fn(FieldGroupSubmitEvent))
 }
 
-// A bordered group of related controls, with a Legend as its caption.
-class Fieldset is Widget {
-  // Makes an empty group.
+// A box with a border and a title that groups related widgets. Its `look`
+// says how: a titled group box (the default), a tinted panel, a settings
+// page's section, or plain. What it holds flows inside; a child placed at x,
+// y measures from the frame's top-left. A disabled frame dims its title, and
+// nothing inside it takes clicks, keys or focus.
+class Frame is Widget {
+  // Makes a frame (a titled group box), with a title if one is given.
   construct new()
+
+  // Makes a frame (a titled group box), with a title if one is given.
+  construct new(title as String)
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look as "group" or "panel" or "section" or "plain"
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look=(value as "group" or "panel" or "section" or "plain")
+
+  // Sets the title (in a section, the band's text).
+  title as String
+
+  // Sets the title (in a section, the band's text).
+  title=(value as String)
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon=(value as String)
+
+  // The title's text widget: the group box's legend, the panel's caption
+  // (null in a section, whose band carries the title, or without a title).
+  titleWidget as Text or Null // read-only
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look(value as "group" or "panel" or "section" or "plain") as Frame
+
+  // How the frame is drawn.
+  getLook() as "group" or "panel" or "section" or "plain"
+
+  // Sets the title (in a section, the band's text).
+  title(value as String) as Frame
+
+  // The title.
+  getTitle() as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon(name as String) as Frame
+
+  // A section's glyph.
+  getIcon() as String
+
+  // Makes the frame a settings or details page's section: a thin rounded
+  // border on the window's colour and a band across the top with a glyph and
+  // the title. Its body is what you add after; it pads itself.
+  section(icon as String, title as String) as Frame
+
+  // Drops the border, tint and padding: the frame only groups.
+  borderless() as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode)) as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Frame
 }
 
 // One of a set of options, only one of which is on: the radios with the same
@@ -2293,30 +2367,6 @@ class FormRow is Box {
   labelWidget as Text // read-only
 }
 
-// A titled frame around related widgets. What it holds flows inside the
-// frame, below the title; a child placed at x, y measures from the group
-// box's top-left corner. A disabled group box greys its frame, and nothing
-// inside it takes clicks, keys or focus.
-class GroupBox is Widget {
-  // Makes a group box with a title.
-  construct new()
-
-  // Makes a group box with a title.
-  construct new(title as String)
-
-  // Sets the title shown in the frame.
-  title as String
-
-  // Sets the title shown in the frame.
-  title=(value as String)
-
-  // Sets the title shown in the frame.
-  title(value as String) as GroupBox
-
-  // The title shown in the frame.
-  getTitle() as String
-}
-
 // A link that opens an address (a web page, a yore: address) when clicked.
 class Link is Widget {
   // Makes a link to `href` showing `text`.
@@ -2352,37 +2402,6 @@ class ListDetail is SplitView {
 
   // The detail (under its header, if it has one).
   detail as Widget // read-only
-}
-
-// A titled, bordered box that groups related content. `section(icon, title)`
-// makes it a settings page's framed section.
-class Panel is Box {
-  // Makes a panel, with a small caption title if one is given.
-  construct new()
-
-  // Makes a panel, with a small caption title if one is given.
-  construct new(title as String)
-
-  // The title label, when the panel was made with a title.
-  titleWidget as Text or Null // read-only
-
-  // Drops the border, tint and padding: the panel only groups.
-  borderless() as Panel
-
-  // Accent-tinted header band across the panel width. This is the retained
-  // counterpart of the compatibility Panel's section-header recipe, kept here
-  // so app migrations do not duplicate its typography and spacing.
-  headerBand(children as WidgetNode or List(of WidgetNode)) as Panel
-
-  // Accent-tinted header band across the panel width. This is the retained
-  // counterpart of the compatibility Panel's section-header recipe, kept here
-  // so app migrations do not duplicate its typography and spacing.
-  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Panel
-
-  // A framed section of a settings or details page: a thin rounded border on
-  // the window's colour, and a band across the top with a glyph and the
-  // section's title. Its body is what you add after; it pads itself.
-  section(icon as String, title as String) as Panel
 }
 
 // How a widget looks in one of its states: a background, a colour, a border,
@@ -2605,11 +2624,20 @@ class TabbedPane is Box {
   onChange(fn as Fn(TabbedPaneChangeEvent))
 }
 
-// A table of rows and cells: TableHead and TableBody of TableRows of
-// TableCells.
+// A table of rows and cells: `head()` and `body()` give its two sections,
+// `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell
+// to a row. Every part is a widget, styled like any other.
 class Table is Widget {
   // Makes an empty table.
   construct new()
+
+  // The table's header section (made, at the top, the first time it is asked
+  // for).
+  head() as TableHead
+
+  // The table's body section (made, after the header, the first time it is
+  // asked for).
+  body() as TableBody
 
   // Sizes columns by the first row alone (fast, predictable widths).
   fixedLayout() as Table
@@ -2618,38 +2646,27 @@ class Table is Widget {
   borderCollapse() as Table
 }
 
-// The body rows of a table.
+// The body rows of a table: made by its table (`Table.body()`).
 class TableBody is Widget {
-  // Makes an empty body.
-  construct new()
+  // Adds a row at the end and gives it back.
+  row() as TableRow
 }
 
-// One cell of a table row.
+// One cell of a table row: made by its row (`cell()`).
 class TableCell is Widget {
-  // Makes a cell, with its text if one is given.
-  construct new()
-
-  // Makes a cell, with its text if one is given.
-  construct new(text as String)
-
   // Spans `value` columns.
   columnSpan(value as Num) as TableCell
 }
 
-// The header rows of a table.
+// The header rows of a table: made by its table (`Table.head()`).
 class TableHead is Widget {
-  // Makes an empty header.
-  construct new()
+  // Adds a row at the end and gives it back.
+  row() as TableRow
 }
 
-// A header cell: the caption of a column (or row).
+// A header cell, the caption of a column (or row): made by its row
+// (`headerCell()`).
 class TableHeaderCell is Widget {
-  // Makes a header cell, with its text if one is given.
-  construct new()
-
-  // Makes a header cell, with its text if one is given.
-  construct new(text as String)
-
   // Draws it as a data grid's column header (with the sort affordance when
   // `sortable`).
   dataHeader() as TableHeaderCell
@@ -2659,10 +2676,21 @@ class TableHeaderCell is Widget {
   dataHeader(sortable as Bool) as TableHeaderCell
 }
 
-// One row of a table.
+// One row of a table: made by its head or body (`row()`).
 class TableRow is Widget {
-  // Makes an empty row.
-  construct new()
+  // Adds a cell at the end (with its text, if given) and gives it back.
+  cell() as TableCell
+
+  // Adds a cell at the end (with its text, if given) and gives it back.
+  cell(text as String) as TableCell
+
+  // Adds a header cell at the end (with its text, if given) and gives it
+  // back.
+  headerCell() as TableHeaderCell
+
+  // Adds a header cell at the end (with its text, if given) and gives it
+  // back.
+  headerCell(text as String) as TableHeaderCell
 }
 
 // A text field for several lines.
@@ -3609,6 +3637,22 @@ class EventModifiers {
 
   // Whether Meta (Command) was held.
   meta as Bool
+}
+
+// One entry of a drop-down list: an option (a value and its label) or a
+// header.
+class SelectEntry {
+  // The value the option stands for.
+  value as String or Null
+
+  // The text the option shows.
+  label as String or Null
+
+  // An icon shown after the label.
+  trailingIcon as String or Null
+
+  // A header's text (a row that cannot be picked).
+  header as String or Null
 }
 
 // A double-clicked word and where the pointer was.

@@ -999,7 +999,7 @@ describe("Tic-Tac-Toe", () => {
     const project = loadProject("tic-tac-toe.wrench");
     const board = project.forms[0]!.doc.controls.filter((c) => c.parent === "c_board");
     expect(board.map((c) => c.type).sort()).toEqual([
-      ...Array(4).fill("Line"),
+      ...Array(4).fill("Shape"),
       ...Array(9).fill("Text"),
     ]);
     const sample = await run(project);

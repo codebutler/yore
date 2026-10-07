@@ -15,11 +15,11 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Table } from "./table.ts";
-import { TableBody } from "./table-body.ts";
-import { TableCell } from "./table-cell.ts";
-import { TableHead } from "./table-head.ts";
-import { TableHeaderCell } from "./table-header-cell.ts";
-import { TableRow } from "./table-row.ts";
+import { makeTableBody, type TableBody } from "./table-body.ts";
+import { makeTableCell, type TableCell } from "./table-cell.ts";
+import { makeTableHead, type TableHead } from "./table-head.ts";
+import { makeTableHeaderCell, type TableHeaderCell } from "./table-header-cell.ts";
+import { makeTableRow, type TableRow } from "./table-row.ts";
 import { Text } from "./text.ts";
 import {
   type DragSample,
@@ -359,7 +359,7 @@ export class DataTable extends Box {
 
   #headerCell(header: TableGridModelHeader): TableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
-    const cell = new TableHeaderCell()
+    const cell = makeTableHeaderCell()
       .dataHeader(header.sortable)
       .sticky()
       .z(1)
@@ -438,16 +438,16 @@ export class DataTable extends Box {
       this.replaceChildren(this.#emptyNote.children);
       return;
     }
-    const headRow = new TableRow();
+    const headRow = makeTableRow();
     for (const header of headers) headRow.child(this.#headerCell(header));
-    const head = new TableHead().child(headRow);
+    const head = makeTableHead().child(headRow);
     this.#head = head;
-    const body = new TableBody();
+    const body = makeTableBody();
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rows();
     for (let index = 0; index < rows.length; index++) {
       const value = rows[index];
-      const row = new TableRow()
+      const row = makeTableRow()
         .borderBottom(accentColor(0.12))
         .hover(new Style().background(accentColor(0.1)))
         // One handler for both: a row-click callback that refreshes (Filer's
@@ -488,7 +488,7 @@ export class DataTable extends Box {
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
         if (!spec) continue;
-        const cell = new TableCell()
+        const cell = makeTableCell()
           .w(valueCell.width)
           .padY(4)
           .padX(10)

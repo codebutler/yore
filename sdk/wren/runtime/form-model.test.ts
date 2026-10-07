@@ -440,11 +440,11 @@ describe("F3 controls", () => {
       "text1",
       "input1",
       "textArea1",
-      "groupBox1",
+      "frame1",
       "button1",
       "checkbox1",
       "radio1",
-      "comboBox1",
+      "select1",
       "listView1",
       "slider1",
       "image1",
@@ -452,7 +452,7 @@ describe("F3 controls", () => {
       "folderList1",
       "fileList1",
       "shape1",
-      "line1",
+      "shape1",
       "box1",
       "cardTableBar1",
       "cardTableButton1",
@@ -461,11 +461,11 @@ describe("F3 controls", () => {
       "segmented1",
       "statusBar1",
       "statusToggle1",
-      "tabs1",
+      "segmented1",
       "toolbar1",
       "toolbarSeparator1",
       "toolPalette1",
-      "viewToggle1",
+      "segmented1",
       "printHost1",
       "searchField1",
       "audioPlayer1",
@@ -488,10 +488,10 @@ describe("F3 controls", () => {
       "dockLayout1",
       "documentLayout1",
       "fieldGroup1",
-      "fieldset1",
+      "frame1",
       "formRow1",
       "listDetail1",
-      "panel1",
+      "frame1",
       "spacer1",
       "splitView1",
       "tabbedPane1",
@@ -509,11 +509,11 @@ describe("F3 controls", () => {
       "cardTable1",
       "glyph1",
       "icon1",
-      "img1",
+      "image1",
       "lcdDevice1",
       "vectorCanvas1",
       "badge1",
-      "dot1",
+      "badge1",
       "emptyState1",
       "notice1",
       "shareStatus1",
@@ -579,11 +579,11 @@ describe("presentation", () => {
       "Text",
       "Input",
       "TextArea",
-      "GroupBox",
+      "Frame",
       "Button",
       "Checkbox",
       "Radio",
-      "ComboBox",
+      "Select",
       "ListView",
       "Slider",
       "Image",
@@ -591,7 +591,7 @@ describe("presentation", () => {
       "FolderList",
       "FileList",
       "Shape",
-      "Line",
+      "Shape",
       "Box",
       "CardTableBar",
       "CardTableButton",
@@ -600,11 +600,11 @@ describe("presentation", () => {
       "Segmented",
       "StatusBar",
       "StatusToggle",
-      "Tabs",
+      "Segmented",
       "Toolbar",
       "ToolbarSeparator",
       "ToolPalette",
-      "ViewToggle",
+      "Segmented",
       "PrintHost",
       "SearchField",
       "AudioPlayer",
@@ -627,10 +627,10 @@ describe("presentation", () => {
       "DockLayout",
       "DocumentLayout",
       "FieldGroup",
-      "Fieldset",
+      "Frame",
       "FormRow",
       "ListDetail",
-      "Panel",
+      "Frame",
       "Spacer",
       "SplitView",
       "TabbedPane",
@@ -648,11 +648,11 @@ describe("presentation", () => {
       "CardTable",
       "Glyph",
       "Icon",
-      "Img",
+      "Image",
       "LcdDevice",
       "VectorCanvas",
       "Badge",
-      "Dot",
+      "Badge",
       "EmptyState",
       "Notice",
       "ShareStatus",
@@ -851,7 +851,7 @@ describe("outline, stack placement, design-time flags", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    let doc = addControl(blankForm(), "GroupBox", {
+    let doc = addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "c_f",
     }).doc;
@@ -943,7 +943,7 @@ describe("containers (F8)", () => {
 });
 
 test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
-  let doc = addControl(blankForm(), "GroupBox", {
+  let doc = addControl(blankForm(), "Frame", {
     rect: { x: 0, y: 0, width: 200, height: 150 },
     id: "g",
   }).doc;
@@ -965,7 +965,7 @@ describe("layout containers and anchors (F8)", () => {
       id: "ok",
     }).doc;
     doc = setProp(doc, "ok", "anchor", "bottom right");
-    doc = addControl(doc, "GroupBox", {
+    doc = addControl(doc, "Frame", {
       rect: { x: 10, y: 10, width: 200, height: 100 },
       id: "g",
     }).doc;
@@ -1006,7 +1006,7 @@ describe("shared handlers", () => {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     doc = addControl(doc, "Text", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
-    return addControl(doc, "Line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+    return addControl(doc, "Shape", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
   test("controls of different types share one handler; an unwired event has none", () => {

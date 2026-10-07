@@ -211,7 +211,7 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
     label: "Slots",
     kind: "list",
     description:
-      "Where a form that places it can put its own controls, one per line: name = container (body = panel1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
+      "Where a form that places it can put its own controls, one per line: name = container (body = frame1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
   },
   {
     key: "raises",
@@ -525,7 +525,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
         fixedMode: "fixed",
         min: spec.min,
         max: spec.max,
-        description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or GroupBox to the controls in it); Fill takes its container's space.`,
+        description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or Frame to the controls in it); Fill takes its container's space.`,
       };
   }
   const icons = ALIGN_ICONS[spec.key];

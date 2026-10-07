@@ -5,14 +5,13 @@ import { describe, expect, test } from "bun:test";
 import { Segmented } from "./segmented.ts";
 import { Sidebar } from "./sidebar.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
-import { Tabs } from "./tabs.ts";
 import type { Widget } from "./widget.ts";
 
 const roles = (w: Widget) => w.childNodes.map((c) => (c as Widget).state.semantics.role ?? "");
 
 describe("item labels", () => {
   test("Tabs: replaces its tabs, keeps the selection when it can, else the first", () => {
-    const tabs = new Tabs().empty("No tabs");
+    const tabs = new Segmented([], { variant: "strip" }).empty("No tabs");
     tabs.tabLabels(["General", "Advanced"]);
     expect(tabs.getTabLabels()).toEqual(["General", "Advanced"]);
     expect(tabs.getValue()).toBe("General");

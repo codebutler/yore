@@ -10,7 +10,7 @@ import { effect, root } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Badge } from "./badge.ts";
 import { Box } from "./box.ts";
-import { ComboBox } from "./combo-box.ts";
+import { Select } from "./select.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
 import { ListView } from "./list-view.ts";
@@ -82,7 +82,7 @@ test("ListBox and ComboBox share the string list", () => {
   expect([list.getOptions(), list.getSelectedIndex()]).toEqual([["apple", "fig", "pear"], 1]);
   expect(list.getOption(2)).toBe("pear");
   expect(() => list.getOption(3)).toThrow(/ListView.getOption/);
-  const combo = new ComboBox(["S", "M", "L"]).selectedIndex(2);
+  const combo = new Select().options(["S", "M", "L"]).selectedIndex(2);
   expect(combo.getSelectedOption()).toBe("L");
   expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
 });

@@ -195,7 +195,7 @@ forms:
           textAlign: right
           tooltip: How much, like 12.50
       - id: c_splitmode
-        type: ComboBox
+        type: Select
         name: splitMode
         width: 150
         height: 26
@@ -270,7 +270,7 @@ forms:
         props:
           textAlign: right
       - id: c_taxmode
-        type: ComboBox
+        type: Select
         name: taxMode
         width: 56
         height: 26
@@ -448,7 +448,7 @@ forms:
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
       import "gui/toolkit" for PressSample, Button, KeySample, Input
-      import "gui/lists" for ComboBoxChangeEvent, ComboBox
+      import "gui/lists" for SelectChangeEvent, Select
 
       class BillSplitter is Form {
         _bill as Bill
@@ -543,7 +543,7 @@ forms:
           return parts
         }
 
-        splitModeChange(e as ComboBoxChangeEvent(of ComboBox)) {
+        splitModeChange(e as SelectChangeEvent(of Select)) {
           var split = splitMode.selectedIndex
           splitParts.enabled = split == 2 || split == 3
           splitParts.tooltip = split == 2 ? "Shares per person, like 1, 2, 1" : "Amounts per person, like 10, 12.50, 7.50"

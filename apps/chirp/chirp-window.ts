@@ -21,14 +21,13 @@ import {
   Button,
   Widget,
   Badge,
-  Dot,
-  Panel,
-  Img,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as input,
   type Window,
   Text,
+  Image,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import {
   blossomServers,
@@ -119,7 +118,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   // avatar-hash fetch can both be in flight, and a late-resolving identicon
   // must not clobber a real avatar that already landed (or a user's in-dialog
   // upload).
-  const preview = new Img()
+  const preview = new Image()
+    .lazy()
+    .fill()
+    .pixelated()
     .w(64)
     .h(64)
     .rounded(999)
@@ -129,7 +131,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {
-      if (!hasCustomAvatar) preview.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
+      if (!hasCustomAvatar) preview.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
     });
   };
   showIdenticon();
@@ -140,7 +142,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
       if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
         hasCustomAvatar = true;
-        preview.src(URL.createObjectURL(rec.blob));
+        preview.source(URL.createObjectURL(rec.blob));
       }
     })();
   }
@@ -164,7 +166,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         if (stagedUrl) URL.revokeObjectURL(stagedUrl);
         stagedUrl = URL.createObjectURL(media.blob);
         hasCustomAvatar = true;
-        preview.src(stagedUrl);
+        preview.source(stagedUrl);
       } catch (err) {
         // Deliberately a screen modal, NOT a sheet on the Chirp window: this
         // fires from inside the Edit Profile SHEET, and openDialog cancels the
@@ -352,7 +354,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
 
   function relayRow(url: string): Widget {
     const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
-    row.child(new Dot(6).background(accent(0.6)));
+    row.child(new Badge().dot(6).background(accent(0.6)));
     return row
       .child(
         new Text().style("inline").grow().minW(0).codeFont().size(14).foreground(fg(0.9)).text(url),
@@ -415,7 +417,8 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
 
   renderRelays();
 
-  const relaysPanel = new Panel("Nostr relays")
+  const relaysPanel = new Frame("Nostr relays")
+    .look("panel")
     .gap(6)
     .child(relayListBox)
     .child(
@@ -457,10 +460,10 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     );
 
   // ── blossom servers panel ──
-  const serversPanel = new Panel("Blossom media servers").gap(6);
+  const serversPanel = new Frame("Blossom media servers").look("panel").gap(6);
   for (const url of blossomServers()) {
     const row = new Box().flexRow().gap(8).items("center").padY(2);
-    row.child(new Dot(6).background(accent(0.7)));
+    row.child(new Badge().dot(6).background(accent(0.7)));
     row.child(new Text().style("inline").codeFont().size(14).foreground(fg(0.85)).text(url));
     serversPanel.child(row);
   }
@@ -558,7 +561,8 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
 
   await renderList();
 
-  const uploadsPanel = new Panel("Uploads from this desktop")
+  const uploadsPanel = new Frame("Uploads from this desktop")
+    .look("panel")
     .gap(6)
     .child(listBox)
     .child(statusLine)

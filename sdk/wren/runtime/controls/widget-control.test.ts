@@ -194,7 +194,7 @@ describe("slots (@wren-slot)", () => {
     const kind = CONTROL_TYPES.find((k) => k.type === "TabbedPane")!;
     expect(kind.slotList).toBe("tabLabels");
     expect(kind.container).toBe(true);
-    const instance = kind.build("run", { ...kind.defaultProps("tabs1"), tabLabels: "A\nB" });
+    const instance = kind.build("run", { ...kind.defaultProps("segmented1"), tabLabels: "A\nB" });
     const page = instance.slot!("B")!;
     expect(instance.slot!("B")).toBe(page);
     let up = page.parent;

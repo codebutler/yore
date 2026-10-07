@@ -6,9 +6,8 @@ import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { GroupBox } from "./group-box.ts";
+import { Frame } from "./frame.ts";
 import { PictureBox } from "./picture-box.ts";
-import { Line } from "./line.ts";
 import { Shape } from "./shape.ts";
 
 const bounds = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
@@ -28,7 +27,7 @@ function press(renderer: RecordingRenderer, target: WidgetNode): void {
 
 test("a GroupBox's children go inside its frame, and replacing them keeps the frame", () => {
   const ok = new Button("OK");
-  const box = new GroupBox("Options").child(ok);
+  const box = new Frame("Options").child(ok);
   const [face, content] = box.childNodes;
   expect(box.childNodes).toHaveLength(2);
   expect(ok.parent).toBe(content!);
@@ -44,7 +43,7 @@ test("a GroupBox's children go inside its frame, and replacing them keeps the fr
 
 test("a GroupBox's Click is a press on the box, not on a widget it holds", () => {
   const ok = new Button("OK");
-  const box = new GroupBox("Options").child(ok);
+  const box = new Frame("Options").child(ok);
   const clicks: string[] = [];
   box.onClick(() => void clicks.push("box"));
   const renderer = new RecordingRenderer();
@@ -57,7 +56,7 @@ test("a GroupBox's Click is a press on the box, not on a widget it holds", () =>
 });
 
 test("a disabled GroupBox greys its frame and is disabled itself", () => {
-  const box = new GroupBox("x").enabled(false);
+  const box = new Frame("x").enabled(false);
   expect(box.isEnabled()).toBe(false);
   expect(box.childNodes[0]!.state.paint.opacity).toBe(0.5);
   box.enabled(true);
@@ -90,7 +89,7 @@ test("Shape and Line answer what was set", () => {
   expect(shape.getFillColor()?.toString()).toBe("accent");
   expect(shape.getStrokeColor()).toBeNull();
   expect(shape.getStrokeWidth()).toBe(1);
-  const line = new Line().direction("up").strokeWidth(3);
+  const line = new Shape("horizontalLine").direction("up").strokeWidth(3);
   expect([line.getDirection(), line.getStrokeWidth()]).toEqual(["up", 3]);
   expect(line.getStrokeColor().toString()).toBe("foreground");
 });

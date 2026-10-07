@@ -26,7 +26,7 @@ forms:
         props:
           text: Accent
       - id: c_accent
-        type: ComboBox
+        type: Select
         name: accent
         x: 100
         y: 10
@@ -96,7 +96,7 @@ forms:
         props:
           text: Screen saver after
       - id: c_wait
-        type: ComboBox
+        type: Select
         name: saverWait
         x: 150
         y: 162
@@ -157,7 +157,7 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, Button
-      import "gui/lists" for ComboBoxChangeEvent, ComboBox
+      import "gui/lists" for SelectChangeEvent, Select
       import "system/appearance" for Appearance
       import "system/screensaver" for Screensaver
       import "system/speech" for Speech
@@ -184,7 +184,7 @@ forms:
           status.text = Appearance.effectsAvailable() ? "" : "Window effects play only where the browser draws windows as textures."
         }
 
-        accentChange(e as ComboBoxChangeEvent(of ComboBox)) {
+        accentChange(e as SelectChangeEvent(of Select)) {
           Appearance.setAccent(_swatches[accent.selectedIndex].id)
         }
 
@@ -196,7 +196,7 @@ forms:
           Appearance.setSnapEnabled(snap.checked)
         }
 
-        saverWaitChange(e as ComboBoxChangeEvent(of ComboBox)) {
+        saverWaitChange(e as SelectChangeEvent(of Select)) {
           Screensaver.setIdleTimeout(_waits[saverWait.selectedIndex])
         }
 

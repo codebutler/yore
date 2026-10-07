@@ -733,7 +733,7 @@ describe("Outline panel", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    return addControl(blankForm(), "GroupBox", {
+    return addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
     }).doc;
@@ -1019,7 +1019,7 @@ describe("sizing (Fixed / Hug / Fill)", () => {
   });
 
   test("a hugging GroupBox is as big as what is placed in it", () => {
-    let d = addControl(blankForm(), "GroupBox", {
+    let d = addControl(blankForm(), "Frame", {
       rect: { x: 10, y: 10, width: 300, height: 200 },
       id: "g",
     }).doc;

@@ -10,8 +10,9 @@ import { Widget } from "../toolkit/Widget.ts";
 export const Image = defineClass("Image", {
   module: "gui/pictures",
   wire: "gui/pictures.Image",
-  description: "A picture, from an address (a `/Home/…` path's URL, or a data: URL).",
-  docs: "",
+  description:
+    "A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.",
+  docs: '```wren\nimport "gui/pictures" for Image\nvar logo = Image.new().source("img/icons/yore/wrench.svg").lazy().pixelated()\nSystem.print(logo.fit) //> contain\n```',
   extends: Widget,
   constructors: {
     new: ctor(
@@ -28,6 +29,11 @@ export const Image = defineClass("Image", {
     file: prop(t.optional(t.string), "Shows a picture file (a `/Home/…` path; null: none).", {
       wren: { get: "return this.getFile()", set: "this.file(value)" },
     }),
+    lazy: prop(
+      t.bool,
+      "Loads the picture only once it is near the view (or, given false, at once).",
+      { wren: { get: "return this.isLazy()", set: "this.lazy(value)" } },
+    ),
     fit: prop(
       t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
@@ -49,6 +55,13 @@ export const Image = defineClass("Image", {
       { fluent: true, nowait: true },
     ),
     getFile: method({}, t.optional(t.string), "The picture file shown, or null."),
+    lazy: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Loads the picture only once it is near the view (or, given false, at once).",
+      { fluent: true, nowait: true },
+    ),
+    isLazy: method({}, t.bool, "Whether the picture loads only once it is near the view."),
     alt: method({ value: t.string }, t.void, "Sets the text that describes the picture.", {
       fluent: true,
     }),

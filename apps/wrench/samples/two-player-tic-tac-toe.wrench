@@ -26,7 +26,7 @@ forms:
         props:
           bordered: false
       - id: c_v1
-        type: Line
+        type: Shape
         name: gridV1
         x: 75
         y: 0
@@ -35,10 +35,10 @@ forms:
         tabIndex: 1
         parent: c_board
         props:
-          direction: vertical
+          figure: verticalLine
           strokeWidth: 3
       - id: c_v2
-        type: Line
+        type: Shape
         name: gridV2
         x: 155
         y: 0
@@ -47,10 +47,10 @@ forms:
         tabIndex: 2
         parent: c_board
         props:
-          direction: vertical
+          figure: verticalLine
           strokeWidth: 3
       - id: c_h1
-        type: Line
+        type: Shape
         name: gridH1
         x: 0
         y: 75
@@ -59,9 +59,10 @@ forms:
         tabIndex: 3
         parent: c_board
         props:
+          figure: horizontalLine
           strokeWidth: 3
       - id: c_h2
-        type: Line
+        type: Shape
         name: gridH2
         x: 0
         y: 155
@@ -70,6 +71,7 @@ forms:
         tabIndex: 4
         parent: c_board
         props:
+          figure: horizontalLine
           strokeWidth: 3
       - id: c_cell0
         type: Text

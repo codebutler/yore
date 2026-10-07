@@ -1,0 +1,38 @@
+sdk/system/packages/internal/verify.test.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 36
+sdk/lib/linux/internal/state-baseline.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 48,51,54-55,71
+sdk/platform/worker-host.test.ts
+  s_7d96605db072cb::t_ba81cac9cf9093 21
+  s_7d96605db072cb::t_415cc5a29fa6dd 5,8,10,12-14,16,18-19
+sdk/system/packages/internal/verify.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 193-194,197-198,214
+scripts/native/background-workers.test.ts
+  s_7d96605db072cb::t_29eafc0a5cb61c 82-85,131-134
+  s_7d96605db072cb::t_e92ac420447abf 142
+  s_7d96605db072cb::t_c07ae8c850289f 21-23,25-28,78-80,92-94,98,103-106,120-124,127-129,137
+  s_7d96605db072cb::t_ab7bd0f21fa107 18-19,24
+  s_7d96605db072cb::t_76dcd1f9d118ce 14,34,72-77,81,86-91,95-97,99-102,107-119,125-126,130,135-136,138-141
+  s_7d96605db072cb::t_415cc5a29fa6dd 2,36,38,204
+sdk/platform/worker-host.ts
+  s_7d96605db072cb::t_6e43af50b8e636 14
+  s_7d96605db072cb::t_415cc5a29fa6dd 7-13,15-17,19-21,26,29-73,75,77-82
+blog/2026-10-07-workers-do-not-need-a-document.md
+  s_7d96605db072cb::t_71d557fc2835be 80-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "823c9c69e7555aa86f4a13ebe64ccfd6178160c6",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

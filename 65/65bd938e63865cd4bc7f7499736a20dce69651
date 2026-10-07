@@ -1,0 +1,63 @@
+sdk/platform/native/skia/svg.cc
+  s_a0a50e54287eb5::t_0bd29a032b436c 1-102
+sdk/platform/renderer/fancy-text.browser.json
+  s_a0a50e54287eb5::t_4a3a0375f9774f 2-33
+  s_a0a50e54287eb5::t_310edf9e2bc9c9 1
+sdk/platform/renderer/skia-text.ts
+  s_a0a50e54287eb5::t_3677cbea1e9f97 58-84
+  s_a0a50e54287eb5::t_33e4cb948ebdf4 1-6
+sdk/platform/renderer/skia-rich-profile.ts
+  s_a0a50e54287eb5::t_b656a36e5f7a5e 14,22-32,120-121,343,348-353,410,412-464,564,575-599,602,754,985-1005
+sdk/platform/native/skia/ffi.ts
+  s_a0a50e54287eb5::t_adb1621b6734c5 1153
+  s_a0a50e54287eb5::t_a682f10f51d4a8 197-203,502-508,1139-1152,1154-1155
+sdk/platform/renderer/rich-style-flow.ts
+  s_a0a50e54287eb5::t_614aaf64b5fa79 96-98
+sdk/platform/renderer/rich-embed-art.ts
+  s_a0a50e54287eb5::t_614aaf64b5fa79 74,87
+  s_a0a50e54287eb5::t_b656a36e5f7a5e 25-30,82-85,101-104,122-123,133-137,159-162
+  s_a0a50e54287eb5::t_780229be4ef55b 1-24,31-73,75-81,86,88-100,105-121,124-132,138-158,163-230
+sdk/platform/renderer/skia-api.ts
+  s_a0a50e54287eb5::t_a682f10f51d4a8 180-190,339-345
+  s_a0a50e54287eb5::t_4050019f60b97f 346
+sdk/platform/renderer/skia-rich-document.ts
+  s_a0a50e54287eb5::t_ff1b88ff92d3c4 7,73-83,86-94,113-114,178-179,316,329,367,666-668
+  s_a0a50e54287eb5::t_0d433de73a19fa 669-670
+scripts/native/build-skia-ffi.mjs
+  s_a0a50e54287eb5::t_e835f6012a96a1 97
+  s_a0a50e54287eb5::t_5ba08a05bcea24 39
+sdk/platform/renderer/skia-rich-text.ts
+  s_a0a50e54287eb5::t_1067e6566237cf 9,94-95,202-209,232-244,1155-1158
+docs/repros/page-blocks-fixture.ts
+  s_a0a50e54287eb5::t_18971723a2a19e 61-71
+sdk/platform/renderer/skia-rich-plan.ts
+  s_a0a50e54287eb5::t_ef1e41046a8d13 5,44-46,68-84
+sdk/platform/renderer/fancy-text.ts
+  s_a0a50e54287eb5::t_e19e9e63624965 316
+  s_a0a50e54287eb5::t_adb1621b6734c5 1-315,317-690
+sdk/platform/renderer/fancy-text.test.ts
+  s_a0a50e54287eb5::t_310edf9e2bc9c9 1-26
+sdk/platform/renderer/skia-paragraph.ts
+  s_a0a50e54287eb5::t_614aaf64b5fa79 1028-1037
+  s_a0a50e54287eb5::t_4a3a0375f9774f 35-38,70,90,97-103,1402-1417,1487-1488
+sdk/platform/renderer/skia-renderer.ts
+  s_a0a50e54287eb5::t_1067e6566237cf 470-475
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_a0a50e54287eb5::t_614aaf64b5fa79 168-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6565bd938e63865cd4bc7f7499736a20dce69651",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

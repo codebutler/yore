@@ -1,0 +1,19 @@
+vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md
+  s_7bb9347984a2e8::t_543e9a8c1203e9 27-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f313c2da3675c9cebbb93ae982701fd052e922f9",
+  "prompts": {},
+  "sessions": {
+    "s_7bb9347984a2e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1df67841-237c-43b0-a5ff-a643958736d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

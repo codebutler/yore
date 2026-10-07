@@ -337,6 +337,25 @@ test("exportPng rasterizes through Skia; the text field edits through the shared
     app.root.flush();
     expect(edits).toEqual([{ key: "box", text: "Hi\n!", reason: "enter" }]);
     expect(app.canvas.snapshot().children).toHaveLength(0);
+
+    // A press elsewhere on the canvas ends the edit (a blur) and is still
+    // the canvas's press.
+    const samples: VectorCanvasPointerSample[] = [];
+    app.canvas.onVectorPointer((sample) => samples.push(sample));
+    app.canvas.scene({
+      ...state,
+      textEditor: { key: "box", value: "", x: 10, y: 10, width: 60, height: 14, fontSize: 12 },
+    });
+    app.frame();
+    const second = app.canvas.snapshot().children[0];
+    app.renderer.command(app.tree, { type: "focus", id: second.id, preventScroll: false });
+    app.renderer.textInput({ type: "text", text: "Bye" });
+    app.renderer.pointer(app.tree, { type: "down", x: 80, y: 50 });
+    app.renderer.pointer(app.tree, { type: "up", x: 80, y: 50 });
+    app.root.flush();
+    expect(edits.at(-1)).toEqual({ key: "box", text: "Bye", reason: "blur" });
+    expect(app.canvas.snapshot().children).toHaveLength(0);
+    expect(samples.map((sample) => sample.phase)).toEqual(["down", "up"]);
   } finally {
     app.dispose();
   }

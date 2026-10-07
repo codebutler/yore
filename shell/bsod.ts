@@ -12,6 +12,7 @@ import {
   reloadPage,
 } from "../sdk/platform/lifecycle.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+import { SkiaCapabilityAdmissionError } from "../sdk/platform/renderer/skia-capability-admission.ts";
 
 let shown = false;
 let activeSurface: Surface | null = null;
@@ -89,8 +90,25 @@ function showBlueScreen({
   surface.focus();
 }
 
+/** A renderer that cannot draw a widget refused one window; the desktop is
+ * fine. Say which widget and what it needs instead of shutting down. */
+function reportCapabilityGap(error: unknown): boolean {
+  if (!(error instanceof SkiaCapabilityAdmissionError)) return false;
+  const { widget, required } = error.issue;
+  console.warn("[renderer] a window was refused:", error.message);
+  void import("../sdk/system/dialog.ts").then(({ alertDialog }) =>
+    alertDialog(
+      `This program uses a ${widget.kind} widget, which the Skia renderer cannot draw ` +
+        `yet (it needs ${required}). Its window was not shown.`,
+      { title: "Can't show this window", parent: null },
+    ),
+  );
+  return true;
+}
+
 onBrowserFault((fault) => {
   if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
+  if (reportCapabilityGap(fault.error)) return;
   try {
     const at = fileLine(fault.filename, fault.line, fault.column);
     const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
@@ -112,6 +130,7 @@ onBrowserFault((fault) => {
 });
 
 onUnhandledError((error) => {
+  if (reportCapabilityGap(error)) return;
   try {
     showBlueScreen(format(error, "unhandled promise rejection"));
   } catch {

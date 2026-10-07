@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { Canvas, RecordingRenderer } from "../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import {
   canvasDrawing,
   claimCanvasDrawing,

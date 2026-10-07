@@ -63,8 +63,7 @@ export function floodBrushSurface(
   color: string,
 ): void {
   const pixels = readBrushPixels(target);
-  floodFill(pixels, x, y, color);
-  writeBrushPixels(target, pixels);
+  if (floodFill(pixels, x, y, color)) writeBrushPixels(target, pixels);
 }
 
 function bytesFromImageSource(source: string): Uint8Array {

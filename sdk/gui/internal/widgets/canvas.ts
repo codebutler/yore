@@ -1,5 +1,5 @@
 // Canvas widget (#950). A program paints it (onPaint/Painter, in a worker);
-// its other surface modes — pixel blits, the pixel editor,
+// its other surface modes — pixel blits, persistent Painter artwork,
 // the camera surface, a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 

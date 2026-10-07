@@ -3,6 +3,9 @@
 import type { SkiaApi, SkiaSurface, SkiaPaint } from "./skia-api.ts";
 import type { CanvasSurfaceAction, RenderResult } from "./types.ts";
 import type { PainterCommand } from "../drawing/recording-surface.ts";
+import { Color } from "../../std/color.ts";
+import { colorThemeValue } from "./color-value.ts";
+import type { ThemeColor, RgbColor } from "./types.ts";
 import type { PaintSpec } from "../drawing/surfaces.ts";
 
 const supported = new Set<PainterCommand["op"]>([
@@ -33,9 +36,21 @@ function validatePaint(paint: PaintSpec): void {
     throw new Error("Persistent Painter: unsupported paint effect");
 }
 
-function paintValue(kit: SkiaApi, spec: PaintSpec): SkiaPaint {
+type ResolveColor = (color: ThemeColor) => RgbColor;
+
+function colorValue(kit: SkiaApi, text: string, resolve?: ResolveColor): Float32Array {
+  const color = Color.parse(text);
+  if (!color) throw new Error(`Painter: invalid color ${text}`);
+  const value = colorThemeValue(color);
+  const resolved = "rgb" in value ? value : resolve?.(value);
+  if (!resolved) throw new Error("Painter theme colors need a mounted appearance");
+  return kit.Color(...resolved.rgb, resolved.opacity);
+}
+
+function paintValue(kit: SkiaApi, spec: PaintSpec, resolve?: ResolveColor): SkiaPaint {
+  const color = colorValue(kit, spec.color, resolve);
   const paint = new kit.Paint();
-  paint.setColor(kit.parseColorString(spec.color));
+  paint.setColor(color);
   if (spec.alpha !== 1) paint.setAlphaf(paint.getColor()[3] * spec.alpha);
   paint.setAntiAlias(spec.antialias);
   paint.setStyle(spec.mode === "stroke" ? kit.PaintStyle.Stroke : kit.PaintStyle.Fill);
@@ -58,7 +73,12 @@ function paintValue(kit: SkiaApi, spec: PaintSpec): SkiaPaint {
   return paint;
 }
 
-function draw(kit: SkiaApi, surface: SkiaSurface, commands: readonly PainterCommand[]): void {
+function draw(
+  kit: SkiaApi,
+  surface: SkiaSurface,
+  commands: readonly PainterCommand[],
+  resolve?: ResolveColor,
+): void {
   // Reject unsupported vocabulary before changing the artwork.
   for (const c of commands) {
     if (!supported.has(c.op)) throw new Error(`Persistent Painter does not support ${c.op}`);
@@ -70,11 +90,11 @@ function draw(kit: SkiaApi, surface: SkiaSurface, commands: readonly PainterComm
   canvas.save();
   try {
     for (const c of commands) {
-      const paint = "paint" in c && c.paint ? paintValue(kit, c.paint) : null;
+      const paint = "paint" in c && c.paint ? paintValue(kit, c.paint, resolve) : null;
       try {
         switch (c.op) {
           case "clear":
-            canvas.clear(c.color === null ? kit.TRANSPARENT : kit.parseColorString(c.color));
+            canvas.clear(c.color === null ? kit.TRANSPARENT : colorValue(kit, c.color, resolve));
             break;
           case "drawRect":
             canvas.drawRect(kit.XYWHRect(c.x, c.y, c.width, c.height), paint!);
@@ -157,10 +177,11 @@ export function executeCanvasDrawing(
   surface: SkiaSurface,
   action: CanvasSurfaceAction,
   present: () => void,
+  resolve?: ResolveColor,
 ): RenderResult {
   switch (action.type) {
     case "draw":
-      draw(kit, surface, action.commands);
+      draw(kit, surface, action.commands, resolve);
       present();
       return { type: "none" };
     case "read-pixels": {
@@ -175,15 +196,13 @@ export function executeCanvasDrawing(
         y + height > surface.height()
       )
         throw new Error("Canvas pixel region is out of bounds");
-      const pixels = surface
-        .getCanvas()
-        .readPixels(x, y, {
-          width,
-          height,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        });
+      const pixels = surface.getCanvas().readPixels(x, y, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
       if (!(pixels instanceof Uint8Array)) throw new Error("Canvas could not read pixels");
       return {
         type: "canvas-pixels",

@@ -99,7 +99,7 @@ import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { SkiaPainter, resolveThemeColor, type ThemePalette } from "./skia-painter.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
@@ -629,6 +629,15 @@ export class SkiaTree {
         attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "drawing",
       () => {
         if (!this.stopped) this.target.invalidate?.();
+      },
+      (value) => {
+        const color = resolveThemeColor(
+          value,
+          this.target.palette,
+          this.target.palette.foreground,
+          this.target.colorScheme,
+        );
+        return color;
       },
     );
     this.canvasSurfaces.set(id, created);
@@ -2134,7 +2143,16 @@ export class SkiaWidgetRenderer
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };
         }
-        return tree.canvasSurface(command.id).command(command.action);
+        switch (command.action.type) {
+          case "draw":
+          case "read-pixels":
+          case "write-pixels":
+          case "encode-png":
+          case "decode-image":
+            return tree.canvasSurface(command.id).command(command.action);
+          default:
+            throw new Error(`Skia Canvas does not support ${command.action.type}`);
+        }
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };

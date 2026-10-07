@@ -186,3 +186,31 @@ test("host image ingress paints directly and consumes images on replacement and 
   expect(rejectedReleases).toBe(1);
   current.dispose();
 });
+
+test("persistent Painter resolves theme colors and rejects unavailable drawing before mutation", async () => {
+  const { Paint, Path } = await import("../../gui/drawing.ts");
+  const current = fixture();
+  const drawing = canvasDrawing(current.canvas);
+  try {
+    drawing.paint((p) => p.clear(Color.accent));
+    const accent = themePalette("light").accent;
+    expect(Array.from(drawing.readPixels(0, 0, 1, 1).data)).toEqual([
+      ...accent.rgb,
+      Math.round(accent.opacity * 255),
+    ]);
+    const before = drawing.encodePng();
+    expect(() =>
+      drawing.paint((p) => {
+        p.clear(Color.hex("#ffffff"));
+        p.drawPath(new Path().moveTo(0, 0).lineTo(1, 1), new Paint());
+      }),
+    ).toThrow("does not support drawPath");
+    expect(drawing.encodePng()).toEqual(before);
+    expect(() => drawing.readPixels(-1, 0, 1, 1)).toThrow("out of bounds");
+    expect(() =>
+      drawing.writePixels({ width: 2, height: 1, data: new Uint8ClampedArray(4) }),
+    ).toThrow("dimensions");
+  } finally {
+    current.dispose();
+  }
+});

@@ -16,7 +16,7 @@ import {
 } from "../canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../../canvas.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
-import { schemeAt } from "./computed-color.ts";
+import { schemeAt, computedRgba } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
   HOST_PRESENTED_EVENT,
@@ -238,11 +238,17 @@ export class DomCanvasSurface {
       case "decode-image": {
         const record = this.#skia;
         if (this.#disposed || !record) throw new Error("Canvas drawing storage is not ready");
-        return executeCanvasDrawing(record.kit, record.presentation.surface, action, () => {
-          record.presentation.surface.flush();
-          record.presentation.present();
-          invalidateHostedDescendant(this.#element);
-        });
+        return executeCanvasDrawing(
+          record.kit,
+          record.presentation.surface,
+          action,
+          () => {
+            record.presentation.surface.flush();
+            record.presentation.present();
+            invalidateHostedDescendant(this.#element);
+          },
+          (value) => computedRgba(this.#element, value),
+        );
       }
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {

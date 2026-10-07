@@ -24,7 +24,9 @@ export class CanvasDrawing {
     return canvasModes(this.canvas).drawingAction(action);
   }
 
-  /** Paint over the current artwork. The Painter expires when this call ends. */
+  /** Paint over the current artwork. The Painter expires when this call ends.
+   * Solid shapes, images, transforms and rectangular clips are supported;
+   * unavailable commands/effects reject the batch before drawing. */
   paint(draw: (painter: Painter) => void): void {
     const id = nextSurface--;
     const recording = new RecordingSurface({ images: "bytes", metrics: "reject" });
@@ -51,7 +53,8 @@ export class CanvasDrawing {
 
   /** Validate/decode an encoded image before changing any artwork. */
   decodeImage(bytes: Uint8Array): Bitmap {
-    this.action({ type: "decode-image", bytes });
+    const result = this.action({ type: "decode-image", bytes });
+    if (result.type !== "canvas-size") throw new Error("Canvas returned no decoded image");
     return new Bitmap(new Uint8Array(bytes));
   }
 

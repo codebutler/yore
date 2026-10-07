@@ -19,14 +19,16 @@ export function stampBounds(x: number, y: number, size: number) {
 export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: string) {
   const W = pixels.width;
   const H = pixels.height;
-  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= W || y >= H)
+    return false;
   const data = pixels.data;
   const at = (px: number, py: number) => (py * W + px) * 4;
 
   const sIdx = at(x, y);
   const seed = [data[sIdx], data[sIdx + 1], data[sIdx + 2], data[sIdx + 3]];
   const tgt = hexToRGBA(targetHex);
-  if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3]) return;
+  if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3])
+    return false;
 
   const matches = (i: number) =>
     data[i] === seed[0] &&
@@ -67,6 +69,7 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
       rx++;
     }
   }
+  return true;
 }
 
 export function hexToRGBA(hex: string) {

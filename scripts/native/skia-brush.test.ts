@@ -1,4 +1,5 @@
-import { Canvas, RecordingRenderer } from "../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { canvasDrawing, claimCanvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { executeCanvasDrawing } from "../../sdk/platform/renderer/canvas-drawing.ts";
 import { expect, test } from "bun:test";

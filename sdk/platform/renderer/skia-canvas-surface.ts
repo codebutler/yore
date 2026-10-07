@@ -3,7 +3,7 @@ import type {
   SkiaImage as Image,
   SkiaSurface as Surface,
 } from "./skia-api.ts";
-import type { CanvasSurfaceAction, RenderResult } from "./types.ts";
+import type { CanvasSurfaceAction, RenderResult, ThemeColor, RgbColor } from "./types.ts";
 import { executeCanvasDrawing } from "./canvas-drawing.ts";
 import { CanvasBackingCommittedError } from "./canvas-surface-contract.ts";
 
@@ -25,6 +25,7 @@ export class SkiaCanvasSurface {
     height: number,
     readonly isAttached: () => boolean,
     readonly invalidate: () => void,
+    readonly resolveColor?: (color: ThemeColor) => RgbColor,
   ) {
     const [w, h] = dimensions(width, height);
     const surface = kit.MakeSurface(w, h);
@@ -35,10 +36,16 @@ export class SkiaCanvasSurface {
   command(action: CanvasSurfaceAction): RenderResult {
     this.#assertLive();
     if (!this.isAttached()) throw new Error("Canvas drawing target is stale");
-    return executeCanvasDrawing(this.kit, this.#surface, action, () => {
-      this.#surface.flush();
-      this.presentImage(this.#surface.makeImageSnapshot());
-    });
+    return executeCanvasDrawing(
+      this.kit,
+      this.#surface,
+      action,
+      () => {
+        this.#surface.flush();
+        this.presentImage(this.#surface.makeImageSnapshot());
+      },
+      this.resolveColor,
+    );
   }
 
   /** Host-only GPU image ingress. Takes ownership even when this generation

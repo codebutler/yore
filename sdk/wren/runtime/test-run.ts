@@ -223,6 +223,9 @@ export interface TestRun {
   /** A tray Store's history as its window's History panel last heard it
    *  (F16 § 10.5): null until the Store posted one. */
   storeHistory(formId: string, trayId: string): unknown;
+  /** A tray Share's session as the VM last posted it (`wrench.share`):
+   *  invite, role, state, hostName, members. */
+  share(formId: string, trayId: string): unknown;
   /** A PictureBox's picture as it last committed it (the PictureCommand[]
    *  its canvas shows), by control name: its drawing is committed a moment
    *  after the last draw call, so this waits for it. */
@@ -632,6 +635,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }[] = [];
   /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
   const storeHistories = new Map<string, unknown>();
+  /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
+  const shares = new Map<string, unknown>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
   /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
   const fileTypes = new Map<string, string>(
@@ -947,6 +952,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         storeHistories.set(`${fid}/${id}`, timeline);
         return null;
       }),
+      // A tray Share's session as the VM posts it (F16 § 7.5): kept per
+      // form and tray item, for a test to read (share).
+      "wrench.share": json((fid: string, id: string, state: unknown) => {
+        shares.set(`${fid}/${id}`, state);
+        return null;
+      }),
+      // A tray Share with no invite of its own: a test run is never opened
+      // with one, so it hosts.
+      "wrench.invite": json(() => null),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
@@ -1544,6 +1558,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
           await w.fn({ change: { path } });
       await settled();
+    },
+    share(formId, trayId) {
+      return shares.get(`${formId}/${trayId}`) ?? null;
     },
     storeHistory(formId, trayId) {
       return storeHistories.get(`${formId}/${trayId}`) ?? null;

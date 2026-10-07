@@ -95,6 +95,17 @@ function fit(member: ConnectMember, row: ConnectRow): { score: number; asText: b
   if (!row.type) return { score: 0, asText: false };
   if (!type) return { score: 0, asText: false };
   if (type.kind === "any") return { score: 0, asText: false };
+  // A member that may be one of several things (a widget's `text`: a
+  // String, a Run or a list of them) fits where any of them does — not as
+  // closely as a certain one.
+  if (type.kind === "union" && !type.of.every((t) => t.kind === "literal")) {
+    let best = { score: 0, asText: false };
+    for (const t of type.of) {
+      const one = fit({ ...member, type: t }, row);
+      if (one.score > best.score) best = one;
+    }
+    return { score: Math.min(best.score, 2), asText: best.asText };
+  }
   // An enum row takes a literal (or a union of them), not any String.
   if (row.type.kind === "union") {
     const inner = held(type) ?? type;
@@ -144,12 +155,14 @@ export function connectCandidates(
       const sameName =
         member.name !== "" && member.name.toLowerCase() === row.key.toLowerCase() ? 1 : 0;
       // Same name first, then by fit; a cell on an input ranks ↔ first.
-      const rank =
-        sameName * 100 +
-        score * 10 +
-        (twoWay ? 5 : 0) +
-        (PRIMARY_KEYS.has(row.key) ? 3 : 0) +
-        (row.key === "items" ? 1 : 0);
+      // A member named like the row is the row's, whatever its fit; the
+      // rest rank by fit, then two-way, then the content rows, Items first.
+      const rank = sameName
+        ? 1000 + (PRIMARY_KEYS.has(row.key) ? 3 : 0)
+        : score * 10 +
+          (twoWay ? 5 : 0) +
+          (PRIMARY_KEYS.has(row.key) ? 3 : 0) +
+          (row.key === "items" ? 1 : 0);
       scored.push({
         candidate: {
           key: row.key,

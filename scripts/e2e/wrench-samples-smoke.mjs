@@ -328,6 +328,9 @@ async function click(label, form) {
 }
 
 const results = [];
+// The designer's tray strip and cords need the room (the default viewport is
+// too short for the strip under the Artboard).
+ab("set", "viewport", "1440", "900");
 // Page-side copies of the text probes, for the inline waits below (an
 // evaluated function cannot see this script's own functions).
 ab("eval", `window.__smokeRunText = ${runText}; window.__smokeDialogText = ${dialogText}; true`);
@@ -463,7 +466,6 @@ results.push(
 // The drag goes through raw CDP (a right-button drag with the pointer held).
 evaluate(killWrench);
 await sleep(500);
-ab("set", "viewport", "1440", "900");
 await evaluate(openSample, "rolodex.wrench");
 await sleep(2500);
 const designRect = (match) =>

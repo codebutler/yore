@@ -59,10 +59,10 @@ describe("connectCandidates", () => {
     });
   });
 
-  test("a same-named member wins: a control's text onto another's Text", () => {
+  test("a same-named member wins: a control's text onto another's Text (a widget's text may be a Run too)", () => {
     const control: ConnectMember[] = [
       { name: "enabled", type: BOOL },
-      { name: "text", type: STRING },
+      { name: "text", type: { kind: "union", of: [STRING, cls("Run"), cls("List", "String")] } },
       { name: "visible", type: BOOL },
     ];
     const rows = connectCandidates("nameBox", control, labelRows);

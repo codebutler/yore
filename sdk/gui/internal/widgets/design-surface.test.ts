@@ -7,6 +7,7 @@ import { Slider } from "./slider.ts";
 import {
   DesignSurface,
   type DesignChange,
+  type DesignConnect,
   type DesignItem,
   type DesignTool,
 } from "./design-surface.ts";
@@ -1021,4 +1022,101 @@ describe("a slot that lays out its own children", () => {
     expect(changes.at(-1)).toMatchObject({ type: "create", parent: "bar", slot: "", index: 1 });
     mounted.dispose();
   });
+});
+
+// ── The connect gesture (F16 § 8.4) ──────────────────────────────────────
+function connectSetup() {
+  const s = setup();
+  const capture = s.surface.childNodes[3];
+  const bounds = { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 };
+  const samples: DesignConnect[] = [];
+  const menus: string[] = [];
+  s.surface.onConnect((sample) => samples.push(sample));
+  s.surface.onContextMenu((sample) => menus.push(String(sample.itemId)));
+  const press = (
+    phase: "down" | "move" | "up" | "cancel",
+    x: number,
+    y: number,
+    button: number,
+    ctrl = false,
+  ) => {
+    if (phase === "down") s.renderer.commandResults.push({ type: "rect", rect: bounds });
+    s.renderer.emit({
+      type: "pointer",
+      id: capture.id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button,
+      buttons: phase === "up" ? 0 : button === 2 ? 2 : 1,
+      clientX: x,
+      clientY: y,
+      pressure: 0.5,
+      bounds,
+      modifiers: { ctrl, meta: false, shift: false, alt: false },
+    });
+  };
+  const contextPress = (x: number, y: number) => {
+    // onRightClick measures the capture, then the surface hit-tests.
+    s.renderer.commandResults.push({ type: "rect", rect: bounds });
+    s.renderer.commandResults.push({ type: "rect", rect: bounds });
+    s.renderer.emit({
+      type: "context-press",
+      id: capture.id,
+      clientX: x,
+      clientY: y,
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  };
+  return { ...s, press, contextPress, samples, menus };
+}
+
+test("a right-button drag past the threshold is a connect drag: begin, moves, end over the item under the pointer", () => {
+  const s = connectSetup();
+  s.press("down", 35, 35, 2);
+  // macOS sends the context menu on the press: held while the drag may begin.
+  s.contextPress(35, 35);
+  expect(s.menus).toEqual([]);
+  s.press("move", 36, 35, 2);
+  expect(s.samples).toEqual([]);
+  s.press("move", 60, 90, 2);
+  expect(s.samples.map((c) => [c.phase, c.over])).toEqual([
+    ["begin", null],
+    ["move", null],
+  ]);
+  s.press("move", 115, 35, 2);
+  s.press("up", 115, 35, 2);
+  expect(s.samples.map((c) => [c.from, c.phase, c.x, c.y, c.over])).toEqual([
+    ["a", "begin", 60, 90, null],
+    ["a", "move", 60, 90, null],
+    ["a", "move", 115, 35, "b"],
+    ["a", "end", 115, 35, "b"],
+  ]);
+  // The held menu was dropped with the drag; no selection change, no gesture.
+  expect(s.menus).toEqual([]);
+  expect(s.selection.get()).toEqual([]);
+  expect(s.changes).toEqual([]);
+  s.mounted.dispose();
+});
+
+test("a right-click that does not drag opens the context menu on release; a Ctrl-click selects", () => {
+  const s = connectSetup();
+  s.press("down", 35, 35, 2);
+  s.contextPress(35, 35);
+  expect(s.menus).toEqual([]);
+  s.press("up", 35, 35, 2);
+  expect(s.menus).toEqual(["a"]);
+  expect(s.samples).toEqual([]);
+  // Ctrl + primary, released in place: the click it looked like.
+  s.press("down", 115, 35, 0, true);
+  s.press("up", 115, 35, 0, true);
+  expect(s.selection.get()).toEqual(["b"]);
+  expect(s.samples).toEqual([]);
+  // A press on the empty surface is never a connect: the usual marquee.
+  s.press("down", 150, 120, 2);
+  s.press("move", 170, 140, 2);
+  s.press("up", 170, 140, 2);
+  expect(s.samples).toEqual([]);
+  s.mounted.dispose();
 });

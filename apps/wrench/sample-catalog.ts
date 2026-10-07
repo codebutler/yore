@@ -216,6 +216,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "user",
   },
   {
+    file: "shopping-list.wrench",
+    title: "Shopping List",
+    description: "Two people, one list: a tray Share hosts a session, a Store shares through it.",
+    icon: "user-plus",
+  },
+  {
     file: "habits.wrench",
     title: "Habits",
     description: "A Store, a Timer and queries: one-way row formulas, a module's streak.",

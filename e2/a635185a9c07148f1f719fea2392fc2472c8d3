@@ -1,0 +1,21 @@
+sdk/gui/internal/widgets/list-view.test.ts
+  s_14381e875138e7::t_78bb365685761c 60-66
+sdk/gui/internal/widgets/list-view.ts
+  s_14381e875138e7::t_05ab104b8a290f 81,817-820
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2a635185a9c07148f1f719fea2392fc2472c8d3",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -56,7 +56,7 @@ export function richTabTarget(
 ): RichTabTarget | null {
   const chain = ancestors(root, selection.focus);
   for (let index = chain.length - 1; index >= 0; index--) {
-    const { node, path } = chain[index];
+    const { node } = chain[index];
     if (node.namespace !== html) continue;
     if (node.tagName === "LI") return { kind: "list" };
     if (!cellTags.has(node.tagName ?? "")) continue;

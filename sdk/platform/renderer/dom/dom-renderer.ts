@@ -3158,7 +3158,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     };
     const lease = terminalSurfaceLeases.get(attachment.id);
-    const surface = lease?.surface ?? new TerminalSurface(attachment.element, state, events);
+    const surface =
+      lease?.surface ?? new TerminalSurface(attachment.element, state, events, attachment.id);
     if (lease) {
       surface.rebind(attachment.element, events);
       lease.owner = attachment;

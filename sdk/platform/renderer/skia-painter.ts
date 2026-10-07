@@ -1,3 +1,4 @@
+import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
@@ -87,6 +88,7 @@ export class SkiaPainter {
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  terminal: (id: WidgetId) => SkiaTerminal | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
@@ -1096,6 +1098,7 @@ export class SkiaPainter {
               this.editorFocused(id),
             );
           }
+          this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
             richText.sync(content);

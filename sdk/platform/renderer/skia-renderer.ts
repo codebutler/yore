@@ -496,10 +496,14 @@ export class SkiaTree {
       stageSliderSnapshot(stageCheckSnapshot(root), () => undefined, pendingSliders),
     );
     for (const id of pendingSliders) this.pendingSliderProjections.add(id);
-    this.images = new SkiaImages(target.kit, (source, signal) => {
-      if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
-      return target.assets.read(source, signal);
-    });
+    this.images = new SkiaImages(
+      target.kit,
+      (source, signal) => {
+        if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
+        return target.assets.read(source, signal);
+      },
+      target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+    );
     let cachedBase: ThemePalette | null = null;
     let cachedAccent: RgbColor | undefined;
     let cachedPalette: ThemePalette = target.palette;

@@ -1,5 +1,5 @@
 // FancyText picker and semantic renderer entry points shared by document apps.
-// Native SVG realization lives in sdk/platform/renderer/dom/fancy-text.ts.
+// Native SVG realization lives in sdk/platform/renderer/fancy-text.ts.
 
 import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
@@ -8,7 +8,7 @@ import {
   FANCY_TEXT_STYLES,
   renderFancyText,
   type FancyTextStyle,
-} from "../platform/renderer/dom/fancy-text.ts";
+} from "../platform/renderer/fancy-text.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export { FANCY_TEXT_STYLES };

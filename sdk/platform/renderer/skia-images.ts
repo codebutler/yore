@@ -1,4 +1,4 @@
-import type { SkiaApi as CanvasKit, SkiaImage as Image } from "./skia-api.ts";
+import type { SkiaApi as CanvasKit, SkiaImage as Image, SkiaSvgDocument } from "./skia-api.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { WidgetId } from "./types.ts";
 
@@ -27,7 +27,45 @@ export class SkiaImages<TKey = WidgetId> {
   constructor(
     private readonly kit: CanvasKit,
     private readonly read: (source: string, signal: AbortSignal) => Promise<Uint8Array>,
+    /** SVG documents, where the host draws them: an SVG file is an image a
+     *  browser shows too (Clipart's picker), which no codec decodes. */
+    private readonly svg?: (bytes: Uint8Array) => SkiaSvgDocument,
   ) {}
+
+  /** Decode an image, or draw an SVG document into one at its own size
+   * (Chromium's 300×150 default object for one with no size). */
+  #decode(bytes: Uint8Array): Image | null {
+    const image = this.kit.MakeImageFromEncoded(bytes);
+    if (image || !this.svg) return image;
+    const head = new TextDecoder().decode(bytes.subarray(0, 512));
+    if (!/<svg[\s>]/.test(head)) return null;
+    const document = this.svg(bytes);
+    try {
+      const source = new TextDecoder().decode(bytes);
+      const box = /\bviewBox\s*=\s*["'][^"']*?([\d.]+)[\s,]+([\d.]+)\s*["']/.exec(
+        /<svg\b[^>]*>/.exec(source)?.[0] ?? "",
+      );
+      const ratio =
+        box && Number(box[1]) > 0 && Number(box[2]) > 0 ? Number(box[1]) / Number(box[2]) : 2;
+      const width = Math.max(
+        1,
+        Math.round(document.width ?? (document.height ? document.height * ratio : 300)),
+      );
+      const height = Math.max(1, Math.round(document.height ?? width / ratio));
+      const surface = this.kit.MakeSurface(width, height);
+      if (!surface) return null;
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(this.kit.TRANSPARENT);
+        document.render(canvas, 0, 0, width, height);
+        return surface.makeImageSnapshot();
+      } finally {
+        surface.dispose();
+      }
+    } finally {
+      document.delete();
+    }
+  }
 
   get pending(): number {
     return [...this.#entries.values()].filter((entry) => entry.pending).length;
@@ -69,10 +107,10 @@ export class SkiaImages<TKey = WidgetId> {
         const bytes = await this.read(source, entry.abort.signal);
         // A provider may ignore abort; stale completions must never decode or publish.
         if (this.#entries.get(id) !== entry) return;
-        image = this.kit.MakeImageFromEncoded(bytes);
+        image = this.#decode(bytes);
         if (!image) throw new Error(`Could not decode image: ${source}`);
       } else if ("encoded" in source) {
-        image = this.kit.MakeImageFromEncoded(source.encoded);
+        image = this.#decode(source.encoded);
         if (!image) throw new Error("Could not decode encoded scene image");
       } else {
         const kit = this.kit;

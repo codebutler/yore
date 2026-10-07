@@ -11,6 +11,7 @@ import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-hos
 import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type {
   RichTextAction,
+  RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextLinkInfo,
   RichTextRange,
@@ -31,6 +32,7 @@ import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
+import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
 import { EditorClicks } from "./editor-clicks.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
@@ -65,6 +67,8 @@ type RichTextEvent = Extract<
       | "rich-text-selection"
       | "rich-text-paste"
       | "rich-text-link"
+      | "rich-text-embed"
+      | "rich-text-embed-geometry"
       | "rich-text-context-menu";
   }
 >;
@@ -107,12 +111,6 @@ const UNAVAILABLE = new Set<RichTextAction["type"]>([
   "checkpoint-nodes",
   "read-document",
   "read-nodes",
-  "read-embed-rect",
-  "read-embed-layout",
-  "read-embed-attribute",
-  "replace-embed",
-  "remove-embed",
-  "set-embed-layout",
   "export-pdf",
 ]);
 
@@ -175,6 +173,9 @@ export class SkiaRichText {
     selection: RichTextTreeSelection;
     /** The link a plain click began on: releasing over it opens it. */
     readonly link: { readonly href: string; readonly path: string } | null;
+    /** The press count (two: a double click) and the object it began on. */
+    readonly clicks: number;
+    readonly object: string | null;
   } | null = null;
 
   constructor(
@@ -222,11 +223,128 @@ export class SkiaRichText {
       () => services.invalidate(),
       (layout) => {
         this.#presentedTheme = this.#layoutThemes.get(layout) ?? null;
-        queueMicrotask(() => this.#publishSelection());
+        queueMicrotask(() => {
+          this.#publishSelection();
+          this.#publishObjectGeometry();
+        });
       },
     );
     this.#owner = this.#surface.owner;
     this.#observe(this.#surface.open(html));
+  }
+
+  // ── embedded objects ────────────────────────────────────────────────────
+  // As in the browser's projection, an object's id lives as long as the
+  // presentation it was read from: a new presentation mints new ids and
+  // drops the object selection.
+  #objectIds: {
+    readonly root: RichTextTreeNode;
+    readonly byPath: Map<string, string>;
+    readonly byId: Map<string, readonly number[]>;
+  } | null = null;
+  #objectSeq = 0;
+  #selectedObject: string | null = null;
+  #lastGeometry: string | null = null;
+
+  #objectTable() {
+    const root = this.#presented().presentation.root;
+    if (this.#objectIds?.root !== root) {
+      this.#objectIds = { root, byPath: new Map(), byId: new Map() };
+      this.#selectedObject = null;
+    }
+    return this.#objectIds;
+  }
+
+  #objectId(path: readonly number[]): string {
+    const table = this.#objectTable();
+    const key = path.join("/");
+    let id = table.byPath.get(key);
+    if (!id) {
+      id = `e${++this.#objectSeq}`;
+      table.byPath.set(key, id);
+      table.byId.set(id, path);
+    }
+    return id;
+  }
+
+  #objectNode(
+    id: string,
+  ): { readonly node: RichTextTreeNode; readonly path: readonly number[] } | null {
+    const path = this.#objectTable().byId.get(id);
+    if (!path) return null;
+    let node: RichTextTreeNode | undefined = this.#presented().presentation.root;
+    for (const index of path) node = node?.childNodes[index];
+    return node && isRichEmbed(node) ? { node, path } : null;
+  }
+
+  #objectInfo(id: string): RichTextEmbedInfo | null {
+    const found = this.#objectNode(id);
+    if (!found) return null;
+    const key = found.path.join("/");
+    const box = this.#surface.objectBoxes()?.boxes.find(({ path }) => path.join("/") === key);
+    if (!box) return null;
+    const root = this.#presented().presentation.root;
+    return {
+      id,
+      kind: found.node.tagName === "svg" ? "fancytext" : "clipart",
+      from: this.#offsetOf(root, { path: found.path, offset: 0 }) ?? 0,
+      rect: box.rect,
+    };
+  }
+
+  /** The object whose art is under a viewport position, or null. */
+  #objectAt(x: number, y: number): RichTextEmbedInfo | null {
+    const objects = this.#surface.objectBoxes();
+    if (!objects || objects.revision !== this.#owner.presented?.state.revision) return null;
+    const box = objects.boxes.find(
+      ({ rect }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom,
+    );
+    return box ? this.#objectInfo(this.#objectId(box.path)) : null;
+  }
+
+  /** Report the selected object's box whenever it changes (a scroll, a
+   * re-layout) and null once there is none. */
+  #publishObjectGeometry(): void {
+    if (this.#disposed || !this.#owner.presented) return;
+    this.#objectTable();
+    const info = this.#selectedObject ? this.#objectInfo(this.#selectedObject) : null;
+    if (!info) this.#selectedObject = null;
+    const geometry = info ? { id: info.id, rect: info.rect } : null;
+    const key = JSON.stringify(geometry);
+    if (key === this.#lastGeometry) return;
+    this.#lastGeometry = key;
+    this.services.emit({ type: "rich-text-embed-geometry", id: this.id, geometry });
+    this.services.invalidate();
+  }
+
+  /** The selected object's outline: a 2px dashed accent ring 2px outside its
+   * art, as the word processor's `.selected` rule draws it. */
+  #drawObjectOutline(canvas: SkiaCanvas): void {
+    if (!this.#owner.presented) return;
+    const info = this.#selectedObject ? this.#objectInfo(this.#selectedObject) : null;
+    if (!info) return;
+    const { kit } = this.services;
+    const paint = new kit.Paint();
+    const dash = kit.PathEffect.MakeDash([6, 6]);
+    try {
+      paint.setStyle(kit.PaintStyle.Stroke);
+      paint.setStrokeWidth(2);
+      paint.setAntiAlias(true);
+      paint.setPathEffect(dash);
+      paint.setColor(this.services.color({ token: "accent", opacity: 1 }));
+      const { rect } = info;
+      canvas.drawRRect(
+        kit.RRectXY(
+          kit.LTRBRect(rect.left - 3, rect.top - 3, rect.right + 3, rect.bottom + 3),
+          4,
+          4,
+        ),
+        paint,
+      );
+    } finally {
+      paint.delete();
+      dash.delete();
+    }
   }
 
   /** Embedded art's SVG documents, parsed once per source and kept until the
@@ -356,6 +474,17 @@ export class SkiaRichText {
       focused && this.#editable && this.#blink.visible,
       this.#highlightRects(),
     );
+    canvas.save();
+    try {
+      canvas.clipRect(
+        kit.LTRBRect(box.left, box.top, box.right, box.bottom),
+        kit.ClipOp.Intersect,
+        false,
+      );
+      this.#drawObjectOutline(canvas);
+    } finally {
+      canvas.restore();
+    }
   }
 
   #themeKey(): string {
@@ -672,7 +801,7 @@ export class SkiaRichText {
         selection,
         selectedText: moved ? "" : richRangeText(snapshot.presentation.root, snapshot.selection),
         link: caret === null ? null : this.#linkAt(caret),
-        embed: null,
+        embed: x === null || y === null ? null : this.#objectAt(x, y),
         editable: this.#editable,
       },
     });
@@ -751,6 +880,8 @@ export class SkiaRichText {
         origin,
         selection,
         link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
+        clicks,
+        object: this.#objectAt(x, y)?.id ?? null,
       };
       this.#surface.setProvisional(hit.revision, selection);
       this.#blink.reset();
@@ -777,6 +908,22 @@ export class SkiaRichText {
     const link = gesture.link && this.#linkUnder(x, y);
     if (link && link.path === gesture.link!.path)
       this.services.emit({ type: "rich-text-link", id: this.id, href: link.href });
+    // Every click reports the object it was on, or null (the browser's click
+    // event on an embed or beside one); a second press on one is its double
+    // click.
+    const object = this.#objectAt(x, y);
+    const clicked = object && object.id === gesture.object ? object : null;
+    this.services.emit({
+      type: "rich-text-embed",
+      id: this.id,
+      embed: clicked ? { ...clicked, double: false } : null,
+    });
+    if (clicked && gesture.clicks === 2)
+      this.services.emit({
+        type: "rich-text-embed",
+        id: this.id,
+        embed: { ...clicked, double: true },
+      });
     this.#observe(
       this.#owner
         // Commit after the input queued before it. A selection-only change in
@@ -827,6 +974,7 @@ export class SkiaRichText {
   scroll(dx: number, dy: number): void {
     this.#check();
     this.#surface.scrollBy(dx, dy);
+    this.#publishObjectGeometry();
   }
 
   /** The editor's caret in the viewport's coordinates, or null without one. */
@@ -1013,13 +1161,39 @@ export class SkiaRichText {
           ),
         };
       }
-      case "read-selected-embed":
-        // No presented document holds an embed yet (the layout refuses them),
-        // so none can be selected.
-        return { type: "embed", value: null };
+      case "read-selected-embed": {
+        this.#objectTable();
+        const id = this.#selectedObject;
+        return { type: "embed", value: id ? this.#objectInfo(id) : null };
+      }
       case "select-embed":
-        if (action.embedId !== null) throw new SkiaRichTextUnavailableError("select-embed");
+        this.#objectTable();
+        this.#selectedObject =
+          action.embedId !== null && this.#objectNode(action.embedId) ? action.embedId : null;
+        this.#publishObjectGeometry();
+        this.services.invalidate();
         return null;
+      case "read-embed-rect":
+        return { type: "rect", value: this.#objectInfo(action.embedId)?.rect ?? null };
+      case "read-embed-layout": {
+        const found = this.#objectNode(action.embedId);
+        const float = found ? richEmbedPlacement(found.node).float : "none";
+        return { type: "string", value: float === "none" ? "inline" : float };
+      }
+      case "read-embed-attribute":
+        return {
+          type: "nullable-string",
+          value: this.#objectNode(action.embedId)?.node.attributes[action.name] ?? null,
+        };
+      case "replace-embed":
+        return {
+          type: "nullable-string-task",
+          value: this.#replaceObject(action.embedId, action.html),
+        };
+      case "remove-embed":
+        return { type: "string-task", value: this.#removeObject(action.embedId) };
+      case "set-embed-layout":
+        return { type: "string-task", value: this.#layoutObject(action.embedId, action.layout) };
       case "set-highlights": {
         const snapshot = this.#presented();
         if (!action.ranges.length) {
@@ -1082,6 +1256,73 @@ export class SkiaRichText {
       }),
     );
     return true;
+  }
+
+  /** An object's span in the presented document, for an owner command. */
+  #objectRange(id: string): { readonly from: number; readonly to: number } {
+    this.#requireEditable();
+    const found = this.#objectNode(id);
+    if (!found) throw new Error("Rich object identity is stale");
+    const from = this.#offsetOf(this.#presented().presentation.root, {
+      path: found.path,
+      offset: 0,
+    });
+    if (from === null) throw new Error("Rich object has no document span");
+    return { from, to: from + 1 };
+  }
+
+  /** The id of the object now at an offset, in the presentation on screen. */
+  #objectIdAt(from: number): string | null {
+    const root = this.#presented().presentation.root;
+    for (const { path } of this.#surface.objectBoxes()?.boxes ?? [])
+      if (this.#offsetOf(root, { path, offset: 0 }) === from) return this.#objectId(path);
+    return null;
+  }
+
+  async #replaceObject(id: string, html: string): Promise<string | null> {
+    const range = this.#objectRange(id);
+    const before = this.#presented().state.revision;
+    const result = await this.#owner.apply({
+      session: this.#owner.session,
+      baseRevision: before,
+      command: { type: "replace-embed", html, range },
+    });
+    this.#check();
+    if (result.state.revision === before) return null;
+    const replacement = this.#objectIdAt(range.from);
+    if (!replacement) throw new Error("Rich replacement has no presented object");
+    return replacement;
+  }
+
+  async #removeObject(id: string): Promise<string> {
+    const range = this.#objectRange(id);
+    const result = await this.#owner.apply({
+      session: this.#owner.session,
+      baseRevision: this.#presented().state.revision,
+      command: {
+        type: "replace",
+        label: "Delete object",
+        range,
+        content: { type: "text", text: "" },
+      },
+    });
+    this.#check();
+    return result.current.source;
+  }
+
+  async #layoutObject(id: string, layout: "left" | "right" | "inline"): Promise<string> {
+    const range = this.#objectRange(id);
+    await this.#owner.apply({
+      session: this.#owner.session,
+      baseRevision: this.#presented().state.revision,
+      command: { type: "set-embed-layout", layout, range },
+    });
+    this.#check();
+    const current = this.#objectIdAt(range.from);
+    if (!current) throw new Error("Rich layout has no presented object");
+    this.#selectedObject = current;
+    this.#publishObjectGeometry();
+    return current;
   }
 
   #format(command: RichTextFormatCommand, value?: string): void {

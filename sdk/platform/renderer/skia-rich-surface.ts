@@ -225,6 +225,32 @@ export class SkiaRichSurface {
     return view ? view.layout.treeRanges(selection) : [];
   }
 
+  /** The embedded objects of the presentation on screen, their art's boxes in
+   * the viewport's coordinates, with the presentation's revision. */
+  objectBoxes(): {
+    readonly revision: number;
+    readonly boxes: readonly { readonly path: readonly number[]; readonly rect: Rect }[];
+  } | null {
+    const view = this.#presentation.view;
+    if (!view || this.resizePending) return null;
+    const dx = this.#viewport.left - this.#scroll.x,
+      dy = this.#viewport.top - this.#scroll.y;
+    return {
+      revision: view.revision,
+      boxes: view.layout.objects.map(({ path, left, top, width, height }) => ({
+        path,
+        rect: {
+          left: left + dx,
+          top: top + dy,
+          width,
+          height,
+          right: left + dx + width,
+          bottom: top + dy + height,
+        },
+      })),
+    };
+  }
+
   /** A viewport position in document coordinates (`rangeRects`'). */
   documentPoint(x: number, y: number): { readonly x: number; readonly y: number } {
     return {

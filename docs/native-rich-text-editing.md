@@ -3608,3 +3608,94 @@ raw CDP, both `navigator.platform` paths):
   requested caret (`richContextMenuTarget`, `rich-context-target.ts`, unit
   tested); the select is queued before any menu command, so later commands act
   on it.
+
+### Page on the Skia renderer: mounting (step 1)
+
+The Skia renderer now realizes `RichTextEditor` itself. There is still one
+Page app, one widget and one shared `RichEditingController`; nothing in
+`apps/page` knows which renderer drew it.
+
+- **Admission.** `skia-capability-admission.ts` admits a `rich-text-editor`
+  whose profile is `word-processor` (one with no profile is still refused).
+  Document content is admitted later, per presentation, by the native profile
+  compiler, which throws before allocating shapes for anything it cannot draw.
+- **The port.** `SkiaRichText` (`skia-rich-text.ts`) is one per mounted editor
+  in `SkiaTree.richTexts`, created on first use because the shared owner
+  needs the awaited UI environment. It attaches a `SkiaRichSurface` to the
+  widget's owner through `inputs.attachRichEditing`, opens the widget's
+  `richTextHtml`, follows the widget's content box (a width change re-lays out
+  through the owner's queue), and is retired with the environment's awaited
+  teardown when the node detaches or the tree stops. The painter draws it with
+  the word-processor recipe's input-colour background (a faint accent wash over
+  the window colour when read only), the selection at accent/0.3 and the caret
+  while focused. A palette or colour-scheme change lays the same revision out
+  again, because document colours are resolved when the layout is prepared.
+- **Commands** answer from the owner's confirmed snapshots, mirroring the DOM
+  renderer's shared-owner bodies: read/checkpoint/load/receive HTML, history
+  and undo/redo, offset text, length, selection read/write, `format`,
+  `textColor`, format state, inline insertion, link read/write, replacement
+  batches and plain-text paste. `format`, `textColor` and history actions
+  report `rich-text-input` with the same input types the DOM reports (now one
+  shared module, `rich-text-input-type.ts`), so Page marks the document edited
+  and saves. Selection changes report `rich-text-selection` after each
+  installed presentation. `focus` and the host rectangle are the renderer's.
+- **Rendered and selected text without a DOM.** `rich-rendered-text.ts` gives
+  `plainText()` (`innerText`: collapsed white space, BR as a line break, two
+  breaks around a P and one around other blocks, the largest at each run) and
+  `selectedText()` (a Range's `toString()`: text nodes only). Chromium on the
+  same nine fixtures, including Page's own document, returned byte-identical
+  strings; Page's status bar reads 23 words / 146 chars on both renderers'
+  text for the journey document. (The browser Page window showed
+  20 words / 140 chars for that document right after `openFile`, while its
+  editor's `innerText` measured 23 / 146 — a stale browser status, not this
+  read; noted for follow-up.)
+- **Refused by name.** These throw (or reject) `SkiaRichTextUnavailableError`
+  naming the action: `checkpoint-nodes`, `read-nodes`, `read-document`
+  (Markdown export, `getDocument`), `read-standalone-html` /
+  `checkpoint-html` standalone (HTML export), `export-pdf`, find highlights
+  (`set`/`clear`/`reveal-highlight`), every embed command, and `format` with
+  `copy`/`cut` (clipboard is step 2). `set-html`, `set-document`,
+  `read-standalone-html` and `replace-range` are refused exactly as the DOM
+  renderer refuses them once the shared owner holds the document.
+- **Visible refusal.** When the compiler refuses a presentation, the
+  controller latches the failure as it already did; the port records it and
+  paints, in the danger colour where the document would be, "This document
+  can't be drawn by the Skia renderer yet." and the compiler's reason. Opening
+  such a file: Page's existing contract (a failed load destroys its window and
+  rejects) is unchanged, and the shared file opener now turns an app's
+  rejected `openFile` into its "Can't open" notice, like its two existing
+  refusals, instead of an unhandled rejection that reached the crash screen.
+  That is generic: every app, both renderers. A cancelled install (`CANCELLED`)
+  stays silent.
+
+Evidence (pinned FFI library `/private/tmp/pc-webgl-v3-ffi/libyore-skia.dylib`,
+Skia cache `/private/tmp/pc-skia-1470-cache`, macOS Metal, scale 2):
+
+- `sdk/platform/native/skia/rich-text-editor-mount.test.ts`: 2 tests / 24
+  assertions. A `RichTextEditor` mounted in a real `createSkiaDesktopEnvironment`
+  loads, reads, selects, formats (`<i>Hello</i>`, `formatItalic`), undoes to
+  the exact source, paints ink, and refuses the named actions; a blockquote
+  document rejects `loadHtml` with the compiler's message, paints the refusal
+  and keeps refusing.
+- `scripts/native/page-gpu.test.ts` (`YORE_SKIA_GPU_TESTS=1`): in the SDL/Metal
+  desktop, Page opens a document of headings, bold, italic, a font colour and
+  an inline size; the editor holds focus with its caret drawn; an SDL mouse
+  click on Page's own Bold button bolds a selected word, and Page saves the new
+  bytes; opening a blockquote document through the file opener shows the
+  "Can't open" notice, leaves no Page window behind and does not touch the
+  file. Screenshots: `/tmp/claude/page-shots/page-{opened,formatted,refused}.png`,
+  and the same document in browser Page: `/tmp/claude/page-shots/browser-page.png`.
+- `rich-rendered-text.test.ts` (2 / 11), admission (4 / 39), the rich and
+  native suites (149 tests / 1,318 assertions) and every `skia-*` renderer
+  test (437 pass, 2 skips).
+
+Not done in this step, stated plainly: keyboard, text input, IME and pointer
+editing inside the document are not routed from SDL yet (step 2), so the
+selection in the journey is set programmatically and only toolbar formatting
+is a real input; no physical HID/IME acceptance has been attempted. Blocks
+beyond P/DIV/H1–H6 and inline font formatting (lists, quotes, pre, links,
+decorations, tables, embeds) are refused (step 3). Accessibility and the
+0.21px half-letter-spacing shift remain (step 4). Two native drawing quirks
+seen in these screenshots predate this work and are left alone: Page's
+toolbar Select controls draw their chevrons over their labels, and the first
+frames of a window's opening effect show desktop icons through it.

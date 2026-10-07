@@ -5,7 +5,7 @@ SDL 3.4.16 from the same verified external installation as the desktop renderer.
 No vendor, binary, Skia ABI or native build changes are required.
 
 `sdk/system/audio.ts` continues to own persisted volume/mute and notifications.
-`sdk/platform/audio.ts` dispatches plain tone and PCM operations to the selected
+`sdk/platform/audio.ts` renders tones and dispatches PCM to the selected
 `AudioHost`; browser Web Audio remains its default. The native composition owns
 the exact binding and `createSdlAudio` output. Preferences are restored after
 selecting each session's storage, even when modules survive into another session.
@@ -20,8 +20,9 @@ terminal and idempotent; late writes fail. Executor now closes its PCM player
 when its instance retires and ignores late audio messages.
 
 Native limits are explicit: 64 player owners, integer input rates 8–192 kHz,
-1–8 equally sized planar Float32 channels, at most two seconds per write and two
-seconds of queued input per player. Non-finite samples/formats are rejected;
+1–8 equally sized planar Float32 channels, at most two seconds per streaming write and two
+seconds of queued input per streaming player. Complete finite effects have a
+separate thirty-second limit, including scheduled silence. Non-finite samples/formats are rejected;
 finite samples are clamped to [-1, 1] while interleaving the exact typed-array
 spans. A format change requires draining queued input. Capacity/backpressure and
 device failures throw rather than reporting successful playback.
@@ -29,26 +30,32 @@ device failures throw rather than reporting successful playback.
 ## Shared tone and noise synthesis (#1499)
 
 `sdk/platform/tone-renderer.ts` is the sole tone/noise renderer. It imports no
-browser or native runtime and emits at most 2,048 mono frames per read. Its clock
-and random source are explicit inputs for deterministic headless tests. Both
-hosts consume this source through their existing PCM players; `AudioHost` no
-longer has a `tone` operation. The card-effects bus only authors envelope values.
+browser or native runtime. `renderTone` collects the entire finite effect before
+output is scheduled, using the same renderer exercised by chunk-determinism
+tests. Its random source is an explicit input. Both hosts receive complete PCM;
+`AudioHost` no longer accepts tone descriptions. The card-effects bus only authors
+envelope values.
 
 The renderer handles sine, square, sawtooth, triangle, white/pink noise,
 exponential pitch/filter glides, low/high/band-pass biquads, decay envelopes,
 and absolute `at` scheduling (`at` wins over `delay`; past times start now).
 Native consumes at 48 kHz; browser synthesis follows its context's sample rate.
-The native desktop pump retains its bounded lookahead, flushing and 100 ms final
-device quantum before closing. Browser playback uses bounded PCM turns and
-parks on context state changes while suspended. Session disposal still cancels
-native streams before releasing SDL. Thirty seconds including delay remains
-the maximum tone length and now applies consistently on both hosts.
+Native queues the entire clip, including any silence needed before its requested
+start. The pump only retires the owner after drainage and a 100 ms final device
+quantum. Browser playback schedules one AudioBufferSourceNode with the full
+AudioBuffer at the requested `at` time, including while suspended. There are no
+refill timers or state-change callbacks feeding either output: once scheduled,
+a main-thread stall cannot starve a finite effect. Native disposal still cancels
+streams before releasing SDL. Thirty seconds including delay is the maximum;
+ordinary streaming PCM retains its two-second queue bound.
 
 The system's 4 ms exponential attack and 20 ms tail are preserved. Card tones
 retain their 5 ms linear attack, exponential decay, band-pass Q=1.2, and sweep
 length; their bus gain is applied **after** the envelope. Master gain/mute still
-apply at device consumption. Effect-local gain changes apply to newly rendered
-chunks (up to roughly 143 ms of already queued audio can retain the prior value).
+apply at device consumption. Effect-local gain is captured when the complete
+clip is submitted. Resonant samples are clipped to [-1, 1] after that effect gain
+and before dispatch, so both hosts apply master volume to identical samples.
+Native analysis retains the full finite clip plus its observation window.
 
 Intentional synthesis differences:
 
@@ -77,13 +84,49 @@ of 0.00014 / 0.00449 / 0.00058. Biquad Q follows Web Audio's dB convention for
 low/high-pass and linear convention for band-pass
 ([Web Audio specification](https://www.w3.org/TR/webaudio/)).
 
-After a real gesture resumed the context, browser PCM capture of card tone,
-noise, sweep and a scheduled filtered system noise recorded 12 blocks, each at
-most 2,048 frames, with nonzero signal and the shared master gain. Native driver
-capture tests exercise the same effects, exact tone samples, gain/mute,
-chunking, failure cleanup and final drainage. This is PCM verification, not a
-speaker listening test. Long main-thread stalls can exhaust the bounded browser
-lookahead; synthesis/output in an AudioWorklet remains separate work.
+A headless browser-output test asserts one complete buffer per effect, exact
+requested start time, and zero refill timers, including a suspended context.
+Native driver tests assert complete five-second submission, preserved streaming
+bounds, early analysis data, gain/mute, failure cleanup and final drainage.
+Browser and native tests also assert identical normalization of a resonant
+full-scale sine (Q=10) before master gain. This is PCM verification, not a speaker
+listening test. A live 44.1 kHz browser check scheduled a 700 ms tone plus card
+tone/noise/sweep, then deliberately blocked the main thread for 1.5 seconds.
+The audio clock advanced 1.503 seconds; all four sources completed, with exactly
+four buffers scheduled and the future tone's exact requested start preserved.
+
+### Complete-render measurements
+
+`scripts/measure-tone-renderer.ts` measures the actual beep, login/logout chords,
+card cues and Cyber FX definitions. At 48 kHz on the shared macOS 27 ARM64 host
+(Bun 1.4.2, three fresh processes per cue), maxima after removing repeated
+per-sample decay exponentiation were:
+
+| Cue | Frames (all notes) | Cold maximum |
+| --- | ---: | ---: |
+| Beep | 5,760 | 3.33 ms |
+| Login (four notes) | 112,608 | 36.20 ms |
+| Logout (two notes) | 52,704 | 15.10 ms |
+| Card deal | 7,681 | 6.52 ms |
+| Card flip | 4,081 | 9.95 ms |
+| Card place | 8,161 | 4.28 ms |
+| Card invalid | 8,640 | 8.72 ms |
+| Card win (four notes) | 39,360 | 20.46 ms |
+
+Headless Chrome 154 on the same host (10 reported cores) measured login at
+8.11 ms, logout at 2.82 ms, and card cues at 0.79–2.64 ms. The beep was 1.95 ms;
+Cyber FX cues were at most 0.63 ms. These are measurements, not machine-dependent
+CI timing thresholds. Each shipped effect stays below the main-thread budget;
+no dependency on the pending worker host was introduced. Arbitrary long
+user-authored tones can still exceed the synthesis budget before playback (an
+earlier 30-second filtered stress case took about 128 ms); moving those renders
+off-thread can follow the worker-host merge. Complete playback itself needs no
+JS refills, whatever the rendering duration.
+
+Reproduce a cold measurement with `bun scripts/measure-tone-renderer.ts login`.
+In an agent-browser page, import that module and call `measureToneEffects()`.
+The earlier iterative prototype exceeded 50 ms for cold login synthesis; the
+current result includes the complete chord, not just its longest note.
 
 ## Evidence and commands
 

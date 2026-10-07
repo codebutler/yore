@@ -1,0 +1,35 @@
+apps/teapot/index.ts
+  s_5ac5b0d67399de::t_bc0b083b37e4b7 74
+apps/teapot/teapot-worker.ts
+  s_5ac5b0d67399de::t_cf0a0b64ac2867 74-76,79,95,102,104-105
+sdk/gui/canvas-surface.ts
+  s_5ac5b0d67399de::t_009c1095d550c5 99-102,108,110
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_5ac5b0d67399de::t_b5dfabeca02e8d 231
+sdk/gui/internal/widgets/canvas.ts
+  s_5ac5b0d67399de::t_78f6a9a43be7bd 8,73-77,172-173,351-355,366
+sdk/platform/renderer/skia-capability-admission.ts
+  s_5ac5b0d67399de::t_76796dbda2128a 130-132
+sdk/platform/renderer/skia-renderer.ts
+  s_5ac5b0d67399de::t_845456597e0e4b 2013-2016
+sdk/platform/renderer/skia-worker-canvas.test.ts
+  s_5ac5b0d67399de::t_ef3d4056400943 121-131,138,191
+sdk/platform/renderer/types.ts
+  s_5ac5b0d67399de::t_a7e30053d89daf 633-638,649-650
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4aec4b3ea49880e31ae5ce72dba865410476d428",
+  "prompts": {},
+  "sessions": {
+    "s_5ac5b0d67399de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2491b16a-72ac-43eb-8681-c5c8d59e50aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

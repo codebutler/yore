@@ -190,7 +190,7 @@ function beaconView(
   // RSS items carry real-world publish instants that need not relate to the
   // desktop's own (mockable) clock — show their calendar day, not an "ago".
   function timeLabel(ev: BeaconEvent): string {
-    if (ev.format !== "html") return relTime(ev.ts);
+    if (isPeerFeedId(ev.author)) return relTime(ev.ts);
     if (!ev.ts) return "";
     try {
       return new Date(ev.ts).toISOString().slice(0, 10);
@@ -763,7 +763,7 @@ function beaconView(
     const metaRow = new Box().marginX(14).mB(8).opacity(0.6).borderBottom(fg(0.15)).padB(8);
     metaRow.child(
       new Text(
-        `${nameForAuthor(ev.author)} · ${ev.format === "html" ? timeLabel(ev) : fullTime(ev.ts)}`,
+        `${nameForAuthor(ev.author)} · ${isPeerFeedId(ev.author) ? fullTime(ev.ts) : timeLabel(ev)}`,
       ).style("inline"),
     );
     // Offer a one-click subscribe when reading an unfollowed author (e.g.

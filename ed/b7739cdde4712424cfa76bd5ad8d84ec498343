@@ -1,0 +1,47 @@
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_68d6daf1e94a45 55-56,63-64,3535-3536
+sdk/gui/internal/widgets/table.test.ts
+  s_14381e875138e7::t_d35b0dd56384d0 1-25
+docs/wren/declarations/gui/bars.wren
+  s_14381e875138e7::t_68d6daf1e94a45 144-151,174-178
+docs/wren/declarations/gui/toolkit.wren
+  s_14381e875138e7::t_68d6daf1e94a45 2642,2646
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_14381e875138e7::t_68d6daf1e94a45 45-49,68-73,77
+sdk/wren/generated/gui/toolkit/Table.ts
+  s_14381e875138e7::t_68d6daf1e94a45 22,27
+sdk/gui/internal/widgets/tab-strip-fill.ts
+  s_14381e875138e7::t_f2617021a53eae 34,57,64,79-92
+  s_14381e875138e7::t_bcaef0c52b29cf 93
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_14381e875138e7::t_f2617021a53eae 56,66-73,89
+sdk/gui/internal/widgets/segmented.ts
+  s_14381e875138e7::t_e34c7e183a87ce 149-153
+  s_14381e875138e7::t_ba28ae093bbdbf 9,44-65,112-114,130,135-148,154-179,182,185-192,198-203
+sdk/wren/generated/gui/bars/host.ts
+  s_14381e875138e7::t_68d6daf1e94a45 87-89
+sdk/gui/internal/widgets/table.ts
+  s_14381e875138e7::t_d35b0dd56384d0 50,60
+  s_14381e875138e7::t_75649f5d3a1dcf 47-48,57-58
+sdk/wren/generated/designer/Segmented.ts
+  s_14381e875138e7::t_68d6daf1e94a45 193-223
+  s_14381e875138e7::t_8252d021aaeaab 192
+sdk/gui/internal/widgets/segmented.test.ts
+  s_14381e875138e7::t_c5be7f83c7f6ec 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edb7739cdde4712424cfa76bd5ad8d84ec498343",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

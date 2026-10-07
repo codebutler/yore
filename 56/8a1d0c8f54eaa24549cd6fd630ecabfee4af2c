@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/list-view.ts
+  s_14381e875138e7::t_170d3ba27f02cf 418-421,426,669,680-687
+sdk/gui/internal/widgets/list-view.test.ts
+  s_14381e875138e7::t_170d3ba27f02cf 4,96-112
+  s_14381e875138e7::t_4c204f20ba028a 113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "568a1d0c8f54eaa24549cd6fd630ecabfee4af2c",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

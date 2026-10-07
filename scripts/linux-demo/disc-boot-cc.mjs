@@ -79,7 +79,8 @@ await page.route(SQUASHFS_URL, async (route) => {
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
-    localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+    localStorage.setItem("yore.term.defaults", JSON.stringify({ shell: "ash" }));
+    localStorage.setItem("yore.terminal.backend", "xterm");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });

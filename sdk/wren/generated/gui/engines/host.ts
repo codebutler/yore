@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, literal, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
@@ -324,9 +324,13 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapTerminalSurface.wrap(
         new M.TerminalSurface(
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options) as
-            | S_TerminalSurfaceOptions
-            | undefined,
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  mode: r.mode == null ? undefined : literal(r.mode, ["interactive"] as const),
+                })(a.options) as S_TerminalSurfaceOptions | undefined,
         ),
       ),
   }),

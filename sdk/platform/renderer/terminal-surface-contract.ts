@@ -13,12 +13,12 @@ export interface TerminalConsoleState {
 }
 
 export interface InteractiveTerminalState {
-  /** An interactive terminal's emulator: "xterm" or "ghostty". */
-  readonly renderer: "xterm" | "ghostty";
+  /** Shell integration, scrollback search, and desktop protocol events. */
+  readonly mode: "interactive";
 }
 
 /** How a terminal draws: a console (`fontSize`, `cursorBlink`, `convertEol`,
- *  `scrollback`) or an interactive terminal (`renderer`). */
+ *  `scrollback`) or an interactive terminal (`mode`). */
 export type TerminalSurfaceOptions = TerminalConsoleState | InteractiveTerminalState;
 export type TerminalSurfaceState = TerminalSurfaceOptions;
 

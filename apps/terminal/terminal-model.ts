@@ -1,9 +1,9 @@
 // terminal-model.ts — pure, browser-free helpers for the Terminal app: the
 // session-provider taxonomy, the persisted new-tab defaults parser, and the
-// small tab-chrome derivations (glyph, renderer label). No DOM, no signals, no
+// small tab-chrome derivations (glyph). No DOM, no signals, no
 // session/renderer imports — safe to `bun test` and to import from anywhere.
-// The actual session openers + renderers live in terminal-window.ts (the DOM
-// driver); this file is only the metadata + pure logic.
+// Session openers and semantic terminal widgets live in terminal-window.ts;
+// vendor realization is private to the platform.
 
 export interface ProviderMeta {
   /** Provider id, also the tab's `shell` field. */
@@ -29,10 +29,7 @@ export const PROVIDER_META: ProviderMeta[] = [
 
 export const DEFAULTS_KEY = "yore.term.defaults";
 
-export type RendererKind = "ghostty" | "xterm";
-
 export interface TabDefaults {
-  renderer: RendererKind;
   shell: string;
 }
 
@@ -45,7 +42,7 @@ export function isProvider(id: string | undefined | null): boolean {
 }
 
 /** Parse the persisted new-tab defaults JSON, clamping to known values.
- *  Ghostty + Yore Shell (ash) are the fallbacks. Pure — the caller reads the raw
+ *  Yore Shell (ash) is the fallback. Pure — the caller reads the raw
  *  localStorage string and hands it in. */
 export function parseTabDefaults(raw: string | null): TabDefaults {
   try {
@@ -53,11 +50,10 @@ export function parseTabDefaults(raw: string | null): TabDefaults {
     // `remote` needs a peer pubkey — never a persisted default.
     const shell = d.shell === "remote" || !isProvider(d.shell) ? "ash" : d.shell;
     return {
-      renderer: d.renderer === "xterm" ? "xterm" : "ghostty",
       shell,
     };
   } catch {
-    return { renderer: "ghostty", shell: "ash" };
+    return { shell: "ash" };
   }
 }
 
@@ -66,9 +62,4 @@ export function tabGlyph(shell: string): string {
   if (shell === "linux") return "linux";
   if (shell === "remote") return "modem";
   return "terminal";
-}
-
-/** How a renderer kind reads in the tab tooltip. */
-export function rendererLabel(kind: string): string {
-  return kind === "ghostty" ? "Ghostty" : "xterm.js";
 }

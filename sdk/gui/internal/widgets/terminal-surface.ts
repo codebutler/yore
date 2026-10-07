@@ -49,7 +49,7 @@ export interface TerminalKeySample extends TerminalKey {
  * @example
  * ```ts
  * import { TerminalSurface } from "../../sdk/gui/toolkit.ts";
- * const term = new TerminalSurface({ renderer: "xterm" });
+ * const term = new TerminalSurface({ mode: "interactive" });
  * term.onData((bytes) => term.write(bytes)); // a local echo
  * ```
  *
@@ -57,8 +57,8 @@ export interface TerminalKeySample extends TerminalKey {
  * @wren-category Engines
  */
 export class TerminalSurface extends Widget {
-  /** A terminal; an interactive xterm one if no options are given. */
-  constructor(options: TerminalSurfaceOptions = { renderer: "xterm" }) {
+  /** A terminal; an interactive one if no options are given. */
+  constructor(options: TerminalSurfaceOptions = { mode: "interactive" }) {
     super("terminal-surface");
     this.content({ terminalSurface: options });
     this.grow().minW(0).minH(0).relative().clip();

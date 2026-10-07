@@ -66,9 +66,9 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
   ]);
 });
 
-test("TerminalSurface defaults to an interactive xterm terminal", () => {
+test("TerminalSurface defaults to an interactive terminal", () => {
   expect(new TerminalSurface().snapshot()).toMatchObject({
-    state: { content: { terminalSurface: { renderer: "xterm" } } },
+    state: { content: { terminalSurface: { mode: "interactive" } } },
   });
 });
 
@@ -97,7 +97,7 @@ test("TerminalSurface ignores stale renderer events after disposal", () => {
 test("TerminalSurface exposes interactive terminal policy as values", () => {
   const renderer = new RecordingRenderer();
   const events: unknown[] = [];
-  const surface = new TerminalSurface({ renderer: "ghostty" })
+  const surface = new TerminalSurface({ mode: "interactive" })
     .onTitle((title) => events.push(["title", title]))
     .onBell(() => events.push(["bell"]))
     .onCwd((path) => events.push(["cwd", path]))

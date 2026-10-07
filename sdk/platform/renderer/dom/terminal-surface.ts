@@ -234,6 +234,7 @@ export class TerminalSurface {
       ["pointerdown", "down"],
       ["pointermove", "move"],
       ["pointerup", "up"],
+      ["pointercancel", "cancel"],
     ] as const)
       this.#canvas.addEventListener(
         name,

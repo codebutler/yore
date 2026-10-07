@@ -78,7 +78,12 @@ export type EditingInput =
   | { readonly type: "remote"; readonly edits: CollaborationEdits }
   | { readonly type: "focus"; readonly focused: boolean }
   | { readonly type: "command"; readonly action: CodeEditorAction }
-  | { readonly type: "text"; readonly text: string; readonly label?: string }
+  | {
+      readonly type: "text";
+      readonly text: string;
+      readonly label?: string;
+      readonly source?: "paste";
+    }
   | {
       readonly type: "reconcile";
       readonly base: string;

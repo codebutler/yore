@@ -244,10 +244,12 @@ export function trayMakerSource(item: TrayItemSpec): string {
         return `Fiber.abort(${JSON.stringify(`${item.name}: a Store needs one of the project's Records in its Of row.`)})`;
       const path = typeof item.props.persist === "string" ? item.props.persist.trim() : "";
       const share = typeof item.props.share === "string" ? item.props.share.trim() : "";
+      // The Share is another tray item of the form, by name (made before
+      // this one: the tray is made in order) — a name, never an expression.
+      if (share && !/^[a-z_][A-Za-z0-9_]*$/.test(share))
+        return `Fiber.abort(${JSON.stringify(`${item.name}: the Share row names a Share component of the form (share), not an expression.`)})`;
       let made = `Store.new(${of})`;
       if (path) made += `.persist(${JSON.stringify(path)})`;
-      // The Share is another tray item of the form, by name (made before
-      // this one: the tray is made in order).
       if (share) made += `.share(${share}, ${JSON.stringify(item.name)})`;
       return made;
     }

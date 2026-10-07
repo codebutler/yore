@@ -218,8 +218,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "shopping-list.wrench",
     title: "Shopping List",
-    description:
-      "Two people, one list: a tray Share hosts a session, a Store shares its records through it.",
+    description: "Two people, one list: a tray Share hosts a session, a Store shares through it.",
     icon: "user-plus",
   },
   {

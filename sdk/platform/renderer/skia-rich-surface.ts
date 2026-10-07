@@ -37,6 +37,8 @@ export class SkiaRichSurface {
       signal: AbortSignal,
     ) => Promise<SkiaRichDocument>,
     private readonly invalidate: () => void,
+    /** Runs after each presentation is installed, inside the owner's commit. */
+    private readonly presented: () => void = () => {},
   ) {
     this.#viewport = this.#validated(viewport);
     this.#presentation = new SkiaRichPresentation(async (value, signal) => {
@@ -59,6 +61,7 @@ export class SkiaRichSurface {
         this.#geometry++;
         this.#revealCaret();
         this.invalidate();
+        this.presented();
       };
     });
   }

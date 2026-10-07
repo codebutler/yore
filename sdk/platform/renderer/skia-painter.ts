@@ -1,4 +1,5 @@
 import type { SkiaEditorSurface } from "./skia-editor.ts";
+import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
@@ -86,6 +87,8 @@ export class SkiaPainter {
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  richText: (id: WidgetId) => SkiaRichText | null = () => null;
+  richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
@@ -249,6 +252,11 @@ export class SkiaPainter {
       palette.foreground,
       this.colorScheme(),
     );
+  }
+
+  /** A theme colour as it paints now, over the window's foreground. */
+  themeColor(value: ThemeColor): Float32Array {
+    return this.#color(value, this.#themePalette().foreground);
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -1086,6 +1094,15 @@ export class SkiaPainter {
               this.kit.Color(...foreground.rgb, foreground.opacity),
               this.#color({ token: "accent", opacity: 0.3 }, foreground),
               this.editorFocused(id),
+            );
+          }
+          const richText = this.richText(id);
+          if (richText) {
+            richText.sync(content);
+            richText.draw(
+              canvas,
+              this.kit.Color(...foreground.rgb, foreground.opacity),
+              this.richTextFocused(id),
             );
           }
           if (item.text !== null && !editor) {

@@ -151,7 +151,12 @@ export function admitSkiaSnapshots(
         owner: "native-renderer:canvas",
       };
     const editor = snapshot.state.content.codeEditor;
-    const supportedEditor = snapshot.kind === "code-editor" && !!editor;
+    const supportedEditor =
+      (snapshot.kind === "code-editor" && !!editor) ||
+      // The native document profile is a word processor's. Its layout admits
+      // each presented document itself and refuses what it cannot draw.
+      (snapshot.kind === "rich-text-editor" &&
+        snapshot.state.content.richTextProfile === "word-processor");
     const requirement =
       snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement)

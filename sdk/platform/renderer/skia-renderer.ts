@@ -6,6 +6,7 @@ import {
   type EditingAccessibilityAction,
 } from "./editing-accessibility.ts";
 import { SkiaEditorSurface } from "./skia-editor.ts";
+import { SkiaRichText } from "./skia-rich-text.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
@@ -305,6 +306,8 @@ export class SkiaTree {
     readonly handler: (sample: WindowFrameContextSample) => void;
   }>();
   readonly editors = new Map<WidgetId, SkiaEditorSurface>();
+  /** Each mounted rich-text editor's projection of its shared owner. */
+  readonly richTexts = new Map<WidgetId, SkiaRichText>();
   editorDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
@@ -420,6 +423,38 @@ export class SkiaTree {
     return surface;
   }
 
+  isRichText(id: WidgetId): boolean {
+    return this.scene.has(id) && this.scene.get(id).kind === "rich-text-editor";
+  }
+
+  /** The editor's projection, attached to its shared owner on first use (the
+   * owner needs the mounted environment, which a constructor cannot assume).
+   * Callers outside painting flush layout first: the viewport is its content box. */
+  richText(id: WidgetId): SkiaRichText {
+    let port = this.richTexts.get(id);
+    if (!port) {
+      if (!this.isRichText(id)) throw new Error("No rich-text editor");
+      if (!this.inputs.attachRichEditing)
+        throw new Error("Shared rich editing host is unavailable");
+      const node = this.scene.get(id);
+      port = new SkiaRichText(
+        id,
+        {
+          kit: this.target.kit,
+          text: this.target.text,
+          attach: (prepare) => this.inputs.attachRichEditing!(id, prepare),
+          emit: (event) => this.events(event),
+          color: (value) => this.painter.themeColor(value),
+          invalidate: () => this.target.invalidate?.(),
+        },
+        this.layout.get(id).contentRect,
+        node.state.content.richTextHtml ?? "",
+      );
+      this.richTexts.set(id, port);
+    }
+    return port;
+  }
+
   constructor(
     root: RenderSnapshot,
     readonly target: SkiaTarget,
@@ -461,6 +496,8 @@ export class SkiaTree {
       (id) => this.canvasSurfaces.get(id)?.image() ?? this.workerCanvases.get(id)?.image ?? null,
     );
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
+    this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
+    this.painter.richTextFocused = (id) => this.focus === id && this.active;
     this.painter.editorFocused = (id) =>
       this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
@@ -1718,6 +1755,17 @@ export class SkiaWidgetRenderer
     return true;
   }
 
+  /** A rich-text projection's shapes retire with the environment's awaited
+   * teardown; its shared owner is retired by the toolkit with the widget. */
+  #retireRichText(tree: SkiaTree, port: SkiaRichText): void {
+    const work = port.dispose();
+    if (tree.target.retire) tree.target.retire(work);
+    else
+      void work.catch((error: unknown) =>
+        console.error("[skia-rich-text] retirement failed:", error),
+      );
+  }
+
   #reconcileInput(tree: SkiaTree): void {
     tree.flush();
     for (const [id, editor] of tree.editors) {
@@ -1725,6 +1773,11 @@ export class SkiaWidgetRenderer
       editor.dispose();
       tree.editors.delete(id);
       if (tree.editorDrag?.id === id) tree.editorDrag = null;
+    }
+    for (const [id, port] of tree.richTexts) {
+      if (attachedSceneNode(tree, id)) continue;
+      tree.richTexts.delete(id);
+      this.#retireRichText(tree, port);
     }
     const cancelledButtons = new Set<number>();
     for (const [pointerId, tracked] of tree.buttonPointerOperations) {
@@ -1950,6 +2003,19 @@ export class SkiaWidgetRenderer
           focus: direction === "backward" ? from : end,
         });
         return { type: "none" };
+      }
+      case "rich-text": {
+        if (!tree.isRichText(command.id))
+          throw new Error("rich-text command requires a rich-text editor");
+        if (command.action.type === "focus") {
+          this.#focus(tree, command.id, true);
+          return { type: "none" };
+        }
+        if (command.action.type === "read-host-rect")
+          return { type: "rich-text", result: { type: "rect", value: tree.rect(command.id) } };
+        tree.flush();
+        const result = tree.richText(command.id).command(command.action);
+        return result ? { type: "rich-text", result } : { type: "none" };
       }
       case "code-editor": {
         if (command.action.type === "focus") {
@@ -5227,6 +5293,8 @@ export class SkiaWidgetRenderer
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();
     tree.editorDrag = null;
+    for (const port of tree.richTexts.values()) this.#retireRichText(tree, port);
+    tree.richTexts.clear();
     tree.images.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();

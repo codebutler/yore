@@ -24,6 +24,9 @@ export interface RootKeyRoute {
   readonly focusGained: (id: FocusOwner<RootKeyRoute>["id"]) => void;
   readonly ownsFocus: (id: FocusOwner<RootKeyRoute>["id"]) => boolean;
   readonly focusEligible: (id: FocusOwner<RootKeyRoute>["id"]) => boolean;
+  /** Ask the renderer to focus `id` again (a takeover surface handing focus
+   *  back); true when the focus landed. */
+  readonly restoreFocus: (id: FocusOwner<RootKeyRoute>["id"]) => boolean;
   readonly localKeyContext?: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => boolean;
   readonly publicKey: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => WidgetEventResponse;
   readonly shortcut: (input: KeyInput) => WidgetEventResponse;

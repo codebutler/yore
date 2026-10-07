@@ -640,6 +640,7 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
       offDesktop: false,
       taskButtonHidden: false,
       pinned: false,
+      unsaved: false,
     } as const;
     const collapse = app.renderer.prepareWindowFrameProjection(app.tree, {
       id: windowSystem(app.root).frameId(),
@@ -733,6 +734,7 @@ test("Skia frame projections roll back and superseded publication is inert", () 
       offDesktop: false,
       taskButtonHidden: false,
       pinned: false,
+      unsaved: false,
     } as const;
     const older = app.renderer.prepareWindowFrameProjection(app.tree, {
       id: windowSystem(app.root).frameId(),

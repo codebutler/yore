@@ -34,12 +34,17 @@
         {
           "id": "teapot",
           "migrationType": "adopt-shared-worker-webgl",
-          "reason": "Teapot's render worker opens its context with openWorkerWebGL (sdk/lib/webgl.ts) instead of calling OffscreenCanvas.getContext itself, so the same worker runs on a native surface. The context is dynamically selected by the host's surface descriptor, hence the unresolved-dynamic record. Dependency evidence only, not native capability acceptance.",
+          "reason": "Teapot's render worker opens its context with openWorkerWebGL (sdk/lib/webgl.ts) instead of calling OffscreenCanvas.getContext itself, so the same worker runs on a native surface. The context is dynamically selected by the host's surface descriptor, hence the unresolved-dynamic record. Dependency evidence only, not native capability acceptance. The transfer now declares context \"webgl\" so the native renderer can tell it from OffscreenCanvas workers.",
           "sources": [
             {
               "path": "apps/teapot/teapot-worker.ts",
               "beforeSha256": "264936e8449a137372616191862b4f2e8a8213662ad7f9f18cdb441c558db071",
-              "afterSha256": "949f677980129f918f127c6c64b7839ea49b76cb5d714b1e14e485bbc3db3a46"
+              "afterSha256": "aaff59a492b58c42a4cfeea9b8a3a57455c399cd444b4ddecd60712e1c2883aa"
+            },
+            {
+              "path": "apps/teapot/index.ts",
+              "beforeSha256": "90387f3f163b1beeb8127d596e618ce0433fcae87bf20172345ece2da3231237",
+              "afterSha256": "65f3627a864bf046c18685021b0bddecde215906d59fbbd70e59be33f7b5c8a1"
             }
           ],
           "evidence": {
@@ -50,6 +55,13 @@
                 "path": "apps/teapot/teapot-worker.ts",
                 "target": "sdk/lib/webgl.ts",
                 "expression": ""
+              },
+              {
+                "type": "unresolved-dynamic",
+                "name": "worker",
+                "path": "apps/teapot/index.ts",
+                "target": "",
+                "expression": "transferCanvasToWorker( inst.view.canvas, Math.round(width * dpr), Math.round(height * dpr), { context: \"webgl\" }, )"
               },
               {
                 "type": "unresolved-dynamic",
@@ -66,6 +78,13 @@
                 "path": "apps/teapot/teapot-worker.ts",
                 "target": "",
                 "expression": ""
+              },
+              {
+                "type": "unresolved-dynamic",
+                "name": "worker",
+                "path": "apps/teapot/index.ts",
+                "target": "",
+                "expression": "transferCanvasToWorker( inst.view.canvas, Math.round(width * dpr), Math.round(height * dpr), )"
               }
             ]
           },

@@ -132,3 +132,13 @@ test("a look sets the face and takes it back; the caller's own settings stay", (
   expect(kept.state.layout.minWidth).toEqual({ unit: "px", value: 40 });
   expect(kept.state.paint.recipe).toBe("ghost-button");
 });
+
+test("a glyph given after the tool look is taken back with it", () => {
+  const late = new Button("x").look("tool").iconName("play").look("standard");
+  expect(late.state.paint.recipe).toBe("button");
+  expect(late.state.layout.padding).toBeUndefined();
+  expect(late.state.paint.border).toBeUndefined();
+  expect(late.state.paint.background).toBeUndefined();
+  expect(late.state.paint.states?.hover).toBeUndefined();
+  expect(late.getIconName()).toBe("play");
+});

@@ -197,12 +197,22 @@ export class Button extends Widget {
     for (const [key, was] of Object.entries(this.#faced.paint))
       if (same(paint[key], was)) this.paint({ [key]: undefined });
     this.#look = value;
-    // What the caller set (anything left after the take-back) stays: the
-    // new look writes only where there is nothing of theirs.
-    const before = { layout: { ...this.state.layout }, paint: { ...this.state.paint } };
-    this.paint({ recipe: recipeOfLook(value) });
-    this.#face(value);
     this.#faced = { layout: {}, paint: {} };
+    this.#record(() => {
+      this.paint({ recipe: recipeOfLook(value) });
+      this.#face(value);
+    });
+    this.#syncChildren();
+    if (this.#caption !== null) this.text(this.#caption);
+    return this;
+  }
+
+  /** Runs `apply` (a look's face) and records what it wrote, so a later look
+   *  change can take it back. What the caller set (anything already there)
+   *  stays: the face writes only where there is nothing of theirs. */
+  #record(apply: () => void): void {
+    const before = { layout: { ...this.state.layout }, paint: { ...this.state.paint } };
+    apply();
     const keep: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
       layout: {},
       paint: {},
@@ -221,9 +231,6 @@ export class Button extends Widget {
     }
     if (Object.keys(keep.layout).length) this.layout(keep.layout as Partial<LayoutState>);
     if (Object.keys(keep.paint).length) this.paint(keep.paint as Partial<PaintState>);
-    this.#syncChildren();
-    if (this.#caption !== null) this.text(this.#caption);
-    return this;
   }
 
   /** The button's look. */
@@ -321,7 +328,9 @@ export class Button extends Widget {
       return this;
     }
     this.#iconWidget = new Icon(name);
-    if (this.#look === "tool") this.#toolIconFace();
+    // A glyph given after the look: its face is the tool look's, recorded
+    // with it so a later look change takes it back too.
+    if (this.#look === "tool") this.#record(() => this.#toolIconFace());
     this.#syncChildren();
     return this;
   }

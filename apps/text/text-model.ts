@@ -4,7 +4,6 @@
 // consumes these, index.ts drives them.
 
 import { wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
-import { markdownDocument, type StyledDocument } from "../../sdk/gui/styled-document.ts";
 import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
@@ -54,12 +53,10 @@ export function languageForPath(path: string | null | undefined): CodeEditorLang
 }
 
 // Markdown stays a semantic document; only authored HTML uses a web view.
-export type TextPreview = { kind: "md"; document: StyledDocument } | { kind: "html"; html: string };
+export type TextPreview = { kind: "md"; source: string } | { kind: "html"; html: string };
 
 export function previewDocument(kind: Exclude<PreviewKind, null>, text: string): TextPreview {
-  return kind === "md"
-    ? { kind, document: markdownDocument(text) }
-    : { kind, html: wrapMarkdownHtml(text) };
+  return kind === "md" ? { kind, source: text } : { kind, html: wrapMarkdownHtml(text) };
 }
 
 export interface StatusCounts {

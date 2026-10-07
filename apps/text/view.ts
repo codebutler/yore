@@ -18,6 +18,7 @@ import {
   CodeEditor,
   WebView,
   MarkdownView,
+  markdownDocument,
   ShareStatus,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -118,7 +119,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
         markdown = new MarkdownView();
         previewPane.replaceChildren([new Box().grow().minH(0).scrollY().child(markdown)]);
       }
-      markdown.document(preview.document);
+      markdown.document(markdownDocument(preview.source));
     } else {
       if (!frame) {
         for (const child of previewPane.childNodes.slice()) child.dispose();

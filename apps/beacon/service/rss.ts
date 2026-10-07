@@ -10,6 +10,7 @@
 // `<content src>` (RFC 4287 §4.1.3.2) which fetchRssFeed dereferences.
 // pubDate/published→ts.
 
+import { escapeHtml } from "../../../sdk/lib/markdown.ts";
 import { parseFrontmatter } from "../../../sdk/lib/blog/posts.ts";
 
 export interface RssRelatedLink {
@@ -155,7 +156,7 @@ function dateLabel(ts: number, guid?: string): string {
 
 /** Metadata remains Markdown too, so the article has one document pipeline. */
 export function entryMetaMarkdown(item: RssItem): string {
-  const literal = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
+  const literal = (text: string) => escapeHtml(text).replace(/[\\`*_[\]]/g, "\\$&");
   const meta = [dateLabel(item.ts, item.guid), item.creator]
     .filter(Boolean)
     .map((text) => literal(text!));

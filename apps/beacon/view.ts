@@ -25,6 +25,7 @@ import {
   Button,
   WebView,
   MarkdownView,
+  markdownDocument,
   EmptyState,
   Icon,
   Input,
@@ -91,7 +92,6 @@ import {
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { markdownDocument } from "../../sdk/gui/styled-document.ts";
 import { wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";

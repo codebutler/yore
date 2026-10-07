@@ -17,13 +17,19 @@
 // Otherwise the browser presents the frames itself, and the worker keeps its
 // own requestAnimationFrame so a stalled main thread cannot stop the pot.
 //   ←  { type: "error", message }                       WebGL unavailable
+//
+// The canvas is whatever surface the renderer gave the worker (a browser
+// OffscreenCanvas, or a native GPU surface); sdk/lib/webgl.ts binds
+// WebGL to either. A lost GPU context drops the pot's GL objects; they are
+// rebuilt when the context is restored.
 
+import { openWorkerWebGL, type WorkerSurface, type WorkerWebGL } from "../../sdk/lib/webgl.ts";
 import { TeapotMotion } from "./motion.ts";
 import { createTeapotRenderer } from "./renderer.ts";
 
 interface InitMessage {
   readonly type: "init";
-  readonly canvas: OffscreenCanvas;
+  readonly canvas: WorkerSurface;
   readonly width: number;
   readonly height: number;
   readonly dpr: number;
@@ -56,9 +62,8 @@ const scope = self as unknown as {
 };
 
 interface Renderer {
-  gl: WebGLRenderingContext;
-  canvas: OffscreenCanvas;
-  drawing: ReturnType<typeof createTeapotRenderer>;
+  view: WorkerWebGL;
+  drawing: ReturnType<typeof createTeapotRenderer> | null;
 }
 
 let renderer: Renderer | null = null;
@@ -67,13 +72,21 @@ let displayPaced = false;
 let rafId = 0;
 const motion = new TeapotMotion();
 
-function init(msg: InitMessage): void {
-  const gl = msg.canvas.getContext("webgl", { antialias: true, alpha: false });
-  if (!gl) {
+async function init(msg: InitMessage): Promise<void> {
+  const view = await openWorkerWebGL(msg.canvas, { antialias: true, alpha: false });
+  if (!view) {
     scope.postMessage({ type: "error", message: "WebGL is not available in this browser." });
     return;
   }
-  renderer = { gl, canvas: msg.canvas, drawing: createTeapotRenderer(gl) };
+  renderer = { view, drawing: createTeapotRenderer(view.gl) };
+  view.onContextLost(() => {
+    if (renderer) renderer.drawing = null;
+  });
+  view.onContextRestored(() => {
+    if (!renderer) return;
+    renderer.drawing = createTeapotRenderer(view.gl);
+    frame(performance.now()); // the commit chain stopped with the loss
+  });
   displayPaced = msg.displayPaced;
   resize(msg);
   const now = performance.now();
@@ -85,11 +98,7 @@ function resize(msg: { width: number; height: number; dpr: number }): void {
   if (!renderer) return;
   const w = Math.max(1, Math.round(msg.width * msg.dpr));
   const h = Math.max(1, Math.round(msg.height * msg.dpr));
-  if (renderer.canvas.width !== w || renderer.canvas.height !== h) {
-    renderer.canvas.width = w;
-    renderer.canvas.height = h;
-  }
-  renderer.gl.viewport(0, 0, w, h);
+  renderer.view.resize(w, h);
   if (!running) frame(performance.now());
 }
 
@@ -101,12 +110,14 @@ function schedule(): void {
 
 function frame(now: number): void {
   rafId = 0;
-  if (!renderer) return;
+  if (!renderer?.drawing) return;
   motion.advance(now, running);
 
-  const { canvas } = renderer;
-  renderer.drawing.draw(canvas.width, canvas.height, motion.spin, motion.yaw, motion.pitch);
-  // Commit: the main thread cannot see a worker's draws, so say one happened.
+  const { view, drawing } = renderer;
+  drawing.draw(view.width, view.height, motion.spin, motion.yaw, motion.pitch);
+  // Publish, then commit: the main thread cannot see a worker's draws, so
+  // say one happened only once it is published.
+  if (!view.commit()) return;
   if (displayPaced) scope.postMessage({ type: "frame" });
   schedule();
 }
@@ -115,7 +126,9 @@ scope.onmessage = (ev) => {
   const msg = ev.data;
   switch (msg.type) {
     case "init":
-      init(msg);
+      void init(msg).catch((error: unknown) => {
+        scope.postMessage({ type: "error", message: String(error) });
+      });
       break;
     case "resize":
       resize(msg);

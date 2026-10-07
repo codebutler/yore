@@ -127,8 +127,11 @@ export function admitSkiaSnapshots(
         !canvas ||
         // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
         // until it claims one, so it is admitted.
+        // A worker surface is admitted here; a host without a GPU surface
+        // provider fails the transfer itself, visibly, at claim time.
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
+          canvas.profile !== "worker" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||

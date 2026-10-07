@@ -62,13 +62,14 @@ standalone feature values with unrelated Dawn/OpenCL/test checkouts disabled.
 ## Scope and licenses
 
 The build provides EGL/GLES with ANGLE's Metal backend. OpenGL, Vulkan, WebGPU,
-null rendering, frame capture, and test executables are excluded. Yore's FFI
-surface still exposes only the operations used by the Teapot experiment; a
-complete ANGLE library does not make that binding a complete WebGL API.
+null rendering, frame capture, and test executables are excluded. Yore's WebGL 1
+implementation over it, its scope and its parity evidence are described in
+`docs/native-webgl.md`.
 
 ANGLE's BSD license is in the pinned checkout's `LICENSE`. Abseil, zlib, SPIR-V
 headers/tools and build-tool licenses remain alongside their external sources;
 JSONcpp is a pinned GN-graph dependency, not a separately shipped dylib. Any
 future distributable must include the applicable dependency notices and satisfy
 Apple's toolchain terms. This recipe is development acquisition/provenance,
-not signing, notarization, or clean-machine release packaging.
+not signing, notarization, or clean-machine release packaging. The normal
+`bun run native:desktop` launcher uses a verified default cache automatically.

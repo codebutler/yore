@@ -7,7 +7,10 @@ import { createHash } from "node:crypto";
 import { verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
-export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleSource }) {
+export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCache }) {
+  // ANGLE headers come from the verified ANGLE cache's pinned checkout; the
+  // libraries are verified again by the desktop before it loads them.
+  const angleSource = angleCache ? join(resolve(angleCache), "angle") : undefined;
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("The native Metal binding currently requires macOS arm64");
   cache = resolve(cache);
@@ -67,7 +70,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleSou
     )
       throw new Error("ANGLE headers require the exact clean pinned source revision");
     inputs.push(pinPath);
-    angle = { source: resolve(angleSource), commit: pin.commit };
+    angle = { cache: resolve(angleCache), source: resolve(angleSource), commit: pin.commit };
   }
   const inputHashes = Object.fromEntries(inputs.map((path) => [path, hash(path)]));
   mkdirSync(output, { recursive: true });
@@ -158,7 +161,7 @@ if (import.meta.main) {
     sdl = option("--sdl");
   if (!cache || !sdl)
     throw new Error(
-      "Usage: bun scripts/native/build-skia-ffi.mjs --cache <verified-native-cache> --sdl <SDL-install> [--output <directory>]",
+      "Usage: bun scripts/native/build-skia-ffi.mjs --cache <verified-native-cache> --sdl <SDL-install> [--output <directory>] [--angle-cache <verified-ANGLE-cache>]",
     );
   console.log(
     JSON.stringify(
@@ -166,7 +169,7 @@ if (import.meta.main) {
         cache,
         sdl,
         output: option("--output"),
-        angleSource: option("--angle-source"),
+        angleCache: option("--angle-cache"),
       }),
       null,
       2,

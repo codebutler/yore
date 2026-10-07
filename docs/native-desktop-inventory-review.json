@@ -12,11 +12,69 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Fourth main \u2192 wrench-integration sync baseline (93-app catalog)",
-    "exactAppDeltas": 0,
+    "review": "Fourth main → wrench-integration sync baseline (93-app catalog)",
+    "exactAppDeltas": 1,
     "unexpectedDeltas": 0,
-    "migrationTypes": [],
-    "provenance": "Rebaselined after the fourth main\u2192wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
+    "migrationTypes": [
+      {
+        "type": "adopt-shared-worker-webgl",
+        "count": 1,
+        "apps": ["teapot"]
+      }
+    ],
+    "provenance": "Rebaselined after the fourth main→wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
   },
-  "reviews": []
+  "reviews": [
+    {
+      "id": "native-worker-webgl",
+      "status": "reviewed",
+      "owner": "native-runtime:source-review",
+      "reason": "Native worker WebGL (#1470): a worker binds WebGL to the surface the renderer gives it through sdk/lib/webgl.ts, an OffscreenCanvas in a browser or a native ANGLE surface descriptor on the native desktop.",
+      "apps": [
+        {
+          "id": "teapot",
+          "migrationType": "adopt-shared-worker-webgl",
+          "reason": "Teapot's render worker opens its context with openWorkerWebGL (sdk/lib/webgl.ts) instead of calling OffscreenCanvas.getContext itself, so the same worker runs on a native surface. The context is dynamically selected by the host's surface descriptor, hence the unresolved-dynamic record. Dependency evidence only, not native capability acceptance.",
+          "sources": [
+            {
+              "path": "apps/teapot/teapot-worker.ts",
+              "beforeSha256": "264936e8449a137372616191862b4f2e8a8213662ad7f9f18cdb441c558db071",
+              "afterSha256": "949f677980129f918f127c6c64b7839ea49b76cb5d714b1e14e485bbc3db3a46"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/teapot/teapot-worker.ts",
+                "target": "sdk/lib/webgl.ts",
+                "expression": ""
+              },
+              {
+                "type": "unresolved-dynamic",
+                "name": "worker",
+                "path": "apps/teapot/teapot-worker.ts",
+                "target": "",
+                "expression": "openWorkerWebGL(msg.canvas, { antialias: true, alpha: false })"
+              }
+            ],
+            "removed": [
+              {
+                "type": "browser-global-candidate",
+                "name": "OffscreenCanvas",
+                "path": "apps/teapot/teapot-worker.ts",
+                "target": "",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 2
+          }
+        }
+      ]
+    }
+  ]
 }

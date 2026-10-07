@@ -1,5 +1,4 @@
 import { buildTeapot } from "./teapot-geometry.ts";
-import type { DrawingGL } from "./drawing-gl.ts";
 
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
@@ -82,7 +81,7 @@ function normalMatrix(m: Float32Array): Float32Array {
   return new Float32Array([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]);
 }
 
-function compile<S, P, B, U>(gl: DrawingGL<S, P, B, U>, type: number, source: string): S {
+function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
   if (!shader) throw new Error("createShader failed");
   gl.shaderSource(shader, source);
@@ -93,7 +92,9 @@ function compile<S, P, B, U>(gl: DrawingGL<S, P, B, U>, type: number, source: st
   return shader;
 }
 
-export function createTeapotRenderer<S, P, B, U>(gl: DrawingGL<S, P, B, U>) {
+/** Builds the pot's program and buffers in `gl`. Call again after a context
+ *  loss: the previous objects are gone. */
+export function createTeapotRenderer(gl: WebGLRenderingContext) {
   const program = gl.createProgram();
   if (!program) throw new Error("createProgram failed");
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER));

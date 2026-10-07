@@ -1,0 +1,36 @@
+sdk/system/packages/internal/verify.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 193-194,197-198,214
+scripts/native/background-workers.test.ts
+  s_7d96605db072cb::t_c07ae8c850289f 20-27,77-79,91-93,97,102-105,119-123,126-128,136
+  s_7d96605db072cb::t_76dcd1f9d118ce 14,33,71-76,80,85-90,94-96,98-101,106-118,124-125,129,134-135,137-140
+  s_7d96605db072cb::t_415cc5a29fa6dd 2,35,37,203
+  s_7d96605db072cb::t_29eafc0a5cb61c 81-84,130-133
+  s_7d96605db072cb::t_e92ac420447abf 141
+sdk/lib/linux/internal/state-baseline.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 48,51,54-55,71
+sdk/system/packages/internal/verify.test.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 36
+sdk/platform/worker-host.test.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 5,8,10,12-14,16,18-19
+  s_7d96605db072cb::t_ba81cac9cf9093 21
+sdk/platform/worker-host.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 7-17,19-21,26,29-73,75,77-82
+blog/2026-10-07-workers-do-not-need-a-document.md
+  s_7d96605db072cb::t_71d557fc2835be 80-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b8d48d74686daa585d4811b815b8de8e1eb9481",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

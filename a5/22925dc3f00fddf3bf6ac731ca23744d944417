@@ -1,0 +1,26 @@
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_be2b5b85501504::t_07f3d20b928163 3
+  s_be2b5b85501504::t_e062f1304c2a47 93
+sdk/platform/terminal/options.test.ts
+  s_be2b5b85501504::t_07f3d20b928163 1-12
+sdk/platform/terminal/options.ts
+  s_be2b5b85501504::t_07f3d20b928163 1-14
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_592e029207f570 74-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a522925dc3f00fddf3bf6ac731ca23744d944417",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

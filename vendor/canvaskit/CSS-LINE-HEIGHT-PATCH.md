@@ -24,6 +24,17 @@ opt-in retain SkParagraph's default metric policy. Ellipsis and soft-hyphen
 shaping carry the paragraph owner and height-override bit into their synthetic
 runs; genuinely ownerless runs keep the default policy.
 
+The patch also adds `ParagraphStyle::allowEmergencyWrap` (default true, the
+upstream behavior). SkParagraph's line breaker otherwise cuts a word that is
+wider than the line wherever the line runs out; CSS `overflow-wrap: normal`
+keeps it whole and lets it overflow until the next legal Unicode break.
+False skips `TextWrapper::lookAhead`'s emergency cut when no word precedes the
+cluster on the line (placeholders still break). CanvasKit exposes it as
+`ParagraphStyle.allowEmergencyWrap`; the native binding as an optional
+paragraph-record value. Callers that never set it keep the default policy.
+`sdk/platform/native/skia/ffi.test.ts` compares native and CanvasKit rows and
+carets for cases measured in Chromium.
+
 ## Rebuild and verification
 
 Use `build-source.sh <clean-pinned-skia-checkout>` for the browser artifacts.

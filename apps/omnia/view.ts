@@ -16,7 +16,6 @@
 import {
   Box,
   StatusBar,
-  GhostButton,
   ListRow,
   Input,
   NavGroup,
@@ -34,6 +33,7 @@ import {
   windowColor as bgWindow,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -196,7 +196,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .borderBottom(fg(0.15));
   for (const L of LETTERS) {
     letters.child(
-      new GhostButton()
+      new Button()
+        .look("ghost")
         .text(L)
         .growAuto()
         .minW(18)

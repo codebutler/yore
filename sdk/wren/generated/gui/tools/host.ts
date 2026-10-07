@@ -16,8 +16,8 @@ import type { DocTree as U_DocTree } from "../../../../gui/internal/document-lay
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
 import { membersBox } from "../toolkit/host.ts";
+import { wrapButton } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
-import { wrapToolButton } from "../bars/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.PropertyGrid> => {
@@ -436,7 +436,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       },
       panelsButton: (a, _c) => {
         const r = o.panelsButton(nul(a.shortcut));
-        return wrapToolButton.wrap(r);
+        return wrapButton.wrap(r);
       },
     },
     events: {

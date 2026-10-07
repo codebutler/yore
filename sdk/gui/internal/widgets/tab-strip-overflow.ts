@@ -17,7 +17,7 @@
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import { hiddenTabs, tabOverflow, type TabOverflowResult } from "../tab-overflow.ts";
-import { ToolButton, toolButtonRows } from "./tool-button.ts";
+import { toolButtonRows, Button } from "./button.ts";
 import type { Widget } from "./widget.ts";
 
 /** `localStorage["yore.tabs.overflowDebug"]="1"` traces every reflow: why it
@@ -38,7 +38,7 @@ export interface TabStripOverflowOptions {
   /** Puts the » button in place, the first time the strip overflows (so a
    *  strip that never does holds only its tabs): inside the strip after the
    *  tabs, or next to it. */
-  readonly place: (button: ToolButton) => void;
+  readonly place: (button: Button) => void;
   /** The tabs, in strip order. */
   readonly tabs: () => readonly OverflowTab[];
   /** The selected tab's index, -1 for none. */
@@ -49,7 +49,7 @@ export interface TabStripOverflowOptions {
 
 export class TabStripOverflow {
   readonly #opts: TabStripOverflowOptions;
-  #button: ToolButton | null = null;
+  #button: Button | null = null;
   /** The first tab the last reflow showed: the strip's kept scroll position. */
   #first = 0;
   #measuring = false;
@@ -63,7 +63,7 @@ export class TabStripOverflow {
   }
 
   /** The » menu button, once the strip has overflowed. */
-  get button(): ToolButton | null {
+  get button(): Button | null {
     return this.#button;
   }
 
@@ -137,10 +137,11 @@ export class TabStripOverflow {
     }
   }
 
-  #ensureButton(): ToolButton {
+  #ensureButton(): Button {
     if (this.#button) return this.#button;
     const button = toolButtonRows(
-      new ToolButton()
+      new Button()
+        .look("tool")
         .icon("overflow")
         .tooltip("More tabs")
         .ariaLabel("More tabs")

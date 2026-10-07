@@ -23,7 +23,7 @@ import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Spacer } from "./spacer.ts";
-import { ToolButton, toolButtonMenuRow, toolButtonRows } from "./tool-button.ts";
+import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import type { Widget } from "./widget.ts";
 
@@ -45,7 +45,7 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
   if (spacer < 0) return [];
   return items
     .slice(spacer + 1)
-    .filter((item) => !(item instanceof ToolButton || item instanceof ToolbarSeparator));
+    .filter((item) => !(item instanceof Button || item instanceof ToolbarSeparator));
 }
 
 /**
@@ -55,11 +55,12 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
  *
  * @example
  * ```wren
- * import "gui/bars" for Toolbar, ToolButton, ToolbarSeparator
+ * import "gui/bars" for Toolbar, ToolbarSeparator
+ * import "gui/toolkit" for Button
  * var bar = Toolbar.new()
- *   .child(ToolButton.new().icon("play").tooltip("Run"))
+ *   .child(Button.new().look("tool").icon("play").tooltip("Run"))
  *   .child(ToolbarSeparator.new())
- *   .child(ToolButton.new("Stop"))
+ *   .child(Button.new("Stop").look("tool"))
  * ```
  *
  * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
@@ -71,7 +72,7 @@ export class Toolbar extends Box {
    *  first time the toolbar overflows, so one that never does holds exactly
    *  the app's children. */
   #holder: Box | null = null;
-  #more: ToolButton | null = null;
+  #more: Button | null = null;
   /** Overflowed children with the index each came from, in toolbar order. */
   #overflowed: { widget: Widget; index: number }[] = [];
   /** What the last reflow laid out for: the toolbar's width and which of
@@ -100,7 +101,7 @@ export class Toolbar extends Box {
     // Observe the child's size so the app showing or hiding it reaches the
     // toolbar (the event bubbles to #resized); the toolbar's own size may not
     // change when it does.
-    if (child instanceof ToolButton || child instanceof ToolbarSeparator)
+    if (child instanceof Button || child instanceof ToolbarSeparator)
       (child as Widget).onResize(() => {});
     return this;
   }
@@ -116,11 +117,11 @@ export class Toolbar extends Box {
   }
 
   /** The holder and the » button, made (and put at the end) on first use. */
-  #overflowChrome(): { holder: Box; more: ToolButton } {
+  #overflowChrome(): { holder: Box; more: Button } {
     if (!this.#holder || !this.#more) {
       this.#holder = new Box().hidden();
       this.#more = toolButtonRows(
-        new ToolButton().icon("overflow").tooltip("More").ariaLabel("More").hidden(),
+        new Button().look("tool").icon("overflow").tooltip("More").ariaLabel("More").hidden(),
         () => this.#overflowItems(),
       );
       super.insert(this.#holder, this.childNodes.length);
@@ -189,7 +190,7 @@ export class Toolbar extends Box {
       for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i];
         if (item instanceof Spacer || pinned.includes(item)) continue;
-        const overflowable = item instanceof ToolButton || item instanceof ToolbarSeparator;
+        const overflowable = item instanceof Button || item instanceof ToolbarSeparator;
         const kept = items.slice(0, i + 1).filter((w) => !(w instanceof Spacer));
         const edge = kept.at(-1);
         const fits = edge ? edge.measure().right <= limit : true;
@@ -226,7 +227,7 @@ export class Toolbar extends Box {
       if (widget.isHidden()) continue;
       if (widget instanceof ToolbarSeparator) {
         if (rows.length && !rows.at(-1)!.separator) rows.push({ separator: true });
-      } else if (widget instanceof ToolButton) {
+      } else if (widget instanceof Button) {
         const row = toolButtonMenuRow(widget);
         // Shared button policy only activates a button that is on screen, so
         // the row puts its button back, presses it, and lets the toolbar

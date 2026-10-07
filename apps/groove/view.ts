@@ -8,9 +8,7 @@ import {
   Box,
   Icon,
   Input,
-  GhostButton,
   Toolbar,
-  ToolButton,
   Widget,
   accentColor as accent,
   foregroundColor as foreground,
@@ -18,6 +16,7 @@ import {
   transparentColor as transparent,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -97,7 +96,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   // Standard yore-toolbar window — the play button's is-playing indicator uses
   // the shared toolstate convention (Sheet/Write's Bold/Italic pressed-down
   // look), not a hand-rolled hover/press recipe.
-  const playBtn = new ToolButton()
+  const playBtn = new Button()
+    .look("tool")
     .tooltip("Play/Stop")
     .ariaLabel("Play or stop")
     .border(foreground(0.9), 0)
@@ -148,9 +148,12 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .child(bpmInput),
     )
     .child(
-      new ToolButton("CLEAR").tooltip("Clear all steps").onClick(() => {
-        cx.dispatch("clear-pattern");
-      }),
+      new Button("CLEAR")
+        .look("tool")
+        .tooltip("Clear all steps")
+        .onClick(() => {
+          cx.dispatch("clear-pattern");
+        }),
     )
     .child(new Box().grow())
     .child(
@@ -194,7 +197,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   function cellWidget(v: number, s: number): Widget {
     const on = pattern[v][s];
     const isCurrent = computed(() => playing.get() && currentStep.get() === s);
-    const w = new GhostButton()
+    const w = new Button()
+      .look("ghost")
       .w(CELL)
       .h(CELL)
       .minW(0)

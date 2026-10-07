@@ -4,10 +4,10 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
+import { Button } from "../toolkit/Button.ts";
 import { DockLayoutPanelNeededEvent } from "./DockLayoutPanelNeededEvent.ts";
 import { DockLayoutValue } from "./DockLayoutValue.ts";
 import { Menu } from "../toolkit/Menu.ts";
-import { ToolButton } from "../bars/ToolButton.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const DockLayout = defineClass("DockLayout", {
@@ -178,7 +178,7 @@ export const DockLayout = defineClass("DockLayout", {
     ),
     panelsButton: method(
       { shortcut: t.optional(t.string) },
-      t.handle(ToolButton),
+      t.handle(Button),
       "The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.",
     ),
   },

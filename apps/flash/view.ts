@@ -10,11 +10,11 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   FlashConsole,
   type Menu,
-  MenuButton,
   StatusBar,
   Toolbar,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -37,9 +37,9 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
   const status = signal("No movie loaded");
 
   const menubar = new Toolbar()
-    .child(new MenuButton("File").menu(opts.file))
-    .child(new MenuButton("Movie").menu(opts.movie))
-    .child(new MenuButton("Help").menu(opts.help));
+    .child(new Button("File").look("tool").menu(opts.file))
+    .child(new Button("Movie").look("tool").menu(opts.movie))
+    .child(new Button("Help").look("tool").menu(opts.help));
 
   // The movie stage host — relative + black, filled by the driver's launch
   // view / iframe. grow + minH 0 so the window can resize into it.

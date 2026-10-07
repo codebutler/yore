@@ -70,7 +70,7 @@ export { Overlay, type OverlayOptions } from "./internal/widgets/overlay.ts";
 export { Box } from "./internal/widgets/box.ts";
 export { Column } from "./internal/widgets/column.ts";
 export { Row } from "./internal/widgets/row.ts";
-export { Button } from "./internal/widgets/button.ts";
+export { Button, type ButtonLook } from "./internal/widgets/button.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {
@@ -148,7 +148,6 @@ export {
   type BlockSpacing,
   type StyledDocument,
 } from "./styled-document.ts";
-export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";
 export {
   Listbox,
@@ -173,7 +172,6 @@ export {
   type Viewport,
   type ZBand,
 } from "./internal/floating-layer.ts";
-export { IconButton } from "./internal/widgets/icon-button.ts";
 export {
   SplitView,
   type SplitViewOptions,

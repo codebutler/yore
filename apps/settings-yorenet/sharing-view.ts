@@ -11,7 +11,6 @@ import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Button,
-  GhostButton,
   Checkbox,
   Icon,
   Dot,
@@ -231,7 +230,8 @@ export function buildSharingTabs(): SharingTabsHandle {
             .child(new Icon("folder").w(16).h(16).foreground(accent(0.8)).flexNone())
             .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(path))
             .child(
-              new GhostButton()
+              new Button()
+                .look("ghost")
                 .size(16)
                 .lineHeight(1)
                 .rounded(0)

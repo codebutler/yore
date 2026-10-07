@@ -4,10 +4,8 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
-import { GhostButton } from "../../gui/internal/widgets/ghost-button.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
-import { ToolButton } from "../../gui/internal/widgets/tool-button.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -66,9 +64,9 @@ function fixture(children: readonly Widget[]) {
 }
 
 test("Tool, Tint, and Ghost project their portable measured geometry and paint", () => {
-  const tool = new ToolButton("Tool").w(122);
+  const tool = new Button("Tool").look("tool").w(122);
   const tint = new Button("Tint").tint().w(122);
-  const ghost = new GhostButton("Ghost").w(122);
+  const ghost = new Button("Ghost").look("ghost").w(122);
   const host = fixture([tool, tint, ghost]);
   try {
     expect(host.style(tool)).toMatchObject({
@@ -125,9 +123,9 @@ test("Tool, Tint, and Ghost project their portable measured geometry and paint",
 });
 
 test("Tool transient press, semantic press, and authored states retain distinct precedence", () => {
-  const label = new ToolButton("Tool");
-  const iconTool = new ToolButton().icon("play");
-  const selected = new ToolButton("Selected").paint({
+  const label = new Button("Tool").look("tool");
+  const iconTool = new Button().look("tool").icon("play");
+  const selected = new Button("Selected").look("tool").paint({
     states: { selected: { background: colorPaint(rgbColor(9, 8, 7)) } },
   });
   const host = fixture([label, iconTool, selected]);
@@ -179,11 +177,12 @@ test("Tool transient press, semantic press, and authored states retain distinct 
 
 test("disabled Tool direct-icon projection follows exact attached nonempty immediate children", () => {
   const icon = new Icon("play");
-  const direct = new ToolButton()
+  const direct = new Button()
+    .look("tool")
     .enabled(false)
     .children([icon, new Text("Direct").style("inline")]);
   const nestedIcon = new Icon("play");
-  const nested = new ToolButton().enabled(false).child(new Column().child(nestedIcon));
+  const nested = new Button().look("tool").enabled(false).child(new Column().child(nestedIcon));
   const host = fixture([direct, nested]);
   try {
     expect(host.style(direct).paint.background).toEqual({ token: "button" });

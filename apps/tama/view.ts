@@ -9,7 +9,6 @@ import {
   Button,
   Canvas,
   EmptyState,
-  GhostButton,
   Spacer,
   StatusBar,
   StatusToggle,
@@ -241,7 +240,8 @@ function tamaView(cx: ViewCx): TamaView {
         .child(new Text().bindText(statusText))
         .child(new Spacer())
         .child(
-          new GhostButton()
+          new Button()
+            .look("ghost")
             .text("Reset")
             .size(12)
             .bindVisible(running)

@@ -11,12 +11,10 @@ import {
   Box,
   Input,
   Icon,
-  GhostButton,
   StatusBar,
   StatusToggle,
   SplitView,
   Toolbar,
-  ToolButton,
   NavGroup,
   FieldGroup,
   Sidebar,
@@ -30,6 +28,7 @@ import {
   Style,
   Menu,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -288,7 +287,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   // ── Pages ───────────────────────────────────────────────────────────
 
-  const newTabBtn = new GhostButton()
+  const newTabBtn = new Button()
+    .look("ghost")
     .flexNone()
     .w(30)
     .inlineFlex()
@@ -326,7 +326,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   // ── Toolbar ─────────────────────────────────────────────────────────
 
   // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
-  const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
+  const navBtn = (icon: string, tip: string) => new Button().look("tool").icon(icon).tooltip(tip);
   const front = () => untrack(() => focused.get())?.view;
 
   const navGroup = new NavGroup({ variant: "icon" })

@@ -9,7 +9,6 @@ import {
   Input,
   TextArea,
   Button,
-  GhostButton,
   Spacer,
   Icon,
   accentColor as accent,
@@ -52,7 +51,8 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
   const toLabel = new Text().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
-  const toButton = new GhostButton()
+  const toButton = new Button()
+    .look("ghost")
     .flexRow()
     .gap(6)
     .grow()

@@ -10,7 +10,6 @@ import {
   Input,
   TextArea,
   Toolbar,
-  ToolButton,
   Icon,
   SelectList,
   SplitView,
@@ -146,7 +145,8 @@ function cardsView(cx: ViewCx): {
     .gap(6)
     .p(6)
     .child(
-      new ToolButton()
+      new Button()
+        .look("tool")
         .tooltip("Previous card")
         .child(new Icon("chevron-left"))
         .onClick(() => {
@@ -154,7 +154,8 @@ function cardsView(cx: ViewCx): {
         }),
     )
     .child(
-      new ToolButton()
+      new Button()
+        .look("tool")
         .tooltip("Next card")
         .child(new Icon("chevron-right"))
         .onClick(() => {
@@ -164,12 +165,12 @@ function cardsView(cx: ViewCx): {
     .child(jumpInput)
     .child(new Box().grow())
     .child(
-      new ToolButton("Add Card").onClick(() => {
+      new Button("Add Card").look("tool").onClick(() => {
         cx.dispatch("add-card");
       }),
     )
     .child(
-      new ToolButton("Delete Card").onClick(() => {
+      new Button("Delete Card").look("tool").onClick(() => {
         cx.dispatch("delete-card");
       }),
     );

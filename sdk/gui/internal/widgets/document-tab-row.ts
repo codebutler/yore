@@ -6,7 +6,7 @@
 import { computed, effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Style } from "../style.ts";
@@ -136,9 +136,11 @@ export function documentTabRow(
   return { row, label, icon, dirty: dot };
 }
 
-function closeButton(close: () => void): GhostButton {
+function closeButton(close: () => void): Button {
   return (
-    widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
+    widgetKernel(
+      new Button().look("ghost").w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"),
+    )
       .paint({ foreground: INHERIT_PAINT })
       .opacity(0.55)
       .hover(new Style().opacity(1).background(foregroundColor(0.15)))

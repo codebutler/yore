@@ -36,7 +36,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_bold
-        type: ToolButton
+        type: Button
         name: boldButton
         width: 24
         height: 22
@@ -50,7 +50,7 @@ forms:
           group: format
           tooltip: Bold
       - id: c_italic
-        type: ToolButton
+        type: Button
         name: italicButton
         width: 24
         height: 22
@@ -64,7 +64,7 @@ forms:
           group: format
           tooltip: Italic
       - id: c_under
-        type: ToolButton
+        type: Button
         name: underlineButton
         width: 24
         height: 22
@@ -78,7 +78,7 @@ forms:
           group: format
           tooltip: Underline
       - id: c_bullets
-        type: ToolButton
+        type: Button
         name: bulletsButton
         width: 24
         height: 22
@@ -92,7 +92,7 @@ forms:
           group: format
           tooltip: Bulleted list
       - id: c_numbers
-        type: ToolButton
+        type: Button
         name: numbersButton
         width: 24
         height: 22
@@ -121,9 +121,8 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/bars" for ToolButton
       import "gui/content" for RichTextEditor, RichTextInputSample
-      import "gui/toolkit" for PressSample
+      import "gui/toolkit" for PressSample, Button
 
       // Memo: a document app whose files are formatted letters. The document's
       // value is the page's HTML: every edit hands it to this.document, which
@@ -149,7 +148,7 @@ forms:
         pageSelectionChange(e) { showFormat() }
 
         // The five buttons share this handler: each one's tag is its command.
-        formatClick(e as PressSample(of ToolButton)) {
+        formatClick(e as PressSample(of Button)) {
           page.format(e.source.tag)
           document.set(page.getHtml(), e.source.tooltip)
           showFormat()

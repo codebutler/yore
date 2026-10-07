@@ -21,7 +21,6 @@ import {
   Img,
   Color,
   ColorPicker,
-  GhostButton,
   TextArea,
   openListbox,
   openPopover,
@@ -34,6 +33,7 @@ import {
   type Popover,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import {
   messageColorOf,
@@ -74,7 +74,8 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .background(bgWindow())
     .shadow(accent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
-    const choice = new GhostButton()
+    const choice = new Button()
+      .look("ghost")
       .w(28)
       .h(28)
       .inlineFlex()

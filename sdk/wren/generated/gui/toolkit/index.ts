@@ -37,12 +37,10 @@ import { TextArea } from "./TextArea.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
 import { Text } from "./Text.ts";
-import { GhostButton } from "./GhostButton.ts";
 import { Input } from "./Input.ts";
 import { Listbox } from "./Listbox.ts";
 import { QuickOpen } from "./QuickOpen.ts";
 import { Popover } from "./Popover.ts";
-import { IconButton } from "./IconButton.ts";
 import { SplitView } from "./SplitView.ts";
 import { Length } from "./Length.ts";
 import { ScreenBounds } from "./ScreenBounds.ts";
@@ -139,12 +137,10 @@ export {
   Window,
   Menu,
   Text,
-  GhostButton,
   Input,
   Listbox,
   QuickOpen,
   Popover,
-  IconButton,
   SplitView,
   Length,
   ScreenBounds,
@@ -207,7 +203,7 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Fieldset, Radio, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Fieldset, Radio, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -247,12 +243,10 @@ export const MODULE = {
     Window,
     Menu,
     Text,
-    GhostButton,
     Input,
     Listbox,
     QuickOpen,
     Popover,
-    IconButton,
     SplitView,
     Length,
     ScreenBounds,

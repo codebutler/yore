@@ -37,7 +37,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_new
-        type: ToolButton
+        type: Button
         name: newButton
         width: 24
         height: 22
@@ -49,7 +49,7 @@ forms:
           text: ""
           tooltip: New card
       - id: c_delete
-        type: ToolButton
+        type: Button
         name: deleteButton
         width: 24
         height: 22
@@ -61,7 +61,7 @@ forms:
           text: ""
           tooltip: Delete card
       - id: c_present
-        type: ToolButton
+        type: Button
         name: presentButton
         width: 24
         height: 22
@@ -133,8 +133,7 @@ forms:
         handler: savePdfClick
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent
-      import "gui/bars" for ToolButton
+      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent, Button
       import "gui/lists" for ListBoxChangeEvent, ListBox
       import "gui/content" for Slide, SlidePlayLink, SlidePlayNavigation, SlidePlayStopEvent
       import "system/dialog" for Dialog
@@ -189,7 +188,7 @@ forms:
 
         deckChange(e as ListBoxChangeEvent(of ListBox)) { show_(deck.selectedIndex) }
 
-        newButtonClick(e as PressSample(of ToolButton)) {
+        newButtonClick(e as PressSample(of Button)) {
           var value = document.value
           var id = Deck.newId(value)
           value[id] = {"q": "Question", "a": "Answer", "n": Deck.next(value)}
@@ -198,7 +197,7 @@ forms:
           questionText.focus()
         }
 
-        deleteButtonClick(e as PressSample(of ToolButton)) {
+        deleteButtonClick(e as PressSample(of Button)) {
           var index = deck.selectedIndex
           if (index == null) return
           var value = document.value
@@ -207,7 +206,7 @@ forms:
           show_(index)
         }
 
-        presentButtonClick(e as PressSample(of ToolButton)) {
+        presentButtonClick(e as PressSample(of Button)) {
           _presented = player.activeCard
           player.startPresentation(Deck.stack(document.value), _presented)
         }

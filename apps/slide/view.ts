@@ -12,7 +12,6 @@
 import {
   Box as ToolbarBox,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   Button,
   Slider,
@@ -89,7 +88,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const layerChip = signal("");
   const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
-  const authoringButtons: ToolButton[] = [];
+  const authoringButtons: Button[] = [];
   const authoringEnabled = signal(true);
 
   // Read-only / shared-session banner. Null hides it. Same narration as Text.
@@ -147,14 +146,15 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   palette.own(effect(() => palette.groupVisible("paint", paintActive.get())));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
-    new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
+    new Button().look("tool").icon(glyph).tooltip(tip).onClick(fn);
   const authoringAction = (glyph: string, tip: string, fn: () => void) => {
     const button = actionButton(glyph, tip, fn);
     authoringButtons.push(button);
     return button;
   };
 
-  const bgToggleBtn = new ToolButton()
+  const bgToggleBtn = new Button()
+    .look("tool")
     .icon("section-copy")
     .tooltip("Edit Background")
     .bindSelected(bgActive)
@@ -211,11 +211,13 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .children([author.root, stageHost.bindVisible(playActive)]);
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
-  const prevBtn = new ToolButton()
+  const prevBtn = new Button()
+    .look("tool")
     .icon("chevron-left")
     .tooltip("Previous Card")
     .onClick(() => opts.onPrev());
-  const nextBtn = new ToolButton()
+  const nextBtn = new Button()
+    .look("tool")
     .icon("chevron-right")
     .tooltip("Next Card")
     .onClick(() => opts.onNext());

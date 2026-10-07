@@ -3,7 +3,7 @@
 
 import { ctor, defineClass, event } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { GhostButton } from "../toolkit/GhostButton.ts";
+import { Button } from "../toolkit/Button.ts";
 import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
 
 export const StatusToggle = defineClass("StatusToggle", {
@@ -12,7 +12,7 @@ export const StatusToggle = defineClass("StatusToggle", {
   description:
     "A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.",
   docs: '```wren\nimport "gui/bars" for StatusToggle\nvar sidebar = StatusToggle.new({"icon": "sidebar", "tipOn": "Hide sidebar", "tipOff": "Show sidebar"})\nsidebar.pressed = true\nSystem.print(sidebar.pressed) //> true\n```',
-  extends: GhostButton,
+  extends: Button,
   constructors: {
     new: ctor(
       {

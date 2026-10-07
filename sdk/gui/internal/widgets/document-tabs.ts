@@ -30,7 +30,7 @@ import { bindKeyed } from "../bind-keyed.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
@@ -441,9 +441,11 @@ export class DocumentTabs extends Box {
     return row;
   }
 
-  #closeButton(id: string): GhostButton {
+  #closeButton(id: string): Button {
     return (
-      widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
+      widgetKernel(
+        new Button().look("ghost").w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"),
+      )
         .paint({ foreground: INHERIT_PAINT })
         .opacity(0.55)
         .hover(new Style().opacity(1).background(foregroundColor(0.15)))

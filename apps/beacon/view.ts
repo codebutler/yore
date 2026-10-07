@@ -23,7 +23,6 @@ import {
   Menu,
   Box,
   Button,
-  ToolButton,
   WebView,
   EmptyState,
   Icon,
@@ -499,7 +498,8 @@ function beaconView(
   // children pick up (base.css joins both selectors) — so this paints
   // identically to the classic app without any inline overrides.
   const tbBtn = (icon: string, tip: string, action: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .tooltip(tip)
       .child(new Icon(icon))
       .onClick(() => {

@@ -1395,6 +1395,36 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      look: (a, _c) => {
+        o.look(a.value);
+      },
+      getLook: (_a, _c) => o.getLook(),
+      iconName: (a, _c) => {
+        o.iconName(a.name);
+      },
+      getIconName: (_a, _c) => o.getIconName(),
+      iconSize: (a, _c) => {
+        o.iconSize(a.px);
+      },
+      icon: (a, _c) => {
+        o.icon(a.name, opt(a.label));
+      },
+      shortcut: (a, _c) => {
+        o.shortcut(nul(a.hint));
+      },
+      menu: (a, _c) => {
+        o.menu(wrapMenu.unwrap(a.menu));
+      },
+      getMenu: (_a, _c) => {
+        const r = o.getMenu();
+        return r == null ? null : wrapMenu.wrap(r);
+      },
+      dropdown: (_a, _c) => {
+        o.dropdown();
+      },
+      noMenuCaret: (_a, _c) => {
+        o.noMenuCaret();
+      },
       type: (a, _c) => {
         o.type(a.value);
       },
@@ -1403,9 +1433,6 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
       },
       dialog: (a, _c) => {
         o.dialog(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts));
-      },
-      icon: (a, _c) => {
-        o.icon(a.name, opt(a.label));
       },
     },
     events: { ...base.events },
@@ -2214,11 +2241,6 @@ export const membersText = (o: M.Text): ClassImpl<typeof D.Text> => {
   };
 };
 export const wrapText = handleClass(D.Text, M.Text, membersText);
-export const membersGhostButton = (o: M.GhostButton): ClassImpl<typeof D.GhostButton> => {
-  const base = membersButton(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapGhostButton = handleClass(D.GhostButton, M.GhostButton, membersGhostButton);
 export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
   const base = membersTextControl(o);
   return {
@@ -2331,24 +2353,6 @@ export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
   };
 };
 export const wrapPopover = handleClass(D.Popover, M.Popover, membersPopover);
-export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButton> => {
-  const base = membersGhostButton(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      iconName: (a, _c) => {
-        o.iconName(a.name);
-      },
-      getIconName: (_a, _c) => o.getIconName(),
-      iconSize: (a, _c) => {
-        o.iconSize(a.px);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapIconButton = handleClass(D.IconButton, M.IconButton, membersIconButton);
 export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> => {
   const base = membersBox(o);
   return {
@@ -2487,7 +2491,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),
   constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
   constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
-  constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.labelOrRecipe))) }),
+  constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.label))) }),
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),
   }),
@@ -2627,9 +2631,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.GhostButton, {
-    new: (a, _c) => wrapGhostButton.wrap(new M.GhostButton(opt(a.label))),
-  }),
   constructorsOf(D.Input, {
     new: (a, _c) =>
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
@@ -2652,9 +2653,6 @@ export const bindings: readonly ServiceBinding[] = [
           }))(a.options),
         ),
       ),
-  }),
-  constructorsOf(D.IconButton, {
-    new: (a, _c) => wrapIconButton.wrap(new M.IconButton(opt(a.icon), opt(a.label))),
   }),
   constructorsOf(D.SplitView, {
     new: (a, _c) =>

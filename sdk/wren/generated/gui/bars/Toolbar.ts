@@ -9,7 +9,7 @@ export const Toolbar = defineClass("Toolbar", {
   wire: "gui/bars.Toolbar",
   description:
     "A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.",
-  docs: '```wren\nimport "gui/bars" for Toolbar, ToolButton, ToolbarSeparator\nvar bar = Toolbar.new()\n  .child(ToolButton.new().icon("play").tooltip("Run"))\n  .child(ToolbarSeparator.new())\n  .child(ToolButton.new("Stop"))\n```',
+  docs: '```wren\nimport "gui/bars" for Toolbar, ToolbarSeparator\nimport "gui/toolkit" for Button\nvar bar = Toolbar.new()\n  .child(Button.new().look("tool").icon("play").tooltip("Run"))\n  .child(ToolbarSeparator.new())\n  .child(Button.new("Stop").look("tool"))\n```',
   extends: Box,
   constructors: { new: ctor({}, "Makes an empty toolbar.", { host: true }) },
 });

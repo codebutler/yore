@@ -6,23 +6,7 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
-## LabeledToolButton (class is GhostButton, import "gui/bars")
-
-A toolbar button with its icon over its label — Archiver's Open/Extract strip, Machines' manager toolbar.
-
-- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon` over `label`.
-- `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon` over `label`.
-- `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon` over `label`.
-- `iconName` (Wren) — `iconName as String`. The glyph over the label.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph over the label.
-- `label` (Wren) — `label as String`. The label under the glyph (also its tooltip and accessible name).
-- `label=(_)` (Wren) — `label=(value as String)`. The label under the glyph (also its tooltip and accessible name).
-- `iconName(_)` → `gui/bars.LabeledToolButton.iconName` — `iconName(name as String)`. The glyph over the label.
-- `getIconName()` → `gui/bars.LabeledToolButton.getIconName` — `getIconName() as String`. The glyph over the label.
-- `label(_)` → `gui/bars.LabeledToolButton.label` — `label(text as String)`. The label under the glyph (also its tooltip and accessible name).
-- `getLabel()` → `gui/bars.LabeledToolButton.getLabel` — `getLabel() as String`. The label under the glyph.
-
-## StatusToggle (class is GhostButton, import "gui/bars")
+## StatusToggle (class is Button, import "gui/bars")
 
 A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.
 
@@ -36,9 +20,9 @@ The back/forward (and home) cluster of a browsing toolbar. Its buttons report `o
 
 - `static new()` (Wren) — `new()`. Makes the cluster.
 - `static new(_)` (Wren) — `new(opts as NavGroupOptions)`. Makes the cluster.
-- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as ToolButton (read-only)`. The Back button.
-- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as ToolButton (read-only)`. The Forward button.
-- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as ToolButton or Null (read-only)`. The Home button, or null.
+- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as Button (read-only)`. The Back button.
+- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as Button (read-only)`. The Forward button.
+- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as Button or Null (read-only)`. The Home button, or null.
 - `backEnabled` (Wren) — `backEnabled as Bool`. Enables or greys out Back.
 - `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Back.
 - `forwardEnabled` (Wren) — `forwardEnabled as Bool`. Enables or greys out Forward.
@@ -109,25 +93,6 @@ A bare tab strip over a body the caller owns. Its `value` is the selected tab's 
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Tabs.onChange` — `onChange(fn as Fn(TabsChangeEvent))`. Runs when the user selects another tab, with its value.
 
-## ToolButton (class is Button, import "gui/bars")
-
-A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes pressing it open an anchored menu, and the renderer draws the menu caret on it. `shortcut(hint)` adds the key to the tooltip.
-
-- `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
-- `static new(_)` (Wren) — `new(label as String)`. Makes a toolbar button, with a text label if one is given.
-- `iconName` (Wren) — `iconName as String`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `iconName(_)` → `gui/bars.ToolButton.iconName` — `iconName(name as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `getIconName()` → `gui/bars.ToolButton.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
-- `shortcut()` → `gui/bars.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
-- `shortcut(_)` → `gui/bars.ToolButton.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
-- `menu(_)` → `gui/bars.ToolButton.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `getMenu()` → `gui/bars.ToolButton.getMenu` — `getMenu() as Menu or Null`. The menu the button opens, or null.
-- `dropdown()` → `gui/bars.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
-- `noMenuCaret()` → `gui/bars.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
-
 ## ViewToggle (class is Box, import "gui/bars")
 
 The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
@@ -147,11 +112,6 @@ The bordered pair (or row) of icon buttons that switches a list between views �
 A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.
 
 - `static new()` (Wren) — `new()`. Makes an empty toolbar.
-
-## MenuButton (class is ToolButton, import "gui/bars")
-
-A labeled menubar item (File, Emulation, Help) that owns an anchored popup menu — `ToolButton.menu()` with a text label. Like a Win32 menubar item it draws no arrow: the label is the affordance, `hasPopup: "menu"` announces it, and the button stays held down while its menu is open. An icon-only menu button is a `ToolButton().icon(…).menu(…)`, whose caret the renderer draws because an icon alone does not say "menu".
-
 
 ## StatusBar (class is Box, import "gui/bars")
 
@@ -3518,14 +3478,31 @@ A container that lays its children out left to right.
 
 A push button: the user clicks it (or presses Enter or Space on it) to act.
 
-- `static new()` (Wren) — `new()`. Makes a button with a label.
-- `static new(_)` (Wren) — `new(labelOrRecipe as String)`. Makes a button with a label.
+- `static new()` (Wren) — `new()`. Makes a button with a caption.
+- `static new(_)` (Wren) — `new(label as String)`. Makes a button with a caption.
+- `look` (Wren) — `look as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `look=(_)` (Wren) — `look=(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `iconName` (Wren) — `iconName as String`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `look(_)` → `gui/toolkit.Button.look` — `look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `getLook()` → `gui/toolkit.Button.getLook` — `getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. The button's look.
+- `iconName(_)` → `gui/toolkit.Button.iconName` — `iconName(name as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `getIconName()` → `gui/toolkit.Button.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
+- `iconSize(_)` → `gui/toolkit.Button.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (the look's own size by default).
+- `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.
+- `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name as String, label as String)`. Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.
+- `shortcut()` → `gui/toolkit.Button.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `shortcut(_)` → `gui/toolkit.Button.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `menu(_)` → `gui/toolkit.Button.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `getMenu()` → `gui/toolkit.Button.getMenu` — `getMenu() as Menu or Null`. The menu the button opens, or null.
+- `dropdown()` → `gui/toolkit.Button.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one.
+- `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
-- `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts an icon (and a label, if given) on the button.
-- `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name as String, label as String)`. Puts an icon (and a label, if given) on the button.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -3966,13 +3943,6 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 - `divider()` → `gui/toolkit.Text.divider` — `divider()`. Adds a hairline under the text (a section caption's rule).
 - `divider(_)` → `gui/toolkit.Text.divider` — `divider(color as Color)`. Adds a hairline under the text (a section caption's rule).
 
-## GhostButton (class is Button, import "gui/toolkit")
-
-A button with no chrome of its own: a row's inline action, a close glyph. Pair it with `reveal()` inside a `group()` row to show it on hover.
-
-- `static new()` (Wren) — `new()`. Makes a chromeless button, with a text label if one is given.
-- `static new(_)` (Wren) — `new(label as String)`. Makes a chromeless button, with a text label if one is given.
-
 ## Input (class is TextControl, import "gui/toolkit")
 
 A one-line text field.
@@ -4017,19 +3987,6 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 - `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
 - `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
-
-## IconButton (class is GhostButton, import "gui/toolkit")
-
-A standalone icon-only button, outside a toolbar.
-
-- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `iconName` (Wren) — `iconName as String`. Swap the glyph — a toggle whose face shows its state.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. Swap the glyph — a toggle whose face shows its state.
-- `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name as String)`. Swap the glyph — a toggle whose face shows its state.
-- `getIconName()` → `gui/toolkit.IconButton.getIconName` — `getIconName() as String`. The glyph it shows.
-- `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (16 by default).
 
 ## SplitView (class is Box, import "gui/toolkit")
 
@@ -4860,8 +4817,8 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() as String or Null`. The auto-hidden panel currently slid out, or null.
 - `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: one checkable item per registered panel (checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
 - `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() as Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
-- `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
-- `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `onLayoutChange(_)` → `gui/tools.DockLayout.onLayoutChange` — `onLayoutChange(fn as Fn(DockLayoutValue))`. The arrangement changed: a panel moved, opened, closed, floated, was pinned or resized.
 - `onPanelNeeded(_)` → `gui/tools.DockLayout.onPanelNeeded` — `onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
 

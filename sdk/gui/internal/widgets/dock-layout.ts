@@ -81,7 +81,7 @@ import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
-import { ToolButton } from "./tool-button.ts";
+import { Button } from "./button.ts";
 import { Window } from "./window.ts";
 import {
   type MotionFrame,
@@ -756,8 +756,9 @@ export class DockLayout extends Box {
    *  checks follow the dock. Every dock app puts it LAST in its status bar,
    *  at the trailing edge — never in a toolbar. `shortcut` is the hint its
    *  tooltip names, when the app binds a key to show the menu. */
-  panelsButton(shortcut: string | null = null): ToolButton {
-    return new ToolButton()
+  panelsButton(shortcut: string | null = null): Button {
+    return new Button()
+      .look("tool")
       .icon("sidebar")
       .tooltip("Panels")
       .ariaLabel("Panels")

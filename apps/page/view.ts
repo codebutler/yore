@@ -15,7 +15,6 @@ import {
   Color,
   ColorPicker,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   Spacer,
   Select,
@@ -30,6 +29,7 @@ import {
   type Widget,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -144,7 +144,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   // mousedown→preventDefault keeps the editor's selection alive when the button
   // is clicked (otherwise the click collapses it before execCommand runs).
   const cmdButton = ([cmd, glyph, tip]: [RichTextFormatCommand, string, string]) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(glyph)
       .tooltip(tip)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
@@ -153,7 +154,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       .onClick(() => opts.onCmd(cmd));
 
   const plainButton = (glyph: string, tip: string, fn: () => void) =>
-    new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
+    new Button().look("tool").icon(glyph).tooltip(tip).onClick(fn);
 
   const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => opts.onBlockStyle(v));
   const fontSel = new Select(FONT_OPTS)

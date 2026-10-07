@@ -5,7 +5,6 @@
 
 import {
   Button,
-  IconButton,
   Toolbar,
   ToolbarSeparator,
   Input,
@@ -121,10 +120,14 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const pageInputFocused = signal(false);
 
   // ── Toolbar ──────────────────────────────────────────────────────
-  const sidebarToggle = new IconButton("list-box-sharp", "Show / hide panel").onClick(
-    h.onToggleSidebar,
-  );
-  const prevBtn = new IconButton("chevron-up", "Previous page (↑)").onClick(h.onPrev);
+  const sidebarToggle = new Button("Show / hide panel")
+    .look("icon")
+    .iconName("list-box-sharp")
+    .onClick(h.onToggleSidebar);
+  const prevBtn = new Button("Previous page (↑)")
+    .look("icon")
+    .iconName("chevron-up")
+    .onClick(h.onPrev);
   const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
@@ -141,8 +144,11 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
   const pageTotal = new Text().opacity(0.7).nowrap().bindText(pageTotalText);
-  const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
-  const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
+  const nextBtn = new Button("Next page (↓)")
+    .look("icon")
+    .iconName("chevron-down")
+    .onClick(h.onNext);
+  const zoomOutBtn = new Button("Zoom out (−)").look("icon").iconName("minus").onClick(h.onZoomOut);
   const zoomSelect = new Select([])
     .minW(104)
     .tooltip("Zoom")
@@ -150,8 +156,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .bindOptions(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
-  const zoomInBtn = new IconButton("plus", "Zoom in (+)").onClick(h.onZoomIn);
-  const findBtn = new IconButton("search", "Find (Ctrl/⌘+F)").onClick(h.onFind);
+  const zoomInBtn = new Button("Zoom in (+)").look("icon").iconName("plus").onClick(h.onZoomIn);
+  const findBtn = new Button("Find (Ctrl/⌘+F)").look("icon").iconName("search").onClick(h.onFind);
 
   const toolbar = new Toolbar().child(sidebarToggle);
   toolbar.child(new ToolbarSeparator());

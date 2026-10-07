@@ -29,8 +29,6 @@ import { calculatedLength, percent, px } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
-  GhostButton,
-  IconButton,
   PropertyGrid,
   Select,
   type PropertyEdit,
@@ -292,8 +290,10 @@ function selectField(
  *  size (see the file-header note), not the class's declared 20×20. The
  *  helper consumes every activation so layer controls never trigger the
  *  layer-head row's own click handler. */
-function iconButton(glyph: string, title: string, onClick: () => void): IconButton {
-  return new IconButton(glyph, title)
+function iconButton(glyph: string, title: string, onClick: () => void): Button {
+  return new Button(title)
+    .look("icon")
+    .iconName(glyph)
     .w(26)
     .h(20)
     .minW(0)
@@ -697,7 +697,7 @@ function buildStylesSection(
       .h(12)
       .border(foregroundColor(0.3))
       .background(swatchColor ?? transparent());
-    const chip = new GhostButton().inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
+    const chip = new Button().look("ghost").inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
     if (obj.styleRef === st.name) chip.border(accentColor(0.8)).background(accentColor(0.15));
     else chip.border(foregroundColor(0.25)).background(input());
     chip

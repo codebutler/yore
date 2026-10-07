@@ -89,7 +89,9 @@ export function playSynthTone(
     const data = renderTone({ ...options, at: undefined, delay: undefined }, sampleRate);
     const gain = outputGain();
     if (!Number.isFinite(gain) || gain < 0 || gain > 1) throw new RangeError("Invalid effect gain");
-    for (let i = 0; i < data.length; i++) data[i] *= gain;
+    // Normalize before either host sees the clip: resonant filters can exceed
+    // full scale, and native PCM clamps before its consumption-time master gain.
+    for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * gain));
     if (!data.length) return;
     const host = audioHost();
     if (host) host.playPcm({ sampleRate, data, at });

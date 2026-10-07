@@ -209,6 +209,19 @@ test("system noise and every card effect reach native PCM with the shared sample
         linearAttack: true,
       }).map((x) => x * 0.6),
     );
+    const resonant = {
+      frequency: 1000,
+      duration: 0.1,
+      volume: 1,
+      waveform: "sine" as const,
+      decay: 0,
+      filter: { type: "lowpass" as const, frequency: 1000, q: 10 },
+    };
+    playSystemTone(resonant);
+    expect([...streams.values()][4].gain).toBe(0.4);
+    expect([...streams.values()][4].data[0]).toEqual(
+      renderTone(resonant).map((x) => Math.max(-1, Math.min(1, x))),
+    );
     setMasterGainValue(0);
     expect([...streams.values()].every((s) => s.gain === 0)).toBe(true);
   } finally {

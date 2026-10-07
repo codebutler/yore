@@ -30,6 +30,7 @@ import { installDesktopEnvironment } from "./environment/internal/ui-environment
 import { listWindowHandles, registerWindow, unregisterWindow } from "./windows/internal/index.ts";
 import {
   clearWindowPolicyState,
+  setWindowCloseAction,
   setWindowClosePrompt,
 } from "./windows/internal/window-policy-state.ts";
 
@@ -272,7 +273,7 @@ test("an accepted native dismissal action reuses low-level detach without prompt
       prompts++;
       return true;
     });
-    frame.setCloseAction(() => destroyWindowGroup(semanticWindowForHandle(frame)!));
+    setWindowCloseAction(semantic, () => destroyWindowGroup(semantic));
 
     expect(await closeWindow(semanticWindowForHandle(frame)!)).toBe(true);
     expect(prompts).toBe(1);

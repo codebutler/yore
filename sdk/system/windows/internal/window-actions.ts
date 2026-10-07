@@ -27,6 +27,8 @@ import type {
 } from "../../../platform/renderer/window-effects.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -64,6 +66,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const frame = semanticWindowHandle(win);
     frame?.setFlags({ snapped: region !== null });
     frame?.setSnapRegion(region);
+  }
+
+  /** The stable id a window was mounted with (`minId`), so a caller that
+   *  never held the Window can restore it. */
+  function minimizeId(win: Window): string | null {
+    return widgetKernel(windowFrameNode(win)).state.content.windowFrame?.minId ?? null;
   }
 
   function effectMembers(windows: readonly Window[]): WidgetId[] {
@@ -247,15 +255,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
-      // All application and dialog close policy is attached to the semantic Window.
-      const frame = semanticWindowHandle(win);
-      const action = frame?.closeAction();
-      if (typeof action === "function") {
-        const authorization = await windowSystem.authorizeClose(win);
-        if (!authorization?.current()) return false;
-        await action(frame!);
-        return true;
-      }
+      // Close actions (an app's onClose, a dialog's cancel, a guest's own
+      // close) are semantic policy: prepareClose runs the one stored on the
+      // Window, so every renderer honors them.
       const decision = await windowSystem.prepareClose(win);
       if (!decision) return false;
       if (decision.kind === "detach") realizeDetachedClose(decision.operation, opts);
@@ -358,7 +360,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         ? windowSystem
             .windows()
             .filter((win) => win.lifecycle === "mounted")
-            .find((candidate) => semanticWindowHandle(candidate)?.minId() === value)
+            .find((candidate) => minimizeId(candidate) === value)
         : value;
     if (!win || animating(win)) return;
     busEmit(TOPIC_WINDOW_RESTORED, win);

@@ -14,6 +14,7 @@ import {
   requireSemanticWindow,
 } from "../../../system/windows/internal/semantic-window.ts";
 import { getResizingWindow } from "../../../system/windows/internal/state.ts";
+import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import type {
@@ -115,6 +116,8 @@ export const waylandWindowHost: WaylandWindowHost = {
   unmaximize: (frame) => unmaximizeWindow(requireSemanticWindow(frame)),
   minimize: (frame) => minimizeWindow(requireSemanticWindow(frame)),
   close: (frame) => closeWindow(requireSemanticWindow(frame)),
+  setCloseAction: (frame, action) =>
+    setWindowCloseAction(requireSemanticWindow(frame), action ? () => action() : null),
   setBodySize: setWaylandWindowBodySize,
   setTaskButtonHidden: (handle, hidden) => {
     applyFrameStateFor(handle, { taskButtonHidden: hidden });

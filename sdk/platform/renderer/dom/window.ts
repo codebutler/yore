@@ -253,27 +253,6 @@ export interface WindowKeySample {
  *  populate THIS map, so duplicate minting is impossible by construction. */
 const handles = new WeakMap<object, WindowHandle>();
 
-type WindowCloseAction = (window?: WindowHandle) => void;
-
-interface WindowPolicyState {
-  closeAction: WindowCloseAction | null;
-  geomKey: string | undefined;
-}
-
-const policyStates = new WeakMap<WindowHandle, WindowPolicyState>();
-
-function policyState(handle: WindowHandle): WindowPolicyState {
-  let state = policyStates.get(handle);
-  if (!state) {
-    state = {
-      closeAction: null,
-      geomKey: undefined,
-    };
-    policyStates.set(handle, state);
-  }
-  return state;
-}
-
 export interface WindowTransientState {
   animating: boolean;
   snapRegion: string | null;
@@ -871,14 +850,6 @@ export class WindowHandle {
     else delete this.win.dataset.iconImg;
   }
 
-  setCloseAction(action: WindowCloseAction | null): void {
-    policyState(this).closeAction = action;
-  }
-
-  closeAction(): WindowCloseAction | null {
-    return policyState(this).closeAction;
-  }
-
   setStatusOpen(open: boolean): void {
     this.win.toggleAttribute("data-status-open", open);
   }
@@ -887,21 +858,9 @@ export class WindowHandle {
     return this.win.dataset.instanceKey;
   }
 
-  minId(): string | null {
-    return this.win.dataset.minId ?? null;
-  }
-
   /** Let renderer-owned visibility transitions restart after a state write. */
   settleVisibility(): void {
     void this.win.offsetWidth;
-  }
-
-  setGeomKey(key: string | null): void {
-    policyState(this).geomKey = key == null ? undefined : key;
-  }
-
-  geomKey(): string | undefined {
-    return policyState(this).geomKey;
   }
 
   /** Runs `fn` when the window's state or what the window list shows of it

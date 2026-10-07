@@ -3513,3 +3513,12 @@ word wider than the line overflows as in the DOM. Single-line ellipsis keeps
 emergency breaking, because truncation cuts inside a word. A CanvasKit test
 (runs without the native library) covers normal, unbreakable and break-word
 widths, and the native wrap test compares measured line counts with CanvasKit.
+
+Once the native binding drew the faux-bold shadow, a side-by-side with the
+browser showed Skia bold in VT323 heavier than the DOM's: SkParagraph also
+synthesized an emboldened face (its fake-missing-styles path) under the 1px
+copy, where the DOM rule sets `font-synthesis-weight: none`. Faux-bold runs now
+request the face's normal weight (the `wght` variation still carries the
+weight, so a variable fallback face is unaffected). The styled-text test now
+asserts the exact contract — bold ink equals the regular ink unioned with
+itself shifted one pixel right — and fails on the previous emboldened output.

@@ -275,8 +275,11 @@ export class SkiaParagraphText {
           : (style.fontStyle ? style.fontStyle === "italic" : style.italic)
             ? this.kit.FontSlant.Italic
             : this.kit.FontSlant.Upright,
+      // Faux bold draws its own stroke; like the DOM's
+      // `font-synthesis-weight: none`, Skia must not also embolden the face.
       weight:
-        style.weight === "bold" || (typeof style.weight === "number" && style.weight >= 600)
+        isBoldWeight(style.weight) &&
+        !this.#isFauxBold(style.fontFamilies ? null : family, style.weight)
           ? this.kit.FontWeight.Bold
           : this.kit.FontWeight.Normal,
     };
@@ -1238,6 +1241,11 @@ export class SkiaParagraphText {
       throw new Error("Paragraph run line height must be resolved to non-negative pixels");
     const weight = range.weight ?? style.weight;
     const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
+    // The role decides faux bold unless authored families replace its face.
+    const role =
+      (range.fontFamilies ?? (range.family ? undefined : style.fontFamilies))
+        ? null
+        : (range.family ?? style.family);
     const fontStyle =
       range.fontStyle ??
       (range.italic !== undefined
@@ -1276,17 +1284,13 @@ export class SkiaParagraphText {
             : fontStyle === "italic"
               ? this.kit.FontSlant.Italic
               : this.kit.FontSlant.Upright,
-        weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
+        weight:
+          bold && !this.#isFauxBold(role, weight)
+            ? this.kit.FontWeight.Bold
+            : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
-      shadows:
-        this.#fauxBold(
-          (range.fontFamilies ?? (range.family ? undefined : style.fontFamilies))
-            ? null
-            : (range.family ?? style.family),
-          weight,
-          color,
-        ).shadows ?? [],
+      shadows: this.#fauxBold(role, weight, color).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
       decorationColor: color,
@@ -1308,8 +1312,15 @@ export class SkiaParagraphText {
     weight: TypographyState["weight"],
     color: InputColor,
   ): Pick<TextStyle, "shadows"> {
-    if (family === null || !isBoldWeight(weight) || !fauxBold(family)) return {};
+    if (!this.#isFauxBold(family, weight)) return {};
     return { shadows: [{ color, offset: [1, 0], blurRadius: 0 }] };
+  }
+
+  #isFauxBold(
+    family: TypographyState["family"] | null,
+    weight: TypographyState["weight"],
+  ): boolean {
+    return family !== null && isBoldWeight(weight) && fauxBold(family);
   }
 
   /** "code" is the program-text spelling of the one monospace face

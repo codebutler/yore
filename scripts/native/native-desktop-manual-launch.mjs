@@ -78,11 +78,35 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
       `SDL setup is incomplete or invalid (${selection}): ${sdl}. ${error.message} Finish the pinned SDL recipe in docs/native-desktop-manual.md, or pass --sdl <completed-installation>. A source/build directory is not an installation.`,
     );
   }
+  // ANGLE is optional: without it, worker WebGL canvases (Teapot) fail
+  // visibly. An explicitly selected cache must verify; the default is used
+  // when it is complete.
+  let angleCache = null;
+  let angleNote = null;
+  if (launch.angleCache) {
+    const record = resolve(launch.angleCache, "verified-manifest.json");
+    const build = `bun scripts/native/build-angle-dependencies.mjs --cache ${JSON.stringify(launch.angleCache)} --fetch --build`;
+    if (await exists(record)) {
+      try {
+        const { verifyAngleArtifacts } =
+          await import("../../sdk/platform/native/webgl/artifacts.ts");
+        await verifyAngleArtifacts(launch.angleCache);
+        angleCache = launch.angleCache;
+      } catch (error) {
+        const message = `ANGLE cache does not match the pinned build: ${launch.angleCache}. ${error.message} Rebuild it with: ${build}.`;
+        if (launch.angleExplicit) problems.push(message);
+        else angleNote = `${message} Starting without native WebGL.`;
+      }
+    } else if (launch.angleExplicit)
+      problems.push(`ANGLE setup is not complete: ${record} is missing. Build it with: ${build}.`);
+    else
+      angleNote = `ANGLE is not built, so worker WebGL apps (Teapot) are unavailable. Build it with: ${build}.`;
+  }
   if (problems.length)
     throw new Error(
       `Native dependencies are not ready:\n${problems.join("\n")}\nNo build was started and no cache was changed.`,
     );
-  return { sdl, skiaManifest };
+  return { sdl, skiaManifest, angleCache, angleNote };
 }
 
 export function nativeDesktopTestProfileRoot(homeDirectory) {
@@ -97,6 +121,8 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
   let cache = resolve(homeDirectory, "Library/Caches/Yore Native/skia");
   let sdl;
   let trace;
+  let angleCache = resolve(homeDirectory, "Library/Caches/Yore Native/angle");
+  let angleExplicit = false;
   for (let index = 0; index < args.length; index++) {
     if (args[index] === "--desktop") continue;
     if (args[index] === "--app" && args[index + 1]) appId = args[++index];
@@ -104,7 +130,13 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
     else if (args[index] === "--skia-cache" && args[index + 1]) cache = resolve(args[++index]);
     else if (args[index] === "--sdl" && args[index + 1]) sdl = resolve(args[++index]);
     else if (args[index] === "--trace" && args[index + 1]) trace = resolve(args[++index]);
-    else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+    else if (args[index] === "--angle-cache" && args[index + 1]) {
+      angleCache = resolve(args[++index]);
+      angleExplicit = true;
+    } else if (args[index] === "--no-angle") {
+      angleCache = null;
+      angleExplicit = false;
+    } else throw new Error(`Unknown or incomplete option: ${args[index]}`);
   }
   if (appId !== undefined) assert.match(appId, /^[a-z0-9][a-z0-9-]*$/, "App id is invalid");
   profile ??= resolve(testRoot, `${appId ?? "desktop"}-profile`);
@@ -116,5 +148,5 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
       !isAbsolute(fromTestRoot),
     `Profile must be a named child of ${testRoot}`,
   );
-  return Object.freeze({ appId, profile, cache, sdl, trace, testRoot });
+  return Object.freeze({ appId, profile, cache, sdl, trace, testRoot, angleCache, angleExplicit });
 }

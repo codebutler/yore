@@ -23,7 +23,11 @@ if (launch.appId)
   assert.ok(Object.hasOwn(APP_TABLE, launch.appId), `Unknown catalog app: ${launch.appId}`);
 const repository = resolve(import.meta.dir, "../..");
 const outputDirectory = resolve(launch.cache, "ffi");
-const { sdl, skiaManifest } = await resolveNativeDesktopSetup(launch, homedir());
+const { sdl, skiaManifest, angleCache, angleNote } = await resolveNativeDesktopSetup(
+  launch,
+  homedir(),
+);
+if (angleNote) console.log(angleNote);
 try {
   verifyNativeSource(resolve(launch.cache, "skia"));
   verifyArtifacts(launch.cache, skiaManifest);
@@ -42,14 +46,19 @@ const toolchain = [
   assert.equal(result.exitCode, 0, result.stderr.toString());
   return result.stdout.toString();
 });
-const inputs = { repository, cache: launch.cache, sdl, toolchain };
+const inputs = { repository, cache: launch.cache, sdl, toolchain, angleCache };
 const fingerprint = await nativeDesktopBuildFingerprint(inputs);
 const native = await prepareNativeDesktopDevelopment({
   fingerprint,
   outputDirectory,
   build: async () => {
     console.log("Native inputs changed; compiling the Skia FFI library…");
-    const result = buildSkiaFfi({ cache: launch.cache, sdl, output: outputDirectory });
+    const result = buildSkiaFfi({
+      cache: launch.cache,
+      sdl,
+      output: outputDirectory,
+      ...(angleCache ? { angleCache } : {}),
+    });
     assert.equal(
       await nativeDesktopBuildFingerprint(inputs),
       fingerprint,

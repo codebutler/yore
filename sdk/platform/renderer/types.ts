@@ -640,6 +640,12 @@ export interface CanvasSurfaceState {
   readonly opaque?: boolean;
 }
 
+/** What a worker binds to a transferred canvas surface. `offscreen` needs a
+ *  real OffscreenCanvas (a 2D context, CanvasKit, an engine's own glue);
+ *  `webgl` binds only WebGL through `openWorkerWebGL` (sdk/lib/webgl.ts),
+ *  which a renderer without OffscreenCanvas can realize on its own surface. */
+export type CanvasWorkerContext = "offscreen" | "webgl";
+
 export type CanvasSurfaceAction =
   | {
       readonly type: "set-backing";
@@ -650,6 +656,8 @@ export type CanvasSurfaceAction =
       readonly type: "transfer-to-worker";
       readonly width: number;
       readonly height: number;
+      /** What the worker binds to the surface it receives. */
+      readonly context: CanvasWorkerContext;
     }
   | { readonly type: "worker-frame-committed" }
   | {

@@ -46,6 +46,19 @@ A stopped Skia build can be resumed with the same `--cache ... --build` command.
 The SDL recipe requires a new output directory; preserve an incomplete directory
 when diagnosing it, and choose another output directory for a deliberate retry.
 Pass that retry's completed `install` directory with `--sdl`.
+
+Native WebGL (Teapot) additionally needs the pinned ANGLE build. It is optional;
+without it the desktop starts and says so, and worker WebGL canvases fail
+visibly:
+
+```sh
+bun scripts/native/build-angle-dependencies.mjs \
+  --cache "$HOME/Library/Caches/Yore Native/angle" --fetch --build
+```
+
+The launcher uses that default cache when it verifies; `--angle-cache <dir>`
+selects another (which must verify) and `--no-angle` skips it. See
+[native WebGL](native-webgl.md).
 The launcher verifies cached outputs and recompiles the FFI library when native
 source, headers, dependencies or toolchain change. It never bundles/copies app
 TypeScript or assets. Checkout edits take effect on the next launch; development
@@ -98,6 +111,9 @@ Modal, sheet, document and grouped-window presentation use shared policy.
 Text still explicitly rejects its unsupported code-editor surface; native
 document version sessions report `ENOTSUP`. This launcher is a development path, not a distributable app
 bundle or a claim of complete native host parity.
+
+Teapot runs natively through a shared worker-WebGL module over ANGLE/Metal (WebGL 1,
+GPU-synchronised, context loss handled); see [native WebGL](native-webgl.md) for scope.
 
 Recorded WAV/MP3 files can now play in Amp through the shared transport and native
 AudioToolbox/SDL adapters. The bundled MIDI library uses the shared synthesizers

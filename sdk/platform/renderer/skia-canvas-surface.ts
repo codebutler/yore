@@ -64,6 +64,22 @@ export class SkiaCanvasSurface {
     });
   }
 
+  /** Host-only GPU image ingress. Takes ownership even when this generation
+   * is retired; never copies pixels through the canvas's raster backing. */
+  presentImage(image: Image): void {
+    if (this.#disposed || !this.isAttached()) {
+      image.delete();
+      throw new Error("CanvasKit image target is stale");
+    }
+    const previous = this.#presented;
+    this.#presented = image;
+    try {
+      previous?.delete();
+    } finally {
+      this.invalidate();
+    }
+  }
+
   image(): Image | null {
     return this.#presented;
   }

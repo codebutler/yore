@@ -1,0 +1,22 @@
+sdk/gui/styled-document.ts
+  s_7ea1a75f16346b::t_b2d7c63425c33c 295
+sdk/gui/styled-document.test.ts
+  s_7ea1a75f16346b::t_b2d7c63425c33c 3,5,258-265
+  s_7ea1a75f16346b::t_fad16e467540a8 266-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60ecc794bd80b37805c7c4fd5677b3b2cd390fc9",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { renderDoc, sceneColor } from "./render.ts";
+import { renderDoc, renderObject, sceneColor } from "./render.ts";
 import { createVectorSurface } from "./vector-surface.ts";
-import type { BurstDoc } from "./burst-types.ts";
+import type { BurstDoc, BurstObj } from "./burst-types.ts";
 
 test("a document colour reaches the scene as a live Color, not a frozen hex", () => {
   expect(String(sceneColor("accent"))).toBe("accent");
@@ -45,4 +45,25 @@ test("fills, strokes, effects and the background keep their theme colours", () =
   expect(text(rect.paint)).toBe("accent");
   expect(text(rect.stroke)).toBe("#000000/#ffffff");
   expect(text((rect.effects as unknown[])[0])).toBe("danger");
+});
+
+test("a text object is drawn from its box: its top, and the edge or centre its alignment names", () => {
+  const text = (align: "left" | "center" | "right") =>
+    renderObject({
+      id: 7,
+      kind: "text",
+      x: 40,
+      y: 100,
+      w: 80,
+      h: 18,
+      text: "Hello",
+      font: "VT323, monospace",
+      size: 18,
+      align,
+    } as BurstObj);
+  // The canvas measures a "line-top" text's box at its own x/y, so the box a
+  // commit stores (x, y, w, h) draws back in the same place: no drift.
+  expect(text("left")).toMatchObject({ kind: "text", x: 40, y: 100, verticalOrigin: "line-top" });
+  expect(text("center")).toMatchObject({ x: 80, y: 100 });
+  expect(text("right")).toMatchObject({ x: 120, y: 100 });
 });

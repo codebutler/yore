@@ -186,6 +186,13 @@ class VectorCanvasNode {
   // A text's line height, as a multiple of its size.
   lineHeight as Num or Null
 
+  // Where a text's `y` is: "em-top" (default) — the first baseline is one
+  // font size below it, SVG's convention; "line-top" — the top of the first
+  // line, its baseline the font's ascent below. A box read back with
+  // `measureNode` is a "line-top" text's own `x`/`y`, so storing it and
+  // drawing from it keeps the text in place.
+  verticalOrigin as "em-top" or "line-top" or Null
+
   // Bold, italic, underlined, struck-through, coloured or sized parts of the
   // text: runs (sdk/gui/styled-text.ts) lowered by `vectorText`
   // (`Vector.text` in Wren). A run's link, icon, background, font or baseline

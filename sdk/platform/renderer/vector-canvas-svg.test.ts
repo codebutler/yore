@@ -183,3 +183,29 @@ test("a run's opacity fades its fill and its outline alike", () => {
   );
   expect(svg).toContain('a<tspan fill-opacity="0.4" stroke-opacity="0.4">b</tspan>');
 });
+||||||| parent of df25871d4 (fix(burst): text keeps its place across edits)
+
+
+test("a line-top text puts the font's ascent edge at y", () => {
+  const svg = vectorCanvasSvg(
+    {
+      width: 10,
+      height: 10,
+      content: [
+        {
+          kind: "text",
+          x: 1,
+          y: 2,
+          value: "a",
+          fontFamily: "VT323",
+          fontSize: 18,
+          verticalOrigin: "line-top",
+        },
+      ],
+    },
+    resolve,
+  );
+  expect(svg).toContain(
+    '<text x="1" y="2" font-family="VT323" font-size="18" dominant-baseline="text-before-edge">a</text>',
+  );
+});

@@ -276,11 +276,14 @@ class SceneBuilder {
   }
 
   #text(element: Element, node: VectorCanvasText): void {
+    const lineTop = node.verticalOrigin === "line-top";
     element.set("x", node.x);
-    element.set("y", node.y + node.fontSize);
+    element.set("y", lineTop ? node.y : node.y + node.fontSize);
     element.set("font-family", node.fontFamily);
     element.set("font-size", node.fontSize);
     if (node.fontWeight !== undefined) element.set("font-weight", node.fontWeight);
+    // The font's ascent edge at y: the line's top, as getBBox reports it.
+    if (lineTop) element.set("dominant-baseline", "text-before-edge");
     if (node.alignment)
       element.set(
         "text-anchor",

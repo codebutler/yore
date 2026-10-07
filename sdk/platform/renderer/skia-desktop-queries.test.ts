@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { skiaKeyboardIngress } from "./skia-desktop-queries.ts";
+import { skiaDesktopBackgroundAt, skiaKeyboardIngress } from "./skia-desktop-queries.ts";
 import type { SkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
 import type { KeyInput, KeyDispatchResult } from "../keyboard.ts";
 
@@ -15,7 +15,7 @@ const sample = {
 };
 
 test("a key is in text exactly while a Skia editor holds focus", () => {
-  let editing: { composing: boolean; caret: null } | null = null;
+  let editing: { composing: boolean; caret: null; multiline: boolean } | null = null;
   const host = {
     renderer: { editingTarget: () => editing },
   } as unknown as SkiaDesktopEnvironment;
@@ -26,9 +26,15 @@ test("a key is in text exactly while a Skia editor holds focus", () => {
     captureCancellation: () => ({ finish() {} }),
   });
   expect(ingress.dispatch(sample)).toBe(result);
-  editing = { composing: false, caret: null };
+  editing = { composing: false, caret: null, multiline: false };
   ingress.dispatch(sample);
-  expect(seen.map((input) => input.inText)).toEqual([false, true]);
+  editing = { composing: false, caret: null, multiline: true };
+  ingress.dispatch(sample);
+  expect(seen.map((input) => [input.inText, input.inMultilineText])).toEqual([
+    [false, false],
+    [true, false],
+    [true, true],
+  ]);
   expect(seen[0]).toMatchObject({ key: "a", code: "KeyA", shift: false, ctrl: false });
 });
 
@@ -53,4 +59,66 @@ test("a consumed key stops the event the host is delivering", () => {
   );
   ingress.dispatch(sample);
   expect(calls).toEqual(["preventDefault", "stopPropagation"]);
+});
+
+test("a right click is on the bare desktop only where the desktop surface is topmost", () => {
+  const rect = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
+  });
+  type Node = { id: number; elementId?: string; recipe?: string; rect: ReturnType<typeof rect> };
+  const root = (rootId: number, frame: ReturnType<typeof rect>, nodes: Node[]) => ({
+    rootId,
+    frame,
+    nodes: [{ id: rootId, rect: frame, ...nodes[0] }, ...nodes.slice(1)],
+  });
+  // Topmost first, as the input roots snapshot orders them.
+  const roots = [
+    root(1, rect(100, 100, 300, 300), [{ id: 1, rect: rect(100, 100, 300, 300) }]),
+    root(2, rect(0, 0, 800, 600), [
+      { id: 2, elementId: "yore-desktop", rect: rect(0, 0, 800, 600) },
+      { id: 3, recipe: "desktop-icon", rect: rect(700, 20, 760, 80) },
+    ]),
+  ];
+  const host = {
+    inputRoots: {
+      snapshot: () => ({
+        roots: roots.map((r) => ({
+          rootId: r.rootId,
+          current: () => true,
+          measure: () => ({ rect: r.frame, visible: true }),
+        })),
+      }),
+    },
+    renderer: {
+      tree: (rootId: number) => {
+        const r = roots.find((candidate) => candidate.rootId === rootId)!;
+        const byId = new Map(r.nodes.map((node) => [node.id, node]));
+        return {
+          scene: {
+            get: (id: number) => ({
+              state: {
+                content: { elementId: byId.get(id)!.elementId },
+                paint: { recipe: byId.get(id)!.recipe },
+              },
+            }),
+            walk: (visit: (node: { id: number; state: unknown }) => void) => {
+              for (const node of r.nodes)
+                visit({
+                  id: node.id,
+                  state: { content: { elementId: node.elementId }, paint: { recipe: node.recipe } },
+                });
+            },
+          },
+          rect: (id: number) => byId.get(id)!.rect,
+        };
+      },
+    },
+  } as unknown as SkiaDesktopEnvironment;
+  expect(skiaDesktopBackgroundAt(host, 200, 200)).toBe(false); // a window
+  expect(skiaDesktopBackgroundAt(host, 500, 400)).toBe(true); // the desktop
+  expect(skiaDesktopBackgroundAt(host, 720, 50)).toBe(false); // a desktop icon
+  expect(skiaDesktopBackgroundAt(host, 900, 700)).toBe(true); // nothing at all
 });

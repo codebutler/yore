@@ -76,8 +76,9 @@ export interface SkiaKeyDelivery {
 
 /** Keyboard ingress for a DesktopInputRouter over a Skia desktop. A key is
  *  "in text" while a Skia editor holds focus, so plain keymap bindings stand
- *  down while the user types — the same context the DOM renderer derives
- *  from its focused field. */
+ *  down while the user types, and "in multi-line text" where Enter types a
+ *  new line (a dialog then leaves plain Enter to the field) — the same
+ *  context the DOM renderer derives from its focused field. */
 export function skiaKeyboardIngress(
   host: SkiaDesktopEnvironment,
   keyboard: Pick<UiKeyboard, "dispatch" | "captureCancellation">,
@@ -87,10 +88,12 @@ export function skiaKeyboardIngress(
     captureCancellation: () => keyboard.captureCancellation(),
     dispatch(sample: DesktopKeySample) {
       const event = delivery();
+      const editing = host.renderer.editingTarget();
       const input: KeyInput = {
         ...sample,
         ...sample.modifiers,
-        inText: host.renderer.editingTarget() !== null,
+        inText: editing !== null,
+        inMultilineText: editing?.multiline ?? false,
         preventDefault: () => event?.preventDefault(),
         stopPropagation: () => event?.stopPropagation(),
         consume() {
@@ -101,4 +104,31 @@ export function skiaKeyboardIngress(
       return keyboard.dispatch(input);
     },
   };
+}
+
+/** Whether a right click at (x, y) lands on the bare desktop: the desktop
+ *  surface, or nothing, rather than a window, the taskbar, a menu or a
+ *  desktop icon. The retained counterpart of the DOM's
+ *  `isDesktopBackgroundTarget`, for a host whose page target is one canvas. */
+export function skiaDesktopBackgroundAt(
+  host: SkiaDesktopEnvironment,
+  x: number,
+  y: number,
+): boolean {
+  const inside = (rect: { left: number; top: number; right: number; bottom: number }) =>
+    x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (!root.current()) continue;
+    const { rect, visible } = root.measure();
+    if (!visible || !inside(rect)) continue;
+    const tree = host.renderer.tree(root.rootId);
+    if (tree.scene.get(root.rootId).state.content.elementId !== "yore-desktop") return false;
+    let icon = false;
+    tree.scene.walk((node) => {
+      if (!icon && node.state.paint.recipe === "desktop-icon" && inside(tree.rect(node.id)))
+        icon = true;
+    });
+    return !icon;
+  }
+  return true;
 }

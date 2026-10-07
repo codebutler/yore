@@ -110,6 +110,7 @@ export type TerminalInput =
   | {
       readonly type: "pointer";
       readonly kind: "down" | "up" | "move" | "wheel";
+      readonly time?: number;
       readonly column: number;
       readonly row: number;
       readonly button: number;

@@ -1,3 +1,4 @@
+import { terminalLinks } from "./links.ts";
 import { kittyPlaceholder } from "./kitty-placeholders.ts";
 import { Ghostty, trackPoint, type Vt } from "../vendors/ghostty-vt.ts";
 import { TerminalKeyEncoder, type TerminalKeyModes } from "./key-encoder.ts";
@@ -76,6 +77,7 @@ export class TerminalModel {
   }
 
   #anchor: TerminalPoint | null = null;
+  #click: { point: TerminalPoint; time: number; count: number } | null = null;
   #prevByte = 0;
   #cellWidth: number;
   #cellHeight: number;
@@ -86,7 +88,7 @@ export class TerminalModel {
     ghostty: InstanceType<typeof Ghostty>,
     init: Extract<TerminalInput, { type: "init" }>,
     readonly emit: (event: TerminalOutput) => void,
-    readonly invalidate: () => void,
+    readonly changed: () => void,
   ) {
     const interactive = isInteractiveTerminal(init.options);
     this.vt = ghostty.createTerminal(init.cols, init.rows, {
@@ -155,14 +157,32 @@ export class TerminalModel {
         ),
       clear: () => {
         this.#clearSelection();
-        invalidate();
+        this.invalidate();
       },
       reveal: (row) => {
         this.#scroll(row);
-        invalidate();
+        this.invalidate();
       },
       result: (result) => emit({ type: "search", result }),
     });
+  }
+  #syncTimer: ReturnType<typeof setTimeout> | null = null;
+  #syncExpired = false;
+  invalidate() {
+    if (this.vt.getMode(2026)) {
+      if (this.#syncExpired) this.changed();
+      else if (this.#syncTimer === null)
+        this.#syncTimer = setTimeout(() => {
+          this.#syncTimer = null;
+          this.#syncExpired = true;
+          this.changed();
+        }, 1000);
+      return;
+    }
+    if (this.#syncTimer !== null) clearTimeout(this.#syncTimer);
+    this.#syncTimer = null;
+    this.#syncExpired = false;
+    this.changed();
   }
   get top(): number {
     return this.vt.isAlternateScreen()
@@ -280,7 +300,10 @@ export class TerminalModel {
         row + 1 < history
           ? this.vt.isScrollbackRowWrapped(row + 1)
           : this.vt.isRowWrapped(row + 1 - history);
-      text += row < end.row && !wrapped ? value.trimEnd() + "\n" : value;
+      text +=
+        !wrapped && (row < end.row || to === cells.length)
+          ? value.trimEnd() + (row < end.row ? "\n" : "")
+          : value;
     }
     this.#selection = { anchor, focus, text };
     this.invalidate();
@@ -395,8 +418,18 @@ export class TerminalModel {
             this.#scroll(this.top + (input.button === 64 ? -3 : 3));
           }
         } else if (input.kind === "down") {
-          this.#anchor = { row: this.top + input.row, column: input.column };
-          this.#select(this.#anchor, this.#anchor);
+          if (input.button !== 0) return;
+          const point = { row: this.top + input.row, column: input.column };
+          const time = input.time ?? performance.now();
+          const previous = this.#click;
+          const count =
+            previous && time - previous.time < 500 && compare(previous.point, point) === 0
+              ? (previous.count % 3) + 1
+              : 1;
+          this.#click = { point, time, count };
+          this.#anchor = count === 1 ? point : null;
+          if (count === 1) this.#select(point, point);
+          else this.input({ type: "select-unit", point, unit: count === 2 ? "word" : "line" });
         } else if (this.#anchor) {
           this.#select(this.#anchor, { row: this.top + input.row, column: input.column });
           if (input.kind === "up") this.#anchor = null;
@@ -426,13 +459,16 @@ export class TerminalModel {
     let cached = this.#images.get(id);
     if (cached?.generation !== image.generation) {
       let pixels = image.data.slice();
-      if (pixels.length === image.width * image.height * 3) {
-        const rgba = new Uint8Array(image.width * image.height * 4);
-        for (let i = 0, j = 0; i < pixels.length; i += 3, j += 4) {
+      const count = image.width * image.height;
+      if (pixels.length !== count * 4) {
+        const channels = pixels.length / count;
+        if (![1, 2, 3].includes(channels)) return null;
+        const rgba = new Uint8Array(count * 4);
+        for (let i = 0, j = 0; i < pixels.length; i += channels, j += 4) {
           rgba[j] = pixels[i];
-          rgba[j + 1] = pixels[i + 1];
-          rgba[j + 2] = pixels[i + 2];
-          rgba[j + 3] = 255;
+          rgba[j + 1] = channels === 3 ? pixels[i + 1] : pixels[i];
+          rgba[j + 2] = channels === 3 ? pixels[i + 2] : pixels[i];
+          rgba[j + 3] = channels === 2 ? pixels[i + 1] : 255;
         }
         pixels = rgba;
       }
@@ -448,6 +484,8 @@ export class TerminalModel {
     return cached;
   }
   #previous: TerminalGrid | null = null;
+  #hasLinks = false;
+  #plainLines: (readonly TerminalCell[])[] = [];
   readonly #images = new Map<number, TerminalImage>();
   snapshot(): TerminalGrid {
     const vt = this.vt;
@@ -471,13 +509,21 @@ export class TerminalModel {
       before.background === this.#colors.background &&
       before.alternate === vt.isAlternateScreen();
     const lines = Array.from({ length: vt.rows }, (_, y) =>
-      unchanged &&
-      top === history &&
-      !vt.isRowDirty(y) &&
-      !before.lines[y].some((cell) => cell.image)
-        ? before.lines[y]
-        : this.#line(top + y),
+      unchanged && top === history && !vt.isRowDirty(y) ? this.#plainLines[y] : this.#line(top + y),
     );
+    const linkCandidate =
+      this.#hasLinks ||
+      lines.some(
+        (line, row) =>
+          line !== this.#plainLines[row] && line.some((cell) => cell.text.includes(":")),
+      );
+    this.#plainLines = lines.slice();
+    if (linkCandidate)
+      this.#hasLinks = terminalLinks(lines, (row) =>
+        top + row < history
+          ? vt.isScrollbackRowWrapped(top + row)
+          : vt.isRowWrapped(top + row - history),
+      );
     vt.clearDirty();
     const images: TerminalImage[] = [];
     const placements: TerminalImagePlacement[] = [];
@@ -577,6 +623,8 @@ export class TerminalModel {
   dispose() {
     if (this.#disposed) return;
     this.#disposed = true;
+    if (this.#syncTimer !== null) clearTimeout(this.#syncTimer);
+    this.#syncTimer = null;
     this.#topPin?.dispose();
     this.#topPin = null;
     this.#search.dispose();

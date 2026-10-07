@@ -2,6 +2,7 @@ import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaCanvas } from "./skia-api.ts";
 import type {
@@ -326,6 +327,51 @@ export class SkiaRichDocument {
     };
   }
 
+  /** The logical step (-1 back, 1 forward) the Left or Right key takes from a
+   * point. As in Chromium, the paragraph's base direction decides: Left moves
+   * forward in a right-to-left paragraph, including through runs of the other
+   * direction, which keep logical order. */
+  #logical(position: RichParagraphPosition, physical: "left" | "right"): -1 | 1 {
+    const rtl = this.#block(position).paragraph.direction === "rtl";
+    return (physical === "right") !== rtl ? 1 : -1;
+  }
+
+  /** Move by one grapheme or word in the paragraph's displayed text (collapsed
+   * white space is one step, as in the browser), or across to the next
+   * paragraph with a line box: a step off an edge lands on the neighbour's
+   * near edge, skipping collapsed empty blocks. Left and Right are resolved by
+   * the paragraph's direction. */
+  treeHorizontal(
+    point: RichTextTreePoint,
+    physical: "left" | "right",
+    granularity: "character" | "word",
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
+    const source = this.#treeSource();
+    const position = source.position(point, affinity);
+    const block = this.#block(position);
+    const direction = this.#logical(position, physical);
+    const offsets = block.paragraph.offsets;
+    const next = richTextStep(
+      offsets.text,
+      offsets.toDisplay(position.offset, affinity),
+      direction,
+      granularity,
+    );
+    if (next !== null) {
+      const offset = offsets.toSource(next, direction);
+      return { point: source.point({ block: position.block, offset }, 1), affinity: 1 };
+    }
+    let index = position.block;
+    do {
+      index += direction;
+    } while (this.blocks[index]?.height === 0);
+    if (index < 0 || index >= this.blocks.length)
+      return { point: source.point(position, affinity), affinity };
+    const offset = direction > 0 ? 0 : this.blocks[index].end;
+    return { point: source.point({ block: index, offset }, direction), affinity: 1 };
+  }
+
   treeRanges({ anchor, focus }: RichTextTreeSelection): readonly Rect[] {
     const source = this.#treeSource();
     const order = source.compare(anchor, focus);
@@ -335,6 +381,17 @@ export class SkiaRichDocument {
     // A range entirely between paragraph subtrees contains no painted content.
     if (from.block > to.block || (from.block === to.block && from.offset > to.offset)) return [];
     return this.ranges(from, to);
+  }
+
+  /** The line edge the Left or Right key reaches with the line modifier: the
+   * paragraph's direction decides which logical end that is. */
+  treeLineEdge(
+    point: RichTextTreePoint,
+    physical: "left" | "right",
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
+    const position = this.#treeSource().position(point, affinity);
+    return this.treeBoundary(point, "line", this.#logical(position, physical), affinity);
   }
 
   /** Visual line edges use shaping; paragraph/document edges retain structural
@@ -351,9 +408,15 @@ export class SkiaRichDocument {
       throw new RangeError("Invalid rich boundary navigation");
     if (kind === "line") {
       const paragraph = this.#block(position).paragraph;
+      // The logical start is the left edge of a left-to-right line and the
+      // right edge of a right-to-left one (aligned anywhere in its box).
+      const left = direction < 0 !== (paragraph.direction === "rtl");
       const hit = paragraph.hitLine(
         paragraph.line(position.offset, affinity),
-        direction < 0 ? -1 : paragraph.width + 1,
+        left ? -1e9 : 1e9,
+        // Inside the line's shown text: after hidden leading white space at
+        // its start, before hidden trailing white space at its end.
+        direction < 0 ? 1 : -1,
       );
       return {
         point: source.point({ block: position.block, offset: hit.offset }, hit.affinity),

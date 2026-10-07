@@ -360,3 +360,184 @@ test("exportPng rasterizes through Skia; the text field edits through the shared
     app.dispose();
   }
 });
+
+test("a line-top text measures at its own x/y, so a stored box draws back in place", () => {
+  const text = new SkiaText(kit, { ui: vt323() });
+  const painter = new SkiaVectorCanvasPainter(kit, text, color);
+  try {
+    const measure = (node: VectorCanvasState["content"][number]) =>
+      painter.measure(
+        { width: 300, height: 200, content: [{ ...node, key: "t" }], overlay: [] },
+        "t",
+      )!;
+    const node = {
+      kind: "text" as const,
+      x: 44,
+      y: 157,
+      value: "Hello Burst\ntwo lines",
+      fontFamily: "VT323, monospace",
+      fontSize: 18,
+      alignment: "center" as const,
+      verticalOrigin: "line-top" as const,
+    };
+    // An editor stores the measured box and draws from it (Burst: its top,
+    // and its centre for centred text). Doing that again moves nothing.
+    let box = measure(node);
+    expect(box.y).toBe(157);
+    for (let commit = 0; commit < 3; commit++) {
+      const next = measure({ ...node, x: box.x + box.width / 2, y: box.y });
+      expect(next).toEqual(box);
+      box = next;
+    }
+    // The default ("em-top") puts the first baseline a font size below y:
+    // VT323's ascent is 14 at 18px, so its box starts 4px lower.
+    expect(measure({ ...node, verticalOrigin: undefined }).y).toBe(161);
+  } finally {
+    painter.dispose();
+    text.dispose();
+  }
+});
+
+/** Rasterize text shapes and read back what painted. */
+function textPixels(nodes: VectorCanvasState["content"]) {
+  const text = new SkiaText(kit, { ui: vt323() });
+  const painter = new SkiaVectorCanvasPainter(kit, text, color);
+  try {
+    const png = pixels(
+      dataUrlBytes(painter.rasterize({ width: 200, height: 60, content: nodes, overlay: [] }, 1)),
+    );
+    const painted = (test: (rgba: number[]) => boolean) => {
+      const found: [number, number][] = [];
+      for (let y = 0; y < png.height; y++)
+        for (let x = 0; x < png.width; x++) if (test(png.at(x, y))) found.push([x, y]);
+      return found;
+    };
+    return { png, painted };
+  } finally {
+    painter.dispose();
+    text.dispose();
+  }
+}
+
+const words = {
+  kind: "text" as const,
+  x: 10,
+  y: 5,
+  value: "HHHHHHHH",
+  fontFamily: "VT323",
+  fontSize: 40,
+};
+
+test("text takes a gradient fill over its own box, an outline on top, and a blur", () => {
+  // A left-to-right gradient: the first glyphs red, the last blue.
+  const gradient = textPixels([
+    {
+      ...words,
+      paint: {
+        type: "linear-gradient",
+        angle: 0,
+        stops: [
+          { offset: 0, color: Color.hex("#ff0000") },
+          { offset: 1, color: Color.hex("#0000ff") },
+        ],
+      },
+    },
+  ]);
+  const ink = gradient.painted((rgba) => rgba[3] === 255);
+  expect(ink.length).toBeGreaterThan(200);
+  const xs = ink.map(([x]) => x);
+  const first = gradient.png.at(...ink[xs.indexOf(Math.min(...xs))]);
+  const last = gradient.png.at(...ink[xs.indexOf(Math.max(...xs))]);
+  expect(first[0]).toBeGreaterThan(200);
+  expect(first[2]).toBeLessThan(60);
+  expect(last[2]).toBeGreaterThan(200);
+  expect(last[0]).toBeLessThan(60);
+
+  // An outline with no fill: glyph edges in the stroke's colour, hollow inside.
+  const outlined = textPixels([
+    { ...words, paint: { type: "none" }, stroke: { color: Color.hex("#00aa00"), width: 1 } },
+  ]);
+  const green = outlined.painted((rgba) => rgba[1] > 120 && rgba[0] < 60 && rgba[3] > 200);
+  expect(green.length).toBeGreaterThan(100);
+  const solid = textPixels([{ ...words, paint: { type: "solid", color: Color.hex("#000000") } }]);
+  const filled = solid.painted((rgba) => rgba[3] === 255);
+  // The outline traces the glyphs: fewer opaque pixels than the filled text,
+  // and every filled glyph's interior is empty in the outline.
+  expect(green.length).toBeLessThan(filled.length);
+  expect(filled.some(([x, y]) => outlined.png.at(x, y)[3] === 0)).toBe(true);
+
+  // A blur softens the glyphs: partly transparent pixels where the sharp
+  // text has none, and ink beyond its sharp edge.
+  const blurred = textPixels([
+    {
+      ...words,
+      paint: { type: "solid", color: Color.hex("#000000") },
+      effects: [{ type: "blur", amount: 3 }],
+    },
+  ]);
+  const soft = (png: typeof solid) => png.painted((rgba) => rgba[3] > 0 && rgba[3] < 200).length;
+  expect(soft(blurred)).toBeGreaterThan(soft(solid) * 3);
+  const sharpLeft = Math.min(...filled.map(([x]) => x));
+  const blurredLeft = Math.min(...blurred.painted((rgba) => rgba[3] > 0).map(([x]) => x));
+  expect(blurredLeft).toBeLessThan(sharpLeft - 2);
+});
+
+test("painting never throws: a shape with nothing drawable is skipped, text reported once", () => {
+  const text = new SkiaText(kit, { ui: vt323() });
+  const reports: string[] = [];
+  const painter = new SkiaVectorCanvasPainter(kit, text, color, (message) => reports.push(message));
+  const surface = kit.MakeSurface(40, 40)!;
+  try {
+    painter.paint(
+      surface.getCanvas(),
+      {
+        width: 40,
+        height: 40,
+        overlay: [],
+        content: [
+          {
+            kind: "path",
+            points: [
+              { x: NaN, y: 1 },
+              { x: 4, y: Infinity },
+            ],
+            closed: true,
+          },
+          { kind: "rectangle", x: 1, y: 1, width: -5, height: 3 },
+          { kind: "image", x: 0, y: 0, width: 4, height: 4, source: "data:image/png;base64,AAAA" },
+          {
+            kind: "text",
+            x: 2,
+            y: 2,
+            value: "x￼",
+            fontFamily: "nowhere",
+            fontSize: 10,
+            styled: {
+              text: "x￼",
+              links: [],
+              ranges: [{ start: 1, end: 2, format: {}, icon: "x" }],
+            },
+          },
+        ],
+      },
+      0,
+      0,
+      { left: 0, top: 0, right: 40, bottom: 40 },
+    );
+    // A glyph the font has not got: the text is skipped and reported, once
+    // however often it is painted.
+    painter.paint(
+      surface.getCanvas(),
+      { width: 40, height: 40, overlay: [], content: [{ ...words, key: "w", value: "\u4e2d" }] },
+      0,
+      0,
+      { left: 0, top: 0, right: 40, bottom: 40 },
+    );
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toStartWith("[skia-vector-canvas] text");
+  } finally {
+    surface.dispose();
+    painter.dispose();
+    text.dispose();
+  }
+});

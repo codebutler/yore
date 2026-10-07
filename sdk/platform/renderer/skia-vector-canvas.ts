@@ -3,12 +3,8 @@
 // vector-canvas-svg.ts, with SVG's semantics (objectBoundingBox gradients,
 // stroke alignment, filter order, "xMidYMid meet" viewBoxes and images).
 //
-// Gaps, refused loudly rather than drawn wrong: a text shape cannot take a
-// gradient fill, an outline or a blur. Skia's paragraph API in SkiaApi has
-// no foreground paint and no glyph outlines; the shared API needs those
-// (and ImageFilter.MakeBlur) before they can be drawn. A blur on any other
-// shape is drawn on the shape's own fill and stroke (a mask blur), which
-// matches SVG's feGaussianBlur except where it follows a shadow or glow.
+// Nothing here throws while painting: a scene that cannot be drawn (a
+// degenerate path, an undecodable image) draws nothing for that shape.
 
 import type {
   SkiaApi as CanvasKit,
@@ -70,12 +66,27 @@ export class SkiaVectorCanvasPainter {
   readonly #images = new Map<string, Image | null>();
   #disposed = false;
 
+  readonly #reported = new Set<string>();
+
   constructor(
     readonly kit: CanvasKit,
     readonly text: SkiaText,
     /** A retained paint as the colour it paints now (accent, mode). */
     readonly color: (value: ThemeColor) => Float32Array,
+    /** Where a shape Skia cannot draw is reported, once per kind of problem. */
+    readonly report: (message: string) => void = (message) => console.warn(message),
   ) {}
+
+  /** Report a problem once (the first shape that showed it is named). */
+  #report(problem: string, where: string, error: unknown): void {
+    if (this.#reported.has(problem)) return;
+    this.#reported.add(problem);
+    const detail = error instanceof Error ? error.message : String(error);
+    this.report(
+      `[skia-vector-canvas] ${where}: ${problem} (${detail}). ` +
+        "The shape is not drawn. Reported once per renderer.",
+    );
+  }
 
   /**
    * Draw a scene with its origin at (left, top): the checkerboard (unless
@@ -212,20 +223,15 @@ export class SkiaVectorCanvasPainter {
     try {
       canvas.translate(view.dx, view.dy);
       canvas.scale(view.scale, view.scale);
-      for (const node of nodes) this.#node(canvas, node, 0);
+      for (const node of nodes) this.#node(canvas, node);
     } finally {
       canvas.restore();
     }
   }
 
-  /** A node, under its transform, opacity and effects. `blur` is the sigma
-   *  an enclosing group's blur effect asks of every draw. */
-  #node(canvas: Canvas, node: VectorCanvasNode, blur: number): void {
+  /** A node, under its transform, opacity and effects. */
+  #node(canvas: Canvas, node: VectorCanvasNode): void {
     const effects = node.effects ?? [];
-    const sigma = Math.hypot(
-      blur,
-      ...effects.filter((effect) => effect.type === "blur").map((effect) => effect.amount),
-    );
     canvas.save();
     let saves = 1;
     const layers: Owned[] = [];
@@ -246,14 +252,13 @@ export class SkiaVectorCanvasPainter {
         saves++;
       }
       for (const effect of [...effects].reverse()) {
-        if (effect.type === "blur") continue;
         const paint = new this.kit.Paint();
         layers.push(paint);
         this.#effect(paint, effect, layers);
         canvas.saveLayer(paint);
         saves++;
       }
-      this.#draw(canvas, node, sigma);
+      this.#draw(canvas, node);
     } finally {
       while (saves--) canvas.restore();
       release(layers);
@@ -261,6 +266,14 @@ export class SkiaVectorCanvasPainter {
   }
 
   #effect(paint: Paint, effect: VectorCanvasEffect, owned: Owned[]): void {
+    if (effect.type === "blur") {
+      // feGaussianBlur: transparent beyond the edge (decal).
+      const sigma = Math.max(0, effect.amount);
+      const filter = this.kit.ImageFilter.MakeBlur(sigma, sigma, this.kit.TileMode.Decal, null);
+      owned.push(filter);
+      paint.setImageFilter(filter);
+      return;
+    }
     if (effect.type === "shadow" || effect.type === "glow") {
       const filter = this.kit.ImageFilter.MakeDropShadow(
         effect.type === "glow" ? 0 : effect.dx,
@@ -274,7 +287,6 @@ export class SkiaVectorCanvasPainter {
       paint.setImageFilter(filter);
       return;
     }
-    if (effect.type !== "adjust") return;
     // feColorMatrix saturate, then a linear slope on R, G and B.
     const s = effect.saturation;
     const b = effect.brightness;
@@ -293,25 +305,25 @@ export class SkiaVectorCanvasPainter {
     owned.push(filter);
   }
 
-  #draw(canvas: Canvas, node: VectorCanvasNode, sigma: number): void {
+  #draw(canvas: Canvas, node: VectorCanvasNode): void {
     if (node.kind === "group") {
-      for (const child of node.children) this.#node(canvas, child, sigma);
+      for (const child of node.children) this.#node(canvas, child);
       return;
     }
-    if (node.kind === "image") return this.#image(canvas, node, sigma);
-    if (node.kind === "text") return this.#text(canvas, node, sigma);
+    if (node.kind === "image") return this.#image(canvas, node);
+    if (node.kind === "text") return this.#text(canvas, node);
     if (node.kind === "line") {
-      if (node.stroke) {
-        const path = this.#svgPath(`M ${node.x1} ${node.y1} L ${node.x2} ${node.y2}`);
-        try {
-          this.#stroke(canvas, path, node.stroke, node.stroke.width, sigma);
-        } finally {
-          path.delete();
-        }
+      const path = node.stroke && this.#svgPath(`M ${node.x1} ${node.y1} L ${node.x2} ${node.y2}`);
+      if (!path || !node.stroke) return;
+      try {
+        this.#stroke(canvas, path, node.stroke, node.stroke.width);
+      } finally {
+        path.delete();
       }
       return;
     }
     const path = this.#geometry(node);
+    if (!path) return;
     try {
       // A shape with no paint is filled black, as SVG fills it.
       this.#fill(
@@ -319,12 +331,11 @@ export class SkiaVectorCanvasPainter {
         path,
         node.paint ?? { type: "solid", color: BLACK },
         vectorGeometryBounds(node),
-        sigma,
       );
       const stroke = node.stroke;
       if (!stroke) return;
       if (!stroke.alignment || stroke.alignment === "center") {
-        this.#stroke(canvas, path, stroke, stroke.width, sigma);
+        this.#stroke(canvas, path, stroke, stroke.width);
         return;
       }
       // Twice the width, clipped to the shape (inside) or out of it (outside).
@@ -335,7 +346,7 @@ export class SkiaVectorCanvasPainter {
           stroke.alignment === "inside" ? this.kit.ClipOp.Intersect : this.kit.ClipOp.Difference,
           true,
         );
-        this.#stroke(canvas, path, stroke, stroke.width * 2, sigma);
+        this.#stroke(canvas, path, stroke, stroke.width * 2);
       } finally {
         canvas.restore();
       }
@@ -344,17 +355,17 @@ export class SkiaVectorCanvasPainter {
     }
   }
 
-  #svgPath(data: string): Path {
-    const path = this.kit.Path.MakeFromSVGString(data || "M 0 0");
-    if (!path) throw new Error("VectorCanvas could not build a path");
-    return path;
+  /** A path from SVG path data; null when the data has no drawable shape
+   *  (a non-finite coordinate). */
+  #svgPath(data: string): Path | null {
+    return this.kit.Path.MakeFromSVGString(data || "M 0 0");
   }
 
   /** A rectangle, ellipse or path's outline, as SVG would fill it. */
-  #geometry(node: Shape): Path {
+  #geometry(node: Shape): Path | null {
     if (node.kind === "path") {
       const path = this.#svgPath(vectorPathData(node));
-      path.setFillType(node.evenOdd ? this.kit.FillType.EvenOdd : this.kit.FillType.Winding);
+      path?.setFillType(node.evenOdd ? this.kit.FillType.EvenOdd : this.kit.FillType.Winding);
       return path;
     }
     if (node.kind === "ellipse") {
@@ -375,29 +386,17 @@ export class SkiaVectorCanvasPainter {
     );
   }
 
-  /** An antialiased paint (mask-blurred by `sigma`) and what it holds;
-   *  delete them together once the draw is done. */
-  #paint(sigma: number): { readonly paint: Paint; readonly owned: Owned[] } {
+  /** An antialiased paint and what it holds; delete them together once the
+   *  draw is done. */
+  #paint(): { readonly paint: Paint; readonly owned: Owned[] } {
     const paint = new this.kit.Paint();
-    const owned: Owned[] = [paint];
     paint.setAntiAlias(true);
-    if (sigma > 0) {
-      const mask = this.kit.MaskFilter.MakeBlur(this.kit.BlurStyle.Normal, sigma, true);
-      owned.push(mask);
-      paint.setMaskFilter(mask);
-    }
-    return { paint, owned };
+    return { paint, owned: [paint] };
   }
 
-  #fill(
-    canvas: Canvas,
-    path: Path,
-    fill: VectorCanvasPaint,
-    bounds: VectorCanvasBounds,
-    sigma: number,
-  ): void {
+  #fill(canvas: Canvas, path: Path, fill: VectorCanvasPaint, bounds: VectorCanvasBounds): void {
     if (fill.type === "none") return;
-    const { paint, owned } = this.#paint(sigma);
+    const { paint, owned } = this.#paint();
     try {
       if (!this.#applyPaint(paint, fill, bounds, owned)) return;
       canvas.drawPath(path, paint);
@@ -459,47 +458,46 @@ export class SkiaVectorCanvasPainter {
     return true;
   }
 
-  #stroke(
-    canvas: Canvas,
-    path: Path,
-    stroke: VectorCanvasStroke,
-    width: number,
-    sigma: number,
-  ): void {
+  #stroke(canvas: Canvas, path: Path, stroke: VectorCanvasStroke, width: number): void {
     if (!(width > 0)) return;
-    const { paint, owned } = this.#paint(sigma);
+    const { paint, owned } = this.#paint();
     try {
-      paint.setStyle(this.kit.PaintStyle.Stroke);
-      paint.setStrokeWidth(width);
-      paint.setColor(this.#color(stroke.color));
-      paint.setStrokeCap(
-        stroke.cap === "round"
-          ? this.kit.StrokeCap.Round
-          : stroke.cap === "square"
-            ? this.kit.StrokeCap.Square
-            : this.kit.StrokeCap.Butt,
-      );
-      paint.setStrokeJoin(
-        stroke.join === "round"
-          ? this.kit.StrokeJoin.Round
-          : stroke.join === "bevel"
-            ? this.kit.StrokeJoin.Bevel
-            : this.kit.StrokeJoin.Miter,
-      );
-      paint.setStrokeMiter(4);
-      const dash = dashIntervals(stroke.dash);
-      if (dash) {
-        const effect = this.kit.PathEffect.MakeDash(dash, 0);
-        owned.push(effect);
-        paint.setPathEffect(effect);
-      }
+      this.#strokePaint(paint, stroke, width, owned);
       canvas.drawPath(path, paint);
     } finally {
       release(owned);
     }
   }
 
-  #image(canvas: Canvas, node: Extract<VectorCanvasNode, { kind: "image" }>, sigma: number): void {
+  /** Set a paint up as an outline: SVG's caps, joins, miter limit and dash. */
+  #strokePaint(paint: Paint, stroke: VectorCanvasStroke, width: number, owned: Owned[]): void {
+    paint.setStyle(this.kit.PaintStyle.Stroke);
+    paint.setStrokeWidth(width);
+    paint.setColor(this.#color(stroke.color));
+    paint.setStrokeCap(
+      stroke.cap === "round"
+        ? this.kit.StrokeCap.Round
+        : stroke.cap === "square"
+          ? this.kit.StrokeCap.Square
+          : this.kit.StrokeCap.Butt,
+    );
+    paint.setStrokeJoin(
+      stroke.join === "round"
+        ? this.kit.StrokeJoin.Round
+        : stroke.join === "bevel"
+          ? this.kit.StrokeJoin.Bevel
+          : this.kit.StrokeJoin.Miter,
+    );
+    paint.setStrokeMiter(4);
+    const dash = dashIntervals(stroke.dash);
+    if (dash) {
+      const effect = this.kit.PathEffect.MakeDash(dash, 0);
+      owned.push(effect);
+      paint.setPathEffect(effect);
+    }
+  }
+
+  #image(canvas: Canvas, node: Extract<VectorCanvasNode, { kind: "image" }>): void {
     const image = this.#decoded(node.source);
     if (!image || !(node.width > 0 && node.height > 0)) return;
     // SVG's default preserveAspectRatio: contain-fit, centred.
@@ -508,7 +506,7 @@ export class SkiaVectorCanvasPainter {
     const height = image.height() * scale;
     const left = node.x + (node.width - width) / 2;
     const top = node.y + (node.height - height) / 2;
-    const { paint, owned } = this.#paint(sigma);
+    const { paint, owned } = this.#paint();
     try {
       canvas.drawImageRectOptions(
         image,
@@ -564,8 +562,12 @@ export class SkiaVectorCanvasPainter {
           : node.alignment === "right"
             ? node.x - metrics.width
             : node.x;
-      // SVG's y is the first line's baseline, a font size below the anchor.
-      const lineTop = node.y + node.fontSize + index * gap - metrics.baseline;
+      // SVG's y is the first line's baseline, a font size below the anchor,
+      // or ("line-top") the first line's top, its ascent above the baseline.
+      const lineTop =
+        node.verticalOrigin === "line-top"
+          ? node.y + index * gap
+          : node.y + node.fontSize + index * gap - metrics.baseline;
       left = Math.min(left, x);
       right = Math.max(right, x + metrics.width);
       top = Math.min(top, lineTop);
@@ -575,39 +577,95 @@ export class SkiaVectorCanvasPainter {
     return { style, lines, bounds: { x: left, y: top, width: right - left, height: bottom - top } };
   }
 
-  #text(canvas: Canvas, node: VectorCanvasText, sigma: number): void {
-    const where = node.key ? ` (${node.key})` : "";
-    if (node.paint && node.paint.type !== "solid" && node.paint.type !== "none")
-      throw new Error(`Skia VectorCanvas cannot draw a gradient on text${where} yet`);
-    if (node.stroke) throw new Error(`Skia VectorCanvas cannot outline text${where} yet`);
-    if (sigma > 0) throw new Error(`Skia VectorCanvas cannot blur text${where} yet`);
-    if (node.paint?.type === "none") return;
-    const layout = this.#textLayout(node);
-    const paint = new this.kit.Paint();
+  /** Text as SVG paints it: the fill (a colour, or a gradient over the
+   *  text's box), then the outline on top. */
+  #text(canvas: Canvas, node: VectorCanvasText): void {
+    const fill = node.paint ?? { type: "solid" as const, color: BLACK };
+    if (fill.type === "none" && !node.stroke) return;
+    let layout: TextLayout;
     try {
-      paint.setColor(node.paint ? this.#color(node.paint.color) : this.#color(BLACK));
-      for (const line of layout.lines)
-        this.text.draw(
+      layout = this.#textLayout(node);
+    } catch (error) {
+      // The shaper refuses text its fonts cannot draw (a missing glyph).
+      this.#report(
+        "text Skia cannot lay out",
+        `text ${node.key ?? JSON.stringify(node.value.slice(0, 20))}`,
+        error,
+      );
+      return;
+    }
+    const styledPaint = {
+      color: (value: ThemeColor) => this.color(value),
+      // VectorCanvas refuses inline icons; a scene that slips one past draws
+      // nothing in its place.
+      icon: () => {},
+    };
+    const lines = (draw: (line: TextLayout["lines"][number]) => void) => {
+      for (const line of layout.lines) draw(line);
+    };
+    if (fill.type === "solid") {
+      const paint = new this.kit.Paint();
+      try {
+        paint.setColor(this.#color(fill.color));
+        lines((line) =>
+          this.text.draw(
+            canvas,
+            line.text,
+            layout.style,
+            line.left,
+            line.top,
+            // A hair over the measured width, so shaping never wraps the line.
+            line.width + 1,
+            paint,
+            line.styled,
+            line.styled ? styledPaint : null,
+          ),
+        );
+      } finally {
+        paint.delete();
+      }
+    } else if (fill.type !== "none") {
+      const { paint, owned } = this.#paint();
+      try {
+        if (this.#applyPaint(paint, fill, layout.bounds, owned))
+          lines((line) =>
+            this.text.drawPainted(
+              canvas,
+              line.text,
+              layout.style,
+              line.left,
+              line.top,
+              line.width + 1,
+              { paint, everyRun: false },
+              line.styled,
+              line.styled ? styledPaint : null,
+            ),
+          );
+      } finally {
+        release(owned);
+      }
+    }
+    const stroke = node.stroke;
+    if (!stroke || !(stroke.width > 0)) return;
+    const { paint, owned } = this.#paint();
+    try {
+      paint.setStyle(this.kit.PaintStyle.Stroke);
+      this.#strokePaint(paint, stroke, stroke.width, owned);
+      lines((line) =>
+        this.text.drawPainted(
           canvas,
           line.text,
           layout.style,
           line.left,
           line.top,
-          // A hair over the measured width, so shaping never wraps the line.
           line.width + 1,
-          paint,
+          { paint, everyRun: true },
           line.styled,
-          line.styled
-            ? {
-                color: (value) => this.color(value),
-                icon: () => {
-                  throw new Error("VectorCanvas text has no inline icons");
-                },
-              }
-            : null,
-        );
+          line.styled ? styledPaint : null,
+        ),
+      );
     } finally {
-      paint.delete();
+      release(owned);
     }
   }
 

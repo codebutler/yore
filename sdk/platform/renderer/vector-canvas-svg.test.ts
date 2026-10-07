@@ -155,3 +155,31 @@ test("only embedded images are shown", () => {
   expect(isSafeVectorCanvasImageSource("data:text/html;base64,PHNjcmlwdD4=")).toBe(false);
   expect(isSafeVectorCanvasImageSource("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
 });
+
+test("a run's opacity fades its fill and its outline alike", () => {
+  const svg = vectorCanvasSvg(
+    {
+      width: 10,
+      height: 10,
+      overlay: [],
+      content: [
+        {
+          kind: "text",
+          x: 0,
+          y: 0,
+          value: "ab",
+          fontFamily: "VT323",
+          fontSize: 10,
+          stroke: { color: Color.hex("#000000"), width: 1 },
+          styled: {
+            text: "ab",
+            links: [],
+            ranges: [{ start: 1, end: 2, format: { opacity: 0.4 } }],
+          },
+        },
+      ],
+    },
+    resolve,
+  );
+  expect(svg).toContain('a<tspan fill-opacity="0.4" stroke-opacity="0.4">b</tspan>');
+});

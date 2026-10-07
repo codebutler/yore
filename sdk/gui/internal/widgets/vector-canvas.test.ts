@@ -108,6 +108,11 @@ test("the text field is a TextArea over the shape, ended by Enter, Escape or a b
   expect(field.state.control.value).toBe("Hi");
   // Scene units are scaled to the box: the viewBox is half the scene's size.
   expect(field.state.layout).toMatchObject({ position: "absolute" });
+  // Its face is the bundled one the shape's CSS list names (no list: the UI's).
+  expect(field.state.paint.typography?.family).toBe("ui");
+  canvas.scene({ ...scene, textEditor: { ...editor, fontFamily: "'Share Tech Mono', monospace" } });
+  expect(canvas.snapshot().children[0].state.paint.typography?.family).toBe("technical");
+  canvas.scene({ ...scene, textEditor: editor });
   const key = (name: string, shift = false, id = field.id) =>
     renderer.emit({
       type: "key",

@@ -320,7 +320,12 @@ class SceneBuilder {
       );
       if (decoration.length) span.set("text-decoration", decoration.join(" "));
       if (format.scale !== undefined) span.set("font-size", fontSize * format.scale);
-      if (format.opacity !== undefined) span.set("fill-opacity", format.opacity);
+      // A tspan takes no `opacity`: fade its fill and its outline alike, as
+      // the run's opacity fades the whole run elsewhere.
+      if (format.opacity !== undefined) {
+        span.set("fill-opacity", format.opacity);
+        span.set("stroke-opacity", format.opacity);
+      }
       if (format.foreground) span.paintColor("fill", format.foreground);
       span.children.push(line.text.slice(range.start, range.end));
       out.push(span);

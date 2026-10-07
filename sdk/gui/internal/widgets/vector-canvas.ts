@@ -18,6 +18,9 @@ import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { resolveThemeColor } from "../../../platform/theme-palette.ts";
 import { Color } from "../../../std/color.ts";
+import { Font } from "../../../std/font.ts";
+import { CORE_FONT_ASSETS } from "../../../platform/font-assets.ts";
+import { vectorFontRole } from "../../../platform/renderer/vector-canvas-fonts.ts";
 import { TextArea } from "./text-area.ts";
 import { Widget } from "./widget.ts";
 
@@ -286,6 +289,16 @@ export class VectorCanvas extends Widget {
       this.child(created);
       field = created;
     }
+    // The toolkit's typography is a closed set of roles, so the field edits
+    // in the bundled face the shape's CSS list names (the one a Skia host
+    // draws the shape in). Only roles every host has are chosen; the DOM
+    // draws the shape itself in the exact CSS family.
+    const role = editor.fontFamily
+      ? vectorFontRole(editor.fontFamily, (family) => Object.hasOwn(CORE_FONT_ASSETS, family))
+      : "ui";
+    if (role === "ui") field.uiFont();
+    else if (role === "mono") field.mono();
+    else field.font(new Font(role, fontSize));
     field
       .absolute()
       .z(1)
@@ -296,7 +309,6 @@ export class VectorCanvas extends Widget {
       .border(Color.accent.withOpacity(0.8), 1, "dashed")
       .background(Color.hex("#ffffff").withOpacity(0.85))
       .foreground(editor.color ?? Color.foreground)
-      .font(editor.fontFamily ?? "inherit")
       .size(fontSize)
       .lineHeight(lineHeight)
       .pre();

@@ -12,6 +12,7 @@ import { closeSessionDatabases } from "../sdk/system/database.ts";
 import { retireBrowserServiceStorage } from "../sdk/platform/browser-service-storage.ts";
 import { closeDiskJournalDatabases } from "../sdk/system/files/internal/disk-journal-store.ts";
 import { releaseBrowserStorage, releaseBrowserServiceStorage } from "./bootstrap-storage.ts";
+import { releaseBrowserWorkers } from "./bootstrap-workers.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
@@ -44,6 +45,7 @@ async function bootstrapBrowserUi() {
             releaseBrowserFiles,
             releaseBrowserServiceStorage,
             releaseBrowserStorage,
+            releaseBrowserWorkers,
             () => ownedHost.dispose(),
           ]) {
             try {
@@ -68,6 +70,7 @@ async function bootstrapBrowserUi() {
       releaseBrowserFiles,
       releaseBrowserServiceStorage,
       releaseBrowserStorage,
+      releaseBrowserWorkers,
       () => host?.dispose(),
     ]) {
       try {

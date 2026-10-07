@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T20:45:00Z</updated>
+  <updated>2026-10-07T22:16:13Z</updated>
+  <entry>
+    <title>The PDF viewer leaves the renderer</title>
+    <id>2026-10-07-the-pdf-viewer-leaves-the-renderer</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
+    <published>2026-10-07T22:16:13Z</published>
+    <updated>2026-10-07T22:16:13Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="pdf"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <category term="architecture"/>
+    <summary>Yore&#39;s PDF viewer lived entirely inside the DOM renderer, so a second renderer would have had to rewrite it. Now pdf.js is two narrow seams (an engine and a one-page surface) and the viewer is shared toolkit code that renders pixel-identically to the old one.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1542" title="Pull request"/>
+    <link rel="related" href="cdd7a8db-47ad-4399-9f8a-e1ac30f496ad" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
+  </entry>
   <entry>
     <title>Lists, quotes and a superscript that counted twice</title>
     <id>2026-10-07-page-on-skia-blocks</id>

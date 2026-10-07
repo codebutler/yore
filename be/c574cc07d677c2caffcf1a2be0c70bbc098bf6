@@ -1,0 +1,492 @@
+sdk/gui/widget-kernel.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-5,380,756-762,2140-2143,2286,3659,4438-4563,4857
+sdk/gui/internal/rich-text/composition.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-111
+sdk/platform/renderer/native-font-collection.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 49-66
+sdk/platform/renderer/rich-editor-key.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-65
+sdk/platform/renderer/rich-text-decoration.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-108
+sdk/platform/renderer/skia-styled-text.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 138,156,161,163,175-179
+sdk/gui/internal/rich-text/script-state.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-72
+sdk/platform/renderer/dom/rich-text-document.ts
+  s_14381e875138e7::t_7ee5836a2ea094 30-31,35-36,44,199,211-221
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-114
+docs/native-desktop-inventory-review.json
+  s_14381e875138e7::t_7ee5836a2ea094 15-16,18-26,29-106
+sdk/gui/internal/rich-text/range.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-111
+sdk/gui/internal/rich-text/mounted-owner.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-462
+sdk/platform/renderer/skia-rich-plan.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-140
+apps/page/driver.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1,18-19,65,73-84,117-118,145,153,163-176,186-190,192-201,204,209-224,226-228,230-232,238,240-241,243,249,292-316,318,322,324,332,336,339,341,350,354,401,418-435,437,447,453,471,487-491,496,499,514-527,556,580-607,612,620,623,638,648,670,673,681,688-705,711,716,727,732-735,741-747,750-751,753-772,776,798,800,802,807
+apps/page/share-binding.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-103
+sdk/platform/renderer/rich-text-contract.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-16,22,25-54,57-72,241-243,250-252,255-256,292-296,325-328
+sdk/platform/native/skia/abi.h
+  s_14381e875138e7::t_7ee5836a2ea094 169,311-312
+docs/repros/rich-text-font-state.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-69
+sdk/gui/internal/rich-text/list-exit.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-90
+sdk/platform/renderer/dom/base-styles.ts
+  s_14381e875138e7::t_7ee5836a2ea094 217,229-233
+sdk/platform/renderer/dom/rich-text-clipboard.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-84
+docs/repros/rich-text-font-query.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-37
+sdk/platform/renderer/rich-foreground.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-83
+sdk/platform/renderer/native-font-collection.ts
+  s_14381e875138e7::t_7ee5836a2ea094 30-31,49,79-106,111-112
+sdk/platform/renderer/rich-text-replacements.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-22
+sdk/wren/generated/gui/content/RichTextHistoryStep.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-14
+docs/repros/rich-text-mounted-surface.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-722
+sdk/wren/generated/gui/content/host.ts
+  s_14381e875138e7::t_7ee5836a2ea094 385-390,393-399,431,436,446,450,464-465,468,472,486-490,935-952
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_7ee5836a2ea094 447-449,452-455,469-470,472-474,478,480,485-486,489,494,631-637,707-713,859-865,1001-1005
+  s_14381e875138e7::t_52c951ff977119 1006-1007
+sdk/gui/internal/rich-text/font-choice.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-115
+apps/page/share.ts
+  s_14381e875138e7::t_7ee5836a2ea094 14,20
+sdk/gui/internal/rich-text/worker-client.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-392
+sdk/gui/internal/rich-text/selection-context.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-49
+sdk/platform/native/skia/ffi.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 14-73,450-592
+sdk/platform/renderer/rich-text-families.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-122
+sdk/platform/renderer/dom/rich-text.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-12,86-89,103,285-567,593,598-662,717-720,722,727,797-798,809-925,927-947,961-971,977-978,983-984,989,999-1016,1018,1024-1026,1045-1052,1070-1080,1085-1089,1102-1139,1151-1162,1188-1202,1228-1245,1247,1257,1275-1300,1322-1341,1403-1426,1445,1461-1477,1533-1537,1550-1563,1622-1627,1632-1634,1636-1655,1664-1666,1668-1686,1689,1691,1709-1742,1744,1766-1769,1772,1776,1786-1788,1796-1799,1818-1820,1840-1843,1937-1938,1940-1947,1955,1958-1960,1999-2009
+apps/wrench/language-provider.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 452,457,481-500
+  s_14381e875138e7::t_e52b0ae9dca3cb 501-502
+sdk/gui/internal/rich-text/list-indent.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-70
+docs/repros/rich-inline-line-height.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-14
+sdk/gui/internal/rich-text/clipboard.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-58
+apps/page/find.ts
+  s_14381e875138e7::t_7ee5836a2ea094 30,35-36,140-141,173-178,230,232-254
+sdk/gui/internal/rich-text/paragraph-state.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-55
+sdk/gui/styled-text.ts
+  s_14381e875138e7::t_7ee5836a2ea094 47,66,68-69,150-154,208,237
+apps/page/persistence.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-32
+docs/repros/rich-text-selection.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-160
+sdk/gui/content.ts
+  s_14381e875138e7::t_7ee5836a2ea094 112-117
+sdk/gui/internal/rich-text/list-format.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-318
+sdk/gui/internal/rich-text/list-numbering.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-29
+sdk/gui/internal/rich-text/paragraph-state.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-36
+sdk/gui/styled-text.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 4-5,239-281,284
+  s_14381e875138e7::t_f93ceeb04775bc 282-283
+sdk/gui/internal/rich-text/controller.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-940
+sdk/gui/internal/rich-text/marks.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-286
+sdk/gui/internal/styled-text-state.ts
+  s_14381e875138e7::t_7ee5836a2ea094 22,28,111-115
+sdk/platform/renderer/dom/code-editor.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1409-1410
+sdk/gui/internal/rich-text/links.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-229
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-533
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-3,5,7,20,27
+sdk/platform/renderer/rich-text-metrics.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-85
+apps/page/index.ts
+  s_14381e875138e7::t_7ee5836a2ea094 14,19,25-26,106-111,115-116,120-123,132-134,146-147,152,329,336-338,353-357,360,362,367-379,405-415,419-423,454-456,473-478
+sdk/platform/renderer/rich-text-script.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-29
+sdk/platform/renderer/rich-context-target.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-20
+sdk/platform/renderer/rich-editor-key.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-68
+sdk/platform/renderer/rich-text-style.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-517
+sdk/gui/internal/rich-text/controller.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-398
+sdk/platform/renderer/rich-css-color.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-98
+sdk/wren/language/service.ts
+  s_14381e875138e7::t_7ee5836a2ea094 222,224-228,1827-1833,1835-1840,1842,1894-1897,2118-2122,2124-2130,2463
+sdk/platform/native/skia/ffi.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1,196,200,804-814,843-847,1049,1057,1082-1090,1220-1230
+sdk/platform/native/skia/bindings.cc
+  s_14381e875138e7::t_7ee5836a2ea094 2-3,735-737,745-754,782-791,830-832,856-864,1183-1191
+  s_14381e875138e7::t_1b812aa8940c39 1192-1193
+sdk/platform/renderer/rich-text-whitespace.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-118
+docs/repros/page-persistence.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-42
+sdk/gui/internal/rich-text/format-command.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-59
+sdk/gui/internal/rich-text/font-state.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-157
+docs/repros/rich-text-marks.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-113
+sdk/gui/internal/rich-text/deletion.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-246
+docs/repros/page-failed-open.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-25
+docs/repros/page-navigation.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-63
+blog/feed.xml
+  s_14381e875138e7::t_7ee5836a2ea094 8-25
+docs/repros/page-share-checkpoint.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-81
+docs/repros/rich-text-cell.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-65
+docs/repros/rich-text-deletion.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-60
+docs/repros/rich-text-families.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-28
+docs/repros/rich-text-range.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-175
+sdk/gui/internal/rich-text/range.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-220
+sdk/gui/internal/rich-text/worker-client.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-240
+sdk/platform/renderer/rich-foreground.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-57
+sdk/gui/internal/rich-text/list-format.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-270
+sdk/platform/renderer/rich-text-color-value.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-77
+sdk/platform/renderer/rich-text-policy.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-30
+sdk/wren/generated/gui/content/RichTextEditorErrorEvent.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-21
+sdk/platform/renderer/skia-rich-surface.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-276
+sdk/platform/renderer/rich-block-flow.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-66
+apps/page/persistence.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-86
+docs/repros/rich-text-metrics.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-42
+docs/repros/page-owner-retirement.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-27
+sdk/gui/internal/rich-text/html.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-157
+sdk/platform/renderer/skia-rich-document.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-383
+sdk/platform/renderer/skia-rich-presentation.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-186
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 52,54-60,66-69,135-236
+sdk/wren/language/heads.ts
+  s_14381e875138e7::t_7ee5836a2ea094 16-21,47-50
+sdk/gui/internal/rich-text/list-indent.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-47
+docs/native-rich-text-editing.md
+  s_14381e875138e7::t_7ee5836a2ea094 113-3610
+docs/repros/rich-inline-run-order.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-23
+sdk/platform/renderer/rich-paragraph-source.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-61
+docs/repros/rich-text-break.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-52
+sdk/gui/internal/rich-text-failure.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-24
+sdk/gui/internal/rich-text/deletion.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-112
+sdk/platform/renderer/rich-block-flow.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-62
+sdk/platform/renderer/rich-text-color.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-56
+sdk/gui/internal/rich-text/block-format.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-181
+sdk/gui/internal/rich-text/font-choice.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-25
+sdk/gui/internal/rich-text/document.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-287
+sdk/platform/native/skia/fonts.mm
+  s_14381e875138e7::t_7ee5836a2ea094 42-77
+sdk/gui/internal/rich-text/break.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-248
+apps/page/editor-history.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-64
+sdk/gui/internal/rich-text/clipboard.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-117
+sdk/gui/internal/rich-text/paragraph-normalization.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-142
+sdk/platform/renderer/rich-document-source.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-98
+sdk/platform/renderer/skia-text.ts
+  s_14381e875138e7::t_7ee5836a2ea094 47-58
+docs/repros/rich-paragraph-direction.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-41
+sdk/gui/internal/rich-text/script-state.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-33
+sdk/platform/renderer/rich-text-style.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-97
+sdk/wren/generated/gui/content/index.ts
+  s_14381e875138e7::t_7ee5836a2ea094 16,25,42,59,82,91,108,125,138,154,163,180,197
+apps/page/share-binding.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-264
+sdk/gui/internal/rich-text/font-state.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-110
+sdk/platform/renderer/skia-paragraph.ts
+  s_14381e875138e7::t_7ee5836a2ea094 20-36,39,58-59,66-67,205,215-216,219-221,272-279,281-282,292-311,321,331-336,347-348,369,616,625,711,855,884,893-915,982,1065,1150,1226-1227,1231-1241,1244-1255,1270-1274,1276-1278,1281-1290,1292-1293,1307-1309,1311,1315,1319-1325,1329-1331,1335,1348,1386-1390,1399,1402-1404,1415
+sdk/platform/renderer/skia-rich-plan.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-73
+docs/repros/page-review-threads.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-97
+sdk/gui/internal/rich-text/session.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-638
+docs/repros/rich-block-margins.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-46
+sdk/platform/renderer/dom/rich-text-color.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-13
+docs/repros/heading-census.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-41
+sdk/gui/internal/rich-text/inline-lines.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-143
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-67
+docs/repros/rich-text-controller.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-56
+sdk/gui/internal/rich-text/session.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-576
+docs/repros/rich-text-style.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-49
+sdk/gui/internal/rich-text/marks.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-273
+sdk/gui/internal/rich-text/worker-contract.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-32
+sdk/platform/renderer/rich-context-target.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-22
+sdk/platform/renderer/rich-css-color.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-24
+sdk/gui/internal/rich-text/list-merge.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-127
+docs/repros/rich-text-list-exit.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-53
+sdk/gui/internal/rich-text/list-items.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-133
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_14381e875138e7::t_7ee5836a2ea094 2065-2066,3369-3379,3724-3736,3750-3766,3827-3830,3837-3843,3853-3857,3862-3865,3898,3901-3904,3909-3915
+docs/repros/rich-text-projection.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-110
+sdk/platform/renderer/rich-editing-contract.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-210
+sdk/platform/renderer/rich-text-font-choice.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-106
+sdk/wren/language/signature-highlight.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 185,188
+sdk/wren/language/symbols.ts
+  s_14381e875138e7::t_7ee5836a2ea094 63,530,553,639,642-650,657,659
+sdk/gui/internal/rich-text/cell-editing.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-112
+sdk/gui/internal/run-access.ts
+  s_14381e875138e7::t_7ee5836a2ea094 5,27-36
+sdk/platform/renderer/rich-editing-host.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-70
+sdk/platform/renderer/rich-text-typography.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-96
+sdk/platform/renderer/rich-paragraph-source.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-90
+sdk/platform/renderer/skia-rich-profile.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-210
+sdk/gui/internal/rich-text/list-outdent.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-132
+docs/repros/rich-foreground.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-28
+sdk/gui/internal/rich-text/worker.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-99
+scripts/native/probe-rich-line-metrics.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-77
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1,107-129,143-171,255-264,274-276,282-283,301-308,316-319,354-355,357-358,362-367,375-380,385,420-423
+  s_14381e875138e7::t_f2c3ab3119665f 424
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-99
+docs/repros/rich-text-typography.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-53
+sdk/gui/internal/rich-text/links.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-109
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1,914-915,1065,1067-1068,1373,1848-1852,2433-2434
+docs/repros/page-checkpoint.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-133
+sdk/gui/internal/rich-text/list-outdent.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-147
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_14381e875138e7::t_7ee5836a2ea094 42-43,45,81,103-107,139-168,200,217-221,237,244-246,248-250,252-255,313-336
+sdk/wren/language/heads.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-51
+apps/page/float.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1,121-138,147,194,196-197
+sdk/gui/internal/rich-text/document.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-582
+sdk/platform/native/skia/rich-font-paint.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-73
+sdk/gui/internal/rich-text/block-format.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-234
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-211
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-4,17-18,33-179,369-390,1062-1344
+docs/repros/rich-text-clipboard.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-203
+sdk/wren/generated/gui/content/RichTextFailure.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-16
+sdk/platform/renderer/rich-text-typography.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-69
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-2,6-16,18,29-407,791-1474
+sdk/gui/internal/rich-text/text-color.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-23
+sdk/platform/renderer/rich-text-selection.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-20
+sdk/gui/internal/rich-text/typing-marks.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-90
+scripts/native/paragraph-wrap.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 46-82
+sdk/gui/internal/rich-text/format-command.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-59
+sdk/gui/internal/rich-text/list-conversion.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-133
+sdk/gui/internal/rich-text/selection.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-238
+sdk/platform/native/skia/rich-editing-geometry.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-327
+sdk/platform/renderer/rich-document-source.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-59
+sdk/platform/renderer/rich-text-metrics.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-133
+sdk/gui/internal/rich-text/decoration-state.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-30
+docs/repros/rich-text-selection-chrome.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-27
+sdk/gui/internal/rich-text/html.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-190
+sdk/platform/renderer/rich-style-flow.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-126
+sdk/gui/internal/rich-text/decoration-state.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-78
+sdk/gui/internal/rich-text/selection.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-86
+docs/repros/page-shared-production.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-92
+docs/repros/rich-css-color.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-20
+sdk/gui/internal/rich-text/break.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-135
+blog/2026-10-05-one-editor-two-hosts.md
+  s_14381e875138e7::t_7ee5836a2ea094 599-1841
+sdk/platform/renderer/skia-api.ts
+  s_14381e875138e7::t_7ee5836a2ea094 50,62-63,68,72,131,134,367-368
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-160
+sdk/gui/internal/rich-text/text-color.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-130
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_14381e875138e7::t_7ee5836a2ea094 8,14,38-52,63-82,193-194,207-208,225-229,238,264-269,279-280,293-296
+sdk/wren/generated/gui/content/RichTextHistory.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-18
+docs/wren/declarations/gui/content.wren
+  s_14381e875138e7::t_7ee5836a2ea094 608-619,628-641,688-690,692-694,699,701,703,705,707,709,720-722,728,742,745-746,754-755,770-772,1131-1140,1256-1264,1517-1525,1748-1751,1755
+  s_14381e875138e7::t_ae9275762852e7 1752-1754,1756
+sdk/gui/internal/rich-text/style-runs.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-74
+blog/2026-10-07-the-bold-that-was-never-drawn.md
+  s_14381e875138e7::t_7ee5836a2ea094 1-171
+sdk/platform/renderer/rich-text-families.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-67
+sdk/platform/renderer/rich-style-flow.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-165
+docs/repros/rich-text-worker.mjs
+  s_14381e875138e7::t_7ee5836a2ea094 1-935
+sdk/platform/renderer/rich-text-whitespace.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 1-43
+sdk/wren/language/service.test.ts
+  s_14381e875138e7::t_7ee5836a2ea094 14,344-432
+  s_14381e875138e7::t_b67b96acca0e9a 433
+sdk/platform/renderer/dom/dom-styled-text.ts
+  s_14381e875138e7::t_7ee5836a2ea094 23,31-37,84-94
+apps/help/sdk-index.json
+  s_14381e875138e7::t_88a391b7e3223a 1
+vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md
+  s_14381e875138e7::t_cfd38fb6ed29fb 1-62
+vendor/canvaskit/SOURCE.md
+  s_14381e875138e7::t_4fb96b8e6de1dc 17-18
+vendor/canvaskit/build-source.sh
+  s_14381e875138e7::t_4d70987eed1d4f 19
+vendor/canvaskit/canvaskit.cjs
+  s_14381e875138e7::t_55909cbb4ff730 85-157
+vendor/canvaskit/canvaskit.d.cts
+  s_14381e875138e7::t_5be8b3f5982ee5 1305-1306,3257-3258
+vendor/canvaskit/manifest.json
+  s_14381e875138e7::t_02d70ac17c9574 8,23-25
+vendor/canvaskit/patches/css-line-height.patch
+  s_14381e875138e7::t_8765d112d927ca 2,5-14,20-21,26,29-37,41,49,52,57,61-69,77-101,107,113,124,129-130,142-144,152,156,161,165-238,240,243-254,256,264,267,274-275,280-281,284,289-292,303,307,316,327-399,401,404-422,436,444,452,460,468,476-483,495,507-639
+vendor/canvaskit/write-source-manifest.mjs
+  s_14381e875138e7::t_abc11f787f7bf4 18-20,33
+vendor/css-parser/LICENSE
+  s_14381e875138e7::t_2d1e230d53f5bf 1-179
+vendor/css-parser/SOURCE.md
+  s_14381e875138e7::t_1fb2cdce210fef 1-23
+vendor/css-parser/build.json
+  s_14381e875138e7::t_18d0b133fbbf2c 1-5
+vendor/css-parser/css-parser.mjs
+  s_14381e875138e7::t_0b1f174d7bfa3f 1-13
+vendor/css-parser/entry.mjs
+  s_14381e875138e7::t_abf9a92e584b23 1-5
+vendor/html-parser/LICENSE
+  s_14381e875138e7::t_d144151dfc4782 1-40
+vendor/html-parser/SOURCE.md
+  s_14381e875138e7::t_d0d73a325b772b 1-22
+vendor/html-parser/build.json
+  s_14381e875138e7::t_0f3416d4a1d3e5 1-5
+vendor/html-parser/entry.mjs
+  s_14381e875138e7::t_43530e4653ae4a 1
+vendor/html-parser/html-parser.mjs
+  s_14381e875138e7::t_0e7b8a2831871f 1-2
+vendor/package.json
+  s_14381e875138e7::t_526e18f42e56e6 50-53,59
+vendor/skia/SOURCE.md
+  s_14381e875138e7::t_fa1f96d5dc4529 8-9,59-69
+vendor/skia/manifest.json
+  s_14381e875138e7::t_c56923d67ee3b8 7,9-16,18-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bec574cc07d677c2caffcf1a2be0c70bbc098bf6",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

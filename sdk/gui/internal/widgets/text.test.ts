@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Text } from "./text.ts";
+import { Color } from "../../../std/color.ts";
+import { colorPaint } from "./widget.ts";
 
 test("a heading style sets its size and weight from the type scale, and its role", () => {
   for (const level of [1, 2, 3, 4, 5, 6] as const) {
@@ -45,6 +47,9 @@ test("each style wears its look", () => {
   expect(section.state.paint.foreground).toBeDefined();
   expect(section.style("body").state.paint.foreground).toBeUndefined();
   expect(new Text("x").style("section").foreground(null).state.paint.foreground).toBeDefined();
+  const chosen = new Text("x").foreground(Color.accent).style("section");
+  expect(chosen.getForeground()).toEqual(Color.accent);
+  expect(chosen.state.paint.foreground).toEqual(colorPaint(Color.accent));
 });
 
 test("the text is kept as written, an access key included", () => {

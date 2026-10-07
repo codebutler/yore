@@ -108,3 +108,32 @@ slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
 (options, a sample form), page, groove, doom/scummvm windows, the Log On
 panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
 History panel.
+
+### As built (PR 1)
+
+- `Text.style()` collided with the retained-boundary gate's "raw style
+  access in GUI" rule, which counted every `.style` property access; the rule
+  now skips a `.style(…)` CALL (a DOM `style` is a property, never a method).
+- The element is chosen when the widget is first realized: a later
+  `style()` updates typography, role and heading level but does not re-tag
+  a `span` as a `div` (or back). In a Wrench form every control is
+  absolutely positioned, so nothing shows there; in flow layout, set the
+  style before the window shows.
+- The section style's colour is the style's own look and yields to a
+  `foreground()` the caller chose, so a Wrench Foreground row survives the
+  rebuild that applies rows in alphabetical order.
+- The codemod (`scripts/migrate-text-widgets.mjs`) had to cover four
+  surfaces, not one: TypeScript by AST (imports from the toolkit barrel AND
+  from sibling widget files, `new X(…)`, type positions, `extends`,
+  `instanceof`); Wren embedded in TypeScript strings and template literals
+  (`Label.new(`, `import "gui/toolkit" for …`, `as`/`is`/`or`/`of` type
+  annotations — with a guard so a TypeScript `SkiaParagraph as Paragraph`
+  alias is not a Wren annotation); ` * ` JSDoc `ts` examples (comments the
+  AST pass never sees, but `apps/help/ts-examples.test.ts` compiles them);
+  and the Wrench scope (`sdk/wren/runtime/`, `apps/wrench/`) where a
+  control TYPE is a string (`addControl(doc, "Label")`) and its default
+  name stem (`label1`, `label1_Click`, `label1Text`) follows the type.
+  Dynamic `await import("…toolkit.ts")` destructuring (eight shell/system
+  files) and the three `extends` sites were hand fixes the codemod reported.
+  Regenerate the Wren bindings AFTER the codemod: the generated docs carry
+  the examples. PRs 2–6 should start from this script's shape.

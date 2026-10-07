@@ -13,13 +13,6 @@ import { Widget, foregroundColor } from "./widget.ts";
 
 export type { TextStyle };
 
-/** The styles whose text sits inside a line (a run among other widgets). */
-export const INLINE_TEXT_STYLES: ReadonlySet<TextStyle> = new Set<TextStyle>([
-  "inline",
-  "bold",
-  "code",
-]);
-
 const HEADING = /^heading([1-6])$/;
 
 /** The heading level a style names, or null. */
@@ -152,7 +145,9 @@ export class Text extends Widget {
     )
       this.paint({ foreground: undefined });
     this.#styledForeground = undefined;
-    if (value === "section") {
+    // The section colour is the style's own look: a colour the caller chose
+    // with `foreground` (or Wrench's Foreground row) wins over it.
+    if (value === "section" && this.getForeground() === null) {
       this.paintForeground(foregroundColor(0.55));
       this.#styledForeground = this.state.paint.foreground;
     }

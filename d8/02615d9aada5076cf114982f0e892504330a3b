@@ -1,0 +1,30 @@
+sdk/platform/renderer/rich-context-target.ts
+  s_7bb9347984a2e8::t_64c5113af41de6 1-20
+docs/repros/page-review-threads.mjs
+  s_7bb9347984a2e8::t_0730a572289800 1-79
+  s_7bb9347984a2e8::t_108ff03505a9f5 80-91
+  s_7bb9347984a2e8::t_20a054aae15b22 92-97
+sdk/platform/renderer/rich-context-target.test.ts
+  s_7bb9347984a2e8::t_64c5113af41de6 1-22
+sdk/platform/renderer/dom/rich-text.ts
+  s_7bb9347984a2e8::t_b9eef223239a26 1940-1942,1945
+  s_7bb9347984a2e8::t_64c5113af41de6 3,1937-1938,1943-1944,1946-1947,1955,1958-1960
+docs/native-rich-text-editing.md
+  s_7bb9347984a2e8::t_11fda4aeb0080a 3588-3610
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d802615d9aada5076cf114982f0e892504330a3b",
+  "prompts": {},
+  "sessions": {
+    "s_7bb9347984a2e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1df67841-237c-43b0-a5ff-a643958736d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

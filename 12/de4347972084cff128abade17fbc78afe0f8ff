@@ -1,0 +1,19 @@
+blog/2026-10-07-markdown-without-a-browser.md
+  s_7ea1a75f16346b::t_ddfb93351d385b 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12de4347972084cff128abade17fbc78afe0f8ff",
+  "prompts": {},
+  "sessions": {
+    "s_7ea1a75f16346b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1180f-1124-7742-b5d7-7782f86dd7de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

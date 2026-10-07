@@ -6,13 +6,13 @@
 
 import {
   Box,
-  Label,
   MarkdownView,
   openPopover,
   accentColor,
   foregroundColor,
   windowColor,
   type Popover,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readURL } from "../../sdk/system/files.ts";
@@ -165,7 +165,7 @@ export function createReaderHost(
       .border(foregroundColor(0.4))
       .shadow(foregroundColor(0.25), 2, 2, 0)
       .selectable()
-      .child(new Label(word).weight("bold").size(16).mB(4).foreground(accentColor()))
+      .child(new Text(word).weight("bold").size(16).mB(4).foreground(accentColor()))
       .child(definition);
     popover = openPopover(
       {

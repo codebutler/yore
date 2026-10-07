@@ -12,7 +12,7 @@ const FORM1 = `class Form1 is Form {
   }
 
   button1_Click() {
-    label1.text = total(1, 2).toString
+    text1.text = total(1, 2).toString
     this.total(1, 2)
     Module1.helper
     Forms.Form2.greet()

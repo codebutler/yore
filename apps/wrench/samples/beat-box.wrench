@@ -64,7 +64,7 @@ forms:
         props:
           text: "&Faster"
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 265
         y: 224
@@ -76,7 +76,7 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, Label, PressSample
+      import "gui/toolkit" for Button, Text, PressSample
       import "gui/pictures" for PictureBoxPaintEvent, PictureBox
       import "std/color" for Color
       import "std/timers" for Timers
@@ -97,7 +97,7 @@ forms:
           ]
           _pads = []
           for (row in 0...4) {
-            var name = Label.new(_names[row])
+            var name = Text.new(_names[row])
             name.move(10, 16 + row * 34, 55, 24)
             this.add(name)
             _pads.add((0...8).map {|step| makePad_(row, step) }.toList)

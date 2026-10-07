@@ -542,8 +542,8 @@ export class Widget extends WidgetNode {
    * Puts each widget of a list inside this one, in order.
    *
    * ```wren
-   * import "gui/toolkit" for Column, Label
-   * var list = Column.new().children([Label.new("one"), Label.new("two")])
+   * import "gui/toolkit" for Column, Text
+   * var list = Column.new().children([Text.new("one"), Text.new("two")])
    * ```
    */
   children(children: readonly WidgetNode[]): this {
@@ -558,10 +558,10 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "gui/styled-text" for Run
    * import "std/color" for Color
-   * var status = Label.new("")
+   * var status = Text.new("")
    * status.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
    * System.print(status.text) //> Saved report.txt — 3 warnings
    * ```
@@ -1774,9 +1774,9 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "std/font" for Font
-   * var title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))
+   * var title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))
    * System.print(title.font) //> serif 24px bold
    * ```
    *
@@ -2305,9 +2305,9 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
+   * import "gui/toolkit" for Text
    * import "std/color" for Color
-   * var light = Label.new("Wait").background(Color.red)
+   * var light = Text.new("Wait").background(Color.red)
    * System.print(light.background) //> #ff0000
    * light.background = null
    * System.print(light.background) //> null
@@ -2428,8 +2428,8 @@ export class Widget extends WidgetNode {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Label
-   * var card = Label.new("Drag me").draggable(true).dragData("card 7")
+   * import "gui/toolkit" for Text
+   * var card = Text.new("Drag me").draggable(true).dragData("card 7")
    * System.print([card.draggable, card.dragData]) //> [true, card 7]
    * ```
    *

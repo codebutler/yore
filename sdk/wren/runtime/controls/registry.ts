@@ -8,7 +8,7 @@
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlSlot, ControlType } from "./types.ts";
-import { Label, warningColor } from "../../../gui/toolkit.ts";
+import { warningColor, Text } from "../../../gui/toolkit.ts";
 import { widgetControlType } from "./widget-control.ts";
 
 export type {
@@ -30,7 +30,7 @@ export const MENU_DESCRIPTION = Menu.description;
 const TOOLBOX_ORDER = [
   "PictureBox",
   "Canvas",
-  "Label",
+  "Text",
   "Input",
   "TextArea",
   "GroupBox",
@@ -193,7 +193,7 @@ function placeholderType(type: string): ControlType {
         .border(warningColor(0.8))
         .background(warningColor(0.08))
         .foreground(warningColor())
-        .child(new Label(`${type} (not available)`).size(12).p(4));
+        .child(new Text(`${type} (not available)`).size(12).p(4));
       return instance;
     },
     adopt() {

@@ -29,12 +29,11 @@ import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,
   Canvas,
-  InlineCode,
   Progress,
-  Span,
   hexColor as hex,
   rgbColor as rgb,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {
@@ -65,9 +64,10 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         { color: rgb(28, 48, 80, 0.5) },
         { color: rgb(0, 0, 0, 0.85), position: 65 },
       ]);
-  const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
+  const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Text("See ").style("inline"));
   readmeHint.child(
-    new InlineCode("vendor/scummvm/README.md")
+    new Text("vendor/scummvm/README.md")
+      .style("code")
       .size(12)
       .padY(1)
       .padX(4)
@@ -87,16 +87,17 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .font("'VT323', monospace")
     .display("none")
     .children([
-      new Span("ScummVM")
+      new Text("ScummVM")
+        .style("inline")
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
-      new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
+      new Text("Engine artifacts not vendored.").style("inline").size(16).opacity(0.85),
       readmeHint,
     ]);
-  const progressLabel = new Span("Loading…").size(16).opacity(0.85).minH(20);
+  const progressLabel = new Text("Loading…").style("inline").size(16).opacity(0.85).minH(20);
   const progressBar = new Progress().w(280).value(0);
   const placeholderLoading = decoratePlaceholder(new Box())
     .absolute()
@@ -110,7 +111,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .foreground(hex("#eee"))
     .font("'VT323', monospace")
     .child(
-      new Span("ScummVM")
+      new Text("ScummVM")
+        .style("inline")
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
@@ -120,7 +122,11 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .child(progressLabel);
   placeholderLoading.child(progressBar);
   placeholderLoading.child(
-    new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
+    new Text("Freeware games distributed with ScummVM")
+      .style("inline")
+      .mT(10)
+      .size(14)
+      .opacity(0.5),
   );
   const placeholderError = decoratePlaceholder(new Box())
     .absolute()
@@ -135,13 +141,14 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .font("'VT323', monospace")
     .display("none")
     .children([
-      new Span("ScummVM")
+      new Text("ScummVM")
+        .style("inline")
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
-      new Span("Failed to start — see console.").size(16).opacity(0.85),
+      new Text("Failed to start — see console.").style("inline").size(16).opacity(0.85),
     ]);
   stage.children([placeholderEmpty, placeholderLoading, placeholderError]);
   container.child(stage);

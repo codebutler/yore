@@ -206,7 +206,7 @@ selected control — or on the form itself when nothing is selected.
   GroupBox/PictureBox it sits in).
 - A Button's **Default** is pressed by Enter anywhere on the form, and its
   **Cancel** by Escape; one Button on a form has each.
-- An `&` in a Button's, Checkbox's, Radio's or Label's text marks its
+- An `&` in a Button's, Checkbox's, Radio's or Text's text marks its
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
   Label's access key focuses the control after it in the Tab order; turn
   its **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
@@ -805,12 +805,12 @@ widgets — `Window.new()`, `Column.new()`, `Button.new("OK")` — and shows
 them:
 
 ```wren
-import "gui/toolkit" for Window, Column, Label
+import "gui/toolkit" for Window, Column, Text
 
 class Main {
   static run() {
     Window.new().title("Program").setBodySize(320, 120).children([
-      Column.new().p(16).children([Label.new("Hello from code.")])
+      Column.new().p(16).children([Text.new("Hello from code.")])
     ]).show()
   }
 }

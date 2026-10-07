@@ -62,7 +62,6 @@ import {
   IconGrid,
   IconGridLabel,
   ListRow,
-  Span,
   accentColor,
   dangerColor,
   signal,
@@ -70,6 +69,7 @@ import {
   type FileTileSync,
   type IconGridKeyInput,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -390,7 +390,8 @@ export function createFolderView(opts: {
       iconGrid = null;
       resetColumns();
       body?.dispose();
-      body = new Span()
+      body = new Text()
+        .style("inline")
         .p(12)
         .foreground(dangerColor())
         .uiFont()
@@ -483,7 +484,8 @@ export function createFolderView(opts: {
 
     if (listErr) {
       grid.child(
-        new Span()
+        new Text()
+          .style("inline")
           .p(12)
           .foreground(dangerColor())
           .uiFont()
@@ -653,7 +655,8 @@ export function createFolderView(opts: {
 
     if (listErr) {
       return wrap.child(
-        new Span()
+        new Text()
+          .style("inline")
           .p(12)
           .foreground(dangerColor())
           .uiFont()
@@ -686,7 +689,13 @@ export function createFolderView(opts: {
       rowLabels.set(r.path, label);
       nameCells.set(
         r.path,
-        new Span().inlineFlex().items("center").gap(6).child(rowGlyph(r)).child(label),
+        new Text()
+          .style("inline")
+          .inlineFlex()
+          .items("center")
+          .gap(6)
+          .child(rowGlyph(r))
+          .child(label),
       );
     }
     const rowsNow = () =>
@@ -1033,7 +1042,8 @@ export function createFolderView(opts: {
     column.labels.clear();
     const children: Widget[] = listing.err
       ? [
-          new Span()
+          new Text()
+            .style("inline")
             .p(8)
             .foreground(dangerColor())
             .uiFont()

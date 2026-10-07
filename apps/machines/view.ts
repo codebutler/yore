@@ -9,13 +9,11 @@
 import {
   LabeledToolButton,
   Box,
-  Span,
   Icon,
   Button,
   Checkbox,
   Input,
   StatusBar,
-  Label,
   EmptyState,
   Toolbar,
   ListDetail,
@@ -29,6 +27,7 @@ import {
   fr,
   each,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -127,8 +126,8 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     .padX(10)
     .padY(6);
   for (const [k, v] of rows) {
-    rowsBox.child(new Span(k).opacity(0.7).nowrap());
-    rowsBox.child(new Span(v).minW(0).wordBreak("break-word"));
+    rowsBox.child(new Text(k).style("inline").opacity(0.7).nowrap());
+    rowsBox.child(new Text(v).style("inline").minW(0).wordBreak("break-word"));
   }
   return new Panel().section(icon, title).child(rowsBox);
 }
@@ -197,7 +196,11 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
           .h(13)
           .bindName(computed(() => (isRunning.get() ? "play" : "power"))),
       )
-      .child(new Span("").bindText(computed(() => (isRunning.get() ? "Running" : "Powered Off"))))
+      .child(
+        new Text("")
+          .style("inline")
+          .bindText(computed(() => (isRunning.get() ? "Running" : "Powered Off"))),
+      )
       .bindForeground(
         computed(() => {
           // Selected keeps its own light-on-accent tint (part of the solid
@@ -228,7 +231,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
           .flexCol()
           .grow()
           .minW(0)
-          .child(new Span(vm.name).weight(700).ellipsis())
+          .child(new Text(vm.name).style("inline").weight(700).ellipsis())
           .child(stateRow),
       )
       .onClick(() => opts.onSelect(vm.id));
@@ -266,11 +269,14 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     rows.push([
       "IPv6 Address",
       net.ip6
-        ? new Span(net.ip6).selectable().minW(0).wordBreak("break-all")
-        : new Span("learning…").opacity(0.6).italic(),
+        ? new Text(net.ip6).style("inline").selectable().minW(0).wordBreak("break-all")
+        : new Text("learning…").style("inline").opacity(0.6).italic(),
     ]);
     if (net.ip4) {
-      rows.push(["IPv4 Address", new Span(net.ip4).selectable().minW(0).wordBreak("break-all")]);
+      rows.push([
+        "IPv4 Address",
+        new Text(net.ip4).style("inline").selectable().minW(0).wordBreak("break-all"),
+      ]);
     }
     const urlRow = new Box().flexRow().gap(8).items("start").minW(0);
     if (net.url) {
@@ -286,9 +292,11 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
           copyBtn.text("Copied!");
           setTimeout(() => copyBtn.text("Copy"), 1200);
         });
-      urlRow.child(new Span(url).selectable().grow().minW(0).wordBreak("break-all")).child(copyBtn);
+      urlRow
+        .child(new Text(url).style("inline").selectable().grow().minW(0).wordBreak("break-all"))
+        .child(copyBtn);
     } else {
-      urlRow.child(new Span("—").opacity(0.6));
+      urlRow.child(new Text("—").style("inline").opacity(0.6));
     }
     rows.push(["Guest URL", urlRow]);
     rows.push([
@@ -318,7 +326,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .padY(6)
       .items("center");
     for (const [k, w] of rows) {
-      rowsBox.child(new Span(k).opacity(0.7).nowrap());
+      rowsBox.child(new Text(k).style("inline").opacity(0.7).nowrap());
       rowsBox.child(w);
     }
     return new Panel()
@@ -329,7 +337,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .rounded(3)
       .clip()
       .background(bgWindow())
-      .headerBand([new Icon("globe").w(16).h(16), new Span("Network")])
+      .headerBand([new Icon("globe").w(16).h(16), new Text("Network").style("inline")])
       .child(rowsBox);
   }
 
@@ -337,7 +345,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     overlay: true,
   }).bindVisible(computed(() => !selectedVm.get()));
 
-  const previewLabel = new Label()
+  const previewLabel = new Text()
     .flexNone()
     .w(168)
     .h(126)
@@ -364,7 +372,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     .mB(6)
     .size(15.2)
     .child(new Icon("monitor").w(16).h(16))
-    .child(new Span("Preview"));
+    .child(new Text("Preview").style("inline"));
   const preview = new Box().flexNone();
   preview.children([previewHead, previewLabel]);
 
@@ -446,7 +454,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     max: 400,
   });
 
-  const statusLabel = new Label().selectable().bindText(statusText);
+  const statusLabel = new Text().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);
 
   const root = window;

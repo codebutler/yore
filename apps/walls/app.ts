@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,9 +19,9 @@ const APP_ID = "walls-app";
 interface WallsWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  level: Span;
-  coverage: Span;
-  lives: Span;
+  level: Text;
+  coverage: Text;
+  lives: Text;
   direction: ToolButton;
 }
 
@@ -50,9 +50,9 @@ export function create(context: AppFactoryContext) {
         .onClick(() => value.game?.toggleDirection?.());
       toolbar.child(restart).child(value.direction);
 
-      value.level = new Span("LV 1");
-      value.coverage = new Span("0% / 75%");
-      value.lives = new Span("LIVES 3");
+      value.level = new Text("LV 1").style("inline");
+      value.coverage = new Text("0% / 75%").style("inline");
+      value.lives = new Text("LIVES 3").style("inline");
       statusbar.child(value.level).child(value.coverage).child(new Spacer()).child(value.lives);
       window.child(wrapper);
       value.host = makeWindowedHost({

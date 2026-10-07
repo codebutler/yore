@@ -15,7 +15,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_pkglabel
-        type: Label
+        type: Text
         name: packagesLabel
         x: 10
         y: 10
@@ -59,7 +59,7 @@ forms:
         props:
           text: "&Remove"
       - id: c_sharelabel
-        type: Label
+        type: Text
         name: sharesLabel
         x: 10
         y: 222
@@ -103,7 +103,7 @@ forms:
         props:
           text: Copy &Invite
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 360

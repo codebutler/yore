@@ -594,11 +594,11 @@ export class CustomDialog {
  * @example
  * ```wren
  * import "system/dialog" for Dialog
- * import "gui/toolkit" for Column, Label, Input
+ * import "gui/toolkit" for Column, Text, Input
  * var name = Input.new().value("Ada")
  * var dialog = Dialog.custom({
  *   "title": "Hello",
- *   "body": Column.new().gap(6).children([Label.new("Who are you?"), name])
+ *   "body": Column.new().gap(6).children([Text.new("Who are you?"), name])
  * })
  * if (dialog.result() == true) System.print("Hello, %(name.value)!") //> Hello, Ada!
  * ```

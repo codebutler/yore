@@ -12,7 +12,7 @@ export const Repeater = defineClass("Repeater", {
   wire: "gui/lists.Repeater",
   description:
     "A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.",
-  docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().gap(4).each(names) {|n| Label.new(n) }\nlist.rowsSelectable = true\nlist.onSelectionChange {|e| System.print(e.selectedIndex) }\nlist.selectedIndex = 1\nSystem.print(list.selectedIndex) //> 1\n```',
+  docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().gap(4).each(names) {|n| Text.new(n) }\nlist.rowsSelectable = true\nlist.onSelectionChange {|e| System.print(e.selectedIndex) }\nlist.selectedIndex = 1\nSystem.print(list.selectedIndex) //> 1\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {

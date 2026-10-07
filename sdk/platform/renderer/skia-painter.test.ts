@@ -5,7 +5,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Span } from "../../gui/internal/widgets/span.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
@@ -43,7 +43,7 @@ const palette: ThemePalette = {
 test("retained ellipsis text keeps natural contribution and paints within its supplied clip", () => {
   const value = "LEFTmiddlemiddleRIGHT";
   const render = (ellipsis: boolean) => {
-    const label = new Span(value).w(40).h(20);
+    const label = new Text(value).style("inline").w(40).h(20);
     if (ellipsis) label.ellipsis();
     else label.nowrap();
     const scene = new RetainedScene(label.snapshot());

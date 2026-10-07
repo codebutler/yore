@@ -10,15 +10,14 @@
 
 import {
   Box,
-  Label,
   Button,
   Icon,
-  CodeBlock,
   accentColor as accent,
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -84,7 +83,8 @@ function flickView(
   const progressText = signal("— / —");
   const screenShown = signal(true); // hidden while the video backend owns the stage
   // ── Stage ───────────────────────────────────────────────────────────
-  const screen = new CodeBlock()
+  const screen = new Text()
+    .style("codeBlock")
     .m(0)
     .foreground(rgb(182, 255, 182))
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the
@@ -225,7 +225,7 @@ function flickView(
     .child(playBtn)
     .child(seekWrap)
     .child(
-      new Label()
+      new Text()
         .size(14)
         .foreground(accent(0.85))
         .letterSpacing(0.04)

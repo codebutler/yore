@@ -77,7 +77,7 @@ forms:
           max: 8
           min: 1
       - id: c_seatsLabel
-        type: Label
+        type: Text
         name: seatsLabel
         x: 10
         y: 58
@@ -89,7 +89,7 @@ forms:
         props:
           text: "2 seats"
       - id: c_summary
-        type: Label
+        type: Text
         name: summary
         x: 20
         y: 254

@@ -11,7 +11,7 @@ export const ListRow = defineClass("ListRow", {
   wire: "gui/lists.ListRow",
   description:
     "A selectable list row: leading and trailing slots around its content, the hover wash, and the selected wash while `selected` (or `bindSelected`) says so. A click is its `onClick`.",
-  docs: '```wren\nimport "gui/lists" for ListRow\nimport "gui/toolkit" for Label\nimport "gui/pictures" for Icon\nvar row = ListRow.new({"leading": Icon.new("folder")}).child(Label.new("Documents"))\nrow.selected = true\n```',
+  docs: '```wren\nimport "gui/lists" for ListRow\nimport "gui/toolkit" for Text\nimport "gui/pictures" for Icon\nvar row = ListRow.new({"leading": Icon.new("folder")}).child(Text.new("Documents"))\nrow.selected = true\n```',
   extends: Box,
   constructors: {
     new: ctor(

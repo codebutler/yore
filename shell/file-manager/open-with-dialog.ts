@@ -16,8 +16,6 @@ import {
 } from "../../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
-  Label,
-  Span,
   Icon,
   run,
   signal,
@@ -26,6 +24,7 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { downloadUrl } from "../../sdk/platform/files.ts";
 
@@ -93,7 +92,7 @@ export async function openWithDialog(
     .sort((a, b) => a.label.localeCompare(b.label));
   const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
 
-  const intro = new Label(
+  const intro = new Text(
     "There’s no app set to open ",
     run(entryName(entry)).bold(),
     ". Choose an application to open it with:",
@@ -109,7 +108,9 @@ export async function openWithDialog(
   const selectedId = signal<string | null>(apps[0]?.id || null);
 
   if (!apps.length) {
-    list.child(new Span("No applications can open this file.").p(8).opacity(0.7).italic());
+    list.child(
+      new Text("No applications can open this file.").style("inline").p(8).opacity(0.7).italic(),
+    );
   }
 
   let acceptDialog = () => {};
@@ -122,7 +123,7 @@ export async function openWithDialog(
       .padY(4)
       .cursor("pointer")
       .child(new Icon((app.icon || "px-file").replace(/^px-/, "")).size(18).flexNone())
-      .child(new Span(app.label))
+      .child(new Text(app.label).style("inline"))
       .hover(new Style().background(fg(0.08)))
       .bindSelected(computed(() => selectedId.get() === app.id))
       .selectedStyle(new Style().background(accent(0.3)))

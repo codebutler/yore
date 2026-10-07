@@ -14,7 +14,7 @@ export const VirtualList = defineClass("VirtualList", {
   wire: "gui/lists.VirtualList",
   description:
     "A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.",
-  docs: '```wren\nimport "gui/lists" for VirtualList\nimport "gui/toolkit" for Label\nvar list = VirtualList.new({"estimateSize": 24})\nlist.onRowNeeded {|e| list.setRow(e.key, Label.new("Row %(e.index)")) }\nlist.keys((0...1000).map {|i| "r%(i)" }.toList)\n```',
+  docs: '```wren\nimport "gui/lists" for VirtualList\nimport "gui/toolkit" for Text\nvar list = VirtualList.new({"estimateSize": 24})\nlist.onRowNeeded {|e| list.setRow(e.key, Text.new("Row %(e.index)")) }\nlist.keys((0...1000).map {|i| "r%(i)" }.toList)\n```',
   extends: Widget,
   constructors: {
     new: ctor(

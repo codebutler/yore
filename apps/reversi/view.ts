@@ -8,7 +8,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Button,
   accentColor as accent,
   backgroundColor as background,
@@ -16,6 +15,7 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -78,9 +78,9 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
       .gap(4)
       .minW(44)
       .child(pip(black))
-      .child(new Label().bindText(computed(() => String(val()))));
+      .child(new Text().bindText(computed(() => String(val()))));
 
-  const statusLabel = new Label()
+  const statusLabel = new Text()
     .grow()
     .align("center")
     .size(18)

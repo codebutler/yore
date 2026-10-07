@@ -4,7 +4,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { Box, Button, Label, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Window, Text } from "../../sdk/gui/toolkit.ts";
 import { WindowBody } from "../../sdk/gui/internal/widgets/window-body.ts";
 import { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Engine } from "./engine.ts";
@@ -651,7 +651,7 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
     collapse.publish();
     const collapsedHeight = app.tree.rect(windowSystem(app.root).frameId()).height;
 
-    const replacement = new WindowBody().hidden().child(new Label("replacement"));
+    const replacement = new WindowBody().hidden().child(new Text("replacement"));
     const children = original.children.map((child) =>
       child.id === app.root.id ? replacement.snapshot() : child,
     );

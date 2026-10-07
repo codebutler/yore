@@ -11,7 +11,6 @@
 import {
   Artboard,
   Box,
-  Label,
   StatusBar,
   ToolPalette,
   Spacer,
@@ -27,6 +26,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
@@ -168,8 +168,8 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .children([toolbox, rightCol]);
 
   // ── Statusbar ───────────────────────────────────────────────────────────
-  const statusLabel = new Label().minW(60).foreground(fg(0.85)).bindText(statusText);
-  const coordsLabel = new Label().minW(70).foreground(fg(0.55)).tabularNums().bindText(coordsText);
+  const statusLabel = new Text().minW(60).foreground(fg(0.85)).bindText(statusText);
+  const coordsLabel = new Text().minW(70).foreground(fg(0.55)).tabularNums().bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);

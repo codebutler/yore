@@ -17,7 +17,6 @@ import {
   ComboBox,
   Image,
   Input,
-  Label,
   Radio,
   Row,
   TextArea,
@@ -25,6 +24,7 @@ import {
   type KeyStrokeSample,
   type Widget,
   markdown,
+  Text,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
@@ -238,7 +238,7 @@ const LABEL: readonly WrenchRow[] = [
         { value: "markdown", label: "Markdown" },
       ],
       description:
-        "How the Text is read. Plain shows it as written; Markdown formats it (**bold**, *italic*, `code`, links) and has no access key, so UseMnemonic does not apply. Code that sets text at run time formats it itself: label1.text = StyledText.markdown(s).",
+        "How the Text is read. Plain shows it as written; Markdown formats it (**bold**, *italic*, `code`, links) and has no access key, so UseMnemonic does not apply. Code that sets text at run time formats it itself: text1.text = StyledText.markdown(s).",
     },
     default: "plain",
   },
@@ -318,7 +318,7 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
     ...(design.widget === "Button" ? BUTTON : []),
-    ...(design.widget === "Label" ? LABEL : []),
+    ...(design.widget === "Text" ? LABEL : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),
   ];
 }
@@ -332,7 +332,7 @@ function placed(widget: Widget): void {
   if (widget instanceof Button) widget.minW(0).minH(0).overflow("hidden").nowrap();
   else if (widget instanceof Checkbox || widget instanceof Radio)
     widget.overflow("hidden").nowrap();
-  else if (widget instanceof Label) widget.overflow("hidden").preWrap().lineHeight(1.2);
+  else if (widget instanceof Text) widget.overflow("hidden").preWrap().lineHeight(1.2);
   else if (widget instanceof ComboBox || widget instanceof Input) widget.minW(0);
   else if (widget instanceof TextArea) widget.minH(0).resizable("none");
 }
@@ -510,7 +510,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // formatted, with UseMnemonic off every & literally, and reading Text
     // back still gives what was stored.
     const labelText = (text: string) => {
-      if (!(widget instanceof Label)) return;
+      if (!(widget instanceof Text)) return;
       labelRaw = text;
       widget.text(
         values.format === "markdown"
@@ -526,10 +526,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
       if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
-      else if (widget instanceof Label && (key === "useMnemonic" || key === "format")) {
+      else if (widget instanceof Text && (key === "useMnemonic" || key === "format")) {
         values[key] = value;
         labelText(labelRaw ?? widget.getText());
-      } else if (widget instanceof Label && key === "text") labelText(String(value ?? ""));
+      } else if (widget instanceof Text && key === "text") labelText(String(value ?? ""));
       else if (row) call(row, value);
       else {
         const member = accessor(key);
@@ -541,7 +541,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // native button's "middle" explicitly would change how it lays out).
     for (const [key, value] of Object.entries(props)) {
       const row = rows.get(key);
-      if (row && !(widget instanceof Label && key === "text") && read(row) === value) continue;
+      if (row && !(widget instanceof Text && key === "text") && read(row) === value) continue;
       put(key, value);
     }
     if (mode === "design") designOutline(widget);
@@ -563,7 +563,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         }
         if (!row || key in values) return values[key] ?? null;
         // Code may have set a Label's text itself: the widget's is current.
-        if (widget instanceof Label && key === "text" && labelRaw !== null) {
+        if (widget instanceof Text && key === "text" && labelRaw !== null) {
           const shown = widget.getText();
           return shown === labelShown ? labelRaw : shown;
         }

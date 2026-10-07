@@ -7,10 +7,6 @@
 
 import {
   Box,
-  Span,
-  Para,
-  Bold,
-  Label,
   Link,
   Dot,
   Badge,
@@ -18,7 +14,6 @@ import {
   Select,
   Segmented,
   SearchField,
-  SectionHeader,
   SplitView,
   DataTable,
   StatusBar,
@@ -29,6 +24,7 @@ import {
   warningColor as warning,
   windowColor as bgWindow,
   type SelectEntry,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import {
@@ -60,14 +56,14 @@ function ratingColor(rating: CompatRating) {
 function ratingCell(rating: CompatRating): Box {
   const cell = new Box().flexRow().gap(6);
   cell.child(new Dot(8).background(ratingColor(rating)));
-  return cell.child(new Span(rating));
+  return cell.child(new Text(rating).style("inline"));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).
-function detailRow(label: string, value: string | { widget: true; w: Box | Span | Link }): Box {
+function detailRow(label: string, value: string | { widget: true; w: Box | Text | Link }): Box {
   const row = new Box().flexRow().items("start").gap(8);
-  row.child(new Label().flexNone().w(90).foreground(fg(0.55)).text(label));
-  if (typeof value === "string") row.child(new Label().minW(0).text(value));
+  row.child(new Text().flexNone().w(90).foreground(fg(0.55)).text(label));
+  if (typeof value === "string") row.child(new Text().minW(0).text(value));
   else row.child(value.w);
   return row;
 }
@@ -79,10 +75,10 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
     .flexWrap("wrap")
     .size(13)
     .foreground(fg(0.6))
-    .child(new Bold(c.tested_with).foreground(fg(0.8)));
-  if (c.by) head.child(new Span(`— ${c.by}`));
+    .child(new Text(c.tested_with).style("bold").foreground(fg(0.8)));
+  if (c.by) head.child(new Text(`— ${c.by}`).style("inline"));
   const card = new Box().flexCol().gap(4).p(8).background(fg(0.04)).border(fg(0.1)).child(head);
-  if (c.comment) card.child(new Para(c.comment).m(0).lineHeight(1.35));
+  if (c.comment) card.child(new Text(c.comment).m(0).lineHeight(1.35));
   return card;
 }
 
@@ -94,7 +90,7 @@ function detailPane(entry: CompatEntry): Box {
     .items("center")
     .gap(10)
     .flexWrap("wrap")
-    .child(new Bold(entry.name).size(18))
+    .child(new Text(entry.name).style("bold").size(18))
     .child(new Badge(entry.rating).background(ratingColor(entry.rating)).foreground(bgWindow()));
   const titleSlot = new Box();
   titleSlot.child(title);
@@ -130,14 +126,14 @@ function detailPane(entry: CompatEntry): Box {
   pane.child(facts);
 
   if (entry.description) {
-    pane.child(new Para(entry.description).m(0).lineHeight(1.4));
+    pane.child(new Text(entry.description).m(0).lineHeight(1.4));
   }
 
-  pane.child(new SectionHeader("Compatibility Comments").divider().padB(2).mT(6));
+  pane.child(new Text("Compatibility Comments").style("section").divider().padB(2).mT(6));
   if (entry.comments.length) {
     for (const c of entry.comments) pane.child(commentCard(c));
   } else {
-    pane.child(new Label().foreground(fg(0.5)).italic().text("No compatibility comments."));
+    pane.child(new Text().foreground(fg(0.5)).italic().text("No compatibility comments."));
   }
 
   if (entry.source_url) {
@@ -229,7 +225,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     const entry = selected.get();
     return entry
       ? detailPane(entry)
-      : new Label()
+      : new Text()
           .flexCol()
           .grow()
           .justify("center")
@@ -250,7 +246,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
 
   // ── Status bar ──
   const status = new StatusBar().child(
-    new Span().bindText(
+    new Text().style("inline").bindText(
       computed(() => {
         const n = filtered.get().length;
         return n === entries.length

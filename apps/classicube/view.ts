@@ -4,11 +4,11 @@
 
 import {
   Box,
-  Label,
   Throbber,
   accentColor as accent,
   hexColor as hex,
   rgbColor as rgb,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
@@ -47,7 +47,7 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .background(rgb(10, 12, 28, 0.94))
     .foreground(rgb(213, 217, 236))
     .bindHidden(computed(() => state.get() === "ready"))
-    .children([throbber, new Label().bindText(statusText).size(18)]);
+    .children([throbber, new Text().bindText(statusText).size(18)]);
 
   const stage = new Box()
     .grow()

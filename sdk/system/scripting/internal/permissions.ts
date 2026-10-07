@@ -120,7 +120,7 @@ async function askPermission(
   transient = false,
 ): Promise<unknown> {
   const { customDialog } = await import("../../dialog.ts");
-  const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
+  const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
   const body = new Box()
     .child(new TextLabel(lead, run(subject).bold(), tail))
     .child(

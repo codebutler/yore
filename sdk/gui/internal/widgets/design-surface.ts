@@ -29,7 +29,7 @@ import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
 import { VectorCanvas } from "./vector-canvas.ts";
 import {
@@ -160,10 +160,10 @@ function handleCursor(
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Label
+ * import "gui/toolkit" for Text
  * import "gui/tools" for DesignSurface
  * var surface = DesignSurface.new()
- * surface.onItemNeeded {|item| surface.itemContent(item.id, Label.new(item.id)) }
+ * surface.onItemNeeded {|item| surface.itemContent(item.id, Text.new(item.id)) }
  * surface.onChange {|change|
  *   if (change.type == "move") System.print("moved by %(change.dx)")
  * }
@@ -1582,7 +1582,7 @@ function axisSizing(mode: SizingMode, size: number): AxisSizing {
  *  A selected container's children get a compact one — "Hug" when both
  *  axes say it, "Fill × Hug" otherwise, a dash for a Fixed axis — tucked in
  *  their bottom-right corner so it covers as little as it can. */
-function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Label {
+function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Text {
   const part = (mode: SizingMode, size: number) =>
     mode === "fixed" ? (child ? "–" : String(Math.round(size))) : MODE_LABEL[mode];
   const text =
@@ -1591,7 +1591,7 @@ function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Label 
       : `${part(modes.width, rect.width)} × ${part(modes.height, rect.height)}`;
   const width = text.length * (child ? 5 : 7) + (child ? 6 : 10);
   const height = child ? 11 : 16;
-  return new Label(text)
+  return new Text(text)
     .absolute()
     .left(
       child

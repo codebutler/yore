@@ -116,7 +116,7 @@ userControls:
         props:
           tooltip: "5 of 5"
       - id: c_score
-        type: Label
+        type: Text
         name: score
         x: 148
         y: 10
@@ -166,7 +166,7 @@ userControls:
       icon: chart
     controls:
       - id: c_caption
-        type: Label
+        type: Text
         name: captionLabel
         x: 0
         y: 4
@@ -188,7 +188,7 @@ userControls:
         props:
           max: 10
       - id: c_amount
-        type: Label
+        type: Text
         name: amount
         x: 188
         y: 4

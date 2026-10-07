@@ -9,7 +9,7 @@ export const StatusBar = defineClass("StatusBar", {
   wire: "gui/bars.StatusBar",
   description:
     "The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.",
-  docs: '```wren\nimport "gui/bars" for StatusBar\nimport "gui/toolkit" for Label\nvar bar = StatusBar.new().child(Label.new("Ready"))\n```',
+  docs: '```wren\nimport "gui/bars" for StatusBar\nimport "gui/toolkit" for Text\nvar bar = StatusBar.new().child(Text.new("Ready"))\n```',
   extends: Box,
   constructors: { new: ctor({}, "Makes an empty status bar.", { host: true }) },
 });

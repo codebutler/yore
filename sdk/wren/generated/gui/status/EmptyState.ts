@@ -3,14 +3,14 @@
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Label } from "../toolkit/Label.ts";
+import { Text } from "../toolkit/Text.ts";
 
 export const EmptyState = defineClass("EmptyState", {
   module: "gui/status",
   wire: "gui/status.EmptyState",
   description: 'The dim, italic note an empty list or pane shows ("No tasks yet").',
   docs: '```wren\nimport "gui/status" for EmptyState\nvar none = EmptyState.new("Nothing here yet.")\n```',
-  extends: Label,
+  extends: Text,
   constructors: {
     new: ctor(
       {

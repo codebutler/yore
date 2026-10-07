@@ -170,7 +170,7 @@ export const Window = defineClass("Window", {
       "Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/toolkit" for Label, Window\nvar win = Window.new()\nif (false) win.printContent(Label.new("Only on paper"))\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text, Window\nvar win = Window.new()\nif (false) win.printContent(Text.new("Only on paper"))\n```',
       },
     ),
     popupMenu: method(
@@ -199,7 +199,7 @@ export const Window = defineClass("Window", {
       "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/toolkit" for Window, Label\nWindow.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()\n```',
+        docs: '```wren\nimport "gui/toolkit" for Window, Text\nWindow.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()\n```',
       },
     ),
     isShowing: method(

@@ -11,7 +11,6 @@ import {
   Icon,
   Input,
   Listbox,
-  Span,
   percent,
   accentColor as accent,
   foregroundColor as fg,
@@ -19,6 +18,7 @@ import {
   transparentColor as transparent,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -168,7 +168,7 @@ function initializePathBar(
       .padY(4)
       .items("center")
       .child(new Icon("folder").w(14).h(14).flexNone())
-      .child(new Span(item.label).flexNone().nowrap());
+      .child(new Text(item.label).style("inline").flexNone().nowrap());
   }
 
   function acceptCompletion(item: Completion): void {
@@ -401,7 +401,7 @@ function initializePathBar(
     let accumulated = "";
     segments.forEach((segment, index) => {
       if (index > 0) {
-        const separator = new Span("/").flexNone().foreground(fg(0.45)).padX(1);
+        const separator = new Text("/").style("inline").flexNone().foreground(fg(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);
       }

@@ -19,12 +19,12 @@ import {
   Checkbox,
   Icon,
   Input,
-  Label,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
   type RichTextRange,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import type { PageEntry } from "./driver.ts";
@@ -34,7 +34,7 @@ interface FindState {
   hidden: Signal<boolean>;
   search: Input;
   replace: Input;
-  count: Label;
+  count: Text;
   caseSensitive: Signal<boolean>;
   matches: RichTextRange[];
   activeIdx: number;
@@ -94,7 +94,7 @@ function mountPanel(entry: PageEntry): FindState {
 
   const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
-  const count = new Label()
+  const count = new Text()
     .text("0/0")
     .minW(44)
     .align("right")

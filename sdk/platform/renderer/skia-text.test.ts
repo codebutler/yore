@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Span } from "../../gui/internal/widgets/span.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -546,7 +546,7 @@ test("ellipsis draw preserves intrinsic width and whole-input admission beyond d
 
 test("zero-basis menu text keeps its automatic minimum and matches the browser's final box", () => {
   const text = new SkiaText(kit, { ui: face });
-  const label = new Span("Pin to Taskbar").grow();
+  const label = new Text("Pin to Taskbar").style("inline").grow();
   const row = new Box().flexRow().gap(8).padX(10).padY(6).child(label);
   const root = new Box()
     .flexCol()
@@ -599,7 +599,7 @@ test("zero-basis menu text keeps its automatic minimum and matches the browser's
 
 test("zero-basis row text wraps at available width without shrinking below its word minimum", () => {
   const text = new SkiaText(kit, { ui: face });
-  const label = new Span("one two three").grow();
+  const label = new Text("one two three").style("inline").grow();
   const root = new Box().flexRow().w(70).child(label);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();

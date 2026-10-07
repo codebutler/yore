@@ -6,8 +6,6 @@
 
 import {
   Box,
-  Span,
-  Label,
   Icon,
   Select,
   Spacer,
@@ -21,6 +19,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
@@ -136,7 +135,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .ariaLabel("Rescan")
     .bindEnabled(computed(() => !scanning.get()))
     .onClick(cx.listener(() => cx.dispatch("rescan")));
-  const totalLabel = new Label()
+  const totalLabel = new Text()
     .size(14)
     .foreground(fg(0.6))
     .nowrap()
@@ -190,7 +189,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             .background(accent(0.35)),
         )
         .child(
-          new Label()
+          new Text()
             .relative()
             .size(12)
             .align("center")
@@ -202,7 +201,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     }
     cell.child(new Icon(row.node.isFolder ? "folder" : "file").w(13).h(13).flexNone());
     cell.child(
-      new Span()
+      new Text()
+        .style("inline")
         .nowrap()
         .ellipsis()
         .text(row.node.name || row.node.path),
@@ -341,7 +341,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
 
   // ── statusbar ──
   const status = new StatusBar().child(
-    new Label()
+    new Text()
       .selectable()
       .nowrap()
       .ellipsis()

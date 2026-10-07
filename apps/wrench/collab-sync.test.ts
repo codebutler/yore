@@ -79,8 +79,8 @@ describe("Wrench collaboration — sync", () => {
     expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1"]);
     place(form(host), "Button");
     expect(names(form(peer))).toEqual(["button1"]);
-    place(form(peer), "Label", 100, 60);
-    expect(names(form(host))).toEqual(["button1", "label1"]);
+    place(form(peer), "Text", 100, 60);
+    expect(names(form(host))).toEqual(["button1", "text1"]);
     const mod = host.addModule();
     expect(peer.modules.get().map((m) => m.id)).toEqual([mod]);
     converged(host, peer);
@@ -89,9 +89,9 @@ describe("Wrench collaboration — sync", () => {
   test("a remote edit keeps the peer's unchanged objects (retained designer items)", () => {
     const { host, peer } = session();
     place(form(host), "Button");
-    place(form(host), "Label", 100, 60);
+    place(form(host), "Text", 100, 60);
     const items = form(peer).items.get();
-    const label = control(form(peer), "label1");
+    const label = control(form(peer), "text1");
     const button = form(host).doc.get().controls[0]!;
     form(host).applyChange({ type: "move", ids: [button.id], dx: 20, dy: 0 });
     const after = form(peer).items.get();
@@ -99,7 +99,7 @@ describe("Wrench collaboration — sync", () => {
     expect(after[1]).toBe(items[1]!);
     expect(after[0]!.x).toBe(button.x + 20);
     // The label was not touched, so it is the very same object.
-    expect(control(form(peer), "label1")).toBe(label);
+    expect(control(form(peer), "text1")).toBe(label);
   });
 
   test("a Properties preview stays local; only its commit is shared", () => {
@@ -183,7 +183,7 @@ describe("Wrench collaboration — sync", () => {
 
   test("a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16)", () => {
     const { host, peer } = session();
-    const label = place(form(host), "Label");
+    const label = place(form(host), "Text");
     const id = form(host).addTrayItem("Signal", "count")!;
     expect(form(peer).doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "count" }]);
     form(host).selectObject(id);
@@ -191,16 +191,16 @@ describe("Wrench collaboration — sync", () => {
     expect(form(peer).doc.get().tray![0]!.value).toBe("0");
     form(host).selection.set([label.id]);
     expect(form(host).bindFormula("text", '"%(count.value) left"', false)).toBeNull();
-    expect(control(form(peer), "label1").binds).toEqual({
+    expect(control(form(peer), "text1").binds).toEqual({
       text: { formula: '"%(count.value) left"' },
     });
     expect(form(host).bindFormula("text", "count", true)).toBeNull();
-    expect(control(form(peer), "label1").binds).toEqual({
+    expect(control(form(peer), "text1").binds).toEqual({
       text: { formula: "count", twoWay: true },
     });
-    form(peer).selection.set([control(form(peer), "label1").id]);
+    form(peer).selection.set([control(form(peer), "text1").id]);
     expect(form(peer).unbind("text")).toBeNull();
-    expect(control(form(host), "label1").binds).toBeUndefined();
+    expect(control(form(host), "text1").binds).toBeUndefined();
     converged(host, peer);
   });
 
@@ -226,8 +226,8 @@ describe("Wrench collaboration — sync", () => {
     expect(names(form(host))).toEqual([]);
     expect(form(host).code.get()).not.toBe("nope");
     // The host's edits still arrive.
-    place(form(host), "Label");
-    expect(names(form(peer))).toEqual(["label1"]);
+    place(form(host), "Text");
+    expect(names(form(peer))).toEqual(["text1"]);
   });
 
   test("a remote change is reported as remote (Edit and Continue stays local)", () => {
@@ -267,13 +267,13 @@ describe("Wrench collaboration — undo is per peer", () => {
   test("undo reverts this peer's step and leaves the other peer's", () => {
     const { host, peer } = session();
     place(form(host), "Button");
-    place(form(peer), "Label", 100, 60);
+    place(form(peer), "Text", 100, 60);
     expect(form(host).history.canUndo()).toBe(true);
     form(host).history.undo();
-    expect(names(form(host))).toEqual(["label1"]);
-    expect(names(form(peer))).toEqual(["label1"]);
+    expect(names(form(host))).toEqual(["text1"]);
+    expect(names(form(peer))).toEqual(["text1"]);
     form(host).history.redo();
-    expect(names(form(peer)).sort()).toEqual(["button1", "label1"]);
+    expect(names(form(peer)).sort()).toEqual(["button1", "text1"]);
   });
 
   test("a new handler's wiring and method reach the peer; a rename leaves the method alone", () => {
@@ -292,7 +292,7 @@ describe("Wrench collaboration — undo is per peer", () => {
   test("steps carry names across undo and redo (the History panel's contract)", () => {
     const { host, hostSync } = session();
     place(form(host), "Button");
-    place(form(host), "Label");
+    place(form(host), "Text");
     const history = hostSync.history("f_1")!;
     const before = history.timeline().steps.map((s) => s.id);
     expect(before).toHaveLength(2);
@@ -373,7 +373,7 @@ describe("Wrench collaboration — conflicts", () => {
       width: 200,
       height: 150,
     });
-    const inside = place(form(host), "Label", 60, 70, box.id);
+    const inside = place(form(host), "Text", 60, 70, box.id);
     expect(inside.parent).toBe(box.id);
     net.offline();
     // The host deletes the GroupBox (and the label it knows is in it)…
@@ -437,7 +437,7 @@ describe("Wrench collaboration — conflicts", () => {
   test("a concurrent add and reorder keep every control exactly once", () => {
     const { host, peer, net } = session();
     const a = place(form(host), "Button");
-    place(form(host), "Label", 100, 10);
+    place(form(host), "Text", 100, 10);
     net.offline();
     form(host).selection.set([a.id]);
     form(host).bringToFront();
@@ -459,7 +459,7 @@ describe("Wrench collaboration — the model", () => {
     const store = createProjectStore(blankProject());
     place(form(store), "Button");
     const box = place(form(store), "GroupBox", 100, 100);
-    place(form(store), "Label", 110, 120, box.id);
+    place(form(store), "Text", 110, 120, box.id);
     store.addModule();
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, store.snapshot());

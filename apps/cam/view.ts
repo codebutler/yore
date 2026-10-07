@@ -6,7 +6,6 @@
 
 import {
   Box,
-  Label,
   Glyph,
   Canvas,
   CameraSource,
@@ -21,6 +20,7 @@ import {
   px,
   signal,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -48,7 +48,7 @@ export interface CamViewHandle {
 function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
   // the right (space-between), so it's clear the button opens the filter menu.
-  const filterLabel = new Label().text("ASCII");
+  const filterLabel = new Text().text("ASCII");
   const filterBtn = new ToolButton()
     .minW(100)
     .justify("between")
@@ -81,7 +81,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .foreground(accent(0.85))
     .size(13)
     .letterSpacing(0.04)
-    .child(new Label().text("DETAIL"));
+    .child(new Text().text("DETAIL"));
   detail.child(detailSlider);
 
   const toolbar = new Toolbar()
@@ -119,7 +119,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .letterSpacing(0.15)
     .noPointer()
     .bindVisible(overlayShown)
-    .child(new Label().bindText(overlayMsg));
+    .child(new Text().bindText(overlayMsg));
 
   // The live-video host: relative + black, filled by the driver. grow so the
   // window resize flows into it (toolbar/status are flexNone).
@@ -146,7 +146,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .child(camera)
     .child(overlay);
 
-  const status = new Label().text("—");
+  const status = new Text().text("—");
   const statusbar = new StatusBar().child(status);
 
   const root = cx.window;

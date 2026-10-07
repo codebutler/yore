@@ -7,7 +7,7 @@ import { print, PrintDocument } from "./printer.ts";
 import { Window } from "./internal/widgets/window.ts";
 import type { PrintOptions } from "../platform/renderer/types.ts";
 import { RecordingRenderer, type WidgetNode } from "./widget-kernel.ts";
-import { Label } from "./internal/widgets/label.ts";
+import { Text } from "./internal/widgets/text.ts";
 
 /** A window that keeps what it was asked to print. */
 class PrintingWindow extends Window {
@@ -72,7 +72,7 @@ test("a window's page setup and title are what its prints start from", () => {
   const window = new Window({ frame: { name: "report" } })
     .title("Report")
     .pageSetup({ margin: "narrow", orientation: "portrait" });
-  const sheet = new Label("Totals");
+  const sheet = new Text("Totals");
   window.child(sheet);
   window.mount(renderer, "desktop");
   expect(window.getPageSetup()).toEqual({ margin: "narrow", orientation: "portrait" });

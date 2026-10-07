@@ -7,9 +7,7 @@ import {
   GhostButton,
   Icon,
   Input,
-  Label,
   Select,
-  Span,
   TextArea,
   accentColor as accent,
   buttonColor as bgButton,
@@ -19,6 +17,7 @@ import {
   Radio,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   parseDateInput,
@@ -82,7 +81,7 @@ interface FormWidgets {
   freq: Select;
   intervalWrap: Box;
   interval: Input;
-  intervalUnit: Span;
+  intervalUnit: Text;
   rowByday: Box;
   bydayBoxes: Checkbox[];
   rowRend: Box;
@@ -105,7 +104,7 @@ export interface EditorDriver {
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
   const row = new Box().flexRow().items(align).gap(8).size(14);
-  row.child(new Label(label).flexNone().textAlign("right").w(70).foreground(fg(0.7)).size(13));
+  row.child(new Text(label).flexNone().textAlign("right").w(70).foreground(fg(0.7)).size(13));
   for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
   return row;
 }
@@ -133,7 +132,13 @@ function buildForm(): FormWidgets {
     .flexWrap("wrap")
     .gap(4)
     .grow()
-    .children([startDate, startTime, new Span("→").foreground(fg(0.5)), endDate, endTime]);
+    .children([
+      startDate,
+      startTime,
+      new Text("→").style("inline").foreground(fg(0.5)),
+      endDate,
+      endTime,
+    ]);
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
@@ -206,13 +211,13 @@ function buildForm(): FormWidgets {
   )
     .w(50)
     .flexNone();
-  const intervalUnit = new Span();
+  const intervalUnit = new Text().style("inline");
   const intervalWrap = new Box()
     .flexRow()
     .items("center")
     .gap(4)
     .size(13)
-    .children([new Span("every"), interval, intervalUnit])
+    .children([new Text("every").style("inline"), interval, intervalUnit])
     .setHidden(true);
   const repeats = new Box()
     .flexRow()
@@ -245,7 +250,7 @@ function buildForm(): FormWidgets {
     radio.onChange((checked) => {
       if (checked) setRend(value);
     });
-    const labelWidget = new Span(label).onClick(() => setRend(value));
+    const labelWidget = new Text(label).style("inline").onClick(() => setRend(value));
     const choice = new Box()
       .flexRow()
       .items("center")
@@ -266,7 +271,7 @@ function buildForm(): FormWidgets {
     .children([
       radioChoice(never, "Never", "never"),
       radioChoice(on, "On", "on", until),
-      radioChoice(after, "After", "after", count).child(new Span("occurrences")),
+      radioChoice(after, "After", "after", count).child(new Text("occurrences").style("inline")),
     ]);
   const rendSlot = new Box().grow();
   rendSlot.child(rend);
@@ -373,7 +378,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           .size(12)
           .background(accent(0.18))
           .border(accent(0.3))
-          .children([new Span(name || `${pubkey.slice(0, 12)}…`), remove]),
+          .children([new Text(name || `${pubkey.slice(0, 12)}…`).style("inline"), remove]),
       );
     }
     form.attendeeChips.replaceChildren(chips);
@@ -477,7 +482,8 @@ async function populateAttendeePicker(
     form.attendeeList
       .replaceChildren([])
       .child(
-        new Span("No known peers yet. Open Buzz or send Mail first.")
+        new Text("No known peers yet. Open Buzz or send Mail first.")
+          .style("inline")
           .padX(8)
           .padY(6)
           .size(12)

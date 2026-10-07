@@ -14,13 +14,12 @@
 
 import {
   Box,
-  CodeBlock,
-  Heading,
   WindowFramePreview,
   foregroundColor as fg,
   signal,
   windowColor as bgWindow,
   type Widget,
+  Text,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
 import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
@@ -31,8 +30,8 @@ import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
 
-function heading(text: string): Heading {
-  return new Heading(2, text).size(16).weight(700).m(0).mB(8);
+function heading(text: string): Text {
+  return new Text(text).style("heading2").size(16).weight(700).m(0).mB(8);
 }
 
 /** The form as the designer draws it: its window frame, its colour, and
@@ -98,8 +97,8 @@ export function surfaceImageParts(
   return { box: form, instances };
 }
 
-function listing(text: string): CodeBlock {
-  return new CodeBlock(text).codeFont().preWrap().size(12).lineHeight(1.35).m(0);
+function listing(text: string): Text {
+  return new Text(text).style("codeBlock").codeFont().preWrap().size(12).lineHeight(1.35).m(0);
 }
 
 /** A module in a printout: its code is all it has. */

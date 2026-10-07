@@ -64,7 +64,7 @@ forms:
         props:
           text: Remove
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 20
         y: 258

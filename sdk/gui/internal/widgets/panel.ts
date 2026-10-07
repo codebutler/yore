@@ -4,8 +4,7 @@ import type { Color } from "../../../std/color.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { accentColor, foregroundColor, transparentColor, windowColor } from "./widget.ts";
 
 /**
@@ -14,8 +13,8 @@ import { accentColor, foregroundColor, transparentColor, windowColor } from "./w
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Panel, Label
- * var network = Panel.new().section("globe", "Network").child(Label.new("Online"))
+ * import "gui/toolkit" for Panel, Text
+ * var network = Panel.new().section("globe", "Network").child(Text.new("Online"))
  * ```
  *
  * @wren-control icon=card size=200x120 min=40x30 event=Click
@@ -24,7 +23,7 @@ import { accentColor, foregroundColor, transparentColor, windowColor } from "./w
  */
 export class Panel extends Box {
   /** The title label, when the panel was made with a title. */
-  readonly titleWidget?: Label;
+  readonly titleWidget?: Text;
 
   /** Makes a panel, with a small caption title if one is given. */
   constructor(title?: string) {
@@ -36,7 +35,7 @@ export class Panel extends Box {
       .padX(10)
       .padY(8);
     if (title !== undefined) {
-      this.titleWidget = new Label(title)
+      this.titleWidget = new Text(title)
         .size(12)
         .uppercase()
         .letterSpacing(0.06)
@@ -79,6 +78,6 @@ export class Panel extends Box {
       .rounded(3)
       .clip()
       .paintBackground(windowColor())
-      .headerBand([new Icon(icon).w(16).h(16), new Span(title)]);
+      .headerBand([new Icon(icon).w(16).h(16), new Text(title).style("inline")]);
   }
 }

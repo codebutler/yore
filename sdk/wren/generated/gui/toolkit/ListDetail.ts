@@ -12,7 +12,7 @@ export const ListDetail = defineClass("ListDetail", {
   wire: "gui/toolkit.ListDetail",
   description:
     "A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.",
-  docs: '```wren\nimport "gui/toolkit" for ListDetail, Label\nvar md = ListDetail.new(Label.new("list"), Label.new("detail"), {"defaultPx": 200})\n```',
+  docs: '```wren\nimport "gui/toolkit" for ListDetail, Text\nvar md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})\n```',
   extends: SplitView,
   constructors: {
     new: ctor(

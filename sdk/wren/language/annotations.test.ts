@@ -280,31 +280,31 @@ describe("every annotation is a type (T5a)", () => {
       col: before.at(-1)!.length + 1,
     })?.type;
   };
-  const IMPORT = 'import "gui/toolkit" for Button, Label\n';
+  const IMPORT = 'import "gui/toolkit" for Button, Text\n';
 
   test("a method's and a getter's declared result", () => {
     const source = `${IMPORT}class C {
   construct new() {}
   find(name as String) as Button or Null { null }
-  first as Label { null }
+  first as Text { null }
 }
 var c = C.new()
 /*here*/
 `;
     expect(typeAt(source, "/*here*/", "c.find")).toEqual(parseType("Button or Null"));
-    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ kind: "class", name: "Text" });
   });
 
   test("a var, a loop variable and a block parameter", () => {
     const source = `${IMPORT}var b as Button = null
-for (x as Label in []) {
+for (x as Text in []) {
   /*loop*/
 }
 [1].each {|y as Button| /*block*/ }
 /*top*/
 `;
     expect(typeAt(source, "/*top*/", "b")).toEqual({ kind: "class", name: "Button" });
-    expect(typeAt(source, "/*loop*/", "x")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*loop*/", "x")).toEqual({ kind: "class", name: "Text" });
     expect(typeAt(source, "/*block*/", "y")).toEqual({ kind: "class", name: "Button" });
   });
 
@@ -323,7 +323,7 @@ b.noSuchMember
   test("a field's declaration, with or without an element", () => {
     const source = `${IMPORT}class F {
   _items as List(of Button)
-  _label as Label
+  _label as Text
   construct new() {
     _items = []
     /*here*/
@@ -332,7 +332,7 @@ b.noSuchMember
 `;
     expect(typeAt(source, "/*here*/", "_items")).toEqual(parseType("List(of Button)"));
     expect(typeAt(source, "/*here*/", "_items[0]")).toEqual({ kind: "class", name: "Button" });
-    expect(typeAt(source, "/*here*/", "_label")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*here*/", "_label")).toEqual({ kind: "class", name: "Text" });
   });
 
   test("a type parameter names no class", () => {
@@ -362,7 +362,7 @@ b.noSuchMember
     const source = `${IMPORT}class Base {
   construct new() {}
   handle(e as Button, n as Num) {}
-  made as Label { null }
+  made as Text { null }
 }
 class Derived is Base {
   construct new() { super() }
@@ -376,7 +376,7 @@ var d = Derived.new()
 `;
     expect(typeAt(source, "/*here*/", "e")).toEqual({ kind: "class", name: "Button" });
     expect(typeAt(source, "/*here*/", "n")).toEqual({ kind: "class", name: "Num" });
-    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ kind: "class", name: "Text" });
   });
 
   test("an override with a different arity overrides nothing", () => {
@@ -406,7 +406,7 @@ class Derived is Base {
     });
     svc.references("b", { line: 1, col: 5 });
     const before = svc.indexStats.reindexed;
-    a = a.replace("as Button", "as Label");
+    a = a.replace("as Button", "as Text");
     svc.references("b", { line: 1, col: 5 });
     // Both units: `a` because its text changed, `b` because a declaration
     // it depends on did (without annotations in the signature, only `a`).
@@ -590,8 +590,8 @@ class Book {
   });
 
   test("a union completes the members every alternative has", () => {
-    const source = `import "gui/toolkit" for Button, Label
-var w as Button or Label = null
+    const source = `import "gui/toolkit" for Button, Text
+var w as Button or Text = null
 /*here*/
 `;
     const names = membersAt(source, "/*here*/", ["w"]);
@@ -885,7 +885,7 @@ describe("generated VM rules (T6b)", () => {
   };
 
   test("each's block gets what the followed list holds", () => {
-    const source = `import "gui/toolkit" for Column, Label
+    const source = `import "gui/toolkit" for Column, Text
 import "std/signal" for Signal
 var names = Signal.new(["Ada", "Grace"])
 var shown = Signal.computed { names.value.map {|n| n.count }.toList }
@@ -1002,18 +1002,15 @@ var who as Contact = maybe
   });
 
   test("type-mismatch leaves alone what it cannot settle", () => {
-    const source = `import "gui/toolkit" for Label
+    const source = `import "gui/toolkit" for Text
 var side = "left"
-Label.new("x").textAlign(side)
-Label.new("x").textAlign("center")
+Text.new("x").textAlign(side)
+Text.new("x").textAlign("center")
 `;
     // A String variable may be one of the literals; a literal that is one fits.
     expect(codes(source, "type-mismatch")).toEqual([]);
     expect(
-      codes(
-        `import "gui/toolkit" for Label\nLabel.new("x").textAlign("middel")\n`,
-        "type-mismatch",
-      ),
+      codes(`import "gui/toolkit" for Text\nText.new("x").textAlign("middel")\n`, "type-mismatch"),
     ).toHaveLength(1);
   });
 

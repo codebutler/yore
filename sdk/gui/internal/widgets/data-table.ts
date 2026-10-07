@@ -20,7 +20,7 @@ import { TableCell } from "./table-cell.ts";
 import { TableHead } from "./table-head.ts";
 import { TableHeaderCell } from "./table-header-cell.ts";
 import { TableRow } from "./table-row.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import {
   type DragSample,
   type ContextPressSample,
@@ -375,7 +375,7 @@ export class DataTable extends Box {
       .lineAlign("middle")
       .boxBorder()
       .onDrag((event) => this.#dragHeader(header.id, event));
-    cell.child(new Span(header.label).lineAlign("middle"));
+    cell.child(new Text(header.label).style("inline").lineAlign("middle"));
     if (header.sortable) {
       cell.cursor("pointer").onClick(() => {
         this.#model.toggleSorting(header.id);

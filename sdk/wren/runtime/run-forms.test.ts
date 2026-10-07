@@ -296,7 +296,7 @@ class Form1 is Form {
     const base = p.forms[1]!.doc;
     const labelled = addControl(
       { ...base, form: { ...base.form, name: "Note", text: "Note" } },
-      "Label",
+      "Text",
       { rect: { x: 10, y: 10 }, id: "c_note" },
     ).doc;
     return replaceForm(p, "f_2", setCode(labelled, noteCode));
@@ -306,7 +306,7 @@ class Note is Form {
   construct new(path) {
     _path = path
     this.key = path
-    label1.text = path
+    text1.text = path
   }
   static open(path) {
     var note = Forms.find(Note, path)
@@ -314,7 +314,7 @@ class Note is Form {
     note.show()
   }
   Form_Load(e) { System.print("load %(_path)") }
-  label1_Click(e) { System.print("clicked %(_path)") }
+  text1_Click(e) { System.print("clicked %(_path)") }
 }
 `;
 
@@ -328,8 +328,8 @@ class Note is Form {
     ]);
     expect(run.vm.output()).toBe("load /a\nload /b\n");
     // Each copy has its own label, and its events run on that copy.
-    expect(run.controlOf("f_2~1", "label1")).toBe("/a");
-    expect(run.controlOf("f_2~2", "label1")).toBe("/b");
+    expect(run.controlOf("f_2~1", "text1")).toBe("/a");
+    expect(run.controlOf("f_2~2", "text1")).toBe("/b");
     expect(await run.fire("c_note~2", "Click")).toBe(0);
     expect(run.vm.output()).toContain("clicked /b\n");
     // The default copy is untouched.

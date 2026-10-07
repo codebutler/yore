@@ -9,8 +9,8 @@ import { accentColor, dangerColor } from "./widget.ts";
  * @example
  * ```wren
  * import "gui/status" for Notice
- * import "gui/toolkit" for Label
- * var warning = Notice.new("error").p(8).child(Label.new("Could not save."))
+ * import "gui/toolkit" for Text
+ * var warning = Notice.new("error").p(8).child(Text.new("Could not save."))
  * ```
  *
  * @wren-control icon=info-box size=200x40 min=40x20 event=Click

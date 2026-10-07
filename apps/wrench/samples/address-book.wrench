@@ -65,7 +65,7 @@ forms:
         props:
           text: "&Delete"
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 260
@@ -148,7 +148,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_nl
-        type: Label
+        type: Text
         name: nameLabel
         x: 10
         y: 14
@@ -167,7 +167,7 @@ forms:
         tabIndex: 1
         props: {}
       - id: c_pl
-        type: Label
+        type: Text
         name: phoneLabel
         x: 10
         y: 54
@@ -186,7 +186,7 @@ forms:
         tabIndex: 3
         props: {}
       - id: c_el
-        type: Label
+        type: Text
         name: emailLabel
         x: 10
         y: 94

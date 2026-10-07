@@ -5,7 +5,7 @@ import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Box } from "./Box.ts";
 import { Color } from "../../std/color/Color.ts";
-import { Label } from "./Label.ts";
+import { Text } from "./Text.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Panel = defineClass("Panel", {
@@ -13,7 +13,7 @@ export const Panel = defineClass("Panel", {
   wire: "gui/toolkit.Panel",
   description:
     "A titled, bordered box that groups related content. `section(icon, title)` makes it a settings page's framed section.",
-  docs: '```wren\nimport "gui/toolkit" for Panel, Label\nvar network = Panel.new().section("globe", "Network").child(Label.new("Online"))\n```',
+  docs: '```wren\nimport "gui/toolkit" for Panel, Text\nvar network = Panel.new().section("globe", "Network").child(Text.new("Online"))\n```',
   extends: Box,
   constructors: {
     new: ctor(
@@ -24,7 +24,7 @@ export const Panel = defineClass("Panel", {
   },
   props: {
     titleWidget: prop(
-      t.optional(t.handle(Label)),
+      t.optional(t.handle(Text)),
       "The title label, when the panel was made with a title.",
       { readOnly: true },
     ),

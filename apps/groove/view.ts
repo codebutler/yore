@@ -6,20 +6,18 @@
 
 import {
   Box,
-  Label,
   Icon,
   Input,
   GhostButton,
   Toolbar,
   ToolButton,
   Widget,
-  Span,
-  FieldLabel,
   accentColor as accent,
   foregroundColor as foreground,
   windowColor as bgWindow,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -137,7 +135,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .child(playBtn)
     .child(
       // Classic was inline-flex, but flex items blockify — identical here.
-      new FieldLabel()
+      new Text()
+        .style("caption")
         .tooltip("Beats per minute")
         .flexRow()
         .items("center")
@@ -145,7 +144,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .size(14)
         .letterSpacing(0.04)
         .foreground(accent())
-        .child(new Span().text("BPM"))
+        .child(new Text().style("inline").text("BPM"))
         .child(bpmInput),
     )
     .child(
@@ -155,7 +154,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     )
     .child(new Box().grow())
     .child(
-      new Label()
+      new Text()
         .size(14)
         .foreground(accent(0.85))
         .letterSpacing(0.04)
@@ -174,7 +173,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       .gap(2)
       .flexNone()
       .child(
-        new Label()
+        new Text()
           .w(LABEL_W)
           .h(CELL)
           .flexRow()

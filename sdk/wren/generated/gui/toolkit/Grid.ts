@@ -9,7 +9,7 @@ export const Grid = defineClass("Grid", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Grid",
   description: "A grid of `columns` equal columns; its children fill it row by row.",
-  docs: '```wren\nimport "gui/toolkit" for Grid, Label\nvar g = Grid.new(2).gap(4).child(Label.new("a")).child(Label.new("b"))\n```',
+  docs: '```wren\nimport "gui/toolkit" for Grid, Text\nvar g = Grid.new(2).gap(4).child(Text.new("a")).child(Text.new("b"))\n```',
   extends: Widget,
   constructors: {
     new: ctor({ columns: t.optional(t.num) }, "Makes a grid of `columns` columns.", { host: true }),

@@ -49,7 +49,7 @@ forms:
           text: "&Post"
           default: true
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 280

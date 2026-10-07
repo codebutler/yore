@@ -11,17 +11,18 @@ import {
   Checkbox,
   Image,
   Input,
-  Span,
   TextArea,
   accentColor as accent,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { slugifyRoomName } from "../../sdk/net/chat.ts";
 
 const dialogTitle = (t: string) =>
-  new Span()
+  new Text()
+    .style("inline")
     .size(16)
     .letterSpacing(0.05)
     .foreground(fg(0.95))
@@ -30,7 +31,7 @@ const dialogTitle = (t: string) =>
     .text(t);
 
 const fieldLabel = (t: string) =>
-  new Span().size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text(t);
+  new Text().style("inline").size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text(t);
 
 export interface PrefsSnapshot {
   screenName: string;
@@ -151,7 +152,8 @@ export function buildAwayView(
     root
       .child(dialogTitle("Edit Away Message"))
       .child(
-        new Span()
+        new Text()
+          .style("inline")
           .size(12)
           .foreground(fg(0.55))
           .text("people who message you while you're away will see this:"),
@@ -188,10 +190,18 @@ export function buildGetinfoView(
     const warn = signal("…");
     opts.warningLevel.then((level) => warn.set(level + "%"));
 
-    const section = (label: string, body: Box | Span) =>
+    const section = (label: string, body: Box | Text) =>
       new Box()
         .flexCol()
-        .child(new Span().size(11).uppercase().letterSpacing(0.06).foreground(fg(0.5)).text(label))
+        .child(
+          new Text()
+            .style("inline")
+            .size(11)
+            .uppercase()
+            .letterSpacing(0.06)
+            .foreground(fg(0.5))
+            .text(label),
+        )
         .child(body);
 
     const root = window;
@@ -207,13 +217,15 @@ export function buildGetinfoView(
             new Box()
               .flexCol()
               .child(
-                new Span()
+                new Text()
+                  .style("inline")
                   .size(16)
                   .foreground(fg(0.95))
                   .text(opts.screenName || "(unknown)"),
               )
               .child(
-                new Span()
+                new Text()
+                  .style("inline")
                   .size(12)
                   .foreground(fg(0.55))
                   .text(opts.status ?? "offline"),
@@ -232,10 +244,15 @@ export function buildGetinfoView(
             .background(accent(0.04))
             .border(accent(0.2))
             .selectable()
-            .child(new Span().text(opts.profile || "(no profile)")),
+            .child(new Text().style("inline").text(opts.profile || "(no profile)")),
         ),
       )
-      .child(section("Warning Level", new Span().size(18).foreground(fg(0.85)).bindText(warn)))
+      .child(
+        section(
+          "Warning Level",
+          new Text().style("inline").size(18).foreground(fg(0.85)).bindText(warn),
+        ),
+      )
       .child(
         section(
           "Pubkey",
@@ -249,7 +266,7 @@ export function buildGetinfoView(
             .foreground(fg(0.75))
             .wrapAnywhere()
             .selectable()
-            .child(new Span().text(pubkey)),
+            .child(new Text().style("inline").text(pubkey)),
         ),
       );
     return { root };
@@ -280,10 +297,15 @@ export function buildInviteView(
           .size(13)
           .lineHeight(1.5)
           .foreground(fg(0.9))
-          .child(new Span().weight(700).text(opts.fromName || "Someone"))
-          .child(new Span().text(" has invited you to join "))
-          .child(new Span().weight(700).text(roomLabel))
-          .child(new Span().text(".")),
+          .child(
+            new Text()
+              .style("inline")
+              .weight(700)
+              .text(opts.fromName || "Someone"),
+          )
+          .child(new Text().style("inline").text(" has invited you to join "))
+          .child(new Text().style("inline").weight(700).text(roomLabel))
+          .child(new Text().style("inline").text(".")),
       )
       .child(
         new Box()

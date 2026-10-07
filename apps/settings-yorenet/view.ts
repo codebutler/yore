@@ -15,10 +15,10 @@ import {
   Dot,
   TabbedPane,
   StatusBar,
-  Span,
   successColor as success,
   foregroundColor as fg,
   transparentColor as transparent,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
@@ -120,7 +120,11 @@ function yoreNetSettingsView(
     // window's own border (a classic property sheet).
     .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(
-      new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
+      new StatusBar()
+        .flexNone()
+        .wFull()
+        .selectable()
+        .child(new Text().style("inline").bindText(statusBarText)),
     );
 
   return { root, refresh };

@@ -24,7 +24,7 @@ import {
 
 function doc(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  const b = addControl(a.doc, "Label", { rect: { x: 200, y: 100 }, id: "c_b" });
+  const b = addControl(a.doc, "Text", { rect: { x: 200, y: 100 }, id: "c_b" });
   const c = addControl(b.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_c" });
   return c.doc;
 }
@@ -153,14 +153,14 @@ describe("applyPropertyEdit", () => {
     const d = applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a", "c_c"], "text", "Same");
     expect(controlById(d, "c_a")?.props.text).toBe("Same");
     expect(controlById(d, "c_c")?.props.text).toBe("Same");
-    expect(controlById(d, "c_b")?.props.text).toBe("label1");
+    expect(controlById(d, "c_b")?.props.text).toBe("text1");
   });
 
   test("bad names, colours, enum values and read-only rows throw the message to show", () => {
-    expect(() => applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a"], "name", "Label")).toThrow(
+    expect(() => applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a"], "name", "Text")).toThrow(
       /lowercase letter/,
     );
-    expect(() => applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a"], "name", "label1")).toThrow(
+    expect(() => applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a"], "name", "text1")).toThrow(
       /already a control/,
     );
     expect(() => applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_a"], "background", "red")).toThrow(
@@ -366,7 +366,7 @@ describe("Events rows (F11)", () => {
   function form(): FormDoc {
     let d = blankForm();
     d = addControl(d, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    d = addControl(d, "Label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+    d = addControl(d, "Text", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
     return setCode(
       d,
       "class Form1 is Form {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",

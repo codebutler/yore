@@ -43,7 +43,7 @@ const DECLS: ClassDecl[] = [
   { name: "Map", params: [{ name: "K" }, { name: "V" }] },
   { name: "Widget" },
   { name: "Button", superclass: cls("Widget") },
-  { name: "Label", superclass: cls("Widget") },
+  { name: "Text", superclass: cls("Widget") },
   { name: "PressSample", params: [{ name: "T", bound: cls("Widget") }] },
   { name: "SortedList", params: [{ name: "T" }], superclass: P("List(of T)", ["T"]) },
   { name: "Names", superclass: P("List(of String)") },
@@ -216,7 +216,7 @@ describe("assignable", () => {
     ["Null", "Object"],
     ["Button", "Button or Null"],
     ["Null", "Button or Null"],
-    ["Button or Label", "Widget"],
+    ["Button or Text", "Widget"],
     ["Any", "Button"],
     ["Button", "Any"],
     ["Num", "Printable"],
@@ -249,7 +249,7 @@ describe("assignable", () => {
 
   const NO: [string, string][] = [
     ["Widget", "Button"],
-    ["Label", "Button"],
+    ["Text", "Button"],
     ["Null", "Button"],
     ["Button or Null", "Button"],
     ["String", "Num"],

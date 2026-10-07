@@ -47,7 +47,7 @@ export interface MakeUserControlPlan {
   readonly handlers: readonly string[];
   /** The form's code that now goes through the placed one: each forwarded
    *  property's key (for `names`), its name, and the control property it
-   *  forwards (`label1.text`). */
+   *  forwards (`text1.text`). */
   readonly forwarded: readonly {
     readonly key: string;
     readonly name: string;

@@ -5,7 +5,6 @@
 
 import {
   Box,
-  Label,
   StatusBar,
   DataTable,
   Panel,
@@ -14,6 +13,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   percent,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
@@ -41,7 +41,7 @@ export function buildVfsTab(): Box {
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
 
   // .mon-perf-stats yore-selectable
-  const stats = new Label()
+  const stats = new Text()
     .selectable()
     .size(14)
     .tabularNums()

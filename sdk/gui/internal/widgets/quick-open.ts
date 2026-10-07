@@ -134,9 +134,9 @@ export class QuickOpen extends Popover {
  *
  * @example
  * ```ts
- * import { Label, openQuickOpen } from "../../sdk/gui/toolkit.ts";
+ * import { Text, openQuickOpen } from "../../sdk/gui/toolkit.ts";
  * import { environmentOf } from "../../sdk/gui/environment.ts";
- * const anchor = new Label("Here");
+ * const anchor = new Text("Here");
  * openQuickOpen(
  *   {
  *     anchor: anchor.measure(),

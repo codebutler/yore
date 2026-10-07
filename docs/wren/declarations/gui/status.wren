@@ -55,7 +55,7 @@ class StatTile is Box {
   construct new(label as String, value as String)
 
   // The figure's label, for styling it.
-  valueWidget as Label // read-only
+  valueWidget as Text // read-only
 
   // Shows `text` as the figure.
   value as String
@@ -136,7 +136,7 @@ class ShareStatus is Box {
 }
 
 // The dim, italic note an empty list or pane shows ("No tasks yet").
-class EmptyState is Label {
+class EmptyState is Text {
   // Makes a note with its text; with no text it centres itself over its
   // parent.
   construct new()

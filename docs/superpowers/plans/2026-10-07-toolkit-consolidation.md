@@ -85,8 +85,8 @@ access key) comes along from Label and applies to any style.
 
 - `Article` had zero consumers and is a container, not text: deleted outright
   (a `Column` is what it was). Not folded into Text.
-- `Para` alias and `InlineText` (the private base of Span/Bold/InlineCode) go.
-- `WindowTitleChevron`, `FileTile`, `EmptyState` (subclasses of Span/Label)
+- `Para` alias and `InlineText` (the private base of Text/Bold/InlineCode) go.
+- `WindowTitleChevron`, `FileTile`, `EmptyState` (subclasses of Text/Label)
   become subclasses of `Text`.
 - `Link` stays its own widget (behaviour: href, external navigation).
 - Wrench: `TOOLBOX_ORDER` "Label" → "Text"; the control is `Text` with a

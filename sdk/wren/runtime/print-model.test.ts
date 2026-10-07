@@ -10,7 +10,7 @@ const hello = parseProject(
 test("formAsText lists the form, then each control's geometry and changed props", () => {
   const text = formAsText(hello);
   expect(text.startsWith('Form Form1\n  text        = "Hello"\n  width       = 320\n')).toBe(true);
-  expect(text).toContain("  Label greeting\n    left     = 20\n");
+  expect(text).toContain("  Text greeting\n    left     = 20\n");
   expect(text).toContain(
     '    format   = "markdown"\n    text     = "What\'s your **name**?"\n  End',
   );

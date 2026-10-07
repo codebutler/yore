@@ -54,7 +54,7 @@ forms:
         props:
           text: "&New Note"
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 228

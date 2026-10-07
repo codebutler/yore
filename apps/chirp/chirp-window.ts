@@ -20,9 +20,7 @@ import {
   TextArea,
   Button,
   Widget,
-  Span,
   Badge,
-  Bold,
   Dot,
   Panel,
   IconButton,
@@ -31,6 +29,7 @@ import {
   foregroundColor as fg,
   inputColor as input,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   blossomServers,
@@ -339,12 +338,12 @@ function formatWhen(ts: number): string {
  *  best-effort per-server delete. */
 export async function openChirpSettings(deps: { parentWin?: Window } = {}): Promise<void> {
   const hint = (text: string) =>
-    new Span().size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
+    new Text().style("inline").size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── relays panel ──
   let relays = userRelays();
   let savedRelays = [...relays];
-  const relayStatus = new Span().size(13).foreground(accent(0.9));
+  const relayStatus = new Text().style("inline").size(13).foreground(accent(0.9));
   const relayListBox = new Box().flexCol();
   const saveBtn = new Button("Save & Publish").nowrap().enabled(false);
 
@@ -356,7 +355,9 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
     row.child(new Dot(6).background(accent(0.6)));
     return row
-      .child(new Span().grow().minW(0).codeFont().size(14).foreground(fg(0.9)).text(url))
+      .child(
+        new Text().style("inline").grow().minW(0).codeFont().size(14).foreground(fg(0.9)).text(url),
+      )
       .child(
         new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
           relays = relays.filter((u) => u !== url);
@@ -457,7 +458,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
   for (const url of blossomServers()) {
     const row = new Box().flexRow().gap(8).items("center").padY(2);
     row.child(new Dot(6).background(accent(0.7)));
-    row.child(new Span().codeFont().size(14).foreground(fg(0.85)).text(url));
+    row.child(new Text().style("inline").codeFont().size(14).foreground(fg(0.85)).text(url));
     serversPanel.child(row);
   }
   serversPanel.child(
@@ -466,7 +467,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     ),
   );
 
-  const statusLine = new Span().size(13).foreground(accent(0.9));
+  const statusLine = new Text().style("inline").size(13).foreground(accent(0.9));
   const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
 
   function uploadRow(row: NostrUpload): Widget {
@@ -475,7 +476,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
       .flexRow()
       .gap(6)
       .items("center")
-      .child(new Bold(shortHash(row.sha256)).codeFont().size(14));
+      .child(new Text(shortHash(row.sha256)).style("bold").codeFont().size(14));
     if (deleted) head.child(new Badge("deleted").background(fg(0.15)));
     return new Box()
       .flexRow()
@@ -493,14 +494,17 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
           .minW(0)
           .child(head)
           .child(
-            new Span()
+            new Text()
+              .style("inline")
               .size(13)
               .foreground(fg(0.6))
               .text(
                 `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
               ),
           )
-          .child(new Span().size(12).foreground(fg(0.45)).codeFont().text(row.server)),
+          .child(
+            new Text().style("inline").size(12).foreground(fg(0.45)).codeFont().text(row.server),
+          ),
       )
       .child(
         new Button(deleted ? "Deleted" : "Delete")
@@ -516,7 +520,13 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     listBox.clearChildren();
     if (!rows.length) {
       listBox.child(
-        new Span().size(14).foreground(fg(0.5)).italic().padY(10).text("No uploads yet."),
+        new Text()
+          .style("inline")
+          .size(14)
+          .foreground(fg(0.5))
+          .italic()
+          .padY(10)
+          .text("No uploads yet."),
       );
       return;
     }

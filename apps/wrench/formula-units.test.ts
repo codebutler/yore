@@ -50,7 +50,7 @@ const left: TrayItemSpec = {
 
 function project(mutate: (doc: FormDoc) => FormDoc): ProjectDoc {
   let doc = blankForm();
-  doc = addControl(doc, "Label", { rect: { x: 10, y: 10 }, id: "c_status", name: "status" }).doc;
+  doc = addControl(doc, "Text", { rect: { x: 10, y: 10 }, id: "c_status", name: "status" }).doc;
   doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 40 }, id: "c_box", name: "doneBox" }).doc;
   doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
   doc = { ...doc, tray: [count, left] };

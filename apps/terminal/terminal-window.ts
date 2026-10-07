@@ -10,7 +10,6 @@ import type { DocumentLayout } from "../../sdk/gui/document-layout.ts";
 import {
   Box,
   Button,
-  Label,
   TerminalSurface,
   accentColor,
   foregroundColor,
@@ -20,6 +19,7 @@ import {
   type TerminalMark,
   type TerminalSurfaceSize,
   type TerminalViewport,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
@@ -119,7 +119,7 @@ interface TabHeavy {
   opening: boolean;
   screen: Box;
   gutter: Box;
-  error: Label;
+  error: Text;
   find: ReturnType<typeof createTerminalFind>;
   cwd?: string;
   tab: TerminalTab;
@@ -415,7 +415,7 @@ export function createTerminalDriver(
       .noPointer()
       .z(2)
       .display("none");
-    const error = new Label("")
+    const error = new Text("")
       .absolute()
       .inset(0)
       .flexCol()

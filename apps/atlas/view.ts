@@ -9,7 +9,6 @@
 import {
   Box,
   Toolbar,
-  ToolButton,
   Icon,
   SearchField,
   StatusBar,
@@ -23,6 +22,7 @@ import {
   type ReadSignal,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -41,8 +41,9 @@ function modeButton(
   tip: string,
   current: ReadSignal<AtlasMode>,
   engine: { setMode(m: AtlasMode): void },
-): ToolButton {
-  return new ToolButton()
+): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
     .tooltip(tip)
     .bindPressed(computed(() => current.get() === mode))
@@ -60,19 +61,23 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     modeButton("pan", "globe", "Pan & zoom", state.mode, engine),
     modeButton("pin", "flag", "Drop pushpin", state.mode, engine),
     modeButton("route", "target", "Plan route", state.mode, engine),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("plus"))
       .tooltip("Zoom in")
       .onClick(() => engine.zoomAt("in")),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("minus"))
       .tooltip("Zoom out")
       .onClick(() => engine.zoomAt("out")),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("trash"))
       .tooltip("Clear pins & route")
       .onClick(() => engine.clearAll()),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("database"))
       .tooltip("Map layers")
       .bindPressed(state.editionActive)

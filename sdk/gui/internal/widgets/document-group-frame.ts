@@ -15,7 +15,7 @@ import type { MenuHandle } from "../../menu.ts";
 import type { Rect, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { documentTabRow, readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import {
   type PointerSample,
@@ -45,7 +45,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
 
   readonly #bar: Box;
   readonly #strip: Box;
-  readonly #overflow: GhostButton;
+  readonly #overflow: Button;
   readonly #trailing: Box;
   readonly #rows = new Map<string, Box>();
   readonly #gripIds = new Map<WidgetId, string>();
@@ -71,7 +71,8 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       .semantics({ role: "tablist" })
       .onResize(() => this.#updateOverflow());
 
-    this.#overflow = new GhostButton()
+    this.#overflow = new Button()
+      .look("ghost")
       .flexNone()
       .w(24)
       .inlineFlex()

@@ -3,6 +3,7 @@
 // ToolButton, MenuButton, IconButton and LabeledToolButton).
 
 import type { StyledContent } from "../../styled-text.ts";
+import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
@@ -11,13 +12,7 @@ import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Style } from "../style.ts";
-import {
-  Widget,
-  accentColor,
-  buttonColor,
-  foregroundColor,
-  transparentColor,
-} from "./widget.ts";
+import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 
 /** A button's look: its face and how its glyph and caption are laid out. */
 export type ButtonLook = "standard" | "ghost" | "tool" | "icon" | "iconLabel";
@@ -30,6 +25,14 @@ export interface DialogButtonOptions {
 
 let menuRowOf: (button: Button) => MenuItem;
 let rowsFor: (button: Button, rows: () => MenuItem[]) => void;
+let recipeOf: (button: Button, recipe: PaintRecipe) => void;
+
+/** Gives `button` one of the toolkit's own faces that no look names (a
+ *  Segmented item, a tab). Toolkit plumbing. */
+export function setButtonRecipe(button: Button, recipe: PaintRecipe): Button {
+  recipeOf(button, recipe);
+  return button;
+}
 
 /** A button as a menu row — how a Toolbar lists it in its overflow menu. A
  *  menu button becomes a submenu of its menu. Toolkit plumbing. */
@@ -45,13 +48,10 @@ export function toolButtonRows(button: Button, rows: () => MenuItem[]): Button {
   return button;
 }
 
-const RECIPE_OF: Record<ButtonLook, "button" | "ghost-button" | "tool-button"> = {
-  standard: "button",
-  ghost: "ghost-button",
-  tool: "tool-button",
-  icon: "ghost-button",
-  iconLabel: "ghost-button",
-};
+function recipeOfLook(look: ButtonLook): "button" | "ghost-button" | "tool-button" {
+  if (look === "standard") return "button";
+  return look === "tool" ? "tool-button" : "ghost-button";
+}
 
 const ICON_PX: Record<ButtonLook, number> = {
   standard: 14,
@@ -102,6 +102,7 @@ const same = (a: unknown, b: unknown): boolean =>
 export class Button extends Widget {
   static {
     menuRowOf = (button) => button.#menuRow();
+    recipeOf = (button, recipe) => void button.paint({ recipe });
     rowsFor = (button, rows) => {
       const first = button.#menu === null && button.#rows === null;
       button.#rows = rows;
@@ -196,14 +197,30 @@ export class Button extends Widget {
     for (const [key, was] of Object.entries(this.#faced.paint))
       if (same(paint[key], was)) this.paint({ [key]: undefined });
     this.#look = value;
+    // What the caller set (anything left after the take-back) stays: the
+    // new look writes only where there is nothing of theirs.
     const before = { layout: { ...this.state.layout }, paint: { ...this.state.paint } };
-    this.paint({ recipe: RECIPE_OF[value] });
+    this.paint({ recipe: recipeOfLook(value) });
     this.#face(value);
     this.#faced = { layout: {}, paint: {} };
-    for (const [key, now] of Object.entries(this.state.layout))
-      if (!same((before.layout as Record<string, unknown>)[key], now)) this.#faced.layout[key] = now;
-    for (const [key, now] of Object.entries(this.state.paint))
-      if (!same((before.paint as Record<string, unknown>)[key], now)) this.#faced.paint[key] = now;
+    const keep: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
+      layout: {},
+      paint: {},
+    };
+    for (const [key, now] of Object.entries(this.state.layout)) {
+      const was = (before.layout as Record<string, unknown>)[key];
+      if (same(was, now)) continue;
+      if (was !== undefined) keep.layout[key] = was;
+      else this.#faced.layout[key] = now;
+    }
+    for (const [key, now] of Object.entries(this.state.paint)) {
+      const was = (before.paint as Record<string, unknown>)[key];
+      if (same(was, now)) continue;
+      if (was !== undefined && key !== "recipe") keep.paint[key] = was;
+      else this.#faced.paint[key] = now;
+    }
+    if (Object.keys(keep.layout).length) this.layout(keep.layout as Partial<LayoutState>);
+    if (Object.keys(keep.paint).length) this.paint(keep.paint as Partial<PaintState>);
     this.#syncChildren();
     if (this.#caption !== null) this.text(this.#caption);
     return this;
@@ -445,8 +462,7 @@ export class Button extends Widget {
   }
 
   #menuRow(): MenuItem {
-    const label =
-      this.#tooltipText ?? this.state.semantics.label ?? this.state.content.text ?? "";
+    const label = this.#tooltipText ?? this.state.semantics.label ?? this.state.content.text ?? "";
     const menu = this.#menu ?? this.#rows;
     return {
       label,

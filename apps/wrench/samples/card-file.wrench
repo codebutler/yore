@@ -24,7 +24,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_new
-        type: ToolButton
+        type: Button
         name: newButton
         width: 48
         height: 22
@@ -36,7 +36,7 @@ forms:
           text: "&New"
           tooltip: Add a card
       - id: c_delete
-        type: ToolButton
+        type: Button
         name: deleteButton
         width: 60
         height: 22
@@ -127,8 +127,7 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, TextArea
-      import "gui/bars" for ToolButton
+      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, TextArea, Button
       import "gui/lists" for ListBoxChangeEvent, ListBox
 
       // The cards sit in the split's left pane and the open card in its
@@ -151,13 +150,13 @@ forms:
 
         titlesChange(e as ListBoxChangeEvent(of ListBox)) { open_(titles.selectedIndex) }
 
-        newButtonClick(e as PressSample(of ToolButton)) {
+        newButtonClick(e as PressSample(of Button)) {
           _cards.add({"title": "Card %(_cards.count + 1)", "body": ""})
           open_(_cards.count - 1)
           titleText.focus()
         }
 
-        deleteButtonClick(e as PressSample(of ToolButton)) {
+        deleteButtonClick(e as PressSample(of Button)) {
           var index = titles.selectedIndex
           if (index == null) return
           _cards.removeAt(index)

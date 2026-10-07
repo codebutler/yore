@@ -10,7 +10,6 @@ import {
   Canvas,
   CameraSource,
   Toolbar,
-  ToolButton,
   Spacer,
   Slider,
   StatusBar,
@@ -21,6 +20,7 @@ import {
   signal,
   type Window,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -49,7 +49,8 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
   // the right (space-between), so it's clear the button opens the filter menu.
   const filterLabel = new Text().text("ASCII");
-  const filterBtn = new ToolButton()
+  const filterBtn = new Button()
+    .look("tool")
     .minW(100)
     .justify("between")
     .gap(6)
@@ -67,7 +68,8 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     )
     .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
 
-  const snapBtn = new ToolButton("SNAP")
+  const snapBtn = new Button("SNAP")
+    .look("tool")
     .tooltip("Save snapshot to Desktop")
     .onClick(() => opts.onSnapshot());
 

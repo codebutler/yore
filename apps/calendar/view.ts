@@ -7,7 +7,6 @@
 import {
   Box,
   Toolbar,
-  ToolButton,
   Segmented,
   Checkbox,
   SplitView,
@@ -20,6 +19,7 @@ import {
   type Window,
   type Widget,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
@@ -68,11 +68,13 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .flexNone()
     .mL(2);
   const title = new Text().style("inline").weight(700).size(16).foreground(fg(0.9)).align("center");
-  const todayBtn = new ToolButton()
+  const todayBtn = new Button()
+    .look("tool")
     .icon("calendar-2")
     .tooltip("Jump to today")
     .onClick(() => opts.onToday());
-  const newBtn = new ToolButton()
+  const newBtn = new Button()
+    .look("tool")
     .icon("plus")
     .tooltip("New event")
     .onClick(() => opts.onNewEvent());

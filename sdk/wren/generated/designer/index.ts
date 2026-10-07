@@ -35,18 +35,15 @@ import { FileTileDesign } from "./FileTile.ts";
 import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
-import { GhostButtonDesign } from "./GhostButton.ts";
 import { GlyphDesign } from "./Glyph.ts";
 import { GridDesign } from "./Grid.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
 import { IconDesign } from "./Icon.ts";
-import { IconButtonDesign } from "./IconButton.ts";
 import { IconGridDesign } from "./IconGrid.ts";
 import { IconGridLabelDesign } from "./IconGridLabel.ts";
 import { ImageDesign } from "./Image.ts";
 import { ImgDesign } from "./Img.ts";
 import { InputDesign } from "./Input.ts";
-import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
 import { LcdDeviceDesign } from "./LcdDevice.ts";
 import { LineDesign } from "./Line.ts";
 import { LinkDesign } from "./Link.ts";
@@ -97,7 +94,6 @@ import { ThrobberDesign } from "./Throbber.ts";
 import { TimerDesign } from "./Timer.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
-import { ToolButtonDesign } from "./ToolButton.ts";
 import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VectorCanvasDesign } from "./VectorCanvas.ts";
@@ -143,18 +139,15 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
-  GhostButtonDesign,
   GlyphDesign,
   GridDesign,
   GroupBoxDesign,
   IconDesign,
-  IconButtonDesign,
   IconGridDesign,
   IconGridLabelDesign,
   ImageDesign,
   ImgDesign,
   InputDesign,
-  LabeledToolButtonDesign,
   LcdDeviceDesign,
   LineDesign,
   LinkDesign,
@@ -205,7 +198,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TimerDesign,
   ToolbarDesign,
   ToolbarSeparatorDesign,
-  ToolButtonDesign,
   ToolPaletteDesign,
   TreeDesign,
   VectorCanvasDesign,

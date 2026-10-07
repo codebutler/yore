@@ -13,7 +13,6 @@ import { computed } from "../../sdk/std/signal.ts";
 import {
   Box,
   Icon,
-  ToolButton,
   Slider,
   Spacer,
   accentColor as accent,
@@ -21,6 +20,7 @@ import {
   windowColor as bgWindow,
   type Window,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
@@ -123,10 +123,10 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // The volume row (mute + VZ/PL/SQ) uses the classic .yore-mini-btn metrics —
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
-  const miniBtn = (b: ToolButton): ToolButton =>
+  const miniBtn = (b: Button): Button =>
     b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).background(bgWindow());
 
-  const muteBtn = miniBtn(new ToolButton())
+  const muteBtn = miniBtn(new Button().look("tool"))
     .tooltip("Mute")
     .bindPressed(store.muted)
     .child(muteIcon("volume", false))
@@ -140,7 +140,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onInput((v) => cb.onVolume(v / 100));
 
   const panelToggle = (id: PanelId, label: string, tip: string) =>
-    miniBtn(new ToolButton(label))
+    miniBtn(new Button(label).look("tool"))
       .tooltip(tip)
       // classic .yore-mini-btn--toggle: dim when the panel is closed
       .bindOpacity(computed(() => (store.panelOpen[id].get() ? 1 : 0.55)))
@@ -175,15 +175,16 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
   // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
-  const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
-    new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
+  const iconBtn = (icon: string, tip: string, onClick: () => void): Button =>
+    new Button().look("tool").child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
   );
   const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
-  const shuffleBtn = new ToolButton()
+  const shuffleBtn = new Button()
+    .look("tool")
     .child(new Icon("shuffle"))
     .minW(32)
     .bindPressed(store.shuffle)
@@ -195,7 +196,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .size(9)
     .foreground(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
-  const repeatBtn = new ToolButton()
+  const repeatBtn = new Button()
+    .look("tool")
     .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
@@ -203,7 +205,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
-  const catBtn = new ToolButton()
+  const catBtn = new Button()
+    .look("tool")
     .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")

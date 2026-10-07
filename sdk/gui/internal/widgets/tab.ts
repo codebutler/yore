@@ -28,7 +28,8 @@ export class Tab<T extends string> extends Box {
     variant: TabsVariant,
     onActivate?: (value: T) => void,
   ) {
-    super(TAB_RECIPE[variant]);
+    super();
+    this.paint({ recipe: TAB_RECIPE[variant] });
     const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
     // A connected tab shrinks when the strip runs out of room, so its label
     // needs a box of its own to ellipsize in (text-overflow does not apply to

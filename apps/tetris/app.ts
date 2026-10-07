@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { ToolButton, signal, Text } from "../../sdk/gui/toolkit.ts";
+import { signal, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 import * as musicRaw from "./audio.ts";
@@ -31,7 +31,7 @@ interface TetrisWindow {
   score: Text;
   lines: Text;
   level: Text;
-  pause: ToolButton;
+  pause: Button;
   musicActive: { get(): boolean; set(value: boolean): void };
   musicSyncId: ReturnType<typeof setInterval> | null;
 }
@@ -57,14 +57,17 @@ export function create(context: AppFactoryContext) {
       value.musicActive = signal(false);
       value.musicSyncId = null;
 
-      const restart = new ToolButton("New Game")
+      const restart = new Button("New Game")
+        .look("tool")
         .tooltip("Restart (R)")
         .onClick(() => value.game?.restart());
-      value.pause = new ToolButton("Pause")
+      value.pause = new Button("Pause")
+        .look("tool")
         .tooltip("Pause (P)")
         .onClick(() => value.game?.togglePause?.());
       const syncMusic = () => value.musicActive.set(music.isOn());
-      const musicButton = new ToolButton()
+      const musicButton = new Button()
+        .look("tool")
         .icon("music")
         .tooltip("Music (M)")
         .bindPressed(value.musicActive)

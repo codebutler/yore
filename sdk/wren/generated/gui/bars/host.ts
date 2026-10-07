@@ -2,42 +2,16 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/bars.ts";
 import * as D from "./index.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { membersButton } from "../toolkit/host.ts";
-import { membersGhostButton } from "../toolkit/host.ts";
-import { wrapMenu } from "../toolkit/host.ts";
+import { wrapButton } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
-export const membersLabeledToolButton = (
-  o: M.LabeledToolButton,
-): ClassImpl<typeof D.LabeledToolButton> => {
-  const base = membersGhostButton(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      iconName: (a, _c) => {
-        o.iconName(a.name);
-      },
-      getIconName: (_a, _c) => o.getIconName(),
-      label: (a, _c) => {
-        o.label(a.text);
-      },
-      getLabel: (_a, _c) => o.getLabel(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapLabeledToolButton = handleClass(
-  D.LabeledToolButton,
-  M.LabeledToolButton,
-  membersLabeledToolButton,
-);
 export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.StatusToggle> => {
-  const base = membersGhostButton(o);
+  const base = membersButton(o);
   return {
     props: { ...base.props },
     methods: { ...base.methods },
@@ -57,9 +31,9 @@ export const membersNavGroup = (o: M.NavGroup): ClassImpl<typeof D.NavGroup> => 
   return {
     props: {
       ...base.props,
-      backBtn: { get: () => wrapToolButton.wrap(o.backBtn) },
-      forwardBtn: { get: () => wrapToolButton.wrap(o.forwardBtn) },
-      homeBtn: { get: () => (o.homeBtn == null ? null : wrapToolButton.wrap(o.homeBtn)) },
+      backBtn: { get: () => wrapButton.wrap(o.backBtn) },
+      forwardBtn: { get: () => wrapButton.wrap(o.forwardBtn) },
+      homeBtn: { get: () => (o.homeBtn == null ? null : wrapButton.wrap(o.homeBtn)) },
     },
     methods: {
       ...base.methods,
@@ -170,37 +144,6 @@ export const membersTabs = (o: M.Tabs): ClassImpl<typeof D.Tabs> => {
   };
 };
 export const wrapTabs = handleClass(D.Tabs, M.Tabs, membersTabs);
-export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButton> => {
-  const base = membersButton(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      iconName: (a, _c) => {
-        o.iconName(a.name);
-      },
-      getIconName: (_a, _c) => o.getIconName(),
-      shortcut: (a, _c) => {
-        o.shortcut(nul(a.hint));
-      },
-      menu: (a, _c) => {
-        o.menu(wrapMenu.unwrap(a.menu));
-      },
-      getMenu: (_a, _c) => {
-        const r = o.getMenu();
-        return r == null ? null : wrapMenu.wrap(r);
-      },
-      dropdown: (_a, _c) => {
-        o.dropdown();
-      },
-      noMenuCaret: (_a, _c) => {
-        o.noMenuCaret();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapToolButton = handleClass(D.ToolButton, M.ToolButton, membersToolButton);
 export const membersViewToggle = (o: M.ViewToggle): ClassImpl<typeof D.ViewToggle> => {
   const base = membersBox(o);
   return {
@@ -228,11 +171,6 @@ export const membersToolbar = (o: M.Toolbar): ClassImpl<typeof D.Toolbar> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapToolbar = handleClass(D.Toolbar, M.Toolbar, membersToolbar);
-export const membersMenuButton = (o: M.MenuButton): ClassImpl<typeof D.MenuButton> => {
-  const base = membersToolButton(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapMenuButton = handleClass(D.MenuButton, M.MenuButton, membersMenuButton);
 export const membersStatusBar = (o: M.StatusBar): ClassImpl<typeof D.StatusBar> => {
   const base = membersBox(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -241,9 +179,6 @@ export const wrapStatusBar = handleClass(D.StatusBar, M.StatusBar, membersStatus
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  constructorsOf(D.LabeledToolButton, {
-    new: (a, _c) => wrapLabeledToolButton.wrap(new M.LabeledToolButton(opt(a.icon), opt(a.label))),
-  }),
   constructorsOf(D.StatusToggle, {
     new: (a, _c) =>
       wrapStatusToggle.wrap(
@@ -293,9 +228,6 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ),
       ),
-  }),
-  constructorsOf(D.ToolButton, {
-    new: (a, _c) => wrapToolButton.wrap(new M.ToolButton(opt(a.label))),
   }),
   constructorsOf(D.ViewToggle, {
     new: (a, _c) => wrapViewToggle.wrap(new M.ViewToggle(opt(a.options))),

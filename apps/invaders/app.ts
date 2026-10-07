@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
+import { Spacer, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -42,7 +42,7 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as InvadersWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
       toolbar.child(restart);
 
       value.score = new Text("SCORE 0").style("inline");

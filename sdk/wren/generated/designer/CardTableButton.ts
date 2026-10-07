@@ -107,6 +107,48 @@ export const CardTableButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "iconName",
+      label: "Icon",
+      description:
+        'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "",
+    },
+    {
+      key: "look",
+      label: "Look",
+      description:
+        'Sets the button\'s look: "standard", "ghost", "tool", "icon" or "iconLabel". A look\'s own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.',
+      kind: "enum",
+      options: [
+        {
+          value: "standard",
+          label: "Standard",
+        },
+        {
+          value: "ghost",
+          label: "Ghost",
+        },
+        {
+          value: "tool",
+          label: "Tool",
+        },
+        {
+          value: "icon",
+          label: "Icon",
+        },
+        {
+          value: "iconLabel",
+          label: "Icon Label",
+        },
+      ],
+      setter: "look",
+      reader: "getLook",
+      default: "standard",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -119,7 +161,7 @@ export const CardTableButtonDesign: DesignerControl = {
       key: "text",
       label: "Text",
       description:
-        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
+        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand. In the `icon` look the caption is the tooltip and accessible name; in `iconLabel` it is the label under the glyph (and the tooltip).",
       kind: "text",
       setter: "text",
       reader: "getText",

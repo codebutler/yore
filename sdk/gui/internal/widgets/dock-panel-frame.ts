@@ -5,9 +5,8 @@ import { signal, type Signal } from "../../../std/signal.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
-import { IconButton } from "./icon-button.ts";
+import { Button } from "./button.ts";
 import { Text } from "./text.ts";
-import { ToolButton } from "./tool-button.ts";
 import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -41,8 +40,9 @@ export interface DockPanelGrip {
 /** A dock panel's ⋯ menu button: an icon menu button at the header's 20px
  *  size, with no corner caret — the ellipsis already says "menu".
  */
-export function dockPanelMenuButton(menu: Menu): ToolButton {
-  return new ToolButton()
+export function dockPanelMenuButton(menu: Menu): Button {
+  return new Button()
+    .look("tool")
     .icon("more-horizontal")
     .w(20)
     .h(20)
@@ -83,9 +83,9 @@ export class DockPanelFrame extends Box {
   readonly #trailing: Box;
   readonly #tools: Box;
   readonly #toolRow: Box | null;
-  readonly #close: IconButton;
-  readonly #pin: IconButton;
-  readonly #more: ToolButton;
+  readonly #close: Button;
+  readonly #pin: Button;
+  readonly #more: Button;
   readonly #gripIds = new Map<WidgetId, string>();
   readonly #fromTab: boolean;
   #onActivate: ((panel: string) => void) | null = null;
@@ -105,7 +105,9 @@ export class DockPanelFrame extends Box {
     this.#fromTab = items.length > 1;
     this.flexCol().items("stretch").grow().minW(0).minH(0).paintBackground(buttonColor());
 
-    this.#close = new IconButton("close", "Close panel")
+    this.#close = new Button("Close panel")
+      .look("icon")
+      .iconName("close")
       .w(20)
       .h(20)
       .minW(0)
@@ -118,7 +120,9 @@ export class DockPanelFrame extends Box {
         this.#onClose?.(this.#active.get());
         return { type: "consume" };
       });
-    this.#pin = new IconButton("pin", "Auto Hide")
+    this.#pin = new Button("Auto Hide")
+      .look("icon")
+      .iconName("pin")
       .w(20)
       .h(20)
       .minW(0)

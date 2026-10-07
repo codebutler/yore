@@ -254,7 +254,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function toggleView(t: Task): Button {
-    return new Button("ghost-button")
+    return new Button()
+      .look("ghost")
       .p(0)
       .size(18)
       .w(22)
@@ -297,7 +298,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function deleteView(t: Task): Button {
-    return new Button("ghost-button")
+    return new Button()
+      .look("ghost")
       .opacity(0.55)
       .padX(4)
       .size(16)
@@ -313,7 +315,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : [transparent(), fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.
-    const button = new Button("ghost-button")
+    const button = new Button()
+      .look("ghost")
       .rounded(3)
       .padX(6)
       .padY(2)

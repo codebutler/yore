@@ -75,7 +75,6 @@ import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
-import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Input } from "./input.ts";
@@ -711,7 +710,8 @@ export class PropertyGrid extends Box {
   #category(section: PropertySection, open: ReadSignal<boolean>): Box {
     const chevron = new Icon("chevron-down").w(12).h(12).flexNone().opacity(0.7);
     chevron.own(effect(() => chevron.name(open.get() ? "chevron-down" : "chevron-right")));
-    const toggle = new GhostButton()
+    const toggle = new Button()
+      .look("ghost")
       .flexRow()
       .items("center")
       .gap(2)
@@ -1217,7 +1217,8 @@ export class PropertyGrid extends Box {
   #segmentedEditor(spec: SegmentedPropertySpec): Box {
     const buttons = spec.options.map((option) => {
       const on = computed(() => this.#shown(spec.key) === option.value);
-      return new GhostButton()
+      return new Button()
+        .look("ghost")
         .flexNone()
         .h(ROW_HEIGHT - 3)
         .w(option.icon ? ROW_HEIGHT + 2 : "auto")
@@ -1307,7 +1308,8 @@ export class PropertyGrid extends Box {
     picker.onChange((change) => this.#emit(spec.key, change.value.toString(), change.phase));
     if (spec.unset === undefined) return [picker, text];
     // The way back to "unset", offered on the row the user is on.
-    const clear = new GhostButton(spec.unset)
+    const clear = new Button(spec.unset)
+      .look("ghost")
       .size(12)
       .padX(6)
       .padY(0)
@@ -1507,8 +1509,9 @@ function contentRow(widget: Widget): Box {
 
 /** The "…" affordance of the font, list and path rows — an icon, never a
  *  text glyph. */
-function moreButton(): GhostButton {
-  return new GhostButton()
+function moreButton(): Button {
+  return new Button()
+    .look("ghost")
     .flexNone()
     .h(ROW_HEIGHT - 2)
     .padX(4)

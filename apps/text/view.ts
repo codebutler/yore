@@ -11,7 +11,6 @@
 
 import {
   Box,
-  GhostButton,
   Icon,
   StatusBar,
   Spacer,
@@ -25,6 +24,7 @@ import {
   type CodeEditorSelection,
   type ShareStatusInfo,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -134,7 +134,8 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   const chars = new Text().text("0 chars").tabularNums();
   const sep = () => new Text().text("·").foreground(fg(0.45)).padX(2);
 
-  const previewToggle = new GhostButton()
+  const previewToggle = new Button()
+    .look("ghost")
     .child(new Icon("eye").w(14).h(14))
     .tooltip("Hide preview")
     .onClick(() => opts.onPreviewToggle())

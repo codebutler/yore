@@ -1979,11 +1979,108 @@ class Row is Widget {
 
 // A push button: the user clicks it (or presses Enter or Space on it) to act.
 class Button is Widget {
-  // Makes a button with a label.
+  // Makes a button with a caption.
   construct new()
 
-  // Makes a button with a label.
-  construct new(labelOrRecipe as String)
+  // Makes a button with a caption.
+  construct new(label as String)
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look as "standard" or "ghost" or "tool" or "icon" or "iconLabel"
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look=(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName as String
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName=(value as String)
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu as Menu
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu=(value as Menu)
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel") as Button
+
+  // The button's look.
+  getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName(name as String) as Button
+
+  // The glyph it shows ("" for none).
+  getIconName() as String
+
+  // Sets the glyph's size in pixels (the look's own size by default).
+  iconSize(px as Num) as Button
+
+  // Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a
+  // `standard` one becomes a tinted row of the glyph and `label`.
+  icon(name as String) as Button
+
+  // Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a
+  // `standard` one becomes a tinted row of the glyph and `label`.
+  icon(name as String, label as String) as Button
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut() as Button
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut(hint as String) as Button
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu(menu as Menu) as Button
+
+  // The menu the button opens, or null.
+  getMenu() as Menu or Null
+
+  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
+  // the renderer draws a caret after the label, in right padding this
+  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
+  // (its corner caret is automatic), and a menubar item (File, Help) stays
+  // without one.
+  dropdown() as Button
+
+  // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner
+  // caret.
+  noMenuCaret() as Button
 
   // Sets what the button does in a form: "button" (nothing more), "submit" or
   // "reset".
@@ -1999,12 +2096,6 @@ class Button is Widget {
   // Gives the button a dialog's button face; `primary` marks the one Enter
   // presses.
   dialog(opts as DialogButtonOptions) as Button
-
-  // Puts an icon (and a label, if given) on the button.
-  icon(name as String) as Button
-
-  // Puts an icon (and a label, if given) on the button.
-  icon(name as String, label as String) as Button
 }
 
 // A box the user ticks and unticks, with a caption.
@@ -3239,16 +3330,6 @@ class Text is Widget {
   divider(color as Color) as Text
 }
 
-// A button with no chrome of its own: a row's inline action, a close glyph.
-// Pair it with `reveal()` inside a `group()` row to show it on hover.
-class GhostButton is Button {
-  // Makes a chromeless button, with a text label if one is given.
-  construct new()
-
-  // Makes a chromeless button, with a text label if one is given.
-  construct new(label as String)
-}
-
 // A one-line text field.
 class Input is TextControl {
   // Makes a text field; `bare` leaves off its border and background.
@@ -3350,36 +3431,6 @@ class Popover is Widget {
 
   // The popover closed: Escape, a press outside it, or `close()`.
   onDismiss(fn as Fn(PopoverDismissEvent))
-}
-
-// A standalone icon-only button, outside a toolbar.
-class IconButton is GhostButton {
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new()
-
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new(icon as String)
-
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new(icon as String, label as String)
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName as String
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName=(value as String)
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName(name as String) as IconButton
-
-  // The glyph it shows.
-  getIconName() as String
-
-  // Sets the glyph's size in pixels (16 by default).
-  iconSize(px as Num) as IconButton
 }
 
 // A renderer-neutral, keyboard-accessible two-pane split. The divider is the

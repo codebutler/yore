@@ -37,7 +37,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_pointer
-        type: ToolButton
+        type: Button
         name: pointerButton
         width: 24
         height: 22
@@ -51,7 +51,7 @@ forms:
           group: tool
           tooltip: Select and move
       - id: c_rect
-        type: ToolButton
+        type: Button
         name: rectButton
         width: 24
         height: 22
@@ -65,7 +65,7 @@ forms:
           group: tool
           tooltip: Rectangle
       - id: c_ellipse
-        type: ToolButton
+        type: Button
         name: ellipseButton
         width: 24
         height: 22
@@ -79,7 +79,7 @@ forms:
           group: tool
           tooltip: Ellipse
       - id: c_text
-        type: ToolButton
+        type: Button
         name: textButton
         width: 24
         height: 22
@@ -130,8 +130,7 @@ forms:
         handler: saveSvgClick
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/bars" for ToolButton
-      import "gui/toolkit" for PressSample, KeySample, MenuClickEvent
+      import "gui/toolkit" for PressSample, KeySample, MenuClickEvent, Button
       import "gui/vector" for VectorCanvas, VectorCanvasPointerSample, VectorCanvasDoubleClick, VectorCanvasTextEdit
       import "gui/values" for ColorPicker, ColorChange
       import "std/color" for Color
@@ -172,7 +171,7 @@ forms:
         }
 
         // The four tool buttons share this handler: each one's tag is its tool.
-        toolClick(e as PressSample(of ToolButton)) {
+        toolClick(e as PressSample(of Button)) {
           _tool = e.source.tag
           showTool_()
           show_()

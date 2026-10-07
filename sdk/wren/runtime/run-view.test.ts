@@ -159,7 +159,7 @@ describe("run view slots and own flow", () => {
       rect: { x: 0, y: 200, width: 300, height: 30 },
       id: "c_bar",
     }).doc;
-    doc = addControl(doc, "ToolButton", {
+    doc = addControl(doc, "Button", {
       rect: { x: 0, y: 0, width: 24, height: 22 },
       id: "c_tool",
       parent: "c_bar",

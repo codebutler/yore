@@ -10,7 +10,6 @@ import {
   Input,
   Sheet,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   Spacer,
   StatusBar,
@@ -26,6 +25,7 @@ import {
   Box,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
@@ -80,11 +80,12 @@ export interface SheetViewHandle {
 export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
-  const buttons: ToolButton[] = [];
+  const buttons: Button[] = [];
 
   // A toolbar toggle whose pressed state tracks the active cell's style/format.
   const toggleButton = (id: string, glyph: string, tip: string, fire: () => void) => {
-    const b = new ToolButton()
+    const b = new Button()
+      .look("tool")
       .icon(glyph)
       .tooltip(tip)
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
@@ -95,7 +96,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     return b;
   };
   const plainButton = (glyph: string, tip: string, fire: () => void) => {
-    const b = new ToolButton().icon(glyph).tooltip(tip).onClick(fire);
+    const b = new Button().look("tool").icon(glyph).tooltip(tip).onClick(fire);
     buttons.push(b);
     return b;
   };

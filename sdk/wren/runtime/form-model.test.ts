@@ -458,7 +458,6 @@ describe("F3 controls", () => {
       "cardTableBar1",
       "cardTableButton1",
       "documentTabs1",
-      "labeledToolButton1",
       "navGroup1",
       "segmented1",
       "statusBar1",
@@ -466,11 +465,8 @@ describe("F3 controls", () => {
       "tabs1",
       "toolbar1",
       "toolbarSeparator1",
-      "toolButton1",
       "toolPalette1",
       "viewToggle1",
-      "ghostButton1",
-      "iconButton1",
       "printHost1",
       "searchField1",
       "audioPlayer1",
@@ -607,7 +603,6 @@ describe("presentation", () => {
       "CardTableBar",
       "CardTableButton",
       "DocumentTabs",
-      "LabeledToolButton",
       "NavGroup",
       "Segmented",
       "StatusBar",
@@ -615,11 +610,8 @@ describe("presentation", () => {
       "Tabs",
       "Toolbar",
       "ToolbarSeparator",
-      "ToolButton",
       "ToolPalette",
       "ViewToggle",
-      "GhostButton",
-      "IconButton",
       "PrintHost",
       "SearchField",
       "AudioPlayer",
@@ -1111,7 +1103,7 @@ describe("controls a container lays out (Row, Column, Toolbar)", () => {
       rect: { x: 0, y: 0, width: 300, height: 30 },
       id: "bar",
     }).doc;
-    doc = addControl(doc, "ToolButton", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
     const text = serializeForm(doc);
     const record = text.slice(text.indexOf("id: b1"));
     expect(record.slice(0, record.indexOf("props"))).not.toMatch(/\n\s+[xy]: /);

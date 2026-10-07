@@ -7,7 +7,6 @@
 // calling this, exactly like buildFilerView's onTreeSelect/onTreeToggle).
 
 import {
-  LabeledToolButton,
   Box,
   Icon,
   Button,
@@ -106,7 +105,9 @@ function toolbarBtn(opts: {
   onClick: () => void;
   disabled?: ReadSignal<boolean>;
 }): Button {
-  const b = new LabeledToolButton(opts.icon, opts.label)
+  const b = new Button(opts.label)
+    .look("iconLabel")
+    .iconName(opts.icon)
     .flexNone()
     .tooltip(opts.tip)
     .onClick(opts.onClick);

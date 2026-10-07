@@ -10,7 +10,6 @@
 import {
   Box,
   FormRow,
-  GhostButton,
   Input,
   Select,
   TabbedPane,
@@ -267,7 +266,8 @@ export function projectPropertiesBody(
         field(r, "label", 120, "New menu label", "Sticky Note"),
         field(r, "type", 80, "File type", "note"),
         field(r, "defaultName", 120, "New file name", "Untitled note"),
-        new GhostButton()
+        new Button()
+          .look("ghost")
           .icon("close")
           .tooltip("Remove this row")
           .ariaLabel("Remove this row")
@@ -342,7 +342,8 @@ export function projectPropertiesBody(
     return input;
   };
   const removeRow = (list: typeof verbRows, r: ScriptRow) =>
-    new GhostButton()
+    new Button()
+      .look("ghost")
       .icon("close")
       .tooltip("Remove this row")
       .ariaLabel("Remove this row")

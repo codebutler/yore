@@ -1,0 +1,19 @@
+blog/2026-10-07-workers-do-not-need-a-document.md
+  s_7d96605db072cb::t_11adc7eb3e8083 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "274aa46b6079a7c827e1bb00b88a3cc59a53f611",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_be1c8db690ecfb 1709
+docs/wren/declarations/gui/lists.wren
+  s_14381e875138e7::t_be1c8db690ecfb 119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f9e0e3041f64d8374774437144d521116cab30f",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

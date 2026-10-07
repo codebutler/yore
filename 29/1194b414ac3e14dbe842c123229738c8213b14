@@ -1,0 +1,35 @@
+sdk/platform/renderer/dom/styles/fonts.css
+  s_ab19cae79f3b41::t_3f9c8d10486689 212-219
+sdk/gui/shortcut-glyphs.test.ts
+  s_ab19cae79f3b41::t_1893cfbae2c2d1 1-38
+sdk/platform/font-assets.test.ts
+  s_ab19cae79f3b41::t_3f9c8d10486689 45,56
+sdk/platform/renderer/skia-paragraph.ts
+  s_ab19cae79f3b41::t_a0ce446825b560 183-191,428,961
+fonts/core-renderer-metadata.json
+  s_ab19cae79f3b41::t_3f9c8d10486689 57-67
+sdk/platform/font-assets.ts
+  s_ab19cae79f3b41::t_3f9c8d10486689 27-32,36-39,42-47,55
+scripts/native/native-desktop-package-record.test.mjs
+  s_ab19cae79f3b41::t_4338661f7e229b 26,60-61
+  s_ab19cae79f3b41::t_c1769ea70ff440 62
+fonts/CORE-RENDERER-SOURCE.md
+  s_ab19cae79f3b41::t_25d607d7589053 16,34-48
+  s_ab19cae79f3b41::t_d3aaf7e7e41802 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "291194b414ac3e14dbe842c123229738c8213b14",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

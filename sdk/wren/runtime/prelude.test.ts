@@ -10,12 +10,19 @@ import {
   eventSource,
   eventTuple,
   preludeSource,
+  formBasesSource,
   startSource,
   type BootHandler,
   type ObjectRef,
 } from "./prelude.ts";
 import { addControl, setCode } from "./form-model.ts";
-import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import {
+  addForm,
+  blankProject,
+  projectSource,
+  replaceForm,
+  type ProjectDoc,
+} from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 
@@ -51,7 +58,9 @@ const BUTTON: ObjectRef = { __ref: ["Button", "h_1"] };
 
 describe("prelude source", () => {
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
-    const src = preludeSource(FORMS);
+    // The base classes compile with the project's text (formBasesSource,
+    // projectSource), after the prelude's own classes.
+    const src = preludeSource(FORMS) + formBasesSource(FORMS);
     // No Wrench class per control type: a control is its generated widget.
     for (const kind of CONTROL_TYPES)
       expect(src).not.toMatch(new RegExp(`^class ${kind.type} `, "m"));
@@ -252,8 +261,7 @@ System.print(list.tag["row"])`),
   });
 
   test("a user constructor runs; an error in a handler blames the handler line", async () => {
-    const run = await startTestRun(
-      project(`import "gui/form" for Form
+    const p = project(`import "gui/form" for Form
 class Form1 is Form {
   construct new() {
     _ready = "yes"
@@ -263,12 +271,14 @@ class Form1 is Form {
     Fiber.abort("nope")
   }
 }
-`),
-    );
+`);
+    const run = await startTestRun(p);
     expect(await run.fire("Form", "Click")).toBe(2);
     expect(run.vm.output()).toBe("yes\n");
     const frames = run.vm.errors().filter((e) => e.type === 2);
-    expect(frames[0]).toEqual({ type: 2, module: "main", line: 8, message: "Form_Click()" });
+    // The form's code follows its generated base class in the one text.
+    const line = projectSource(p).prefixLines + 8;
+    expect(frames[0]).toEqual({ type: 2, module: "main", line, message: "Form_Click()" });
     run.vm.dispose();
   });
 

@@ -36,7 +36,28 @@ import {
 } from "../../sdk/wren/runtime/controls/user-control.ts";
 import type { ParamType } from "../../sdk/wren/runtime/params.ts";
 import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
-import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  validateClassName,
+  validateControlName,
+  type ControlSpec,
+} from "../../sdk/wren/runtime/form-model.ts";
+import {
+  bindingCycles,
+  formulaForm,
+  formulaUnitId,
+  formulaUnits,
+  parseFormulaUnit,
+} from "./formula-units.ts";
+import {
+  REPEATER_ITEMS_KEY,
+  ROW_INDEX,
+  ROW_ITEM,
+  repeaterItemType,
+  templateMap,
+} from "../../sdk/wren/runtime/repeater-model.ts";
+import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { printType } from "../../sdk/wren/language/types.ts";
+import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
 import {
   exportNeedsMethod,
   projectNames,
@@ -480,9 +501,19 @@ export function formRunMembers(): LangMember[] {
 
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
+export interface WrenchProviderOptions {
+  /** The service built over this provider, once it exists: the formula
+   *  rules (F16 § 11.2) ask it for a formula's type. */
+  readonly service?: () => WrenLanguageService | null;
+  /** A formula being edited in the popover: its unit with the draft text
+   *  (replacing the stored one, or new for a row not yet bound). */
+  readonly draft?: () => { readonly id: string; readonly source: string } | null;
+}
+
 export function wrenchLanguageProvider(
   project: () => ProjectDoc,
   libraries: () => ResolvedLibraries | null = () => null,
+  options: WrenchProviderOptions = {},
 ): LanguageProvider {
   // A control's hover: its class's description. The library UserControls
   // (F15.5) are control types like the project's own.
@@ -493,22 +524,95 @@ export function wrenchLanguageProvider(
   const userControls = () => registryUserControls(project(), libraryControls());
   const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
   const menuDescription = MENU_DESCRIPTION;
+  /** `item` and `index` for a formula unit under a Repeater: the item typed
+   *  from the Repeater's Items — its Type row when the formula names a tray
+   *  item, else what the service makes of the formula (a Signal or Computed
+   *  of a List gives its element). */
+  const rowGlobals = (unit: string): LangGlobal[] => {
+    const ref = parseFormulaUnit(unit);
+    const form = formulaForm(project(), unit);
+    if (!ref || !form) return [];
+    const repeater = templateMap(form.doc.controls).get(ref.objectId);
+    if (repeater === undefined) return [];
+    const text = repeaterItemType(form.doc, repeater);
+    let item: Type = (text && parseTypeText(text)) || { kind: "any" };
+    if (item.kind === "any") {
+      const items = options
+        .service?.()
+        ?.expressionType(
+          formulaUnitId({ formId: form.id, objectId: repeater, key: REPEATER_ITEMS_KEY }),
+        );
+      const held =
+        items?.kind === "class" && (items.name === "Signal" || items.name === "Computed")
+          ? items.args?.[0]
+          : items;
+      if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
+      // A Store or a Query over one holds its record class.
+      if (
+        held?.kind === "class" &&
+        (held.name === "Store" || held.name === "Query") &&
+        held.args?.[0]
+      )
+        item = held.args[0];
+    }
+    const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;
+    return [
+      {
+        name: ROW_ITEM,
+        kind: "variable",
+        type: item,
+        detail: printType(item),
+        description: `The item this row of ${name} stands for.`,
+      },
+      {
+        name: ROW_INDEX,
+        kind: "variable",
+        type: { kind: "class", name: "Num" },
+        detail: "Num",
+        description: `The row's place in ${name}'s items, from 0.`,
+      },
+    ];
+  };
   return {
     units(): SourceUnit[] {
       const p = project();
+      // Every Properties formula is a unit (F16 § 11.1); the one being
+      // edited reads its draft text.
+      const draft = options.draft?.() ?? null;
+      let formulas = formulaUnits(p);
+      if (draft) {
+        const stored = formulas.find((u) => u.id === draft.id);
+        formulas = stored
+          ? formulas.map((u) => (u === stored ? { ...u, source: draft.source } : u))
+          : [
+              ...formulas,
+              {
+                id: draft.id,
+                source: draft.source,
+                label: formulaLabel(p, draft.id),
+                scratch: true,
+                formula: true,
+              },
+            ];
+      }
       return [
         ...p.forms.map((f) => ({ id: f.id, source: f.doc.code, label: f.doc.form.name })),
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
         ...p.userControls.map((u) => ({ id: u.id, source: u.doc.code, label: u.doc.form.name })),
         ...libraryUnits(libraries()),
+        ...formulas,
       ];
     },
+    // A formula runs in its form's scope: bare `left`, `todos`, `status`
+    // resolve to the base class's getters, as inside a handler.
+    receiver: (unit) => formulaForm(project(), unit)?.doc.form.name ?? null,
     classes: () => {
       const units = userControls();
       return [
         formsClass(project()),
         ...(units.length ? [userControlClass()] : []),
         ...userControlEventClasses(units),
+        ...recordLangClasses(project().records),
       ];
     },
     // A form's controls and menu items are members of its class (the run
@@ -533,6 +637,33 @@ export function wrenchLanguageProvider(
       const own = form.doc.form.userControl ? { private: true as const } : {};
       return [
         ...(form.doc.form.userControl ? [] : formRunMembers()),
+        // The component tray (F16 § 4): each item a getter typed by its kind.
+        ...(form.doc.tray ?? []).map((t): LangMember => {
+          const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
+          const type: Type =
+            t.kind === "Signal"
+              ? { kind: "class", name: "Signal", args: [of] }
+              : t.kind === "Computed"
+                ? { kind: "class", name: "Computed", args: [of] }
+                : t.kind === "Store"
+                  ? {
+                      kind: "class",
+                      name: "Store",
+                      args: [(t.of && parseTypeText(t.of)) || { kind: "any" }],
+                    }
+                  : { kind: "class", name: t.kind };
+          return {
+            name: t.name,
+            kind: "getter",
+            isStatic: false,
+            display: t.name,
+            typed: `${t.name}: ${t.kind}`,
+            description: `${t.kind} in ${form.doc.form.name}'s component tray${t.type ? ` (${t.type})` : ""}.`,
+            returns: type,
+            ...own,
+            ...controlDefinition(t.id),
+          };
+        }),
         ...form.doc.controls.map((c): LangMember => {
           const type = controlShape(c.type).label;
           return {
@@ -593,7 +724,7 @@ export function wrenchLanguageProvider(
         }),
       ];
     },
-    globals(): LangGlobal[] {
+    globals(unit): LangGlobal[] {
       return [
         {
           name: "Forms",
@@ -603,6 +734,9 @@ export function wrenchLanguageProvider(
           description:
             "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
         },
+        // A formula on a Repeater's template control (F16 § 6.3) also sees
+        // the row's item and index.
+        ...rowGlobals(unit),
       ];
     },
     handlers(unit): LangHandler[] {
@@ -616,6 +750,7 @@ export function wrenchLanguageProvider(
             event,
             method: o.wired[event] ?? null,
             sample: o.samples[event] ?? null,
+            ...(o.extra ? { extra: o.extra } : {}),
             description: `${o.own ? form.doc.form.name : o.name}'s ${event} event.`,
           }),
         ),
@@ -639,8 +774,136 @@ export function wrenchLanguageProvider(
       ...libraryImportProblems(project(), libraries(), unit),
       ...unknownControlTypes(project(), unit, types()),
       ...userControlProblems(project(), unit, types()),
+      ...formulaProblems(project(), unit, types(), options.service?.() ?? null),
     ],
   };
+}
+
+/** The label of a formula unit that is not stored yet (a draft). */
+function formulaLabel(project: ProjectDoc, unit: string): string {
+  const ref = parseFormulaUnit(unit);
+  const form = formulaForm(project, unit);
+  if (!ref || !form) return "Formula";
+  const object =
+    form.doc.controls.find((c) => c.id === ref.objectId) ??
+    form.doc.tray?.find((t) => t.id === ref.objectId);
+  return `${form.doc.form.name} ▸ ${object?.name ?? ref.objectId}.${ref.key}`;
+}
+
+/** The row's type as a Properties row declares it (F16 § 11.2): what the
+ *  widget's setter takes, from the designer row's kind. Null when the row's
+ *  shape says nothing certain (a colour, a font, a path). */
+export function rowType(types: ControlRegistry, control: ControlSpec, key: string): Type | null {
+  const spec = types.has(control.type)
+    ? types.type(control.type).props.find((p) => p.key === key)
+    : undefined;
+  switch (spec?.kind) {
+    case "text":
+    case "multiline":
+      return { kind: "class", name: "String" };
+    case "number":
+      return { kind: "class", name: "Num" };
+    case "boolean":
+      return { kind: "class", name: "Bool" };
+    case "enum":
+      return spec.options.length
+        ? { kind: "union", of: spec.options.map((o) => ({ kind: "literal", value: o.value })) }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/** What a certain type fits of a row's: a class by name, a literal by its
+ *  class, a cell or computed by what it holds; a union by any member. */
+export function fitsRow(type: Type, row: Type): boolean {
+  if (type.kind === "any" || row.kind === "any") return true;
+  if (type.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
+    return type.args?.[0] ? fitsRow(type.args[0], row) : true;
+  if (type.kind === "union") return type.of.every((t) => fitsRow(t, row));
+  if (row.kind === "union") return row.of.some((r) => fitsRow(type, r));
+  if (row.kind === "literal")
+    return type.kind === "literal" ? type.value === row.value : classOf(type) === classOf(row);
+  if (row.kind === "class") {
+    const name = classOf(type);
+    return name === null || name === row.name;
+  }
+  return true;
+}
+
+function classOf(type: Type): string | null {
+  if (type.kind === "class") return type.name;
+  if (type.kind === "literal") return typeof type.value === "number" ? "Num" : "String";
+  return null;
+}
+
+/** The whole-formula rules of a formula unit (F16 § 11.2): a static cycle
+ *  through the form's formulas, `↔` on a formula that is not a cell, and a
+ *  certain type that does not fit the row. The service's own rules (an
+ *  unknown member, a wrong arity) run on the unit like any other's. */
+export function formulaProblems(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry,
+  service: WrenLanguageService | null,
+): LangDiagnostic[] {
+  const ref = parseFormulaUnit(unit);
+  const form = formulaForm(project, unit);
+  if (!ref || !form) return [];
+  const source =
+    form.doc.controls.find((c) => c.id === ref.objectId)?.binds?.[ref.key]?.formula ??
+    form.doc.tray?.find((t) => t.id === ref.objectId)?.[
+      ref.key === "value" ? "value" : "formula"
+    ] ??
+    "";
+  const whole = (
+    code: LangDiagnostic["code"],
+    severity: LangDiagnostic["severity"],
+    message: string,
+  ): LangDiagnostic => ({
+    unit,
+    start: 0,
+    end: source.length,
+    line: 1,
+    col: 1,
+    endCol: source.length + 1,
+    severity,
+    code,
+    message,
+  });
+  const out: LangDiagnostic[] = [];
+  for (const cycle of bindingCycles(form.id, form.doc))
+    if (cycle.units.includes(unit))
+      out.push(
+        whole(
+          "binding-cycle",
+          "error",
+          `A cycle: ${cycle.path}. One of these must not read the others.`,
+        ),
+      );
+  const control = form.doc.controls.find((c) => c.id === ref.objectId);
+  const bind = control?.binds?.[ref.key];
+  const type = service?.expressionType(unit) ?? null;
+  if (bind?.twoWay && type && !(type.kind === "class" && type.name === "Signal"))
+    out.push(
+      whole(
+        "not-linkable",
+        "error",
+        `${printType(type)} cannot be written back; link a cell (a tray Signal, a record field).`,
+      ),
+    );
+  if (control && type) {
+    const row = rowType(types, control, ref.key);
+    if (row && !fitsRow(type, row))
+      out.push(
+        whole(
+          "formula-type",
+          "warning",
+          `${printType(type)} where the row takes ${printType(row)}.`,
+        ),
+      );
+  }
+  return out;
 }
 
 /** The project's declared verbs (Project Properties ▸ Scripting) that no

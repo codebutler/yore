@@ -229,11 +229,49 @@ class Signal(of T) {
   // A widget property linked two ways to a cell: `box.linkChecked(todo.done)`.
   // The cell drives the property; the property's own change event writes
   // the cell (a set to the value it holds is a no-op, so nothing echoes).
-  static link_(widget, cell, apply, read, subscribe) {
+  // One link per (widget, property): linking again — a detail field whose
+  // record changed — moves the link to the new cell, and the event, wired
+  // once, writes to whichever cell the link holds now. The bind effect is
+  // owned by the scope making the link, so a re-run of that scope drops it.
+  static link_(widget, key, cell, apply, read, subscribe) {
     if (!(cell is Signal)) Fiber.abort("link takes a Signal (a cell that can be set); a Computed or a Fn cannot be written back.")
-    bind_(widget, cell, apply)
-    subscribe.call(Fn.new {|e| cell.set(read.call()) })
+    if (__links == null) __links = {}
+    var id = "%(widget.id_)/%(key)"
+    var state = __links[id]
+    if (state == null) {
+      state = {"cell": null, "stop": null, "typed": null}
+      __links[id] = state
+      // The widget's own change writes the cell; the effect below hears
+      // that write and must not push the same value back (a field the
+      // user is typing into would be reset to what the cell heard last).
+      subscribe.call(Fn.new {|e|
+        var target = state["cell"]
+        if (target == null) return
+        state["typed"] = [read.call()]
+        target.set(state["typed"][0])
+        state["typed"] = null
+      })
+    } else if (state["stop"] != null) {
+      state["stop"].call()
+    }
+    state["cell"] = cell
+    state["stop"] = effect {
+      var v = cell.value
+      var typed = state["typed"]
+      if (typed == null || typed[0] != v) apply.call(v)
+    }
     return widget
+  }
+
+  // Ends a property's link: the widget keeps its value, and its event
+  // writes nothing until it is linked again.
+  static unlink_(widget, key) {
+    if (__links == null) return
+    var state = __links["%(widget.id_)/%(key)"]
+    if (state == null) return
+    if (state["stop"] != null) state["stop"].call()
+    state["stop"] = null
+    state["cell"] = null
   }
 
   // One widget's children following a list: `container.each(todos) {|t| … }`.

@@ -1,0 +1,137 @@
+version: 9
+project:
+  name: Shopping List
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: ShoppingForm
+      text: Shopping List
+      width: 420
+      height: 340
+    controls:
+      - id: c_entry
+        type: Input
+        name: entry
+        x: 20
+        y: 16
+        width: 380
+        height: 26
+        tabIndex: 0
+        handlers:
+          KeyDown: entryKeyDown
+        props:
+          placeholder: Something to buy? Enter adds it
+      - id: c_list
+        type: Repeater
+        name: list
+        x: 20
+        y: 54
+        width: 380
+        height: 200
+        tabIndex: 1
+        binds:
+          items: items.items
+        props:
+          gap: 4
+      - id: c_bought
+        type: Checkbox
+        name: boughtBox
+        x: 0
+        y: 0
+        width: 220
+        height: 24
+        tabIndex: 2
+        parent: c_list
+        binds:
+          checked:
+            formula: item.bought
+            twoWay: true
+          text: item.text
+        props: {}
+      - id: c_who
+        type: Label
+        name: whoLabel
+        x: 230
+        y: 0
+        width: 150
+        height: 24
+        tabIndex: 3
+        parent: c_list
+        binds:
+          text: item.who
+        props:
+          verticalAlignment: middle
+      - id: c_status
+        type: Label
+        name: status
+        x: 20
+        y: 268
+        width: 380
+        height: 24
+        tabIndex: 4
+        binds:
+          text: "\"%(share.state.value) · %(share.memberCount) here · %(items.count) items\""
+        props:
+          verticalAlignment: middle
+      - id: c_hint
+        type: Label
+        name: hint
+        x: 20
+        y: 296
+        width: 380
+        height: 24
+        tabIndex: 5
+        props:
+          text: "Share… in the titlebar menu shows the invite."
+          verticalAlignment: middle
+    tray:
+      - id: t_share
+        kind: Share
+        name: share
+        props:
+          session: Shopping
+      - id: t_items
+        kind: Store
+        name: items
+        of: Item
+        props:
+          share: share
+    menus: []
+    code: |
+      import "gui/form" for Form
+
+      // Two people, one list (F16 § 14.3). share is a tray Share: the form
+      // hosts a YoreLink session when it loads (Share… in the titlebar menu
+      // shows the invite; a copy with the invite in share's Invite row joins
+      // instead). items is a tray Store of Item records shared through it:
+      // everyone in the session holds the same records, a tick here lands
+      // there, and undo takes back only your own changes. The status line
+      // follows the session's state and who is here.
+      import "gui/toolkit" for Input, KeySample
+      import "system/identity" for Identity
+
+      class ShoppingForm is Form {
+        entryKeyDown(e as KeySample(of Input)) {
+          if (e.key != "Enter") return
+          e.preventDefault()
+          var text = entry.value.trim()
+          if (text == "") return
+          var me = Identity.me().screenName
+          items.add(Item.new(text, me == null ? "?" : me))
+          entry.value = ""
+        }
+      }
+modules: []
+records:
+  - id: r_item
+    name: Item
+    fields:
+      - name: text
+        type: String
+      - name: who
+        type: String
+      - name: bought
+        type: Bool
+        default: "false"

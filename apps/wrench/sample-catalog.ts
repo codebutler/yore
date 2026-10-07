@@ -67,7 +67,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description: "Timers.every ticks a display; Start/Stop and Reset with access keys.",
+    description: "A tray Timer counts into a Signal; a bound readout shows it. Access keys.",
     icon: "alarm-clock",
   },
   {
@@ -208,6 +208,30 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Beat Box",
     description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",
     icon: "music",
+  },
+  {
+    file: "rolodex.wrench",
+    title: "Rolodex",
+    description: "Master/detail over a Store: linked detail boxes, rules as problems, History.",
+    icon: "user",
+  },
+  {
+    file: "shopping-list.wrench",
+    title: "Shopping List",
+    description: "Two people, one list: a tray Share hosts a session, a Store shares through it.",
+    icon: "user-plus",
+  },
+  {
+    file: "habits.wrench",
+    title: "Habits",
+    description: "A Store, a Timer and queries: one-way row formulas, a module's streak.",
+    icon: "check-double",
+  },
+  {
+    file: "todo-form.wrench",
+    title: "Todo (Form)",
+    description: "The to-do list designed: a Repeater over a tray Signal of Todo records.",
+    icon: "checklist",
   },
   {
     file: "todo-code.wrench",

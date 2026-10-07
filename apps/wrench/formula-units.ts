@@ -1,0 +1,204 @@
+// Formula units (F16 § 11.1): every Properties formula — a control's bound
+// row, a tray Computed's Formula, a tray Signal's Value — is a unit of the
+// language service, `scratch` (it sees the program; the program does not
+// see it) and `formula` (indexed for references and rename, listed in
+// Problems). Its id names the form, the object and the row, so the view can
+// put a diagnostic or a reference back on the row it came from.
+
+import type { SourceUnit } from "../../sdk/wren/language/types.ts";
+import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { TrayItemSpec } from "../../sdk/wren/runtime/tray-model.ts";
+
+export const FORMULA_PREFIX = "formula:";
+
+export interface FormulaUnitRef {
+  readonly formId: string;
+  /** A control's id (with `key`) or a tray item's id. */
+  readonly objectId: string;
+  /** The bound row of a control; `formula` or `value` for a tray item. */
+  readonly key: string;
+}
+
+export function formulaUnitId(ref: FormulaUnitRef): string {
+  return `${FORMULA_PREFIX}${ref.formId}/${ref.objectId}/${ref.key}`;
+}
+
+export function parseFormulaUnit(id: string): FormulaUnitRef | null {
+  if (!id.startsWith(FORMULA_PREFIX)) return null;
+  const [formId, objectId, key] = id.slice(FORMULA_PREFIX.length).split("/");
+  if (!formId || !objectId || !key) return null;
+  return { formId, objectId, key };
+}
+
+/** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
+function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: string): string {
+  const row =
+    key === "formula" || key === "value" ? "" : `.${key[0]!.toUpperCase()}${key.slice(1)}`;
+  return `${form.form.name} ▸ ${object.name}${row}`;
+}
+
+/** Every formula of one form as units. */
+export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
+  const out: SourceUnit[] = [];
+  for (const c of doc.controls)
+    for (const [key, bind] of Object.entries(c.binds ?? {}))
+      out.push({
+        id: formulaUnitId({ formId, objectId: c.id, key }),
+        source: bind.formula,
+        label: unitLabel(doc, c, key),
+        scratch: true,
+        formula: true,
+      });
+  for (const t of doc.tray ?? []) {
+    if (t.kind === "Computed")
+      out.push({
+        id: formulaUnitId({ formId, objectId: t.id, key: "formula" }),
+        source: t.formula ?? "",
+        label: unitLabel(doc, t, "formula"),
+        scratch: true,
+        formula: true,
+      });
+    else if (t.kind === "Signal" && t.value)
+      out.push({
+        id: formulaUnitId({ formId, objectId: t.id, key: "value" }),
+        source: t.value,
+        label: unitLabel(doc, t, "value"),
+        scratch: true,
+        formula: true,
+      });
+  }
+  return out;
+}
+
+/** Every formula of the project as units. */
+export function formulaUnits(project: ProjectDoc): SourceUnit[] {
+  return [...project.forms, ...project.userControls].flatMap((f) => formFormulaUnits(f.id, f.doc));
+}
+
+/** The form a formula unit belongs to, or null for any other unit. */
+export function formulaForm(
+  project: ProjectDoc,
+  unit: string,
+): { id: string; doc: FormDoc } | null {
+  const ref = parseFormulaUnit(unit);
+  if (!ref) return null;
+  return [...project.forms, ...project.userControls].find((f) => f.id === ref.formId) ?? null;
+}
+
+// ── Static cycles (§ 2.4, § 11.3) ────────────────────────────────────────
+// Nodes are a form's bindings (`control.key`) and its tray items; an edge
+// goes from a formula to each form member it names at a chain head (a tray
+// item, or a control — whose bound rows it then depends on), and from a
+// two-way row's cell to the row. Tarjan finds the strongly connected
+// components; each member of a cycle gets the path.
+
+const NAME_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+/** The identifiers a formula names at a chain head (not after a `.`). */
+export function headNames(formula: string): string[] {
+  const out: string[] = [];
+  // Strings are skipped (an interpolation's `%(…)` is inside one — read it).
+  const text = formula.replace(/"(?:[^"\\]|\\.)*"/g, (s) => {
+    const inner = [...s.matchAll(/%\(([^)]*)\)/g)].map((m) => m[1]).join(" ");
+    return " ".repeat(Math.max(0, s.length - inner.length - 1)) + inner + " ";
+  });
+  let last = -1;
+  for (const m of text.matchAll(NAME_RE)) {
+    const before = text.slice(last + 1, m.index).trimEnd();
+    if (!before.endsWith(".")) out.push(m[0]);
+    last = m.index + m[0].length - 1;
+  }
+  return out;
+}
+
+export interface BindingCycle {
+  /** The units on the cycle, in order. */
+  readonly units: readonly string[];
+  /** The names, for the message: `left → total → left`. */
+  readonly path: string;
+}
+
+/** The static cycles among one form's formulas. */
+export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
+  interface Node {
+    readonly id: string;
+    readonly name: string;
+    readonly unit: string | null;
+    readonly names: readonly string[];
+  }
+  const nodes = new Map<string, Node>();
+  const byName = new Map<string, string[]>();
+  const add = (node: Node) => {
+    nodes.set(node.id, node);
+    byName.set(node.name, [...(byName.get(node.name) ?? []), node.id]);
+  };
+  for (const t of doc.tray ?? []) {
+    const key = t.kind === "Computed" ? "formula" : t.kind === "Signal" ? "value" : null;
+    const text = key === "formula" ? t.formula : key === "value" ? t.value : undefined;
+    add({
+      id: t.id,
+      name: t.name,
+      unit: key && text ? formulaUnitId({ formId, objectId: t.id, key }) : null,
+      // A Signal's Value runs once: it does not depend on anything live.
+      names: key === "formula" ? headNames(text ?? "") : [],
+    });
+  }
+  for (const c of doc.controls)
+    for (const [key, bind] of Object.entries(c.binds ?? {})) {
+      const id = `${c.id}.${key}`;
+      add({
+        id,
+        name: c.name,
+        unit: formulaUnitId({ formId, objectId: c.id, key }),
+        names: headNames(bind.formula),
+      });
+      // A two-way row writes the cell its chain lands on (`store.selection`,
+      // `item.done`), never the object the chain starts from, and nothing a
+      // formula reads can be written by a row except that cell — so the
+      // write-back adds no edge. (Modelled as head → row it made every
+      // Repeater whose Selected links into the Store its Items read a cycle.)
+    }
+  const edges = (id: string): string[] =>
+    (nodes.get(id)?.names ?? []).flatMap((name) => byName.get(name) ?? []).filter((x) => x !== id);
+  // Tarjan.
+  let index = 0;
+  const at = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const on = new Set<string>();
+  const cycles: BindingCycle[] = [];
+  const visit = (v: string): void => {
+    at.set(v, index);
+    low.set(v, index);
+    index++;
+    stack.push(v);
+    on.add(v);
+    for (const w of edges(v)) {
+      if (!at.has(w)) {
+        visit(w);
+        low.set(v, Math.min(low.get(v)!, low.get(w)!));
+      } else if (on.has(w)) low.set(v, Math.min(low.get(v)!, at.get(w)!));
+    }
+    if (low.get(v) === at.get(v)) {
+      const component: string[] = [];
+      let w: string;
+      do {
+        w = stack.pop()!;
+        on.delete(w);
+        component.push(w);
+      } while (w !== v);
+      const self = component.length === 1 && edges(v).includes(v);
+      if (component.length > 1 || self) {
+        const ordered = component.reverse();
+        const names = ordered.map((id) => nodes.get(id)!.name);
+        cycles.push({
+          units: ordered.map((id) => nodes.get(id)!.unit).filter((u): u is string => u !== null),
+          path: [...names, names[0]!].join(" → "),
+        });
+      }
+    }
+  };
+  for (const id of nodes.keys()) if (!at.has(id)) visit(id);
+  return cycles;
+}

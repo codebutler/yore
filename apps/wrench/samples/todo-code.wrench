@@ -12,20 +12,10 @@ modules:
       // code from the toolkit's widgets, and signals keep it current — the
       // list is a Signal of Todos, each() keeps one row per Todo, a property
       // given a formula (a Computed) follows it, and a Checkbox linked to a
-      // Todo's done cell writes it back when ticked.
+      // Todo's done cell writes it back when ticked. Todo is the project's
+      // Record (the Explorer's Records folder): its text and done are cells.
       import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Label, Spacer
       import "std/signal" for Signal
-
-      // One thing to do: its text, and whether it is done (a Signal, so what
-      // reads it runs again when it changes).
-      class Todo {
-        construct new(text) {
-          _text = text
-          _done = Signal.new(false)
-        }
-        text { _text }
-        done { _done }
-      }
 
       class Main {
         static run() {
@@ -47,8 +37,9 @@ modules:
           // One row per Todo. A Todo kept in the list keeps its row (and its
           // tick); a new one gets a row of its own.
           var list = Column.new().gap(4).each(todos) {|todo|
-            // Two ways: the cell drives the tick, and a tick writes the cell.
-            var box = Checkbox.new(todo.text).linkChecked(todo.done)
+            // The caption follows the text cell; the tick is linked both ways:
+            // the cell drives it, and a tick writes the cell.
+            var box = Checkbox.new().bindText(todo.text).linkChecked(todo.done)
             var remove = Button.new("Remove")
             remove.onClick {|e| todos.set(todos.value.where {|t| t != todo }.toList) }
             return Row.new().gap(8).children([box, Spacer.new(), remove])
@@ -73,3 +64,12 @@ modules:
           ]).show()
         }
       }
+records:
+  - id: r_todo
+    name: Todo
+    fields:
+      - name: text
+        type: String
+      - name: done
+        type: Bool
+        default: "false"

@@ -136,7 +136,7 @@ describe("every public widget is a Toolbox control", () => {
 
   test("each placeable widget has designer metadata and a Toolbox tool", () => {
     expect(placeable.length).toBeGreaterThanOrEqual(28);
-    const designed = new Set(DESIGNER_CONTROLS.map((c) => c.widget));
+    const designed = new Set(DESIGNER_CONTROLS.filter((c) => !c.tray).map((c) => c.widget));
     const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
     expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
     expect(placeable.map((d) => d.name).filter((n) => !inToolbox.has(n))).toEqual([]);

@@ -48,8 +48,18 @@
 
 import type { TypingLevel } from "../language/types.ts";
 import { findClass, outline, renameFormClass } from "./code-model.ts";
+import { formBasesSource, preludeForms } from "./prelude.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 import { readYaml, writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
+import {
+  dataRecordName,
+  parseRecordUnit,
+  recordNameShape,
+  recordRecord,
+  type RecordField,
+  type RecordRule,
+  type RecordUnit,
+} from "./record-model.ts";
 import {
   FormParseError,
   CLASS_NAME_RE,
@@ -548,6 +558,9 @@ export interface ProjectDoc {
    *  as one control. Its `form` spec is the surface: its class name, its
    *  size and its own events; its controls and code are a form's. */
   readonly userControls: readonly ProjectForm[];
+  /** Its Records (F16 § 3): project-level types, each generating a class
+   *  with a cell per field, a `<Name>Data` record and its rules. */
+  readonly records: readonly RecordUnit[];
 }
 
 function randomId(prefix: string): string {
@@ -556,6 +569,7 @@ function randomId(prefix: string): string {
 export const newFormId = () => randomId("f_");
 export const newModuleId = () => randomId("m_");
 export const newUserControlId = () => randomId("u_");
+export const newRecordId = () => randomId("r_");
 
 /** A new UserControl's class shell. */
 export function userControlCode(name: string): string {
@@ -621,6 +635,7 @@ export function blankProject(formId = "f_1"): ProjectDoc {
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
     userControls: [],
+    records: [],
   };
 }
 
@@ -658,6 +673,7 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
       },
     ],
     userControls: [],
+    records: [],
   };
 }
 
@@ -684,6 +700,11 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
   for (const u of p.userControls)
     if (u.id !== owner) out.set(u.doc.form.name, `the UserControl ${u.doc.form.name}`);
+  for (const r of p.records)
+    if (r.id !== owner) {
+      out.set(r.name, `the Record ${r.name}`);
+      out.set(dataRecordName(r.name), `the Record ${r.name}'s plain shape`);
+    }
   return out;
 }
 
@@ -782,6 +803,66 @@ export function selfPlacingUserControl(p: ProjectDoc): ProjectForm | null {
 
 /** A removed UserControl's placed instances stay on their forms, drawn as
  *  placeholders (registry.ts placeholderType) until one is back. */
+export function recordById(p: ProjectDoc, id: string): RecordUnit | undefined {
+  return p.records.find((r) => r.id === id);
+}
+
+/** A new, empty Record (`Record1`): fields and rules come from its editor. */
+export function addRecord(p: ProjectDoc, id = newRecordId()): { project: ProjectDoc; id: string } {
+  const name = freeName(p, "Record");
+  const unit: RecordUnit = { id, name, fields: [], rules: [] };
+  return { project: { ...p, records: [...p.records, unit] }, id };
+}
+
+/** A readable reason a Record name is unusable, or null. */
+export function validateRecordName(
+  p: ProjectDoc,
+  id: string,
+  name: string,
+  reserved: ReadonlySet<string> = new Set(),
+): string | null {
+  return (
+    recordNameShape(name) ??
+    validateClassName(name, reserved, projectNames(p, id), "a Record") ??
+    (projectNames(p, id).has(dataRecordName(name))
+      ? `${dataRecordName(name)} is already ${projectNames(p, id).get(dataRecordName(name))} in this project.`
+      : null)
+  );
+}
+
+/** Renames a Record (throws the reason when the name is unusable). Code
+ *  that names the old class is left to the diagnostics. */
+export function renameRecord(
+  p: ProjectDoc,
+  id: string,
+  name: string,
+  reserved?: ReadonlySet<string>,
+): ProjectDoc {
+  const unit = recordById(p, id);
+  if (!unit) return p;
+  if (unit.name === name) return p;
+  const problem = validateRecordName(p, id, name, reserved);
+  if (problem) throw new Error(problem);
+  return { ...p, records: p.records.map((r) => (r.id === id ? { ...r, name } : r)) };
+}
+
+/** A Record's fields and rules, as its editor leaves them. */
+export function setRecordSpec(
+  p: ProjectDoc,
+  id: string,
+  fields: readonly RecordField[],
+  rules: readonly RecordRule[],
+): ProjectDoc {
+  const unit = recordById(p, id);
+  if (!unit) return p;
+  return { ...p, records: p.records.map((r) => (r.id === id ? { ...r, fields, rules } : r)) };
+}
+
+export function removeRecord(p: ProjectDoc, id: string): ProjectDoc {
+  const records = p.records.filter((r) => r.id !== id);
+  return records.length === p.records.length ? p : { ...p, records };
+}
+
 export function removeUserControl(p: ProjectDoc, id: string): ProjectDoc {
   const userControls = p.userControls.filter((u) => u.id !== id);
   return userControls.length === p.userControls.length ? p : { ...p, userControls };
@@ -886,16 +967,27 @@ export interface SourceUnit {
 export interface ProjectSource {
   readonly source: string;
   readonly units: readonly SourceUnit[];
+  /** The generated lines before the first unit: the forms' base classes. */
+  readonly prefixLines: number;
 }
 
-/** Every module, then every form, as one Wren text: one compile, so any file
- *  can name a class another declares (a separate compile per file could not
- *  see a class declared by a later one). Each unit starts on a fresh line and
- *  keeps its own line numbers through `locateLine`. */
+/** The forms' generated base classes, then every module, then every form,
+ *  as one Wren text: one compile, so any file can name a class another
+ *  declares (a separate compile per file could not see a class declared by
+ *  a later one), and a form's tray and bound rows — in its base class —
+ *  can name a module's class. Each unit starts on a fresh line and keeps
+ *  its own line numbers through `locateLine`. */
 export function projectSource(p: ProjectDoc): ProjectSource {
   const parts: string[] = [];
   const units: SourceUnit[] = [];
   let line = 1;
+  const bases = formBasesSource(preludeForms(p.forms));
+  if (bases) {
+    const text = bases.endsWith("\n") ? bases : bases + "\n";
+    parts.push(text);
+    line += text.split("\n").length - 1;
+  }
+  const prefixLines = line - 1;
   const add = (id: string, kind: SourceUnit["kind"], name: string, code: string) => {
     const text = code.endsWith("\n") ? code : code + "\n";
     const lineCount = text.split("\n").length - 1;
@@ -906,7 +998,7 @@ export function projectSource(p: ProjectDoc): ProjectSource {
   for (const m of p.modules) add(m.id, "module", m.name, m.code);
   for (const u of p.userControls) add(u.id, "usercontrol", u.doc.form.name, u.doc.code);
   for (const f of p.forms) add(f.id, "form", f.doc.form.name, f.doc.code);
-  return { source: parts.join(""), units };
+  return { source: parts.join(""), units, prefixLines };
 }
 
 /** A combined-source line back in its unit's own numbering. A line past the
@@ -916,7 +1008,7 @@ export function locateLine(
   units: readonly SourceUnit[],
   line: number,
 ): { unit: SourceUnit; line: number } | null {
-  if (!units.length || line < 1) return null;
+  if (!units.length || line < units[0]!.startLine) return null;
   for (const unit of units)
     if (line < unit.startLine + unit.lineCount) return { unit, line: line - unit.startLine + 1 };
   const last = units[units.length - 1]!;
@@ -942,6 +1034,7 @@ export function serializeProject(p: ProjectDoc): string {
     ...(p.userControls.length
       ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
       : {}),
+    ...(p.records.length ? { records: p.records.map(recordRecord) } : {}),
   };
   return writeYaml(ordered);
 }
@@ -986,6 +1079,13 @@ export function parseProject(text: string): ProjectDoc {
     const at = `userControls[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
     return { id: str(entry.id, `${at}id`), doc: parseUserControlRecord(entry, at) };
+  });
+  const rawRecords = raw.records ?? [];
+  if (!Array.isArray(rawRecords)) throw new FormParseError("records must be an array.");
+  const records: RecordUnit[] = rawRecords.map((entry: unknown, i) => {
+    const at = `records[${i}].`;
+    if (!isRecord(entry)) throw new FormParseError(`records[${i}] must be an object.`);
+    return parseRecordUnit(entry, at);
   });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;
@@ -1038,6 +1138,11 @@ export function parseProject(text: string): ProjectDoc {
     for (const c of u.doc.controls)
       if (c.name) claim(own, c.name, `on ${u.doc.form.name} are named`);
   }
+  for (const r of records) {
+    claim(ids, r.id, "have the id");
+    claim(names, r.name, "are named");
+    claim(names, dataRecordName(r.name), "are named");
+  }
   const startup = typeof info.startup === "string" ? info.startup : "";
   const project: ProjectInfo = {
     name: typeof info.name === "string" ? info.name : "",
@@ -1052,7 +1157,7 @@ export function parseProject(text: string): ProjectDoc {
     ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
     ...(info.checkTypes === true ? { checkTypes: true } : {}),
   };
-  return { version: PROJECT_VERSION, project, forms, modules, userControls };
+  return { version: PROJECT_VERSION, project, forms, modules, userControls, records };
 }
 
 /**
@@ -1119,12 +1224,22 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     unitList.every((u, i) => u === prev.userControls[i])
       ? prev.userControls
       : unitList;
+  const oldRecords = new Map(prev.records.map((r) => [r.id, r]));
+  const recordList = next.records.map((r) => {
+    const was = oldRecords.get(r.id);
+    return was && sameRecord(was, r) ? was : r;
+  });
+  const records =
+    recordList.length === prev.records.length && recordList.every((r, i) => r === prev.records[i])
+      ? prev.records
+      : recordList;
   if (
     project === prev.project &&
     forms === prev.forms &&
     modules === prev.modules &&
-    userControls === prev.userControls
+    userControls === prev.userControls &&
+    records === prev.records
   )
     return prev;
-  return { ...next, project, forms, modules, userControls };
+  return { ...next, project, forms, modules, userControls, records };
 }

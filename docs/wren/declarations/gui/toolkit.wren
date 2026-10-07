@@ -572,7 +572,7 @@ class Widget is WidgetNode {
 
   // Shows the widget (or, given false, hides it: a hidden widget takes no
   // space).
-  visible=(value as Bool)
+  visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Paints the widget's background a colour (null: its own default again). A
   // theme colour stays live: it follows dark mode and the accent.

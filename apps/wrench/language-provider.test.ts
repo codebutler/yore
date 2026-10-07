@@ -858,3 +858,45 @@ describe("Star Rating: what a UserControl exposes (F15.3)", () => {
     ]);
   });
 });
+
+describe("Records (F16 § 3): the project's Todo in Todo (Code)", () => {
+  let p: ProjectDoc;
+  let svc: WrenLanguageService;
+  beforeAll(async () => {
+    p = await sample("todo-code.wrench");
+    svc = serviceFor(p);
+  });
+
+  test("the Record is a class: Todo.new and from complete; a field is a Signal of its type", () => {
+    const line = "todos.set(todos.value + [Todo.new(text)])";
+    const todo = cell(svc, p, "m_main", line, "Todo");
+    expect(todo.hover?.detail).toContain("The Record Todo");
+    expect(todo.definition).toEqual({ kind: "declaration", className: "Todo" });
+    const members = completionMembersAt(
+      svc.completionScope("m_main"),
+      ["Todo"],
+      at(p, "m_main", line, "Todo").line,
+    );
+    expect(members?.map((m) => m.name)).toEqual(expect.arrayContaining(["new", "from"]));
+    const done = cell(svc, p, "m_main", "linkChecked(todo.done)", "todo.done");
+    expect(done.hover?.text).toContain("Signal(of Bool)");
+    expect(done.members).toEqual(expect.arrayContaining(["value", "set", "get"]));
+    const text = cell(svc, p, "m_main", "bindText(todo.text)", "todo.text");
+    expect(text.hover?.text).toContain("Signal(of String)");
+    expect(svc.diagnostics("m_main")).toEqual([]);
+  });
+
+  test("data is the Record's plain shape: a key it lacks is an unknown-key", () => {
+    const main = p.modules[0]!;
+    const code = main.code.replace(
+      "class Main {",
+      'class Main {\n  static peek() { System.print(Todo.new("x").data["nmae"]) }',
+    );
+    const withPeek: ProjectDoc = { ...p, modules: [{ ...main, code }] };
+    const service = serviceFor(withPeek);
+    const marks = service.diagnostics("m_main");
+    expect(marks.map((d) => [d.code, d.message])).toEqual([
+      ["unknown-key", expect.stringContaining("nmae")],
+    ]);
+  });
+});

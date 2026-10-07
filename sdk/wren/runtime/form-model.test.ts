@@ -509,6 +509,7 @@ describe("F3 controls", () => {
       "iconGridLabel1",
       "listRow1",
       "propertyGrid1",
+      "repeater1",
       "select1",
       "selectList1",
       "sidebar1",
@@ -667,6 +668,7 @@ describe("presentation", () => {
       "IconGridLabel",
       "ListRow",
       "PropertyGrid",
+      "Repeater",
       "Select",
       "SelectList",
       "Sidebar",
@@ -771,6 +773,7 @@ describe("presentation", () => {
       Slide: "PlayLink",
       TerminalSurface: "Data",
       Wasm4Console: "OpenFileRequested",
+      Repeater: "SelectionChange",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

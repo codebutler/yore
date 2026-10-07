@@ -42,6 +42,8 @@ export {
   type PathPropertySpec,
   type NumberPropertySpec,
   type PropertyEdit,
+  type PropertyBinding,
+  type PropertyFormulaRequest,
   type PropertyPathRequest,
   type PropertySection,
   type PropertySpec,
@@ -135,6 +137,7 @@ export type {
   DesignTool,
   DesignChange,
   DesignHandle,
+  DesignConnect,
   DesignContextMenu,
   DesignHandleDoubleClick,
 } from "./internal/widgets/design-surface.ts";

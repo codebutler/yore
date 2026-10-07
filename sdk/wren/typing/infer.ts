@@ -63,6 +63,18 @@ export function unify(declared: Type, actual: Type, into: Bindings, env: TypeEnv
       return;
     case "class": {
       if (!declared.args?.length || declared.static) return;
+      // `Class(of T)` given the class itself binds T to its instances:
+      // `Store.new(Todo)` is a `Store(of Todo)` (F16 decision 13).
+      if (declared.name === "Class" && declared.args.length === 1) {
+        if (actual.kind === "class" && actual.static)
+          unify(
+            declared.args[0]!,
+            { kind: "class", name: actual.name, ...(actual.args ? { args: actual.args } : {}) },
+            into,
+            env,
+          );
+        return;
+      }
       const given = nonNull(actual);
       if (!given || given.kind !== "class" || given.static) return;
       const at = asAncestor(given, declared.name, env);

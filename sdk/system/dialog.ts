@@ -43,7 +43,6 @@
  */
 
 import { calculatedLength, environmentLength, px } from "../gui/toolkit.ts";
-import { setWindowCloseAction } from "./windows/internal/window-policy-state.ts";
 
 import { Color } from "../std/color.ts";
 import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
@@ -540,18 +539,17 @@ export function progressDialog(
         noResize: true,
         noTaskButton: true,
         body: [bodyBox, btnsBox],
-      }).then((w) => {
-        win = w;
-        if (settled) {
-          // Cancelled/closed before the mount resolved — tear the window down.
-          destroyFn?.(win);
-          return;
-        }
         // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
-        // closeWindow recursion). No global Esc handler: this
+        // closeWindow recursion). A mount option, so the action is on the
+        // window from the moment the desktop lists it: a × pressed while the
+        // mount is still finishing cancels too. No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        setWindowCloseAction(w, () => doCancel());
+        onClose: () => doCancel(),
+      }).then((w) => {
+        win = w;
+        // Cancelled/closed before the mount resolved — tear the window down.
+        if (settled) destroyFn?.(win);
       });
     },
   );

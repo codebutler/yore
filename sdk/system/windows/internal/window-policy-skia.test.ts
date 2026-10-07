@@ -39,6 +39,8 @@ import {
   showWindowGroup,
 } from "../../windows.ts";
 import { progressDialog } from "../../dialog.ts";
+import { on } from "../../bus.ts";
+import { TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 import { isOnCurrentWorkspace, moveWindowToDesktop } from "../../desktops.ts";
 
 const kit = await init({
@@ -248,6 +250,30 @@ test("a progress dialog's titlebar close cancels it on the native renderer", asy
     expect(cancelled).toBe(1);
     expect(dialog!.lifecycle).toBe("disposed");
   } finally {
+    d.dispose();
+  }
+});
+
+test("a progress dialog closed while its mount is still finishing cancels too", async () => {
+  const d = await desktop();
+  const closes: Promise<boolean>[] = [];
+  // The desktop lists a window (and announces it) before its mount resolves.
+  const stop = on<Window>(TOPIC_WINDOW_OPENED, (win) => {
+    if (win.app() === "dialog") closes.push(closeWindow(win));
+  });
+  try {
+    let cancelled = 0;
+    progressDialog({ title: "Copying", message: "Working" }, () => {
+      cancelled++;
+    });
+    for (let i = 0; i < 50 && !closes.length; i++) await d.settle(10);
+    expect(closes).toHaveLength(1);
+    expect(await closes[0]).toBe(true);
+    for (let i = 0; i < 50 && d.system.windows().length; i++) await d.settle(50);
+    expect(cancelled).toBe(1);
+    expect(d.system.windows()).toEqual([]);
+  } finally {
+    stop();
     d.dispose();
   }
 });

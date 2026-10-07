@@ -90,10 +90,16 @@ export class SkiaRichParagraph {
     return lines.length - 1;
   }
 
-  hitLine(index: number, x: number): { readonly offset: number; readonly affinity: -1 | 1 } {
+  /** `source` picks between the authored boundaries of collapsed white space
+   * at the hit: a line's end is before a trailing space it does not show. */
+  hitLine(
+    index: number,
+    x: number,
+    source: -1 | 1 = 1,
+  ): { readonly offset: number; readonly affinity: -1 | 1 } {
     const line = Number.isInteger(index) ? this.shape.getLineMetrics()[index] : undefined;
     if (!line || !Number.isFinite(x)) throw new RangeError("Invalid rich visual line hit");
-    const offset = this.hit(x, line.baseline + (line.descent - line.ascent) / 2);
+    const offset = this.hit(x, line.baseline + (line.descent - line.ascent) / 2, source);
     return { offset, affinity: this.line(offset, 1) === index ? 1 : -1 };
   }
 

@@ -3542,7 +3542,7 @@ with `docs/repros/rich-block-margins.mjs` at a 200px content width:
 
 | Block | Font | Margins | Colour |
 |---|---|---|---|
-| H1 | 700 25.2px / 37.8px | 12.6px 0 7.56px | inherited (light); `accent / 0.35` (dark, base sheet's global `h1`) |
+| H1 | 700 25.2px / 37.8px | 12.6px 0 7.56px | inherited (light); `accent / 0.35` (dark, base sheet's global `h1` — since removed, see "Leaked global heading rules removed") |
 | H3 | 700 16.8px / 25.2px | 8.4px 0 5.04px | inherited |
 | H4–H6 | 700, UA sizes (14 / 11.62 / 9.38px) | 0 (base reset) | inherited |
 
@@ -3561,3 +3561,27 @@ colour, so a scheme change repaints it.
 H2 stays rejected: it also inherits the global `h2` rule (Cairo, uppercase,
 0.15em spacing, 0.45 opacity). Blockquote and pre need border and background
 painting the paragraph plan does not model yet, so they stay rejected too.
+
+### Leaked global heading rules removed
+
+Decision (Eric): the dark-mode H1 tint is a bug to fix, not a context to
+reproduce. The desktop base sheet (`dom/base-styles.ts`) carried the old
+homepage's heading styles as bare selectors: `h2 { Cairo 16px/500, 0.15em,
+uppercase, fg / 0.45 }` with dark `h2 { fg / 0.95 }`, a dark-only
+`h1 { accent / 0.35 }` left behind when the homepage footer `h1` was deleted,
+and `#content h2` hover/divider rules. The base sheet is adopted into every
+window root, so the bare rules reached Page's editor. A census
+(`docs/repros/heading-census.mjs`) of every `<h1>`/`<h2>` in the document and
+all shadow roots, with Help, Blog, Mail, Tasks and Page open, found only
+Page's headings: the toolkit `Heading` widget is a `div` with a heading role,
+`#content` now holds only windows (whose bodies are shadow roots), and web
+content lives in its own documents. All of those rules are removed; the
+unrelated `#content p` / `.subtitle` / `.links` homepage rules are left as
+they were (they match nothing in a window body).
+
+Page in Chromium after the change: H1 700 25.2px Times in the foreground in
+both modes; H2 700 20.3px / 30.45px Times, margins 10.15px / 6.09px, no
+transform or extra spacing. The native compiler dropped its adaptive H1 tint
+and now admits H2 (`<p>a</p><h2>Two</h2><p>b</p><h1>One</h1><h2>Two</h2><p>z</p>`:
+Chromium tops 16 / 47.14 / 83.66 / 117.25 / 165.19 / 201.70, native within
+0.1px). Blockquote and pre remain rejected.

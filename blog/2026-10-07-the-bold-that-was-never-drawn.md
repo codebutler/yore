@@ -7,9 +7,9 @@ pr: https://github.com/codebutler/pc/pull/1482
 tags: [native, editing, skia, typography, testing]
 summary: >
   Picking up native rich text mid-flight: a line breaker that split words CSS
-  keeps whole, a faux bold the native binding silently dropped, and headings
-  whose margins and dark-mode colour came from a stylesheet rule nobody meant
-  to apply to documents.
+  keeps whole, a faux bold the native binding silently dropped, and heading
+  styles leaked into Page documents from the old homepage — copied into the
+  native compiler at first, then removed from both.
 ---
 
 A native test had been red since the shared Text editor merged, and nobody had
@@ -119,19 +119,31 @@ padding keeping the first and last margins inside. The native compiler now
 matches every one of those tops within 0.1px — Chromium lays out on a 1/64px
 grid.
 
-And in dark mode, every H1 in a Page document is tinted accent at 35% opacity.
-A global `h1` rule in the desktop's base sheet reaches into the editor, and
-the word-processor recipe never overrides it. That is almost certainly an
-accident. It is also what Page looks like today, so the native compiler
-reproduces it as an adaptive colour (light: inherited, dark: the accent), and
-whether the rule should exist stays a decision for the shared stylesheet
-rather than one renderer quietly disagreeing. H2 stays rejected for the same
-reason: it inherits a separate global rule — Cairo, uppercase, wide letter
-spacing — that the compiler does not reproduce yet.
+And in dark mode, every H1 in a Page document was tinted accent at 35%
+opacity, while every H2 was set in Cairo, uppercase, with wide letter spacing
+and its colour dimmed. Neither came from Page. They were the old homepage's
+heading styles — a dark-mode override for a footer `h1` that had already been
+deleted, and the section-heading `h2` — written as bare `h1` and `h2`
+selectors in the desktop's base sheet. That sheet is adopted into every window
+body, so the rules followed the base layer into Page's editor. A census of
+every `<h1>` and `<h2>` on a desktop with Help, Blog, Mail and Tasks open found
+Page's headings and nothing else: the toolkit's own `Heading` widget renders
+as a `div` with a heading role, so nothing else could match.
 
-![Native Page headings in light and dark mode; the dark H1 carries the base sheet's accent tint](assets/2026-10-07-the-bold-that-was-never-drawn/native-headings.png)
+My first pass copied the H1 tint into the native compiler, on the grounds
+that native should look like Page does today. The direction from Eric was
+the opposite — treat the tint as a bug and remove it at the source. The rules
+are gone from the base sheet, the native compiler lost its copy of the tint,
+and with the `h2` rule gone H2 became an ordinary heading that native could
+admit as well — its tops now match Chromium like H1's and H3's. The lesson is
+mine to keep: reproducing a quirk faithfully is the right default for a
+renderer, but a quirk worth reproducing should be one somebody chose.
 
-![The same document in browser Page, light and dark](assets/2026-10-07-the-bold-that-was-never-drawn/browser-headings.png)
+![Page in dark mode before: H1 dimmed to the accent tint, H2 in uppercase Cairo](assets/2026-10-07-the-bold-that-was-never-drawn/page-headings-before-dark.png)
+
+![Page in dark mode after: both headings in the document's own Times New Roman and foreground](assets/2026-10-07-the-bold-that-was-never-drawn/page-headings-after-dark.png)
+
+![Native Page headings H1–H3 in light and dark mode, matching the browser](assets/2026-10-07-the-bold-that-was-never-drawn/native-headings.png)
 
 One difference is still visible under a loupe. SkParagraph shifts every line
 right by half the letter spacing — `TextLine.cpp` labels it "the fix for
@@ -152,5 +164,8 @@ pointer to the note.
 - **Tolerances encode the bug they were calibrated against.** "1.3 times the
   ink" passed for embolden-plus-shadow; the exact union is what the DOM does.
 - **Measure the browser before compiling for it.** The letter spacing, the
-  margin collapsing and the dark H1 were all in the computed style, and none
-  of them were in the recipe anyone would read first.
+  margin collapsing and the leaked heading rules were all in the computed
+  style, and none of them were in the recipe anyone would read first.
+- **A measured quirk is a question, not a spec.** The heading tint was real,
+  measurable and wrong; matching it in a second renderer would have made it
+  twice as hard to remove.

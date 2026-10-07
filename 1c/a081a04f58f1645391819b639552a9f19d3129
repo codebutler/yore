@@ -1,0 +1,45 @@
+sdk/gui/internal/widgets/list-scheduling.test.ts
+  s_14381e875138e7::t_b8128999686d8a 3,7,23
+sdk/wren/generated/gui/lists/Lists.ts
+  s_14381e875138e7::t_be1c8db690ecfb 14
+apps/cards/view.ts
+  s_14381e875138e7::t_3949ca3877adda 3
+scripts/migrate-list-widgets.mjs
+  s_14381e875138e7::t_be1c8db690ecfb 15-25,33
+sdk/gui/internal/widgets/list-view.test.ts
+  s_14381e875138e7::t_e23615fa9b5b64 4,72-94
+  s_14381e875138e7::t_99b46cdbf2bc58 95
+scripts/migrate-list-widgets.test.js
+  s_14381e875138e7::t_be1c8db690ecfb 31-33,41
+  s_14381e875138e7::t_b8128999686d8a 34-40
+sdk/gui/internal/widgets/list-view-row.ts
+  s_14381e875138e7::t_0382cc8b1207ff 10,17-20
+  s_14381e875138e7::t_e23615fa9b5b64 28,30-32
+  s_14381e875138e7::t_3949ca3877adda 29
+  s_14381e875138e7::t_237446ac64c3de 21-22
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_14381e875138e7::t_be1c8db690ecfb 1,483,577-584,861-862,864,1587-1588,1611-1628,1636,1641-1642,1649-1650
+sdk/gui/internal/widgets/list-view.ts
+  s_14381e875138e7::t_e23615fa9b5b64 35,207-213,265,394-396,403,406,793,798-799,801,803-814,816-822,850,900,910,914,955,994,998
+  s_14381e875138e7::t_3949ca3877adda 291,298,327,674-684
+  s_14381e875138e7::t_dae80f25c3eb0c 410-412
+  s_14381e875138e7::t_d7ee40a0c26ae3 685-686
+scripts/e2e/retained-dom-renderer.mjs
+  s_14381e875138e7::t_be1c8db690ecfb 2770-2771,3104,3110,3117-3118,3121,3124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ca081a04f58f1645391819b639552a9f19d3129",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

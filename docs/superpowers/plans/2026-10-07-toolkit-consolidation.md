@@ -187,7 +187,7 @@ callback a worker VM cannot answer, so it carries `@wren-hidden` (the first
 in the tree; Wren lists draw ListViewItems). `ListViewRow` is the row a
 template fills (`leading`/`trailing`/`rule`), made only by the list (private
 constructor). Virtualization is `virtual(opts)` or automatic past
-`AUTO_VIRTUAL_ROWS`; Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
+`AUTO_VIRTUAL_ROWS` (default rows only — a template's rows have no known height); Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
 `onContentHeightChange` stay. `picking(false)` keeps the hover wash for rows
 that are not choices (Tasks, the installer, Filer's columns). `Listbox` (the
 popup) got a private constructor behind `openListbox`, and the G1.5 gate's
@@ -198,3 +198,12 @@ things: never list a Wren core name as a replaced class (a first run renamed
 and type-alias renames (`SelectListItem` → `ListViewItem`, the event classes)
 apply to Wren files too. Eleven standalone ListRow sites and the three
 VirtualList pull-protocol sites were rewritten by hand onto templates.
+
+Review follow-ups on PR 4: a templated row follows a replaced item (its
+content has a reactive scope of its own; `render` also gets the row's index);
+a windowed list sizes its window from the measured viewport; keyboard
+reveals coalesce on the owning clock; and the direct draws in
+`template()`/`virtual()` are `untrack`ed — drawing inside the caller's effect
+made the Installer's page effect depend on the list it was building (a
+5,706-ListView loop the host-driver smoke caught as a stale-attachment page
+error). The lesson is now a bullet in `.claude/rules/gui-apps.md`.

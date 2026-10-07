@@ -3,21 +3,21 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
+ * Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
  *
  * @example
  * ```wren
- * import "gui/lists" for ListBox
- * var names = ListBox.new(["Ada", "Grace"])
+ * import "gui/lists" for ListView
+ * var names = ListView.new().options(["Ada", "Grace"])
  * ```
  *
  * @example
  * ```ts
- * import { ListBox } from "../../sdk/gui/toolkit.ts";
- * const names = new ListBox(["Ada", "Grace"]);
+ * import { ListView } from "../../sdk/gui/toolkit.ts";
+ * const names = new ListView().options(["Ada", "Grace"]);
  * ```
  *
  * @wren-service
@@ -35,7 +35,6 @@ export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/wid
 export { ComboBox } from "./internal/widgets/combo-box.ts";
 export { FileList } from "./internal/widgets/file-list.ts";
 export { FolderList } from "./internal/widgets/folder-list.ts";
-export { ListBox } from "./internal/widgets/list-box.ts";
 export {
   IconGrid,
   type IconGridKeyInput,
@@ -44,7 +43,15 @@ export {
   type IconGridTileOptions,
 } from "./internal/widgets/icon-grid.ts";
 export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
-export { SelectList, type SelectListItem } from "./internal/widgets/select-list.ts";
+export {
+  ListView,
+  AUTO_VIRTUAL_ROWS,
+  type ListViewItem,
+  type ListKey,
+  type ListVirtualOptions,
+  type IndexRange,
+} from "./internal/widgets/list-view.ts";
+export { ListViewRow } from "./internal/widgets/list-view-row.ts";
 export { Select } from "./internal/widgets/select.ts";
 export {
   Tree,
@@ -58,14 +65,7 @@ export {
   type TreeSelection,
   type TreeSortOptions,
 } from "./internal/widgets/tree.ts";
-export { ListRow, type ListRowOptions } from "./internal/widgets/list-row.ts";
 export { Repeater, type RepeaterDirection } from "./internal/widgets/repeater.ts";
-export {
-  VirtualList,
-  type IndexRange,
-  type VirtualListOptions,
-  type VirtualListRowRequest,
-} from "./internal/widgets/virtual-list.ts";
 export {
   Sidebar,
   type SidebarGroup,

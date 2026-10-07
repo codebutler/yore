@@ -1387,16 +1387,16 @@ DragEnd and `basket`'s Drop wired in their Events:
 
 ```wren
 import "gui/toolkit" for DragStartSample, DropSample, DragEndSample
-import "gui/lists" for ListBox
+import "gui/lists" for ListView
 
-fruitDragStart(e as DragStartSample(of ListBox)) {
+fruitDragStart(e as DragStartSample(of ListView)) {
   if (fruit.selectedOption == null) return e.preventDefault()
   fruit.dragData = fruit.selectedOption
 }
-basketDrop(e as DropSample(of ListBox)) {
+basketDrop(e as DropSample(of ListView)) {
   if (e.data is String) basket.addOption(e.data)
 }
-fruitDragEnd(e as DragEndSample(of ListBox)) {
+fruitDragEnd(e as DragEndSample(of ListView)) {
   if (e.dropped) fruit.removeOptionAt(fruit.selectedIndex)
 }
 ```

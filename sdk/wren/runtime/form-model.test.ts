@@ -445,7 +445,7 @@ describe("F3 controls", () => {
       "checkbox1",
       "radio1",
       "comboBox1",
-      "listBox1",
+      "listView1",
       "slider1",
       "image1",
       "progress1",
@@ -500,14 +500,11 @@ describe("F3 controls", () => {
       "fileTile1",
       "iconGrid1",
       "iconGridLabel1",
-      "listRow1",
       "propertyGrid1",
       "repeater1",
       "select1",
-      "selectList1",
       "sidebar1",
       "tree1",
-      "virtualList1",
       "assistantCharacter1",
       "cardTable1",
       "glyph1",
@@ -587,7 +584,7 @@ describe("presentation", () => {
       "Checkbox",
       "Radio",
       "ComboBox",
-      "ListBox",
+      "ListView",
       "Slider",
       "Image",
       "Progress",
@@ -642,14 +639,11 @@ describe("presentation", () => {
       "FileTile",
       "IconGrid",
       "IconGridLabel",
-      "ListRow",
       "PropertyGrid",
       "Repeater",
       "Select",
-      "SelectList",
       "Sidebar",
       "Tree",
-      "VirtualList",
       "AssistantCharacter",
       "CardTable",
       "Glyph",
@@ -681,7 +675,7 @@ describe("presentation", () => {
       Input: "Input",
       TextArea: "Input",
       ComboBox: "Change",
-      ListBox: "Change",
+      ListView: "Change",
       Slider: "Input",
       FolderList: "Change",
       FileList: "Change",
@@ -759,7 +753,7 @@ describe("presentation", () => {
     expect(missing.defaultProps("gizmo1")).toEqual({});
     missing.build("design", {}).dispose();
     expect(() => missing.build("run", {})).toThrow(/not a control this project has/);
-    expect(BUILTIN_CONTROLS.find("listbox")?.type).toBe("ListBox");
+    expect(BUILTIN_CONTROLS.find("listview")?.type).toBe("ListView");
   });
 });
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Console, type ConsoleSubmission } from "./console.ts";
-import { VirtualList } from "./virtual-list.ts";
+import { ListView } from "./list-view.ts";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 
 function nodes(node: RenderSnapshot): RenderSnapshot[] {
@@ -198,7 +198,7 @@ test("large scrollback uses a bounded virtual tree; read-only sinks have no prom
     if (nodes(widget.snapshot()).some((node) => node.state.content.text === "line 2199")) break;
   }
   const rendered = nodes(widget.snapshot());
-  expect(rendered.some((node) => node.kind === "scroll-view")).toBe(true);
+  expect(rendered.some((node) => node.kind === "list")).toBe(true);
   expect(rendered.length).toBeLessThan(120);
   widget.clear().appendEntries({ kind: "stdout", text: "new session" });
   await settle();
@@ -458,7 +458,7 @@ test("virtualization restores a detached reader by entry, not the old pixel offs
   );
   await settle();
   await settle();
-  expect(nodes(widget.snapshot()).some((node) => node.kind === "scroll-view")).toBe(false);
+  expect(nodes(widget.snapshot()).some((node) => node.kind === "list")).toBe(false);
   renderer.emit({ type: "scroll", id: output, left: 0, top: 7900, width: 400, height: 8000 });
   renderer.emit({ type: "scroll", id: output, left: 0, top: 2000, width: 400, height: 8000 });
   renderer.commands.length = 0;
@@ -527,8 +527,8 @@ test("virtualization keeps a wrapped row instead of a pixel fraction", async () 
   await settle();
   await settle();
   const virtual = widget.childNodes[0]!.childNodes[0]!;
-  expect(virtual).toBeInstanceOf(VirtualList);
-  if (!(virtual instanceof VirtualList)) return;
+  expect(virtual).toBeInstanceOf(ListView);
+  if (!(virtual instanceof ListView)) return;
   expect(virtual.visibleRange().start).toBe(2);
   expect(
     renderer.commands.some((command) => command.type === "scroll-to" && command.top === 400),

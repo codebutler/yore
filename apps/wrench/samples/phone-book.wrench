@@ -59,7 +59,7 @@ forms:
         props:
           placeholder: Search
       - id: c_cards
-        type: ListBox
+        type: ListView
         name: cards
         x: 10
         y: 78

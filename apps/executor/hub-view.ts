@@ -22,14 +22,13 @@ import {
   FormRow,
   Icon,
   Img,
-  ListRow,
   Panel,
   Select,
   StatusBar,
   TabbedPane,
-  each,
   foregroundColor as fg,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
@@ -209,15 +208,21 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .onChange((value) => current.set(value));
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
-  const list = new Box().flexCol().grow().minW(0).scrollY();
-  each(
-    opts.apps,
-    (app) =>
-      new ListRow({ leading: appGlyph(app.icon), borderBottom: true })
-        .onClick(() => opts.onLaunch(app))
-        .children([new Text().grow().minW(0).text(app.name)]),
-    list,
-  );
+  const list = new ListView<string>()
+    .onChange((key) => {
+      const app = opts.apps.get().find((candidate) => candidate.key === key);
+      if (app) opts.onLaunch(app);
+    })
+    .template(
+      opts.apps,
+      (app: HubApp) => app.key,
+      (app, row) => {
+        row.leading(appGlyph(app.icon)).rule();
+        return new Text().grow().minW(0).text(app.name);
+      },
+    )
+    .grow()
+    .minW(0);
   const hint = new Text(
     "Double-click a classic Mac application in your files, or pick one here — each runs on its own.",
   )

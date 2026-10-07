@@ -12,8 +12,6 @@ import {
   Button,
   Icon,
   Input,
-  ListRow,
-  Repeater,
   Segmented,
   StatusBar,
   accentColor as accent,
@@ -22,6 +20,8 @@ import {
   warningColor as warn,
   type PressSample,
   Text,
+  ListView,
+  type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
@@ -43,7 +43,6 @@ import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
-import { each } from "../../sdk/gui/each.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -201,7 +200,14 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // One row per task, kept by identity: a task kept in the list keeps its
   // row's live DOM (the Repeater is the toolkit's row list; Tasks uses no
   // selection, so it stays a plain stack of ListRows).
-  const rows = each(visible, (task) => renderRow(task), new Repeater());
+  const rows = new ListView<string>()
+
+    .picking(false)
+    .template(
+      visible,
+      (task) => task.id,
+      (task, row) => renderRow(task, row),
+    );
   const listWrap = new Box("scroll-region")
     .flexCol()
     .grow()
@@ -240,9 +246,9 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // keyed on this row's own `isEditing` — toggling edit mode swaps only that
   // cell, and only for the affected row (the computed's value changes for no
   // one else).
-  function renderRow(t: Task): Box {
+  function renderRow(t: Task, row: ListViewRow): ListViewRow {
     const isEditing = computed(() => editing.get() === t.id);
-    return new ListRow()
+    return row
       .child(toggleView(t))
       .child(
         bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t)))

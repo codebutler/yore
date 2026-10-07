@@ -2615,12 +2615,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
-  constructorsOf(D.Listbox, {
-    new: (a, _c) =>
-      wrapListbox.wrap(
-        new M.Listbox(((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options)),
-      ),
-  }),
   constructorsOf(D.Popover, {
     new: (a, _c) =>
       wrapPopover.wrap(

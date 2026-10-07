@@ -35,12 +35,10 @@ import {
   Sidebar,
   SplitView,
   Dot,
-  ListRow,
   type SidebarGroup,
   type SidebarItemContext,
   type SidebarItemSpec,
   Widget,
-  each,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -48,6 +46,8 @@ import {
   percent,
   transparentColor as transparent,
   Text,
+  ListView,
+  type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -680,8 +680,7 @@ function beaconView(
   // (unread dot/weight, the "who · when" meta line, which can change as the
   // roster/subs update author names) is wired with its own effect scoped to
   // this row's widgets, so only that row's DOM updates in place.
-  function renderRow(ev: BeaconEvent): Widget {
-    const isSelected = computed(() => selectedPostId.get() === ev.id);
+  function renderRow(ev: BeaconEvent, row: ListViewRow): ListViewRow {
     const isUnread = computed(() => {
       dataTick.get();
       return !readIds.has(ev.id);
@@ -715,11 +714,7 @@ function beaconView(
     // is a two-line title+meta stack, so the leading unread dot aligns to
     // the top (near the title's baseline via its own .mT(6)) rather than
     // centering against the full two-line height.
-    const row = new ListRow({ leading: dot, borderBottom: true })
-      .bindSelected(isSelected)
-      .onClick(() => void openPost(ev.id))
-      .items("start")
-      .child(main);
+    row.leading(dot).rule().items("start").child(main);
     row.onRightClick((event) => {
       openPostMenu(event.x, event.y, ev);
     });
@@ -745,7 +740,11 @@ function beaconView(
     .opacity(0.6)
     .bindText(emptyMessage)
     .bindHidden(computed(() => !listEmpty.get()));
-  const listRows = each(feedEvents, renderRow, new Box().flexCol());
+  const listRows = new ListView<string>()
+
+    .bindValue(selectedPostId)
+    .onChange((id) => void openPost(id))
+    .template(feedEvents, (ev) => ev.id, renderRow);
   const list = new Box()
     .scrollY() // no border-right — the inner SplitView's divider replaces it
     .child(listEmptyBox)

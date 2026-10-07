@@ -45,9 +45,8 @@ import { InputDesign } from "./Input.ts";
 import { LcdDeviceDesign } from "./LcdDevice.ts";
 import { LineDesign } from "./Line.ts";
 import { LinkDesign } from "./Link.ts";
-import { ListBoxDesign } from "./ListBox.ts";
 import { ListDetailDesign } from "./ListDetail.ts";
-import { ListRowDesign } from "./ListRow.ts";
+import { ListViewDesign } from "./ListView.ts";
 import { MarkdownViewDesign } from "./MarkdownView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
@@ -64,7 +63,6 @@ import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { SearchFieldDesign } from "./SearchField.ts";
 import { SegmentedDesign } from "./Segmented.ts";
 import { SelectDesign } from "./Select.ts";
-import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { ShareStatusDesign } from "./ShareStatus.ts";
 import { SheetDesign } from "./Sheet.ts";
@@ -96,7 +94,6 @@ import { TreeDesign } from "./Tree.ts";
 import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
-import { VirtualListDesign } from "./VirtualList.ts";
 import { Wasm4ConsoleDesign } from "./Wasm4Console.ts";
 import { WebViewDesign } from "./WebView.ts";
 import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
@@ -146,9 +143,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   LcdDeviceDesign,
   LineDesign,
   LinkDesign,
-  ListBoxDesign,
   ListDetailDesign,
-  ListRowDesign,
+  ListViewDesign,
   MarkdownViewDesign,
   NavGroupDesign,
   NoticeDesign,
@@ -165,7 +161,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SearchFieldDesign,
   SegmentedDesign,
   SelectDesign,
-  SelectListDesign,
   ShapeDesign,
   ShareStatusDesign,
   SheetDesign,
@@ -197,7 +192,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   VectorCanvasDesign,
   VideoPlayerDesign,
   ViewToggleDesign,
-  VirtualListDesign,
   Wasm4ConsoleDesign,
   WebViewDesign,
   WindowFramePreviewDesign,

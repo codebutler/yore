@@ -1,5 +1,5 @@
 import { SelectionModel } from "/sdk/gui/internal/widgets/selection-model.ts";
-import { List } from "/sdk/gui/internal/widgets/list.ts";
+import { List } from "/sdk/gui/internal/widgets/list-view.ts";
 import { Separator } from "/sdk/gui/internal/widgets/separator.ts";
 import { Stack } from "/sdk/gui/internal/widgets/stack.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";

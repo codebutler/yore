@@ -1,0 +1,963 @@
+// Retained ListView widget: the one list of rows (toolkit consolidation PR
+// 4; it replaced List, ListBox, SelectList, VirtualList and ListRow). Items in,
+// rows out of a template, one selected row, keyboard navigation, and
+// virtualization for long lists.
+
+import { Style } from "../style.ts";
+import {
+  listNavigationIndex,
+  listNavigationKey,
+  listPageSize,
+  listViewportHeight,
+} from "../list-navigation.ts";
+import {
+  computed,
+  effect,
+  root as ownerRoot,
+  signal,
+  untrack,
+  type ReadSignal,
+} from "../../../std/signal.ts";
+import {
+  EMPTY_STRING_LIST,
+  addItem,
+  insertItem,
+  removeItemAt,
+  replaceItems,
+  selectIndex,
+  selectItem,
+  setItem,
+  setSorted,
+  type StringListState,
+} from "../string-list.ts";
+import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
+import { Box } from "./box.ts";
+import { ListViewRow, makeListViewRow } from "./list-view-row.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { Text } from "./text.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+
+/** A row's identity: a string or a number. */
+export type ListKey = string | number;
+
+/** An item the default row template draws: a label, with a glyph before it,
+ *  a dim detail and a key hint after it, matched characters marked. */
+export interface ListViewItem<K extends ListKey = ListKey> {
+  /** What tells the row apart: its key. */
+  readonly id: K;
+  /** The row's text. */
+  readonly label: string;
+  /** A widget before the label (a glyph). */
+  readonly leading?: WidgetNode;
+  /** Dims the row. */
+  readonly muted?: boolean;
+  /** Dim text at the row's right. */
+  readonly detail?: string;
+  /** A key hint after the detail. */
+  readonly shortcut?: string;
+  /** The label's matched characters, bolded (a filter's hits). */
+  readonly marks?: readonly number[];
+}
+
+/** How a long list is windowed. */
+export interface ListVirtualOptions {
+  /** A row's height, for the rows not yet shown. */
+  readonly estimateSize: number;
+  /** Rows kept ready above and below the viewport. */
+  readonly overscan?: number;
+  /** Measure each row's real height (rows of varying height). */
+  readonly measureRows?: boolean;
+}
+
+/** The rows that exist now: from `start` up to (not including) `end`. */
+export interface IndexRange {
+  /** The first row's index. */
+  readonly start: number;
+  /** One past the last row's index. */
+  readonly end: number;
+}
+
+/** Above this many rows a list windows its rows by itself. */
+export const AUTO_VIRTUAL_ROWS = 400;
+const AUTO_ESTIMATE = 24;
+
+function labelRuns(label: string, marks: readonly number[]): { text: string; marked: boolean }[] {
+  const set = new Set(marks);
+  const runs: { text: string; marked: boolean }[] = [];
+  for (let i = 0; i < label.length; i++) {
+    const marked = set.has(i);
+    const last = runs[runs.length - 1];
+    if (last && last.marked === marked) last.text += label[i];
+    else runs.push({ text: label[i]!, marked });
+  }
+  return runs;
+}
+
+/** The row a template fills: `leading`/`trailing` widgets around its content
+ *  and a hairline under it. */
+/** The default template: a compact one-line row for a ListViewItem or a string. */
+class ItemRow<K extends ListKey> extends Box {
+  readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
+  readonly #label = new Text().style("inline").ellipsis().minW(0);
+  #leading: WidgetNode | null = null;
+  #detail: Text | null = null;
+  #shortcut: Text | null = null;
+  #runs = false;
+  #muted = false;
+
+  constructor(item: ListViewItem<K>) {
+    super();
+    this.#item.set(item);
+    this.flexRow()
+      .gap(6)
+      .padX(10)
+      .padY(3)
+      .cursor("pointer")
+      .paintForeground(foregroundColor(0.85))
+      .ellipsis()
+      .hover(new Style().background(accentColor(0.1)))
+      .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()))
+      .child(this.#label);
+    this.own(
+      effect(() => {
+        const next = this.#item.get();
+        if (next.marks?.length) {
+          this.#runs = true;
+          this.#label.text("");
+          this.#label.replaceChildren(
+            labelRuns(next.label, next.marks).map((run) =>
+              run.marked
+                ? new Text(run.text).style("inline").weight("bold").foreground(accentColor())
+                : new Text(run.text).style("inline"),
+            ),
+          );
+        } else {
+          if (this.#runs) this.#label.replaceChildren([]);
+          this.#runs = false;
+          this.#label.text(next.label);
+        }
+        this.#replaceDetail(next.detail ?? null);
+        this.#replaceShortcut(next.shortcut ?? null);
+        // Rows that never dim never carry an opacity at all.
+        if (next.muted || this.#muted) this.opacity(next.muted ? 0.45 : 1);
+        this.#muted = !!next.muted;
+        this.#replaceLeading(next.leading ?? null);
+      }),
+    );
+  }
+
+  update(item: ListViewItem<K>): void {
+    this.#item.set(item);
+  }
+
+  #replaceDetail(text: string | null): void {
+    if (text === null) {
+      this.#detail?.dispose();
+      this.#detail = null;
+      return;
+    }
+    if (!this.#detail) {
+      this.#detail = new Text()
+        .style("inline")
+        .size(12)
+        .foreground(foregroundColor(0.5))
+        .flexNone()
+        .nowrap();
+      this.#label.grow();
+      const hint = this.#shortcut ? this.childNodes.indexOf(this.#shortcut) : -1;
+      if (hint >= 0) this.insert(this.#detail, hint);
+      else this.child(this.#detail);
+    }
+    this.#detail.text(text);
+  }
+
+  #replaceShortcut(text: string | null): void {
+    if (text === null) {
+      this.#shortcut?.dispose();
+      this.#shortcut = null;
+      return;
+    }
+    if (!this.#shortcut) {
+      this.#shortcut = new Text()
+        .style("inline")
+        .size(12)
+        .foreground(foregroundColor(0.55))
+        .flexNone()
+        .nowrap()
+        .mL(8);
+      this.#label.grow();
+      this.child(this.#shortcut);
+    }
+    this.#shortcut.text(text);
+  }
+
+  #replaceLeading(next: WidgetNode | null): void {
+    if (next === this.#leading) return;
+    if (this.#leading) this.#leading.dispose();
+    this.#leading = next;
+    if (next) this.insert(next, 0);
+  }
+}
+
+const EMPTY_ROW = Symbol("list-view-empty");
+
+type ListRowEntry = { item: unknown; index: number } | { empty: true; label: string };
+
+function isListItem(value: unknown): value is ListViewItem {
+  return typeof value === "object" && value !== null && "id" in value && "label" in value;
+}
+
+/**
+ * A list of rows, one per item: a `ListViewItem` (an id, a label and, when
+ * given, a glyph, a dim detail, a key hint and marked characters), a plain
+ * string, or anything a `row` template can draw. One row is the `value`
+ * (its key), moved by click or the arrow keys and reported by `onChange`;
+ * `onItemDoubleClick` reports a double-click. A long list windows its rows
+ * (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
+ * `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
+ * follows its tail. The string-options members (`options`, `addOption`,
+ * `sorted`, `selectedIndex`, …) are the classic list-box face over string
+ * items, whose keys are their indexes.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for ListView
+ * var fruit = ListView.new().options(["pear", "apple"]).sorted(true).addOption("fig")
+ * fruit.selectedOption = "fig"
+ * System.print(fruit.options) //> [apple, fig, pear]
+ * System.print(fruit.selectedIndex) //> 1
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { ListView, Text, signal } from "../../sdk/gui/toolkit.ts";
+ * const lines: string[] = [];
+ * const picked = signal<string | null>(null);
+ * const names = new ListView<string>([
+ *   { id: "ada", label: "Ada", detail: "1815" },
+ *   { id: "grace", label: "Grace", detail: "1906" },
+ * ])
+ *   .bindValue(picked)
+ *   .onChange((id) => picked.set(id));
+ * const log = new ListView<string>()
+ *   .virtual({ estimateSize: 20 })
+ *   .template(lines, (line) => line, (line) => new Text(line).style("codeBlock"));
+ * ```
+ *
+ * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty event=Change
+ * @wren-category Lists
+ */
+export class ListView<K extends ListKey = ListKey> extends Widget {
+  // The items behind the rows: ListViewItems, strings, or a template's own.
+  readonly #items = signal<readonly unknown[]>([]);
+  readonly #value = signal<K | null>(null);
+  readonly #emptyText = signal("");
+  #key: (item: unknown, index: number) => K = (item, index) =>
+    (isListItem(item) ? item.id : index) as K;
+  #template: ((item: unknown, row: ListViewRow) => WidgetNode) | null = null;
+  #selectOnPress = false;
+  #picking = true;
+  readonly #change: ((id: K) => void)[] = [];
+  readonly #doubleClick: ((id: K) => void)[] = [];
+  readonly #nodes = new Map<K, WidgetNode>();
+  #keyed = new KeyedChildren<ListRowEntry, K | typeof EMPTY_ROW>();
+  // The classic string-options face, when used.
+  readonly #options = signal<StringListState>(EMPTY_STRING_LIST);
+  #optionsWired = false;
+  // Windowing.
+  #virtual: Required<ListVirtualOptions> | null = null;
+  #auto = false;
+  readonly #spacer = new Box().relative().wFull().flexNone();
+  #scrollTop = 0;
+  #viewportHeight = 0;
+  #viewportWidth = 0;
+  #contentHeight = 0;
+  readonly #heightHandlers: ((height: number) => void)[] = [];
+  #range: IndexRange = { start: 0, end: 0 };
+  readonly #heights = new Map<K, number>();
+  #offsets: number[] = [0];
+  #resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  #pinnedIndex: number | null = null;
+  readonly #emptyNote: EmptyNote;
+  #rendering = false;
+
+  /** Makes a list of those items: strings, or ListViewItems (a template's
+   *  own items go in with `rows`). */
+  constructor(items: readonly ListViewItem<K>[] = []) {
+    super("list");
+    this.#items.set(items);
+    this.p(0)
+      .size(16)
+      .flexCol()
+      .scrollY()
+      .relative()
+      .semantics({ role: "listbox", focusable: true })
+      .focusStop()
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || event.composing) return;
+        const key = listNavigationKey(event);
+        if (!key || !this.#picking) return;
+        const values = this.#items.get();
+        const current = this.#value.get();
+        const index = values.findIndex((item, i) => this.#key(item, i) === current);
+        const page =
+          key === "PageUp" || key === "PageDown"
+            ? listPageSize(
+                listViewportHeight(this),
+                this.#isVirtual()
+                  ? this.#virtual!.estimateSize
+                  : (this.childNodes[0]?.measure().height ?? 0),
+              )
+            : 1;
+        const next = listNavigationIndex(key, index, values.length, page);
+        const item = values[next];
+        if (item === undefined) return { type: "consume" };
+        if (next !== index) this.#pick(this.#key(item, next));
+        if (this.#isVirtual()) this.scrollToIndex(next);
+        else this.childNodes[next]?.scrollIntoView();
+        return { type: "consume" };
+      })
+      .onScrollEvent((event) => {
+        if (event.id !== this.id || !this.#isVirtual()) return;
+        if (event.top !== this.#scrollTop) this.#pinnedIndex = null;
+        this.#scrollTop = Math.max(0, event.top);
+        this.#renderWindow();
+      })
+      .onResize((event) => {
+        if (event.id !== this.id) return;
+        if (this.#virtual?.measureRows && event.width !== this.#viewportWidth) {
+          const anchor = this.#viewportWidth > 0 ? this.#indexAt(this.#scrollTop) : 0;
+          this.#viewportWidth = event.width;
+          this.#heights.clear();
+          this.#rebuildOffsets();
+          if (anchor > 0) {
+            this.#pinnedIndex = anchor;
+            this.#scrollTop = this.#offset(anchor);
+            this.scrollTo(0, this.#scrollTop);
+          }
+        }
+        this.#viewportHeight = Math.max(0, event.height);
+        if (!this.#isVirtual()) return;
+        this.#clampScroll(this.#pinnedIndex !== null);
+        this.#renderWindow();
+      });
+    this.#emptyNote = new EmptyNote(
+      () => this.#items.get().length === 0,
+      (note) => this.child(note),
+    );
+    this.own(() => {
+      clearTimeout(this.#resizeTimer);
+      this.#keyed.dispose();
+    });
+    this.own(effect(() => this.#render()));
+    this.own(
+      effect(() => {
+        const current = this.#value.get();
+        for (const [key, node] of this.#nodes)
+          widgetKernel(node).semantics({ selected: key === current });
+      }),
+    );
+  }
+
+  // ── Items ────────────────────────────────────────────────────────────────
+
+  /** Replaces the rows: items the default row draws. */
+  rows(value: readonly ListViewItem<K>[]): this {
+    this.#items.set(value);
+    return this;
+  }
+
+  /** The rows' items (a templated list's are its own: none here). */
+  getRows(): readonly ListViewItem<K>[] {
+    return this.#template ? [] : (this.#items.get() as readonly ListViewItem<K>[]);
+  }
+
+  /** `rows()` that follows a signal. */
+  bindRows(value: ReadSignal<readonly ListViewItem<K>[]>): this {
+    return this.own(effect(() => this.rows(value.get())));
+  }
+
+  /**
+   * Draws the list from items of the program's own shape: `key` tells them
+   * apart, `render` draws each one — the content it returns goes in a
+   * `ListViewRow` (the hover and selected wash, `leading`/`trailing` slots,
+   * a `rule`), or it fills the row and returns it. `items` may be a signal.
+   *
+   * @wren-hidden a template is a widget-building callback, which a worker VM cannot answer; Wren lists draw ListViewItems
+   */
+  template<T>(
+    items: ReadSignal<readonly T[]> | readonly T[],
+    key: (item: T, index: number) => K,
+    render: (item: T, row: ListViewRow) => WidgetNode,
+  ): this {
+    this.#key = key as (item: unknown, index: number) => K;
+    this.#template = render as (item: unknown, row: ListViewRow) => WidgetNode;
+    if (Array.isArray(items)) this.#items.set(items as readonly T[]);
+    else this.own(effect(() => this.#items.set((items as ReadSignal<readonly T[]>).get())));
+    this.#rebuild();
+    return this;
+  }
+
+  /** Every row is built again (a new template or key function). */
+  #rebuild(): void {
+    this.#keyed.dispose();
+    this.#keyed = new KeyedChildren<ListRowEntry, K | typeof EMPTY_ROW>();
+    this.#nodes.clear();
+    this.#render();
+  }
+
+  /** The key of the item at `index`. */
+  keyAt(index: number): K | null {
+    const item = this.#items.get()[index];
+    return item === undefined ? null : this.#key(item, index);
+  }
+
+  /** The index of the item with key `id`, or -1. */
+  indexOfKey(id: K): number {
+    return this.#items.get().findIndex((item, i) => this.#key(item, i) === id);
+  }
+
+  // ── Selection ────────────────────────────────────────────────────────────
+
+  /** Selects the row with key `id` (null for none). */
+  value(id: K | null): this {
+    this.#value.set(id);
+    return this;
+  }
+
+  /** The selected row's key, or null. */
+  getValue(): K | null {
+    return this.#value.get();
+  }
+
+  /** `value()` that follows a signal. */
+  bindValue(value: ReadSignal<K | null>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  /** Whether a click or the arrow keys pick a row (on by default). A list of
+   *  rows that are not choices — a settings list of checkbox rows — turns it
+   *  off and keeps the hover wash. */
+  picking(on: boolean): this {
+    this.#picking = on;
+    return this;
+  }
+
+  /** Picks a row when the button goes down on it, as desktop list boxes do,
+   *  so a press that goes on to drag has already picked its row. */
+  selectOnPress(value = true): this {
+    this.#selectOnPress = value;
+    return this;
+  }
+
+  /**
+   * The user picked a row: its key (an options list's index).
+   *
+   * @wren-design
+   */
+  onChange(handler: (id: K) => void): this {
+    this.#change.push(handler);
+    return this;
+  }
+
+  /**
+   * The user double-clicked a row: its key.
+   *
+   * @wren-design
+   */
+  onItemDoubleClick(handler: (id: K) => void): this {
+    this.#doubleClick.push(handler);
+    return this;
+  }
+
+  /**
+   * The text shown when there are no items.
+   *
+   * @wren-design
+   */
+  empty(text: string): this {
+    this.#emptyText.set(text);
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The text shown when there are no items. */
+  getEmpty(): string {
+    return this.#emptyText.get();
+  }
+
+  /** `empty()` that follows a signal. */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  #pick(id: K): void {
+    if (this.#optionsWired) {
+      const index = typeof id === "number" ? id : Number(id);
+      this.#options.set(
+        selectIndex(this.#optionsNow(), Number.isNaN(index) ? null : index, "ListView.onChange"),
+      );
+    }
+    this.#value.set(id);
+    for (const fn of this.#change) fn(id);
+  }
+
+  // ── The classic string-options face ──────────────────────────────────────
+
+  /** The options face starts from the string rows the list already has. */
+  #optionsNow(): StringListState {
+    // Untracked: a setter inside an effect must not subscribe it to its own write.
+    return untrack(() => this.#optionsState());
+  }
+
+  #optionsState(): StringListState {
+    if (this.#optionsWired) return this.#options.get();
+    const rows = this.#items.get();
+    const strings = rows.every((item) => typeof item === "string");
+    const seeded = strings
+      ? replaceItems(EMPTY_STRING_LIST, rows as readonly string[], "ListView.options")
+      : EMPTY_STRING_LIST;
+    const current = this.#value.get();
+    return typeof current === "number" && strings
+      ? selectIndex(seeded, current, "ListView.options")
+      : seeded;
+  }
+
+  #wireOptions(): void {
+    if (this.#optionsWired) return;
+    this.#options.set(this.#optionsNow());
+    this.#optionsWired = true;
+    this.own(
+      effect(() => {
+        const state = this.#options.get();
+        this.#items.set(state.items);
+        this.#value.set((state.selectedIndex ?? null) as K | null);
+      }),
+    );
+  }
+
+  #applyOptions(next: StringListState): this {
+    this.#wireOptions();
+    this.#options.set(next);
+    return this;
+  }
+
+  /**
+   * Replaces the options (the selection is cleared).
+   *
+   * @wren-design row=list
+   */
+  options(options: string[]): this {
+    return this.#applyOptions(replaceItems(this.#optionsNow(), options, "ListView.options"));
+  }
+
+  /** The options, in the order shown. */
+  getOptions(): string[] {
+    return [...this.#optionsNow().items];
+  }
+
+  /** How many options there are. */
+  getOptionCount(): number {
+    return this.#optionsNow().items.length;
+  }
+
+  /** The option at an index. */
+  getOption(index: number): string {
+    const items = this.#optionsNow().items;
+    if (!Number.isInteger(index) || index < 0 || index >= items.length)
+      throw new RangeError(`ListView.getOption: no option at ${index}.`);
+    return items[index]!;
+  }
+
+  /** The index of an option, or -1. */
+  indexOfOption(option: string): number {
+    return this.#optionsNow().items.indexOf(option);
+  }
+
+  /** Adds an option at the end (in order, when sorted). */
+  addOption(option: string): this {
+    return this.#applyOptions(addItem(this.#optionsNow(), option, "ListView.addOption"));
+  }
+
+  /** Adds an option at an index. */
+  insertOption(index: number, option: string): this {
+    return this.#applyOptions(
+      insertItem(this.#optionsNow(), index, option, "ListView.insertOption"),
+    );
+  }
+
+  /** Changes the option at an index. */
+  setOption(index: number, option: string): this {
+    return this.#applyOptions(setItem(this.#optionsNow(), index, option, "ListView.setOption"));
+  }
+
+  /** Removes the option at an index. */
+  removeOptionAt(index: number): this {
+    return this.#applyOptions(removeItemAt(this.#optionsNow(), index, "ListView.removeOptionAt"));
+  }
+
+  /** Removes every option. */
+  clearOptions(): this {
+    return this.#applyOptions(replaceItems(this.#optionsNow(), [], "ListView.clearOptions"));
+  }
+
+  /**
+   * Shows the options in alphabetical order.
+   *
+   * @wren-design
+   */
+  sorted(value = true): this {
+    return this.#applyOptions(setSorted(this.#optionsNow(), value));
+  }
+
+  /** Whether the options are shown sorted. */
+  isSorted(): boolean {
+    return this.#optionsNow().sorted;
+  }
+
+  /** Selects the option at an index (null for none). */
+  selectedIndex(index: number | null): this {
+    return this.#applyOptions(selectIndex(this.#optionsNow(), index, "ListView.selectedIndex"));
+  }
+
+  /** The selected option's index, or null. */
+  getSelectedIndex(): number | null {
+    return this.#optionsNow().selectedIndex;
+  }
+
+  /** Selects an option by its text (null for none). */
+  selectedOption(option: string | null): this {
+    return this.#applyOptions(selectItem(this.#optionsNow(), option, "ListView.selectedOption"));
+  }
+
+  /** The selected option's text, or null. */
+  getSelectedOption(): string | null {
+    const state = this.#optionsNow();
+    return state.selectedIndex === null ? null : (state.items[state.selectedIndex] ?? null);
+  }
+
+  // ── Windowing ────────────────────────────────────────────────────────────
+
+  /** Windows the rows: only the ones near the viewport exist. */
+  virtual(opts: ListVirtualOptions): this {
+    this.#virtual = {
+      estimateSize: Math.max(1, opts.estimateSize),
+      overscan: Math.max(0, Math.floor(opts.overscan ?? 8)),
+      measureRows: opts.measureRows ?? false,
+    };
+    this.#auto = false;
+    this.#render();
+    return this;
+  }
+
+  #isVirtual(): boolean {
+    return this.#virtual !== null;
+  }
+
+  /** Scrolls so the row at `index` is at the top; true when it moved. */
+  scrollToIndex(index: number): boolean {
+    const count = this.#items.get().length;
+    if (!count) return false;
+    const target = Math.max(0, Math.min(count - 1, Math.floor(index)));
+    if (!this.#isVirtual()) {
+      this.childNodes[target]?.scrollIntoView();
+      return true;
+    }
+    this.#pinnedIndex = null;
+    this.#scrollTop = Math.min(
+      this.#offset(target),
+      Math.max(0, this.#offset(count) - this.#viewportHeight),
+    );
+    this.#renderWindow();
+    const result = this.invokeRenderer({
+      type: "scroll-to",
+      id: this.id,
+      left: 0,
+      top: this.#scrollTop,
+    });
+    return result.type === "scrolled" && result.moved;
+  }
+
+  /** Puts the row at `index` under the top edge again, with the heights the
+   *  rows had, after the list was rebuilt (a transcript that keeps its place). */
+  restoreTop(index: number, heights: readonly number[]): void {
+    const items = this.#items.get();
+    if (!items.length || !this.#isVirtual()) return;
+    if (this.#virtual!.measureRows) {
+      for (let i = 0; i < items.length; i++) {
+        const height = heights[i] ?? 0;
+        if (height > 0) this.#heights.set(this.#key(items[i]!, i), height);
+      }
+      this.#rebuildOffsets();
+    }
+    this.scrollToIndex(index);
+    this.#pinnedIndex = Math.max(0, Math.min(items.length - 1, Math.floor(index)));
+  }
+
+  /** Reports the rows' total height when it changes (a windowed list). */
+  onContentHeightChange(handler: (height: number) => void): this {
+    this.#heightHandlers.push(handler);
+    return this;
+  }
+
+  /** The rows that exist now (a windowed list; every row otherwise). */
+  visibleRange(): IndexRange {
+    return this.#isVirtual() ? { ...this.#range } : { start: 0, end: this.#items.get().length };
+  }
+
+  override scrollTo(left: number, top: number): this {
+    if (this.#isVirtual()) {
+      const next = Math.max(0, top);
+      if (next !== this.#scrollTop) {
+        this.#scrollTop = next;
+        this.#renderWindow();
+      }
+      return super.scrollTo(left, this.#scrollTop);
+    }
+    return super.scrollTo(left, top);
+  }
+
+  #rebuildOffsets(): void {
+    const items = this.#items.get();
+    const estimate = this.#virtual?.estimateSize ?? AUTO_ESTIMATE;
+    this.#offsets = [0];
+    for (let i = 0; i < items.length; i++) {
+      const height = this.#heights.get(this.#key(items[i]!, i)) ?? estimate;
+      this.#offsets.push(this.#offsets[i]! + height);
+    }
+  }
+
+  #offset(index: number): number {
+    const estimate = this.#virtual?.estimateSize ?? AUTO_ESTIMATE;
+    return this.#virtual?.measureRows ? (this.#offsets[index] ?? 0) : index * estimate;
+  }
+
+  #indexAt(offset: number): number {
+    const estimate = this.#virtual?.estimateSize ?? AUTO_ESTIMATE;
+    if (!this.#virtual?.measureRows) return Math.floor(offset / estimate);
+    let low = 0;
+    let high = this.#items.get().length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (this.#offset(mid + 1) <= offset) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  }
+
+  #clampScroll(keepAnchor = false): void {
+    const next = Math.min(
+      this.#scrollTop,
+      Math.max(0, this.#offset(this.#items.get().length) - this.#viewportHeight),
+    );
+    if (next === this.#scrollTop) return;
+    this.#scrollTop = next;
+    if (!keepAnchor) this.#pinnedIndex = null;
+    if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
+  }
+
+  // ── Rendering ────────────────────────────────────────────────────────────
+
+  /** A row for `item`: the template's content in a ListViewRow, or the
+   *  default label row. Wired for picking and double-clicks. */
+  #buildRow(
+    item: unknown,
+    index: number,
+    key: K,
+  ): { node: WidgetNode; update: (next: unknown) => void } {
+    const pick = () => this.#pick(key);
+    const current = this.#value;
+    const selected = computed(() => current.get() === key);
+    let node: WidgetNode;
+    let update: (next: unknown) => void;
+    if (this.#template) {
+      const host = makeListViewRow();
+      const content = this.#template(item, host);
+      // A template may fill the row itself and return it.
+      if (content !== host) host.child(content);
+      node = host;
+      update = () => {};
+    } else {
+      const row = new ItemRow<K>(
+        isListItem(item) ? (item as ListViewItem<K>) : { id: key, label: String(item) },
+      );
+      node = row;
+      update = (next) =>
+        row.update(isListItem(next) ? (next as ListViewItem<K>) : { id: key, label: String(next) });
+    }
+    const widget = node as Widget;
+    widgetKernel(widget).semantics({ role: "option", selected: selected.get() });
+    // A list that is not picking leaves the row's selected look to its template.
+    if (this.#picking) widget.bindSelected(selected);
+    widget
+      .onClick((sample) => {
+        if (this.#picking && !this.#selectOnPress) pick();
+        if (sample.clickCount > 1) for (const fn of this.#doubleClick) fn(key);
+      })
+      .onPointer((sample) => {
+        if (
+          this.#picking &&
+          this.#selectOnPress &&
+          sample.phase === "down" &&
+          sample.primary &&
+          sample.button === 0
+        )
+          pick();
+      });
+    return { node, update };
+  }
+
+  #render(): void {
+    const items = this.#items.get();
+    if (!this.#virtual && items.length > AUTO_VIRTUAL_ROWS && !this.#auto) {
+      this.#auto = true;
+      this.#virtual = { estimateSize: AUTO_ESTIMATE, overscan: 8, measureRows: false };
+    }
+    if (this.#isVirtual()) {
+      if (this.#spacer.parent !== this)
+        this.replaceChildren([this.#spacer, ...this.#emptyNote.children]);
+      if (this.#virtual!.measureRows) {
+        const present = new Set(items.map((item, i) => this.#key(item, i)));
+        for (const key of this.#heights.keys()) if (!present.has(key)) this.#heights.delete(key);
+        this.#rebuildOffsets();
+      }
+      this.#clampScroll();
+      this.#renderWindow();
+      return;
+    }
+    const rows: ListRowEntry[] = items.length
+      ? items.map((item, index) => ({ item, index }))
+      : this.#emptyText.get()
+        ? [{ empty: true as const, label: this.#emptyText.get() }]
+        : [];
+    this.replaceChildren([
+      ...this.#keyed.reconcile(
+        rows,
+        (row) => ("empty" in row ? EMPTY_ROW : this.#key(row.item, row.index)),
+        (row) => {
+          if ("empty" in row) {
+            const placeholder = new Box()
+              .italic()
+              .foreground(foregroundColor(0.5))
+              .padX(10)
+              .padY(3)
+              .align("center")
+              .text(row.label);
+            return {
+              node: placeholder,
+              update: (next: ListRowEntry) => {
+                if ("empty" in next) placeholder.text(next.label);
+              },
+            };
+          }
+          const key = this.#key(row.item, row.index);
+          let built!: { node: WidgetNode; update: (next: unknown) => void };
+          let disposeScope!: () => void;
+          ownerRoot((dispose) => {
+            disposeScope = dispose;
+            built = this.#buildRow(row.item, row.index, key);
+          });
+          this.#nodes.set(key, built.node);
+          return {
+            node: built.node,
+            update: (next: ListRowEntry) => {
+              if (!("empty" in next)) built.update(next.item);
+            },
+            dispose: () => {
+              if (this.#nodes.get(key) === built.node) this.#nodes.delete(key);
+              disposeScope();
+            },
+          };
+        },
+      ),
+      ...this.#emptyNote.children,
+    ]);
+  }
+
+  #renderWindow(): void {
+    if (this.#rendering) return;
+    this.#rendering = true;
+    try {
+      const items = this.#items.get();
+      const total = this.#offset(items.length);
+      this.#spacer.h(total);
+      if (this.#contentHeight !== total) {
+        this.#contentHeight = total;
+        for (const handler of this.#heightHandlers) handler(total);
+      }
+      const estimate = this.#virtual!.estimateSize;
+      const first = this.#indexAt(this.#scrollTop);
+      const visible = this.#virtual!.measureRows
+        ? Math.max(1, this.#indexAt(this.#scrollTop + this.#viewportHeight) - first + 1)
+        : Math.max(1, Math.ceil(Math.max(this.#viewportHeight, estimate * 12) / estimate));
+      const start = Math.max(0, first - this.#virtual!.overscan);
+      const end = Math.min(items.length, first + visible + this.#virtual!.overscan);
+      this.#range = { start, end };
+      const window: ListRowEntry[] = items.slice(start, end).map((item, offset) => ({
+        item,
+        index: start + offset,
+      }));
+      this.#spacer.replaceChildren(
+        this.#keyed.reconcile(
+          window,
+          (entry) => ("empty" in entry ? EMPTY_ROW : this.#key(entry.item, entry.index)),
+          (entry) => {
+            if ("empty" in entry) throw new Error("a windowed list has no empty row");
+            const key = this.#key(entry.item, entry.index);
+            let frame!: Box;
+            let built!: { node: WidgetNode; update: (next: unknown) => void };
+            let disposeScope!: () => void;
+            ownerRoot((dispose) => {
+              disposeScope = dispose;
+              frame = new Box().absolute().left(0).right(0).top(this.#offset(entry.index));
+              widgetKernel(frame).layout({
+                height: this.#virtual!.measureRows
+                  ? undefined
+                  : { unit: "px", value: this.#virtual!.estimateSize },
+              });
+              built = this.#buildRow(entry.item, entry.index, key);
+              frame.child(built.node);
+              this.#nodes.set(key, built.node);
+            });
+            if (this.#virtual!.measureRows)
+              frame.onResize(({ id, height }) => {
+                if (id !== frame.id) return;
+                if (height <= 0 || this.#heights.get(key) === height) return;
+                this.#heights.set(key, height);
+                if (this.#resizeTimer !== undefined) return;
+                this.#resizeTimer = setTimeout(() => {
+                  this.#resizeTimer = undefined;
+                  this.#rebuildOffsets();
+                  if (this.#pinnedIndex !== null) {
+                    const top = this.#offset(this.#pinnedIndex);
+                    if (top !== this.#scrollTop) {
+                      this.#scrollTop = top;
+                      this.scrollTo(0, top);
+                    }
+                  }
+                  this.#clampScroll();
+                  this.#renderWindow();
+                }, 0);
+              });
+            return {
+              node: frame,
+              update: (next: ListRowEntry) => {
+                if ("empty" in next) return;
+                frame.top(this.#offset(next.index));
+                built.update(next.item);
+              },
+              dispose: () => {
+                if (this.#nodes.get(key) === built.node) this.#nodes.delete(key);
+                disposeScope();
+              },
+            };
+          },
+        ),
+      );
+    } finally {
+      this.#rendering = false;
+    }
+  }
+}

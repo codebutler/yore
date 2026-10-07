@@ -16,11 +16,9 @@
 import {
   Box,
   StatusBar,
-  ListRow,
   Input,
   NavGroup,
   Toolbar,
-  VirtualList,
   Segmented,
   Sidebar,
   SplitView,
@@ -34,6 +32,7 @@ import {
   Style,
   Text,
   Button,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -227,40 +226,20 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // a bespoke fg(0.06) hover/border-bottom instead of the shared accent
   // washes, accent(0.25) instead of accent(0.2) for selected) — converging
   // onto ListRow is the fix, not something to preserve.
-  const itemsByKey = new Map<string, Entry>();
-  const itemKeys = computed(() => {
-    itemsByKey.clear();
-    return items.get().map((entry) => {
-      const key = entry.id ?? entry.word ?? entry.label;
-      itemsByKey.set(key, entry);
-      return key;
-    });
-  });
-  const vlist: VirtualList = new VirtualList({ estimateSize: 26 })
-    .bindKeys(itemKeys)
-    .onRowNeeded(({ key }) => {
-      const entry = itemsByKey.get(key);
-      if (!entry) return;
-      vlist.setRow(
-        key,
-        new ListRow({ borderBottom: true })
-          .bindSelected(computed(() => selectedId.get() === (entry.id ?? entry.word)))
-          .onClick(() => void openEntry(entry))
-          .h(26)
-          .boxBorder()
-          .lineHeight(px(17))
-          .ellipsis()
-          .child(new Text(entry.label).style("inline").ellipsis()),
-      );
+  const keyOf = (entry: Entry) => entry.id ?? entry.word ?? entry.label;
+  const vlist = new ListView<string>()
+    .virtual({ estimateSize: 26 })
+    .bindValue(computed(() => selectedId.get()))
+    .onChange((key) => {
+      const entry = items.get().find((candidate) => keyOf(candidate) === key);
+      if (entry) void openEntry(entry);
     })
+    .template(items, keyOf, (entry, row) => {
+      row.rule().h(26).boxBorder().lineHeight(px(17)).ellipsis();
+      return new Text(entry.label).style("inline").ellipsis();
+    })
+    .bindEmpty(hintText)
     .grow();
-  const hint = new Box()
-    .p(10)
-    .foreground(fg(0.6))
-    .italic()
-    .bindText(hintText)
-    .bindVisible(hintShown);
-  vlist.child(hint);
 
   const listCol = new Box()
     .flexCol()

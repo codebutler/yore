@@ -11,7 +11,6 @@ import {
   TextArea,
   Toolbar,
   Icon,
-  SelectList,
   SplitView,
   Dot,
   signal,
@@ -25,10 +24,11 @@ import {
   inputColor,
   transparentColor as transparent,
   rgbColor as rgb,
-  type SelectListItem,
+  type ListViewItem,
   type Window,
   Style,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -80,7 +80,7 @@ function cardsView(cx: ViewCx): {
   };
   const activeCard = computed(() => getCard(activeId.get()));
 
-  const listItems = computed<SelectListItem<string>[]>(() =>
+  const listItems = computed<ListViewItem<string>[]>(() =>
     sortedDeck(deck.get()).map((c) => ({
       id: c.id,
       label: (c.title || "").trim() || "(untitled)",
@@ -183,7 +183,7 @@ function cardsView(cx: ViewCx): {
     .background(accent(0.03))
     .boxBorder()
     .child(
-      new SelectList<string>()
+      new ListView<string>()
         .bindRows(listItems)
         .bindValue(activeId)
         .onChange(selectCard)

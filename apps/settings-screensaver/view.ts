@@ -13,12 +13,13 @@ import {
   Checkbox,
   Select,
   Icon,
-  ListRow,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   Style,
   Text,
+  ListView,
+  type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
@@ -91,27 +92,23 @@ function screensaverView(
   }
 
   // ── saver pool ──
-  function saverRow(id: string): ListRow {
-    const isSelected = computed(() => selected.get() === id);
+  function saverRow(id: string, row: ListViewRow): ListViewRow {
     return (
-      new ListRow({
-        leading: new Checkbox()
-          .bindChecked(computed(() => !!enabledMap.get()[id]))
-          .onClick(() => ({ type: "stop-propagation" }))
-          .onChange((on) => {
-            setSaverEnabled(id, on);
-            enabledMap.set({ ...enabledMap.get(), [id]: on });
-          }),
-      })
-        .bindSelected(isSelected)
-        .onClick(() => selected.set(id))
+      row
+        .leading(
+          new Checkbox()
+            .bindChecked(computed(() => !!enabledMap.get()[id]))
+            .onClick(() => ({ type: "stop-propagation" }))
+            .onChange((on) => {
+              setSaverEnabled(id, on);
+              enabledMap.set({ ...enabledMap.get(), [id]: on });
+            }),
+        )
         // App-specific extra: a 1px accent ring around the selected row (on top
-        // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
+        // of the row's baked bg wash). `.border("transparent")` at rest reserves
         // the same width so selecting/deselecting doesn't shift layout.
         .border(transparent())
-        .bindSelected(isSelected)
         .selectedStyle(new Style().border(accent(0.45)))
-        .onDoubleClick(() => preview(id))
         .child(
           // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph
           // fills it (the classic CSS forced .px-icon to 16px explicitly).
@@ -134,7 +131,14 @@ function screensaverView(
     .border(fg(0.15))
     .background(fg(0.03))
     .p(4)
-    .children(ids.map(saverRow));
+    .child(
+      new ListView<string>()
+        .bindValue(selected)
+        .onChange((id) => selected.set(id))
+        .onItemDoubleClick((id) => preview(id))
+        .template(ids, (id: string) => id, saverRow)
+        .gap(2),
+    );
 
   const poolSection = new Box()
     .flexCol()

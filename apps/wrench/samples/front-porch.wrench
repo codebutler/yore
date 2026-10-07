@@ -59,7 +59,7 @@ forms:
         props:
           text: Share &files with my neighbors
       - id: c_folders
-        type: ListBox
+        type: ListView
         name: folderList
         x: 10
         y: 78

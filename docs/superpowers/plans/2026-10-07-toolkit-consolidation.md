@@ -172,3 +172,29 @@ populated Box between free and a flow keeps the children's stored x/y
 per-control-block hook so a `type: Row` control gets `props.flow: row`
 (blocks nest: a form's `- id:` holds its controls'), and the samples were
 written back through the canonical writer.
+
+## PR 4 — ListView (branch `toolkit-consolidate-listview`, off main)
+
+Named `ListView` because `List` is Wren's core class: a toolkit `List`
+cannot be imported ("Module variable is already defined", verified on the
+VM). One widget replaces List, ListBox, SelectList, VirtualList and ListRow:
+`ListViewItem` rows by default (SelectList's row: label, glyph, detail,
+shortcut, marks), the classic string-options face kept verbatim for the
+Wrench list box (`options`, `addOption`, `sorted`, `selectedIndex`, …;
+string rows are keyed by index), and for the program's own item shape ONE
+TypeScript-only member, `template(items, key, render)` — a widget-building
+callback a worker VM cannot answer, so it carries `@wren-hidden` (the first
+in the tree; Wren lists draw ListViewItems). `ListViewRow` is the row a
+template fills (`leading`/`trailing`/`rule`), made only by the list (private
+constructor). Virtualization is `virtual(opts)` or automatic past
+`AUTO_VIRTUAL_ROWS`; Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
+`onContentHeightChange` stay. `picking(false)` keeps the hover wash for rows
+that are not choices (Tasks, the installer, Filer's columns). `Listbox` (the
+popup) got a private constructor behind `openListbox`, and the G1.5 gate's
+exclusion for it went. The old `List` widget's SelectionModel multi-select
+had no consumers and was not carried over. The codemod had to learn two
+things: never list a Wren core name as a replaced class (a first run renamed
+`is List` across the stdlib and docs; reverted line by line against HEAD),
+and type-alias renames (`SelectListItem` → `ListViewItem`, the event classes)
+apply to Wren files too. Eleven standalone ListRow sites and the three
+VirtualList pull-protocol sites were rewritten by hand onto templates.

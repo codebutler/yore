@@ -266,72 +266,6 @@ export const membersFolderList = (o: M.FolderList): ClassImpl<typeof D.FolderLis
   };
 };
 export const wrapFolderList = handleClass(D.FolderList, M.FolderList, membersFolderList);
-export const membersListBox = (o: M.ListBox): ClassImpl<typeof D.ListBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
-        return [...r];
-      },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
-    },
-    events: {
-      ...base.events,
-      ItemDoubleClick: (fire) => {
-        o.onItemDoubleClick((p0) => {
-          fire({ e: { index: p0 } });
-        });
-      },
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { selectedIndex: nul(p0) } });
-        });
-      },
-    },
-  };
-};
-export const wrapListBox = handleClass(D.ListBox, M.ListBox, membersListBox);
 export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => {
   const base = membersWidget(o);
   return {
@@ -409,7 +343,7 @@ export const wrapIconGridLabel = handleClass(
   M.IconGridLabel,
   membersIconGridLabel,
 );
-export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectList> => {
+export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
   const base = membersWidget(o);
   return {
     props: { ...base.props },
@@ -425,6 +359,15 @@ export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectLis
           ),
         );
       },
+      getRows: (_a, _c) => {
+        const r = o.getRows();
+        return r.map((x) => (x == null ? x : out_ListViewItem(x)) as never);
+      },
+      keyAt: (a, _c) => {
+        const r = o.keyAt(a.index);
+        return nul(r);
+      },
+      indexOfKey: (a, _c) => o.indexOfKey(a.id),
       value: (a, _c) => {
         o.value(nul(a.id));
       },
@@ -432,13 +375,67 @@ export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectLis
         const r = o.getValue();
         return nul(r);
       },
+      picking: (a, _c) => {
+        o.picking(a.on);
+      },
+      selectOnPress: (a, _c) => {
+        o.selectOnPress(opt(a.value));
+      },
       empty: (a, _c) => {
         o.empty(a.text);
       },
       getEmpty: (_a, _c) => o.getEmpty(),
-      selectOnPress: (a, _c) => {
-        o.selectOnPress(opt(a.value));
+      options: (a, _c) => {
+        o.options([...a.options]);
       },
+      getOptions: (_a, _c) => {
+        const r = o.getOptions();
+        return [...r];
+      },
+      getOptionCount: (_a, _c) => o.getOptionCount(),
+      getOption: (a, _c) => o.getOption(a.index),
+      indexOfOption: (a, _c) => o.indexOfOption(a.option),
+      addOption: (a, _c) => {
+        o.addOption(a.option);
+      },
+      insertOption: (a, _c) => {
+        o.insertOption(a.index, a.option);
+      },
+      setOption: (a, _c) => {
+        o.setOption(a.index, a.option);
+      },
+      removeOptionAt: (a, _c) => {
+        o.removeOptionAt(a.index);
+      },
+      clearOptions: (_a, _c) => {
+        o.clearOptions();
+      },
+      sorted: (a, _c) => {
+        o.sorted(opt(a.value));
+      },
+      isSorted: (_a, _c) => o.isSorted(),
+      selectedIndex: (a, _c) => {
+        o.selectedIndex(nul(a.index));
+      },
+      getSelectedIndex: (_a, _c) => {
+        const r = o.getSelectedIndex();
+        return nul(r);
+      },
+      selectedOption: (a, _c) => {
+        o.selectedOption(nul(a.option));
+      },
+      getSelectedOption: (_a, _c) => {
+        const r = o.getSelectedOption();
+        return nul(r);
+      },
+      virtual: (a, _c) => {
+        o.virtual(((r) => ({ ...compact(r) }))(a.opts));
+      },
+      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
+      restoreTop: (a, _c) => {
+        o.restoreTop(a.index, [...a.heights]);
+      },
+      visibleRange: (_a, _c) => o.visibleRange(),
     },
     events: {
       ...base.events,
@@ -452,10 +449,35 @@ export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectLis
           fire({ e: { id: p0 } });
         });
       },
+      ContentHeightChange: (fire) => {
+        o.onContentHeightChange((p0) => {
+          fire({ e: { height: p0 } });
+        });
+      },
     },
   };
 };
-export const wrapSelectList = handleClass(D.SelectList, M.SelectList, membersSelectList);
+export const wrapListView = handleClass(D.ListView, M.ListView, membersListView);
+export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListViewRow> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      leading: (a, _c) => {
+        o.leading(a.widget == null ? null : wrapWidgetNode.unwrap(a.widget));
+      },
+      trailing: (a, _c) => {
+        o.trailing(a.widget == null ? null : wrapWidgetNode.unwrap(a.widget));
+      },
+      rule: (a, _c) => {
+        o.rule(opt(a.on));
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapListViewRow = handleClass(D.ListViewRow, M.ListViewRow, membersListViewRow);
 export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
   const base = membersBox(o);
   return {
@@ -596,11 +618,6 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
   };
 };
 export const wrapTree = handleClass(D.Tree, M.Tree, membersTree);
-export const membersListRow = (o: M.ListRow): ClassImpl<typeof D.ListRow> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapListRow = handleClass(D.ListRow, M.ListRow, membersListRow);
 export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => {
   const base = membersWidget(o);
   return {
@@ -643,48 +660,6 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
   };
 };
 export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
-export const membersVirtualList = (o: M.VirtualList): ClassImpl<typeof D.VirtualList> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-      keys: (a, _c) => {
-        o.keys([...a.keys]);
-      },
-      getKeys: (_a, _c) => {
-        const r = o.getKeys();
-        return [...r];
-      },
-      setRow: (a, _c) => {
-        o.setRow(a.key, wrapWidgetNode.unwrap(a.widget));
-      },
-      restoreTop: (a, _c) => {
-        o.restoreTop(a.index, [...a.heights]);
-      },
-      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
-      visibleRange: (_a, _c) => o.visibleRange(),
-    },
-    events: {
-      ...base.events,
-      RowNeeded: (fire) => {
-        o.onRowNeeded((p0) => {
-          fire({ e: { index: p0.index, key: p0.key } });
-        });
-      },
-      ContentHeightChange: (fire) => {
-        o.onContentHeightChange((p0) => {
-          fire({ e: { height: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapVirtualList = handleClass(D.VirtualList, M.VirtualList, membersVirtualList);
 export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
   const base = membersBox(o);
   return {
@@ -726,6 +701,10 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
   };
 };
 export const wrapSidebar = handleClass(D.Sidebar, M.Sidebar, membersSidebar);
+function out_ListViewItem(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, leading: r.leading == null ? r.leading : wrapWidgetNode.wrap(r.leading) };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -777,18 +756,17 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FolderList, {
     new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
   }),
-  constructorsOf(D.ListBox, { new: (a, _c) => wrapListBox.wrap(new M.ListBox(opt(a.options))) }),
   constructorsOf(D.IconGrid, { new: (_a, _c) => wrapIconGrid.wrap(new M.IconGrid()) }),
   constructorsOf(D.IconGridLabel, {
     new: (a, _c) => wrapIconGridLabel.wrap(new M.IconGridLabel(opt(a.text))),
   }),
-  constructorsOf(D.SelectList, {
+  constructorsOf(D.ListView, {
     new: (a, _c) =>
-      wrapSelectList.wrap(
-        new M.SelectList(
-          a.initial == null
+      wrapListView.wrap(
+        new M.ListView(
+          a.items == null
             ? undefined
-            : a.initial.map((x) =>
+            : a.items.map((x) =>
                 ((r) => ({
                   ...compact(r),
                   leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
@@ -808,28 +786,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Tree, { new: (_a, _c) => wrapTree.wrap(new M.Tree()) }),
-  constructorsOf(D.ListRow, {
-    new: (a, _c) =>
-      wrapListRow.wrap(
-        new M.ListRow(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
-                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
-                })(a.opts),
-        ),
-      ),
-  }),
   constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater()) }),
-  constructorsOf(D.VirtualList, {
-    new: (a, _c) =>
-      wrapVirtualList.wrap(
-        new M.VirtualList(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts)),
-      ),
-  }),
   constructorsOf(D.Sidebar, {
     new: (a, _c) =>
       wrapSidebar.wrap(

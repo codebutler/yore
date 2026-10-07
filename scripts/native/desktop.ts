@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 import type { NativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
@@ -12,6 +11,11 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
+import {
+  readSkiaDesktopObstacles,
+  skiaControlBounds,
+  skiaKeyboardIngress,
+} from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
 import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
@@ -527,24 +531,13 @@ export async function createNativeRenderer(options: {
   };
   try {
     const assets = checkoutAssets(options.repository);
-    const faces = Object.fromEntries(
-      await Promise.all(
-        Object.values(fontModule.CORE_FONT_FACES).map(async (face) => {
-          const bytes = await assets.read(face.path);
-          return [
-            face.id,
-            bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-          ];
-        }),
-      ),
-    );
-    const stacks = Object.fromEntries(
-      Object.entries(fontModule.CORE_FONT_ASSETS).map(([role, stack]) => [
-        role,
-        stack.map((face) => face.id),
-      ]),
-    );
-    const fonts = { faces, stacks };
+    const fonts = await fontModule.loadCoreFontAssets(async (path) => {
+      const bytes = await assets.read(path);
+      return bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+    });
     const native = binding.createNativeSkia(
       options.library,
       options.trace
@@ -721,26 +714,7 @@ export function nativeControlBounds(
   host: SkiaDesktopEnvironment,
   id: string,
 ): ControlBounds | null {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const snapshot = host.inputRoots.snapshot();
-    for (const root of snapshot.roots) {
-      if (!root.current()) continue;
-      const tree = host.renderer.tree(root.rootId);
-      if (!tree.visible) continue;
-      const pending = [tree.scene.rootId];
-      while (pending.length) {
-        const node = tree.scene.get(pending.pop()!);
-        if (node.state.content.elementId === id) {
-          const rect = tree.rect(node.id);
-          if (root.current() && snapshot.current()) return rect;
-          break;
-        }
-        pending.push(...node.children);
-      }
-    }
-    if (snapshot.current()) return null;
-  }
-  throw new Error("Native control geometry did not settle");
+  return skiaControlBounds(host, id);
 }
 
 export async function startNativeDesktop(options: {
@@ -980,35 +954,7 @@ export async function startNativeDesktop(options: {
     const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
     cleanups.push(
       bindDesktopObstacleHost({
-        read(kinds) {
-          const result: DesktopObstacleRect[] = [];
-          for (const root of renderer.host.inputRoots.snapshot().roots) {
-            if (!root.current() || !root.measure().visible) continue;
-            const tree = renderer.host.renderer.tree(root.rootId);
-            if (root.role === "window" && kinds.includes("window"))
-              result.push({
-                id: `window:${root.rootId}`,
-                kind: "window",
-                // A window's tree is keyed by its frame widget, the root.
-                frame:
-                  tree.scene.get(root.rootId).kind === "application-window" ? root.rootId : null,
-                ...root.measure().rect,
-              });
-            tree.scene.walk((node) => {
-              const kind =
-                node.state.paint.recipe === "desktop-icon"
-                  ? "icon"
-                  : node.state.content.elementId === "yore-taskbar"
-                    ? "taskbar"
-                    : null;
-              if (!kind || !kinds.includes(kind)) return;
-              const rect = tree.rect(node.id);
-              if (rect.width > 0 && rect.height > 0)
-                result.push({ id: `${kind}:${node.id}`, kind, frame: null, ...rect });
-            });
-          }
-          return result;
-        },
+        read: (kinds) => readSkiaDesktopObstacles(renderer.host, kinds),
         punch() {
           throw new Error("Native obstacle punching is not implemented");
         },
@@ -1077,18 +1023,11 @@ export async function startNativeDesktop(options: {
     );
     const { DesktopInputRouter } =
       await import("../../sdk/system/windows/internal/desktop-input-router.ts");
-    const router = new DesktopInputRouter(renderer.host.inputRoots, owner.windows, {
-      captureCancellation: () => renderer.keyboard.captureCancellation(),
-      dispatch(sample) {
-        return renderer.keyboard.dispatch({
-          ...sample,
-          ...sample.modifiers,
-          inText: false,
-          preventDefault() {},
-          consume() {},
-        });
-      },
-    });
+    const router = new DesktopInputRouter(
+      renderer.host.inputRoots,
+      owner.windows,
+      skiaKeyboardIngress(renderer.host, renderer.keyboard),
+    );
     cleanups.push(() => router.dispose());
     let exportActive = false;
     const reportTransferError = (error: unknown) => {

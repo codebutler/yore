@@ -65,6 +65,23 @@ export function requireNativeFontRoles<Family extends string>(
   }
 }
 
+/** The core faces and role stacks as a Skia host registers them. `read`
+ * fetches one face's bytes by its repository-relative path — a file read on
+ * native, a same-origin fetch in the browser. */
+export async function loadCoreFontAssets(
+  read: (path: string) => Promise<ArrayBuffer>,
+): Promise<NativeFontAssets> {
+  const faces = Object.fromEntries(
+    await Promise.all(
+      Object.values(CORE_FONT_FACES).map(async (face) => [face.id, await read(face.path)] as const),
+    ),
+  );
+  const stacks = Object.fromEntries(
+    Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map((face) => face.id)]),
+  );
+  return { faces, stacks };
+}
+
 export function coreFontStackNames(role: CoreFontRole): string {
   return CORE_FONT_ASSETS[role].map(({ family }) => `'${family}'`).join(",");
 }

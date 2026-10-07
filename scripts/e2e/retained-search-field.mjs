@@ -35,7 +35,7 @@ try {
   await page.evaluate(async () => {
     const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { showWindowGroup } = await import("/sdk/system/windows.ts");
-    const { Window, Box, Label, SearchField, signal } = await import("/sdk/gui/toolkit.ts");
+    const { Window, Box, Text, SearchField, signal } = await import("/sdk/gui/toolkit.ts");
     const query = signal("");
     const keys = [];
     const search = new SearchField({ placeholder: "Find application" })
@@ -73,7 +73,7 @@ try {
               .flexCol()
               .gap(10)
               .p(18)
-              .child(new Label().text("Application filter"))
+              .child(new Text().text("Application filter"))
               .child(search),
           ),
       }),

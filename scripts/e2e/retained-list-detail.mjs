@@ -38,7 +38,7 @@ try {
       // Fresh main predates the retained classes. Build the same recipe with
       // each branch's native primitives so this proof isolates ListDetail.
       const Box = baseline ? toolkit.Box : toolkit.Box;
-      const Label = toolkit.Label;
+      const Text = toolkit.Text;
       const Toolbar = toolkit.Toolbar;
       const accent = baseline ? toolkit.accent : toolkit.accentColor;
       const foreground = baseline ? toolkit.fg : toolkit.foregroundColor;
@@ -54,8 +54,8 @@ try {
           .padY(6)
           .padX(8)
           .borderBottom(accent(0.12), 1, "dotted")
-          .child(new Label().text(name).grow())
-          .child(new Label().text(meta).color(foreground(0.55)).size(12));
+          .child(new Text().text(name).grow())
+          .child(new Text().text(meta).color(foreground(0.55)).size(12));
         return baseline ? row.rowGap(0).columnGap(8) : row.gaps(0, 8);
       };
       const list = asRegion(new Box().flexCol(), "Master list")
@@ -63,8 +63,8 @@ try {
         .child(item("Bravo", "offline"))
         .child(item("Charlie", "online"));
       const detail = asRegion(new Box().flexCol().gap(8).p(12), "Detail pane")
-        .child(new Label().text("Alpha").weight(700))
-        .child(new Label().text("Selected item details stay in the right pane."));
+        .child(new Text().text("Alpha").weight(700))
+        .child(new Text().text("Selected item details stay in the right pane."));
       const frame = new toolkit.ListDetail(list, detail, {
         listHeader: new Toolbar().text("Machines"),
         detailHeader: new Toolbar().text("Details"),

@@ -1,0 +1,22 @@
+docs/native-desktop-inventory-review.json
+  s_cecf0246d0466d::t_1b646d333c71d1 15-16,28-32,183-229
+  s_cecf0246d0466d::t_0bba1a9fff8081 230-231
+blog/2026-10-07-brush-without-a-vendor-handle.md
+  s_cecf0246d0466d::t_1b646d333c71d1 74-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2762afb7d6dbcfab55b714f696067231f329a888",
+  "prompts": {},
+  "sessions": {
+    "s_cecf0246d0466d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117f5-59c5-7433-bb87-0c15fe0c88bc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

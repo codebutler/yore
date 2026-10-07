@@ -92,8 +92,7 @@ import type {
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
   VectorCanvasPointerSample,
-  VectorCanvasState,
-  VectorCanvasTextEdit,
+  VectorCanvasScene,
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
@@ -267,6 +266,7 @@ export type {
   VectorCanvasPointerSample,
   VectorCanvasPaint,
   VectorCanvasPathPoint,
+  VectorCanvasScene,
   VectorCanvasState,
   VectorCanvasStroke,
   VectorCanvasTextEdit,
@@ -1156,7 +1156,7 @@ export interface ContentState {
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
-  readonly vectorCanvas?: VectorCanvasState;
+  readonly vectorCanvas?: VectorCanvasScene;
 }
 
 export interface SurfaceState {
@@ -1434,7 +1434,6 @@ export interface InteractionState {
   readonly slidePlayStop?: boolean;
   readonly vectorCanvasPointer?: boolean;
   readonly vectorCanvasDoubleClick?: boolean;
-  readonly vectorCanvasTextEdit?: boolean;
 }
 
 export interface WidgetState {
@@ -2169,11 +2168,6 @@ export type WidgetEvent =
       readonly type: "vector-canvas-double-click";
       readonly id: WidgetId;
       readonly click: VectorCanvasDoubleClick;
-    }
-  | {
-      readonly type: "vector-canvas-text-edit";
-      readonly id: WidgetId;
-      readonly edit: VectorCanvasTextEdit;
     }
   | {
       readonly type: "scroll";

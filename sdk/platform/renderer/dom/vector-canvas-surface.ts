@@ -11,11 +11,9 @@ import type {
   VectorCanvasHit,
   VectorCanvasModifiers,
   VectorCanvasPointerSample,
-  VectorCanvasState,
-  VectorCanvasTextEdit,
+  VectorCanvasScene,
 } from "../types.ts";
 import { cssColor } from "./css-color.ts";
-import { colorThemeValue } from "../color-value.ts";
 import {
   SVG_NAMESPACE,
   XLINK_NAMESPACE,
@@ -27,7 +25,6 @@ import {
 export interface VectorCanvasSurfaceCallbacks {
   readonly onPointer?: (sample: VectorCanvasPointerSample) => void;
   readonly onDoubleClick?: (click: VectorCanvasDoubleClick) => void;
-  readonly onTextEdit?: (edit: VectorCanvasTextEdit) => void;
 }
 
 type HitTarget = Element;
@@ -73,14 +70,12 @@ export class VectorCanvasSurface {
   readonly #nodes = new WeakMap<HitTarget, VectorCanvasHit | null>();
   readonly #keys = new Map<string, SVGElement>();
   readonly #style: HTMLStyleElement;
-  #state: VectorCanvasState;
-  #editor: HTMLTextAreaElement | null = null;
-  #editorKey: string | null = null;
+  #state: VectorCanvasScene;
   #disposed = false;
 
   constructor(
     host: HTMLElement,
-    state: VectorCanvasState,
+    state: VectorCanvasScene,
     callbacks: VectorCanvasSurfaceCallbacks = {},
   ) {
     this.#host = host;
@@ -98,8 +93,6 @@ export class VectorCanvasSurface {
       .vector-canvas-stage > svg { display:block; shape-rendering:geometricPrecision; outline:none; }
       .vector-canvas-stage[data-appearance="plain"] > svg { shape-rendering:auto; }
       .vector-canvas-stage > svg + svg { position:absolute; inset:0; touch-action:none; }
-      .vector-canvas-editor { position:absolute; margin:0; padding:0; resize:none; overflow:hidden; border:1px dashed rgb(var(--c-accent) / .8);
-        background:rgb(255 255 255 / .85); color:inherit; line-height:1.3; outline:none; white-space:pre; }
     `;
     this.#scroll = document.createElement("div");
     this.#scroll.className = "vector-canvas-scroll";
@@ -114,7 +107,7 @@ export class VectorCanvasSurface {
     this.update(state);
   }
 
-  update(state: VectorCanvasState): void {
+  update(state: VectorCanvasScene): void {
     if (this.#disposed) return;
     this.#state = state;
     this.#scroll.dataset.appearance = state.appearance ?? "checker";
@@ -124,7 +117,6 @@ export class VectorCanvasSurface {
     this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
     this.#renderTree(this.#content, vectorSvgLayer(state, state.content));
     this.#renderTree(this.#overlay, vectorSvgLayer(state, state.overlay));
-    this.#syncEditor();
   }
 
   command(
@@ -159,7 +151,6 @@ export class VectorCanvasSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#editor?.remove();
     this.#host.replaceChildren();
   }
 
@@ -311,72 +302,5 @@ export class VectorCanvasSurface {
         hit: this.#hit(event.target),
       });
     });
-  }
-
-  #syncEditor(): void {
-    const editor = this.#state.textEditor;
-    if (!editor) {
-      this.#editor?.remove();
-      this.#editor = null;
-      this.#editorKey = null;
-      return;
-    }
-    if (!this.#editor || this.#editorKey !== editor.key) {
-      this.#editor?.remove();
-      const textarea = document.createElement("textarea");
-      textarea.className = "vector-canvas-editor";
-      textarea.value = editor.value;
-      textarea.spellcheck = false;
-      textarea.addEventListener("input", () => this.#resizeEditor());
-      textarea.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          this.#commitEditor("escape");
-          return;
-        }
-        if (event.key === "Enter" && !event.shiftKey && !editor.multiline) {
-          event.preventDefault();
-          this.#commitEditor("enter");
-        }
-      });
-      this.#editor = textarea;
-      this.#editorKey = editor.key;
-      this.#stage.append(textarea);
-      requestAnimationFrame(() => {
-        if (this.#editor !== textarea) return;
-        textarea.focus();
-        textarea.select();
-        textarea.addEventListener("blur", () => {
-          if (this.#editor === textarea) this.#commitEditor("blur");
-        });
-      });
-    }
-    this.#editor!.style.left = `${editor.x}px`;
-    this.#editor!.style.top = `${editor.y}px`;
-    this.#editor!.style.width = `${Math.max(1, editor.width)}px`;
-    this.#editor!.style.minHeight = `${Math.max(1, editor.height)}px`;
-    if (editor.fontFamily) this.#editor!.style.fontFamily = editor.fontFamily;
-    if (editor.fontSize !== undefined) this.#editor!.style.fontSize = `${editor.fontSize}px`;
-    if (editor.lineHeight !== undefined) this.#editor!.style.lineHeight = String(editor.lineHeight);
-    if (editor.color) this.#editor!.style.color = cssColor(colorThemeValue(editor.color));
-    this.#resizeEditor();
-  }
-
-  #resizeEditor(): void {
-    if (!this.#editor) return;
-    this.#editor.style.width = "auto";
-    this.#editor.style.width = `${Math.max(40, this.#editor.scrollWidth + 4)}px`;
-    this.#editor.style.height = "auto";
-    this.#editor.style.height = `${Math.max(parseFloat(this.#editor.style.fontSize) || 14, this.#editor.scrollHeight)}px`;
-  }
-
-  #commitEditor(reason: "enter" | "escape" | "blur"): void {
-    if (!this.#editor || !this.#editorKey) return;
-    const editor = this.#editor;
-    const edit = { key: this.#editorKey, text: editor.value, reason };
-    this.#editor = null;
-    this.#editorKey = null;
-    editor.remove();
-    this.#callbacks.onTextEdit?.(edit);
   }
 }

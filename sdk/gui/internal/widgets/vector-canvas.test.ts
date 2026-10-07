@@ -78,14 +78,72 @@ test("VectorCanvas routes semantic events and measure commands", () => {
     modifiers: sample.modifiers,
     hit: sample.hit,
   };
-  const edit = { key: "title", text: "Updated", reason: "enter" as const };
   renderer.emit({ type: "vector-canvas-pointer", id: canvas.id, sample });
   renderer.emit({ type: "vector-canvas-double-click", id: canvas.id, click });
-  renderer.emit({ type: "vector-canvas-text-edit", id: canvas.id, edit });
   expect(seen).toEqual([
     ["pointer", sample],
     ["double-click", click],
-    ["text", edit],
+  ]);
+});
+
+test("the text field is a TextArea over the shape, ended by Enter, Escape or a blur", () => {
+  const renderer = new RecordingRenderer();
+  const edits: unknown[] = [];
+  const editor = { key: "t", value: "Hi", x: 20, y: 30, width: 60, height: 12, fontSize: 10 };
+  const scene = {
+    width: 200,
+    height: 100,
+    viewBox: { x: 0, y: 0, width: 100, height: 50 },
+    content: [],
+    overlay: [],
+  };
+  const canvas = new VectorCanvas({ ...scene, textEditor: editor }).onTextEdit((edit) =>
+    edits.push(edit),
+  );
+  canvas.mount(renderer, "canvas");
+  // The renderer draws the scene without the field.
+  expect(canvas.snapshot().state.content.vectorCanvas).not.toHaveProperty("textEditor");
+  const [field] = canvas.snapshot().children;
+  expect(field.kind).toBe("text-area");
+  expect(field.state.control.value).toBe("Hi");
+  // Scene units are scaled to the box: the viewBox is half the scene's size.
+  expect(field.state.layout).toMatchObject({ position: "absolute" });
+  const key = (name: string, shift = false, id = field.id) =>
+    renderer.emit({
+      type: "key",
+      id,
+      kind: "down",
+      key: name,
+      code: name,
+      modifiers: { shift, ctrl: false, meta: false, alt: false },
+      repeat: false,
+      composing: false,
+    });
+  expect(key("Enter", true)).not.toEqual({ type: "consume" });
+  renderer.emit({ type: "input", id: field.id, value: "Hello" });
+  expect(key("Enter")).toEqual({ type: "consume" });
+  expect(edits).toEqual([{ key: "t", text: "Hello", reason: "enter" }]);
+  expect(canvas.snapshot().children).toHaveLength(0);
+
+  // A blur before the field ever had focus (the press that opened it) is
+  // not an edit; one after it is.
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "u" } });
+  const second = canvas.snapshot().children[0];
+  renderer.emit({ type: "focus", id: second.id, focused: false });
+  expect(edits).toHaveLength(1);
+  renderer.emit({ type: "focus", id: second.id, focused: true });
+  renderer.emit({ type: "focus", id: second.id, focused: false });
+  expect(edits.at(-1)).toEqual({ key: "u", text: "Hi", reason: "blur" });
+
+  // Escape cancels; closing the field from the scene reports nothing.
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "v" } });
+  key("Escape", false, canvas.snapshot().children[0].id);
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "w" } });
+  canvas.scene(scene);
+  expect(edits.map((edit) => (edit as { reason: string }).reason)).toEqual([
+    "enter",
+    "blur",
+    "escape",
   ]);
 });
 

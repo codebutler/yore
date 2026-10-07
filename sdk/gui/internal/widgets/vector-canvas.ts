@@ -8,6 +8,7 @@ import type {
   VectorCanvasPointerSample,
   VectorCanvasState,
   VectorCanvasTextEdit,
+  VectorCanvasTextEditor,
 } from "../../../platform/renderer/vector-canvas-contract.ts";
 import {
   vectorCanvasSvg,
@@ -16,6 +17,8 @@ import {
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { resolveThemeColor } from "../../../platform/theme-palette.ts";
+import { Color } from "../../../std/color.ts";
+import { TextArea } from "./text-area.ts";
 import { Widget } from "./widget.ts";
 
 export type {
@@ -136,24 +139,34 @@ function checkScene(state: VectorCanvasState): void {
  * @wren-category Pictures
  */
 export class VectorCanvas extends Widget {
-  #state: VectorCanvasState;
+  #state: VectorCanvasState = EMPTY_STATE;
+  #editor: { readonly key: string; readonly field: TextArea; focused: boolean } | null = null;
+  #editorBox: {
+    readonly minHeight: number;
+    readonly maxWidth: number;
+    readonly lineHeight: number;
+  } | null = null;
+  readonly #textEditHandlers: ((edit: VectorCanvasTextEdit) => void)[] = [];
 
   /** A canvas showing a scene (an empty 640×480 one if none is given). */
   constructor(state: VectorCanvasState = EMPTY_STATE) {
     super("vector-canvas");
-    checkScene(state);
-    this.#state = state;
-    this.content({ vectorCanvas: state });
     // A scene bigger than the box (the empty 640×480 one, in a small box)
-    // is cut at the box's edge rather than drawn over its neighbours.
-    this.grow().flexCol().minW(0).minH(0).clip();
+    // is cut at the box's edge rather than drawn over its neighbours. The
+    // open text field is placed against the box's top-left, where the
+    // scene's origin is drawn.
+    this.grow().flexCol().minW(0).minH(0).clip().relative();
+    this.scene(state);
   }
 
   /** Shows a scene: its size, artwork, overlay, cursor and any open text field. */
   scene(state: VectorCanvasState): this {
     checkScene(state);
     this.#state = state;
-    return this.content({ vectorCanvas: state });
+    const { textEditor, ...drawing } = state;
+    this.content({ vectorCanvas: drawing });
+    this.#syncEditor(textEditor ?? null);
+    return this;
   }
 
   /** The scene showing. */
@@ -163,7 +176,8 @@ export class VectorCanvas extends Widget {
 
   /** Puts the keyboard focus on the canvas (its open text field, if any). */
   override focus(): this {
-    this.#command({ type: "focus" });
+    if (this.#editor) this.#editor.field.focus();
+    else this.#command({ type: "focus" });
     return this;
   }
 
@@ -214,7 +228,108 @@ export class VectorCanvas extends Widget {
 
   /** The open text field closed: the shape's key, its text, and how the edit ended. */
   onTextEdit(handler: (edit: VectorCanvasTextEdit) => void): this {
-    return this.onVectorCanvasTextEditEvent((event) => handler(event.edit));
+    this.#textEditHandlers.push(handler);
+    return this;
+  }
+
+  /**
+   * The scene's text field is an ordinary TextArea placed over the shape, so
+   * typing, selection, IME, clipboard and undo are the shared editing
+   * session's on every renderer. Enter (unless the field is multiline) or a
+   * click elsewhere commits, Escape cancels; each reports one `onTextEdit`.
+   */
+  #syncEditor(editor: VectorCanvasTextEditor | null): void {
+    const open = this.#editor;
+    if (open && (!editor || open.key !== editor.key)) this.#closeEditor(null);
+    if (!editor) return;
+    const scene = this.#state;
+    const box = scene.viewBox ?? { x: 0, y: 0, width: scene.width, height: scene.height };
+    const sx = scene.width / Math.max(1, box.width);
+    const sy = scene.height / Math.max(1, box.height);
+    const left = (editor.x - box.x) * sx;
+    const top = (editor.y - box.y) * sy;
+    const fontSize = (editor.fontSize ?? 14) * sy;
+    const lineHeight = editor.lineHeight ?? 1.3;
+    let field = this.#editor?.field;
+    if (!field) {
+      const created = new TextArea().value(editor.value).spellcheck(false);
+      const state = { key: editor.key, field: created, focused: false };
+      // The field usually opens from a press on the scene (a double-click,
+      // the text tool), and the press's own focus change lands after it.
+      // Take the focus a frame later, as the field's first state, so that
+      // change is not read as the user leaving the field.
+      this.afterMount(() =>
+        this.environment?.services.scheduler.frame(() => {
+          if (this.#editor !== state || created.lifecycle !== "mounted") return;
+          created.focus().setTextSelection({ start: 0, end: created.getValue().length });
+        }),
+      );
+      created
+        .onFocusChange((focused) => {
+          if (this.#editor !== state) return;
+          if (focused) state.focused = true;
+          else if (state.focused) this.#closeEditor("blur");
+        })
+        .onKeyStroke((key) => {
+          if (this.#editor !== state || key.kind !== "down" || key.composing) return;
+          if (key.key === "Escape") {
+            this.#closeEditor("escape");
+            return { type: "consume" };
+          }
+          if (key.key === "Enter" && !key.shift && !editor.multiline) {
+            this.#closeEditor("enter");
+            return { type: "consume" };
+          }
+        })
+        .onInput(() => this.#sizeEditor());
+      this.#editor = state;
+      this.child(created);
+      field = created;
+    }
+    field
+      .absolute()
+      .z(1)
+      .m(0)
+      .p(0)
+      .left(left)
+      .top(top)
+      .border(Color.accent.withOpacity(0.8), 1, "dashed")
+      .background(Color.hex("#ffffff").withOpacity(0.85))
+      .foreground(editor.color ?? Color.foreground)
+      .font(editor.fontFamily ?? "inherit")
+      .size(fontSize)
+      .lineHeight(lineHeight)
+      .pre();
+    this.#editorBox = {
+      minHeight: Math.max(1, editor.height * sy),
+      // The field may run to the scene's right edge before it wraps.
+      maxWidth: Math.max(editor.width * sx, scene.width - left),
+      lineHeight: fontSize * lineHeight,
+    };
+    this.#sizeEditor();
+  }
+
+  /** As tall as its lines; as wide as the shape, out to the scene's edge. */
+  #sizeEditor(): void {
+    const editor = this.#editor;
+    const box = this.#editorBox;
+    if (!editor || !box) return;
+    const lines = editor.field.getValue().split("\n").length;
+    editor.field
+      .width(Math.max(40, box.maxWidth))
+      .height(Math.ceil(Math.max(box.minHeight, lines * box.lineHeight + 2)));
+  }
+
+  #closeEditor(reason: VectorCanvasTextEdit["reason"] | null): void {
+    const editor = this.#editor;
+    if (!editor) return;
+    this.#editor = null;
+    this.#editorBox = null;
+    const text = editor.field.getValue();
+    editor.field.dispose();
+    if (reason === null) return;
+    const edit = { key: editor.key, text, reason };
+    for (const handler of this.#textEditHandlers) handler(edit);
   }
 
   #command(action: VectorCanvasAction): RenderResult | undefined {

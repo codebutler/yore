@@ -374,6 +374,10 @@ export interface VectorCanvasState {
   readonly appearance?: "plain" | "checker";
 }
 
+/** What a renderer draws: the scene less its text field, which the toolkit
+ *  places over it as an ordinary text area (sdk/gui VectorCanvas). */
+export type VectorCanvasScene = Omit<VectorCanvasState, "textEditor">;
+
 /** A rectangle in scene units. */
 export interface VectorCanvasBounds {
   /** Its left edge. */

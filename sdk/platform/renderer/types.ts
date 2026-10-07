@@ -1679,7 +1679,6 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-svg"; readonly source: string }
   | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
   | { readonly type: "slide"; readonly result: SlideResult };
 

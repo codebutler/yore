@@ -2,7 +2,9 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
+import { Vector } from "./Vector.ts";
 import { VectorCanvas } from "./VectorCanvas.ts";
+import { VectorCanvasTextContent } from "./VectorCanvasTextContent.ts";
 import { VectorCanvasNode } from "./VectorCanvasNode.ts";
 import { VectorCanvasState } from "./VectorCanvasState.ts";
 import { VectorCanvasBounds } from "./VectorCanvasBounds.ts";
@@ -21,7 +23,9 @@ import { VectorCanvasModifiers } from "./VectorCanvasModifiers.ts";
 import { VectorCanvasHandleRef } from "./VectorCanvasHandleRef.ts";
 import { VectorCanvasColorStop } from "./VectorCanvasColorStop.ts";
 export {
+  Vector,
   VectorCanvas,
+  VectorCanvasTextContent,
   VectorCanvasNode,
   VectorCanvasState,
   VectorCanvasBounds,
@@ -41,12 +45,14 @@ export {
   VectorCanvasColorStop,
 };
 
-/** `import "gui/vector" for VectorCanvas, VectorCanvasNode, VectorCanvasState, VectorCanvasBounds, VectorCanvasPointerSample, VectorCanvasDoubleClick, VectorCanvasTextEdit, VectorCanvasHit, VectorCanvasPaint, VectorCanvasStroke, VectorCanvasEffect, VectorCanvasTransform, VectorCanvasPathPoint, VectorCanvasPoint, VectorCanvasTextEditor, VectorCanvasModifiers, VectorCanvasHandleRef, VectorCanvasColorStop` */
+/** `import "gui/vector" for Vector, VectorCanvas, VectorCanvasTextContent, VectorCanvasNode, VectorCanvasState, VectorCanvasBounds, VectorCanvasPointerSample, VectorCanvasDoubleClick, VectorCanvasTextEdit, VectorCanvasHit, VectorCanvasPaint, VectorCanvasStroke, VectorCanvasEffect, VectorCanvasTransform, VectorCanvasPathPoint, VectorCanvasPoint, VectorCanvasTextEditor, VectorCanvasModifiers, VectorCanvasHandleRef, VectorCanvasColorStop` */
 export const MODULE = {
   path: "gui/vector",
   file: "sdk/gui/vector.ts",
   descriptors: [
+    Vector,
     VectorCanvas,
+    VectorCanvasTextContent,
     VectorCanvasNode,
     VectorCanvasState,
     VectorCanvasBounds,

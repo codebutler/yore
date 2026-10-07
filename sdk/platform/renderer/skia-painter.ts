@@ -43,39 +43,8 @@ import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
 
-import type { ThemePalette } from "../theme-palette.ts";
+import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
-
-export function resolveThemeColor(
-  value: ThemeColor,
-  palette: ThemePalette,
-  inherited: RgbColor,
-  scheme: "light" | "dark" = "light",
-): RgbColor {
-  if ("rgb" in value) return value;
-  if ("light" in value)
-    return resolveThemeColor(
-      scheme === "dark" ? value.dark : value.light,
-      palette,
-      inherited,
-      scheme,
-    );
-  if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
-      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
-    const weight = Math.max(0, Math.min(1, value.ratio));
-    const alpha = a.opacity * weight + b.opacity * (1 - weight);
-    const component = (i: number) =>
-      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
-    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
-  }
-  if (value.token === "inherit") return inherited;
-  const base = palette[value.token];
-  return {
-    rgb: base.rgb,
-    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
-  };
-}
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {

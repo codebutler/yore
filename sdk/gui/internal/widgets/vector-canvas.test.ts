@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { VectorCanvas } from "./vector-canvas.ts";
-import { isSafeVectorCanvasImageSource } from "../../../platform/renderer/dom/vector-canvas-surface.ts";
+import { VectorCanvas, vectorText } from "./vector-canvas.ts";
+import { Color } from "../../../std/color.ts";
+import { run } from "../../styled-text.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 
 test("VectorCanvas stores closed semantic scene values", () => {
   const canvas = new VectorCanvas({
@@ -87,27 +89,61 @@ test("VectorCanvas routes semantic events and measure commands", () => {
   ]);
 });
 
-test("VectorCanvas exports through renderer-owned capabilities", async () => {
-  const renderer = new RecordingRenderer();
-  const canvas = new VectorCanvas();
-  canvas.mount(renderer, "canvas");
-  renderer.commandResults.push(
-    { type: "vector-canvas-svg", source: "<svg/>" },
-    { type: "vector-canvas-png", dataUrl: Promise.resolve("data:image/png;base64,AA==") },
-  );
-
-  expect(canvas.exportSvg()).toBe("<svg/>");
+test("VectorCanvas rasterizes through the renderer and exports SVG itself", async () => {
+  const { renderer, environment } = recordingEnvironment();
+  const canvas = new VectorCanvas({
+    width: 10,
+    height: 10,
+    overlay: [{ kind: "rectangle", x: 0, y: 0, width: 1, height: 1 }],
+    content: [
+      {
+        kind: "rectangle",
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+        paint: { type: "solid", color: Color.accent },
+      },
+    ],
+  });
+  canvas.mount(renderer, "canvas", environment);
+  renderer.commandResults.push({
+    type: "vector-canvas-png",
+    dataUrl: Promise.resolve("data:image/png;base64,AA=="),
+  });
   expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toBe(
     "data:image/png;base64,AA==",
   );
   expect(renderer.commands.map((command) => command.action)).toEqual([
-    { type: "export-svg" },
-    { type: "export-png", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
+    { type: "rasterize", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
   ]);
+  // The SVG is the shared encoder's, not a renderer command; the overlay is
+  // never written.
+  const svg = canvas.exportSvg();
+  expect(svg).toContain('<rect x="1" y="2" width="3" height="4" fill="rgb(');
+  expect(svg.match(/<rect /g)?.length).toBe(1);
+  expect(renderer.commands).toHaveLength(1);
 });
 
-test("VectorCanvas accepts only embedded image resources", () => {
-  expect(isSafeVectorCanvasImageSource("https://evil.invalid/image.png")).toBe(false);
-  expect(isSafeVectorCanvasImageSource("data:text/html;base64,PHNjcmlwdD4=")).toBe(false);
-  expect(isSafeVectorCanvasImageSource("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+test("vectorText lowers runs; the scene refuses styling it cannot draw", () => {
+  const words = vectorText(["Big ", run("news").bold().underline()]);
+  expect(words.value).toBe("Big news");
+  expect(words.styled?.ranges).toEqual([
+    { start: 4, end: 8, format: { weight: "bold", underline: true } },
+  ]);
+  expect(vectorText("plain")).toEqual({ value: "plain" });
+  expect(() => vectorText(run("go").link("https://example.invalid"))).toThrow("links");
+  const text = { kind: "text" as const, x: 0, y: 0, fontFamily: "serif", fontSize: 10 };
+  expect(
+    () => new VectorCanvas({ width: 1, height: 1, overlay: [], content: [{ ...text, ...words }] }),
+  ).not.toThrow();
+  expect(
+    () =>
+      new VectorCanvas({
+        width: 1,
+        height: 1,
+        overlay: [],
+        content: [{ ...text, value: "Other", styled: words.styled }],
+      }),
+  ).toThrow("must style its value");
 });

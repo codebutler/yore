@@ -3,30 +3,26 @@
 // stay inside this module.
 
 import type {
+  RgbColor,
+  ThemeColor,
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
   VectorCanvasHit,
   VectorCanvasModifiers,
-  VectorCanvasNode,
-  VectorCanvasEffect,
-  VectorCanvasPaint,
   VectorCanvasPointerSample,
   VectorCanvasState,
   VectorCanvasTextEdit,
 } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { colorThemeValue } from "../color-value.ts";
-import type { Color } from "../../../std/color.ts";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-const XLINK_NS = "http://www.w3.org/1999/xlink";
-const SAFE_IMAGE = /^data:image\/(?:gif|jpe?g|png|webp|avif);base64,[a-z0-9+/]+=*$/i;
-
-/** Pure security predicate shared with the renderer contract test. */
-export function isSafeVectorCanvasImageSource(source: string): boolean {
-  return SAFE_IMAGE.test(source);
-}
+import {
+  SVG_NAMESPACE,
+  XLINK_NAMESPACE,
+  vectorCanvasSvg,
+  vectorSvgLayer,
+  type VectorSvgElement,
+} from "../vector-canvas-svg.ts";
 
 export interface VectorCanvasSurfaceCallbacks {
   readonly onPointer?: (sample: VectorCanvasPointerSample) => void;
@@ -48,87 +44,23 @@ function pointerType(value: string): VectorCanvasPointerSample["pointerType"] {
   return value === "mouse" || value === "touch" || value === "pen" ? value : "unknown";
 }
 
-function setOn(element: Element, name: string, value: number | string): void {
-  if (typeof value === "number" && !Number.isFinite(value)) return;
-  if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
-  element.setAttribute(name, String(value));
-}
-
-/** The colour properties a vector scene sets. A theme colour lives in the
- *  element's style (presentation attributes cannot hold `var()` or
- *  `light-dark()`), marked so export can write its current value. */
-const COLOR_PROPERTIES = ["fill", "stroke", "stop-color", "flood-color"] as const;
-const THEME_COLOR_MARK = "data-vector-theme-color";
-
-function setColorOn(
-  element: SVGElement,
-  name: (typeof COLOR_PROPERTIES)[number],
-  color: Color,
-): void {
-  const value = colorThemeValue(color);
-  // A fixed colour must not sit under a theme colour left in the style from
-  // an earlier paint of the same node (inline style beats the attribute).
-  if ("rgb" in value) element.style.removeProperty(name);
-  // A fixed colour stays a plain attribute in the form SVG tools have always
-  // read: `#rrggbb`, or legacy `rgba()` when translucent.
-  if ("rgb" in value) {
-    const [r, g, b] = value.rgb.map((c) => Math.round(c));
-    return setOn(
-      element,
-      name,
-      value.opacity >= 1
-        ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`
-        : `rgba(${r}, ${g}, ${b}, ${value.opacity})`,
-    );
-  }
-  element.style.setProperty(name, cssColor(value));
-  element.setAttribute(THEME_COLOR_MARK, "");
-}
-
-/** Replace every theme colour in `clone` (a deep copy of `live`) with the
- *  colour it paints now, so an exported file stands on its own. */
-function freezeThemeColors(live: Element, clone: Element): void {
-  const originals = [...live.querySelectorAll(`[${THEME_COLOR_MARK}]`)];
-  const copies = [...clone.querySelectorAll(`[${THEME_COLOR_MARK}]`)];
-  originals.forEach((original, index) => {
-    const copy = copies[index];
-    if (!(original instanceof SVGElement) || !(copy instanceof SVGElement)) return;
-    const computed = getComputedStyle(original);
-    for (const name of COLOR_PROPERTIES) {
-      if (!original.style.getPropertyValue(name)) continue;
-      copy.style.removeProperty(name);
-      copy.setAttribute(name, computed.getPropertyValue(name));
-    }
-    if (!copy.getAttribute("style")) copy.removeAttribute("style");
-    copy.removeAttribute(THEME_COLOR_MARK);
-  });
-}
-
-function pathData(node: Extract<VectorCanvasNode, { kind: "path" }>): string {
-  if (node.rings) {
-    return node.rings
-      .filter((ring) => ring.length > 0)
-      .map(
-        (ring) =>
-          `M ${ring[0].x} ${ring[0].y} ${ring
-            .slice(1)
-            .map((point) => `L ${point.x} ${point.y}`)
-            .join(" ")} Z`,
-      )
-      .join(" ");
-  }
-  const points = node.points ?? [];
-  if (!points.length) return "";
-  let result = `M ${points[0].x} ${points[0].y}`;
-  const segments = node.closed ? points.length : points.length - 1;
-  for (let index = 0; index < segments; index++) {
-    const start = points[index];
-    const end = points[(index + 1) % points.length];
-    const c1 = start.handleOut ?? [start.x, start.y];
-    const c2 = end.handleIn ?? [end.x, end.y];
-    result += ` C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${end.x} ${end.y}`;
-  }
-  return node.closed ? `${result} Z` : result;
+/** The pixels a theme colour paints now inside `within` (its accent, its
+ *  colour scheme), for an export, which cannot hold a token. */
+function computedRgb(within: Element, value: ThemeColor): RgbColor {
+  const probe = within.ownerDocument.createElement("span");
+  probe.style.color = cssColor(value);
+  probe.style.display = "none";
+  within.append(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  // `rgb(r, g, b)` / `rgba(r, g, b, a)`, or `color(srgb r g b / a)` (0–1
+  // channels) for a colour mix.
+  const channels = (computed.match(/[\d.]+/g) ?? []).map(Number);
+  const scale = computed.startsWith("color(") ? 255 : 1;
+  return {
+    rgb: [(channels[0] ?? 0) * scale, (channels[1] ?? 0) * scale, (channels[2] ?? 0) * scale],
+    opacity: channels[3] ?? 1,
+  };
 }
 
 export class VectorCanvasSurface {
@@ -190,8 +122,8 @@ export class VectorCanvasSurface {
     this.#stage.style.cursor = state.cursor ?? "default";
     this.#stage.style.width = `${Math.max(1, finite(state.width, 1))}px`;
     this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
-    this.#renderTree(this.#content, state.content);
-    this.#renderTree(this.#overlay, state.overlay);
+    this.#renderTree(this.#content, vectorSvgLayer(state, state.content));
+    this.#renderTree(this.#overlay, vectorSvgLayer(state, state.overlay));
     this.#syncEditor();
   }
 
@@ -199,7 +131,6 @@ export class VectorCanvasSurface {
     action: VectorCanvasAction,
   ):
     | { readonly type: "vector-canvas-measure"; readonly bounds: VectorCanvasBounds | null }
-    | { readonly type: "vector-canvas-svg"; readonly source: string }
     | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
     | { readonly type: "none" } {
     if (this.#disposed) return { type: "none" };
@@ -217,8 +148,8 @@ export class VectorCanvasSurface {
         bounds: { x: box.x, y: box.y, width: box.width, height: box.height },
       };
     }
-    const source = this.#serializeContent();
-    if (action.type === "export-svg") return { type: "vector-canvas-svg", source };
+    // The shared SVG of the artwork, its theme colours as they paint here now.
+    const source = vectorCanvasSvg(this.#state, (color) => computedRgb(this.#host, color));
     return {
       type: "vector-canvas-png",
       dataUrl: this.#rasterize(source, action.scale, action.region),
@@ -233,18 +164,7 @@ export class VectorCanvasSurface {
   }
 
   #svg(): SVGSVGElement {
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.tabIndex = -1;
-    return svg;
-  }
-
-  #serializeContent(): string {
-    const svg = this.#content.cloneNode(true) as SVGSVGElement;
-    freezeThemeColors(this.#content, svg);
-    svg.setAttribute("xmlns", SVG_NS);
-    svg.setAttribute("xmlns:xlink", XLINK_NS);
-    const body = new XMLSerializer().serializeToString(svg);
-    return `<?xml version="1.0" encoding="UTF-8"?>\n${body}`;
+    return document.createElementNS(SVG_NAMESPACE, "svg");
   }
 
   #rasterize(source: string, requestedScale: number, region?: VectorCanvasBounds): Promise<string> {
@@ -292,298 +212,32 @@ export class VectorCanvasSurface {
     });
   }
 
-  #renderTree(svg: SVGSVGElement, nodes: readonly VectorCanvasNode[]): void {
-    svg.replaceChildren();
+  /** Realize one layer of the shared SVG tree into `svg`, live: a theme
+   *  colour goes in the element's style so it follows the accent and mode. */
+  #renderTree(svg: SVGSVGElement, layer: VectorSvgElement): void {
     if (svg === this.#content) this.#keys.clear();
-    svg.setAttribute("width", String(Math.max(1, finite(this.#state.width, 1))));
-    svg.setAttribute("height", String(Math.max(1, finite(this.#state.height, 1))));
-    const viewBox = this.#state.viewBox ?? {
-      x: 0,
-      y: 0,
-      width: this.#state.width,
-      height: this.#state.height,
-    };
-    svg.setAttribute(
-      "viewBox",
-      `${finite(viewBox.x)} ${finite(viewBox.y)} ${Math.max(1, finite(viewBox.width, 1))} ${Math.max(1, finite(viewBox.height, 1))}`,
+    for (const [name, value] of layer.attributes) svg.setAttribute(name, value);
+    svg.replaceChildren(
+      ...layer.children.map((child) =>
+        typeof child === "string" ? document.createTextNode(child) : this.#element(child),
+      ),
     );
-    const defs = document.createElementNS(SVG_NS, "defs");
-    svg.append(defs);
-    for (const node of nodes) {
-      const element = this.#node(node, defs);
-      if (element) svg.append(element);
-    }
   }
 
-  #node(node: VectorCanvasNode, defs: SVGDefsElement): SVGElement | null {
-    const tag = node.kind === "group" ? "g" : node.kind === "rectangle" ? "rect" : node.kind;
-    const element = document.createElementNS(SVG_NS, tag) as SVGElement;
-    this.#nodes.set(element, node.hit ?? null);
-    if (node.key) this.#keys.set(node.key, element);
-    const set = (name: string, value: number | string): void => {
-      if (typeof value === "number" && !Number.isFinite(value)) return;
-      if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
-      element.setAttribute(name, String(value));
-    };
-    if (node.kind === "rectangle") {
-      set("x", node.x);
-      set("y", node.y);
-      set("width", node.width);
-      set("height", node.height);
-      if (node.radius !== undefined) {
-        set("rx", node.radius);
-        set("ry", node.radius);
-      }
-    } else if (node.kind === "ellipse") {
-      set("cx", node.cx);
-      set("cy", node.cy);
-      set("rx", node.radiusX);
-      set("ry", node.radiusY);
-    } else if (node.kind === "line") {
-      set("x1", node.x1);
-      set("y1", node.y1);
-      set("x2", node.x2);
-      set("y2", node.y2);
-    } else if (node.kind === "path") {
-      set("d", pathData(node));
-      if (node.evenOdd) set("fill-rule", "evenodd");
-    } else if (node.kind === "image") {
-      if (isSafeVectorCanvasImageSource(node.source)) {
-        set("x", node.x);
-        set("y", node.y);
-        set("width", node.width);
-        set("height", node.height);
-        element.setAttributeNS("http://www.w3.org/1999/xlink", "href", node.source);
-      } else return null;
-    } else if (node.kind === "text") {
-      set("x", node.x);
-      set("y", node.y + node.fontSize);
-      set("font-family", node.fontFamily);
-      set("font-size", node.fontSize);
-      if (node.fontWeight !== undefined) set("font-weight", node.fontWeight);
-      if (node.alignment)
-        set(
-          "text-anchor",
-          node.alignment === "center" ? "middle" : node.alignment === "right" ? "end" : "start",
-        );
-      const lines = node.value.split("\n");
-      if (lines.length === 1) element.append(document.createTextNode(lines[0]));
-      else
-        lines.forEach((line, index) => {
-          const span = document.createElementNS(SVG_NS, "tspan");
-          setOn(span, "x", node.x);
-          if (index > 0) setOn(span, "dy", node.fontSize * (node.lineHeight ?? 1.2));
-          span.append(document.createTextNode(line));
-          element.append(span);
-        });
+  #element(model: VectorSvgElement): SVGElement {
+    const element = document.createElementNS(SVG_NAMESPACE, model.tag) as SVGElement;
+    for (const [name, value] of model.attributes) {
+      if (name === "xlink:href") element.setAttributeNS(XLINK_NAMESPACE, name, value);
+      else element.setAttribute(name, value);
     }
-    if (
-      (node.kind === "rectangle" || node.kind === "ellipse" || node.kind === "path") &&
-      node.stroke?.alignment &&
-      node.stroke.alignment !== "center"
-    ) {
-      return this.#alignedStrokeNode(element, node, defs);
-    }
-    if (node.paint) this.#paint(element, node.paint, defs, node.key ?? "node");
-    if (node.stroke) {
-      setColorOn(element, "stroke", node.stroke.color);
-      setOn(element, "stroke-width", node.stroke.width);
-      if (node.stroke.cap) setOn(element, "stroke-linecap", node.stroke.cap);
-      if (node.stroke.join) setOn(element, "stroke-linejoin", node.stroke.join);
-      if (node.stroke.dash?.length) setOn(element, "stroke-dasharray", node.stroke.dash.join(" "));
-    }
-    if (node.opacity !== undefined) set("opacity", node.opacity);
-    if (node.transform?.type === "rotate")
-      set(
-        "transform",
-        `rotate(${node.transform.degrees} ${node.transform.cx} ${node.transform.cy})`,
+    for (const [name, color] of model.colors) element.style.setProperty(name, cssColor(color));
+    if (model.hit) this.#nodes.set(element, model.hit);
+    if (model.key !== null) this.#keys.set(model.key, element);
+    for (const child of model.children)
+      element.append(
+        typeof child === "string" ? document.createTextNode(child) : this.#element(child),
       );
-    if (node.transform?.type === "scale")
-      set(
-        "transform",
-        `translate(${node.transform.x} ${node.transform.y}) scale(${node.transform.sx} ${node.transform.sy})`,
-      );
-    if (node.effects?.length) this.#effects(element, node.effects, defs, node.key ?? "node");
-    if (node.kind === "group") {
-      for (const child of node.children) {
-        const childElement = this.#node(child, defs);
-        if (childElement) element.append(childElement);
-      }
-    }
     return element;
-  }
-
-  #alignedStrokeNode(
-    geometry: SVGElement,
-    node: Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>,
-    defs: SVGDefsElement,
-  ): SVGElement {
-    const stroke = node.stroke!;
-    const key = (node.key ?? "node").replace(/[^A-Za-z0-9_.-]/g, "-");
-    const group = document.createElementNS(SVG_NS, "g");
-    this.#nodes.set(group, node.hit ?? null);
-    if (node.key) this.#keys.set(node.key, group);
-
-    const fill = geometry;
-    if (node.paint) this.#paint(fill, node.paint, defs, `${key}-fill`);
-    group.append(fill);
-
-    const outline = geometry.cloneNode(false) as SVGElement;
-    setOn(outline, "fill", "none");
-    setColorOn(outline, "stroke", stroke.color);
-    setOn(outline, "stroke-width", stroke.width * 2);
-    if (stroke.cap) setOn(outline, "stroke-linecap", stroke.cap);
-    if (stroke.join) setOn(outline, "stroke-linejoin", stroke.join);
-    if (stroke.dash?.length) setOn(outline, "stroke-dasharray", stroke.dash.join(" "));
-
-    if (stroke.alignment === "inside") {
-      const clip = document.createElementNS(SVG_NS, "clipPath");
-      clip.id = `vector-stroke-clip-${key}`;
-      clip.append(geometry.cloneNode(false));
-      defs.append(clip);
-      setOn(outline, "clip-path", `url(#${clip.id})`);
-    } else {
-      const box = this.#geometryBounds(node);
-      const pad = stroke.width + 2;
-      const mask = document.createElementNS(SVG_NS, "mask");
-      mask.id = `vector-stroke-mask-${key}`;
-      const backdrop = document.createElementNS(SVG_NS, "rect");
-      setOn(backdrop, "x", box.x - pad);
-      setOn(backdrop, "y", box.y - pad);
-      setOn(backdrop, "width", box.width + pad * 2);
-      setOn(backdrop, "height", box.height + pad * 2);
-      setOn(backdrop, "fill", "white");
-      mask.append(backdrop);
-      const hole = geometry.cloneNode(false) as SVGElement;
-      setOn(hole, "fill", "black");
-      mask.append(hole);
-      defs.append(mask);
-      setOn(outline, "mask", `url(#${mask.id})`);
-    }
-    group.append(outline);
-
-    if (node.opacity !== undefined) setOn(group, "opacity", node.opacity);
-    if (node.transform?.type === "rotate")
-      setOn(
-        group,
-        "transform",
-        `rotate(${node.transform.degrees} ${node.transform.cx} ${node.transform.cy})`,
-      );
-    if (node.effects?.length) this.#effects(group, node.effects, defs, key);
-    return group;
-  }
-
-  #geometryBounds(
-    node: Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>,
-  ): VectorCanvasBounds {
-    if (node.kind === "rectangle") {
-      return { x: node.x, y: node.y, width: node.width, height: node.height };
-    }
-    if (node.kind === "ellipse") {
-      return {
-        x: node.cx - node.radiusX,
-        y: node.cy - node.radiusY,
-        width: node.radiusX * 2,
-        height: node.radiusY * 2,
-      };
-    }
-    const points = node.rings?.flat() ?? node.points ?? [];
-    if (!points.length) return { x: 0, y: 0, width: 0, height: 0 };
-    const xs = points.map((point) => point.x);
-    const ys = points.map((point) => point.y);
-    const x = Math.min(...xs);
-    const y = Math.min(...ys);
-    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-  }
-
-  #paint(element: SVGElement, paint: VectorCanvasPaint, defs: SVGDefsElement, key: string): void {
-    if (paint.type === "none") {
-      element.style.removeProperty("fill");
-      setOn(element, "fill", "none");
-      return;
-    }
-    if (paint.type === "solid") {
-      setColorOn(element, "fill", paint.color);
-      return;
-    }
-    const id = `vector-paint-${key.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
-    const gradient = document.createElementNS(
-      SVG_NS,
-      paint.type === "linear-gradient" ? "linearGradient" : "radialGradient",
-    );
-    gradient.id = id;
-    if (paint.type === "linear-gradient") {
-      const rad = (paint.angle * Math.PI) / 180;
-      const dx = Math.cos(rad) / 2;
-      const dy = Math.sin(rad) / 2;
-      setOn(gradient, "x1", 0.5 - dx);
-      setOn(gradient, "y1", 0.5 - dy);
-      setOn(gradient, "x2", 0.5 + dx);
-      setOn(gradient, "y2", 0.5 + dy);
-    }
-    for (const stop of paint.stops) {
-      const child = document.createElementNS(SVG_NS, "stop");
-      setOn(child, "offset", stop.offset);
-      setColorOn(child, "stop-color", stop.color);
-      gradient.append(child);
-    }
-    defs.append(gradient);
-    setOn(element, "fill", `url(#${id})`);
-  }
-
-  #effects(
-    element: SVGElement,
-    effects: readonly VectorCanvasEffect[],
-    defs: SVGDefsElement,
-    key: string,
-  ): void {
-    const filter = document.createElementNS(SVG_NS, "filter");
-    filter.id = `vector-effect-${key.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
-    setOn(filter, "x", "-50%");
-    setOn(filter, "y", "-50%");
-    setOn(filter, "width", "200%");
-    setOn(filter, "height", "200%");
-    let previous = "SourceGraphic";
-    effects.forEach((effect, index) => {
-      const result = `effect-${index}`;
-      if (effect.type === "shadow" || effect.type === "glow") {
-        const node = document.createElementNS(SVG_NS, "feDropShadow");
-        setOn(node, "in", previous);
-        setOn(node, "dx", effect.type === "glow" ? 0 : effect.dx);
-        setOn(node, "dy", effect.type === "glow" ? 0 : effect.dy);
-        setOn(node, "stdDeviation", effect.blur);
-        setColorOn(node, "flood-color", effect.color);
-        setOn(node, "result", result);
-        filter.append(node);
-      } else if (effect.type === "blur") {
-        const node = document.createElementNS(SVG_NS, "feGaussianBlur");
-        setOn(node, "in", previous);
-        setOn(node, "stdDeviation", effect.amount);
-        setOn(node, "result", result);
-        filter.append(node);
-      } else {
-        const saturation = document.createElementNS(SVG_NS, "feColorMatrix");
-        const saturationResult = `${result}-saturation`;
-        setOn(saturation, "in", previous);
-        setOn(saturation, "type", "saturate");
-        setOn(saturation, "values", effect.saturation);
-        setOn(saturation, "result", saturationResult);
-        filter.append(saturation);
-        const brightness = document.createElementNS(SVG_NS, "feComponentTransfer");
-        setOn(brightness, "in", saturationResult);
-        setOn(brightness, "result", result);
-        for (const channel of ["R", "G", "B"] as const) {
-          const transfer = document.createElementNS(SVG_NS, `feFunc${channel}`);
-          setOn(transfer, "type", "linear");
-          setOn(transfer, "slope", effect.brightness);
-          brightness.append(transfer);
-        }
-        filter.append(brightness);
-      }
-      previous = result;
-    });
-    defs.append(filter);
-    setOn(element, "filter", `url(#${filter.id})`);
   }
 
   #hit(target: EventTarget | null): VectorCanvasHit | null {

@@ -106,3 +106,70 @@ class Run {
   // not used).
   hover(style as Run) as Run
 }
+
+// A widget's text as plain text plus sorted, non-overlapping styled ranges.
+// Text outside every range is drawn in the widget's own style.
+class StyledTextState {
+  text as String
+
+  ranges as List(of TextRangeState)
+
+  links as List(of TextLinkState)
+}
+
+// One range of styled text. `start`/`end` are UTF-16 offsets into
+// `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
+// the named pixel icon in its place, sized to the text.
+class TextRangeState {
+  start as Num
+
+  end as Num
+
+  format as TextRangeFormat
+
+  link as Num or Null
+
+  icon as String or Null
+}
+
+// A link inside styled text: where it goes and how it looks while the pointer
+// is over it. Ranges refer to it by index.
+class TextLinkState {
+  href as String
+
+  hover as TextRangeFormat or Null
+}
+
+// How one range of a widget's styled text differs from the widget's own
+// typography. Every field is optional: an absent field inherits the widget's.
+// `scale` multiplies the widget's font size; mixed sizes on one line share a
+// baseline and the line is as tall as its tallest range.
+class TextRangeFormat {
+  weight as "normal" or "bold" or Num or Null
+
+  italic as Bool or Null
+
+  // Explicit slant takes precedence over the legacy italic flag.
+  fontStyle as "normal" or "italic" or "oblique" or Null
+
+  underline as Bool or Null
+
+  underlineStyle as String or Null
+
+  strike as Bool or Null
+
+  foreground as ThemeColor or Null
+
+  background as ThemeColor or Null
+
+  // Pad and round the background into a chip (inline code).
+  chip as Bool or Null
+
+  scale as Num or Null
+
+  family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+
+  opacity as Num or Null
+
+  baseline as "super" or "sub" or Null
+}

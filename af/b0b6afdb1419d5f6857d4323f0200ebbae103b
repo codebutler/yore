@@ -1,0 +1,88 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_27b19956258e6d::t_251c59daa00a65 1867
+  s_27b19956258e6d::t_f7f3efcbc06392 1868,1941-1951
+  s_27b19956258e6d::t_c805795eaec36e 1952-1954,1958-1960,1962
+sdk/gui/internal/widgets/assistant-character.ts
+  s_27b19956258e6d::t_8ff56aadd1ad51 97
+  s_27b19956258e6d::t_f7f3efcbc06392 2,4-10,30-49,53,55-56,62-65,73,78-79,82,85,87-88,90-96,98-101,103
+  s_27b19956258e6d::t_e4b9fd47ec15cf 80-81,89
+sdk/gui/internal/widgets/widget.ts
+  s_27b19956258e6d::t_251c59daa00a65 507-508,525
+  s_27b19956258e6d::t_c805795eaec36e 1461,1500-1549,1554-1564
+  s_27b19956258e6d::t_2688207f3aa3ee 6
+  s_27b19956258e6d::t_f7f3efcbc06392 1462-1465
+  s_27b19956258e6d::t_8ff56aadd1ad51 1550-1553
+  s_27b19956258e6d::t_c2ed6cf5b63be5 1565
+docs/wren/declarations/gui/toolkit.wren
+  s_27b19956258e6d::t_d5279a219bc31a 1253-1254
+  s_27b19956258e6d::t_ed9428f8089ad2 1250-1252
+  s_27b19956258e6d::t_e91ca65e866dd3 1255-1256
+  s_27b19956258e6d::t_1bf885d2610eac 84-101,1223-1225
+sdk/platform/renderer/skia-painter.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 630-633,637-640,642-661
+  s_27b19956258e6d::t_251c59daa00a65 635-636,641,662-665
+sdk/gui/motion.ts
+  s_27b19956258e6d::t_1fc33ec1180ad6 21-22,70-76
+  s_27b19956258e6d::t_251c59daa00a65 2-20,23-26,34-39,44,49-50,53-66,69,77-81,94-96
+  s_27b19956258e6d::t_f7f3efcbc06392 27-33,40-43,45-48,51-52,67-68,82-93
+  s_27b19956258e6d::t_94212f12b56bdd 1
+apps/butler/agent.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 1,109-110,136,205,249,273
+sdk/gui/internal/widgets/assistant-character.test.ts
+  s_27b19956258e6d::t_265fc359e5628e 14
+  s_27b19956258e6d::t_9f8a42affc5beb 2,4-5,7-13,15-24,26-58,60-68
+sdk/gui/internal/widgets/assistant-mouth.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 1-30
+docs/renderer-boundary-audit.md
+  s_27b19956258e6d::t_2688207f3aa3ee 179-185
+apps/butler/view.test.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 45
+sdk/platform/renderer/skia-transform.test.ts
+  s_27b19956258e6d::t_7b6e055ceaab4d 1-4,93-173,176-181
+  s_27b19956258e6d::t_8ff56aadd1ad51 174-175
+  s_27b19956258e6d::t_473fc6df6c93c8 182-185
+sdk/gui/pictures.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 48-51
+sdk/gui/motion.test.ts
+  s_27b19956258e6d::t_9f8a42affc5beb 1-22,24-29,31-40
+  s_27b19956258e6d::t_2688207f3aa3ee 41-57
+  s_27b19956258e6d::t_cb96e592e19e82 23,30
+sdk/platform/renderer/paint-transform.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 23-31,33-41
+apps/butler/view.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 5,49
+sdk/platform/renderer/types.ts
+  s_27b19956258e6d::t_c805795eaec36e 806
+  s_27b19956258e6d::t_251c59daa00a65 807-808,1007
+sdk/gui/internal/widgets/assistant-character-motion.ts
+  s_27b19956258e6d::t_f7f3efcbc06392 1-46,55-67,79-108
+  s_27b19956258e6d::t_1fc33ec1180ad6 47-54,68-78
+sdk/platform/renderer/paint-transform.test.ts
+  s_27b19956258e6d::t_2688207f3aa3ee 48-58
+sdk/wren/generated/gui/pictures/AssistantCharacter.ts
+  s_27b19956258e6d::t_115c2d7152233d 31,35-60,62,68
+docs/wren/SIGNATURES.md
+  s_27b19956258e6d::t_7ea8f7d464b431 2530-2534,3217,3225-3226
+docs/wren/declarations/gui/pictures.wren
+  s_27b19956258e6d::t_6d6733fd371b09 570,573,576-577,579,582
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_27b19956258e6d::t_dc12958cbd7349 1082-1085,1087,1143-1178
+sdk/wren/generated/gui/toolkit/host.ts
+  s_27b19956258e6d::t_32d7e182a3201f 547-557
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afb0b6afdb1419d5f6857d4323f0200ebbae103b",
+  "prompts": {},
+  "sessions": {
+    "s_27b19956258e6d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11886-031a-7bb1-9339-92cee912e9f8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

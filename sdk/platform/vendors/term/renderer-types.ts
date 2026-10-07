@@ -1,16 +1,5 @@
-// sdk/platform/vendors/term/renderer-types.ts — the shared byte-duplex
-// terminal renderer contract both vendor wrappers (../xterm-terminal.ts and
-// ../ghostty-terminal.ts) implement, and apps/terminal/terminal-window.ts
-// consumes to drive whichever renderer a tab picked. Hoisted out of
-// apps/terminal/ so the platform wrappers never import upward into js/**
-// (#627 — layering is about dependency direction; the app importing DOWN
-// from here is fine).
-//
-// DOM-FREE: `open()` takes a platform `Host` and `onKey()` delivers `KeySample`s (never a raw
-// `KeyboardEvent`) — the two members that used to name DOM types directly.
-// The actual element construction, CSS adoption, and mouse/keyboard DOM
-// wiring live entirely inside the two vendor wrappers; this file only
-// types the contract between them and the DOM-free driver.
+// Private DOM adapter interface. No app or toolkit contract names a vendor,
+// native host or vendor parser; this shape is consumed only by the DOM surface.
 
 import type { KeySample } from "../../renderer/dom/dom.ts";
 

@@ -1,14 +1,8 @@
-// sdk/platform/vendors/term/term-protocol.ts — pure VT protocol helpers shared by the two
-// renderer wrappers (§6 of docs/terminal.md).
-//
-// Why this exists: ghostty-web only acts on a handful of escape features for
-// STRING input, and we always write raw Uint8Array bytes — so its OSC/title
-// detection never fires, and although its Zig engine *tracks* the mouse/focus
-// DECSET modes (queryable via getMode()), the JS wrapper never emits the
-// corresponding reports back to the program. xterm.js does all of this
-// natively, so these helpers are used by the ghostty wrapper; the xterm wrapper
-// wires the equivalent through xterm's own registerOscHandler / linkHandler /
-// native mouse+focus reporting.
+// Byte-stream protocol helpers, independent of a VT engine or renderer.
+// Host effects are dispatched by createTerminalProtocol below; vendor adapters
+// only report complete OSCs, bells, and the parser's current prompt position.
+import { createPromptMarks, parseOsc133 } from "./term-marks.ts";
+import type { TerminalNotification } from "../renderer/terminal-surface-contract.ts";
 
 const enc = new TextEncoder();
 
@@ -29,16 +23,16 @@ const enc = new TextEncoder();
 // chunk, so the shell's BEL-terminated title/cwd reports would ring it at
 // every prompt (beep + flash the moment the terminal opens).
 export function createOscScanner(
-  handler: (code: string, payload: string, terminator: string) => void,
+  handler: (code: string, payload: string, terminator: string, end: number) => void,
   onBell?: () => void,
 ) {
   let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
   let buf: number[] = [];
-  const flush = (terminator: string) => {
+  const flush = (terminator: string, end: number) => {
     const s = new TextDecoder().decode(new Uint8Array(buf));
     const i = s.indexOf(";");
-    if (i >= 0) handler(s.slice(0, i), s.slice(i + 1), terminator);
-    else if (s) handler(s, "", terminator);
+    if (i >= 0) handler(s.slice(0, i), s.slice(i + 1), terminator, end);
+    else if (s) handler(s, "", terminator, end);
     buf = [];
   };
   return function scan(bytes: Uint8Array | number[]) {
@@ -53,14 +47,14 @@ export function createOscScanner(
       } else if (state === 2) {
         if (b === 0x07) {
           // BEL terminates
-          flush("\x07");
+          flush("\x07", k + 1);
           state = 0;
         } else if (b === 0x1b)
           state = 3; // maybe ST (ESC \)
         else if (buf.length < 8192) buf.push(b); // cap guards a runaway/binary payload
       } else if (b === 0x5c) {
         // ESC \ = ST terminates
-        flush("\x1b\\");
+        flush("\x1b\\", k + 1);
         state = 0;
       } else state = 2; // lone ESC mid-OSC: ignore it, keep collecting
     }
@@ -225,4 +219,71 @@ export function mouseTrackingMode(getMode: (m: number) => boolean) {
   if (getMode(1002)) return 1002;
   if (getMode(1000)) return 1000;
   return 0;
+}
+
+/** One session's host-facing OSC policy, including prompt state and chunked
+ * notifications. Colors, hyperlinks and VT modes stay with the VT engine.
+ * prompt() runs at the parser position, and tracks a model-owned mark ID when
+ * the engine has reflow/trim observations to report via marks.relocate(). */
+export function createTerminalProtocol(events: {
+  title(text: string): void;
+  cwd(path: string): void;
+  clipboard(text: string): void;
+  notify(notification: TerminalNotification): void;
+  bell(): void;
+  prompt(): { line: number; track?: (id: number) => void } | null;
+}) {
+  const marks = createPromptMarks();
+  const kitty = createKittyNotifications(events.notify);
+  return {
+    marks,
+    bell: events.bell,
+    osc(code: string, payload: string): void {
+      if (code === "0" || code === "2") events.title(payload);
+      else if (code === "7") events.cwd(pathFromOsc7(payload));
+      else if (code === "52") {
+        const text = textFromOsc52(payload);
+        if (text !== null) events.clipboard(text);
+      } else if (code === "133") {
+        const action = parseOsc133(payload);
+        if (action?.kind === "prompt") {
+          const position = events.prompt();
+          if (position) {
+            const id = marks.prompt(position.line);
+            position.track?.(id);
+          }
+        } else if (action?.kind === "start") marks.commandStart();
+        else if (action?.kind === "end") marks.commandEnd(action.status);
+      } else if (code === "99") {
+        const semi = payload.indexOf(";");
+        kitty(semi < 0 ? "" : payload.slice(0, semi), semi < 0 ? "" : payload.slice(semi + 1));
+      } else {
+        const notification = parseSimpleNotification(code, payload);
+        if (notification) events.notify(notification);
+      }
+    },
+  };
+}
+
+/** For synchronous VT engines: observe host OSCs after the bytes through
+ * their terminator have landed. This keeps prompt coordinates independent
+ * of transport chunk boundaries. Neither scanner nor VT is reset per write. */
+export function createProtocolWriter(
+  write: (bytes: Uint8Array) => void,
+  protocol: Pick<ReturnType<typeof createTerminalProtocol>, "osc" | "bell">,
+): (bytes: Uint8Array) => void {
+  let current: Uint8Array = new Uint8Array();
+  let offset = 0;
+  const scan = createOscScanner((code, payload, _terminator, end) => {
+    write(current.subarray(offset, end));
+    offset = end;
+    protocol.osc(code, payload);
+  }, protocol.bell);
+  return (bytes) => {
+    current = bytes;
+    offset = 0;
+    scan(bytes);
+    if (offset < bytes.length) write(bytes.subarray(offset));
+    current = new Uint8Array();
+  };
 }

@@ -29,6 +29,8 @@ import type {
 } from "../../sdk/platform/service-storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -769,6 +771,7 @@ export async function startNativeDesktop(options: {
   try {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
+    cleanups.push(bindWorkerHost(nativeWorkerHost));
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const serviceStorage = createNativeServiceStorage(options.profile);

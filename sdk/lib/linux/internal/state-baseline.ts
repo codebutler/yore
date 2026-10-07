@@ -1,6 +1,5 @@
 import type { LinuxMode } from "./mode.ts";
-import { applyDiskOverlayReadableStreamInPlace } from "../../emulator/disk-overlay.ts";
-import { hasDocumentRuntime } from "../../../platform/runtime.ts";
+import { workerHost } from "../../../platform/worker-host.ts";
 
 export const PRESEEDED_STATE_FORMAT = "preseeded-state-v1" as const;
 export const PRESEEDED_STATE_ENCODING = "gzip-cbhd-v1" as const;
@@ -34,9 +33,9 @@ type BaselineWorkerReply =
   | { type: "error"; error: string };
 
 /** Expand an immutable gzip CBHD base directly into the shared state disk.
- * Browsers do the decompression and sector replay in a module worker: the
+ * Every host does the decompression and sector replay in a module worker: the
  * SharedArrayBuffer is visible to both sides, so there is no giant return copy
- * and the desktop stays responsive. The direct path is for DOM-less tests. */
+ * and the desktop stays responsive. */
 export async function applyLinuxStateBaseline(
   target: Uint8Array,
   overlay: Blob,
@@ -46,18 +45,9 @@ export async function applyLinuxStateBaseline(
   if (!(target.buffer instanceof SharedArrayBuffer)) {
     throw new Error("Linux state baseline requires a shared state disk.");
   }
-  if (!hasDocumentRuntime()) {
-    await applyDiskOverlayReadableStreamInPlace(
-      target,
-      overlay.stream().pipeThrough(new DecompressionStream("gzip")),
-      expectedBlockSize,
-      onProgress,
-    );
-    return;
-  }
-  const worker = new Worker(new URL("./state-baseline-worker.ts", import.meta.url), {
-    type: "module",
-  });
+  const worker = workerHost().createModuleWorker(
+    new URL("./state-baseline-worker.ts", import.meta.url),
+  );
   try {
     await new Promise<void>((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<BaselineWorkerReply>) => {

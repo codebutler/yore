@@ -11,7 +11,9 @@ import {
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
-const paragraphs = new Set(["P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+// A quote is a paragraph style (the word processor's "Quote"): a BLOCKQUOTE
+// of inline content is retagged like any paragraph.
+const paragraphs = new Set(["P", "DIV", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
 import type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";
 export type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";
 

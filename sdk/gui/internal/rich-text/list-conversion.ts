@@ -1,4 +1,4 @@
-import { richListOrdinals } from "./list-numbering.ts";
+import { richListOrdinals } from "../../../platform/renderer/rich-list-numbering.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
 import {

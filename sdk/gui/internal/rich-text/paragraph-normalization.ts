@@ -34,8 +34,9 @@ export function normalizeRichParagraphs(
     const canWrap =
       node.nodeType === 11 ||
       (node.namespace === "http://www.w3.org/1999/xhtml" &&
-        (["LI", "TD", "TH", "BLOCKQUOTE"].includes(node.tagName ?? "") ||
-          (node.tagName === "DIV" && node.childNodes.some(isBlock))));
+        (["LI", "TD", "TH"].includes(node.tagName ?? "") ||
+          // A DIV or BLOCKQUOTE of inline content is itself a paragraph.
+          (["DIV", "BLOCKQUOTE"].includes(node.tagName ?? "") && node.childNodes.some(isBlock))));
     const output: RichHtmlNode[] = [];
     const boundaries = new Map<number, { node: RichHtmlNode; offset: number }>();
     const indices = new Map<number, number>();

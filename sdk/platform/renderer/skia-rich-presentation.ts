@@ -13,6 +13,7 @@ type Layout = Pick<
   | "treeLineEdge"
   | "treeBoundary"
   | "draw"
+  | "drawBackground"
   | "dispose"
 >;
 

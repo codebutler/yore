@@ -1,4 +1,8 @@
-import { TextEditingSession, editingPosition } from "./internal/text-editing.ts";
+import {
+  TextEditingSession,
+  editingPosition,
+  type TextEditingCarry,
+} from "./internal/text-editing.ts";
 import type { EditingRequest, EditingPresentation } from "../platform/renderer/editing-contract.ts";
 // Renderer-independent widget kernel (#950).
 //
@@ -2107,6 +2111,12 @@ export class WidgetNode {
   }
 }
 
+// An editor's undo history and selection, kept on its node between the
+// session a move ended and the one its new group or window starts (a
+// DocumentLayout tab split or torn off). Keyed weakly: an editor that never
+// returns is collected with its node.
+const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
+
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   #childrenSources = new Map<WidgetId, WidgetNode>();
@@ -3603,10 +3613,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       }
       if (releasedFocus !== null) this.#releaseHostFocus(releasedFocus);
     } finally {
-      for (const id of ids) {
-        this.#editors.get(id)?.session.dispose();
-        this.#editors.delete(id);
-        this.#retiringInput.delete(id);
+      for (const current of nodes) {
+        const owner = this.#editors.get(current.id);
+        if (owner) {
+          // The editor may be on its way to another group or window; the
+          // session that takes it there continues this one's history.
+          carriedEditing.set(current, owner.session.carry());
+          owner.session.dispose();
+        }
+        this.#editors.delete(current.id);
+        this.#retiringInput.delete(current.id);
       }
     }
   }
@@ -4399,6 +4415,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       // window's root with its tab), still holding the replaced session's
       // token: its request is current input, so it starts the new session.
       request = { ...request, session: undefined };
+      const carried = owner?.session.carry() ?? carriedEditing.get(node);
+      carriedEditing.delete(node);
       owner?.session.dispose();
       const generation = node._attachmentGeneration;
       owner = {
@@ -4419,6 +4437,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             : undefined,
         ),
       };
+      if (carried) owner.session.adopt(carried);
       this.#editors.set(id, owner);
     }
     if (authored !== owner.authored) {

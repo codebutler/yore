@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import type {
   Rect,
@@ -149,7 +149,7 @@ function setup(ids: string[]) {
   const closes: string[] = [];
   const layout = new DocumentLayout<Doc>()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
     .pane((tab) => {
       built.push(tab.id);
       const pane = new Box();
@@ -161,6 +161,36 @@ function setup(ids: string[]) {
   layout.mount(renderer, "root");
   return { list, active, built, panes, closes, layout, renderer };
 }
+
+test("onPaneNeeded asks once per shown tab, and paneContent answers it", () => {
+  const asked: string[] = [];
+  const layout = new DocumentLayout();
+  layout.onPaneNeeded((id) => asked.push(id)).tabs([doc("a"), doc("b")]);
+  layout.mount(new RecordingRenderer(), "root");
+  // A new tab joins the focused group in front: "b" shows first.
+  expect(asked).toEqual(["b"]);
+  const pane = new Box();
+  layout.paneContent("b", pane);
+  expect(layout.paneFor("b")).toBe(pane);
+  layout.activeTab("a");
+  layout.activeTab("b");
+  expect(asked).toEqual(["b", "a"]);
+  // A tab that leaves and comes back is asked about again.
+  layout.tabs([doc("b")]);
+  layout.tabs([doc("b"), doc("a")]);
+  layout.activeTab("a");
+  expect(asked).toEqual(["b", "a", "a"]);
+});
+
+test("a late paneContent for a tab that has gone is dropped", () => {
+  const layout = new DocumentLayout().onPaneNeeded(() => {});
+  layout.tabs([doc("a")]);
+  layout.mount(new RecordingRenderer(), "root");
+  const late = new Box();
+  layout.paneContent("gone", late);
+  expect(layout.paneFor("gone")).toBeNull();
+  expect(late.lifecycle).toBe("disposed");
+});
 
 test("a tab whose icon follows a signal repaints its row's icon", () => {
   const icon = signal("globe");
@@ -177,19 +207,9 @@ test("a tab whose icon follows a signal repaints its row's icon", () => {
 test("groups report their active tab and follow activation", () => {
   const { layout, active } = setup(["a", "b", "c"]);
   layout.splitTab("c", "right");
-  expect(
-    layout
-      .groups()
-      .get()
-      .map((g) => g.active),
-  ).toEqual(["a", "c"]);
+  expect(layout.groups().map((g) => g.active)).toEqual(["a", "c"]);
   active.set("b");
-  expect(
-    layout
-      .groups()
-      .get()
-      .map((g) => g.active),
-  ).toEqual(["b", "c"]);
+  expect(layout.groups().map((g) => g.active)).toEqual(["b", "c"]);
 });
 
 test("placeNext puts a new tab right after another, in its group, and activates it", () => {
@@ -322,7 +342,7 @@ test("the empty state survives a group collapsing and still shows when the last 
   const empty = new Box();
   const layout = new DocumentLayout<Doc>()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
     .pane(() => new Box())
     .emptyState(empty);
   const renderer = new RecordingRenderer();
@@ -374,9 +394,12 @@ test("each group is a labelled group named by its position", () => {
   ]);
 });
 
-test("groups() is one live signal, not a new one per call", () => {
+test("groups() read in a computed follows the arrangement", () => {
   const { layout } = setup(["a", "b"]);
-  expect(layout.groups()).toBe(layout.groups());
+  const count = computed(() => layout.groups().length);
+  expect(count.get()).toBe(1);
+  layout.splitTab("b", "right");
+  expect(count.get()).toBe(2);
 });
 
 test("a group's tabs never pan or select text under a drag", () => {
@@ -424,7 +447,7 @@ function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
     const adopts: DocumentAdoptRequest[] = [];
     const layout = new DocumentLayout<Doc>({ key: "k" })
       .bindTabs(list)
-      .bindActive(active)
+      .bindActiveTab(active)
       .pane((tab) => {
         built.push(tab.id);
         const pane = new Box();

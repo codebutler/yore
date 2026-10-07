@@ -2,17 +2,16 @@
 // between windows and tear off (`DocumentLayout`). Wrench's documents,
 // Terminal's sessions and Surf's pages are its consumers.
 //
-// A public module that is not a Wren service (like dialog/custom.ts): its
-// contract is TypeScript-shaped — app-owned records carrying signals, a pane
-// factory that returns a widget, an async window host — and a Wren program
-// keeps `gui/tools`' `DocumentTabs` until a Wren-shaped form of the grid is
-// designed. TypeScript apps import it from here.
+// Wren reaches the same class through `gui/tools` (sdk/gui/tools.ts). This
+// module is the TypeScript import, with the parts a script cannot have: the
+// window host behind tear-off and its request types.
 
 export {
   DocumentLayout,
   type DocumentAdoptRequest,
   type DocumentLayoutGroup,
   type DocumentLayoutOptions,
+  type DocumentPlacement,
   type DocumentWindowHost,
   type DocumentWindowRequest,
 } from "./internal/widgets/document-layout.ts";

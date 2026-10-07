@@ -2228,6 +2228,31 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("an editor's undo history survives a move to another group or window", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = () => renderer.mounts.at(-1)!.inputs;
+    const type = (text: string) => inputs().editing(editor.id, { input: { type: "text", text } });
+    const undo = () =>
+      inputs().editing(editor.id, { input: { type: "command", action: { type: "undo" } } });
+    type("one");
+    // Split into another group: a new attachment under the same root.
+    second.append(editor);
+    expect(undo().document).toBe("");
+    type("two");
+    // Torn off into another window: another root takes the same editor.
+    const otherRoot = new WidgetNode("column");
+    const other = otherRoot.mount(renderer, "desktop");
+    otherRoot.append(editor);
+    expect(undo().document).toBe("");
+    other.dispose();
+    mounted.dispose();
+  });
+
   test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
     const renderer = new RecordingRenderer();
     const editor = new CodeEditor();

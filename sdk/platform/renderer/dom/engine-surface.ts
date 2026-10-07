@@ -53,6 +53,10 @@ export interface EngineSurfaceEngine {
   back?: () => Promise<void>;
   forward?: () => Promise<void>;
   resize(width: number, height: number): Promise<void>;
+  /** The surface is parked (hidden, not laid out): stop work nobody sees.
+   *  `unpark` is the matching resume. Optional for engines with none. */
+  park?: () => void;
+  unpark?: () => void;
   dispose(): void;
 }
 
@@ -210,6 +214,8 @@ export class EngineSurface {
       throw error;
     }
     this.#slot = slot;
+    // A background tab can start its engine while parked.
+    if (this.#state.parked) this.#engine.park?.();
     return this.#engine;
   }
 
@@ -243,7 +249,11 @@ export class EngineSurface {
 
   #applyParked(): void {
     this.host.style.display = this.#state.parked ? "none" : "";
-    if (!this.#state.parked) this.#syncSize();
+    if (this.#state.parked) this.#engine?.park?.();
+    else {
+      this.#engine?.unpark?.();
+      this.#syncSize();
+    }
   }
 
   #syncSize(): void {

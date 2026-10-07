@@ -387,6 +387,23 @@ test("a torn-off window's rect is pulled inside the screen when it fits", () => 
   expect(fitWindowRect(rect, { width: 0, height: 0 })).toBe(rect);
 });
 
+test("a torn-off window fits the desktop's work area, clear of a taskbar", () => {
+  // A 1280×800 screen with a 28px taskbar along the bottom and a 40px strip on the left.
+  const area = { left: 40, top: 0, width: 1240, height: 772 };
+  expect(fitWindowRect({ x: 700, y: 600, width: 560, height: 360 }, area)).toEqual({
+    x: 700,
+    y: 412,
+    width: 560,
+    height: 360,
+  });
+  expect(fitWindowRect({ x: 0, y: 0, width: 560, height: 360 }, area)).toEqual({
+    x: 40,
+    y: 0,
+    width: 560,
+    height: 360,
+  });
+});
+
 describe("stored layouts", () => {
   const split = splitTab(documentLayout(["a", "b", "c"]), "b", "right");
   const win = documentLayout(["d", "e"]);

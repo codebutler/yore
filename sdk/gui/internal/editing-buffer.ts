@@ -52,6 +52,18 @@ const TYPING_GROUP_MS = 500;
 /** Shared text/selection transaction store. The vendor supplies persistent text
  * trees and change mapping only: no EditorView, DOM, CSS or host input policy.
  * History retains changed text, never a pair of whole-document snapshots. */
+/** A buffer's undo/redo history and selection, kept while its editor moves
+ *  (`EditingBuffer.carry` / `adopt`). Opaque outside this module. */
+export interface EditingBufferCarry {
+  readonly document: string;
+  readonly selection: EditorSelection;
+  readonly undo: readonly HistoryStep[];
+  readonly redo: readonly HistoryStep[];
+  readonly bytes: number;
+  readonly selections: SelectionHistory;
+  readonly nextId: number;
+}
+
 export class EditingBuffer {
   collaborative = false;
   onChange: ((edits: readonly { from: number; to: number; text: string }[]) => void) | null = null;
@@ -127,6 +139,34 @@ export class EditingBuffer {
   breakGroup(): void {
     this.#groupTime = null;
     this.#selectionGroup = null;
+  }
+
+  /** The history and selection, for a buffer that replaces this one over
+   *  the same document (its editor moved to another group or window). */
+  carry(): EditingBufferCarry {
+    return {
+      document: this.document,
+      selection: this.#state.selection,
+      undo: [...this.#undo],
+      redo: [...this.#redo],
+      bytes: this.#bytes,
+      selections: { undo: [...this.#selections.undo], redo: [...this.#selections.redo] },
+      nextId: this.#nextId,
+    };
+  }
+
+  /** Take over a carried history; false (and nothing changes) unless this
+   *  buffer holds the same document, which the history's steps are made of. */
+  adopt(carry: EditingBufferCarry): boolean {
+    if (carry.document !== this.document) return false;
+    this.#state = this.#state.update({ selection: carry.selection }).state;
+    this.#undo = [...carry.undo];
+    this.#redo = [...carry.redo];
+    this.#bytes = carry.bytes;
+    this.#selections = { undo: [...carry.selections.undo], redo: [...carry.selections.redo] };
+    this.#nextId = carry.nextId;
+    this.breakGroup();
+    return true;
   }
 
   clearHistory(): void {

@@ -11,9 +11,10 @@
 // group, in a window on screen): a load asked for while the tab is not shown
 // waits for its first showing — the engine surface drops actions while it is
 // not mounted, and Gecko sizes its canvas from the laid-out box at boot.
-// `setShown(false)` parks the engine: hidden and not resized. A parked engine
-// that has booted keeps running (its page scripts and location poll); the
-// engine surface has no suspend yet, so a tab seen once costs a live engine.
+// `setShown(false)` parks the engine: hidden, not resized and not polled for
+// its location and title. A parked engine that has booted still runs its
+// page: the Gecko disc has no command to make its browser inactive yet, so a
+// tab seen once costs a live engine.
 //
 // `localStorage["yore.app.surf.tabDebug"]="1"` traces shown / park / load /
 // held as `[surf-tabs]` lines.

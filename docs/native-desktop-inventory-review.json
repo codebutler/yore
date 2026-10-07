@@ -58,7 +58,7 @@
             {
               "path": "apps/terminal/view.ts",
               "beforeSha256": "53f6b2cd5d2e271093f1bd4617b910b3e23edb95f5908c05c7320caeb4e694f3",
-              "afterSha256": "492bf0bfb058365ee7eab79000d6a01ce036199b7a0e325d1dae862a1e3c72b1"
+              "afterSha256": "91a1247c1f6643b8621737dcc9b9da2b10b81e6412111f0ab181ea1eb49c8cf0"
             }
           ],
           "evidence": {
@@ -114,7 +114,7 @@
             {
               "path": "apps/wrench/view.ts",
               "beforeSha256": "43b8bc1cfeefdc99e9d8bb70705b69b307455ffbe71c3f52a7af18b657902a62",
-              "afterSha256": "02ad40ca494198c2eacbeaa105828598f22128cef33bc0987e50b27cb599fcd5"
+              "afterSha256": "f7dce2f49a58707e9fd4762d700114512d79605dc603d571cea17410a2e7118d"
             }
           ],
           "evidence": {
@@ -144,12 +144,12 @@
         {
           "id": "surf",
           "migrationType": "integrate-document-layout-tabs",
-          "reason": "Surf gains tabs on DocumentLayout: one page per tab moves out of view.ts into tab-view.ts (its EngineSurface, history, retry subscriptions and the location/requestAnimationFrame uses with it), a per-window list in tabs.ts, and index.ts closes emptied windows through sdk/system/windows.ts. The manifest's verb descriptions name the front tab. Dependency evidence only, not native capability acceptance.",
+          "reason": "Surf gains tabs on DocumentLayout: one page per tab moves out of view.ts into tab-view.ts (its EngineSurface, history, retry subscriptions and the location/requestAnimationFrame uses with it), a per-window list in tabs.ts, and index.ts closes emptied windows through sdk/system/windows.ts and installs the tab/window titlebar menu through sdk/system/documents.ts. The manifest's verb descriptions name the front tab. Dependency evidence only, not native capability acceptance.",
           "sources": [
             {
               "path": "apps/surf/index.ts",
               "beforeSha256": "a02f1a85cc5e22efd0fbd6ebb9f6a55600a30b5c6adc7e0cebd5a83c5685a488",
-              "afterSha256": "401c4704b690f3b91c14baf8ac9960709f3b464e907ad45cbc9bbaddd3b795ed"
+              "afterSha256": "401a9546290ae93e317934ec3401374e007e377ffc171af1c83476e19394168b"
             },
             {
               "path": "apps/surf/manifest.ts",
@@ -159,7 +159,7 @@
             {
               "path": "apps/surf/view.ts",
               "beforeSha256": "0b72967fcd66a8a2b4e099c852e0d250ec0520b58d7671b6c40ce3a859e59e5a",
-              "afterSha256": "d7cb791632956db05ad1430024a0212e9646e0737a7cc5c4a4645625b51c7456"
+              "afterSha256": "cc08d9da156bc7c1ffc23a1c39f52492909443cd5143bccfce0828bd3bba30cc"
             }
           ],
           "evidence": {
@@ -176,6 +176,13 @@
                 "name": "requestAnimationFrame",
                 "path": "apps/surf/tab-view.ts",
                 "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/index.ts",
+                "target": "sdk/system/documents.ts",
                 "expression": ""
               },
               {

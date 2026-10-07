@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
-import { signal } from "../../../std/signal.ts";
+import { effect, signal } from "../../../std/signal.ts";
 import { Text } from "./text.ts";
 
 test("a ListView draws a row per item, picks by key, and reports the pick", () => {
@@ -92,4 +92,22 @@ test("a replaced item is drawn again in the same row; a kept one is left alone",
   expect(renders).toBe(3);
   expect(banana!.childNodes.map((c) => c.state.content.text)).toEqual(["1", "Blueberry"]);
   expect(apple!.childNodes.map((c) => c.state.content.text)).toEqual(["0", "Apple"]);
+});
+
+test("building a templated list inside an effect leaves that effect alone", () => {
+  // A program's view effect that builds the list must not come to depend on
+  // the list's own signals (its items landing re-ran the Installer's page
+  // effect, which built another list, without end).
+  const items = signal([{ id: "a" }]);
+  let runs = 0;
+  effect(() => {
+    runs++;
+    new ListView<string>().virtual({ estimateSize: 20 }).template(
+      items,
+      (item) => item.id,
+      (item) => new Text(item.id),
+    );
+  });
+  items.set([{ id: "a" }, { id: "b" }]);
+  expect(runs).toBe(1);
 });

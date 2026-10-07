@@ -415,12 +415,15 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
-  /** Every row is built again (a new template or key function). */
+  /** Every row is built again (a new template or key function). The draw
+   *  is untracked: a program building the list inside an effect must not
+   *  make that effect depend on the list's own signals (an Installer page
+   *  built that way re-ran forever once the items landed). */
   #rebuild(): void {
     this.#keyed.dispose();
     this.#keyed = new KeyedChildren<ListRowEntry, K | typeof EMPTY_ROW>();
     this.#nodes.clear();
-    this.#render();
+    untrack(() => this.#render());
   }
 
   /** The key of the item at `index`. */
@@ -663,7 +666,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       measureRows: opts.measureRows ?? false,
     };
     this.#auto = false;
-    this.#render();
+    untrack(() => this.#render());
     return this;
   }
 
@@ -674,7 +677,14 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   /** Scrolls the row at `index` into view on the owning clock, so a run of
    *  key repeats scrolls once; dropped when the list unmounts first. */
   #reveal(index: number): void {
-    const environment = this.requireEnvironment();
+    const environment = this.environment;
+    // A list with no owning environment yet (a panel built before mount)
+    // reveals at once; there is no clock to wait for.
+    if (!environment) {
+      if (this.#isVirtual()) this.scrollToIndex(index);
+      else this.childNodes[index]?.scrollIntoView();
+      return;
+    }
     this.#cancelReveal?.();
     this.#cancelReveal = environment.services.scheduler.microtask(() => {
       this.#cancelReveal = null;

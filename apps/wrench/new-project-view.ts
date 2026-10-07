@@ -13,7 +13,6 @@ import {
   IconGridLabel,
   SelectList,
   TabbedPane,
-  ToolButton,
   computed,
   dangerColor,
   effect,
@@ -23,6 +22,7 @@ import {
   type KeyStrokeSample,
   type Widget,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
@@ -273,7 +273,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     return tile;
   }
   void browse(folder.get());
-  const up = new ToolButton()
+  const up = new Button()
+    .look("tool")
     .icon("arrow-up")
     .tooltip("Up one folder")
     .ariaLabel("Up one folder")

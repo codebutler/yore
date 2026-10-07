@@ -127,7 +127,7 @@ Browser-native chrome breaks the desktop illusion. Every one of these has a tool
 - **Tooltips:** `.tooltip(text)` on any widget. Never a native `title`.
 - **Icons:** `Icon` / `Glyph` widgets with `px-*` names (see "Icons"). Never emoji or text characters.
 - **Tray:** `add` / `update` / `remove` from `sdk/system/tray.ts` (the model; `shell/taskbar/tray.ts` draws it).
-- **Controls:** `Toolbar`/`ToolButton`, `StatusBar` (every window footer; never a hand-built bar), `Progress`, `Checkbox`, `Radio`, `Select` (its popup is `openMenu`, so it paints above modals by z-band, not the top layer), `Input`, `TextArea`, `CodeEditor` (every code field), `Slider`, `SeekBar` (`sdk/gui/seek-bar.ts`), `ColorPicker` / `ColorPickerPanel`.
+- **Controls:** `Toolbar`/`Button` (one widget; `look`: standard, ghost, tool, icon, iconLabel), `StatusBar` (every window footer; never a hand-built bar), `Progress`, `Checkbox`, `Radio`, `Select` (its popup is `openMenu`, so it paints above modals by z-band, not the top layer), `Input`, `TextArea`, `CodeEditor` (every code field), `Slider`, `SeekBar` (`sdk/gui/seek-bar.ts`), `ColorPicker` / `ColorPickerPanel`.
 - **Structure:** `SplitView` (every sidebar or pair of panes), `Tabs` / `TabbedPane` / `DocumentLayout` (document tabs that split and move between windows), `Sidebar`, `Tree`, `DataTable` (tabular data; its engine is `@tanstack/table-core`, private), `ListRow` / `SelectList` (row lists that are not tables), `EmptyState`, `PropertyGrid`, `DockLayout` (IDE-class apps only).
 
 ### Shell chrome (not program API)

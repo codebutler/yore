@@ -10,7 +10,6 @@
 import {
   Box,
   Toolbar,
-  ToolButton,
   Badge,
   Sidebar,
   DataTable,
@@ -23,6 +22,7 @@ import {
   Box as TableCellBox,
   type SidebarGroup,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -73,21 +73,25 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   let nowMs = 0;
 
   // ── toolbar ───────────────────────────────────────────────────────────────
-  const composeBtn = new ToolButton()
+  const composeBtn = new Button()
+    .look("tool")
     .icon("pen-square")
     .tooltip("Compose new message")
     .onClick(() => opts.onCompose());
-  const replyBtn = new ToolButton()
+  const replyBtn = new Button()
+    .look("tool")
     .icon("undo")
     .tooltip("Reply")
     .enabled(false)
     .onClick(() => opts.onReply());
-  const forwardBtn = new ToolButton()
+  const forwardBtn = new Button()
+    .look("tool")
     .icon("forward")
     .tooltip("Forward")
     .enabled(false)
     .onClick(() => opts.onForward());
-  const deleteBtn = new ToolButton()
+  const deleteBtn = new Button()
+    .look("tool")
     .icon("delete")
     .tooltip("Delete")
     .enabled(false)
@@ -234,7 +238,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .foreground(fg(0.85))
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
-  const copyBtn = new ToolButton()
+  const copyBtn = new Button()
+    .look("tool")
     .icon("copy")
     .tooltip("Copy full pubkey")
     .onClick(() => opts.onCopyAddress());

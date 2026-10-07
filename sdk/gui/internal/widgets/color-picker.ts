@@ -51,7 +51,8 @@ export class ColorPicker extends Button {
 
   /** A swatch showing `value` (black by default). */
   constructor(value: Color = Color.hex("#000000")) {
-    super("ghost-button");
+    super();
+    this.look("ghost");
     this.#value.set(value);
     this.w(TRIGGER_WIDTH)
       .h(TRIGGER_HEIGHT)

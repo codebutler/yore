@@ -27,7 +27,6 @@ import {
   Button,
   CodeEditor,
   Console,
-  GhostButton,
   ListRow,
   Notice,
   ShareStatus,
@@ -47,7 +46,6 @@ import {
   StatusBar,
   Toolbar,
   PrintHost,
-  ToolButton,
   ToolPalette,
   ToolbarSeparator,
   Tree,
@@ -944,7 +942,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     { label: "Save Now", icon: "save", shortcut: keyHint("save") },
   );
   const commandButton = (icon: string, tip: string, command?: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -1344,7 +1343,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       close();
     };
     const target = new Text(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
-    const link = new ToolButton()
+    const link = new Button()
+      .look("tool")
       .icon("arrows-horizontal")
       .tooltip("Two-way: the row writes back to the cell")
       .ariaLabel("Two-way")
@@ -2881,7 +2881,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (!t || !t.ids.has(id)) return null;
         return accent(t.active === id ? 0.3 : 0.12);
       });
-      const button = new ToolButton()
+      const button = new Button()
+        .look("tool")
         .flexRow()
         .items("center")
         .gap(6)
@@ -3028,7 +3029,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  the Format commands are grouped behind menu buttons. */
   function designerToolbar(): Toolbar {
     const formatButton = (icon: string, tip: string, items: () => Menu[]) =>
-      new ToolButton()
+      new Button()
+        .look("tool")
         .icon(icon)
         .tooltip(tip)
         .ariaLabel(tip)
@@ -3061,14 +3063,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
 
   /** Preview the forms in light or dark mode, whatever the desktop is in. */
-  function schemeButton(): ToolButton {
+  function schemeButton(): Button {
     const labels = { desktop: "Desktop", light: "Light", dark: "Dark" } as const;
     const choice = (mode: "light" | "dark" | null): Menu =>
       new Menu(labels[mode ?? "desktop"])
         .indicator("radio")
         .bindChecked(computed(() => designScheme.get() === mode))
         .onClick(() => designScheme.set(mode));
-    return new ToolButton()
+    return new Button()
+      .look("tool")
       .dropdown()
       .bindText(computed(() => `Preview: ${labels[designScheme.get() ?? "desktop"]}`))
       .tooltip("Preview the form in light or dark mode")
@@ -3771,7 +3774,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .child(new Text(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
       .child(new Text(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
       .child(
-        new GhostButton()
+        new Button()
+          .look("ghost")
           .icon("close")
           .tooltip("Remove this watch")
           .ariaLabel(`Remove watch ${row.expr}`)
@@ -4087,7 +4091,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
-    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+    new Button().look("tool").icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
   const explorerPanel = new Box()
     .flexCol()
     .grow()
@@ -4285,7 +4289,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .onClick(() => opts.onProjectProperties()),
     ];
   };
-  const startupButton = new ToolButton()
+  const startupButton = new Button()
+    .look("tool")
     .dropdown()
     .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
     .tooltip("Startup Object")
@@ -4299,7 +4304,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const state = opts.runState.get();
     return state === "running" ? "Running" : state === "starting" ? "Starting…" : "";
   });
-  const runState = new ToolButton()
+  const runState = new Button()
+    .look("tool")
     .bindText(runStateText)
     .bindTooltip(
       computed(() => (opts.pause.get()?.unit ? "Show the line the program stopped at" : "")),
@@ -4555,7 +4561,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
   toolbox.bindInert(locked);
   // The program's problems, counted; a click opens the Problems panel.
-  const problemCount = new GhostButton()
+  const problemCount = new Button()
+    .look("ghost")
     .mL(12)
     .padX(4)
     .foreground(fg(0.6))

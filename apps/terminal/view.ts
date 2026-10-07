@@ -8,12 +8,12 @@
 // layout's `pane()` seam.
 
 import {
-  GhostButton,
   Icon,
   foregroundColor,
   windowColor,
   type Window,
   Style,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import {
   DocumentLayout,
@@ -54,7 +54,8 @@ export function buildTerminalView(
   store: TerminalStore,
   opts: TerminalViewOpts,
 ): TerminalViewHandle {
-  const newBtn = new GhostButton()
+  const newBtn = new Button()
+    .look("ghost")
     .flexNone()
     .w(30)
     .inlineFlex()

@@ -9,14 +9,12 @@ import {
   Menu,
   Box,
   Toolbar,
-  ToolButton,
   Icon,
   Button,
   Console,
   type ConsoleEntryKind,
   StatusBar,
   StatusToggle,
-  GhostButton,
   Spacer,
   SplitView,
   TabbedPane,
@@ -212,16 +210,18 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
 
 // ── Toolbar ──────────────────────────────────────────────────────────────
 
-function toolButton(icon: string, label: string, tip: string, onClick: () => void): ToolButton {
-  return new ToolButton()
+function toolButton(icon: string, label: string, tip: string, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
     .child(new Text(label).style("inline"))
     .tooltip(tip)
     .onClick(() => onClick());
 }
 
-function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButton {
-  return new ToolButton()
+function dictToggleButton(open: Signal<boolean>, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon("book"))
     .child(new Text("Dictionary").style("inline"))
     .background(transparent())
@@ -231,8 +231,9 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .onClick(() => onClick());
 }
 
-function debugButton(icon: string, tip: string, onClick: () => void): ToolButton {
-  return new ToolButton()
+function debugButton(icon: string, tip: string, onClick: () => void): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
     .tooltip(tip)
     .ariaLabel(tip)
@@ -637,7 +638,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         .child(new Text("Outline").style("section").grow().padX(10).padY(6))
         .children(
           foldCommands(editor).map((c) =>
-            new GhostButton()
+            new Button()
+              .look("ghost")
               .child(new Icon(c.icon).w(14).h(14))
               .tooltip(c.label)
               .ariaLabel(c.label)
@@ -802,7 +804,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .child(new Text().style("inline").bindText(statusLineText))
     // The script's problems, counted; a click opens the Problems tab.
     .child(
-      new GhostButton()
+      new Button()
+        .look("ghost")
         .mL(8)
         .padX(4)
         .child(new Text().style("inline").bindText(problemsText))

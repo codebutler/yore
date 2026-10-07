@@ -2,16 +2,13 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
-import { LabeledToolButton } from "./LabeledToolButton.ts";
 import { StatusToggle } from "./StatusToggle.ts";
 import { NavGroup } from "./NavGroup.ts";
 import { ToolbarSeparator } from "./ToolbarSeparator.ts";
 import { Segmented } from "./Segmented.ts";
 import { Tabs } from "./Tabs.ts";
-import { ToolButton } from "./ToolButton.ts";
 import { ViewToggle } from "./ViewToggle.ts";
 import { Toolbar } from "./Toolbar.ts";
-import { MenuButton } from "./MenuButton.ts";
 import { StatusBar } from "./StatusBar.ts";
 import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
 import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
@@ -21,16 +18,13 @@ import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
 import { TabsChangeEvent } from "./TabsChangeEvent.ts";
 import { ViewToggleChangeEvent } from "./ViewToggleChangeEvent.ts";
 export {
-  LabeledToolButton,
   StatusToggle,
   NavGroup,
   ToolbarSeparator,
   Segmented,
   Tabs,
-  ToolButton,
   ViewToggle,
   Toolbar,
-  MenuButton,
   StatusBar,
   StatusToggleToggleEvent,
   NavGroupBackEvent,
@@ -41,21 +35,18 @@ export {
   ViewToggleChangeEvent,
 };
 
-/** `import "gui/bars" for LabeledToolButton, StatusToggle, NavGroup, ToolbarSeparator, Segmented, Tabs, ToolButton, ViewToggle, Toolbar, MenuButton, StatusBar, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SegmentedChangeEvent, TabsChangeEvent, ViewToggleChangeEvent` */
+/** `import "gui/bars" for StatusToggle, NavGroup, ToolbarSeparator, Segmented, Tabs, ViewToggle, Toolbar, StatusBar, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SegmentedChangeEvent, TabsChangeEvent, ViewToggleChangeEvent` */
 export const MODULE = {
   path: "gui/bars",
   file: "sdk/gui/bars.ts",
   descriptors: [
-    LabeledToolButton,
     StatusToggle,
     NavGroup,
     ToolbarSeparator,
     Segmented,
     Tabs,
-    ToolButton,
     ViewToggle,
     Toolbar,
-    MenuButton,
     StatusBar,
     StatusToggleToggleEvent,
     NavGroupBackEvent,

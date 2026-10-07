@@ -615,7 +615,8 @@ export class ColorPickerPanel extends Box {
 
   #halfButton(half: ColorMode, label: string): Button {
     const button = widgetKernel(
-      new Button("ghost-button")
+      new Button()
+        .look("ghost")
         .w(HALF_WIDTH)
         .h(20)
         .minW(0)
@@ -669,7 +670,8 @@ export class ColorPickerPanel extends Box {
       focusable: false,
     });
     const button = widgetKernel(
-      new Button("ghost-button")
+      new Button()
+        .look("ghost")
         .h(SWATCH_HEIGHT)
         .minW(0)
         .padX(0)

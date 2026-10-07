@@ -3,9 +3,7 @@
 // from store.ts; this file only builds widgets and wires clicks/signals.
 
 import {
-  LabeledToolButton,
   Box,
-  GhostButton,
   Toolbar,
   ToolbarSeparator,
   DataTable,
@@ -24,6 +22,7 @@ import {
   transparentColor as transparent,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -36,12 +35,13 @@ export interface ArchiverViewHandle {
   dispose(): void;
 }
 
-function toolButton(icon: string, label: string, onClick: () => void): LabeledToolButton {
-  return new LabeledToolButton(icon, label).onClick(onClick);
+function toolButton(icon: string, label: string, onClick: () => void): Button {
+  return new Button(label).look("iconLabel").iconName(icon).onClick(onClick);
 }
 
-function crumbButton(label: string, icon: string | null, onClick: () => void): GhostButton {
-  const b = new GhostButton()
+function crumbButton(label: string, icon: string | null, onClick: () => void): Button {
+  const b = new Button()
+    .look("ghost")
     .inlineFlex()
     .items("center")
     .gap(4)
@@ -232,7 +232,8 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // ── Preview overlay ──────────────────────────────────────────────
   const previewName = new Text().weight(700).ellipsis().grow();
   previewName.bindText(computed(() => store.preview.get().name));
-  const closeBtn = new GhostButton()
+  const closeBtn = new Button()
+    .look("ghost")
     .inlineFlex()
     .items("center")
     .gap(4)

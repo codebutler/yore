@@ -97,7 +97,7 @@ try {
     const { buildSlideView } = await import("/apps/slide/view.ts");
     const { buildViewerView } = await import("/apps/viewer/view.ts");
     const toolkit = await import("/sdk/gui/toolkit.ts");
-    const { Window, Toolbar, MenuButton } = toolkit;
+    const { Window, Toolbar, Button } = toolkit;
 
     const events = { sheet: [], slide: [], viewer: [], menu: [] };
     const sheet = await mountToolkitWindow(
@@ -180,9 +180,9 @@ try {
           .fill()
           .child(
             new Toolbar().child(
-              new MenuButton("File").menu(() => [
-                { label: "Open test item", action: () => events.menu.push("open") },
-              ]),
+              new Button("File")
+                .look("tool")
+                .menu(() => [{ label: "Open test item", action: () => events.menu.push("open") }]),
             ),
           ),
       }),
@@ -200,9 +200,11 @@ try {
         searchField: typeof toolkit.SearchField === "function" && !("RSearchField" in toolkit),
         tabs: typeof toolkit.Tabs === "function" && !("RTabs" in toolkit),
         toolbar: typeof toolkit.Toolbar === "function" && !("RToolbar" in toolkit),
-        toolButton: typeof toolkit.ToolButton === "function" && !("RToolButton" in toolkit),
-        iconButton: typeof toolkit.IconButton === "function" && !("RIconButton" in toolkit),
-        menuButton: typeof toolkit.MenuButton === "function" && !("RMenuButton" in toolkit),
+        toolButton:
+          new toolkit.Button().look("tool").getLook() === "tool" && !("ToolButton" in toolkit),
+        iconButton:
+          new toolkit.Button().look("icon").getLook() === "icon" && !("IconButton" in toolkit),
+        menuButton: !("MenuButton" in toolkit),
       },
       close: async () => {
         for (const mounted of [sheet, slide, viewer, menu]) await closeWindow(mounted.win);

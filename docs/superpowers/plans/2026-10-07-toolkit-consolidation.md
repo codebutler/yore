@@ -137,3 +137,20 @@ History panel.
   files) and the three `extends` sites were hand fixes the codemod reported.
   Regenerate the Wren bindings AFTER the codemod: the generated docs carry
   the examples. PRs 2–6 should start from this script's shape.
+
+## PR 2 — Button (branch `toolkit-consolidate-button`, stacked on PR 1)
+
+`Button.look(…)`: `standard` (default), `ghost`, `tool`, `icon`, `iconLabel`.
+`MenuButton` (a `ToolButton` with text and a menu, no code of its own) folded
+in too: a labeled tool-look button with a `menu` is the menubar item. The
+ToolButton machinery (`menu`, `shortcut`, `dropdown`, `noMenuCaret`,
+`iconName`, the Toolbar overflow rows) is Button's now, so any button in a
+Toolbar overflows into its » menu. `iconSize` (IconButton's) applies to any
+look with a glyph. `text` is the caption; in the `icon` look it is the
+tooltip and accessible name, in `iconLabel` the label under the glyph.
+A look's face is written and taken back like Text's typography: on a look
+change, what the old look wrote is removed where the caller left it alone.
+`setButtonRecipe` is toolkit plumbing for Segmented items and tabs (faces no
+look names). The codemod engine moved to `scripts/migrate-widgets-lib.mjs`
+(table-driven; Wren imports can move modules: `gui/bars` → `gui/toolkit`),
+with `migrate-text-widgets.mjs` and `migrate-button-widgets.mjs` as specs.

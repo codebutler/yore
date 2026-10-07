@@ -10,7 +10,6 @@ import {
   Select,
   Spacer,
   Toolbar,
-  ToolButton,
   SplitView,
   DataTable,
   StatusBar,
@@ -20,6 +19,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
@@ -129,7 +129,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       scanRoot.set(v);
       rescan();
     });
-  const rescanBtn = new ToolButton()
+  const rescanBtn = new Button()
+    .look("tool")
     .child(new Icon("reload"))
     .tooltip("Rescan (Ctrl/⌘+R)")
     .ariaLabel("Rescan")

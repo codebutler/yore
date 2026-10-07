@@ -9,7 +9,6 @@ import {
   Box,
   Icon,
   Button,
-  GhostButton,
   Select,
   SearchField,
   Toolbar,
@@ -93,7 +92,8 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
 
   const grid = each<GalleryEntry>(filtered, (entry) => {
     const isSelected = computed(() => selected.get() === entry);
-    const tile = new GhostButton()
+    const tile = new Button()
+      .look("ghost")
       .flexCol()
       .items("center")
       .gap(5)

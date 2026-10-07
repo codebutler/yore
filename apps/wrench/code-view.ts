@@ -25,7 +25,6 @@ import {
   Spacer,
   Menu,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   computed,
   effect,
@@ -37,6 +36,7 @@ import {
   type ReadSignal,
   type Window,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -302,7 +302,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // ── Fold buttons + Add Procedure ────────────────────────────────────────
   const readOnly = computed(() => store.running.get() || store.readOnly.get());
   const editorButton = (icon: string, tip: string, run: () => void) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -310,7 +311,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         run();
         editor.focus();
       });
-  const insertFile = new ToolButton()
+  const insertFile = new Button()
+    .look("tool")
     .icon("file-text")
     .tooltip("Insert File…")
     .ariaLabel("Insert File")
@@ -323,7 +325,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.focus();
     editor.insertAtCursor(text);
   }
-  const addProcedure = new ToolButton()
+  const addProcedure = new Button()
+    .look("tool")
     .icon("plus")
     .tooltip("Add Procedure…")
     .ariaLabel("Add Procedure")
@@ -331,7 +334,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // The IDE's commands that act on this file: View Object and the
   // debugger's, run through the IDE's own actions.
   const ideButton = (icon: string, tip: string, command: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -371,7 +375,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
-      new ToolButton()
+      new Button()
+        .look("tool")
         .icon("bookmark")
         .tooltip("Bookmarks")
         .ariaLabel("Bookmarks")

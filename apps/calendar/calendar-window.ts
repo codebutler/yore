@@ -2,7 +2,6 @@
 
 import {
   Box,
-  GhostButton,
   Grid,
   Icon,
   accentColor as accent,
@@ -11,6 +10,7 @@ import {
   Style,
   Text,
   type Widget,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import {
   addMonths,
@@ -40,7 +40,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
 
   const label = new Text().style("inline").grow().align("center").weight(700).size(13);
   const grid = new Grid(7).gap(1);
-  const previous = new GhostButton()
+  const previous = new Button()
+    .look("ghost")
     .tooltip("Previous month")
     .minW(0)
     .size(12)
@@ -54,7 +55,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
       browsing = addMonths(browsing, -1);
       renderMini();
     });
-  const next = new GhostButton()
+  const next = new Button()
+    .look("ghost")
     .tooltip("Next month")
     .minW(0)
     .size(12)
@@ -85,7 +87,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
       const outside = day.getMonth() !== browsing.getMonth();
       const isToday = sameDay(day, today);
       const isFocus = sameDay(day, focus);
-      const cell = new GhostButton()
+      const cell = new Button()
+        .look("ghost")
         .text(String(day.getDate()))
         .tooltip(
           `${WEEKDAY_LABELS[day.getDay()]}, ${MONTH_LABELS[day.getMonth()]} ${day.getDate()}`,

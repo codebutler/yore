@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
+import { Spacer, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -22,7 +22,7 @@ interface WallsWindow {
   level: Text;
   coverage: Text;
   lives: Text;
-  direction: ToolButton;
+  direction: Button;
 }
 
 export function create(context: AppFactoryContext) {
@@ -44,8 +44,9 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as WallsWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
-      value.direction = new ToolButton("DIR ↕")
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
+      value.direction = new Button("DIR ↕")
+        .look("tool")
         .tooltip("Toggle wall direction (Space)")
         .onClick(() => value.game?.toggleDirection?.());
       toolbar.child(restart).child(value.direction);

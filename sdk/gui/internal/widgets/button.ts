@@ -1,30 +1,21 @@
-// Retained Button widget (#950).
+// Retained Button widget: every button the toolkit draws, in one of a closed
+// set of looks (toolkit consolidation PR 2; it replaced GhostButton,
+// ToolButton, MenuButton, IconButton and LabeledToolButton).
 
 import type { StyledContent } from "../../styled-text.ts";
+import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
+import type { MenuHandle, MenuItem } from "../menu-engine.ts";
+import type { Menu } from "../menu-tree.ts";
+import type { Bounds } from "../floating-layer.ts";
+import { MENU_CARET_TRAILING } from "../../../platform/renderer/widget-defaults.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Style } from "../style.ts";
-import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 
-type ButtonRecipe =
-  | "button"
-  | "tool-button"
-  | "ghost-button"
-  | "segmented-item"
-  | "segmented-pill-item"
-  | "tab";
-
-function isButtonRecipe(value: string): value is ButtonRecipe {
-  return (
-    value === "button" ||
-    value === "tool-button" ||
-    value === "ghost-button" ||
-    value === "segmented-item" ||
-    value === "segmented-pill-item" ||
-    value === "tab"
-  );
-}
+/** A button's look: its face and how its glyph and caption are laid out. */
+export type ButtonLook = "standard" | "ghost" | "tool" | "icon" | "iconLabel";
 
 /** A dialog button's role: the primary (default) action, and the mobile face. */
 export interface DialogButtonOptions {
@@ -32,8 +23,59 @@ export interface DialogButtonOptions {
   mobile?: boolean;
 }
 
+let menuRowOf: (button: Button) => MenuItem;
+let rowsFor: (button: Button, rows: () => MenuItem[]) => void;
+let recipeOf: (button: Button, recipe: PaintRecipe) => void;
+
+/** Gives `button` one of the toolkit's own faces that no look names (a
+ *  Segmented item, a tab). Toolkit plumbing. */
+export function setButtonRecipe(button: Button, recipe: PaintRecipe): Button {
+  recipeOf(button, recipe);
+  return button;
+}
+
+/** A button as a menu row — how a Toolbar lists it in its overflow menu. A
+ *  menu button becomes a submenu of its menu. Toolkit plumbing. */
+export function toolButtonMenuRow(button: Button): MenuItem {
+  return menuRowOf(button);
+}
+
+/** Makes `button` open engine rows built on each open — for toolkit chrome
+ *  whose menu mirrors other widgets (a Toolbar's » lists its hidden
+ *  buttons, a tab strip's its hidden tabs). Programs give a `Menu`. */
+export function toolButtonRows(button: Button, rows: () => MenuItem[]): Button {
+  rowsFor(button, rows);
+  return button;
+}
+
+function recipeOfLook(look: ButtonLook): "button" | "ghost-button" | "tool-button" {
+  if (look === "standard") return "button";
+  return look === "tool" ? "tool-button" : "ghost-button";
+}
+
+const ICON_PX: Record<ButtonLook, number> = {
+  standard: 14,
+  ghost: 14,
+  tool: 14,
+  icon: 16,
+  iconLabel: 22,
+};
+
+const same = (a: unknown, b: unknown): boolean =>
+  a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
+
 /**
  * A push button: the user clicks it (or presses Enter or Space on it) to act.
+ *
+ * `look` picks its face: `standard` (the OS button, the default), `ghost`
+ * (no chrome of its own: a row's inline action, a close glyph — pair it with
+ * `reveal()` inside a `group()` row), `tool` (a toolbar button; `icon(name)`
+ * gives it the borderless icon face, a `menu` makes it open one and the
+ * renderer draws the caret; a labeled one with a menu is a menubar item),
+ * `icon` (a standalone icon-only button: its text is its tooltip and
+ * accessible name) and `iconLabel` (its glyph over its caption — Archiver's
+ * Open/Extract strip). `iconName` sets the glyph in any look; `shortcut`
+ * adds the key to the tooltip.
  *
  * @example
  * ```ts
@@ -41,27 +83,64 @@ export interface DialogButtonOptions {
  * import { alertDialog } from "../../sdk/system/dialog.ts";
  * const hello = new Button("&Hello"); // Alt+H presses it too
  * hello.onClick(() => alertDialog("Hello!", { parent: window }));
- * window.child(hello);
+ * const run = new Button("Start").look("tool").icon("play").shortcut("F5");
+ * const close = new Button("Remove relay").look("icon").iconName("close");
+ * window.children([hello, run, close]);
  * ```
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,verticalAlignment event=Click
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Button
+ * var run = Button.new("Start").look("tool").icon("play").shortcut("F5")
+ * System.print(run.look) //> tool
+ * run.onClick {|e| System.print("run") }
+ * ```
+ *
+ * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,look:Look,iconName:Icon,verticalAlignment event=Click
  * @wren-category Common
  */
 export class Button extends Widget {
+  static {
+    menuRowOf = (button) => button.#menuRow();
+    recipeOf = (button, recipe) => void button.paint({ recipe });
+    rowsFor = (button, rows) => {
+      const first = button.#menu === null && button.#rows === null;
+      button.#rows = rows;
+      if (first) button.#wirePopup();
+    };
+  }
   #caption: string | null = null;
+  #look: ButtonLook = "standard";
+  /** What the current look wrote (what a look change may take back). */
+  #faced: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
+    layout: {},
+    paint: {},
+  };
+  #tooltipText: string | null = null;
+  #shortcut: string | null = null;
+  #iconName: string | null = null;
+  #iconWidget: Icon | null = null;
+  #iconPx: number | null = null;
+  #labelWidget: Text | null = null;
+  #menu: Menu | null = null;
+  #rows: (() => MenuItem[]) | null = null;
+  #handle: MenuHandle | null = null;
+  #open = false;
+  #request = 0;
 
-  /** Makes a button with a label. */
-  constructor(labelOrRecipe?: string) {
-    const recipe = labelOrRecipe && isButtonRecipe(labelOrRecipe) ? labelOrRecipe : "button";
-    super("button", recipe);
+  /** Makes a button with a caption. */
+  constructor(label?: string) {
+    super("button", "button");
     this.control({ enabled: true, buttonType: "button" }).semantics({ role: "button" });
-    if (labelOrRecipe !== undefined && !isButtonRecipe(labelOrRecipe)) this.text(labelOrRecipe);
+    if (label !== undefined) this.text(label);
   }
 
   /**
    * Sets the button's caption. An `&` before a letter or digit makes it the
    * access key: `&Save` shows Save with the S underlined, and Alt+S presses
-   * the button. `&&` is an ampersand.
+   * the button. `&&` is an ampersand. In the `icon` look the caption is the
+   * tooltip and accessible name; in `iconLabel` it is the label under the
+   * glyph (and the tooltip).
    *
    * @example
    * ```wren
@@ -80,8 +159,17 @@ export class Button extends Widget {
    * @wren-default NAME
    */
   override text(value: StyledContent): this {
-    const { content, key } = captionContent(value);
     this.#caption = typeof value === "string" ? value : null;
+    const { content, key } = captionContent(value);
+    if (this.#look === "icon" || this.#look === "iconLabel") {
+      const plain = typeof value === "string" ? value : captionContent(value).content;
+      const name = typeof plain === "string" ? plain : "";
+      super.text("");
+      this.semantics({ accessKey: undefined });
+      if (this.#look === "iconLabel") this.#label().text(content);
+      if (name) this.tooltip(name).ariaLabel(name);
+      return this;
+    }
     super.text(content);
     return this.semantics({ accessKey: key ?? undefined });
   }
@@ -89,6 +177,316 @@ export class Button extends Widget {
   /** The caption as it was set, its `&` included. */
   override getText(): string {
     return this.#caption ?? super.getText();
+  }
+
+  /**
+   * Sets the button's look: "standard", "ghost", "tool", "icon" or
+   * "iconLabel". A look's own face (padding, border, hover) applies unless
+   * the caller has set that property; set the look before the caption and
+   * the glyph.
+   *
+   * @wren-design
+   * @wren-default standard
+   */
+  look(value: ButtonLook): this {
+    // Take back what the old look wrote, where the caller left it alone.
+    const layout = this.state.layout as Record<string, unknown>;
+    const paint = this.state.paint as Record<string, unknown>;
+    for (const [key, was] of Object.entries(this.#faced.layout))
+      if (same(layout[key], was)) this.layout({ [key]: undefined });
+    for (const [key, was] of Object.entries(this.#faced.paint))
+      if (same(paint[key], was)) this.paint({ [key]: undefined });
+    this.#look = value;
+    this.#faced = { layout: {}, paint: {} };
+    this.#record(() => {
+      this.paint({ recipe: recipeOfLook(value) });
+      this.#face(value);
+    });
+    this.#syncChildren();
+    if (this.#caption !== null) this.text(this.#caption);
+    return this;
+  }
+
+  /** Runs `apply` (a look's face) and records what it wrote, so a later look
+   *  change can take it back. What the caller set (anything already there)
+   *  stays: the face writes only where there is nothing of theirs. */
+  #record(apply: () => void): void {
+    const before = { layout: { ...this.state.layout }, paint: { ...this.state.paint } };
+    apply();
+    const keep: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
+      layout: {},
+      paint: {},
+    };
+    for (const [key, now] of Object.entries(this.state.layout)) {
+      const was = (before.layout as Record<string, unknown>)[key];
+      if (same(was, now)) continue;
+      if (was !== undefined) keep.layout[key] = was;
+      else this.#faced.layout[key] = now;
+    }
+    for (const [key, now] of Object.entries(this.state.paint)) {
+      const was = (before.paint as Record<string, unknown>)[key];
+      if (same(was, now)) continue;
+      if (was !== undefined && key !== "recipe") keep.paint[key] = was;
+      else this.#faced.paint[key] = now;
+    }
+    if (Object.keys(keep.layout).length) this.layout(keep.layout as Partial<LayoutState>);
+    if (Object.keys(keep.paint).length) this.paint(keep.paint as Partial<PaintState>);
+  }
+
+  /** The button's look. */
+  getLook(): ButtonLook {
+    return this.#look;
+  }
+
+  #face(look: ButtonLook): void {
+    switch (look) {
+      case "icon":
+        this.inlineFlex()
+          .justify("center")
+          .minW(28)
+          .padX(4)
+          .padY(3)
+          .border(transparentColor())
+          .rounded(3)
+          .paintForeground(foregroundColor(0.9))
+          .hover(new Style().background(foregroundColor(0.08)))
+          .active(new Style().background(accentColor(0.18)));
+        return;
+      case "iconLabel":
+        this.flexCol()
+          .items("center")
+          .justify("center")
+          .gap(3)
+          .minW(56)
+          .padX(8)
+          .padY(5)
+          .rounded(4)
+          .paintForeground(foregroundColor(0.9))
+          .cursor("pointer")
+          .lineHeight(1)
+          .hover(new Style().border(foregroundColor(0.2)).background(foregroundColor(0.06)))
+          .active(new Style().background(accentColor(0.18)).border(accentColor(0.4)));
+        return;
+      case "tool":
+        if (this.#iconName) this.#toolIconFace();
+        return;
+      default:
+        return;
+    }
+  }
+
+  /** The borderless icon face of a tool button that shows a glyph. */
+  #toolIconFace(): void {
+    this.p(0)
+      .border(transparentColor())
+      .paintBackground(transparentColor())
+      .hover(
+        new Style()
+          .background(accentColor(0.12))
+          .border(accentColor(0.55))
+          .foreground(accentColor()),
+      );
+  }
+
+  #label(): Text {
+    if (!this.#labelWidget) this.#labelWidget = new Text().style("inline").size(12);
+    return this.#labelWidget;
+  }
+
+  /** Places the glyph (and the iconLabel caption) as the look lays them out. */
+  #syncChildren(): void {
+    if (this.#iconWidget) {
+      const px = this.#iconPx ?? ICON_PX[this.#look];
+      this.#iconWidget.w(px).h(px);
+      if (this.#iconWidget.parent !== this) this.insert(this.#iconWidget, 0);
+    }
+    if (this.#look === "iconLabel") {
+      const label = this.#label();
+      if (label.parent !== this) this.append(label);
+    } else if (this.#labelWidget) {
+      this.#labelWidget.dispose();
+      this.#labelWidget = null;
+    }
+  }
+
+  /**
+   * The glyph the button shows ("" for none). In the `tool` look it is the
+   * borderless icon face; `icon` and `iconLabel` are the glyph's own looks;
+   * a `standard` button shows it before its caption.
+   *
+   * @wren-design label=Icon
+   */
+  iconName(name: string): this {
+    this.#iconName = name || null;
+    if (!name) {
+      this.#iconWidget?.dispose();
+      this.#iconWidget = null;
+      return this;
+    }
+    if (this.#iconWidget) {
+      this.#iconWidget.name(name);
+      return this;
+    }
+    this.#iconWidget = new Icon(name);
+    // A glyph given after the look: its face is the tool look's, recorded
+    // with it so a later look change takes it back too.
+    if (this.#look === "tool") this.#record(() => this.#toolIconFace());
+    this.#syncChildren();
+    return this;
+  }
+
+  /** The glyph it shows ("" for none). */
+  getIconName(): string {
+    return this.#iconName ?? "";
+  }
+
+  /** Sets the glyph's size in pixels (the look's own size by default). */
+  iconSize(px: number): this {
+    this.#iconPx = px;
+    this.#iconWidget?.w(px).h(px);
+    return this;
+  }
+
+  /** Puts a glyph on the button. A `tool` button takes the 24×22 icon face;
+   *  a `standard` one becomes a tinted row of the glyph and `label`. */
+  icon(name: string, label?: string): this {
+    if (this.#look === "tool") return this.w(24).h(22).iconName(name);
+    if (this.#look === "standard") {
+      this.tint().flexRow().gap(6);
+      this.child(new Icon(name));
+      if (label !== undefined) this.child(new Text(label).style("inline"));
+      return this;
+    }
+    return this.iconName(name);
+  }
+
+  /** The tooltip, followed by the shortcut hint when one is set. */
+  override tooltip(value: string): this {
+    this.#tooltipText = value;
+    return super.tooltip(this.#shortcut ? `${value} (${this.#shortcut})` : value);
+  }
+
+  /** The keyboard shortcut that runs the same command, as display text
+   *  ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than
+   *  writing it by hand. The tooltip reads "Start (F5)"; the accessible name
+   *  stays the bare label. A hint only: the key is bound by the keymap. */
+  shortcut(hint: string | null): this {
+    this.#shortcut = hint || null;
+    if (this.#tooltipText !== null) this.tooltip(this.#tooltipText);
+    return this;
+  }
+
+  /**
+   * Pressing the button (click, Enter, Space or Down) opens this menu's items,
+   * anchored under it; pressing it again closes it. The menu is live: bind
+   * its items' state, or fill it from its `onOpen`, and the open menu shows
+   * the change. An icon-only tool button gets the renderer's corner caret; a
+   * labeled one (a menubar's File, Help) draws no arrow.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button, Menu
+   * var order = Menu.new()
+   * order.add(Menu.new("Bring to Front").onClick {|e| System.print("front") })
+   * var button = Button.new().look("tool").icon("menu").tooltip("Order").menu(order)
+   * System.print(button.getMenu().items().count) //> 1
+   * ```
+   */
+  menu(menu: Menu): this {
+    const first = this.#menu === null && this.#rows === null;
+    this.#menu = menu;
+    if (first) this.#wirePopup();
+    return this;
+  }
+
+  #wirePopup(): void {
+    this.semantics({ hasPopup: "menu", expanded: false });
+    this.onClick((event) => void this.#toggle(event.bounds));
+    this.onKeyStroke((key) => {
+      if (key.kind !== "down" || key.key !== "ArrowDown" || this.#open) return;
+      if (key.shift || key.ctrl || key.alt || key.meta) return;
+      void this.#toggle(this.measure());
+      return { type: "consume" };
+    });
+    this.own(() => this.#close());
+  }
+
+  /** The menu the button opens, or null. */
+  getMenu(): Menu | null {
+    return this.#menu;
+  }
+
+  /** A LABELED menu button that picks a value ("Run: Form1", a
+   *  configuration): the renderer draws a caret after the label, in right
+   *  padding this reserves. Pair with `.menu(…)`. An icon-only menu button
+   *  needs no call (its corner caret is automatic), and a menubar item
+   *  (File, Help) stays without one. */
+  dropdown(): this {
+    return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
+  }
+
+  /** An icon menu button whose glyph already says "menu" (a ⋯) draws no
+   *  corner caret. */
+  noMenuCaret(): this {
+    return this.paint({ menuCaret: "none" });
+  }
+
+  #setOpen(open: boolean): void {
+    this.#open = open;
+    this.semantics({ expanded: open });
+  }
+
+  #close(): void {
+    this.#request += 1;
+    const handle = this.#handle;
+    this.#handle = null;
+    this.#setOpen(false);
+    handle?.close();
+  }
+
+  async #toggle(anchor: Bounds): Promise<void> {
+    if (this.#open) {
+      this.#close();
+      return;
+    }
+    const menu = this.#menu ?? this.#rows;
+    if (!menu || !this.isEnabled()) return;
+
+    const request = ++this.#request;
+    this.#setOpen(true);
+    const { openMenu } = await import("../menu-engine.ts");
+    if (request !== this.#request || !this.#open) return;
+    this.#handle = openMenu(
+      {
+        anchor,
+        items: menu,
+        onClose: () => {
+          if (request !== this.#request) return;
+          this.#handle = null;
+          this.#setOpen(false);
+        },
+      },
+      this.requireEnvironment(),
+    );
+  }
+
+  #menuRow(): MenuItem {
+    const label = this.#tooltipText ?? this.state.semantics.label ?? this.state.content.text ?? "";
+    const menu = this.#menu ?? this.#rows;
+    return {
+      label,
+      ...(this.#iconName ? { iconName: this.#iconName } : {}),
+      ...(this.#shortcut ? { shortcut: this.#shortcut } : {}),
+      disabled: !this.isEnabled(),
+      ...(menu
+        ? { items: menu }
+        : {
+            ...(this.state.semantics.pressed !== undefined
+              ? { indicator: "check" as const, current: this.state.semantics.pressed }
+              : {}),
+            action: () => void this.activate(),
+          }),
+    };
   }
 
   /** Where the caption sits between the top and bottom ("middle" where none
@@ -151,14 +549,6 @@ export class Button extends Widget {
         );
     }
     if (opts.mobile) this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);
-    return this;
-  }
-
-  /** Puts an icon (and a label, if given) on the button. */
-  icon(name: string, label?: string): this {
-    this.tint().flexRow().gap(6);
-    this.child(new Icon(name));
-    if (label !== undefined) this.child(new Text(label).style("inline"));
     return this;
   }
 }

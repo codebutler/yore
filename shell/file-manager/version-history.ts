@@ -240,7 +240,8 @@ export async function openVersionHistory(
     });
     const restoreBtn = new Button("Restore").minW(0);
     restoreBtn.onClick(() => restore(v.vid, v.name ?? v.when));
-    const more = new tk.ToolButton()
+    const more = new tk.Button()
+      .look("tool")
       .icon("more-horizontal")
       .tooltip("More")
       .ariaLabel("More")

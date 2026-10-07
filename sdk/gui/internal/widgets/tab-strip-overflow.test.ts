@@ -9,7 +9,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { Tabs } from "./tabs.ts";
-import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
+import { toolButtonMenuRow, Button } from "./button.ts";
 import type { Widget } from "./widget.ts";
 
 const TAB = 50;
@@ -20,7 +20,7 @@ class RowRenderer extends RecordingRenderer {
   width = 600;
   strip: Widget | null = null;
   /** DocumentTabs' » sits beside its strip, which shrinks when it shows. */
-  beside: (() => ToolButton | null) | null = null;
+  beside: (() => Button | null) | null = null;
   override command(
     tree: Parameters<RecordingRenderer["command"]>[0],
     command: Parameters<RecordingRenderer["command"]>[1],
@@ -48,7 +48,7 @@ class RowRenderer extends RecordingRenderer {
         if (node.id === id) return { left: x, width: 0 };
         continue;
       }
-      const width = node instanceof ToolButton ? MORE : TAB;
+      const width = node instanceof Button ? MORE : TAB;
       if (node.id === id) return { left: x, width };
       x += width + GAP;
     }
@@ -58,12 +58,12 @@ class RowRenderer extends RecordingRenderer {
 
 const names = Array.from({ length: 10 }, (_, i) => `t${i}`);
 
-async function menuLabels(button: ToolButton): Promise<string[]> {
+async function menuLabels(button: Button): Promise<string[]> {
   const items = () => sourceRows(toolButtonMenuRow(button).items!);
   return (await items()).map((item) => item.label ?? "");
 }
 
-async function chooseFromMenu(button: ToolButton, label: string): Promise<void> {
+async function chooseFromMenu(button: Button, label: string): Promise<void> {
   const items = () => sourceRows(toolButtonMenuRow(button).items!);
   const row = (await items()).find((item) => item.label === label);
   row!.action!();
@@ -84,12 +84,12 @@ function mountPane() {
     renderer.emit({ type: "resize", id: pane.strip.id, width, height: 30 });
   };
   const button = () =>
-    (pane.strip.childNodes as Widget[]).find((node) => node instanceof ToolButton) as
-      | ToolButton
+    (pane.strip.childNodes as Widget[]).find((node) => node instanceof Button) as
+      | Button
       | undefined;
   const shown = () =>
     (pane.strip.childNodes as Widget[])
-      .filter((node) => !(node instanceof ToolButton) && !node.isHidden())
+      .filter((node) => !(node instanceof Button) && !node.isHidden())
       .map((node) => names[(pane.strip.childNodes as Widget[]).indexOf(node)]);
   return { current, changes, pane, renderer, resize, button, shown };
 }
@@ -148,7 +148,7 @@ test("a plain Tabs strip overflows the same way", async () => {
   tabs.mount(renderer, "root");
   renderer.width = 200;
   renderer.emit({ type: "resize", id: tabs.id, width: 200, height: 30 });
-  const button = (tabs.childNodes as Widget[]).find((n) => n instanceof ToolButton) as ToolButton;
+  const button = (tabs.childNodes as Widget[]).find((n) => n instanceof Button) as Button;
   // 200 − 26 = 174: three tabs.
   expect(await menuLabels(button)).toEqual(["t3", "t4", "t5", "t6", "t7", "t8", "t9"]);
 });
@@ -171,7 +171,7 @@ test("DocumentTabs shows its active tab and lists the hidden ones beside the str
   renderer.width = 300;
   renderer.strip = strip;
   const button = () =>
-    ((bar.childNodes as Widget[]).find((n) => n instanceof ToolButton) as ToolButton) ?? null;
+    ((bar.childNodes as Widget[]).find((n) => n instanceof Button) as Button) ?? null;
   renderer.beside = button;
   docs.mount(renderer, "root");
   // The reflow runs after mount.

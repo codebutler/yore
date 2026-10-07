@@ -23,7 +23,6 @@ import {
   Badge,
   Dot,
   Panel,
-  IconButton,
   Img,
   accentColor as accent,
   foregroundColor as fg,
@@ -359,11 +358,15 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
         new Text().style("inline").grow().minW(0).codeFont().size(14).foreground(fg(0.9)).text(url),
       )
       .child(
-        new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
-          relays = relays.filter((u) => u !== url);
-          relayStatus.text("");
-          renderRelays();
-        }),
+        new Button("Remove relay")
+          .look("icon")
+          .iconName("close")
+          .iconSize(12)
+          .onClick(() => {
+            relays = relays.filter((u) => u !== url);
+            relayStatus.text("");
+            renderRelays();
+          }),
       );
   }
 

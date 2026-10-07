@@ -4,7 +4,7 @@ import { signal } from "../../../std/signal.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { Select } from "./select.ts";
 import { Spacer } from "./spacer.ts";
-import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
+import { toolButtonMenuRow, Button } from "./button.ts";
 import { Toolbar } from "./toolbar.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import type { Widget } from "./widget.ts";
@@ -51,7 +51,8 @@ function setup(width: number) {
   const log: string[] = [];
   const running = signal(false);
   const tool = (name: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(name)
       .tooltip(name)
       .ariaLabel(name)
@@ -76,15 +77,15 @@ function setup(width: number) {
   // The » button exists once the toolbar has overflowed.
   const moreOf = () =>
     (toolbar.childNodes as Widget[]).find(
-      (n) => n instanceof ToolButton && n.state.semantics.label === "More",
-    ) as ToolButton | undefined;
+      (n) => n instanceof Button && n.state.semantics.label === "More",
+    ) as Button | undefined;
   const resize = (w: number) => {
     renderer.width = w;
     renderer.emit({ type: "resize", id: toolbar.id, width: w, height: 30 });
   };
   const shown = () =>
     (toolbar.childNodes as Widget[])
-      .filter((n) => n instanceof ToolButton && n !== moreOf() && !n.isHidden())
+      .filter((n) => n instanceof Button && n !== moreOf() && !n.isHidden())
       .map((n) => n.state.content.tooltip);
   const overflow = async () => {
     const row = toolButtonMenuRow(moreOf()!);
@@ -147,15 +148,19 @@ test("an overflow row runs its button; an app's own visibility still rules", asy
 test("overflow stops at a child with no menu form", () => {
   const renderer = new RowRenderer();
   const select = new Select();
-  const a = new ToolButton().icon("a").tooltip("a");
-  const toolbar = new Toolbar().children([a, new ToolButton().icon("b").tooltip("b"), select]);
+  const a = new Button().look("tool").icon("a").tooltip("a");
+  const toolbar = new Toolbar().children([
+    a,
+    new Button().look("tool").icon("b").tooltip("b"),
+    select,
+  ]);
   renderer.toolbar = toolbar;
   renderer.width = 40;
   toolbar.mount(renderer, "root");
   renderer.emit({ type: "resize", id: toolbar.id, width: 40, height: 30 });
   // The select is last and cannot become a row: nothing overflows.
   expect(toolbar.childNodes.slice(0, 3)).toEqual([a, toolbar.childNodes[1], select]);
-  const more = toolbar.childNodes.at(-1) as ToolButton;
+  const more = toolbar.childNodes.at(-1) as Button;
   expect(more.state.semantics.label).toBe("More");
   expect(more.isHidden()).toBe(true);
 });
@@ -163,7 +168,7 @@ test("overflow stops at a child with no menu form", () => {
 test("a field after the last spacer stays pinned; the buttons before it overflow", async () => {
   const renderer = new RowRenderer();
   const field = new Select();
-  const tool = (name: string) => new ToolButton().icon(name).tooltip(name);
+  const tool = (name: string) => new Button().look("tool").icon(name).tooltip(name);
   const [a, b, c] = ["a", "b", "c"].map(tool);
   const toolbar = new Toolbar().children([a!, b!, c!, new Spacer(), field]);
   renderer.toolbar = toolbar;
@@ -175,14 +180,19 @@ test("a field after the last spacer stays pinned; the buttons before it overflow
   const shown = (toolbar.childNodes as Widget[]).filter((n) => !n.isHidden());
   expect(shown.includes(field)).toBe(true);
   expect(shown.filter((n) => n === a || n === b || n === c)).toEqual([a!]);
-  const more = toolbar.childNodes.at(-1) as ToolButton;
+  const more = toolbar.childNodes.at(-1) as Button;
   expect(more.isHidden()).toBe(false);
   const rows = await sourceRows(toolButtonMenuRow(more).items!);
   expect(rows.map((row) => row.label)).toEqual(["b", "c"]);
 });
 
 test("a shortcut hint follows the tooltip; the accessible name stays bare", () => {
-  const start = new ToolButton().icon("play").tooltip("Start").ariaLabel("Start").shortcut("F5");
+  const start = new Button()
+    .look("tool")
+    .icon("play")
+    .tooltip("Start")
+    .ariaLabel("Start")
+    .shortcut("F5");
   expect(start.state.content.tooltip).toBe("Start (F5)");
   expect(start.state.semantics.label).toBe("Start");
   start.tooltip("Continue");
@@ -198,7 +208,8 @@ test("a shortcut hint follows the tooltip; the accessible name stays bare", () =
 });
 
 test("a menu makes a tool button a popup button; its row is a submenu", async () => {
-  const end = new ToolButton()
+  const end = new Button()
+    .look("tool")
     .icon("stop")
     .tooltip("End")
     .menu(new Menu().replaceItems([new Menu("End"), new Menu("Restart")]));
@@ -209,7 +220,7 @@ test("a menu makes a tool button a popup button; its row is a submenu", async ()
   const items = await sourceRows(row.items!);
   expect(items.map((item) => item.label)).toEqual(["End", "Restart"]);
   // A plain button is not one.
-  expect(new ToolButton().icon("play").state.semantics.hasPopup).toBeUndefined();
+  expect(new Button().look("tool").icon("play").state.semantics.hasPopup).toBeUndefined();
 });
 
 test("a child resize that changes nothing the app shows does not reflow", () => {

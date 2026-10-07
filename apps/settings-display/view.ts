@@ -11,13 +11,13 @@ import {
   Checkbox,
   Fieldset,
   FormRow,
-  GhostButton,
   Select,
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
   Style,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -72,7 +72,8 @@ function accentPicker(current: Signal<AccentId>): Box {
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
     // thin white inset via border — Style has no inset shadow.
-    const swatch = new GhostButton()
+    const swatch = new Button()
+      .look("ghost")
       .w(28)
       .h(28)
       .p(3)

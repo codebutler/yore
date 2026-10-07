@@ -30,7 +30,6 @@ import {
   StatusToggle,
   SplitView,
   Toolbar,
-  ToolButton,
   TabbedPane,
   WebView,
   Tree,
@@ -436,14 +435,15 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
-  const publishBtn = new ToolButton()
+  const publishBtn = new Button()
+    .look("tool")
     .tooltip("Publish to the live site")
     .bindEnabled(computed(() => !publishingSig.get()))
     .child(new Icon("upload"))
     .child(new Text().style("inline").size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
   const toolBtn = (icon: string, tip: string, onClick: () => void) =>
-    new ToolButton().icon(icon).tooltip(tip).onClick(onClick);
+    new Button().look("tool").icon(icon).tooltip(tip).onClick(onClick);
   const toolbar = new Toolbar()
     .flexNone()
     .child(toolBtn("plus", "New page", () => void newPage(targetDir())))

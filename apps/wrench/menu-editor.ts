@@ -14,7 +14,6 @@ import {
   Box,
   PropertyGrid,
   SplitView,
-  ToolButton,
   Toolbar,
   ToolbarSeparator,
   Tree,
@@ -25,6 +24,7 @@ import {
   type PropertySection,
   type PropertyValues,
   type TreeNode,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
@@ -224,7 +224,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     });
 
   const tool = (icon: string, tip: string, run: () => void) =>
-    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+    new Button().look("tool").icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
   const none = computed(() => current.get() === null);
   const cannot = (step: "up" | "down" | "indent" | "outdent") =>
     computed(() => {

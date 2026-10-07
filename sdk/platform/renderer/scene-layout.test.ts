@@ -3,7 +3,7 @@ import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget
 import { expect, test } from "bun:test";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Button } from "../../gui/internal/widgets/button.ts";
+import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Grid } from "../../gui/internal/widgets/grid.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
@@ -153,8 +153,8 @@ test("leaf flex text realizes anonymous-item alignment from final available geom
 
 test("scene layout derives pill topology from the complete retained sibling order", () => {
   const hidden = new Text("structural").hidden();
-  const firstPill = new Button("segmented-pill-item").text("first");
-  const lastPill = new Button("segmented-pill-item").text("last");
+  const firstPill = setButtonRecipe(new Button(), "segmented-pill-item").text("first");
+  const lastPill = setButtonRecipe(new Button(), "segmented-pill-item").text("last");
   const root = new Box("segmented-pill-bar").child(hidden).child(firstPill).child(lastPill);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();

@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, ToolButton, Text } from "../../sdk/gui/toolkit.ts";
+import { Spacer, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -22,7 +22,7 @@ interface AsteroidsWindow {
   score: Text;
   lives: Text;
   level: Text;
-  pause: ToolButton;
+  pause: Button;
 }
 
 export function create(context: AppFactoryContext) {
@@ -44,8 +44,9 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as AsteroidsWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
-      value.pause = new ToolButton("Pause")
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
+      value.pause = new Button("Pause")
+        .look("tool")
         .tooltip("Pause (P)")
         .onClick(() => value.game?.togglePause?.());
       toolbar.child(restart).child(value.pause);

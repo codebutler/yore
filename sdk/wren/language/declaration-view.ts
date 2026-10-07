@@ -7,7 +7,6 @@
 import {
   Box,
   CodeEditor,
-  GhostButton,
   Notice,
   Spacer,
   signal,
@@ -16,6 +15,7 @@ import {
   inputColor as bgInput,
   type Window,
   Text,
+  Button,
 } from "../../gui/toolkit.ts";
 import { foldRegions, outline, separatorLines } from "../outline.ts";
 import { wireCodeLanguage, type CodeLanguageOpts } from "./editor.ts";
@@ -89,7 +89,8 @@ export function buildDeclarationView(
       new Spacer(),
       ...(help
         ? [
-            new GhostButton("Open in Help")
+            new Button("Open in Help")
+              .look("ghost")
               .foreground(accent())
               .ariaLabel(`Open ${decl.className} in Help`)
               .onClick(() => opts.openHelp(help)),

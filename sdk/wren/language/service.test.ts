@@ -385,11 +385,11 @@ describe("what a constructor makes", () => {
     const s = svc();
     expect(s.signatureHelp("main", { line: 7, col: 20 })?.signatures.map((x) => x.label)).toEqual([
       "Button.new() as Button",
-      "Button.new(labelOrRecipe as String) as Button",
+      "Button.new(label as String) as Button",
     ]);
     expect(s.signatureHelp("main", { line: 8, col: 22 })?.signatures.map((x) => x.label)).toEqual([
       "MyButton.new() as MyButton",
-      "MyButton.new(labelOrRecipe as String) as MyButton",
+      "MyButton.new(label as String) as MyButton",
     ]);
     expect(s.signatureHelp("main", { line: 9, col: 18 })?.signatures.map((x) => x.label)).toEqual([
       "Book.new(title as String) as Book",
@@ -415,7 +415,7 @@ describe("what a constructor makes", () => {
     const s = svc();
     const source = s.declaration("Button")!.source;
     // No `as` on a `construct`: the fork's compiler rejects one.
-    expect(source).toContain("  construct new(labelOrRecipe as String)");
+    expect(source).toContain("  construct new(label as String)");
     expect(source).not.toMatch(/construct [^\n]*\) as /);
     expect(
       await checkWren("class Foo {\n  construct new(a as Num) as Foo { _a = a }\n}\n"),

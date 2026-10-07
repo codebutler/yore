@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  GhostButton,
   Icon,
   Input,
   Select,
@@ -354,7 +353,8 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
   const renderChips = () => {
     const chips: Widget[] = [];
     for (const [pubkey, name] of selectedAttendees) {
-      const remove = new GhostButton()
+      const remove = new Button()
+        .look("ghost")
         .tooltip("Remove")
         .padX(2)
         .padY(0)
@@ -496,7 +496,8 @@ async function populateAttendeePicker(
     .filter((peer) => !selected.has(peer.pubkey))
     .map((peer) => {
       const display = peer.screenName || "(unnamed)";
-      return new GhostButton(`${display}  ·  ${peer.pubkey.slice(0, 12)}…`)
+      return new Button(`${display}  ·  ${peer.pubkey.slice(0, 12)}…`)
+        .look("ghost")
         .wFull()
         .align("left")
         .padX(8)

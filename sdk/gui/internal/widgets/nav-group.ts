@@ -3,7 +3,7 @@
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
-import { ToolButton } from "./tool-button.ts";
+import { Button } from "./button.ts";
 
 /** One button of the cluster: its tooltip and, optionally, another glyph. */
 export interface NavGroupButton {
@@ -46,11 +46,11 @@ export interface NavGroupOptions {
  */
 export class NavGroup extends Box {
   /** The Back button. */
-  readonly backBtn: ToolButton;
+  readonly backBtn: Button;
   /** The Forward button. */
-  readonly forwardBtn: ToolButton;
+  readonly forwardBtn: Button;
   /** The Home button, or null. */
-  readonly homeBtn: ToolButton | null;
+  readonly homeBtn: Button | null;
 
   /** Makes the cluster. */
   constructor(opts: NavGroupOptions = {}) {
@@ -128,9 +128,9 @@ export class NavGroup extends Box {
     return this.own(effect(() => this.forwardEnabled(value.get())));
   }
 
-  #button(action: NavGroupButton, defaultIcon: string, variant: "bordered" | "icon"): ToolButton {
+  #button(action: NavGroupButton, defaultIcon: string, variant: "bordered" | "icon"): Button {
     const icon = action.icon ?? defaultIcon;
-    const button = new ToolButton().tooltip(action.tooltip).ariaLabel(action.tooltip);
+    const button = new Button().look("tool").tooltip(action.tooltip).ariaLabel(action.tooltip);
     if (variant === "icon") button.icon(icon);
     else button.child(new Icon(icon));
     return button;

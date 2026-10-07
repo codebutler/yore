@@ -8,7 +8,6 @@
 import {
   Box,
   Toolbar,
-  ToolButton,
   Spacer,
   StatusBar,
   Sidebar,
@@ -18,6 +17,7 @@ import {
   Progress,
   windowColor as bgWindow,
   Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -80,16 +80,19 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .bindValue(group)
     .onChange((value) => group.set(value));
 
-  const openBtn = new ToolButton("Open…")
+  const openBtn = new Button("Open…")
+    .look("tool")
     .tooltip("Run a Windows program (.exe or .scr) from your files")
     .onClick(() => opts.onOpen());
-  const runBtn = new ToolButton("Run")
+  const runBtn = new Button("Run")
+    .look("tool")
     .tooltip("Download (first run) and launch the selected program")
     .onClick(() => {
       const r = selectedRow.get();
       if (r) opts.onRun(r.demo);
     });
-  const removeBtn = new ToolButton("Remove")
+  const removeBtn = new Button("Remove")
+    .look("tool")
     .tooltip("Move the downloaded program to the Trash")
     .onClick(() => {
       const r = selectedRow.get();

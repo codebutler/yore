@@ -180,7 +180,7 @@ Toolbars carry only the app's own tools and domain commands: formatting,
 Insert Clipart, New Card, Play, Publish, Find, Back/Forward. A domain command
 whose word happens to be on the list is not the system command — Machines'
 per-VM Settings, Beacon's "Copy a link to your feed", Mail's Reply (which
-wears the undo glyph). A Win32-style **menubar** of `MenuButton`s (Flash,
+wears the undo glyph). A Win32-style **menubar** of labeled tool-look `Button`s with menus (Flash,
 Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
 
 **Exception: games**, where Undo is a game move (Solitaire) — it may stay a
@@ -203,7 +203,7 @@ button: Cut/Copy/Paste/Duplicate/Delete live on the right-click menu and their
 keys, not on a tab toolbar either.
 
 **Menu buttons — the caret standard.** A toolbar icon button that opens a menu
-is `new ToolButton().icon(name).tooltip(label).ariaLabel(label).menu(menu)`.
+is `new Button().look("tool").icon(name).tooltip(label).ariaLabel(label).menu(menu)`.
 Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
 the renderer — DOM and Skia, from the shared `MENU_CARET` geometry — draws the
 small down-arrow (`img/icons/yore/menu-caret.svg`) in the button's corner. No
@@ -214,15 +214,15 @@ is current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's
 Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
-Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
+Bookmarks▾). A labeled menubar item is a tool-look `Button` with text and a `menu` (Flash, Retro).
 
 **Labeled pickers.** A toolbar button that shows a current CHOICE and opens a
 menu of the others (Wrench's `Run: Form1▾` startup object, a configuration)
-is `new ToolButton().dropdown().bindText(label).menu(menu)`.
+is `new Button().look("tool").dropdown().bindText(label).menu(menu)`.
 `dropdown()` declares `paint.menuCaret: "trailing"` and reserves right padding;
 both renderers draw the caret after the label (`MENU_CARET_TRAILING`). Mark
 the chosen item with `.indicator("radio").checked(true)`, and head the menu
-with a `.header()` item naming the setting. A `MenuButton` (File, Help) never takes it.
+with a `.header()` item naming the setting. A labeled menubar item (File, Help) never takes it.
 
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
 menu is `dock.viewMenu()` — one checkable item per registered panel
@@ -234,7 +234,7 @@ toolbar, which carries the app's tools. Burst and Wrench place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
-Only `ToolButton`s (a row, or a submenu if the button has a menu) and
+Only `Button`s (a row, or a submenu if the button has a menu) and
 `ToolbarSeparator`s overflow; another widget (a `Select`) stops it, and a
 `Spacer` is skipped. The overflowed buttons are held, not hidden, so an app's
 own `bindVisible` keeps working, and choosing a row presses the real button.
@@ -260,7 +260,7 @@ so its rows are not listed as commands. Bind ⌘/Ctrl+Shift+P to open it with
 one palette over its symbols (Ctrl+T's list) with `>` for commands.
 
 **Shortcut hints.** Every toolbar tooltip and menu row names its key —
-`ToolButton.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
+`Button.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
 Derive the hint, never hand-write it: `cx.shortcut(action)` for a
 `cx.bindKeys` keymap, `formatShortcut(chord)` for a chord from an app's own
 table (Wrench's `WRENCH_SHORTCUTS`, tested against its key mapper), and
@@ -425,7 +425,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (accent .1/.18), and the focus ring. Override per property only when the
   button genuinely differs — grid-track keys and classic-parity port recipes
   pin `.minW(0)` (calc, the settings ports); own state colors override
-  `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
+  `.hover()`/`.active()`. Chromeless icon affordances are `Button.look("ghost")`
   (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
   self-hover 1 cascade — inside a `.group()` row).
 - **The authoritative widget list is the `export`s of `sdk/gui/toolkit.ts` —
@@ -463,8 +463,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   write-back effect; nothing stored leaves the app's default alone, so
   adopting it never changes a fresh profile.
 - **Tool palettes use `ToolPalette`; fixed-size artboards use `Artboard`.**
-  Never hand-roll a tool grid, a tool strip of `IconButton`s, a toolbar of
-  selected `ToolButton`s standing in for tools, a canvas host with resize
+  Never hand-roll a tool grid, a tool strip of icon-look `Button`s, a toolbar of
+  selected tool-look `Button`s standing in for tools, a canvas host with resize
   grips, or a padded stage around a fixed-size surface. Brush, Burst and Slide
   are the consumers; Wrench adopts both next.
   - **`ToolPalette`** (`sdk/gui/internal/widgets/tool-palette.ts`) — groups of 32×32
@@ -607,7 +607,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Menu`; checkable and radio items welcome — Toolbox's Icons / List)
   and its header gets a ⋯ button left of the pushpin that opens exactly
   those rows — never Float / Auto Hide / Close, which have their own header
-  buttons — with NO corner caret (`ToolButton.noMenuCaret()`: the ellipsis
+  buttons — with NO corner caret (`Button.noMenuCaret()`: the ellipsis
   already says "menu"; the one exception to the caret standard). A panel
   without a `menu` gets no ⋯. The header's right-click menu is
   the panel's items, then Float / Auto Hide / Close. A
@@ -741,7 +741,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   row states written after re-parenting are what paints. Wrench's Outline is
   the consumer — multi-select, mirrored with the designer, block drag =
   `placeInStack(ids, index)`),
-  `Toolbar` (overflows into a » menu by itself)/`ToolButton` (+ `.icon()`,
+  `Toolbar` (overflows into a » menu by itself)/`Button.look("tool")` (+ `.icon()`,
   `.menu(menu)` — a menu button whose caret the renderer draws — and
   `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs` (a strip alone, over a body the app switches),
@@ -776,7 +776,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   ellipsize their labels instead. **Overflow** (every variant, and
   `DocumentTabs`): when the tabs still do not fit (connected ones only once
   they are at their minimum width), the strip shows one contiguous run and a
-  » menu button (`ToolButton.menu()`, the Toolbar's glyph and caret) lists
+  » menu button (`Button.menu()`, the Toolbar's glyph and caret) lists
   the hidden tabs; the selected tab always shows, so choosing one from the
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
@@ -1100,15 +1100,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
-  collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
-  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` with a
-  text label and, like a Win32 menubar, no arrow: the renderer's caret is for
-  icon-only menu buttons, never a text glyph; `.menu(menu)` takes a live `Menu`
-  and opens it with the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
-  anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
-  drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
-  `LabeledToolButton` (its vertical icon-over-label counterpart
-  — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
+  collab UI — Text now, Page/Sheet/Brush next), `Button` in its five looks (`standard`; `ghost`, the chromeless inline
+  action; `tool`, the toolbar button — `icon(name)` for the borderless icon
+  face, `.menu(menu)` to open a live `Menu` with the toolkit's own `openMenu`
+  anchored to itself, a text label with a menu for a Win32 File/Emulation/Help
+  menubar item that, like Win32, draws no arrow; `icon`, the standalone
+  icon-only button whose text is its tooltip and accessible name; `iconLabel`,
+  the vertical icon-over-label face — archiver's Open/Extract/View/Up strip
+  + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
@@ -1218,7 +1217,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
   body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
   a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
-  ToolButton pair/triple with `enabled`-signal-bound disabled state and
+  tool-look `Button` pair/triple with `enabled`-signal-bound disabled state and
   configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
   surf's, the default bordered face for omnia/help; issue #438's P2 item —
   surf/omnia/help are the consumers, converted in the same PR that added it.
@@ -1496,14 +1495,14 @@ worked examples; every rule below cost a byte-diff to learn.
 - **Compare interaction states, not just rest**: if the app focuses a field
   on open (sharing's select-all hostname), shoot focused AND blurred on both
   revs; shoot each tab; shoot :focus-within composites (the IP octet group).
-- **`ToolButton().icon()` is the BORDERLESS face — a bordered classic button
+- **`Button.look("tool").icon()` is the BORDERLESS face — a bordered classic button
   needs an `Icon` child instead.** The `icon` attribute maps to
   `.yore-toolbar-btn--icon` in base.css (`border-color: transparent; background:
   transparent`, 24×22 fixed). A classic bordered icon button (Amp's `.amp-btn`
-  transport row) ports as `new ToolButton().child(new Icon(name))`, which
+  transport row) ports as `new Button().look("tool").child(new Icon(name))`, which
   keeps the standard bordered `yore-toolbar-btn` face. Ditto sizes: a classic
   `.yore-mini-btn` row (11px / 2px 6px / min-width 0) ported at the full
-  ToolButton face (14px / 3px 10px / minW 28) overflowed Amp's fixed-width
+  tool-button face (14px / 3px 10px / minW 28) overflowed Amp's fixed-width
   lead window and clipped the last button — mirror the classic metrics.
 - **Preserve renderer-owned chrome metrics.** App code must not carry `:host`,
   selector, class, or scrollbar CSS forward. Express the durable requirement
@@ -1693,7 +1692,7 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
   element, where real keys originate — dispatching on the root gives a wrong
   `inText`), state changes.
 - **Query rendered widgets by their REAL tag, not the classic one.** A toolkit
-  `ToolButton` renders `<button class="yore-toolbar-btn">` (the un-wrap retired
+  A tool-look `Button` renders `<button class="yore-toolbar-btn">` (the un-wrap retired
   the `<yore-tool-button>` element — locate on `.yore-toolbar-btn`, not the tag);
   `Glyph` is a `<span>`; the canvas host is whatever the driver mounts. A
   locator copied from the classic app (or a pre-un-wrap `yore-tool-button`
@@ -1736,7 +1735,7 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
 
 - **calc** — actions+keymap driving buttons/keyboard/scripting from one table;
   `cx.new` entity; pixel-exact conversion discipline.
-- **tasks** — retained lists + the store identity contract; GhostButton +
+- **tasks** — retained lists + the store identity contract; ghost-look Button +
   reveal rows; Segmented/StatusBar/EmptyState; document-style editing row.
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.

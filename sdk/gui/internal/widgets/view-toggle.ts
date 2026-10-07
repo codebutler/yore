@@ -62,7 +62,8 @@ export class ViewToggle<T extends string = string> extends Box {
 
     options.forEach((option, index) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
-      const button = new Button("ghost-button")
+      const button = new Button()
+        .look("ghost")
         .inlineFlex()
         .flexNone()
         .justify("center")

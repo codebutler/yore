@@ -18,7 +18,6 @@ import {
   DataTable,
   type DataTableColumn,
   EmptyState,
-  GhostButton,
   Input,
   Progress,
   Select,
@@ -315,7 +314,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
             );
           }
           row.child(
-            new GhostButton("×")
+            new Button("×")
+              .look("ghost")
               .foreground(fg(0.6))
               .tooltip("Remove")
               .onClick(() => store.removeWishlist(w.id)),
@@ -411,7 +411,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .size(13),
           );
           row.child(
-            new GhostButton("×")
+            new Button("×")
+              .look("ghost")
               .foreground(fg(0.6))
               .tooltip("Remove from Hot List")
               .onClick(() => store.removeFromHotList(c.pubkey)),

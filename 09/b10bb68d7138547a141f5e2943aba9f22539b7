@@ -1,0 +1,30 @@
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_a6da46ca6a289a::t_7bb266e7a97067 5-8,14,45
+blog/2026-10-07-window-state-on-the-semantic-window.md
+  s_a6da46ca6a289a::t_8ce5f173d04f11 76-79,146-151
+  s_a6da46ca6a289a::t_7f5bc626435026 156-160
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_a6da46ca6a289a::t_0a07ef62484f44 9,13-17,27-36,38-39,63,66-70
+  s_a6da46ca6a289a::t_7bb266e7a97067 10,37
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_a6da46ca6a289a::t_7bb266e7a97067 20,48
+sdk/system/windows/internal/semantic-window.ts
+  s_a6da46ca6a289a::t_7bb266e7a97067 6-9,110,114-119,134-135,139-140,142-144
+  s_a6da46ca6a289a::t_084dbe241a87ed 111-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09b10bb68d7138547a141f5e2943aba9f22539b7",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

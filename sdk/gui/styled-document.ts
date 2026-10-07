@@ -201,6 +201,7 @@ interface BlockToken {
   readonly type: string;
   readonly raw: string;
   readonly text?: string;
+  readonly href?: string;
   readonly depth?: number;
   readonly lang?: string;
   readonly ordered?: boolean;
@@ -235,9 +236,13 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
         if (text) out.push({ kind: "paragraph", text: run(text) });
         break;
       }
-      case "paragraph":
-        out.push({ kind: "paragraph", text: inline(token.tokens) });
+      case "paragraph": {
+        const parts = (token.tokens ?? []).filter((part) => part.raw.trim());
+        const image = parts.length === 1 && parts[0]?.type === "image" ? parts[0] : null;
+        if (image) out.push({ kind: "image", source: image.href ?? "", alt: image.text ?? "" });
+        else out.push({ kind: "paragraph", text: inline(token.tokens) });
         break;
+      }
       case "text":
         // A tight list item's content: inline tokens with no paragraph.
         out.push({
@@ -296,9 +301,22 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
 /**
  * A document from markdown (GitHub-flavoured: tables, task lists, fenced
  * code, strikethrough). Explicit: a plain string is never parsed.
+ * `baseUrl`, when given, resolves relative links and images against the source document.
  *
  * @wren-name markdown
  */
-export function markdownDocument(source: string): StyledDocument {
-  return { blocks: blocksFrom(marked.lexer(String(source ?? "")) as readonly BlockToken[]) };
+export function markdownDocument(source: string, baseUrl?: string): StyledDocument {
+  const tokens = marked.lexer(String(source ?? ""));
+  if (baseUrl) {
+    marked.walkTokens(tokens, (token: { type: string; href?: string }) => {
+      if ((token.type === "link" || token.type === "image") && token.href) {
+        try {
+          token.href = new URL(token.href, baseUrl).href;
+        } catch {
+          /* Keep an invalid address as written. */
+        }
+      }
+    });
+  }
+  return { blocks: blocksFrom(tokens as readonly BlockToken[]) };
 }

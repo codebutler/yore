@@ -1,12 +1,8 @@
-// Markdown → HTML rendering, shared by Surf (file viewer) and Text (live
-// preview panel). Backed by the vendored `marked` (GFM: tables, fenced
-// code, task lists, autolinks). Pure string in, string out — no DOM, no
-// storage — so it imports cleanly under `bun test`. Output is rendered
-// into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
-// execute and no separate sanitizer is needed.
+// Standalone Markdown/HTML conversion for exports and served web pages.
+// In-app Markdown readers use markdownDocument + MarkdownView.
 
 /**
- * Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+ * Markdown to HTML for exported documents, served pages and HTML readers.
  *
  * GitHub-flavoured: tables, fenced code, task lists and autolinks. `toHtml`
  * converts; `page` (or `pageDocument`) wraps the result in the desktop's
@@ -22,10 +18,8 @@
  * @wren-service
  */
 
-// The HTML and stylesheet generation is the DOM renderer's
-// (sdk/platform/renderer/dom/markdown-source.ts); this module is its public,
-// documented face.
-import * as source from "../platform/renderer/dom/markdown-source.ts";
+// Standalone HTML serialization is shared with the web publishing service.
+import * as source from "../std/internal/markdown-source.ts";
 
 /**
  * `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
@@ -60,8 +54,8 @@ export function mdToHtml(md: string): string {
 }
 
 // The markdown content stylesheet for the sandboxed-iframe document
-// (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): Text preview,
-// Surf, Spin and Beacon, which render user/remote content. In-process
+// (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): HTML readers
+// and exported documents. In-process
 // documents (Help) use the toolkit's MarkdownView instead, whose default
 // `DOCUMENT_LOOK` (sdk/gui/internal/widgets/markdown-view.ts) carries these
 // same metrics as typed values — keep the two in step.

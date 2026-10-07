@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, variant } from "../../../bindings/marshal.ts";
+import { compact, opt, variant } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/styled-document.ts";
 import * as D from "./index.ts";
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
@@ -117,7 +117,7 @@ export const bindings: readonly ServiceBinding[] = [
       },
       documentText: (a, _c) => M.documentText(in_StyledDocument(a.document) as never),
       markdown: (a, _c) => {
-        const r = M.markdownDocument(a.source);
+        const r = M.markdownDocument(a.source, opt(a.baseUrl));
         return (r == null ? r : out_StyledDocument(r)) as never;
       },
     },

@@ -24,6 +24,7 @@ import {
   Box,
   Button,
   WebView,
+  MarkdownView,
   EmptyState,
   Icon,
   Input,
@@ -90,7 +91,8 @@ import {
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
+import { markdownDocument } from "../../sdk/gui/styled-document.ts";
+import { wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -381,7 +383,9 @@ function beaconView(
             prev.title === item.title &&
             prev.body === item.body &&
             prev.ts === item.ts &&
-            prev.link === item.link
+            prev.link === item.link &&
+            prev.format === item.format &&
+            prev.baseUrl === item.baseUrl
           ) {
             continue;
           }
@@ -779,21 +783,22 @@ function beaconView(
           }),
       );
     }
-    // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
-    // from untrusted peers, so raw-HTML passthrough must not execute.
-    // RSS items arrive as prerendered HTML (inline content:encoded, or markdown
-    // fetched from Atom `<content src>` and rendered in fetchRssFeed); P2P posts
-    // are markdown. Both render in the same sandboxed iframe.
-    // Both render in the same sandboxed iframe (RSS content is still remote/
-    // untrusted in the general case), so scripts never execute either way.
-    const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
-    const frame = new WebView()
-      .sandbox(ARTICLE_SANDBOX)
-      .document(wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
-      .grow()
-      .wFull()
-      .noBorder()
-      .background(bgWindow());
+    // Authored HTML remains isolated; Markdown is a shared widget document.
+    const frame =
+      ev.format === "html"
+        ? new WebView()
+            .sandbox(ARTICLE_SANDBOX)
+            .document(wrapMarkdownHtml(ev.body || "", ARTICLE_CSS))
+            .grow()
+            .wFull()
+            .noBorder()
+            .background(bgWindow())
+        : new Box()
+            .grow()
+            .minH(0)
+            .scrollY()
+            .child(new MarkdownView(markdownDocument(ev.body || "", ev.baseUrl)));
+
     return (
       new Box()
         .flexCol()
@@ -831,8 +836,10 @@ function beaconView(
       .resize("none")
       .foreground(fg(0.9))
       .placeholder("Write your post… Markdown supported.");
-    const preview = new WebView()
-      .sandbox(ARTICLE_SANDBOX)
+    const previewDocument = new MarkdownView();
+    const preview = new Box()
+      .scrollY()
+      .child(previewDocument)
       .grow()
       .minH(0)
       .wFull()
@@ -861,14 +868,14 @@ function beaconView(
     publish.own(effect(() => void publish.opacity(canPublish.get() ? 1 : 0.5)));
     publish.own(effect(() => void publish.cursor(canPublish.get() ? "pointer" : "default")));
 
-    // Write ↔ Preview: refresh the srcdoc when switching to Preview.
+    // Write ↔ Preview: refresh the document when switching to Preview.
     body.bindHidden(computed(() => composeTab.get() === "preview"));
     preview.bindHidden(computed(() => composeTab.get() !== "preview"));
     preview.own(
       effect(() => {
         if (composeTab.get() === "preview") {
-          // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
-          preview.document(wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
+          // The same document widgets serve the reader and preview.
+          previewDocument.document(markdownDocument(body.getValue() || ""));
         } else {
           queueMicrotask(() => {
             if (body.lifecycle === "mounted") body.focus();

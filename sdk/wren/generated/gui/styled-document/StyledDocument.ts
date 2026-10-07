@@ -32,9 +32,9 @@ export const StyledDocument = defineValue("StyledDocument", {
       "Every run-bearing block's text, in order — for search, a11y, tests.",
     ),
     markdown: method(
-      { source: t.string },
+      { source: t.string, baseUrl: t.optional(t.string) },
       t.value(self),
-      "A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.",
+      "A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.",
     ),
   },
 });

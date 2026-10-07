@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { run } from "../../sdk/gui/styled-text.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildTextView } from "./view.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -79,7 +80,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     placeholder: null,
     collaboration: null,
   });
-  view.setPreviewHtml("<p>hello</p>");
+  view.setPreview({ kind: "html", html: "<p>hello</p>" });
   view.setPreviewVisible(true);
   const preview = descendants(view.root).find((node) => node.kind === "web-view");
   expect(preview?.state.content.webSandbox).toBe("");
@@ -89,6 +90,19 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.setShareStatus({ state: "connected", memberCount: 2 });
   expect(preview?.state.content.webDocument).toBe("<p>hello</p>");
   expect(nodes.some((node) => node.state.content.text === "Line 2, Col 3")).toBe(true);
+
+  view.setPreview({
+    kind: "md",
+    document: { blocks: [{ kind: "heading", level: 1, text: run("Markdown preview") }] },
+  });
+  expect(descendants(view.root).some((node) => node.kind === "web-view")).toBe(false);
+  expect(
+    descendants(view.root).some((node) => node.state.content.text === "Markdown preview"),
+  ).toBe(true);
+  view.setPreview({ kind: "html", html: "<p>Back to HTML</p>" });
+  expect(
+    descendants(view.root).find((node) => node.kind === "web-view")?.state.content.webDocument,
+  ).toBe("<p>Back to HTML</p>");
 
   renderer.emit({
     type: "code-editor-change",

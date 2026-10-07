@@ -7,8 +7,7 @@ record PageDocOptions {
   html as Bool or Null
 }
 
-// Markdown to HTML: the converter Text's preview, Surf and Beacon use, and
-// the page around it.
+// Markdown to HTML for exported documents, served pages and HTML readers.
 class Markdown {
   // The stylesheet of a Markdown page: the `.md-doc` document look `page`
   // applies.

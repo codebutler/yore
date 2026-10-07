@@ -7,8 +7,7 @@ import { t } from "../../../bindings/types.ts";
 export const Markdown = defineService("Markdown", {
   module: "lib/markdown",
   wire: "lib/markdown.Markdown",
-  description:
-    "Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.",
+  description: "Markdown to HTML for exported documents, served pages and HTML readers.",
   docs: 'GitHub-flavoured: tables, fenced code, task lists and autolinks. `toHtml`\nconverts; `page` (or `pageDocument`) wraps the result in the desktop\'s\ndocument look, for a web view or a page a program serves.\n\n```wren\nimport "lib/markdown" for Markdown\nSystem.print(Markdown.toHtml("# Hi").trim()) //> <h1>Hi</h1>\nSystem.print(Markdown.escapeHtml("a < b")) //> a &lt; b\n```',
   constants: {
     MARKDOWN_CSS: constant(

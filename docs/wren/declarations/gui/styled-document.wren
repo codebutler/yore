@@ -85,7 +85,15 @@ class StyledDocument {
 
   // A document from markdown (GitHub-flavoured: tables, task lists, fenced
   // code, strikethrough). Explicit: a plain string is never parsed.
+  // `baseUrl`, when given, resolves relative links and images against the
+  // source document.
   static markdown(source as String) as StyledDocument
+
+  // A document from markdown (GitHub-flavoured: tables, task lists, fenced
+  // code, strikethrough). Explicit: a plain string is never parsed.
+  // `baseUrl`, when given, resolves relative links and images against the
+  // source document.
+  static markdown(source as String, baseUrl as String) as StyledDocument
 
   // Its blocks, in reading order.
   blocks as List(of Block)

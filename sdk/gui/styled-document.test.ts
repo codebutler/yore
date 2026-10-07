@@ -43,6 +43,23 @@ describe("markdownDocument", () => {
     expect(tasks.kind === "list" && documentText({ blocks: tasks.items[0].blocks })).toBe("done");
   });
 
+  test("standalone images stay figures and relative resources use the source URL", () => {
+    const doc = markdownDocument(
+      "![Diagram](./assets/chart.png)\n\n[Next](../next.md)",
+      "https://example.test/blog/post.md",
+    );
+    expect(doc.blocks[0]).toEqual({
+      kind: "image",
+      source: "https://example.test/blog/assets/chart.png",
+      alt: "Diagram",
+    });
+    const view = new MarkdownView(doc);
+    expect(view.childNodes[1].state.content.styledText?.links?.[0]?.href).toBe(
+      "https://example.test/next.md",
+    );
+    view.dispose();
+  });
+
   test("reference definitions vanish; raw HTML is its text, comments dropped", () => {
     const doc = markdownDocument(
       "See [it][x].\n\n[x]: https://example.com\n\n<div>hi <b>there</b></div>\n\n<!-- note -->\n",

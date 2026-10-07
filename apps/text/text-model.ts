@@ -3,7 +3,8 @@
 // widget, VFS, or DOM here (bun-testable leaf per the toolkit rule); the view
 // consumes these, index.ts drives them.
 
-import { mdToHtml, wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
+import { wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
+import { markdownDocument, type StyledDocument } from "../../sdk/gui/styled-document.ts";
 import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
@@ -52,14 +53,13 @@ export function languageForPath(path: string | null | undefined): CodeEditorLang
   return ext === "json" ? "json" : ext === "wren" ? "wren" : null;
 }
 
-// Render the editor's text into the sandboxed preview iframe's srcdoc. Both
-// kinds go through the shared page chrome (wrapMarkdownHtml) — markdown is
-// converted first; HTML is embedded as-is. Wrapping the HTML too (rather than
-// the old verbatim srcdoc) matches Surf/Spin's `.html` handling and, more to
-// the point, gives the preview our custom scrollbar + tokens/fonts instead of
-// the native browser bar.
-export function previewHtml(kind: PreviewKind, text: string): string {
-  return wrapMarkdownHtml(kind === "md" ? mdToHtml(text) : text);
+// Markdown stays a semantic document; only authored HTML uses a web view.
+export type TextPreview = { kind: "md"; document: StyledDocument } | { kind: "html"; html: string };
+
+export function previewDocument(kind: Exclude<PreviewKind, null>, text: string): TextPreview {
+  return kind === "md"
+    ? { kind, document: markdownDocument(text) }
+    : { kind, html: wrapMarkdownHtml(text) };
 }
 
 export interface StatusCounts {

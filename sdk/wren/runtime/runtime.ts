@@ -2057,7 +2057,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  control's id carries its row key (`c_1@3`) and a copy's its copy number
    *  (`c_1~2`): both are the designed control's. */
   function bindingPost(member: string, json: string): void {
-    if (!bindings) return;
+    // Only a widget's setter lands on a control: a Timer's `enabled`, a
+    // Store's posts and the rest name no row (and `wrapWidget.unwrap`
+    // throws on a handle that is not a widget — that ended Stopwatch's run).
+    if (!bindings || !member.startsWith("gui/")) return;
     let ref: unknown;
     try {
       ref = (JSON.parse(json) as { self?: unknown }).self;
@@ -2071,7 +2074,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("post: no instance for", member, json);
       return;
     }
-    const widget = wrapWidget.unwrap(instance);
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance);
+    } catch {
+      return;
+    }
     const c = byWidget.get(widget);
     const f = c && formOfControl.get(c.spec.id);
     if (!c || !f) {

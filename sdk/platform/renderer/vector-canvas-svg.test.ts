@@ -7,6 +7,7 @@ import type { VectorCanvasState } from "./vector-canvas-contract.ts";
 import {
   isSafeVectorCanvasImageSource,
   vectorCanvasSvg,
+  vectorGeometryBounds,
   vectorSvgLayer,
   vectorTextStyleIssue,
 } from "./vector-canvas-svg.ts";
@@ -183,8 +184,6 @@ test("a run's opacity fades its fill and its outline alike", () => {
   );
   expect(svg).toContain('a<tspan fill-opacity="0.4" stroke-opacity="0.4">b</tspan>');
 });
-||||||| parent of df25871d4 (fix(burst): text keeps its place across edits)
-
 
 test("a line-top text puts the font's ascent edge at y", () => {
   const svg = vectorCanvasSvg(
@@ -208,4 +207,29 @@ test("a line-top text puts the font's ascent edge at y", () => {
   expect(svg).toContain(
     '<text x="1" y="2" font-family="VT323" font-size="18" dominant-baseline="text-before-edge">a</text>',
   );
+});
+
+test("a curved path's box is the curve's extent, not its anchors'", () => {
+  // Anchors (0,0) and (100,0); the curve bows up to y = -75 (handles at -100).
+  const bounds = vectorGeometryBounds({
+    kind: "path",
+    points: [
+      { x: 0, y: 0, handleOut: [0, -100] },
+      { x: 100, y: 0, handleIn: [100, -100] },
+    ],
+  });
+  expect(bounds).toEqual({ x: 0, y: -75, width: 100, height: 75 });
+  // Straight rings are their points.
+  expect(
+    vectorGeometryBounds({
+      kind: "path",
+      rings: [
+        [
+          { x: 1, y: 2 },
+          { x: 5, y: 9 },
+          { x: 3, y: 4 },
+        ],
+      ],
+    }),
+  ).toEqual({ x: 1, y: 2, width: 4, height: 7 });
 });

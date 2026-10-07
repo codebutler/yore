@@ -147,8 +147,36 @@ export function vectorPathData(node: Extract<VectorCanvasNode, { kind: "path" }>
   return node.closed ? `${result} Z` : result;
 }
 
-/** The box a rectangle, ellipse or path's points span (a curve's handles
- *  are not counted). */
+/** The values a cubic Bézier coordinate takes at its ends and its turning
+ *  points (where its derivative is zero inside the segment). */
+function cubicExtremes(p0: number, p1: number, p2: number, p3: number): number[] {
+  const out = [p0, p3];
+  // B'(t)/3 = a t² + b t + c
+  const a = -p0 + 3 * p1 - 3 * p2 + p3;
+  const b = 2 * (p0 - 2 * p1 + p2);
+  const c = p1 - p0;
+  const at = (t: number) => {
+    const u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+  };
+  const roots =
+    Math.abs(a) < 1e-12
+      ? Math.abs(b) < 1e-12
+        ? []
+        : [-c / b]
+      : (() => {
+          const d = b * b - 4 * a * c;
+          if (d < 0) return [];
+          const r = Math.sqrt(d);
+          return [(-b + r) / (2 * a), (-b - r) / (2 * a)];
+        })();
+  for (const t of roots) if (t > 0 && t < 1) out.push(at(t));
+  return out;
+}
+
+/** The box a rectangle, ellipse or path covers: for a curved path, the
+ *  curve's own extent (as SVG's getBBox and objectBoundingBox take it), not
+ *  its handles'. */
 export function vectorGeometryBounds(
   node: Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>,
 ): VectorCanvasBounds {
@@ -167,6 +195,18 @@ export function vectorGeometryBounds(
   if (!points.length) return { x: 0, y: 0, width: 0, height: 0 };
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
+  if (!node.rings) {
+    const curve = node.points ?? [];
+    const segments = node.closed ? curve.length : curve.length - 1;
+    for (let index = 0; index < segments; index++) {
+      const start = curve[index];
+      const end = curve[(index + 1) % curve.length];
+      const c1 = start.handleOut ?? [start.x, start.y];
+      const c2 = end.handleIn ?? [end.x, end.y];
+      xs.push(...cubicExtremes(start.x, c1[0], c2[0], end.x));
+      ys.push(...cubicExtremes(start.y, c1[1], c2[1], end.y));
+    }
+  }
   const x = Math.min(...xs);
   const y = Math.min(...ys);
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };

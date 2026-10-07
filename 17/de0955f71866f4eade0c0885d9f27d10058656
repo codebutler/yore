@@ -1,0 +1,30 @@
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_d975d04dbe3eb6::t_0f8926ae2bc91e 292-301
+  s_d975d04dbe3eb6::t_94f3d8680c0f12 21-23
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_d975d04dbe3eb6::t_94f3d8680c0f12 323-328
+sdk/platform/renderer/vector-canvas-svg.test.ts
+  s_d975d04dbe3eb6::t_8bb14e81e99dd6 158-185
+sdk/platform/renderer/vector-canvas-fonts.ts
+  s_d975d04dbe3eb6::t_94f3d8680c0f12 1-47
+sdk/platform/renderer/vector-canvas-fonts.test.ts
+  s_d975d04dbe3eb6::t_94f3d8680c0f12 1-16
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_d975d04dbe3eb6::t_8bb14e81e99dd6 111-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17de0955f71866f4eade0c0885d9f27d10058656",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

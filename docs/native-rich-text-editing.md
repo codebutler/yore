@@ -3757,3 +3757,86 @@ decorations, tables, embeds) are refused (step 3). Accessibility and the
 0.21px half-letter-spacing shift remain (step 4). One native drawing quirk
 seen in these screenshots predates this work and is left alone: Page's toolbar
 Select controls draw their chevrons over their labels.
+
+### Page on the Skia renderer: native editing input (step 2a)
+
+The Skia renderer now routes the host's keys, text input, input-method
+composition, pointer and wheel into the widget's shared rich owner, the same
+owner the browser's receiver feeds. Nothing in `apps/page` changed.
+
+- **Keys** reach `SkiaRichText.key` through the renderer's `keyDefault`, after
+  the widget's own handlers (Page's Cmd/Ctrl+Z, which runs once: the GPU journey
+  undoes exactly one step per press). Navigation is the shared
+  `richEditorNavigation`; the editing keys (select all, undo/redo, Backspace,
+  Delete, Enter, Shift+Enter) are now one shared table, `richEditorKeyCommand`
+  in `rich-editor-key.ts`, used by the DOM receiver too, and the input events
+  they report come from one shared `richInputSample`. A read-only document
+  navigates, selects and copies; its editing keys and text are not handled and
+  produce no error.
+- **Text and IME.** The host's text input becomes `insert-text`; its preedit
+  becomes the owner's provisional composition, and the text that ends a
+  composition commits it once (SDL ends one with an empty TEXT_EDITING and then
+  TEXT_INPUT). Losing focus cancels a composition. `editingTarget()` reports a
+  focused rich editor, so the native pump marks key samples `inText`/
+  `composing` and places the OS candidate window at the editor's caret, in
+  window coordinates.
+- **Navigation geometry.** `SkiaRichDocument.treeHorizontal` moves by grapheme
+  or word in the paragraph's displayed text, or across to the neighbouring
+  paragraph that has a line box, landing on its near edge. The step rule is
+  `rich-text-words.ts`, measured against Chromium's macOS `selection.modify`:
+  a word step goes to the far edge of the next run of non-space text, with
+  punctuation a run of its own (`Hello, world foo-bar  baz.` → 5, 6, 12, 16,
+  17, 20, 25, 26 rightward); collapsed empty paragraphs are skipped, ones with a
+  line are entered. A run of vertical moves keeps its starting x inside the
+  owner's queue, so queued presses share it. Line ends stop before trailing
+  white space the line does not show, as the browser's do.
+- **Pointer.** A press, drag and release paint a provisional selection and
+  commit once, through `selectFromHost`, so a drag does not re-lay the
+  document out per move; dragging past an edge scrolls. Two presses select a
+  word and three a paragraph (`richWordSelection`/`richParagraphSelection`,
+  shared), and Shift extends. Click counts come from the shared
+  `EditorClicks`, in both renderers.
+- **Browser fixes found on the way.** Browser Page had no double/triple-click
+  selection under the shared owner (its pointer handler prevents the browser's
+  default, and a `pointerdown`'s `detail` is always 0 in Chromium). It now uses
+  the same units and click counting. A fast second press also failed with
+  "stale base revision" in both renderers: the first click's selection had
+  advanced the revision. A gesture now commits against the document it
+  measured (selection-only changes in between are fine; an edit still rejects
+  it with "Rich selection changed during pointer gesture").
+- **Caret** blinks with `CaretBlink` while focused (held still under reduced
+  motion and during composition). The wheel scrolls the document; the caret
+  reported to the host stays inside the editor box.
+- **Shared embed recognizer.** `rich-text-embeds.ts` (`isRichEmbed`) is now
+  the worker's and every renderer's, so offset maps cannot disagree.
+- `read-selected-embed` answers null and `select-embed` with null is a no-op:
+  no presented document can hold an embed yet (Page asks on every Backspace).
+
+Evidence (FFI library `/private/tmp/pc-webgl-v3-ffi/libyore-skia.dylib`,
+macOS Metal):
+
+- `scripts/native/page-editing-gpu.test.ts` (`YORE_SKIA_GPU_TESTS=1`): SDL
+  events pushed into the real desktop with `SDL_PushEvent` — a mouse click,
+  TEXT_INPUT typing, a TEXT_EDITING composition committed by TEXT_INPUT,
+  Option+Shift+Left twice, Backspace, Enter, Up, Cmd+Left, Cmd+Shift+Right, a
+  double click, a drag across paragraphs and Cmd+Z — then Page's saved file.
+- `docs/repros/page-editing-browser.ts` drives the same journey in browser
+  Page over raw CDP (`Input.insertText`, `Input.imeSetComposition`, click
+  counts). Every step ends in the same document and selection on both
+  renderers: `typed`, `composed`, `日本`, `typed日本`, the line-break HTML,
+  `Last paragraph`, `quick`, `brown fox.Last`, and the undone HTML.
+  Screenshots: `/tmp/claude/page-shots/{page,browser}-editing-{ime,typed,drag}.png`.
+- `rich-text-editor-mount.test.ts`: 8 tests — typing, IME, word/char
+  navigation, deletion, Enter, undo, double click (through the broker and
+  `renderer.textInput`/`pointer`), read-only silence, wheel scrolling.
+- `rich-text-words.test.ts` (Chromium-measured steps, graphemes, word and
+  paragraph units, gesture extension) and `rich-editor-key.test.ts`.
+- Rich, renderer and native suites: 804 pass, 0 fail (817 tests, 13 skips).
+
+Still to do in step 2, stated plainly: rich clipboard (HTML both ways, and the
+right-click Cut/Copy/Paste menu — plain-text copy, cut and paste work from the
+keyboard now), find/replace highlighting, link open, Tab in lists and tables,
+embed insert/select/resize/delete, and drag and drop of text and files. Those
+are refused or absent today, not approximated. BiDi: word and character steps
+move in logical order; a right-to-left paragraph moves logically, not visually.
+No physical keyboard, mouse or IME hardware was used.

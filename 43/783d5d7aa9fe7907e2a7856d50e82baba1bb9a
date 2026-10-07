@@ -1,0 +1,98 @@
+docs/repros/page-editing.mjs
+  s_adb950252e8aae::t_4cc12e66aea521 1-58
+sdk/platform/renderer/skia-rich-document.ts
+  s_adb950252e8aae::t_8a8a734f4e9596 393-395
+  s_adb950252e8aae::t_ceb99f37d4f930 5,330-362
+  s_adb950252e8aae::t_da975cc828803c 363-364
+sdk/platform/renderer/rich-editor-key.ts
+  s_adb950252e8aae::t_fea58c4fc235f7 87
+  s_adb950252e8aae::t_db747dde5c3370 1-2,70-86,88-95
+  s_adb950252e8aae::t_e5d0aaf702f3f5 96-97
+sdk/platform/renderer/skia-rich-surface.ts
+  s_adb950252e8aae::t_f4a85a7ac28f25 226-238,240
+  s_adb950252e8aae::t_8ad06d66226ae0 16,64-69,264,284
+  s_adb950252e8aae::t_cb5adc1cee05c6 3-7,34,186-221,245-251,301,317-325,333,339
+  s_adb950252e8aae::t_1a887ddaac7252 35
+  s_adb950252e8aae::t_9a8bbf1d8d6302 252
+package.json
+  s_adb950252e8aae::t_a189dd583b9c00 24
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_adb950252e8aae::t_82be21fcf4d380 12
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_adb950252e8aae::t_0435367bbdd2c8 5,21,68-71,79-81,83-84,112-114,277
+  s_adb950252e8aae::t_650cb69d035ce3 374-401
+  s_adb950252e8aae::t_74b9c1492146d3 252,257-276,278-309,312-313,315-316,318,320-344
+  s_adb950252e8aae::t_2b293f78de6c4a 310-311,314,317,319
+  s_adb950252e8aae::t_931c60327fbfba 345-373
+  s_adb950252e8aae::t_f4a85a7ac28f25 72-78,253-256
+sdk/platform/renderer/rich-text-words.ts
+  s_adb950252e8aae::t_398156d3966d2e 1-7,14-43,49-95,113
+  s_adb950252e8aae::t_a00c4defe75858 8,96-106,108-112
+  s_adb950252e8aae::t_f4a85a7ac28f25 9-13
+  s_adb950252e8aae::t_6cce83559f5887 44-45
+  s_adb950252e8aae::t_e047fdcaa6d548 107
+  s_adb950252e8aae::t_82be21fcf4d380 46-48
+docs/repros/page-editing-browser.ts
+  s_adb950252e8aae::t_4cc12e66aea521 1-131
+sdk/gui/internal/rich-text/worker.ts
+  s_adb950252e8aae::t_300ec9a671212d 2,34
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_adb950252e8aae::t_fea58c4fc235f7 3-8,122-128,139-141,300
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_adb950252e8aae::t_0c132db206f80f 93-99,102
+sdk/platform/renderer/rich-text-embeds.ts
+  s_adb950252e8aae::t_300ec9a671212d 1-12
+sdk/platform/renderer/rich-editor-key.test.ts
+  s_adb950252e8aae::t_cdee2de4ddd3e2 2-3,67-98
+sdk/platform/renderer/skia-renderer.ts
+  s_adb950252e8aae::t_efddd2c5620a47 450-458,510-511,913-915
+  s_adb950252e8aae::t_f4a85a7ac28f25 4075-4081
+  s_adb950252e8aae::t_dc4e04835c7b21 312,1797,1909-1910,1912-1917,2937-2947,4057-4074,4082-4086,4632-4647,4650-4653,4727-4735,4809-4816,5395
+  s_adb950252e8aae::t_5a75ab8da00156 916-918
+sdk/platform/renderer/rich-text-input-type.ts
+  s_adb950252e8aae::t_db747dde5c3370 5-7,29-61
+sdk/platform/renderer/skia-rich-text.ts
+  s_adb950252e8aae::t_a00c4defe75858 39-43,544,550-551,572
+  s_adb950252e8aae::t_e1e2eb2c555ff0 11,32,34-38,56,68-79,138-143,146-149,158,306,349-443,446-468,470-543,545-546,548,558-566,568,570-571,574-578,586-596,867
+  s_adb950252e8aae::t_f4a85a7ac28f25 444-445
+  s_adb950252e8aae::t_4e8d09c8c42d1b 144-145,552-557,579-585
+  s_adb950252e8aae::t_300ec9a671212d 33,469,547,549,673,837
+  s_adb950252e8aae::t_38327eb24ad608 779-785
+  s_adb950252e8aae::t_abd803f46102b4 44
+  s_adb950252e8aae::t_6ab445d2ee257b 567,569,573
+  s_adb950252e8aae::t_efddd2c5620a47 45-52
+  s_adb950252e8aae::t_2a10ad460d080d 597
+sdk/platform/renderer/dom/rich-text.ts
+  s_adb950252e8aae::t_6c0689e3de7b48 392-394,442,455,470-471,476-480
+  s_adb950252e8aae::t_5d76bbebb6ff04 11,417,426-428,430,432
+  s_adb950252e8aae::t_a00c4defe75858 12-16,395,435-439,443-445,458,472-475
+  s_adb950252e8aae::t_a2b3d6b8fda34b 10,425,429,431,433-434
+scripts/native/page-editing-gpu.test.ts
+  s_adb950252e8aae::t_f4a85a7ac28f25 235
+  s_adb950252e8aae::t_0fa93a385a2802 199-200,202-203
+  s_adb950252e8aae::t_c4d549f31d9663 205
+  s_adb950252e8aae::t_842a0d5a20028f 153-157
+  s_adb950252e8aae::t_99f1b6c11fcd56 196
+  s_adb950252e8aae::t_d38646f5e68239 184-188
+  s_adb950252e8aae::t_0f1823a4fc04b9 1-152,158-183,189-195,197-198,201,204,206-227,231-232,234,236,238,240-249
+  s_adb950252e8aae::t_cb58e2adce85ab 228-230,233,237,239
+sdk/platform/renderer/rich-text-words.test.ts
+  s_adb950252e8aae::t_6cce83559f5887 1-2,9-49,62
+  s_adb950252e8aae::t_e047fdcaa6d548 3-8,50-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43783d5d7aa9fe7907e2a7856d50e82baba1bb9a",
+  "prompts": {},
+  "sessions": {
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

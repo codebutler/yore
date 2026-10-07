@@ -1,0 +1,86 @@
+sdk/platform/renderer/rich-document-source.ts
+  s_adb950252e8aae::t_169dd41b87821a 14,68,80
+  s_adb950252e8aae::t_6b6a5676567635 84
+package.json
+  s_adb950252e8aae::t_41a669e6f852ac 24
+sdk/platform/renderer/skia-painter.ts
+  s_adb950252e8aae::t_d687249a5e14d1 2,90-91,257-261,1099-1105
+  s_adb950252e8aae::t_1270e8b0287cd2 1106-1107
+sdk/platform/renderer/dom/rich-text.ts
+  s_adb950252e8aae::t_dea3bcfcd1e996 4-8,1009,1115,1147
+sdk/platform/renderer/skia-rich-text.ts
+  s_adb950252e8aae::t_efd129648fd4d9 71,509
+  s_adb950252e8aae::t_4c5121e2fe714c 233,242,268-274
+  s_adb950252e8aae::t_d57d951066a124 282,292-302
+  s_adb950252e8aae::t_41a669e6f852ac 32,525
+  s_adb950252e8aae::t_1259e8d332b3ca 78,113
+  s_adb950252e8aae::t_423e4c7d1b52bf 1-31,33-56,57-70,72-77,79-104,110-112,114-123,126,128-133,136-145,150-228,243-246,250-267,275-281,283-291,303-489,494-508,510-524,526-573
+  s_adb950252e8aae::t_867102fb2e9fb9 247-249
+  s_adb950252e8aae::t_148dfd883b3bd8 490-493
+  s_adb950252e8aae::t_db74719aae5fd5 105-109,124-125,127,134-135,146-149,229-232,234-241
+sdk/platform/renderer/rich-text-input-type.ts
+  s_adb950252e8aae::t_dea3bcfcd1e996 1-25
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_adb950252e8aae::t_41a669e6f852ac 6-10,28-31
+  s_adb950252e8aae::t_b0807fa3a92f22 1-5,11-27,32-37
+scripts/check-calculator-imports.mjs
+  s_adb950252e8aae::t_34dea85ea5e9a0 30-32
+sdk/platform/renderer/rich-rendered-text.ts
+  s_adb950252e8aae::t_41a669e6f852ac 60-61
+  s_adb950252e8aae::t_4ee084cf4563d9 1-34,36-55,57-59,62-70
+  s_adb950252e8aae::t_be92ac51787fc6 35
+  s_adb950252e8aae::t_d673a33e2a6ae9 56
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_adb950252e8aae::t_ba4af8d08c4a18 5,78-87
+  s_adb950252e8aae::t_54233696e8baf2 88
+scripts/native/page-gpu.test.ts
+  s_adb950252e8aae::t_3598b0f6a186f6 1-56,58-81,87-90,93,99-113,115-121,133-134,140-148
+  s_adb950252e8aae::t_25800ba9a45b17 94-98,114,135,137-139
+  s_adb950252e8aae::t_0ab9f02224d632 82-86,91-92,122-132,136
+  s_adb950252e8aae::t_d414ab004a50e8 57
+sdk/system/files/internal/file-opener.ts
+  s_adb950252e8aae::t_df32672f8f0783 223-229,231-233
+  s_adb950252e8aae::t_41a669e6f852ac 230
+  s_adb950252e8aae::t_a133c5fcced6ee 198-201
+sdk/platform/renderer/skia-renderer.ts
+  s_adb950252e8aae::t_41a669e6f852ac 437-438
+  s_adb950252e8aae::t_7dc74d8e3c2149 9,309-310,426-430,433-436,439-457,499-500,1781
+  s_adb950252e8aae::t_447cdff72dc995 431-432,1777-1780,5296-5297
+  s_adb950252e8aae::t_34bd9f3635ded3 1758-1768
+  s_adb950252e8aae::t_d0c5f8a5b09f4f 2007-2019
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_adb950252e8aae::t_11656622b72ff7 76-84,87-90
+  s_adb950252e8aae::t_073ad9d1ee514b 107
+  s_adb950252e8aae::t_4021c25b6f9454 1-19,21-26,29-44,47-48,53-65,67-75,92,94-96,98-99,104-106,108-125,127-181
+  s_adb950252e8aae::t_d57d951066a124 126
+  s_adb950252e8aae::t_c8d518ae76e9e9 27-28,45-46,49-52,85-86,91,93,100-103,182-197
+  s_adb950252e8aae::t_9b97ea27eb206a 198-201
+  s_adb950252e8aae::t_2ecf10f753d125 20,66,97,202-203,205-206,209-214,216-217,219,221-224,227-228
+  s_adb950252e8aae::t_cf0d3c3eecec43 204
+  s_adb950252e8aae::t_2f7ae44cb371b6 207-208,215,218
+  s_adb950252e8aae::t_38f15ebeade5d6 220,225-226
+  s_adb950252e8aae::t_f378086a2a97b1 229-232
+sdk/platform/renderer/skia-capability-admission.ts
+  s_adb950252e8aae::t_9d988f97e404dc 154-159
+docs/native-rich-text-editing.md
+  s_adb950252e8aae::t_d24e3e5e8ff91f 3666-3686,3689-3706,3709-3712,3715-3731,3733-3736,3739-3756
+  s_adb950252e8aae::t_50cff153f87c09 3687-3688,3707-3708,3713-3714,3732,3737-3738,3757-3759
+sdk/platform/renderer/skia-rich-surface.ts
+  s_adb950252e8aae::t_db74719aae5fd5 40-42,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f98f7e88783fc049a291c5fb7abeebb5270d0dd",
+  "prompts": {},
+  "sessions": {
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -243,6 +243,11 @@ const symbols = {
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_read_html: { args: ["u32"], returns: "u32" },
+  ys_host_clipboard_write_rich: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_file_export: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
@@ -387,6 +392,10 @@ export interface NativeSkiaWindow {
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
+  /** The clipboard's HTML, or null when it holds none. */
+  readClipboardHtml(): string | null;
+  /** Offer one piece of content as both plain text and HTML. */
+  writeClipboardRich(text: string, html: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
@@ -1486,6 +1495,27 @@ export function createNativeSkia(
         if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
         const bytes = encoder.encode(text + "\0");
         return status(s.ys_host_clipboard_write(h, bytes, bytes)) === 1;
+      },
+      readClipboardHtml() {
+        assertWindow();
+        const dataHandle = s.ys_host_clipboard_read_html(h);
+        if (!dataHandle) return null;
+        const data = new Resource(dataHandle);
+        try {
+          const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+          if (bytes.length) status(s.ys_bytes_copy(data.handle, bytes, bytes));
+          return decoder.decode(bytes);
+        } finally {
+          data.delete();
+        }
+      },
+      writeClipboardRich(text, html) {
+        assertWindow();
+        if (text.includes("\0") || html.includes("\0"))
+          throw new Error("Clipboard content contains NUL");
+        const plain = encoder.encode(text + "\0"),
+          markup = encoder.encode(html + "\0");
+        return status(s.ys_host_clipboard_write_rich(h, plain, plain, markup, markup)) === 1;
       },
       capture(value) {
         assertWindow();

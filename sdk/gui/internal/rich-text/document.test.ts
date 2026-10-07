@@ -10,7 +10,7 @@ import {
   redoRichDocument,
   type RichDocumentOptions,
 } from "./document.ts";
-import { parseRichHtml } from "./html.ts";
+import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
 
 const options: RichDocumentOptions = {
   policy: {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { richRangeText, richRenderedText } from "./rich-rendered-text.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 

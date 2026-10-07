@@ -211,6 +211,13 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** A tree selection's painted rectangles, in document coordinates (the ones
+   * `draw` takes), in the presentation on screen; none before one exists. */
+  rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
+    const view = this.#presentation.view;
+    return view ? view.layout.treeRanges(selection) : [];
+  }
+
   /** Keep a viewport position in view while dragging past an edge. */
   scrollTowards(x: number, y: number): void {
     const box = this.#viewport;

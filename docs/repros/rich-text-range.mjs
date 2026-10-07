@@ -7,7 +7,7 @@ import {
 // Detached Range operations are not physical input or rendering acceptance.
 export async function probeRichTextRanges() {
   const { parseRichHtml, serializeRichHtml } =
-    await import("../../sdk/gui/internal/rich-text/html.ts");
+    await import("../../sdk/platform/renderer/rich-text-html.ts");
   const { replaceRichRange, richTextLeaf, richPasteNodes } =
     await import("../../sdk/gui/internal/rich-text/range.ts");
   const { buildOffsetMap } = await import("../../sdk/platform/text-offsets.ts");

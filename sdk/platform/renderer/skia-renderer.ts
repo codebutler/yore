@@ -148,6 +148,10 @@ export interface SkiaTarget {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
     writeClipboard(text: string): boolean;
+    /** The clipboard's HTML, where the host clipboard carries more than text. */
+    readClipboardHtml?(): string | null;
+    /** Offer plain text and HTML together. */
+    writeClipboardRich?(text: string, html: string): boolean;
     textInput(rect: Rect | null, active?: boolean): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
@@ -452,6 +456,15 @@ export class SkiaTree {
             ? {
                 read: () => this.target.editingHost!.readClipboard(),
                 write: (text) => this.target.editingHost!.writeClipboard(text),
+                ...(this.target.editingHost.readClipboardHtml
+                  ? { readHtml: () => this.target.editingHost!.readClipboardHtml!() }
+                  : {}),
+                ...(this.target.editingHost.writeClipboardRich
+                  ? {
+                      writeRich: (text: string, html: string) =>
+                        this.target.editingHost!.writeClipboardRich!(text, html),
+                    }
+                  : {}),
               }
             : undefined,
           // An absent motion preference keeps the caret steady, as the editor's does.
@@ -4056,6 +4069,23 @@ export class SkiaWidgetRenderer
       return delivered();
     const richHit = targetWidgets.find((candidate) => tree.isRichText(candidate));
     if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      richHit !== undefined &&
+      !targetWidgets.some((candidate) => tree.isEditor(candidate)) &&
+      this.#eligible(tree, richHit)
+    ) {
+      this.#focus(tree, richHit, false);
+      const point = this.#sliderPoint(tree, richHit, sample);
+      if (
+        point &&
+        tree
+          .richText(richHit)
+          .contextMenu(point.x, point.y, sample.x, sample.y, sample.modifiers ?? modifiers)
+      )
+        return delivered({ type: "consume" });
+    }
+    if (
       (sample.type === "down" &&
         (sample.button ?? 0) === 0 &&
         richHit !== undefined &&
@@ -4807,6 +4837,19 @@ export class SkiaWidgetRenderer
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
     if (tree.isRichText(id) && sample.kind === "down") {
+      // The menu key (or Shift+F10) opens the editor's menu at its caret.
+      if (sample.key === "ContextMenu" || (sample.key === "F10" && sample.shift)) {
+        const caret = tree.richCaret(id);
+        const handled = tree
+          .richText(id)
+          .contextMenu(null, null, caret?.left ?? 0, caret?.bottom ?? 0, {
+            shift: sample.shift,
+            alt: sample.alt,
+            ctrl: sample.ctrl,
+            meta: sample.meta,
+          });
+        return { handled, nativeDefault: handled ? "suppress" : "allow" };
+      }
       const handled = tree.richText(id).key({
         key: sample.key,
         modifiers: { shift: sample.shift, alt: sample.alt, ctrl: sample.ctrl, meta: sample.meta },

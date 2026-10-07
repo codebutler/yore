@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { singleFaceFontAssets } from "../../font-assets.ts";
-import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "../../renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { prepareSkiaRichProfile } from "../../renderer/skia-rich-profile.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";

@@ -34,7 +34,7 @@ async function mountEditor(
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
-  const clipboard = { text: "kept" as string | null, writes: 0 };
+  const clipboard = { text: "kept" as string | null, writes: 0, html: null as string | null };
   const host = await createSkiaDesktopEnvironment({
     kit,
     editingHost: {
@@ -43,6 +43,14 @@ async function mountEditor(
       writeClipboard: (text) => {
         clipboard.writes++;
         clipboard.text = text;
+        clipboard.html = null;
+        return true;
+      },
+      readClipboardHtml: () => clipboard.html,
+      writeClipboardRich: (text, html) => {
+        clipboard.writes++;
+        clipboard.text = text;
+        clipboard.html = html;
         return true;
       },
       textInput: () => {},
@@ -428,12 +436,12 @@ nativeTest("copy and cut with nothing selected leave the clipboard alone", async
       keyboard.dispatch({ kind: "up", ...keyInput(key, { ctrl: true }) });
     }
     expect(await editor.checkpointHtml()).toBe("<p>words here</p>");
-    expect(clipboard).toEqual({ text: "kept", writes: 0 });
+    expect(clipboard).toEqual({ text: "kept", writes: 0, html: null });
     // A selection is copied.
     editor.select({ from: 0, to: 5 });
     keyboard.dispatch({ kind: "down", ...keyInput("c", { ctrl: true }) });
-    await editor.checkpointHtml();
-    expect(clipboard).toEqual({ text: "words", writes: 1 });
+    for (let wait = 0; wait < 100 && clipboard.writes === 0; wait++) await Bun.sleep(10);
+    expect(clipboard).toMatchObject({ text: "words", writes: 1 });
   } finally {
     await fixture.dispose();
   }
@@ -469,6 +477,97 @@ nativeTest("Left and Right follow the paragraph's direction, as in Chromium", as
     expect(await walk(2, "ArrowRight", { meta: true }, 1)).toEqual([0]);
     // "ab אבג cd" starts at offset 8 (after the first paragraph's newline).
     expect(await walk(8, "ArrowRight", {}, 9)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("rich copy, rich paste, the context menu and find marks", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, keyboard, clipboard, host } = fixture;
+  try {
+    const menus: unknown[] = [];
+    editor.onContextMenu((request) => menus.push(request));
+    fixture.draw();
+    await editor.loadHtml(
+      '<p>plain <b>bold</b> <span data-yore-text-color=\'{"token":"accent","opacity":1}\'>tinted</span></p>',
+    );
+    editor.focus();
+    editor.select({ from: 6, to: 17 });
+    keyboard.dispatch({ kind: "down", ...keyInput("c", { ctrl: true }) });
+    // The write is published after the owner captures the selection.
+    for (let wait = 0; wait < 100 && clipboard.writes === 0; wait++) await Bun.sleep(10);
+    expect(clipboard.text).toBe("bold tinted");
+    // Theme colours are written as the colour they paint now.
+    expect(clipboard.html).toMatch(
+      /^<b>bold<\/b> <span style="color: rgba\(\d+, \d+, \d+, 1\)">tinted<\/span>$/,
+    );
+    // Rich paste inserts sanitized HTML; Shift pastes the text.
+    clipboard.html = "<i>it</i><script>bad()</script>";
+    clipboard.text = "it";
+    editor.select({ from: 0, to: 0 });
+    keyboard.dispatch({ kind: "down", ...keyInput("v", { ctrl: true }) });
+    expect(await editor.checkpointHtml()).toStartWith("<p><i>it</i>plain");
+    // A secondary press outside the selection moves the caret there first.
+    editor.select({ from: 0, to: 2 });
+    await editor.checkpointHtml();
+    const tree = host.renderer.tree(fixture.rootId);
+    editor.select({ from: 10, to: 10 });
+    await editor.checkpointHtml();
+    const caret = host.renderer.editingTarget()!.caret!;
+    editor.select({ from: 0, to: 2 });
+    await editor.checkpointHtml();
+    host.renderer.pointer(tree, {
+      type: "down",
+      x: caret.left + 1,
+      y: caret.top + caret.height / 2,
+      pointerId: 1,
+      button: 2,
+      pointerType: "mouse",
+    });
+    expect(menus.length).toBe(1);
+    expect(menus[0]).toMatchObject({ selection: { from: 10, to: 10 }, editable: true });
+    // Find marks paint without changing the document.
+    const before = fixture.ink();
+    editor.setHighlights([{ from: 2, to: 7 }], 0);
+    const marked = fixture.ink();
+    expect(marked.dark).not.toBe(before.dark);
+    editor.clearHighlights();
+    expect(await editor.checkpointHtml()).toStartWith("<p><i>it</i>plain");
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("find's replace edits through the owner and clears its marks", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor } = fixture;
+  try {
+    fixture.draw();
+    await editor.loadHtml("<p>the fox and the fox</p>");
+    editor.setHighlights(
+      [
+        { from: 4, to: 7 },
+        { from: 16, to: 19 },
+      ],
+      1,
+    );
+    editor.revealHighlight(1);
+    await editor.checkpointHtml();
+    expect(editor.selection()).toEqual({ from: 16, to: 19, direction: "forward" });
+    expect(
+      await editor.replaceRanges(
+        [
+          { from: 4, to: 7 },
+          { from: 16, to: 19 },
+        ],
+        "cat",
+      ),
+    ).toBe("<p>the cat and the cat</p>");
+    // The text the marks were found in changed: they are dropped, not misplaced.
+    const before = fixture.ink();
+    editor.setHighlights([], 0);
+    expect(fixture.ink()).toEqual(before);
   } finally {
     await fixture.dispose();
   }

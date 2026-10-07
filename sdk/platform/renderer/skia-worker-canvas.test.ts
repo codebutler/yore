@@ -118,14 +118,24 @@ function fakeHost() {
 
 test("a renderer without a GPU host refuses a worker transfer visibly", () => {
   const current = fixture();
-  expect(() => transferCanvasToWorker(current.canvas, 4, 3)).toThrow("cannot give a worker");
+  expect(() => transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" })).toThrow(
+    "cannot give a worker",
+  );
+  current.dispose();
+});
+
+test("a GPU host still refuses a worker that needs an OffscreenCanvas", () => {
+  const { host, log } = fakeHost();
+  const current = fixture(host);
+  expect(() => transferCanvasToWorker(current.canvas, 4, 3)).toThrow("OffscreenCanvas");
+  expect(log).toEqual([]);
   current.dispose();
 });
 
 test("worker frames present on commit and the frame callback follows presentation", async () => {
   const { host, frames, log } = fakeHost();
   const current = fixture(host);
-  const transfer = transferCanvasToWorker(current.canvas, 4, 3);
+  const transfer = transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
   expect(transfer.displayPaced).toBe(true);
   expect(log).toEqual(["open 4x3"]);
 
@@ -178,7 +188,7 @@ test("worker frames present on commit and the frame callback follows presentatio
 test("disposing the tree closes an open worker lease exactly once", () => {
   const { host, log } = fakeHost();
   const current = fixture(host);
-  transferCanvasToWorker(current.canvas, 4, 3);
+  transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
   current.dispose();
   expect(log).toEqual(["open 4x3", "close"]);
 });

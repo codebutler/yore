@@ -71,8 +71,12 @@ let running = true;
 let displayPaced = false;
 let rafId = 0;
 const motion = new TeapotMotion();
+/** The latest size asked for. Opening the context is async (natively it
+ *  loads a module and makes a context), so a resize can arrive first. */
+let size: { width: number; height: number; dpr: number } | null = null;
 
 async function init(msg: InitMessage): Promise<void> {
+  size = { width: msg.width, height: msg.height, dpr: msg.dpr };
   const view = await openWorkerWebGL(msg.canvas, { antialias: true, alpha: false });
   if (!view) {
     scope.postMessage({ type: "error", message: "WebGL is not available in this browser." });
@@ -88,16 +92,17 @@ async function init(msg: InitMessage): Promise<void> {
     frame(performance.now()); // the commit chain stopped with the loss
   });
   displayPaced = msg.displayPaced;
-  resize(msg);
+  resize(size);
   const now = performance.now();
   motion.resetTime(now);
   frame(now); // display-paced: the first commit starts the callback chain
 }
 
 function resize(msg: { width: number; height: number; dpr: number }): void {
+  size = { width: msg.width, height: msg.height, dpr: msg.dpr };
   if (!renderer) return;
-  const w = Math.max(1, Math.round(msg.width * msg.dpr));
-  const h = Math.max(1, Math.round(msg.height * msg.dpr));
+  const w = Math.max(1, Math.round(size.width * size.dpr));
+  const h = Math.max(1, Math.round(size.height * size.dpr));
   renderer.view.resize(w, h);
   if (!running) frame(performance.now());
 }

@@ -5,6 +5,7 @@
 
 import type {
   CanvasSurfaceAction,
+  CanvasWorkerContext,
   CanvasSurfaceProfile,
   CanvasSurfaceState,
   RenderResult,
@@ -69,7 +70,11 @@ let paintingOf: (canvas: Canvas) => CanvasPainting;
  *  every canvas is a Painter canvas). */
 export interface CanvasModes {
   painterWorker(url: URL | string): PainterWorker;
-  transferToWorker(width: number, height: number): CanvasWorkerTransfer;
+  transferToWorker(
+    width: number,
+    height: number,
+    context: CanvasWorkerContext,
+  ): CanvasWorkerTransfer;
   workerFrameCommitted(): void;
   onWorkerFrameDue(handler: () => void): Canvas;
   blitTarget(): CanvasBlitTarget;
@@ -164,7 +169,8 @@ export class Canvas extends Widget {
     );
     modesOf = (canvas) => ({
       painterWorker: (url) => canvas.#painterWorker(url),
-      transferToWorker: (width, height) => canvas.#transferToWorker(width, height),
+      transferToWorker: (width, height, context) =>
+        canvas.#transferToWorker(width, height, context),
       workerFrameCommitted: () => canvas.#workerFrameCommitted(),
       onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
       blitTarget: () => canvas.#blitTarget(),
@@ -342,7 +348,11 @@ export class Canvas extends Widget {
     return this.#commitSurface();
   }
 
-  #transferToWorker(width: number, height: number): CanvasWorkerTransfer {
+  #transferToWorker(
+    width: number,
+    height: number,
+    context: CanvasWorkerContext,
+  ): CanvasWorkerTransfer {
     if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
     if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
     this.#claim("worker");
@@ -353,6 +363,7 @@ export class Canvas extends Widget {
         type: "transfer-to-worker",
         width: this.#width,
         height: this.#height,
+        context,
       });
       if (result.type !== "canvas-transfer")
         throw new Error("renderer returned no canvas transfer");

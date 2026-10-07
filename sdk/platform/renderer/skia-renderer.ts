@@ -2010,6 +2010,10 @@ export class SkiaWidgetRenderer
         }
         if (command.action.type === "transfer-to-worker") {
           const host = tree.target.workerSurfaces;
+          if (command.action.context !== "webgl")
+            throw new Error(
+              "This renderer cannot give a worker an OffscreenCanvas; only WebGL worker surfaces are supported",
+            );
           if (!host)
             throw new Error("This renderer cannot give a worker a canvas surface (no GPU host)");
           if (tree.workerCanvases.has(command.id))

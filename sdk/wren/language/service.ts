@@ -144,6 +144,9 @@ export interface WrenLanguageService {
   definition(unit: string, expression: string, at: Position): Definition | null;
   /** Every name a unit's editor may complete, for `CodeEditor.completions`. */
   completionScope(unit: string): CodeEditorCompletionScope;
+  /** The certain type of a unit's whole text read as ONE expression (a
+   *  Properties formula, F16 § 11.2), or null when nothing is certain. */
+  expressionType(unit: string): Type | null;
   /** A class with no user source, as read-only Wren. */
   declaration(className: string): Declaration | null;
   /** The class by name, whoever defined it. */
@@ -2747,7 +2750,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     problems() {
       const out = new Map<string, readonly LangDiagnostic[]>();
       for (const unit of provider.units())
-        if (!unit.scratch && !unit.imported) out.set(unit.id, diagnosticsOf(unit.id));
+        if ((!unit.scratch || unit.formula) && !unit.imported)
+          out.set(unit.id, diagnosticsOf(unit.id));
       return out;
     },
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
@@ -2763,6 +2767,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const r = inQuery(() => resolve(unit, expression, at));
       langDebug("definition", { unit, expression, definition: r?.definition ?? null });
       return r?.definition ?? null;
+    },
+    expressionType(unitId) {
+      const unit = unitNamed(unitId);
+      if (!unit) return null;
+      const type = inQuery(() => {
+        const scopes = analyze(unit.source);
+        const tokens = scopes.tokens;
+        let to = tokens.length;
+        while (to > 0 && (tokens[to - 1]!.text === "" || tokens[to - 1]!.text === "\n")) to--;
+        if (to === 0) return null;
+        const ctx = contextAt(unit, 0);
+        return inferTokens(ctx, 0, to) ?? null;
+      });
+      langDebug("expressionType", { unit: unitId, type });
+      return type;
     },
     completionScope(unit) {
       const started = performance.now();

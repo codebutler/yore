@@ -71,6 +71,10 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       defaults: (a, _c) => {
         o.defaults(nul(a.values));
       },
+      bound: (a, _c) => {
+        o.bound(a.bindings.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed)),
       pathPicked: (a, _c) => {
         o.pathPicked(a.key, a.path);
       },
@@ -96,6 +100,11 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
     },
     events: {
       ...base.events,
+      EditFormula: (fire) => {
+        o.onEditFormula((p0) => {
+          fire({ e: { key: p0.key, bounds: p0.bounds, typed: nul(p0.typed) } });
+        });
+      },
       Edit: (fire) => {
         o.onEdit((p0) => {
           fire({ e: { key: p0.key, value: p0.value, phase: p0.phase } });
@@ -514,6 +523,13 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
+      previewed: (_a, _c) => {
+        const r = o.previewed();
+        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+      },
+      highlight: (a, _c) => {
+        o.highlight([...a.ids], nul(a.active));
+      },
       placed: (_a, _c) => {
         const r = o.placed();
         return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
@@ -619,6 +635,16 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               modifiers: p0.modifiers,
             },
           });
+        });
+      },
+      Preview: (fire) => {
+        o.onPreview(() => {
+          fire({ e: {} });
+        });
+      },
+      Connect: (fire) => {
+        o.onConnect((p0) => {
+          fire({ e: { from: p0.from, phase: p0.phase, x: p0.x, y: p0.y, over: nul(p0.over) } });
         });
       },
     },

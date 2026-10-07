@@ -132,7 +132,7 @@ export const TextControl = defineClass("TextControl", {
       t.void,
       "Links value both ways to a cell (a Signal): the cell drives it, and its Value writes the cell.",
       {
-        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onValue(fn) }\nreturn this",
+        wren: 'Signal.link_(this, "value", cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onValue(fn) }\nreturn this',
         fluent: true,
       },
     ),

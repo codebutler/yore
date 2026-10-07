@@ -708,7 +708,7 @@ export function create() {
           const snapshot = store.snapshot();
           const forms = preludeForms(snapshot.forms);
           const parts = preludeForms(snapshot.userControls);
-          return `${await loadStdlib()}\n${preludeSource(forms, parts)}`;
+          return `${await loadStdlib()}\n${preludeSource(forms, parts, snapshot.records)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
@@ -872,6 +872,7 @@ export function create() {
       },
       onSave: () => void saveNow(entryOf() ?? undefined),
       settings,
+      saveSettings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
       onWindowHistory: (history) => {
         const win = winOf();
@@ -1255,6 +1256,15 @@ export function create() {
     const form = project.forms.find((f) => f.id === unit);
     const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
+    const record = project.records.find((r) => r.id === unit);
+    if (record) {
+      const ok = await confirmDialog(
+        `Remove the Record ${record.name} from the project? Code that names it is marked until it changes.`,
+        { title: "Remove", okLabel: "Remove", parent: entry.win },
+      );
+      if (ok) entry.store.removeRecord(unit);
+      return;
+    }
     if (!form && !control && !mod) return;
     const name = form ? form.doc.form.name : control ? control.doc.form.name : mod!.name;
     const placed = control
@@ -1631,6 +1641,8 @@ export function create() {
           );
         },
         showCode: (unit, line) => entry.view.showCode(unit, line),
+        bindingPushed: (formId, controlId, key) => entry.view.bindingPushed(formId, controlId, key),
+        bindingFailed: (formId, label) => entry.view.bindingFailed(formId, label),
         code: (unit) => unitCode(entry, unit),
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },

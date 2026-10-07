@@ -12,8 +12,6 @@ forms:
       height: 150
       resizable: false
       maximizable: false
-      handlers:
-        Load: formLoad
     controls:
       - id: c_readout
         type: Label
@@ -23,8 +21,9 @@ forms:
         width: 220
         height: 50
         tabIndex: 0
+        binds:
+          text: "\"%((tenths.value / 10).floor).%(tenths.value % 10)\""
         props:
-          text: "0.0"
           font: display 40px
           textAlign: center
       - id: c_startbutton
@@ -53,38 +52,44 @@ forms:
         props:
           text: "&Reset"
           cancel: true
+    tray:
+      - id: t_tenths
+        kind: Signal
+        name: tenths
+        type: Num
+        value: "0"
+      - id: t_tick
+        kind: Timer
+        name: tick
+        props:
+          enabled: false
+          interval: 100
+        handlers:
+          Tick: ticked
     menus: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/form" for Form
 
-      // Timers.every ticks ten times a second while the stopwatch runs. Enter is
+      // tick is a Timer in the form's component tray (Interval 100, Enabled off,
+      // its Tick wired to ticked) and tenths a Signal there. The readout's Text is
+      // bound to a formula over tenths, so the handlers only count. Enter is
       // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
       // Alt+S / Alt+R are the access keys the & in each Text makes.
-      import "std/timers" for Timers
+      import "std/timers" for TimerTickEvent
       import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
-        formLoad(e as FormLoadEvent) {
-          _tenths = 0
-          _tick = Timers.every(100) {
-            _tenths = _tenths + 1
-            showTime()
-          }
-          _tick.enabled = false
+        ticked(e as TimerTickEvent) {
+          tenths.set(tenths.value + 1)
         }
 
         startButtonClick(e as PressSample(of Button)) {
-          _tick.enabled = !_tick.enabled
-          startButton.text = _tick.enabled ? "&Stop" : "&Start"
+          tick.enabled = !tick.enabled
+          startButton.text = tick.enabled ? "&Stop" : "&Start"
         }
 
         resetButtonClick(e as PressSample(of Button)) {
-          _tenths = 0
-          showTime()
-        }
-
-        showTime() {
-          readout.text = "%((_tenths / 10).floor).%(_tenths % 10)"
+          tenths.set(0)
         }
       }
 modules: []

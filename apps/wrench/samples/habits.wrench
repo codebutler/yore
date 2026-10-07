@@ -1,0 +1,177 @@
+version: 9
+project:
+  name: Habits
+  description: A Timer keeps today current; each row's Checked is a one-way formula over the habit's days, and a streak names a module's static.
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: HabitsForm
+      text: Habits
+      width: 380
+      height: 320
+    controls:
+      - id: c_entry
+        type: Input
+        name: entry
+        x: 20
+        y: 16
+        width: 340
+        height: 26
+        tabIndex: 0
+        handlers:
+          KeyDown: entryKeyDown
+        props:
+          placeholder: A habit to keep? Enter adds it
+      - id: c_list
+        type: Repeater
+        name: list
+        x: 20
+        y: 54
+        width: 340
+        height: 206
+        tabIndex: 1
+        binds:
+          items: habits
+        props:
+          empty: Nothing yet. Add a habit above.
+          gap: 4
+      - id: c_done
+        type: Checkbox
+        name: doneBox
+        x: 0
+        y: 0
+        width: 220
+        height: 24
+        tabIndex: 2
+        parent: c_list
+        handlers:
+          Change: doneChange
+        binds:
+          checked: item.days.value.contains(today.value)
+          text: item.name
+        props: {}
+      - id: c_streak
+        type: Label
+        name: streak
+        x: 230
+        y: 0
+        width: 110
+        height: 24
+        tabIndex: 3
+        parent: c_list
+        binds:
+          text: "\"%(Habits.streak(item, today.value)) day streak\""
+        props:
+          textAlign: right
+          verticalAlignment: middle
+      - id: c_status
+        type: Label
+        name: status
+        x: 20
+        y: 274
+        width: 340
+        height: 24
+        tabIndex: 4
+        binds:
+          text: "\"%(habits.where {|h| h.days.value.contains(today.value) }.count) of %(habits.count) done today\""
+        props:
+          verticalAlignment: middle
+    tray:
+      - id: t_habits
+        kind: Store
+        name: habits
+        of: Habit
+        props:
+          persist: /Home/Documents/Habits.json
+      - id: t_today
+        kind: Signal
+        name: today
+        type: String
+        value: Habits.today()
+      - id: t_tick
+        kind: Timer
+        name: tick
+        props:
+          enabled: true
+          interval: 60000
+        handlers:
+          Tick: ticked
+    menus: []
+    code: |
+      import "gui/form" for Form
+
+      // A Timer and queries over a Store. habits is a tray Store of the project's
+      // Habit records; today is a tray Signal the tray Timer re-reads every minute,
+      // so the rows roll over at midnight. A row's Checked is a one-way formula
+      // over the habit's days — a computed, not a cell, so it cannot be linked two
+      // ways; its Change handler adds or removes today instead — and its streak
+      // names the Habits module's static. The status counts a query.
+      import "gui/toolkit" for Checkbox, CheckControlChangeEvent, Input, KeySample
+      import "std/timers" for TimerTickEvent
+
+      class HabitsForm is Form {
+        entryKeyDown(e as KeySample(of Input)) {
+          if (e.key != "Enter") return
+          e.preventDefault()
+          var name = entry.value.trim()
+          if (name == "") return
+          habits.add(Habit.new(name))
+          entry.value = ""
+        }
+
+        doneChange(e as CheckControlChangeEvent, item as Habit) {
+          var days = item.days.value
+          var day = today.value
+          if (e.checked) {
+            if (!days.contains(day)) item.days.set(days + [day])
+          } else {
+            item.days.set(days.where {|d| d != day }.toList)
+          }
+        }
+
+        ticked(e as TimerTickEvent) {
+          today.set(Habits.today())
+        }
+      }
+modules:
+  - id: m_habits
+    name: Habits
+    code: |
+      // Days are "YYYY-MM-DD" keys, so a habit's days sort and compare as text.
+      import "std/time" for Date
+
+      class Habits {
+        // Today's key, from the desktop's clock.
+        static today() as String { key(Date.now()) }
+
+        static key(date as Date) as String {
+          return "%(date.year)-%(pad(date.month))-%(pad(date.day))"
+        }
+
+        static pad(n as Num) as String { n < 10 ? "0%(n)" : "%(n)" }
+
+        // How many days in a row the habit was done, counting back from today.
+        static streak(habit as Habit, today as String) as Num {
+          var done = habit.days.value
+          var count = 0
+          var at = Date.now()
+          while (done.contains(key(at))) {
+            count = count + 1
+            at = Date.fromEpoch(at.epoch - 24 * 60 * 60 * 1000)
+          }
+          return count
+        }
+      }
+records:
+  - id: r_habit
+    name: Habit
+    fields:
+      - name: name
+        type: String
+      - name: days
+        type: List(of String)
+        default: "[]"
+    rules:
+      - when: "name.value.trim() != \"\""
+        message: A habit needs a name.

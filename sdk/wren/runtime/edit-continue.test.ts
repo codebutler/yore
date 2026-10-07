@@ -10,6 +10,7 @@ import {
   formBaseSource,
   eventSource,
   preludeSource,
+  formBasesSource,
   runnableFormCode,
   startSource,
   type BootHandler,
@@ -131,7 +132,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: preludeSource(FORMS),
+      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
@@ -205,7 +206,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: preludeSource(FORMS),
+      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
     });
@@ -259,7 +260,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: preludeSource(FORMS),
+      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
       methods: {
         ...base.methods,
         "wrench.newInstance": () => JSON.stringify(`f_1~${++copies}`),
@@ -316,7 +317,7 @@ class Form1 is Form {
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: preludeSource(TWO),
+      library: `${preludeSource(TWO)}\n${formBasesSource(TWO)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) => {

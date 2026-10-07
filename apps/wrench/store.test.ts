@@ -1039,3 +1039,106 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     expect(store.doc.get().controls[0]).toMatchObject({ width: 114, height: 66 });
   });
 });
+
+describe("the component tray (F16.3)", () => {
+  test("add selects the item; its rows edit, rename and delete as single steps; a control pick clears it", () => {
+    const store = createWrenchStore(seeded());
+    const edits: FormDoc[] = [];
+    store.onEdit((doc) => edits.push(doc));
+    const id = store.addTrayItem("Signal")!;
+    expect(store.doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "signal1" }]);
+    expect(store.selectedTray.get()).toBe(id);
+    expect(store.selectedObject.get()).toBe(id);
+    expect(store.selection.get()).toEqual([]);
+    expect(store.objects.get().map((o) => o.label)).toContain("signal1  Signal");
+    // (Name), then the kind's rows by label; no Events for a Signal.
+    expect(store.sections.get().map((s) => s.specs.map((p) => p.label))).toEqual([
+      ["(Name)", "Type", "Value"],
+    ]);
+    expect(store.values.get()).toMatchObject({ name: "signal1", type: "", value: "" });
+    expect(store.editProperty({ key: "value", value: "0", phase: "preview" })).toBeNull();
+    expect(store.editProperty({ key: "value", value: "0", phase: "commit" })).toBeNull();
+    expect(store.editProperty({ key: "type", value: "Num", phase: "commit" })).toBeNull();
+    expect(store.doc.get().tray![0]).toMatchObject({ type: "Num", value: "0" });
+    // (Name) renames through the same funnel as a control's.
+    expect(store.editProperty({ key: "name", value: "button1", phase: "commit" })).toMatch(
+      /already a control/,
+    );
+    expect(store.editProperty({ key: "name", value: "count", phase: "commit" })).toBeNull();
+    expect(store.doc.get().tray![0]!.name).toBe("count");
+    expect(store.setObjectProperty(id, "value", "1")).toBeNull();
+    expect(store.doc.get().tray![0]!.value).toBe("1");
+    // A Timer: its rows and its Tick event row.
+    const tick = store.addTrayItem("Timer")!;
+    expect(store.doc.get().tray![1]).toMatchObject({
+      name: "timer1",
+      props: { enabled: true, interval: 1000 },
+    });
+    expect(store.sections.get().map((s) => s.specs.map((p) => p.label))).toEqual([
+      ["(Name)", "Enabled", "Interval"],
+      ["Tick"],
+    ]);
+    expect(store.values.get()).toMatchObject({ enabled: true, interval: 1000, "on:Tick": "" });
+    expect(store.defaults.get()).toMatchObject({ enabled: true, interval: 1000 });
+    expect(store.editProperty({ key: "interval", value: 100, phase: "commit" })).toBeNull();
+    // Events ▸ New handler… wires Tick and writes the typed stub, one step.
+    expect("caret" in store.newHandler("Tick", "ticked")).toBe(true);
+    expect(store.doc.get().tray![1]).toMatchObject({
+      props: { enabled: true, interval: 100 },
+      handlers: { Tick: "ticked" },
+    });
+    expect(store.doc.get().code).toContain("ticked(e as TimerTickEvent)");
+    expect(store.values.get()["on:Tick"]).toBe("ticked");
+    expect(store.editProperty({ key: "on:Tick", value: "", phase: "commit" })).toBeNull();
+    expect(store.doc.get().tray![1]!.handlers).toBeUndefined();
+    // ensureHandler reaches a tray item by name (a double-click on the chip).
+    expect(store.ensureHandler("timer1", "Tick")).not.toBeNull();
+    expect(store.doc.get().tray![1]!.handlers).toEqual({ Tick: "timer1Tick" });
+    expect(store.eventObjects.get().map((o) => o.name)).toContain("timer1");
+    // Picking a control drops the tray selection; picking the chip back clears controls.
+    store.selection.set(["c_a"]);
+    expect(store.selectedTray.get()).toBeNull();
+    expect(store.selectedObject.get()).toBe("c_a");
+    store.selectObject(tick);
+    expect(store.selection.get()).toEqual([]);
+    expect(store.selectedTray.get()).toBe(tick);
+    // Delete removes the selected item (one step); undo brings it back.
+    const steps = edits.length;
+    store.deleteSelection();
+    expect(store.doc.get().tray).toHaveLength(1);
+    expect(store.selectedTray.get()).toBeNull();
+    expect(edits).toHaveLength(steps + 1);
+    store.history.undo();
+    expect(store.doc.get().tray).toHaveLength(2);
+  });
+});
+
+describe("bound rows (F16.4)", () => {
+  test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
+    const store = createWrenchStore(seeded());
+    const edits: FormDoc[] = [];
+    store.onEdit((doc) => edits.push(doc));
+    expect(store.bindFormula("text", "x", false)).toMatch(/Select one control/);
+    store.selection.set(["c_a"]);
+    expect(store.bound.get()).toEqual([]);
+    expect(store.bindFormula("name", "x", false)).toMatch(/cannot hold a formula/);
+    expect(store.bindFormula("text", "   ", false)).toMatch(/Write a formula/);
+    expect(store.bindFormula("text", '"%(count.value) left"', false)).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: '"%(count.value) left"' }]);
+    expect(store.doc.get().controls[0]!.props.text).toBe("button1");
+    expect(edits).toHaveLength(1);
+    expect(store.bindFormula("text", "label", true)).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "label", twoWay: true }]);
+    // The rename engine's half rewrites the text in place.
+    expect(store.setFormulaText("c_a", "text", "caption", "Rename label → caption")).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "caption", twoWay: true }]);
+    expect(store.unbind("text")).toBeNull();
+    expect(store.bound.get()).toEqual([]);
+    expect(edits).toHaveLength(4);
+    store.history.undo();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "caption", twoWay: true }]);
+    // Nothing bound: unbind is a no-op, not a step.
+    store.selection.set([]);
+    expect(store.unbind("text")).toBeNull();
+  });
+});

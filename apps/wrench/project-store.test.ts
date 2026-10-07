@@ -400,3 +400,38 @@ describe("Controls packs (F15.5)", () => {
     );
   });
 });
+
+describe("Records (F16 § 3)", () => {
+  test("add, rename, set the spec, remove; the assembled project carries them", () => {
+    const store = createProjectStore(blankProject());
+    const id = store.addRecord();
+    expect(store.records.get().map((r) => r.name)).toEqual(["Record1"]);
+    expect(store.renameRecord(id, "Form1")).toMatch(/already the form Form1/);
+    expect(store.renameRecord(id, "Todo")).toBeNull();
+    store.setRecordSpec(
+      id,
+      [
+        { name: "text", type: "String" },
+        { name: "done", type: "Bool", default: "false" },
+      ],
+      [{ when: 'text.value != ""', message: "Needs text." }],
+    );
+    expect(store.snapshot().records).toEqual([
+      {
+        id,
+        name: "Todo",
+        fields: [
+          { name: "text", type: "String" },
+          { name: "done", type: "Bool", default: "false" },
+        ],
+        rules: [{ when: 'text.value != ""', message: "Needs text." }],
+      },
+    ]);
+    // A module cannot take the Record's names.
+    const mod = store.addModule();
+    expect(store.renameModule(mod, "Todo")).toMatch(/already the Record Todo/);
+    expect(store.renameModule(mod, "TodoData")).toMatch(/plain shape/);
+    store.removeRecord(id);
+    expect(store.snapshot().records).toEqual([]);
+  });
+});

@@ -173,7 +173,7 @@ function vmBody(fn: MethodIR): string | null {
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
   if (fn.vm?.kind === "link")
-    return `Signal.link_(this, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
+    return `Signal.link_(this, ${JSON.stringify(fn.vm.setter)}, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
 }
 

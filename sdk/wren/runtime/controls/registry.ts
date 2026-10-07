@@ -59,7 +59,7 @@ export const CONTROL_TYPES: readonly ControlType[] = [
     if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
     return design;
   }),
-  ...DESIGNER_CONTROLS.filter((c) => !TOOLBOX_ORDER.includes(c.widget)).sort(
+  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
     (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
   ),
 ].map(widgetControlType);
@@ -88,6 +88,8 @@ export interface ControlShape {
   readonly slots: readonly ControlSlot[];
   /** One slot per value of this list property (a TabbedPane's tabs). */
   readonly slotList?: string;
+  /** Its controls are a row template (a Repeater, F16 § 6). */
+  readonly repeats?: true;
   /** A type only the project knows (a UserControl, F15.6): whether it holds
    *  others, and in which slots, is its registry's to say, so the form keeps
    *  the parent and slot its controls store. */
@@ -115,6 +117,7 @@ export function controlShape(type: string): ControlShape {
     ...(builtin.ownFlow ? { ownFlow: true } : {}),
     slots: builtin.slots ?? [],
     ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
+    ...(builtin.repeats ? { repeats: true } : {}),
   };
 }
 

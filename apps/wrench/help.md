@@ -1284,6 +1284,97 @@ right-click.
 - **End** works in break mode too, and "not responding" never appears while
   the program is stopped.
 
+## Data binding
+
+A property can follow a value instead of holding one. Select a control,
+click a row's value in Properties and type `=`, or pick **Edit Formula…**:
+the row takes a Wren expression in the form's scope — `left.value < todos.value.count`,
+`rolodex.selection.value.name` — and shows it as `← formula`. While the
+program runs the row re-reads its formula whenever anything it read
+changes (a cell, a Store, another bound row); nothing in the handlers
+pushes values around. A row whose control can write back (an Input's
+Value, a Checkbox's Checked, a Slider's Value) can be **two-way** (`↔`,
+the popover's second button): typing or ticking writes the cell the
+formula names. Every row but (Name), Tab Index and the design-only flags
+binds. A formula is checked as code is: a name the form does not have, a
+type the row cannot take, and a cycle (`a` reads `b` reads `a`) show in
+Problems before you run.
+
+### Components (the tray)
+
+The strip under the form holds the form's **components** — objects it
+owns that are not controls: Toolbox ▸ Components adds one, a chip shows
+it, Properties edits it, F2 renames it, Delete removes it, and code reaches
+it by name like a control. A **Signal** is a cell: `Value` is what it
+starts as, `Type` what it holds (`List(of Todo)`), and code reads
+`todos.value` and writes `todos.set(…)`. A **Computed** is a formula over
+other values (`todos.value.count`), read with `.value`, never set. A
+**Timer** ticks (Interval, Enabled; its Tick is an event in Properties). A
+**Store** and a **Share** are below. Components are made when the form
+loads, in the strip's order, before Load runs, and let go when it unloads.
+
+### Records
+
+A **Record** (Project Explorer ▸ Records ▸ Add Record) is a class the
+project generates: `Contact` with fields `name as String` and
+`email as String = ""`, each field a cell (`contact.name.value`,
+`contact.name.set("Ada")`), `Contact.new(name)` taking the required
+fields, `data` the plain shape and `Contact.from(data)` back, and
+**rules** — `when ⇒ message` lines such as `email.value.contains("@") ⇒ An email needs an @.` —
+that `problems` lists and `valid` sums up.
+
+### Repeater
+
+A **Repeater** (Toolbox ▸ Lists) repeats a row of controls once per item
+of its **Items** formula — a list, a cell holding one, a Store, a query.
+Drop controls into it to make the row template; in the designer it
+sketches **Rows** copies. Inside a row's formulas `item` is the item and
+`index` its place (`Text ← item.text`, `Checked ↔ item.done`), and a row
+control's handler gets them after the event: `removeClick(e, item, index)`.
+Rows are kept by their item's identity, so changing one item never
+rebuilds the others. **Selectable** rows and **Selected** (a cell the
+selected item is written to) make it a list box.
+
+### Store
+
+A **Store** component keeps records of one of the project's Records
+(**Of**: `Contact`) as a live list: `items` (a Repeater's Items, a
+formula's `items.value`), `count`, `selection` (a cell: link a list's
+Selected to it and bind detail fields to `store.selection.value.name`),
+`where` and `sortBy` queries, `find`. `add`, `insert`, `remove`, `move`,
+`clear` and a cell written inside a record are each one step of the
+running form's **History** (Undo, Redo and the History panel are in the
+run window's titlebar menu; `transact(label) { … }` makes several one).
+**Persist** names a file: the Store reads it as it loads, saves after
+each change, and reloads when another program writes it.
+
+### Sharing a Store (Share)
+
+A **Share** component is a YoreLink session the form hosts when it loads
+(**Session** names it) or joins when its **Invite** row holds an invite.
+A Store whose **Share** row names it mirrors its records through the
+session: everyone holds the same records, a tick here lands there, and
+undo takes back only your own changes. The running form's titlebar menu
+has **Share…**, the YoreLink sheet with the invite (Copy link) and who is
+here; formulas follow the Share's cells — `share.state.value`,
+`share.memberCount`, `share.canEdit.value`. The user is asked once whether
+the program may share as them.
+
+### Cords
+
+Select a control or a chip and its bindings draw as **cords** — ropes from
+the bound control to each value its formula reads, labelled `Text ← left`
+or `Checked ↔ item.done`; hold **Alt** or turn on View ▸ **Show Bindings**
+(Ctrl+Alt+B, or the status bar's link toggle) to see them all. They sag
+and swing as you drag a control, settle, and sleep; a red cord is on a
+cycle, an amber one failed in the last run, and a pulse runs along a cord
+each time the run pushes its value. Click a label to select its binding,
+double-click it to edit the formula, press Delete to unbind. **Connect by
+dragging:** Ctrl-drag (or right-drag) from a control or a chip to another
+control pulls a rope; the controls it could bind to ring; drop and pick a
+binding from the list (`Text ← rolodex.state`, `Items ← todos`), or
+**Other formula…** to write one; a cord's ends are grips that rebind it.
+
 ## Drag and drop
 
 Three properties turn it on: **Draggable** — the user can drag the control
@@ -1759,6 +1850,13 @@ placed twice, each keeping its own stars, raising Changed to the form),
 each holding controls of the form: a name, a checkbox, a slider),
 **Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
 that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),
+**Todo (Form)** (a tray Signal of Todo records and a Repeater whose row
+links a Checkbox to `item.done`; Clear Done's Enabled and the status
+follow a Computed), **Rolodex** (a Store of Contacts: Add selects a new
+one, linked detail boxes write its cells, rules show as problems,
+History undoes, Persist saves), **Habits** (a Store, a Timer re-reading
+today, queries in the status), **Shopping List** (two people, one list:
+a Share hosts a session and a Store shares its records through it),
 **Flashcards** (a deck of questions and answers edited in a list,
 played by a Slide in the window or presented full screen: each card's
 button asks the program where to go; Save as PDF…),

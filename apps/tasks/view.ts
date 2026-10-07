@@ -14,6 +14,7 @@ import {
   Input,
   Label,
   ListRow,
+  Repeater,
   Segmented,
   StatusBar,
   accentColor as accent,
@@ -41,7 +42,8 @@ import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
-import { bindKeyed, bindWidget } from "../../sdk/gui/reactive.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { each } from "../../sdk/gui/each.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -196,12 +198,10 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .bindValue(filter)
     .onChange((value) => filter.set(value));
 
-  const rows = bindKeyed(
-    new Box(),
-    visible,
-    (task) => task,
-    (task) => renderRow(task),
-  );
+  // One row per task, kept by identity: a task kept in the list keeps its
+  // row's live DOM (the Repeater is the toolkit's row list; Tasks uses no
+  // selection, so it stays a plain stack of ListRows).
+  const rows = each(visible, (task) => renderRow(task), new Repeater());
   const listWrap = new Box("scroll-region")
     .flexCol()
     .grow()

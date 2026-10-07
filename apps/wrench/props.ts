@@ -45,7 +45,15 @@ import {
   controlById,
   exclusivePeers,
   isFlowed,
+  renameTrayItem,
+  setTrayField,
+  setTrayHandler,
 } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  trayKind,
+  trayKindDefaults,
+  type TrayItemSpec,
+} from "../../sdk/wren/runtime/tray-model.ts";
 import {
   ANCHOR_OPTIONS,
   DEFAULT_ANCHOR,
@@ -345,6 +353,8 @@ export function handlerChoices(doc: FormDoc): string[] {
   for (const c of doc.controls)
     for (const method of Object.values(c.handlers ?? {})) names.add(method);
   for (const m of doc.menus) if (m.handler) names.add(m.handler);
+  for (const t of doc.tray ?? [])
+    for (const method of Object.values(t.handlers ?? {})) names.add(method);
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
@@ -377,6 +387,107 @@ function eventRows(doc: FormDoc, events: readonly { readonly name: string }[]): 
       { value: NEW_HANDLER, label: "New handler…" },
     ],
   }));
+}
+
+// ── The component tray's rows (F16 § 4) ─────────────────────────────────
+// A selected chip shows (Name), its kind's rows (a Signal's Type and Value, a
+// Computed's Formula and Type, a generated kind's settable properties) and an
+// Events row per event its kind has (a Timer's Tick) — wired like a control's.
+
+const TRAY_NAME_SPEC: PropSpec = {
+  key: "name",
+  label: "(Name)",
+  kind: "text",
+  description:
+    "What the form's code calls it (count, tick). It shares the controls' names: a control and a component cannot both be called the same.",
+};
+
+/** The rows for one tray item. An unknown kind (a file from a newer
+ *  catalog) shows (Name) alone. */
+export function traySpecsFor(doc: FormDoc, item: TrayItemSpec): readonly PropSpec[] {
+  const kind = trayKind(item.kind);
+  return [TRAY_NAME_SPEC, ...(kind?.rows ?? []), ...eventRows(doc, kind?.events ?? [])];
+}
+
+/** Changes exactly when `traySpecsFor` would produce a different list. */
+export function traySignature(doc: FormDoc, item: TrayItemSpec): string {
+  return `tray|${item.kind}|${handlerChoices(doc).join(",")}`;
+}
+
+/** What one tray row reads: the item's own text (name, type, value,
+ *  formula), a wired handler, or one of its kind's props. */
+export function readTrayProp(item: TrayItemSpec, key: string): PropValue {
+  const event = eventOfKey(key);
+  if (event !== null) return item.handlers?.[event] ?? "";
+  switch (key) {
+    case "name":
+      return item.name;
+    case "type":
+      return item.type ?? "";
+    case "of":
+      return item.of ?? "";
+    case "value":
+      return item.value ?? "";
+    case "formula":
+      return item.formula ?? "";
+    default:
+      return item.props[key] ?? null;
+  }
+}
+
+export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {
+  const values: Record<string, GridValue> = {};
+  for (const spec of traySpecsFor(doc, item))
+    values[spec.key] = toGridValue(readTrayProp(item, spec.key));
+  return values;
+}
+
+/** A fresh item of the kind: its rows' defaults (the grid bolds what differs);
+ *  (Name) and the intrinsic texts are always set. */
+export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
+  const out: Record<string, GridValue> = {};
+  const defaults = trayKindDefaults(item.kind);
+  for (const spec of traySpecsFor(doc, item)) {
+    if (spec.key === "name") continue;
+    if (eventOfKey(spec.key) !== null) out[spec.key] = "";
+    else if (spec.key === "type" || spec.key === "value" || spec.key === "formula")
+      out[spec.key] = "";
+    else if (spec.key in defaults) out[spec.key] = toGridValue(defaults[spec.key]!);
+  }
+  return out;
+}
+
+/** One grid edit on a tray item → one document (`PropertyEditError` with the
+ *  message the user should see). */
+export function applyTrayEdit(
+  doc: FormDoc,
+  item: TrayItemSpec,
+  key: string,
+  value: GridValue,
+  phase: "preview" | "commit" = "commit",
+): FormDoc {
+  const spec = traySpecsFor(doc, item).find((p) => p.key === key);
+  if (!spec) return doc;
+  const next = coerce(spec, value, phase !== "preview");
+  const event = eventOfKey(key);
+  if (event !== null) {
+    if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
+    try {
+      return setTrayHandler(doc, item.id, event, next === "" ? null : String(next));
+    } catch (err) {
+      throw new PropertyEditError((err as Error).message);
+    }
+  }
+  if (key === "name") {
+    // A preview never renames (a half-typed name is not a refusal).
+    if (phase === "preview") return doc;
+    try {
+      return renameTrayItem(doc, item.id, String(next));
+    } catch (err) {
+      throw new PropertyEditError((err as Error).message);
+    }
+  }
+  return setTrayField(doc, item.id, key, next);
 }
 
 /** Changes exactly when `sectionsFor` would produce a different list. */
@@ -438,6 +549,8 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
       return spec.theme ? { ...base, kind: "color", unset: "Theme" } : { ...base, kind: "color" };
     case "font":
       return { ...base, kind: "font", families: FONT_FAMILIES, minSize: 6, maxSize: 96 };
+    case "formula":
+      return { ...base, kind: "formula", linkable: spec.linkable === true };
     default:
       return { ...base, kind: spec.kind };
   }

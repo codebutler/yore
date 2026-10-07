@@ -35,6 +35,7 @@ import {
   DockLayout,
   EmptyState,
   FormRow,
+  Icon,
   Input,
   Label,
   dangerColor,
@@ -42,6 +43,8 @@ import {
   SearchField,
   Select,
   Spacer,
+  StatusToggle,
+  Canvas,
   StatusBar,
   Toolbar,
   PrintHost,
@@ -61,22 +64,33 @@ import {
   signal,
   untrack,
   accentColor as accent,
+  dangerColor as danger,
   foregroundColor as fg,
+  warningColor,
   inputColor,
   transparentColor,
   windowColor as bgWindow,
   type CodeEditorDiagnostic,
   type DesignSize,
   type ReadSignal,
+  type RightClickSample,
   type TreeNode,
   type Widget,
   type ShareStatusInfo,
   type PrintOptions,
   type Popover,
+  type PropertyFormulaRequest,
   type Window,
+  openPopover,
   Menu,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import {
+  formatFields,
+  formatRules,
+  parseFields,
+  parseRules,
+} from "../../sdk/wren/runtime/record-model.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
@@ -110,9 +124,14 @@ import {
   controlById,
   flowOfControl,
   slotNames,
+  trayItemById,
   type ControlSpec,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
+import { bindingCycles, formulaUnitId } from "./formula-units.ts";
+import { printType } from "../../sdk/wren/language/types.ts";
+import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   STARTUP_MAIN,
@@ -129,7 +148,7 @@ import {
   type WrenchDesignItem,
   type WrenchStore,
 } from "./store.ts";
-import { NEW_HANDLER, eventOfKey } from "./props.ts";
+import { NEW_HANDLER, eventOfKey, specsFor } from "./props.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -154,10 +173,12 @@ import type {
 } from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
 import {
+  controlRef,
   libraryUnitId,
   parseControlRef,
   parseLibraryUnit,
   wrenchLanguageProvider,
+  rowType,
 } from "./language-provider.ts";
 import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
 import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
@@ -185,8 +206,39 @@ import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  REPEATER_GHOST_ROWS,
+  REPEATER_ROWS_KEY,
+  templateControls,
+  templateExtent,
+} from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import {
+  anchorsOf,
+  catenary,
+  CORD_CAP,
+  cordsFor,
+  defaultRowLabel,
+  labelPoint,
+  type CordEnd,
+  type CordSpec,
+  type Point,
+  type Rect,
+} from "./cords.ts";
+import type { CordInput, CordsCommand, CordsReport, CordState } from "./cords-worker.ts";
+import {
+  CANDIDATE_CAP,
+  connectCandidates,
+  type ConnectCandidate,
+  type ConnectMember,
+  type ConnectRow,
+} from "./connect.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
+import type { LangClass, LangMember, Type } from "../../sdk/wren/language/types.ts";
 
 /** A key stroke as a window's keymap sees it. */
 type WindowKeySample = Parameters<NonNullable<Parameters<Window["onKey"]>[0]>>[0];
@@ -214,6 +266,8 @@ export interface WrenchViewOpts {
   onSave: () => void;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
+  /** Store the Options (View ▸ Show Bindings flips one of them). */
+  saveSettings: (next: WrenchSettings) => void;
   /** This window's Run: "idle" before the first, then the runtime's states. */
   runState: ReadSignal<"idle" | RunState>;
   /** The code the running program runs; null when nothing runs. */
@@ -302,6 +356,10 @@ export interface WrenchViewHandle {
   setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>): void;
   /** Show Code: that form's or module's Code tab at a line. */
   showCode(unit: string, line: number): void;
+  /** A run's bound row pushed to its control (F16 § 8.1): the cord pulses. */
+  bindingPushed(formId: string, controlId: string, key: string): void;
+  /** A run's bound row failed (§ 8.1): the cord turns amber until the next run. */
+  bindingFailed(formId: string, label: string): void;
   /** The window's history now: the Code tab's editor history in front, the
    *  active form's model history otherwise (reported via onWindowHistory). */
   history: ReadSignal<CodeHistory>;
@@ -460,7 +518,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const designScheme = signal<"light" | "dark" | null>(null);
 
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
-  cx.action("delete", () => store.deleteSelection());
+  // Delete with a cord's label selected unbinds it (F16 § 8.1).
+  cx.action("delete", () => {
+    if (!cordsLayers.get(project.activeForm.get())?.unbindSelected()) store.deleteSelection();
+  });
   cx.action("select-all", () => store.selectAll());
   cx.action("pointer", () => {
     tabOrderMode.set(false);
@@ -528,6 +589,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("add-usercontrol", () => void project.addUserControl());
+  cx.action("add-record", () => {
+    const id = project.addRecord();
+    if (id) void editRecord(id);
+  });
   cx.action("make-app", () => {
     if (!running.get() && !opts.isPeer) opts.onMakeApp();
   });
@@ -564,6 +629,64 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  placed where it was, as ONE undo step — the form's change in its
    *  history, linked to the UserControl's existence (as setStartup links
    *  the startup object). Refusals are shown with their reasons. */
+  // ── Records (F16 § 3): a Record's name, fields and rules, edited in a
+  // dialog (the Properties grid follows a form store, which a Record is
+  // not — F16.2 marks this departure from § 3.1). Fields are one per line
+  // in the type notation (`done as Bool = false`), rules `when => message`,
+  // both in CodeEditors; the model parses them (record-model.ts). ──────────
+  async function editRecord(id: string): Promise<void> {
+    const unit = untrack(() => project.records.get()).find((r) => r.id === id);
+    if (!unit) return;
+    const name = new Input().value(unit.name).w(200);
+    const fields = new CodeEditor().language("wren").minH(0).h(120);
+    fields.setValue(formatFields(unit.fields));
+    const rules = new CodeEditor().language("wren").minH(0).h(96);
+    rules.setValue(formatRules(unit.rules));
+    const problem = signal("");
+    const dialog = customDialog({
+      title: `Record ${unit.name}`,
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .w(460)
+        .children([
+          new FormRow("Name", name, { labelWidth: 60 }),
+          new Label("Fields — one per line: name as Type, or name as Type = default").size(12),
+          fields,
+          new Label(
+            "Rules — one per line: when => message (its fields are cells: text.value)",
+          ).size(12),
+          rules,
+          new Label("")
+            .bindText(problem)
+            .bindVisible(computed(() => problem.get() !== ""))
+            .foreground(dangerColor()),
+        ]),
+      okLabel: "OK",
+      parent: window,
+    });
+    if ((await dialog.result()) !== true) return;
+    const parsedFields = parseFields(fields.getValue());
+    if (typeof parsedFields === "string") {
+      opts.onRejected(parsedFields);
+      return;
+    }
+    const parsedRules = parseRules(rules.getValue());
+    if (typeof parsedRules === "string") {
+      opts.onRejected(parsedRules);
+      return;
+    }
+    const newName = name.getValue().trim();
+    if (newName !== unit.name) {
+      const refused = project.renameRecord(id, newName);
+      if (refused) {
+        opts.onRejected(refused);
+        return;
+      }
+    }
+    project.setRecordSpec(id, parsedFields, parsedRules);
+  }
+
   async function makeUserControl(): Promise<void> {
     const formId = untrack(() => project.activeForm.get());
     const store = project.storeOf(formId);
@@ -731,6 +854,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     else void codeCaret()?.view.goToDefinition();
   });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  // View ▸ Show Bindings (F16 § 8.1): every cord, not only the selection's.
+  const showBindings = computed(() => opts.settings.get().showBindings);
+  cx.action("show-bindings", () =>
+    opts.saveSettings({ ...opts.settings.get(), showBindings: !showBindings.get() }),
+  );
+  // Alt held shows every cord for the moment (decision 6); released, or the
+  // window deactivated, hides them again.
+  const altHeld = signal(false);
+  cx.window.onKeyStroke((sample) => {
+    if (sample.key === "Alt") altHeld.set(sample.kind === "down");
+    // Escape mid connect drag: the rope recoils (F16 § 8.4).
+    if (sample.key === "Escape" && sample.kind === "down")
+      if (cordsLayers.get(project.activeForm.get())?.cancelDrag()) return { type: "consume" };
+    return undefined;
+  });
+  // A new run: no binding has failed yet (the amber cords clear).
+  effect(() => {
+    if (opts.runState.get() === "starting") for (const layer of cordsLayers.values()) layer.reset();
+  });
+  cx.window.onActiveChange((active) => {
+    if (!active) altHeld.set(false);
+  });
   // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
   // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
   // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
@@ -966,6 +1111,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       current: tabOrderMode.get(),
       disabled: running.get() || codeActive(),
     }),
+    menuRow("Show Bindings", "show-bindings", { icon: "link", current: showBindings.get() }),
     menuRow("Split Right", "split-right", {
       // A group's only tab cannot be split off it.
       disabled:
@@ -1033,6 +1179,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
     })
+    // Components (F16 § 4) never land on the surface: a click adds one to
+    // the form's tray, selected, and the pointer tool stays.
+    .onAction((id) => {
+      if (store.addTrayItem(id) === null)
+        opts.onRejected("The program is running. End it to edit the form.");
+    })
     // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
     .shrink(0);
@@ -1045,6 +1197,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       toolbox.groups([
         { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
         ...packs.map((pack) => ({ label: pack.label, items: toolItems(pack.kinds) })),
+        {
+          id: "components",
+          label: "Components",
+          items: TRAY_KINDS_ALL.map((kind) => ({
+            id: kind.kind,
+            icon: kind.icon,
+            label: kind.label,
+            kind: "action" as const,
+          })),
+        },
       ]);
     }),
   );
@@ -1068,6 +1230,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValues(store.values)
     .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
+    .bindBound(store.bound)
+    .onEditFormula((request) => openFormulaPopover(request))
     .bindSelectedKey(store.propertyKey)
     .onSelect((key) => store.propertyKey.set(key))
     .onEdit((edit) => {
@@ -1099,6 +1263,147 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       });
     }),
   );
+  // ── The formula popover (F16 § 5.2): anchored to the row, a one-line Wren
+  // command line wired to the formula's unit (completion, hover, F12 and
+  // the formula rules inline), a ↔ toggle for a cell on a row with a change
+  // event, the formula's type or its first problem as a status line, OK
+  // (Enter) and Cancel (Escape); Unbind when the row is bound. ───────────
+  let formulaPopover: Popover | null = null;
+  function openFormulaPopover(request: PropertyFormulaRequest): void {
+    formulaPopover?.close();
+    const [control, ...more] = store.selected.get();
+    const formId = project.activeForm.get();
+    if (!control || more.length || !formId) return;
+    const { key } = request;
+    const spec = store.sections
+      .get()
+      .flatMap((s) => s.specs ?? [])
+      .find((p) => p?.key === key);
+    if (!spec) return;
+    const was = store.bound.get().find((b) => b.key === key) ?? null;
+    const unit = formulaUnitId({ formId, objectId: control.id, key });
+    const stem = key[0]!.toUpperCase() + key.slice(1);
+    const className = controlShape(control.type).label;
+    // A widget row links when its class has link<Stem>; a formula-only row
+    // (a Repeater's Selected) says so itself.
+    const linkable =
+      spec.kind === "formula"
+        ? spec.linkable === true
+        : (opts.library
+            .get()
+            ?.classes.get(className)
+            ?.members.some((m) => m.name === `link${stem}`) ?? false);
+    const draft = signal(request.typed ?? was?.formula ?? "");
+    const twoWay = signal(was?.twoWay === true);
+    const setDraft = (text: string) => {
+      formulaDraft = { id: unit, source: text };
+      draft.set(text);
+    };
+    setDraft(draft.get());
+    const typeOf = computed(() => {
+      draft.get();
+      return untrack(() => language.expressionType(unit));
+    });
+    const problem = computed(() => {
+      draft.get();
+      return untrack(() => language.diagnostics(unit)[0] ?? null);
+    });
+    const canLink = computed(() => {
+      const t = typeOf.get();
+      return linkable && t?.kind === "class" && t.name === "Signal";
+    });
+    const editor = new CodeEditor()
+      .language("wren")
+      .commandLine()
+      .doc(draft.get())
+      .placeholder(`A Wren expression in ${store.formName.get()}'s scope`)
+      .flexNone()
+      .minH(28)
+      .minW(0)
+      .onChange((text) => setDraft(text))
+      .onSubmit(() => commit());
+    scratchLanguage(editor, unit);
+    editor.onKeyStroke((k) => {
+      if (k.kind === "down" && k.key === "Escape" && !k.composing) {
+        close();
+        return { type: "consume" };
+      }
+      return undefined;
+    });
+    const close = () => {
+      formulaDraft = null;
+      formulaPopover?.close();
+      formulaPopover = null;
+    };
+    const commit = () => {
+      const refusal = store.bindFormula(key, draft.get(), twoWay.get() && canLink.get());
+      if (refusal) {
+        opts.onRejected(refusal);
+        return;
+      }
+      close();
+    };
+    const target = new Label(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
+    const link = new ToolButton()
+      .icon("arrows-horizontal")
+      .tooltip("Two-way: the row writes back to the cell")
+      .ariaLabel("Two-way")
+      .bindPressed(computed(() => twoWay.get() && canLink.get()))
+      .bindEnabled(canLink)
+      .onClick(() => twoWay.set(!twoWay.get()));
+    const status = new Label()
+      .size(12)
+      .ellipsis()
+      .minW(0)
+      .flexNone()
+      .bindText(
+        computed(() => {
+          const p = problem.get();
+          if (p) return p.message;
+          const t = typeOf.get();
+          return t ? printType(t) : "";
+        }),
+      )
+      .bindForeground(computed(() => (problem.get() ? dangerColor() : fg(0.6))));
+    const buttons = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .children([
+        ...(was
+          ? [
+              new Button("Unbind").onClick(() => {
+                const refusal = store.unbind(key);
+                if (refusal) opts.onRejected(refusal);
+                close();
+              }),
+            ]
+          : []),
+        new Spacer(),
+        new Button("Cancel").onClick(() => close()),
+        new Button("OK").onClick(() => commit()),
+      ]);
+    const body = new Box()
+      .flexCol()
+      .gap(6)
+      .p(8)
+      .w(360)
+      .background(bgWindow())
+      .children([
+        new Box().flexRow().items("center").gap(6).children([target, new Spacer(), link]),
+        editor,
+        status,
+        buttons,
+      ]);
+    formulaPopover = openPopover(
+      { anchor: request.bounds, content: body, matchWidth: false },
+      environment(),
+    ).onDismiss(() => {
+      formulaDraft = null;
+      formulaPopover = null;
+    });
+    editor.focus();
+  }
   // Read-only while the program runs, like the designer and the code: inert
   // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
@@ -1307,6 +1612,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
+  /** A control's props as the design surface paints them (F16 § 5.5): a
+   *  bound text-shaped row shows its formula (`= left.value`); every other
+   *  bound row paints its default, which the bind already stored. */
+  function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
+    const binds = Object.entries(control.binds ?? {});
+    if (!binds.length) return control.props;
+    const rows = types.get().has(control.type) ? types.get().type(control.type).props : [];
+    const out: Record<string, PropValue> = { ...control.props };
+    for (const [key, bind] of binds) {
+      const kind = rows.find((p) => p.key === key)?.kind;
+      if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
+    }
+    return out;
+  }
+
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     const formSize = computed(() => resizing.get() ?? form.formSize.get());
@@ -1335,7 +1655,47 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         effect(() => {
           const control = controlById(form.doc.get(), id);
           if (!control) return;
-          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+          for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
+        });
+      });
+    };
+    /** A Repeater's design-time rows, inside its widget (above). */
+    const ghostRows = (id: string, widget: Widget) => {
+      let ghosts: Widget[] = [];
+      effect(() => {
+        const doc = form.doc.get();
+        const control = controlById(doc, id);
+        if (!control) return;
+        untrack(() => {
+          for (const ghost of ghosts) ghost.dispose();
+          const count = Math.max(
+            1,
+            Number(control.props[REPEATER_ROWS_KEY] ?? REPEATER_GHOST_ROWS),
+          );
+          const extent = templateExtent(doc.controls, control);
+          const across = control.props.direction === "row";
+          const size = across
+            ? { width: extent.width, height: control.height }
+            : { width: control.width, height: extent.height };
+          const templates = templateControls(doc.controls, control.id);
+          const row = () => new Box().relative().flexNone().w(size.width).h(size.height).clip();
+          // The template's own slot: the surface draws the real controls over it.
+          ghosts = [row()];
+          for (let i = 1; i < count; i++) {
+            const ghost = row().opacity(0.35).inert(true);
+            const built = new Map<string, Widget>();
+            for (const c of templates) {
+              const made = types.get().type(c.type).build("design", designProps(c));
+              made.widget.absolute().move(c.x, c.y, c.width, c.height);
+              built.set(c.id, made.widget);
+            }
+            for (const c of templates)
+              ((c.parent !== undefined ? built.get(c.parent) : undefined) ?? ghost).child(
+                built.get(c.id)!,
+              );
+            ghosts.push(ghost);
+          }
+          widget.replaceChildren(ghosts);
         });
       });
     };
@@ -1367,7 +1727,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return;
         }
         const kind = types.get().type(item.control.type);
-        const instance = kind.build("design", item.control.props);
+        const instance = kind.build("design", designProps(item.control));
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
         instance.widget.widthSizing("fill").heightSizing("fill");
@@ -1388,12 +1748,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         effect(() => {
           const control = controlById(form.doc.get(), item.id);
           if (!control) return;
-          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+          for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
           if (placed) untrack(() => registerSlots(control));
         });
         surface.itemContent(item.id, instance.widget);
         placed = true;
         registerSlots(item.control);
+        // A Repeater sketches its rows (F16 § 6.1): the template sits in the
+        // first row's slot (the surface draws the template controls there),
+        // and Rows − 1 faded, inert copies of it follow, so the layout is
+        // judged with several rows without a VM. Rebuilt on every change
+        // to the form (a template control moved, a Rows edit).
+        if (kind.repeats) ghostRows(item.id, instance.widget);
       })
       .bindDesignItems(form.items)
       .onChange((change) => form.applyChange(change))
@@ -1587,7 +1953,1074 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
     });
-    return new Box().flexCol().grow().minH(0).children([designerToolbar(), stage]);
+    const chips = new Map<string, Widget>();
+    const cords = buildCordsLayer(formId, form, surface, stage, chips);
+    const area = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .relative()
+      .children([
+        designerToolbar(),
+        stage,
+        buildTrayStrip(formId, form, chips, cords.connect, cords.chipTargets),
+        cords.canvas,
+        cords.labels,
+      ]);
+    // A canvas keeps its own size (a replaced box: inset does not stretch
+    // it), so the cords canvas follows the work area's.
+    area.onResize((sample) => {
+      if (sample.id === area.id) cords.canvas.w(sample.width).h(sample.height);
+    });
+    return area;
+  }
+
+  // ── Cords (F16 § 8): a binding's line from its control to its source ──────
+  // A Canvas over the whole work area — the Artboard and the tray strip —
+  // painted and simulated by cords-worker.ts (Verlet ropes: sag, swing,
+  // settle, sleep; the catenary under reduced motion), and a layer of label
+  // chips and end grips over it (real text: hover, click). Anchors are
+  // measured on the page: a control's rect from the surface (the drag's
+  // preview, so a moving control's cords follow it), a chip's from the
+  // strip, both in the canvas's frame, re-sent when the document, the
+  // layout, a drag or the Artboard's scroll changes. Shown for the
+  // selection, for all while Alt is held, and for all with View ▸ Show
+  // Bindings — up to CORD_CAP, past which only the selection's draw. Red: a
+  // static cycle (bindingCycles); amber: a run reported the binding failed;
+  // a pulse: a run reported it fired. A connect drag (§ 8.4) — Ctrl-drag or
+  // right-drag from a control or chip, or a cord end's grip — pulls a live
+  // rope to a target, rings the targets a compatible binding exists for
+  // (connect.ts), and drops into a popup of them; a label's double-click
+  // opens its formula, Delete unbinds it.
+  interface CordsLayer {
+    /** A run's bound row pushed: pulse its cord. */
+    pulse(controlId: string, key: string): void;
+    /** A run's bound row failed: its cord turns amber. */
+    failed(label: string): void;
+    /** A run started: no cord has failed yet. */
+    reset(): void;
+    /** Delete with a label selected unbinds it; false when none is. */
+    unbindSelected(): boolean;
+    /** Escape mid-drag: the rope recoils. False when nothing was dragging. */
+    cancelDrag(): boolean;
+  }
+  const cordsLayers = new Map<string, CordsLayer>();
+  /** The chip or control a connect drag may land on, and the one under the
+   *  pointer; the strip rings its chips with it. */
+  interface ConnectTargets {
+    readonly ids: ReadonlySet<string>;
+    readonly active: string | null;
+  }
+  /** The connect gesture as the strip's chips and the layer's grips drive
+   *  it (the surface drives its own through onConnect). Points are client
+   *  pixels. */
+  interface ConnectDriver {
+    begin(from: CordEnd, clientX: number, clientY: number): void;
+    move(clientX: number, clientY: number): void;
+    end(clientX: number, clientY: number): void;
+    cancel(): void;
+  }
+  function buildCordsLayer(
+    formId: string,
+    form: WrenchStore,
+    surface: DesignSurface<WrenchDesignItem>,
+    stage: Artboard,
+    chips: ReadonlyMap<string, Widget>,
+  ): {
+    canvas: Canvas;
+    labels: Box;
+    connect: ConnectDriver;
+    chipTargets: ReadSignal<ConnectTargets>;
+  } {
+    const canvas = new Canvas().absolute().inset(0).noPointer().z(5);
+    // A painter worker needs the desktop; a headless view (the tests'
+    // recording renderer) keeps the labels and draws no cords.
+    let worker: ReturnType<typeof canvasPainterWorker> | null = null;
+    try {
+      worker = canvasPainterWorker(canvas, new URL("./cords-worker.ts", import.meta.url));
+    } catch {
+      worker = null;
+    }
+    const labels = new Box().absolute().inset(0).noPointer().z(6).clip();
+    const layoutTick = signal(0);
+    const bump = () => layoutTick.set(layoutTick.get() + 1);
+    stage.onScroll(() => bump());
+    canvas.onResize(() => bump());
+    const debug = storage.get("yore.wrench.cordsDebug") === "1";
+    const dbg = (...args: unknown[]) => {
+      if (debug) console.log("[wrench-cords]", ...args);
+    };
+
+    // ── The worker channel ──────────────────────────────────────────────
+    // Every command carries a serial; the worker's sleep report echoes the
+    // last it saw, so a report that crossed a later command is ignored. The
+    // canvas animates (Update + Paint each display frame) from a command
+    // that may wake a rope until the worker says every rope sleeps.
+    let serial = 0;
+    type Command = CordsCommand extends infer C
+      ? C extends CordsCommand
+        ? Omit<C, "serial">
+        : never
+      : never;
+    const send = (command: Command, wake: boolean) => {
+      if (!worker) return;
+      serial++;
+      worker.post({ ...command, serial } as unknown as JsonValue);
+      if (wake) canvas.animate(true);
+      else canvas.refresh();
+    };
+    const labelById = new Map<string, Label>();
+    const stackRow = new Map<string, number>();
+    const placeLabel = (id: string, x: number, y: number) =>
+      labelById.get(id)?.move(Math.round(x) - 40, Math.round(y) - 9 + (stackRow.get(id) ?? 0) * 18);
+    worker?.onMessage((data) => {
+      const report = data as unknown as CordsReport;
+      if (report.kind === "midpoints") {
+        for (const p of report.points) placeLabel(p.id, p.x, p.y);
+      } else if (report.kind === "asleep" && report.serial === serial) {
+        dbg("asleep: animation off");
+        canvas.animate(false);
+      }
+    });
+    worker?.onError((message) => console.warn("[wrench-cords] worker:", message));
+    // Reduced motion and the display scale come from the canvas's
+    // environment once it is on screen; the worker hears each change.
+    let settings: { reducedMotion: boolean; scale: number } | null = null;
+    const settingsOff: (() => void)[] = [];
+    const postSettings = () => {
+      const env = mountedEnvironmentOf(canvas);
+      if (!env) return;
+      const next = {
+        reducedMotion: env.services.preferences.read().reducedMotion,
+        scale: env.services.geometry.read().scale || 1,
+      };
+      if (!settings)
+        settingsOff.push(
+          env.services.preferences.subscribe(postSettings),
+          env.services.geometry.subscribe(postSettings),
+        );
+      else if (settings.reducedMotion === next.reducedMotion && settings.scale === next.scale)
+        return;
+      settings = next;
+      send({ kind: "settings", ...next, debug }, false);
+    };
+    canvas.own(() => {
+      for (const off of settingsOff) off();
+    });
+
+    // ── Which cords, and their states ───────────────────────────────────
+    const rowLabel = (type: string, key: string): string =>
+      (types.get().has(type)
+        ? types
+            .get()
+            .type(type)
+            .props.find((p) => p.key === key)?.label
+        : undefined) ?? defaultRowLabel(type, key);
+    const all = computed(() => cordsFor(formId, form.doc.get(), rowLabel));
+    const onCycle = computed(
+      () => new Set(bindingCycles(formId, form.doc.get()).flatMap((c) => c.units)),
+    );
+    const failed = signal<ReadonlySet<string>>(new Set());
+    const selectedCord = signal<string | null>(null);
+    const shown = computed((): CordSpec[] => {
+      const list = all.get();
+      const every = showBindings.get() || altHeld.get();
+      const selected = new Set(form.selection.get());
+      const tray = form.selectedTray.get();
+      if (every && list.length <= CORD_CAP) return list;
+      const touches = (end: CordEnd) =>
+        end.kind === "control" ? selected.has(end.id) : tray === end.id;
+      return list.filter((c) => touches(c.target) || touches(c.source));
+    });
+    // A label's selection ends with its cord, or when something other than
+    // its target is picked (Delete then deletes the control, not the cord).
+    effect(() => {
+      const id = selectedCord.get();
+      if (id === null) return;
+      const cord = shown.get().find((c) => c.id === id);
+      const sole =
+        cord &&
+        (cord.target.kind === "control"
+          ? form.selection.get().length === 1 && form.selection.get()[0] === cord.target.id
+          : form.selectedTray.get() === cord.target.id);
+      if (!sole) selectedCord.set(null);
+    });
+
+    // ── Anchors and placement ───────────────────────────────────────────
+    type Measured = ReturnType<Widget["measure"]>;
+    const measured = (widget: Widget): Measured | null => {
+      try {
+        return widget.measure();
+      } catch {
+        return null;
+      }
+    };
+    /** A control's or chip's rect in the canvas's frame (a drag's preview
+     *  for a control), or null when it is not on screen. */
+    const rectOf = (end: CordEnd, base: Measured, items = surface.previewed()): Rect | null => {
+      if (end.kind === "control") {
+        const surfaceBounds = measured(surface);
+        const r = surfaceBounds ? absoluteRect(items, end.id) : null;
+        if (!r || !surfaceBounds) return null;
+        return {
+          x: surfaceBounds.left - base.left + r.x,
+          y: surfaceBounds.top - base.top + r.y,
+          width: r.width,
+          height: r.height,
+        };
+      }
+      const chip = chips.get(end.id);
+      const m = chip ? measured(chip) : null;
+      if (!m) return null;
+      return { x: m.left - base.left, y: m.top - base.top, width: m.width, height: m.height };
+    };
+    /** Hidden itself or inside something hidden (the Outline's eye). */
+    const hiddenControl = (id: string, items = surface.previewed()): boolean => {
+      for (let at: string | undefined = id; at !== undefined; ) {
+        const item = items.find((i) => i.id === at);
+        if (!item) return false;
+        if (item.hidden) return true;
+        at = item.parent;
+      }
+      return false;
+    };
+    const anchors = new Map<string, { from: Point; to: Point }>();
+    const grips = new Map<string, { from: Box; to: Box }>();
+    let pendingAttach: string | null = null;
+    let placing: ReturnType<typeof setTimeout> | null = null;
+    const place = () => {
+      placing = null;
+      const base = measured(canvas);
+      if (!base || !base.width || !base.height) return;
+      const cycles = onCycle.get();
+      const failedIds = failed.get();
+      const drawn: CordInput[] = [];
+      const seen = new Set<string>();
+      // Cords between the same two ends share a midpoint: their labels stack.
+      const stacked = new Map<string, number>();
+      anchors.clear();
+      // One view of the surface per placement (previewed() re-measures).
+      const items = surface.previewed();
+      for (const cord of shown.get()) {
+        if (
+          (cord.target.kind === "control" && hiddenControl(cord.target.id, items)) ||
+          (cord.source.kind === "control" && hiddenControl(cord.source.id, items))
+        )
+          continue;
+        const target = rectOf(cord.target, base, items);
+        const source = rectOf(cord.source, base, items);
+        if (!target || !source) continue;
+        const { from, to } = anchorsOf(target, source, cord.source.kind === "tray");
+        anchors.set(cord.id, { from, to });
+        const state: CordState = cycles.has(cord.unit)
+          ? "cycle"
+          : failedIds.has(cord.id)
+            ? "failed"
+            : "rest";
+        drawn.push({ id: cord.id, from, to, state, twoWay: cord.twoWay });
+        if (!labelById.has(cord.id)) labelById.set(cord.id, buildLabel(cord));
+        const pair = `${cord.target.kind}:${cord.target.id}|${cord.source.kind}:${cord.source.id}`;
+        const row = stacked.get(pair) ?? 0;
+        stacked.set(pair, row + 1);
+        stackRow.set(cord.id, row);
+        // Without the worker (headless) the label sits on the catenary.
+        if (!worker) {
+          const at = labelPoint(catenary(from, to));
+          placeLabel(cord.id, at.x, at.y);
+        }
+        let grip = grips.get(cord.id);
+        if (!grip) {
+          grip = { from: buildGrip(cord, "source"), to: buildGrip(cord, "target") };
+          grips.set(cord.id, grip);
+        }
+        grip.from.move(Math.round(from.x) - 5, Math.round(from.y) - 5);
+        grip.to.move(Math.round(to.x) - 5, Math.round(to.y) - 5);
+        seen.add(cord.id);
+      }
+      for (const [id, chip] of Array.from(labelById)) {
+        if (seen.has(id)) continue;
+        labelById.delete(id);
+        stackRow.delete(id);
+        chip.dispose();
+      }
+      for (const [id, grip] of Array.from(grips)) {
+        if (seen.has(id)) continue;
+        grips.delete(id);
+        grip.from.dispose();
+        grip.to.dispose();
+      }
+      labels.replaceChildren([
+        ...labelById.values(),
+        ...Array.from(grips.values()).flatMap((g) => [g.from, g.to]),
+      ]);
+      postSettings();
+      send({ kind: "cords", cords: drawn }, true);
+      if (pendingAttach !== null && seen.has(pendingAttach)) {
+        send({ kind: "attach", id: pendingAttach }, true);
+        pendingAttach = null;
+      }
+    };
+    // Measuring needs the layout settled: one place() per burst of changes.
+    effect(() => {
+      shown.get();
+      onCycle.get();
+      failed.get();
+      layoutTick.get();
+      if (placing !== null) clearTimeout(placing);
+      placing = setTimeout(place, 16);
+    });
+    // A drag's preview: the moving control's cords follow it at once (with
+    // a worker to draw them; headless, the 16 ms timer is enough).
+    if (worker)
+      surface.onPreview(() => {
+        if (placing !== null) clearTimeout(placing);
+        placing = null;
+        place();
+      });
+    canvas.own(() => {
+      if (placing !== null) clearTimeout(placing);
+    });
+
+    // ── Labels and grips ────────────────────────────────────────────────
+    const selectEnd = (end: CordEnd) => {
+      if (end.kind === "control") form.selectOnly(end.id);
+      else form.selectObject(end.id);
+    };
+    /** The formula popover for a cord's row (Properties' own path). */
+    const editCord = (cord: CordSpec) => {
+      selectEnd(cord.target);
+      if (!grid.editFormula(cord.key)) setTimeout(() => grid.editFormula(cord.key), 0);
+    };
+    const unbindCord = (cord: CordSpec): string | null => {
+      if (cord.target.kind === "control") {
+        form.selectOnly(cord.target.id);
+        return form.unbind(cord.key);
+      }
+      const name = trayItemById(form.doc.get(), cord.target.id)?.name ?? cord.target.id;
+      return form.setFormulaText(cord.target.id, "formula", "", `Clear ${name}'s formula`);
+    };
+    function buildLabel(cord: CordSpec): Label {
+      const onCycleNow = computed(() => onCycle.get().has(cord.unit));
+      const failedNow = computed(() => failed.get().has(cord.id));
+      const picked = computed(() => selectedCord.get() === cord.id);
+      const label = new Label(cord.label)
+        .absolute()
+        .pointerEvents("auto")
+        .size(11)
+        .padX(6)
+        .padY(1)
+        .rounded(4)
+        .bindBackground(
+          computed(() =>
+            onCycleNow.get() ? danger(0.14) : failedNow.get() ? warningColor(0.2) : accent(0.14),
+          ),
+        )
+        .foreground(fg(0.9))
+        .ellipsis()
+        .maxW(220)
+        .bindTooltip(
+          computed(
+            () =>
+              `${cord.label}${onCycleNow.get() ? " — on a cycle" : failedNow.get() ? " — failed in the last run" : ""}`,
+          ),
+        )
+        .cursor("pointer")
+        .onClick(() => {
+          selectedCord.set(cord.id);
+          selectEnd(cord.target);
+        })
+        .onDoubleClick(() => editCord(cord));
+      label.own(effect(() => label.border(picked.get() ? accent(0.9) : transparentColor(), 1)));
+      return label;
+    }
+    /** A cord end's grip: dragging the source end picks a new source for the
+     *  row, dragging the target end moves the binding to another control. */
+    function buildGrip(cord: CordSpec, end: "source" | "target"): Box {
+      let press: { pointer: number; x: number; y: number; dragged: boolean } | null = null;
+      const grip = new Box()
+        .absolute()
+        .w(10)
+        .h(10)
+        .rounded(5)
+        .pointerEvents("auto")
+        .background(accent(0.9))
+        .opacity(0.45)
+        .hover(new Style().opacity(1))
+        .cursor("grab")
+        .ariaLabel(`${end === "source" ? "Source" : "Target"} end of ${cord.label}`)
+        .tooltip(
+          end === "source" ? "Drag to read from something else" : "Drag to bind another control",
+        );
+      grip.onPointer((sample) => {
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || press) return;
+          press = {
+            pointer: sample.pointerId,
+            x: sample.clientX,
+            y: sample.clientY,
+            dragged: false,
+          };
+          grip.capturePointer(sample.pointerId);
+          return { type: "prevent-default" };
+        }
+        if (!press || sample.pointerId !== press.pointer) return;
+        if (sample.phase === "move") {
+          if (!press.dragged) {
+            if (Math.abs(sample.clientX - press.x) + Math.abs(sample.clientY - press.y) < 3)
+              return { type: "prevent-default" };
+            press.dragged = true;
+            beginDrag(
+              end === "source" ? cord.target : cord.source,
+              end === "source" ? "target" : "source",
+              sample.clientX,
+              sample.clientY,
+              cord,
+            );
+          }
+          moveDrag(sample.clientX, sample.clientY);
+          return { type: "prevent-default" };
+        }
+        if (sample.phase !== "up" && sample.phase !== "cancel") return;
+        const was = press;
+        press = null;
+        grip.releasePointer(was.pointer);
+        if (!was.dragged) return { type: "prevent-default" };
+        if (sample.phase === "up") endDrag(sample.clientX, sample.clientY);
+        else cancelDrag();
+        return { type: "prevent-default" };
+      });
+      return grip;
+    }
+
+    // ── The connect drag (§ 8.4, § 8.5) ─────────────────────────────────
+    const endKey = (end: CordEnd) => `${end.kind}:${end.id}`;
+    const endName = (end: CordEnd): string =>
+      (end.kind === "control"
+        ? controlById(form.doc.get(), end.id)?.name
+        : trayItemById(form.doc.get(), end.id)?.name) ?? "";
+    /** What a source offers a formula: a chip's cell (the source itself),
+     *  a Store's live members, a control's readable properties. */
+    const membersOf = (end: CordEnd): ConnectMember[] => {
+      if (end.kind === "tray") {
+        const t = trayItemById(form.doc.get(), end.id);
+        if (!t) return [];
+        const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
+        if (t.kind === "Signal")
+          return [{ name: "", type: { kind: "class", name: "Signal", args: [of] } }];
+        if (t.kind === "Computed")
+          return [{ name: "", type: { kind: "class", name: "Computed", args: [of] } }];
+        if (t.kind === "Store") {
+          const item: Type = (t.of && parseTypeText(t.of)) || { kind: "any" };
+          const cls = (name: string, ...args: Type[]): Type =>
+            args.length ? { kind: "class", name, args } : { kind: "class", name };
+          return [
+            { name: "items", type: cls("Computed", cls("List", item)) },
+            { name: "count", type: cls("Num") },
+            { name: "selection", type: cls("Signal", item) },
+            { name: "state", type: cls("Computed", cls("String")) },
+            { name: "valid", type: cls("Computed", cls("Bool")) },
+          ];
+        }
+        return readable(t.kind);
+      }
+      const control = controlById(form.doc.get(), end.id);
+      if (!control) return [];
+      return readable(controlShape(control.type).label);
+    };
+    /** A class's members, its ancestors' included (a Button's `text` is
+     *  Widget's), nearest declaration first. */
+    const lineage = (className: string): LangMember[] => {
+      const lib = opts.library.get();
+      const out: LangMember[] = [];
+      for (let name: string | null = className; name; ) {
+        const cls: LangClass | undefined = lib?.classes.get(name);
+        if (!cls) break;
+        out.push(...cls.members);
+        name = cls.superclass;
+      }
+      return out;
+    };
+    /** A class's readable properties: its getters, one per name. */
+    const readable = (className: string): ConnectMember[] => {
+      const out = new Map<string, ConnectMember>();
+      for (const m of lineage(className)) {
+        if (m.kind !== "getter" || m.isStatic || !m.returns || out.has(m.name)) continue;
+        if (/^(on|bind|link|get|is)[A-Z]/.test(m.name)) continue;
+        out.set(m.name, { name: m.name, type: m.returns });
+      }
+      return [...out.values()];
+    };
+    /** A control's settable rows as the popup needs them. */
+    const rowsOf = (control: ControlSpec): { rows: ConnectRow[]; isInput: boolean } => {
+      const members = lineage(controlShape(control.type).label);
+      const linkable = (key: string) =>
+        members.some((m) => m.name === `link${key[0]!.toUpperCase()}${key.slice(1)}`);
+      // The rows a formula can drive: the widget's own, with a setter (the
+      // prelude binds those; Wrench's rows — the name, geometry, Tab order,
+      // Default/Cancel, drag and drop — stay out, as in F16.4).
+      const design = types.get().has(control.type) ? types.get().type(control.type).design : null;
+      const bindable = (key: string) =>
+        design?.rows.some((r) => r.key === key && r.setter) === true;
+      const rows = specsFor(types.get(), form.doc.get(), [control.id])
+        .filter(
+          (spec) =>
+            spec.key !== "name" &&
+            eventOfKey(spec.key) === null &&
+            (spec.kind === "formula" || bindable(spec.key)),
+        )
+        .map(
+          (spec): ConnectRow => ({
+            key: spec.key,
+            label: spec.label,
+            kind: spec.kind,
+            linkable: spec.kind === "formula" ? spec.linkable === true : linkable(spec.key),
+            type: rowType(types.get(), control, spec.key),
+          }),
+        );
+      return { rows, isInput: rows.some((r) => r.key === "text" && r.linkable) };
+    };
+    /** The bindings a drop of `source` on `target` could make; [] when none. */
+    const candidatesFor = (source: CordEnd, target: CordEnd, only?: string): ConnectCandidate[] => {
+      if (endKey(source) === endKey(target)) return [];
+      const name = endName(source);
+      if (!name) return [];
+      const members = membersOf(source);
+      if (target.kind === "tray") {
+        const t = trayItemById(form.doc.get(), target.id);
+        if (t?.kind !== "Computed" || (only && only !== "formula")) return [];
+        return members.slice(0, CANDIDATE_CAP).map((m) => {
+          const formula = m.name ? `${name}.${m.name}` : name;
+          return { key: "formula", label: `${t.name} ← ${formula}`, formula, twoWay: false };
+        });
+      }
+      const control = controlById(form.doc.get(), target.id);
+      if (!control) return [];
+      const { rows, isInput } = rowsOf(control);
+      return connectCandidates(name, members, only ? rows.filter((r) => r.key === only) : rows, {
+        targetIsInput: isInput,
+      });
+    };
+    const chipTargets = signal<ConnectTargets>({ ids: new Set(), active: null });
+    interface Drag {
+      /** The end that stays: the source of a new cord or a moved target,
+       *  the target when the source end is being chosen. */
+      readonly fixed: CordEnd;
+      /** Which end the pointer carries. */
+      readonly carries: "target" | "source";
+      /** The cord being rebound, when one is. */
+      readonly rebind: CordSpec | null;
+      /** Each landing's candidates, by end key. */
+      readonly targets: Map<string, { end: CordEnd; candidates: ConnectCandidate[] }>;
+      over: CordEnd | null;
+    }
+    let drag: Drag | null = null;
+    const setRings = (d: Drag | null) => {
+      const ids = d ? Array.from(d.targets.values()).map((t) => t.end) : [];
+      surface.highlight(
+        ids.filter((e) => e.kind === "control").map((e) => e.id),
+        d?.over?.kind === "control" ? d.over.id : null,
+      );
+      chipTargets.set({
+        ids: new Set(ids.filter((e) => e.kind === "tray").map((e) => e.id)),
+        active: d?.over?.kind === "tray" ? d.over.id : null,
+      });
+    };
+    /** The chip or control under a client point. */
+    const hitEnd = (clientX: number, clientY: number): CordEnd | null => {
+      for (const [id, chip] of chips) {
+        const m = measured(chip);
+        if (m && clientX >= m.left && clientX <= m.right && clientY >= m.top && clientY <= m.bottom)
+          return { kind: "tray", id };
+      }
+      const sb = measured(surface);
+      if (!sb) return null;
+      const hit = hitItem(surface.previewed(), clientX - sb.left, clientY - sb.top);
+      return hit ? { kind: "control", id: hit.id } : null;
+    };
+    const recoil = () => send({ kind: "dragEnd", recoil: true }, true);
+    function beginDrag(
+      fixed: CordEnd,
+      carries: Drag["carries"],
+      clientX: number,
+      clientY: number,
+      rebind: CordSpec | null = null,
+    ): void {
+      if (drag) cancelDrag();
+      const targets: Drag["targets"] = new Map();
+      const doc = form.doc.get();
+      const ends: CordEnd[] = [
+        ...doc.controls
+          .filter((c) => !hiddenControl(c.id))
+          .map((c): CordEnd => ({ kind: "control", id: c.id })),
+        ...(doc.tray ?? []).map((t): CordEnd => ({ kind: "tray", id: t.id })),
+      ];
+      for (const end of ends) {
+        if (endKey(end) === endKey(fixed)) continue;
+        const candidates =
+          carries === "target"
+            ? candidatesFor(fixed, end, rebind?.key)
+            : candidatesFor(end, fixed, rebind?.key ?? undefined);
+        if (candidates.length) targets.set(endKey(end), { end, candidates });
+      }
+      drag = { fixed, carries, rebind, targets, over: null };
+      dbg("connect begin", { fixed, carries, targets: targets.size });
+      setRings(drag);
+      moveDrag(clientX, clientY);
+    }
+    function moveDrag(clientX: number, clientY: number): void {
+      const d = drag;
+      if (!d) return;
+      const base = measured(canvas);
+      if (!base) return;
+      const p = { x: clientX - base.left, y: clientY - base.top };
+      const fixedRect = rectOf(d.fixed, base);
+      if (!fixedRect) return;
+      const hit = hitEnd(clientX, clientY);
+      const over = hit && d.targets.has(endKey(hit)) ? hit : null;
+      if (
+        endKey(over ?? { kind: "control", id: "" }) !==
+        endKey(d.over ?? { kind: "control", id: "" })
+      ) {
+        d.over = over;
+        setRings(d);
+      }
+      const from = anchorsOf(
+        { ...p, width: 1, height: 1 },
+        fixedRect,
+        d.fixed.kind === "tray",
+      ).from;
+      send({ kind: "drag", from, to: p }, true);
+    }
+    function endDrag(clientX: number, clientY: number): void {
+      const d = drag;
+      if (!d) return;
+      moveDrag(clientX, clientY);
+      drag = null;
+      setRings(null);
+      const over = d.over;
+      const landing = over ? d.targets.get(endKey(over)) : undefined;
+      if (!over || !landing) {
+        dbg("connect end: nothing");
+        recoil();
+        return;
+      }
+      // The rope attaches where the cord will hang while the popup asks.
+      const base = measured(canvas);
+      const overRect = base && rectOf(over, base);
+      const fixedRect = base && rectOf(d.fixed, base);
+      if (overRect && fixedRect) {
+        const pair =
+          d.carries === "target"
+            ? anchorsOf(overRect, fixedRect, d.fixed.kind === "tray")
+            : anchorsOf(fixedRect, overRect, over.kind === "tray");
+        send({ kind: "drag", from: pair.from, to: pair.to }, true);
+      }
+      const target = d.carries === "target" ? over : d.fixed;
+      const source = d.carries === "target" ? d.fixed : over;
+      openConnectMenu(clientX, clientY, landing.candidates, target, source, d.rebind);
+    }
+    function cancelDrag(): boolean {
+      if (!drag) return false;
+      dbg("connect cancel");
+      drag = null;
+      setRings(null);
+      recoil();
+      return true;
+    }
+    /** The popup of compatible bindings (§ 8.4): a pick commits one step and
+     *  the cord snaps on; Other formula… opens the popover prefilled with
+     *  the source; closing it without a pick recoils. */
+    function openConnectMenu(
+      x: number,
+      y: number,
+      candidates: ConnectCandidate[],
+      target: CordEnd,
+      source: CordEnd,
+      rebind: CordSpec | null,
+    ): void {
+      let picked = false;
+      const sourceName = endName(source);
+      const commit = (c: ConnectCandidate) => {
+        picked = true;
+        let refusal: string | null;
+        if (
+          rebind &&
+          rebind.target.kind === "control" &&
+          target.kind === "control" &&
+          endKey(rebind.target) !== endKey(target)
+        )
+          refusal = form.moveBinding(
+            rebind.target.id,
+            rebind.key,
+            target.id,
+            c.key,
+            c.formula,
+            c.twoWay,
+          );
+        else if (target.kind === "control") {
+          form.selectOnly(target.id);
+          refusal = form.bindFormula(c.key, c.formula, c.twoWay);
+        } else {
+          const name = trayItemById(form.doc.get(), target.id)?.name ?? "";
+          refusal = form.setFormulaText(
+            target.id,
+            "formula",
+            c.formula,
+            `Bind ${name} ← ${c.formula}`,
+          );
+        }
+        if (refusal) {
+          opts.onRejected(refusal);
+          recoil();
+          return;
+        }
+        send({ kind: "dragEnd", recoil: false }, true);
+        pendingAttach = `${target.id}.${c.key}.${sourceName}`;
+        selectedCord.set(pendingAttach);
+      };
+      const other = () => {
+        picked = true;
+        send({ kind: "dragEnd", recoil: false }, true);
+        selectEnd(target);
+        const key =
+          rebind?.key ?? candidates[0]?.key ?? (target.kind === "tray" ? "formula" : "text");
+        if (!grid.editFormula(key, sourceName))
+          setTimeout(() => grid.editFormula(key, sourceName), 0);
+      };
+      const menu = new Menu().replaceItems([
+        new Menu(`${endName(target)} ← ${sourceName}`).header(),
+        ...candidates.map((c) => new Menu(c.label).onClick(() => commit(c))),
+        ...(candidates.length ? [new Menu().separator()] : []),
+        new Menu("Other formula…").onClick(other),
+      ]);
+      openMenu(
+        {
+          menu,
+          x,
+          y,
+          onClose: () => {
+            if (!picked) recoil();
+          },
+        },
+        environment(),
+      );
+    }
+    surface.onConnect((sample) => {
+      const sb = measured(surface);
+      if (!sb) return;
+      const clientX = sb.left + sample.x;
+      const clientY = sb.top + sample.y;
+      switch (sample.phase) {
+        case "begin":
+          beginDrag({ kind: "control", id: sample.from }, "target", clientX, clientY);
+          return;
+        case "move":
+          moveDrag(clientX, clientY);
+          return;
+        case "end":
+          endDrag(clientX, clientY);
+          return;
+        case "cancel":
+          cancelDrag();
+      }
+    });
+    const connect: ConnectDriver = {
+      begin: (from, clientX, clientY) => beginDrag(from, "target", clientX, clientY),
+      move: moveDrag,
+      end: endDrag,
+      cancel: () => void cancelDrag(),
+    };
+
+    // ── The run channel (pulse, amber) ──────────────────────────────────
+    const pulsedAt = new Map<string, number>();
+    const layer: CordsLayer = {
+      pulse(controlId, key) {
+        const now = Date.now();
+        for (const c of shown.get()) {
+          if (c.target.kind !== "control" || c.target.id !== controlId || c.key !== key) continue;
+          if (now - (pulsedAt.get(c.id) ?? 0) < 100) continue;
+          pulsedAt.set(c.id, now);
+          dbg("pulse", c.id);
+          send({ kind: "pulse", id: c.id }, true);
+        }
+      },
+      failed(label) {
+        const parts = label.split(".");
+        const rowName = parts[parts.length - 1];
+        const name = parts[parts.length - 2];
+        if (!rowName || !name) return;
+        const ids = all
+          .get()
+          .filter((c) => {
+            if (c.target.kind !== "control") return false;
+            const control = controlById(form.doc.get(), c.target.id);
+            return control?.name === name && rowLabel(control.type, c.key) === rowName;
+          })
+          .map((c) => c.id);
+        if (!ids.length) return;
+        dbg("failed", label, ids);
+        failed.set(new Set([...failed.get(), ...ids]));
+      },
+      reset() {
+        if (failed.get().size) failed.set(new Set());
+      },
+      unbindSelected() {
+        const id = selectedCord.get();
+        const cord = id !== null ? all.get().find((c) => c.id === id) : undefined;
+        if (!cord) return false;
+        const refusal = unbindCord(cord);
+        if (refusal) opts.onRejected(refusal);
+        selectedCord.set(null);
+        return true;
+      },
+      cancelDrag,
+    };
+    cordsLayers.set(formId, layer);
+    canvas.own(() => {
+      if (cordsLayers.get(formId) === layer) cordsLayers.delete(formId);
+    });
+    return { canvas, labels, connect, chipTargets };
+  }
+
+  // ── The component tray (F16 § 4): a strip of chips under the form ─────────
+  // One chip per item — its kind's glyph, its name, its type in dim text —
+  // selected like a control (Properties shows its rows), F2 renames, Delete
+  // removes, a double-click opens its Value / Formula row (a kind with
+  // events, a Timer: its first event's handler), right-click: Rename, Delete,
+  // Find Code Uses. Empty, it says where components come from. It is not a
+  // dock panel: the tray belongs to the form it is under.
+  function buildTrayStrip(
+    formId: string,
+    form: WrenchStore,
+    chipWidgets?: Map<string, Widget>,
+    connect?: ConnectDriver,
+    connectTargets?: ReadSignal<ConnectTargets>,
+  ): Box {
+    const ids = computed(() => (form.doc.get().tray ?? []).map((t) => t.id));
+    const rename = async (id: string): Promise<void> => {
+      const item = trayItemById(form.doc.get(), id);
+      if (!item) return;
+      const name = await promptDialog(`Rename ${item.name}:`, {
+        title: "Rename Component",
+        defaultValue: item.name,
+        okLabel: "Rename",
+        parent: window,
+      });
+      if (name === null || name === item.name) return;
+      const refusal = form.renameObject(id, name);
+      if (refusal) opts.onRejected(refusal);
+    };
+    const remove = (id: string): void => {
+      form.selectObject(id);
+      form.deleteSelection();
+    };
+    const open = (id: string): void => {
+      const item = trayItemById(form.doc.get(), id);
+      if (!item) return;
+      const kind = trayKind(item.kind);
+      const event = kind?.events[0];
+      if (event) {
+        showHandler(formId, item.name, event.name);
+        return;
+      }
+      form.selectObject(id);
+      const row = item.kind === "Computed" ? "formula" : "value";
+      form.propertyKey.set(row);
+      grid.focusRow(row);
+    };
+    const findUses = (id: string): void => {
+      const doc = form.doc.get();
+      const item = trayItemById(doc, id);
+      if (!item) return;
+      const ref = controlRef(formId, id);
+      showReferences(
+        language.referencesOf({
+          key: `provider:${ref}`,
+          name: item.name,
+          kind: "object",
+          owner: doc.form.name,
+          definition: { kind: "provider", ref },
+          fixed: null,
+        }),
+      );
+    };
+    const chipMenu = (id: string): Menu =>
+      new Menu().replaceItems([
+        new Menu("Rename…").shortcutHint("F2").onClick(() => void rename(id)),
+        new Menu("Delete")
+          .icon("delete")
+          .shortcutHint("Delete")
+          .onClick(() => remove(id)),
+        new Menu().separator(),
+        new Menu("Find Code Uses")
+          .shortcutHint(formatShortcut("shift+f12"))
+          .onClick(() => findUses(id)),
+      ]);
+    const chip = (id: string): Widget => {
+      const widget = chipWidget(id);
+      chipWidgets?.set(id, widget);
+      widget.own(() => {
+        if (chipWidgets?.get(id) === widget) chipWidgets.delete(id);
+      });
+      return widget;
+    };
+    const chipWidget = (id: string): Widget => {
+      const item = computed(() => trayItemById(form.doc.get(), id));
+      const kind = trayKind(untrack(() => item.get())?.kind ?? "");
+      const selected = computed(() => form.selectedTray.get() === id);
+      const typeText = computed(() => {
+        const t = item.get();
+        if (!t) return "";
+        if (t.kind === "Signal" || t.kind === "Computed") return `${t.kind}(of ${t.type || "Any"})`;
+        return t.kind;
+      });
+      // A ring while a connect drag could land here (F16 § 8.4), brighter
+      // under the pointer.
+      const ring = computed(() => {
+        const t = connectTargets?.get();
+        if (!t || !t.ids.has(id)) return null;
+        return accent(t.active === id ? 0.3 : 0.12);
+      });
+      const button = new ToolButton()
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .padX(8)
+        .flexNone()
+        .tooltip(kind?.description ?? "")
+        .ariaLabel(`${untrack(() => item.get())?.name ?? ""} — ${kind?.label ?? ""}`)
+        .bindPressed(selected)
+        .bindBackground(ring)
+        .children([
+          new Icon(kind?.icon ?? "star"),
+          new Label().bindText(computed(() => item.get()?.name ?? "")),
+          new Label().bindText(typeText).foreground(fg(0.55)).size(12),
+        ])
+        .onClick(() => form.selectObject(id))
+        .onDoubleClick(() => open(id));
+      // A right-button or Ctrl press: a connect drag once it moves (the
+      // chip is the source), else the click it was — the menu the platform
+      // sent meanwhile waits for the release (as the surface does).
+      let press: {
+        pointer: number;
+        x: number;
+        y: number;
+        dragged: boolean;
+        held: RightClickSample | null;
+      } | null = null;
+      let swallowMenu = false;
+      const showMenu = (sample: RightClickSample) => {
+        form.selectObject(id);
+        openContextMenu(sample.x, sample.y, chipMenu(id), environment());
+      };
+      button.onRightClick((sample: RightClickSample) => {
+        if (swallowMenu) {
+          swallowMenu = false;
+          return;
+        }
+        if (press && !press.dragged) {
+          press.held = sample;
+          return;
+        }
+        showMenu(sample);
+      });
+      if (connect)
+        button.onPointer((sample) => {
+          if (sample.phase === "down") {
+            if (press || locked.get()) return;
+            if (!(sample.button === 2 || (sample.button === 0 && sample.modifiers.ctrl))) return;
+            press = {
+              pointer: sample.pointerId,
+              x: sample.clientX,
+              y: sample.clientY,
+              dragged: false,
+              held: null,
+            };
+            button.capturePointer(sample.pointerId);
+            return { type: "prevent-default" };
+          }
+          if (!press || sample.pointerId !== press.pointer) return;
+          if (sample.phase === "move") {
+            if (!press.dragged) {
+              if (Math.abs(sample.clientX - press.x) + Math.abs(sample.clientY - press.y) < 3)
+                return { type: "prevent-default" };
+              press.dragged = true;
+              press.held = null;
+              connect.begin({ kind: "tray", id }, sample.clientX, sample.clientY);
+            }
+            connect.move(sample.clientX, sample.clientY);
+            return { type: "prevent-default" };
+          }
+          if (sample.phase !== "up" && sample.phase !== "cancel") return;
+          const was = press;
+          press = null;
+          button.releasePointer(was.pointer);
+          if (was.dragged) {
+            if (sample.phase === "up") connect.end(sample.clientX, sample.clientY);
+            else connect.cancel();
+            swallowMenu = true;
+            setTimeout(() => (swallowMenu = false), 0);
+          } else if (sample.phase === "up") {
+            if (was.held) showMenu(was.held);
+            else form.selectObject(id);
+          }
+          return { type: "prevent-default" };
+        });
+      return button;
+    };
+    const hint = new Label(
+      "Components — a Signal, a Computed, a Timer the form owns — go here: Toolbox ▸ Components.",
+    )
+      .foreground(fg(0.5))
+      .size(12)
+      .padX(8)
+      .bindVisible(computed(() => ids.get().length === 0));
+    const chips = each(ids, chip).flexRow().items("center").gap(4);
+    return new Box()
+      .flexRow()
+      .items("center")
+      .flexNone()
+      .minH(30)
+      .padX(4)
+      .padY(3)
+      .gap(4)
+      .scrollX()
+      .borderTop(accent(0.15))
+      .ariaLabel("Component tray")
+      .bindInert(locked)
+      .children([hint, chips])
+      .onKeyStroke((sample) => {
+        // Left/Right/Home/End walk the chips; F2 renames and Delete removes
+        // the selected one.
+        const id = form.selectedTray.get();
+        if (id === null) return;
+        const list = ids.get();
+        const at = list.indexOf(id);
+        const go = (index: number) => {
+          const next = list[Math.max(0, Math.min(list.length - 1, index))];
+          if (next !== undefined) form.selectObject(next);
+          return { type: "consume" as const };
+        };
+        switch (sample.key) {
+          case "ArrowLeft":
+            return go(at - 1);
+          case "ArrowRight":
+            return go(at + 1);
+          case "Home":
+            return go(0);
+          case "End":
+            return go(list.length - 1);
+          case "F2":
+            void rename(id);
+            return { type: "consume" };
+          case "Delete":
+          case "Backspace":
+            remove(id);
+            return { type: "consume" };
+          default:
+            return;
+        }
+      });
   }
 
   /** The Design tab's own toolbar: the designer's commands that have no
@@ -1662,7 +3095,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
-  const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
+  const recordName = (id: string) => project.records.get().find((r) => r.id === id)?.name ?? "";
+  const isRecord = (id: string | null) =>
+    id !== null && project.records.get().some((r) => r.id === id);
+  const unitName = (id: string) =>
+    project.storeOf(id)?.formName.get() ?? (moduleName(id).get() || recordName(id));
 
   function formSource(form: WrenchStore, id: string): CodeSource {
     return {
@@ -1759,9 +3196,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const controlPacks = opts.watchControlPacks();
   onCleanup(controlPacks.dispose);
   effect(() => project.packs.set(controlPacks.packs.get()));
+  // The formula being edited in the Properties popover (F16 § 5.2): its
+  // unit reads the draft text, so completion, hover and diagnostics follow
+  // every keystroke before anything is committed.
+  let formulaDraft: { id: string; source: string } | null = null;
   const projectProvider = wrenchLanguageProvider(
     () => project.project.get(),
     () => libraries.get(),
+    { service: () => language, draft: () => formulaDraft },
   );
   // The project's own type checking level (Code ▸ Type Checking in any of
   // its editors sets it; saved in the project, one undo step).
@@ -2363,6 +3805,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const FORMS_FOLDER = "*forms";
   const MODULES_FOLDER = "*modules";
   const USER_CONTROLS_FOLDER = "*usercontrols";
+  const RECORDS_FOLDER = "*records";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -2455,6 +3898,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(p.records.length
+            ? [
+                {
+                  id: RECORDS_FOLDER,
+                  label: "Records",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.records.map((r) => ({
+                    id: r.id,
+                    label: r.name,
+                    icon: "card-text",
+                  })),
+                },
+              ]
+            : []),
           ...(libs.length
             ? [
                 {
@@ -2496,11 +3954,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
-    const message = form ? form.renameObject("", name) : project.renameModule(id, name);
+    const message = form
+      ? form.renameObject("", name)
+      : isRecord(id)
+        ? project.renameRecord(id, name)
+        : project.renameModule(id, name);
     if (message) opts.onRejected(message);
   }
   const explorerTree = new Tree()
-    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER, USER_CONTROLS_FOLDER, LIBRARIES_FOLDER])
+    .expanded([
+      EXPLORER_ROOT,
+      FORMS_FOLDER,
+      MODULES_FOLDER,
+      USER_CONTROLS_FOLDER,
+      RECORDS_FOLDER,
+      LIBRARIES_FOLDER,
+    ])
     .grow()
     .minH(0)
     .ariaLabel("Project Explorer")
@@ -2509,6 +3978,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const lib = libraryRow(id);
       if (lib) openLibraryRow(lib);
       else if (isForm(id)) project.openDesign(id);
+      else if (isRecord(id)) void editRecord(id);
       else if (isUnit(id)) project.openCode(id);
     })
     .onRename((id, name) => {
@@ -2553,11 +4023,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
+    const record = unit !== null && isRecord(unit);
     const name = unit ? unitName(unit) : "";
     return [
       ...(unit
         ? [
-            new Menu("View Code").icon("script").onClick(() => project.openCode(unit)),
+            ...(record
+              ? [
+                  new Menu("Fields and Rules…")
+                    .icon("card-text")
+                    .onClick(() => void editRecord(unit)),
+                ]
+              : [new Menu("View Code").icon("script").onClick(() => project.openCode(unit))]),
             ...(form
               ? [new Menu("View Object").icon("wrench").onClick(() => project.openDesign(unit))]
               : []),
@@ -2576,6 +4053,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .icon("package")
         .enabled(!running.get())
         .onClick(() => cx.dispatch("add-usercontrol")),
+      new Menu("Add Record")
+        .icon("card-text")
+        .enabled(!running.get())
+        .onClick(() => cx.dispatch("add-record")),
       ...(unit
         ? [
             new Menu().separator(),
@@ -2616,8 +4097,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Toolbar().flexNone().children([
         explorerTool("script", "View Code", () => {
           const unit = pickedUnit();
-          if (unit) project.openCode(unit);
-        }).bindEnabled(computed(() => isUnit(pickedUnit()))),
+          if (unit && !isRecord(unit)) project.openCode(unit);
+        }).bindEnabled(computed(() => isUnit(pickedUnit()) && !isRecord(pickedUnit()))),
         explorerTool("wrench", "View Object", () => {
           const unit = pickedUnit();
           if (isForm(unit)) project.openDesign(unit!);
@@ -2633,6 +4114,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         explorerTool("package", "Add UserControl", () =>
           cx.dispatch("add-usercontrol"),
         ).bindEnabled(computed(() => !running.get())),
+        explorerTool("card-text", "Add Record", () => cx.dispatch("add-record")).bindEnabled(
+          computed(() => !running.get()),
+        ),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
@@ -2982,6 +4466,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "restart",
       "view-code",
       "view-object",
+      "show-bindings",
       "undo",
       "redo",
       "print",
@@ -3085,6 +4570,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
+  // Show Bindings (F16 § 8.1): the View row's state, in the status bar.
+  statusbar.child(
+    new StatusToggle({ icon: "link", tipOn: "Hide bindings", tipOff: "Show bindings" })
+      .bindPressed(showBindings)
+      .onToggle((on) => opts.saveSettings({ ...opts.settings.get(), showBindings: on })),
+  );
   // Panels▾: every dock panel, checked while it is open.
   statusbar.child(dock.panelsButton());
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.
@@ -3160,6 +4651,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       unitDiagnostics.set(byUnit);
     },
     showCode: showCodeAt,
+    bindingPushed(formId: string, controlId: string, key: string) {
+      cordsLayers.get(formId)?.pulse(controlId, key);
+    },
+    bindingFailed(formId: string, label: string) {
+      cordsLayers.get(formId)?.failed(label);
+    },
     history,
     setCodeCollaboration(provider: ((unit: string) => Promise<CodeCollaboration | null>) | null) {
       collaborate = provider;

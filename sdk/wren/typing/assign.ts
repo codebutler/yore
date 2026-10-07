@@ -74,6 +74,19 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
 type ClassType = Extract<Type, { kind: "class" }>;
 
 function classAssignable(from: ClassType, to: ClassType, env: TypeEnv): boolean {
+  // A class object fits `Class`, and `Class(of T)` when its instances fit T
+  // (`Store.new(Todo)` takes a `Class(of T)`; F16 decision 13).
+  if (from.static && !to.static && to.name === "Class") {
+    const of = to.args?.[0];
+    return (
+      !of ||
+      assignable(
+        { kind: "class", name: from.name, ...(from.args ? { args: from.args } : {}) },
+        of,
+        env,
+      )
+    );
+  }
   if (!!from.static !== !!to.static) return false;
   if (from.name === to.name) return argsFit(from, to, env);
   // A target the env does not know may yet be an ancestor.

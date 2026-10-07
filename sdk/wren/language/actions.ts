@@ -221,7 +221,7 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
       const r = d.repair;
       const className = host.provider.handlerClass?.(unit.id) ?? null;
       if (r?.kind !== "handler-stub" || !className) break;
-      const params = handlerParams(r.sample);
+      const params = handlerParams(r.sample, r.extra);
       const withImports = ensureImports(unit.source, r.sample ? typeClassNames(r.sample) : []);
       const edit = ensureMember(withImports, className, "method", r.method, params);
       if (edit.source === unit.source) break;
@@ -455,7 +455,7 @@ function generateHandlers(
       continue;
     }
     if (declared.has(h.method)) continue;
-    const params = handlerParams(h.sample);
+    const params = handlerParams(h.sample, h.extra);
     const withImports = ensureImports(unit.source, h.sample ? typeClassNames(h.sample) : []);
     const edit = ensureMember(withImports, className, "method", h.method, params);
     if (edit.source === unit.source) continue;

@@ -106,7 +106,7 @@ export function createDetectors(root = process.cwd()) {
   const descriptors = allDescriptors();
   const generatedNames = new Set(descriptors.map((d) => d.name));
   const byModulePath = new Map(GENERATED_MODULES.map((m) => [m.path, m]));
-  const controlWidgets = new Set(DESIGNER_CONTROLS.map((c) => c.widget));
+  const controlWidgets = new Set(DESIGNER_CONTROLS.filter((c) => !c.tray).map((c) => c.widget));
   const typeReader = buildTypeReader(root);
   const registerDynamicAppFields = typeReader.functionParamProps(
     "sdk/system/apps.ts",

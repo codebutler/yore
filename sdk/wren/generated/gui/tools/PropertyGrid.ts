@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
+import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -65,6 +66,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         "multiline",
                         "boolean",
                         "readonly",
+                        "formula",
                         "font",
                         "list",
                         "path",
@@ -103,6 +105,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         ),
                       ),
                       unset: t.optional(t.string),
+                      linkable: t.optional(t.bool),
                       families: t.optional(
                         t.list(
                           t.record(
@@ -168,6 +171,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           "multiline",
                           "boolean",
                           "readonly",
+                          "formula",
                           "font",
                           "list",
                           "path",
@@ -206,6 +210,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           ),
                         ),
                         unset: t.optional(t.string),
+                        linkable: t.optional(t.bool),
                         families: t.optional(
                           t.list(
                             t.record(
@@ -260,6 +265,39 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "Follows a signal of defaults (see `defaults`).",
       { wren: "Signal.bind_(this, signal) {|v| this.defaults(v) }\nreturn this", fluent: true },
     ),
+    bound: method(
+      {
+        bindings: t.list(
+          t.record(
+            { key: t.string, formula: t.string, twoWay: t.optional(t.bool) },
+            "PropertyBinding",
+          ),
+        ),
+      },
+      t.void,
+      "The rows a formula drives (F16 § 5): each shows its binding in place of its editor.",
+      { fluent: true },
+    ),
+    bindBound: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              { key: t.string, formula: t.string, twoWay: t.optional(t.bool) },
+              "PropertyBinding",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal of bindings (see `bound`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.bound(v) }\nreturn this", fluent: true },
+    ),
+    editFormula: method(
+      { key: t.string, typed: t.optional(t.string) },
+      t.bool,
+      "Ask the host to edit `key`'s formula (Edit Formula… from a menu).",
+    ),
     pathPicked: method(
       { key: t.string, path: t.string },
       t.void,
@@ -312,6 +350,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     ),
   },
   events: {
+    EditFormula: event(
+      { e: t.value(PropertyFormulaRequest) },
+      "The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.",
+    ),
     Edit: event(
       { e: t.value(PropertyEdit) },
       "A value was previewed, committed or cancelled in a row's editor.",

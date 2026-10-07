@@ -251,6 +251,9 @@ export interface ClassIR extends DocIR {
     /** `@wren-slot`s: named child containers, in declaration order. */
     readonly slots?: readonly SlotIR[];
   };
+  /** `@wren-tray`: a non-visual class Wrench's component tray holds an
+   *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
+  readonly tray?: { readonly spec: string };
   /** An override the superclass generates (`Radio.checked`) whose own
    *  `@wren-design`/`@wren-default` refine that row for this class, by
    *  member name. */

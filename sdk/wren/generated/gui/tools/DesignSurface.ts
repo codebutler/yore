@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { DesignChange } from "../design-surface-geom/DesignChange.ts";
+import { DesignConnect } from "./DesignConnect.ts";
 import { DesignContextMenu } from "./DesignContextMenu.ts";
 import { DesignHandleDoubleClick } from "./DesignHandleDoubleClick.ts";
 import { DesignItem } from "../design-surface-geom/DesignItem.ts";
@@ -12,6 +13,7 @@ import { DesignSize } from "../design-surface-geom/DesignSize.ts";
 import { DesignSurfaceActivateEvent } from "./DesignSurfaceActivateEvent.ts";
 import { DesignSurfaceDismissEvent } from "./DesignSurfaceDismissEvent.ts";
 import { DesignSurfaceGestureEvent } from "./DesignSurfaceGestureEvent.ts";
+import { DesignSurfacePreviewEvent } from "./DesignSurfacePreviewEvent.ts";
 import { DesignSurfaceSelectionChangeEvent } from "./DesignSurfaceSelectionChangeEvent.ts";
 import { DesignTool } from "../design-surface-geom/DesignTool.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -329,6 +331,17 @@ export const DesignSurface = defineClass("DesignSurface", {
       "Follows a signal of the tool (see `tool`).",
       { wren: "Signal.bind_(this, signal) {|v| this.tool(v) }\nreturn this", fluent: true },
     ),
+    previewed: method(
+      {},
+      t.list(t.value(DesignItem)),
+      "`placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.",
+    ),
+    highlight: method(
+      { ids: t.list(t.string), active: t.optional(t.string) },
+      t.void,
+      "Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.",
+      { fluent: true },
+    ),
     placed: method(
       {},
       t.list(t.value(DesignItem)),
@@ -373,6 +386,14 @@ export const DesignSurface = defineClass("DesignSurface", {
     ContextMenu: event(
       { e: t.value(DesignContextMenu) },
       "The surface was right-clicked, over an item or not.",
+    ),
+    Preview: event(
+      { e: t.value(DesignSurfacePreviewEvent) },
+      "A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).",
+    ),
+    Connect: event(
+      { e: t.value(DesignConnect) },
+      "A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

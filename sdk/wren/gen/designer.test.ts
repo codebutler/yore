@@ -99,6 +99,7 @@ describe("designer metadata", () => {
       "Progress",
       "PropertyGrid",
       "Radio",
+      "Repeater",
       "RichTextEditor",
       "Row",
       "SearchField",
@@ -129,6 +130,7 @@ describe("designer metadata", () => {
       "TerminalSurface",
       "TextArea",
       "Throbber",
+      "Timer",
       "Toolbar",
       "ToolbarSeparator",
       "ToolButton",
@@ -144,7 +146,8 @@ describe("designer metadata", () => {
     ]);
   });
 
-  for (const control of DESIGNER_CONTROLS)
+  // A tray kind (Timer) is made at run time from its rows, not built here.
+  for (const control of DESIGNER_CONTROLS.filter((c) => !c.tray))
     test(`${control.widget}: builds, and every row round-trips its default`, () => {
       const Widget = (Toolkit as unknown as Record<string, new () => AnyWidget>)[control.widget]!;
       const widget = new Widget();

@@ -5703,26 +5703,6 @@ export class DomWidgetRenderer
     return after === active ? "rejected" : "confirmed";
   }
 
-  legacyTabStops(tree: DomTree): readonly WidgetId[] {
-    const stops: WidgetId[] = [];
-    for (const current of tree.attachments.values()) {
-      if (
-        current.kind === "button" ||
-        current.kind === "checkbox" ||
-        current.kind === "radio" ||
-        current.kind === "slider"
-      )
-        continue;
-      const control = nativeControl(current);
-      if (control.tabIndex < 0) continue;
-      stops.push(current.id);
-    }
-    // The transitional contract represents at most one native tab stop per
-    // semantic widget. Multi-stop editor internals remain native-owned and are
-    // outside the Button/Calculator Step 2 acceptance scope.
-    return stops;
-  }
-
   readInputAvailability(tree: DomTree, id: WidgetId): { attached: boolean; displayed: boolean } {
     const current = tree.attachments.get(id);
     const attached = Boolean(current && !tree.stopped && current.element.isConnected);

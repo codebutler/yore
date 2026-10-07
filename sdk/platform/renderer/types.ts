@@ -2502,8 +2502,6 @@ export interface WidgetRenderer<TTarget, TTree>
   requestButtonActivation?(tree: TTree, id: WidgetId, operation: number): void;
   projectButtonPressed?(tree: TTree, id: WidgetId, pressed: boolean): void;
   requestFocus?(tree: TTree, request: HostFocusRequest): HostFocusRequestResult;
-  /** Temporary non-Button stops retained until those controls migrate. */
-  legacyTabStops?(tree: TTree): readonly WidgetId[];
   /** Mechanical realization facts only; `displayed` means participation in
    * the presented tree, including legacy collapsed/hidden frame state. It
    * excludes viewport intersection, clipping, occlusion, pointer-events,

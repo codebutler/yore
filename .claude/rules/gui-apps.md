@@ -882,9 +882,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   events `onLoad` (page count and the outline with page numbers),
   `onLoadError`, `onPasswordRequest`, `onPageChange`, `onZoomChange`,
   `onFindResults`. `new PdfThumbnails().pages(pdf)` pairs them, in any
-  window. pdf.js, canvases, text layers and observers live in
-  `sdk/platform/vendors/pdfjs.ts`; Viewer and Wren (`gui/content`) use the
-  same API),
+  window. Both are shared toolkit code: page layout, fit, the page in view,
+  drawing only what is near the view, Find (`std/occurrences`) and the
+  password exchange are theirs. pdf.js is two narrow seams below them: the
+  host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
+  page text; the browser host binds pdf.js in `shell/bootstrap-pdf.ts`, and
+  an unbound host throws) and the `pdf-page` capability (one page at a scale,
+  its text layer and marked ranges — `renderer/pdf-page-contract.ts`, DOM
+  realization in `sdk/platform/vendors/pdfjs.ts`; Skia refuses it for now).
+  Viewer and Wren (`gui/content`) use the same API),
   `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a
   run, and `heading1`…`6`/`section`/`code`/`codeBlock`/`caption`/`legend`
   carry the other looks and roles — one widget, no per-look class), the semantic

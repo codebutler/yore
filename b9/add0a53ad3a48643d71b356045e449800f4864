@@ -1,0 +1,20 @@
+docs/superpowers/specs/2026-10-07-wrench-testing-design.md
+  s_a0c7fe6d592be0::t_239da04e6124de 1-77,81-235
+  s_a0c7fe6d592be0::t_dd7ef002e3cde7 78-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9add0a53ad3a48643d71b356045e449800f4864",
+  "prompts": {},
+  "sessions": {
+    "s_a0c7fe6d592be0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66b80736-e6b8-4b16-8b7b-8db3c8bdd034",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -12,12 +12,15 @@ const kit = await init({
 
 // A Skia host has no OS font to fall back on (the browser's canvas mode), so
 // every glyph a Mac shortcut hint can show must be in the bundled ui stack —
-// a missing one throws inside the frame that draws the menu.
+// a missing one draws as a box.
 test("the core ui stack draws every Mac shortcut hint", async () => {
   const fonts = await loadCoreFontAssets(
     async (path) => new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))).buffer,
   );
-  const text = new SkiaText(kit, fonts);
+  const missing: number[] = [];
+  const text = new SkiaText(kit, fonts, {
+    missingGlyphs: ({ codePoint }) => missing.push(codePoint),
+  });
   try {
     const keys = ["arrowup", "arrowdown", "arrowleft", "arrowright", "escape", "enter"];
     const hints = [
@@ -26,12 +29,11 @@ test("the core ui stack draws every Mac shortcut hint", async () => {
       formatShortcut("mod+delete", "mac"),
       formatShortcut("mod+s", "mac"),
     ];
-    for (const hint of hints)
-      expect(() => text.measure(hint, { family: "ui", size: 13 }), hint).not.toThrow();
+    for (const hint of hints) text.measure(hint, { family: "ui", size: 13 });
+    expect(missing).toEqual([]);
     // Known gap: no bundled face has U+21E5 (the Tab hint, "⇥").
-    expect(() => text.measure(formatShortcut("tab", "mac"), { family: "ui", size: 13 })).toThrow(
-      "Missing glyph in paragraph font ui: U+21E5",
-    );
+    text.measure(formatShortcut("tab", "mac"), { family: "ui", size: 13 });
+    expect(missing).toEqual([0x21e5]);
   } finally {
     text.dispose();
   }

@@ -114,12 +114,19 @@ test("text measurement and painting share glyph positions, spacing and baseline"
   text.dispose();
 });
 
-test("unresolved fonts and missing glyphs fail explicitly", () => {
-  const text = new SkiaText(kit, { ui: face });
+test("unresolved fonts fail explicitly; a missing glyph is reported, not thrown", () => {
+  const missing: number[] = [];
+  const text = new SkiaText(
+    kit,
+    { ui: face },
+    { missingGlyphs: ({ codePoint }) => missing.push(codePoint) },
+  );
   try {
     expect(() => text.measure("1", { size: "inherit" })).toThrow("resolved");
     expect(() => text.measure("1", { family: "display", size: 20 })).toThrow("not registered");
-    expect(() => text.measure("🙂", { size: 20 })).toThrow("Missing glyph");
+    expect(text.measure("🙂", { size: 20 }).width).toBeGreaterThanOrEqual(0);
+    text.measure("🙂🙂", { size: 20 });
+    expect(missing).toEqual([0x1f642]);
     expect(() => text.measure("1\n2", { size: 20, pre: true })).toThrow("preformatted");
   } finally {
     text.dispose();
@@ -390,10 +397,12 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
       text.measure("\u00a0", base),
     );
     expect(text.resourceCount).toBe(17);
-    expect(() => text.draw(surface.getCanvas(), "alpha beta 🙂", base, 0, 0, 40, paint)).toThrow(
-      "Missing glyph",
+    // A missing glyph draws (as a box when the collection has the face for
+    // it) instead of failing the frame.
+    expect(text.draw(surface.getCanvas(), "alpha beta 🙂", base, 0, 0, 40, paint)).toEqual(
+      text.measure("alpha beta 🙂", base),
     );
-    expect(text.resourceCount).toBe(17);
+    expect(text.resourceCount).toBe(18);
 
     surface.getCanvas().clear(kit.BLACK);
     surface.getCanvas().save();
@@ -533,10 +542,9 @@ test("ellipsis draw preserves intrinsic width and whole-input admission beyond d
     const natural = text.measure(content, style);
     expect(natural.width).toBe(1_040_000);
     expect(text.draw(surface.getCanvas(), content, style, 0, 0, 40, paint)).toEqual(natural);
-    expect(() => text.draw(surface.getCanvas(), `${content}🙂`, style, 0, 0, 40, paint)).toThrow(
-      "Missing glyph",
+    expect(text.draw(surface.getCanvas(), `${content}🙂`, style, 0, 0, 40, paint)).toEqual(
+      text.measure(`${content}🙂`, style),
     );
-    expect(text.resourceCount).toBe(1);
   } finally {
     paint.delete();
     surface.dispose();

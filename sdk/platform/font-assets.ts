@@ -32,6 +32,10 @@ export const CORE_FONT_FACES = {
   },
 } as const;
 
+/** The face a Skia host draws a character no face in a stack covers with:
+ * its `.notdef` is a visible box (tofu), where VT323's is blank. */
+export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
+
 // Krypton also covers geometric symbols (including the shell submenu arrow U+25B8)
 // absent from VT323 and Noto Sans Symbols. Noto Sans Symbols 2 carries the Mac
 // shortcut glyphs (⌘ ⌥ ⌫ ⌦) no other face has; a Skia host has no OS font to

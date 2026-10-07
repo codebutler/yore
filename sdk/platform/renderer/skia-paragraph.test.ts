@@ -354,7 +354,7 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
 test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {
-    expect(() => text.measure("🙂", { family: "ui", size: 20 })).toThrow("Missing glyph");
+    expect(text.measure("🙂", { family: "ui", size: 20 }).lines).toBe(1);
     expect(text.resourceCount).toBe(0);
     expect(() => text.measure("text", { family: "display", size: 20 })).toThrow("not registered");
     expect(() => text.measure("text", { size: 20 }, -1)).toThrow("width");

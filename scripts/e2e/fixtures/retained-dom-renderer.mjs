@@ -531,7 +531,9 @@ export async function runRetainedDomContract() {
     .layout({ height: { unit: "px", value: 50 }, overflowY: "scroll" })
     .semantics({ label: "Contract scroller" })
     .append(tall);
-  const grid = new Box().flow("grid").gridColumns(3)
+  const grid = new Box()
+    .flow("grid")
+    .gridColumns(3)
     .gap(5)
     .alignContent("start")
     .ariaLabel("Base grid")

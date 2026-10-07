@@ -1,0 +1,32 @@
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_a6da46ca6a289a::t_bcb95d97803621 17,119-120
+sdk/system/windows.test.ts
+  s_a6da46ca6a289a::t_7df1adfe867662 33,276
+sdk/platform/vendors/wayland/compositor.ts
+  s_a6da46ca6a289a::t_1c32de23fef053 675,690,1054,1212
+sdk/system/dialog.ts
+  s_a6da46ca6a289a::t_52675f6e5871e1 46,49,468,477,494,544,554
+sdk/platform/vendors/wayland/contract.ts
+  s_a6da46ca6a289a::t_1c32de23fef053 59-61
+sdk/system/windows/internal/window-actions.ts
+  s_a6da46ca6a289a::t_0b3d086588a748 258-260
+  s_a6da46ca6a289a::t_9a24fa2c6dc316 30-31,71-76,363
+sdk/lib/linux/internal/xwayland-client-lifetime.test.ts
+  s_a6da46ca6a289a::t_9a24fa2c6dc316 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dad8b72beacda5b29ab054ae60010f3c06007784",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

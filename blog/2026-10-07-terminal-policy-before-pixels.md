@@ -128,15 +128,26 @@ I added a reproducible browser benchmark instead of judging typing by feel.
 It uses the same 800-by-400 host, sends 300 measured real DOM keydown events
 through local echo, observes the matching canvas text draw, and then writes
 six measured 10,000-line bursts. Both revisions run in one browser session
-against separate servers. The reference takes roughly 32–33 ms to draw a
+against separate servers. The reference takes roughly 31–33 ms to draw a
 burst; the shared model takes roughly 10–12 ms. Synchronous write blocking
 falls from about 3 ms to a few hundredths of a millisecond.
 
-Typing needs a more careful claim. Reference median/p95 are about 1.3/1.5 ms.
-The new path has measured below those numbers, but repeated runs also exposed
-p95 around 4 ms. A fast median and better throughput do not erase that tail.
-The PR records both and the final repeated measurements rather than presenting
-one favorable run as a universal latency guarantee.
+Typing needs a more careful claim. Repeated measurements varied with machine
+load. The final interleaved pair, with no other tests from this worktree running,
+was:
+
+| Measurement | Reference DOM | Shared model + DOM |
+|---|---:|---:|
+| Keydown → draw, median | 1.13 ms | 1.25 ms |
+| Keydown → draw, p95 | 1.28 ms | 3.94 ms |
+| 10,000 lines → draw, median | 30.73 ms | 10.04 ms |
+| Synchronous write blocking, median | 2.72 ms | 0.025 ms |
+
+That is a throughput improvement and a typing regression. The new path also
+measured 0.88/1.18 ms median/p95 in another run, but that does not erase the
+slower samples. Temporary instrumentation split the tail across worker queue
+time, model work, and delivery back to the main thread. The performance gate
+remains open; the PR is a draft, not a claim that typing cannot become slower.
 
 The visual comparison caught a completely different source of drift. Measuring
 text on the attached canvas inherited the desktop's fractional CSS letter

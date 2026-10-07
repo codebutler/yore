@@ -57,6 +57,13 @@ test("an empty list shows its note; a long list windows its rows", () => {
   long.mount(renderer, "root");
   expect(long.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
   expect(long.visibleRange().end).toBeGreaterThan(0);
+  const templated = new ListView<number>().template(
+    Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => i),
+    (i) => i,
+    (i) => new Text(String(i)),
+  );
+  templated.mount(renderer, "root");
+  expect(templated.visibleRange()).toEqual({ start: 0, end: AUTO_VIRTUAL_ROWS + 1 });
   const explicit = new ListView().options(["a", "b", "c"]).virtual({ estimateSize: 20 });
   explicit.mount(renderer, "root");
   expect(explicit.visibleRange()).toEqual({ start: 0, end: 3 });

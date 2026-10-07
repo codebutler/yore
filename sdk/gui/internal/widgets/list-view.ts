@@ -78,7 +78,7 @@ export interface IndexRange {
   readonly end: number;
 }
 
-/** Above this many rows a list windows its rows by itself. */
+/** Above this many rows a list of default rows windows itself. */
 export const AUTO_VIRTUAL_ROWS = 400;
 const AUTO_ESTIMATE = 24;
 
@@ -814,7 +814,10 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
 
   #render(): void {
     const items = this.#items.get();
-    if (!this.#virtual && items.length > AUTO_VIRTUAL_ROWS && !this.#auto) {
+    // A long list of the default rows windows itself: their height is known.
+    // A template's rows are not (a two-line post), so a templated list
+    // windows only when the program asks (`virtual`, with `measureRows`).
+    if (!this.#virtual && !this.#template && items.length > AUTO_VIRTUAL_ROWS && !this.#auto) {
       this.#auto = true;
       this.#virtual = { estimateSize: AUTO_ESTIMATE, overscan: 8, measureRows: false };
     }

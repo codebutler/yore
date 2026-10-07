@@ -17,7 +17,7 @@ import {
   warningColor,
   type TerminalKey,
   type TerminalMark,
-  type TerminalSurfaceSize,
+  type TerminalSurfaceReady,
   type TerminalViewport,
   Text,
 } from "../../sdk/gui/toolkit.ts";
@@ -359,7 +359,7 @@ export function createTerminalDriver(
 
   async function openShell(
     rec: TabHeavy,
-    size: TerminalSurfaceSize,
+    size: TerminalSurfaceReady,
     options: NewTabOpts,
   ): Promise<void> {
     if (rec.closed) return;
@@ -375,7 +375,7 @@ export function createTerminalDriver(
       const session = await OPENERS[rec.tab.shell]({
         winsize: size,
         env: {
-          TERM: "xterm-256color",
+          TERM: size.imageProtocol === "kitty" ? "xterm-kitty" : "xterm-256color",
           TERM_PROGRAM: "Yore",
           COLORTERM: "truecolor",
         },

@@ -147,7 +147,7 @@ export const membersTerminalSurface = (
       },
       Ready: (fire) => {
         o.onReady((p0) => {
-          fire({ e: { cols: p0.cols, rows: p0.rows } });
+          fire({ e: { imageProtocol: p0.imageProtocol, cols: p0.cols, rows: p0.rows } });
         });
       },
       Error: (fire) => {

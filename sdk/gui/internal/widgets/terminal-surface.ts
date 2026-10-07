@@ -10,6 +10,7 @@ import type {
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalViewport,
 } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
@@ -20,6 +21,7 @@ export type {
   TerminalMark,
   TerminalNotification,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalViewport,
   TerminalSearchResult,
 };
@@ -157,8 +159,8 @@ export class TerminalSurface extends Widget {
   }
 
   /** The terminal is ready, at this size. */
-  onReady(handler: (size: TerminalSurfaceSize) => void): this {
-    return this.onTerminalReadyEvent((event) => handler(event.size));
+  onReady(handler: (state: TerminalSurfaceReady) => void): this {
+    return this.onTerminalReadyEvent((event) => handler(event.state));
   }
 
   /** The terminal could not start. */

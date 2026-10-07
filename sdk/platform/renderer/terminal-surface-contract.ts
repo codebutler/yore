@@ -30,6 +30,13 @@ export interface TerminalSurfaceSize {
   readonly rows: number;
 }
 
+/** A ready terminal's geometry and supported image transport. These describe
+ * the byte protocol a program can use, not the engine that implements it. */
+export interface TerminalSurfaceReady extends TerminalSurfaceSize {
+  /** Direct Kitty graphics transfers, or text-only output. */
+  readonly imageProtocol: "kitty" | "none";
+}
+
 /** A shell prompt the terminal marked (OSC 133): where a command started and how it ended. */
 export interface TerminalMark {
   /** The buffer line the prompt is on. */

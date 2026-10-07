@@ -306,7 +306,9 @@ contract carries no backend name. The DOM surface privately selects Ghostty
 (default) or xterm using `yore.terminal.backend` (`"ghostty"` / `"xterm"` in
 local storage; other values choose Ghostty). This is an internal setting for
 new surfaces, not a per-tab application option. The "+" defaults menu chooses
-only the shell; `TERM_PROGRAM` identifies the terminal as `Yore`.
+only the shell; `TERM_PROGRAM` identifies the terminal as `Yore`. Readiness
+reports a closed `imageProtocol: "kitty" | "none"` capability. The app derives
+`TERM=xterm-kitty` or `xterm-256color` from that protocol value, not a vendor.
 
 The two vendor adapters still own their VT buffers, selection, input and
 painting. Shared host OSC dispatch, notification assembly, prompt state and
@@ -2659,12 +2661,13 @@ PNG, JPEG, GIF, WebP, BMP, ICO, PNM, TGA, TIFF, and QOI decoders are compiled in
 SVG, AVIF, OpenEXR, and HDR are not. Static images are verified; GIF playback
 is outside this integration's guarantees.
 
-The Terminal app supplies `TERM_PROGRAM=ghostty` or `xterm.js` and
-`COLORTERM=truecolor` through session options. Both shell backends pass that
-identity and current `COLUMNS`/`LINES` to spawned commands. Existing full-screen
-TUIs retain their live winsize bridge instead of receiving fixed dimensions.
-The generic WASI viuer port uses the advertised terminal identity: Ghostty
-receives direct Kitty transfers (`t=d`), and xterm receives colored blocks.
+The Terminal app supplies `TERM_PROGRAM=Yore`, `COLORTERM=truecolor`, and
+`TERM=xterm-kitty` when the surface advertises the Kitty image protocol,
+otherwise `TERM=xterm-256color`. Both shell backends pass that environment and
+current `COLUMNS`/`LINES` to spawned commands. Existing full-screen TUIs retain
+their live winsize bridge instead of receiving fixed dimensions. The generic
+WASI viuer port recognizes `xterm-kitty` without a vendor-name dependency:
+capable surfaces receive direct Kitty transfers (`t=d`), others colored blocks.
 No file/shared-memory transport or terminal probing is needed. Small images
 correctly end their first and only transfer chunk with `m=0`; `q=2` suppresses
 unsolicited acknowledgments. These fixes live in the reusable viuer fork.

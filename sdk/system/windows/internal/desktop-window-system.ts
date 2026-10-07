@@ -183,6 +183,11 @@ export class DesktopWindowSystem {
       : [win];
   }
 
+  /** The window `win` is owned by (`setOwner`), or null. */
+  ownerOf(win: Window): Window | null {
+    return this.#ownerFor(win);
+  }
+
   setOwner(win: Window, owner: Window | null): void {
     if (!this.#isRegistered(win)) return;
     if (owner === null || owner === win || !this.#isRegistered(owner)) {

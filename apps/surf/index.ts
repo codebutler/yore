@@ -9,6 +9,7 @@
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow } from "../../sdk/system/windows.ts";
+import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -45,7 +46,7 @@ export function create(context: AppFactoryContext) {
 
   const app = toolkitApp<SurfView>(
     context,
-    { app: "surf", title: "Surf", width: 760, height: 520 },
+    { app: "surf", title: "Surf", width: 760, height: 520, titleMenu: true },
     (window: Window) => {
       const view: SurfView = buildSurfView(window, {
         mintId: () => `surf-${++tabSeq}`,
@@ -55,6 +56,7 @@ export function create(context: AppFactoryContext) {
         onEmpty: () => void closeWindow(window),
       });
       views.set(view, window);
+      installAuxiliaryTitleMenu(window, view.titleMenu);
       return view;
     },
     // onClose: per-window teardown (engines + server-list subs). onQuit alone

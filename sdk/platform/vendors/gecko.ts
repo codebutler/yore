@@ -141,8 +141,15 @@ export function createGeckoEngine(
     }
   }
 
+  // A parked surface (a hidden tab) polls nothing. The engine itself keeps
+  // running: the disc has no command to make its browser inactive yet (it
+  // forces layout.testing.top-level-always-active), so a hidden tab that has
+  // loaded a page still costs a live engine.
+  let parked = false;
+
   function startPoll(): void {
     stopPoll();
+    if (parked) return;
     pollTimer = setInterval(() => {
       void tickPoll();
     }, POLL_MS);
@@ -421,6 +428,21 @@ export function createGeckoEngine(
       await g.evalChrome('history.forward(); ""');
       dbg("history forward dispatched", { href: poll.href });
       await tickPoll();
+    },
+    park() {
+      if (parked) return;
+      parked = true;
+      dbg("park: poll stopped");
+      stopPoll();
+    },
+    unpark() {
+      if (!parked) return;
+      parked = false;
+      dbg("unpark: poll resumed");
+      if (!engine || disposed) return;
+      startPoll();
+      // Catch up on a navigation or title change made while hidden.
+      void tickPoll();
     },
     async resize(width, height) {
       if (!engine || disposed) return;

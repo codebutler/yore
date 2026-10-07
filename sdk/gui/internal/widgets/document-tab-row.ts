@@ -18,15 +18,22 @@ import { INHERIT_PAINT, ch, foregroundColor, inputColor } from "./widget.ts";
  *  without replacing the record — identity retention is what keeps the row's
  *  widgets, and any drag in flight, alive. */
 export interface DocumentLayoutTab {
+  /** The tab's id: what every event and command names. */
   readonly id: string;
+  /** The tab's label; a signal (TypeScript) relabels the row in place.
+   *  @wren-type String */
   readonly title: string | ReadSignal<string>;
   /** `px-` icon name (bare names work too, like every Icon consumer); a
-   *  signal repaints the row's icon as it changes (a loading page). */
+   *  signal repaints the row's icon as it changes (a loading page).
+   *  @wren-type String or Null */
   readonly icon?: string | ReadSignal<string>;
+  /** Shows the unsaved-changes dot.
+   *  @wren-type Bool or Null */
   readonly dirty?: boolean | ReadSignal<boolean>;
   /** Default true. A non-closable tab shows no close affordance and ignores
    *  middle-click. */
   readonly closable?: boolean;
+  /** Shown when the pointer rests on the tab. */
   readonly tooltip?: string;
 }
 

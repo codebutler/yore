@@ -12,6 +12,7 @@ import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
 import type { DesignTool as S_DesignTool } from "../../../../gui/design-surface-geom.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
+import type { DocTree as U_DocTree } from "../../../../gui/internal/document-layout-model.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
 import { membersBox } from "../toolkit/host.ts";
@@ -704,6 +705,117 @@ export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.Docum
   };
 };
 export const wrapDocumentTabs = handleClass(D.DocumentTabs, M.DocumentTabs, membersDocumentTabs);
+export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.DocumentLayout> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props, key: { get: () => nul(o.key) } },
+    methods: {
+      ...base.methods,
+      tabs: (a, _c) => {
+        o.tabs(a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      activeTab: (a, _c) => {
+        o.activeTab(nul(a.id));
+      },
+      getActiveTab: (_a, _c) => {
+        const r = o.getActiveTab();
+        return nul(r);
+      },
+      paneContent: (a, _c) => {
+        o.paneContent(a.id, wrapWidget.unwrap(a.widget));
+      },
+      emptyState: (a, _c) => {
+        o.emptyState(wrapWidget.unwrap(a.widget));
+      },
+      trailing: (a, _c) => {
+        o.trailing(a.widget == null ? undefined : wrapWidget.unwrap(a.widget));
+      },
+      value: (_a, _c) => o.value(),
+      groups: (_a, _c) => {
+        const r = o.groups();
+        return r.map((x) => x);
+      },
+      focusedTabs: (_a, _c) => {
+        const r = o.focusedTabs();
+        return [...r];
+      },
+      restoredTabs: (_a, _c) => {
+        const r = o.restoredTabs();
+        return [...r];
+      },
+      restore: async (_a, _c) => {
+        await o.restore();
+      },
+      arrange: (a, _c) => {
+        o.arrange(((r) => ({ ...compact(r), root: variant<U_DocTree>(compact(r.root)) }))(a.value));
+      },
+      placeNext: (a, _c) => {
+        o.placeNext(a.id, ((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
+      },
+      moveTabToNewWindow: (a, _c) => {
+        o.moveTabToNewWindow(a.id);
+      },
+      paneFor: (a, _c) => {
+        const r = o.paneFor(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      splitTab: (a, _c) => {
+        o.splitTab(a.id, a.side);
+      },
+      moveTabToGroup: (a, _c) => {
+        o.moveTabToGroup(a.id, a.group);
+      },
+      moveTabToNeighbour: (a, _c) => {
+        o.moveTabToNeighbour(a.id, a.direction);
+      },
+      focusGroup: (a, _c) => {
+        o.focusGroup(a.direction);
+      },
+      tabMenu: (a, _c) => {
+        const r = o.tabMenu(a.tab);
+        return wrapMenu.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      PaneNeeded: (fire) => {
+        o.onPaneNeeded((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Close: (fire) => {
+        o.onClose((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Empty: (fire) => {
+        o.onEmpty(() => {
+          fire({ e: {} });
+        });
+      },
+      Activate: (fire) => {
+        o.onActivate((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Adopt: (fire) => {
+        o.onAdopt((p0) => {
+          fire({ e: { tab: p0.tab } });
+        });
+      },
+      Press: (fire) => {
+        o.onPress(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapDocumentLayout = handleClass(
+  D.DocumentLayout,
+  M.DocumentLayout,
+  membersDocumentLayout,
+);
 function in_DockLayoutValue(v: unknown): unknown {
   const r = v as Record<string, never>;
   return compact({
@@ -824,4 +936,10 @@ export const bindings: readonly ServiceBinding[] = [
     new: (_a, _c) => wrapDesignSurface.wrap(new M.DesignSurface()),
   }),
   constructorsOf(D.DocumentTabs, { new: (_a, _c) => wrapDocumentTabs.wrap(new M.DocumentTabs()) }),
+  constructorsOf(D.DocumentLayout, {
+    new: (a, _c) =>
+      wrapDocumentLayout.wrap(
+        new M.DocumentLayout(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+      ),
+  }),
 ];

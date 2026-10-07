@@ -76,7 +76,7 @@ export function buildTerminalView(
     .grow()
     .minH(0)
     .bindTabs(store.tabs)
-    .bindActive(store.activeId)
+    .bindActiveTab(store.activeId)
     .onClose((id) => opts.onCloseTab(id))
     .onAdopt((request) => opts.onAdoptTab(request))
     .windowHost(opts.windowHost)

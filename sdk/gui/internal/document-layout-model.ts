@@ -29,30 +29,54 @@ import {
   replaceAt,
   resizeAt as splitResizeAt,
   sameArray,
-  type SplitNode,
+  type SplitAxis,
   type SplitPath,
   type SplitSide,
   type SplitSizePolicy,
-  type SplitTree,
 } from "./split-tree.ts";
 
+/** One group of document tabs: a strip and the pane of its shown tab. */
 export interface DocGroup {
+  /** What the node is. */
   readonly kind: "group";
+  /** The group's id, stable while it exists. */
   readonly id: string;
+  /** Its tab ids, in strip order. */
   readonly tabs: readonly string[];
+  /** The shown tab (null only for the lone empty group). */
   readonly active: string | null;
 }
 
-export type DocTree = SplitTree<DocGroup>;
-export type DocSplit = SplitNode<DocGroup>;
+/** Groups side by side (`x`) or stacked (`y`), each with its weight. Named
+ *  here, rather than as `SplitNode<DocGroup>`, because it is part of the
+ *  arrangement value a Wren program reads (`gui/tools`); it is the same
+ *  shape. */
+export interface DocSplit {
+  /** What the node is. */
+  readonly kind: "split";
+  /** `x` side by side, `y` stacked. */
+  readonly axis: SplitAxis;
+  /** The nodes it lays out. */
+  readonly children: readonly DocTree[];
+  /** One weight per child. */
+  readonly sizes: readonly number[];
+}
+/** One node of a document arrangement: a split or a group. */
+export type DocTree = DocSplit | DocGroup;
 
+/** Where every tab sits: a tree of groups, and the group with the focus. */
 export interface DocumentLayoutValue {
-  readonly version: 1;
+  /** The value's format: 1. */
+  readonly version: number;
+  /** The groups, split side by side or stacked. */
   readonly root: DocTree;
+  /** The group new tabs land in and the commands act on. */
   readonly focusedGroup: string;
 }
 
+/** An edge of a group: where a split puts the new one. */
 export type DocSide = SplitSide;
+/** A neighbour, by direction. */
 export type DocDirection = "left" | "right" | "up" | "down";
 
 export type DocDropTarget =
@@ -394,19 +418,27 @@ export function resizeAt(
   return normalize({ ...value, root });
 }
 
-/** A new window's frame pulled inside `area` (the screen, in pixels): shrunk
- *  to it when larger, then shifted so all of it shows. An unknown area (no
+/** A new window's frame pulled inside `area` (the desktop's work area — the
+ *  screen less the taskbar — in pixels): shrunk to it when larger, then
+ *  shifted so all of it shows. An unknown area (no
  *  screen installed) leaves `rect` alone. */
 export function fitWindowRect(
   rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
-  area: { readonly width: number; readonly height: number },
+  area: {
+    readonly left?: number;
+    readonly top?: number;
+    readonly width: number;
+    readonly height: number;
+  },
 ): { x: number; y: number; width: number; height: number } {
   if (!(area.width > 0) || !(area.height > 0)) return rect;
+  const left = area.left ?? 0;
+  const top = area.top ?? 0;
   const width = Math.min(rect.width, area.width);
   const height = Math.min(rect.height, area.height);
   return {
-    x: Math.round(Math.max(0, Math.min(rect.x, area.width - width))),
-    y: Math.round(Math.max(0, Math.min(rect.y, area.height - height))),
+    x: Math.round(Math.max(left, Math.min(rect.x, left + area.width - width))),
+    y: Math.round(Math.max(top, Math.min(rect.y, top + area.height - height))),
     width,
     height,
   };

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { singleFaceFontAssets } from "../../font-assets.ts";
 import { Box } from "../../../gui/internal/widgets/box.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
 import { RichTextEditor } from "../../../gui/internal/widgets/rich-text-editor.ts";
 import type { RichTextFailure } from "../../../gui/internal/rich-text-failure.ts";
 import { createSkiaDesktopEnvironment } from "../../renderer/skia-desktop-environment.ts";
@@ -17,7 +18,11 @@ const nativeTest = library ? test : test.skip;
 const WIDTH = 320,
   HEIGHT = 200;
 
-async function mountEditor(initialHtml?: string) {
+async function mountEditor(
+  initialHtml?: string,
+  framed = false,
+  keyboardPlatform: "mac" | "other" = "other",
+) {
   const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
   const { kit } = native;
   const face = new Uint8Array(
@@ -29,8 +34,19 @@ async function mountEditor(initialHtml?: string) {
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const clipboard = { text: "kept" as string | null, writes: 0 };
   const host = await createSkiaDesktopEnvironment({
     kit,
+    editingHost: {
+      keyboardPlatform,
+      readClipboard: () => clipboard.text,
+      writeClipboard: (text) => {
+        clipboard.writes++;
+        clipboard.text = text;
+        return true;
+      },
+      textInput: () => {},
+    },
     frame: {
       surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
       surfacePixels: { width: WIDTH, height: HEIGHT },
@@ -64,8 +80,23 @@ async function mountEditor(initialHtml?: string) {
   });
   const editor = new RichTextEditor("word-processor").grow().minH(0);
   if (initialHtml !== undefined) editor.setHtml(initialHtml);
-  const root = new Box().flexCol().w(WIDTH).h(HEIGHT).child(editor);
+  // Keyboard input reaches the input lead's window, so a test that types
+  // mounts the editor in one.
+  const frame = framed
+    ? new Window({
+        frame: {
+          name: "rich-input",
+          width: WIDTH,
+          height: HEIGHT,
+          noTitlebar: true,
+          noResize: true,
+        },
+      }).child(editor)
+    : null;
+  const root = frame ?? new Box().flexCol().w(WIDTH).h(HEIGHT).child(editor);
   const mount = host.environment.mount(root);
+  frame?.reveal(false).selectInputLead(true);
+  const rootId = frame ? frame.frameId() : root.id;
   const draw = () => {
     scheduler.advance(0);
     host.drawNow();
@@ -93,6 +124,10 @@ async function mountEditor(initialHtml?: string) {
     return { red, dark, light };
   };
   return {
+    clipboard,
+    host,
+    keyboard,
+    rootId,
     editor,
     text,
     draw,
@@ -226,6 +261,214 @@ nativeTest("a colour-scheme change during the first layout is not lost", async (
     fixture.draw(); // the light layout landed: it is laid out again in dark
     await editor.checkpointHtml();
     expect(fixture.ink().light).toBeGreaterThan(50);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+function keyInput(
+  key: string,
+  modifiers: Partial<{ shift: boolean; ctrl: boolean; meta: boolean; alt: boolean }> = {},
+) {
+  return {
+    key,
+    code: key,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    ...modifiers,
+    inText: true,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  };
+}
+
+nativeTest("typing, IME, keyboard navigation and pointer selection edit natively", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, host, keyboard } = fixture;
+  try {
+    const inputs: string[] = [];
+    const errors: RichTextFailure[] = [];
+    editor.onInput((sample) => inputs.push(sample.inputType));
+    editor.onError((error) => errors.push(error));
+    fixture.draw();
+    await editor.loadHtml("<p>first line</p><p>second</p>");
+    editor.focus();
+    const tree = host.renderer.tree(fixture.rootId);
+    expect(tree.focus).toBe(editor.id);
+    const press = async (key: string, modifiers = {}) => {
+      keyboard.dispatch({ kind: "down", ...keyInput(key, modifiers) });
+      keyboard.dispatch({ kind: "up", ...keyInput(key, modifiers) });
+      await editor.checkpointHtml();
+    };
+    // The caret starts at the document's start. End, then type.
+    await press("End");
+    expect(host.renderer.textInput({ type: "text", text: "!" })).toBe(true);
+    expect(await editor.checkpointHtml()).toBe("<p>first line!</p><p>second</p>");
+    // An input method composes, then commits its final text once.
+    host.renderer.textInput({ type: "preedit", text: "か", start: 1, length: 0 });
+    expect(host.renderer.editingTarget()?.composing).toBe(true);
+    host.renderer.textInput({ type: "preedit", text: "", start: 0, length: 0 });
+    host.renderer.textInput({ type: "text", text: "火" });
+    expect(await editor.checkpointHtml()).toBe("<p>first line!火</p><p>second</p>");
+    expect(host.renderer.editingTarget()?.composing).toBe(false);
+    // Word and character movement with Shift extend the selection.
+    await press("ArrowLeft", { ctrl: true, shift: true });
+    expect(editor.selectedText()).toBe("火");
+    await press("ArrowLeft", { ctrl: true });
+    await press("ArrowLeft", { ctrl: true, shift: true });
+    // "!" is a word step of its own, as in the browser.
+    expect(editor.selectedText()).toBe("line");
+    await press("Backspace");
+    await press("Enter");
+    expect(await editor.checkpointHtml()).toBe("<p>first </p><p>!火</p><p>second</p>");
+    await press("ArrowDown");
+    await press("Delete");
+    expect(await editor.checkpointHtml()).toBe("<p>first </p><p>!火</p><p>econd</p>");
+    await press("z", { ctrl: true });
+    expect(await editor.checkpointHtml()).toBe("<p>first </p><p>!火</p><p>second</p>");
+    expect(inputs).toEqual([
+      "insertText",
+      "insertFromComposition",
+      "deleteContentBackward",
+      "insertParagraph",
+      "deleteContentForward",
+      "historyUndo",
+    ]);
+    // A double-click selects a word; a drag from it extends by the pointer.
+    const caretOf = (offset: number) => {
+      editor.select({ from: offset, to: offset });
+      return editor.checkpointHtml().then(() => host.renderer.editingTarget()!.caret!);
+    };
+    const at = await caretOf(2); // inside "first"
+    const x = at.left + 1,
+      y = at.top + at.height / 2;
+    for (const type of ["down", "up", "down", "up"] as const)
+      host.renderer.pointer(tree, { type, x, y, pointerId: 1, button: 0 });
+    await editor.checkpointHtml();
+    expect(editor.selectedText()).toBe("first");
+    expect(errors).toEqual([]);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("a read-only document ignores editing input without errors", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, host, keyboard } = fixture;
+  try {
+    const errors: RichTextFailure[] = [];
+    const inputs: string[] = [];
+    editor.onError((error) => errors.push(error));
+    editor.onInput((sample) => inputs.push(sample.inputType));
+    fixture.draw();
+    await editor.loadHtml("<p>fixed</p>");
+    editor.setEditable(false);
+    editor.focus();
+    host.renderer.textInput({ type: "text", text: "x" });
+    host.renderer.textInput({ type: "preedit", text: "か", start: 1, length: 0 });
+    for (const key of ["Backspace", "Enter", "Delete"]) {
+      keyboard.dispatch({ kind: "down", ...keyInput(key) });
+      keyboard.dispatch({ kind: "up", ...keyInput(key) });
+    }
+    // Navigation and selection still work.
+    keyboard.dispatch({ kind: "down", ...keyInput("End", { shift: true }) });
+    expect(await editor.checkpointHtml()).toBe("<p>fixed</p>");
+    expect(editor.selectedText()).toBe("fixed");
+    expect(errors).toEqual([]);
+    expect(inputs).toEqual([]);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("the wheel scrolls a long document and the caret stays in the editor", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, host } = fixture;
+  try {
+    fixture.draw();
+    const paragraphs = Array.from({ length: 30 }, (_, n) => `<p>Paragraph ${n}</p>`).join("");
+    await editor.loadHtml(paragraphs);
+    editor.focus();
+    const tree = host.renderer.tree(fixture.rootId);
+    const box = tree.rect(editor.id);
+    const before = host.renderer.editingTarget()!.caret!;
+    expect(before.top).toBeGreaterThanOrEqual(box.top);
+    expect(before.bottom).toBeLessThanOrEqual(box.bottom);
+    host.renderer.wheel(tree, {
+      x: box.left + 20,
+      y: box.top + 20,
+      deltaX: 0,
+      deltaY: 3,
+      unit: "line",
+      lineStep: 16,
+    });
+    const after = host.renderer.editingTarget()!.caret!;
+    expect(after.top).toBeCloseTo(before.top - 48, 3);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("copy and cut with nothing selected leave the clipboard alone", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, keyboard, clipboard } = fixture;
+  try {
+    fixture.draw();
+    await editor.loadHtml("<p>words here</p>");
+    editor.focus();
+    for (const key of ["c", "x"]) {
+      keyboard.dispatch({ kind: "down", ...keyInput(key, { ctrl: true }) });
+      keyboard.dispatch({ kind: "up", ...keyInput(key, { ctrl: true }) });
+    }
+    expect(await editor.checkpointHtml()).toBe("<p>words here</p>");
+    expect(clipboard).toEqual({ text: "kept", writes: 0 });
+    // A selection is copied.
+    editor.select({ from: 0, to: 5 });
+    keyboard.dispatch({ kind: "down", ...keyInput("c", { ctrl: true }) });
+    await editor.checkpointHtml();
+    expect(clipboard).toEqual({ text: "words", writes: 1 });
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("Left and Right follow the paragraph's direction, as in Chromium", async () => {
+  const fixture = await mountEditor(undefined, true, "mac");
+  const { editor, keyboard } = fixture;
+  try {
+    fixture.draw();
+    // Measured in Chromium (macOS selection.modify): in a right-to-left
+    // paragraph Left moves forward and Right back, by character and by word,
+    // and Cmd+Left reaches the logical end; a left-to-right paragraph moves
+    // through a right-to-left run in logical order.
+    await editor.loadHtml('<p dir="rtl">אבג דהו</p><p>ab אבג cd</p>');
+    editor.focus();
+    const walk = async (start: number, key: string, modifiers: object, steps: number) => {
+      editor.select({ from: start, to: start });
+      await editor.checkpointHtml();
+      const seen: number[] = [];
+      for (let step = 0; step < steps; step++) {
+        keyboard.dispatch({ kind: "down", ...keyInput(key, modifiers) });
+        await editor.checkpointHtml();
+        seen.push(editor.selection()!.from);
+      }
+      return seen;
+    };
+    expect(await walk(0, "ArrowLeft", {}, 4)).toEqual([1, 2, 3, 4]);
+    expect(await walk(0, "ArrowRight", {}, 2)).toEqual([0, 0]);
+    expect(await walk(0, "ArrowLeft", { alt: true }, 3)).toEqual([3, 7, 8]);
+    expect(await walk(7, "ArrowRight", { alt: true }, 2)).toEqual([4, 0]);
+    expect(await walk(2, "ArrowLeft", { meta: true }, 1)).toEqual([7]);
+    expect(await walk(2, "ArrowRight", { meta: true }, 1)).toEqual([0]);
+    // "ab אבג cd" starts at offset 8 (after the first paragraph's newline).
+    expect(await walk(8, "ArrowRight", {}, 9)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
   } finally {
     await fixture.dispose();
   }

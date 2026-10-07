@@ -89,10 +89,15 @@ import {
   searchEvents,
   isPeerFeedId,
 } from "./service/feed-store.ts";
-import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
+import { fetchRssFeed, looksLikeFeedUrl, absolutizeItemHtml } from "./service/rss.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
+import {
+  wrapMarkdownHtml,
+  mdToHtml,
+  markdownContainsHtml,
+  ARTICLE_CSS,
+} from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -783,21 +788,27 @@ function beaconView(
           }),
       );
     }
-    // Authored HTML remains isolated; Markdown is a shared widget document.
-    const frame =
-      ev.format === "html"
-        ? new WebView()
-            .sandbox(ARTICLE_SANDBOX)
-            .document(wrapMarkdownHtml(ev.body || "", ARTICLE_CSS))
-            .grow()
-            .wFull()
-            .noBorder()
-            .background(bgWindow())
-        : new Box()
-            .grow()
-            .minH(0)
-            .scrollY()
-            .child(new MarkdownView(markdownDocument(ev.body || "", ev.baseUrl)));
+    // Authored HTML (including HTML embedded in Markdown) keeps the sandboxed
+    // reader. Markdown without HTML is a shared widget document.
+    const body = ev.body || "";
+    const needsHtml = ev.format === "html" || markdownContainsHtml(body);
+    const html = needsHtml ? (ev.format === "html" ? body : mdToHtml(body)) : "";
+    const resolvedHtml = ev.baseUrl
+      ? absolutizeItemHtml(html, (relative) => new URL(relative, ev.baseUrl).href)
+      : html;
+    const frame = needsHtml
+      ? new WebView()
+          .sandbox(ARTICLE_SANDBOX)
+          .document(wrapMarkdownHtml(resolvedHtml, ARTICLE_CSS))
+          .grow()
+          .wFull()
+          .noBorder()
+          .background(bgWindow())
+      : new Box()
+          .grow()
+          .minH(0)
+          .scrollY()
+          .child(new MarkdownView(markdownDocument(ev.body || "", ev.baseUrl)));
 
     return (
       new Box()

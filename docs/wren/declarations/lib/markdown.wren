@@ -24,6 +24,10 @@ class Markdown {
   // Markdown text as HTML.
   static toHtml(md as String) as String
 
+  // Whether Markdown contains authored HTML requiring a sandboxed HTML
+  // reader. Includes inline tags; ignores comments, code and escaped markup.
+  static markdownContainsHtml(md as String) as Bool
+
   // A whole HTML document around `bodyHtml`: the desktop's fonts, colours and
   // Markdown look, plus `extraCss`.
   static page(bodyHtml as String) as String

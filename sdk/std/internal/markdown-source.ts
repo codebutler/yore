@@ -23,6 +23,16 @@ export function mdToHtml(md: string) {
   return marked.parse(md ?? "") as string;
 }
 
+/** HTML tokens require an HTML reader, including inline tags and nested blocks.
+ * Code, escaped tags and autolinks are not HTML tokens. */
+export function markdownContainsHtml(md: string): boolean {
+  let found = false;
+  marked.walkTokens(marked.lexer(md ?? ""), (token: { type: string; raw: string }) => {
+    if (token.type === "html" && token.raw.replace(/<!--[\s\S]*?-->/g, "").trim()) found = true;
+  });
+  return found;
+}
+
 // The markdown content stylesheet for the sandboxed-iframe document
 // (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): HTML readers,
 // Surf, Spin and HTML articles, which render user/remote content. In-process

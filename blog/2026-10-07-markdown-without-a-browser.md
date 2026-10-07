@@ -80,6 +80,27 @@ in a Page containing solid, rainbow and curved FancyText. Text's preview
 intentionally changed to the shared document look; its old sandboxed HTML
 had been missing the desktop fonts and theme.
 
+Review found two cases the initial fixture missed. A paragraph containing only
+an image worked, but an image beside prose, inside a link, or in a Markdown
+table became its alt text. The document model now retains inline text and
+images in reading order, and the view renders those pieces in the paragraph's
+line flow. The text-only projection remains useful for search and existing
+Run consumers. Image links bubble through the same URL handling as text links.
+
+The other gap was authored HTML inside Markdown articles. A raw HTML table of
+screenshots cannot survive a parser that strips its tags. Beacon now checks
+Markdown tokens and keeps the sandboxed HTML reader for articles containing
+HTML, including inline tags. Code fences, escaped markup and comments do not
+trigger that path. This preserves arbitrary article structure without turning
+the shared document parser into an incomplete HTML browser; ordinary Markdown
+still uses shared widgets. Relative resources resolve against the article URL,
+and scripts remain disabled.
+
+Browser comparison caught another detail that headless structure tests could
+not: an auto-width wrapper collapsed percentage-sized SVG images. Making the
+image itself the inline widget fixed the sizing. The expanded tests also load
+and paint images in prose and table cells with Skia.
+
 The useful test for a boundary move is the whole path. Follow the source
 through parsing, display, export and persistence, and make the second
 renderer paint it. A clean import graph alone cannot tell you whether a

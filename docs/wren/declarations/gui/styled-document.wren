@@ -3,6 +3,19 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+// One piece of a document's inline content.
+class DocumentInline {
+  kind as String
+
+  text as Run or Null
+
+  source as String or Null
+
+  alt as String or Null
+
+  href as String or Null
+}
+
 // One block of a styled document; `kind` says which, and which fields it has.
 class Block {
   // What the block is: `paragraph`, `heading`, `list`, `code`, `quote`,
@@ -77,6 +90,12 @@ class Block {
 // Styled documents: blocks of styled text (paragraphs, headings, lists, code,
 // quotes, tables, images) that a `MarkdownView` shows.
 class StyledDocument {
+  // Compose styled text and images for a paragraph, heading or table cell.
+  static documentRun(inlines as List(of DocumentInline)) as Run
+
+  // A document run's inline content; ordinary runs contain only styled text.
+  static documentInlines(text as Run) as List(of DocumentInline)
+
   // A document from blocks.
   static styledDocument(blocks as List(of Block)) as StyledDocument
 

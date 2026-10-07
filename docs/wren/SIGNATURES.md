@@ -2825,6 +2825,16 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new(_)` (Wren) — `new(text as String)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text as String, opts as EmptyStateOptions)`. Makes a note with its text; with no text it centres itself over its parent.
 
+## DocumentInline (value, import "gui/styled-document")
+
+One piece of a document's inline content.
+
+- `kind` — `kind as String`.
+- `text` — `text as Run or Null`.
+- `source` — `source as String or Null`.
+- `alt` — `alt as String or Null`.
+- `href` — `href as String or Null`.
+
 ## Block (value, import "gui/styled-document")
 
 One block of a styled document; `kind` says which, and which fields it has.
@@ -2855,6 +2865,8 @@ One block of a styled document; `kind` says which, and which fields it has.
 
 Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
 
+- `static documentRun(_)` → `gui/styled-document.StyledDocument.documentRun` — `documentRun(inlines as List(of DocumentInline)) as Run`. Compose styled text and images for a paragraph, heading or table cell.
+- `static documentInlines(_)` → `gui/styled-document.StyledDocument.documentInlines` — `documentInlines(text as Run) as List(of DocumentInline)`. A document run's inline content; ordinary runs contain only styled text.
 - `static styledDocument(_)` → `gui/styled-document.StyledDocument.styledDocument` — `styledDocument(blocks as List(of Block)) as StyledDocument`. A document from blocks.
 - `static documentText(_)` → `gui/styled-document.StyledDocument.documentText` — `documentText(document as StyledDocument) as String`. Every run-bearing block's text, in order — for search, a11y, tests.
 - `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.
@@ -5685,6 +5697,7 @@ Markdown to HTML for exported documents, served pages and HTML readers.
 - `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
 - `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s as String) as String`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
 - `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md as String) as String`. Markdown text as HTML.
+- `static markdownContainsHtml(_)` → `lib/markdown.Markdown.markdownContainsHtml` — `markdownContainsHtml(md as String) as Bool`. Whether Markdown contains authored HTML requiring a sandboxed HTML reader. Includes inline tags; ignores comments, code and escaped markup.
 - `static page(_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static page(_,_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String, extraCss as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static isHtmlPath(_)` → `lib/markdown.Markdown.isHtmlPath` — `isHtmlPath(path as String) as Bool`. Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.

@@ -53,6 +53,12 @@ export function mdToHtml(md: string): string {
   return source.mdToHtml(md);
 }
 
+/** Whether Markdown contains authored HTML requiring a sandboxed HTML reader.
+ * Includes inline tags; ignores comments, code and escaped markup. */
+export function markdownContainsHtml(md: string): boolean {
+  return source.markdownContainsHtml(md);
+}
+
 // The markdown content stylesheet for the sandboxed-iframe document
 // (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): HTML readers
 // and exported documents. In-process

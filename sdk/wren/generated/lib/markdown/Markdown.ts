@@ -31,6 +31,11 @@ export const Markdown = defineService("Markdown", {
     toHtml: method({ md: t.string }, t.string, "Markdown text as HTML.", {
       docs: 'Raw HTML in the text passes through, so show the result in a web view\n(which cannot run its scripts), not as trusted markup.\n\n```wren\nimport "lib/markdown" for Markdown\nSystem.print(Markdown.toHtml("**bold** and `code`").trim())\n//> <p><strong>bold</strong> and <code>code</code></p>\n```',
     }),
+    markdownContainsHtml: method(
+      { md: t.string },
+      t.bool,
+      "Whether Markdown contains authored HTML requiring a sandboxed HTML reader. Includes inline tags; ignores comments, code and escaped markup.",
+    ),
     page: method(
       { bodyHtml: t.string, extraCss: t.optional(t.string) },
       t.string,

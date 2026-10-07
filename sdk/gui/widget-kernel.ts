@@ -4749,12 +4749,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           : response;
       if (stopsPropagation(response)) return response;
     }
-    // A styled-text link nobody handled opens through the desktop's URL
-    // handler (sdk/gui/styled-text.ts `Run.link`).
+    // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&
       response.type === "ignored" &&
-      widgetKernel(target).state.content.styledText?.links.some((link) => link.href === event.href)
+      (widgetKernel(target).state.content.styledText?.links.some(
+        (link) => link.href === event.href,
+      ) ||
+        widgetKernel(target).state.content.externalHref === event.href)
     ) {
       widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };

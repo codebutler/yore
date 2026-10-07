@@ -17,10 +17,10 @@ const face = new Uint8Array(
   readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
 
-test("Markdown previews paint headings, prose, lists, code and tables with Skia", () => {
+test("Markdown previews paint headings, prose, lists, code and tables with Skia", async () => {
   const view = new MarkdownView(
     markdownDocument(
-      "# Preview\n\nSome **bold** and [linked](https://example.test) text.\n\n- first\n- second\n\n```js\nconst value = 42;\n```\n\n> A quote\n\n| A | B |\n|---|---|\n| 1 | 2 |",
+      "# Preview\n\nSome **bold** and [linked](https://example.test) text.\n\n- first\n- second\n\n```js\nconst value = 42;\n```\n\n> A quote\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nBefore [![inline](image.png)](https://example.test) after.\n\n| Picture |\n|---|\n| ![cell](image.png) |",
     ),
   );
   view.w(600).h(800);
@@ -32,10 +32,17 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
     mono: face,
     code: face,
   });
+  const imageSurface = kit.MakeSurface(24, 16)!;
+  imageSurface.getCanvas().clear(kit.Color(255, 0, 0, 1));
+  const bitmap = imageSurface.makeImageSnapshot();
+  const imageBytes = bitmap.encodeToBytes()!;
+  bitmap.delete();
+  imageSurface.dispose();
   const renderer = new SkiaWidgetRenderer();
   const mounted = view.mount(renderer, {
     kit,
     surface,
+    assets: { read: async () => imageBytes },
     text,
     scale: 1,
     palette: themePalette("light"),
@@ -54,7 +61,13 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
   });
   try {
     const tree = renderer.tree(view.id);
+    await Promise.all(tree.imageJobs.values());
     renderer.draw(tree);
+    expect(tree.images.nativeImages).toBe(2);
+    for (const id of tree.imageJobs.keys()) {
+      expect(tree.rect(id).width).toBeGreaterThan(0);
+      expect(tree.rect(id).height).toBeGreaterThan(0);
+    }
     for (const block of view.childNodes) {
       expect(tree.rect(block.id).width).toBeGreaterThan(0);
       expect(tree.rect(block.id).height).toBeGreaterThan(0);

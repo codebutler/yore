@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { documentText, markdownDocument, type Block } from "./styled-document.ts";
+import { documentText, documentInlines, markdownDocument, type Block } from "./styled-document.ts";
 import { MarkdownView } from "./internal/widgets/markdown-view.ts";
 import { run } from "./styled-text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
@@ -195,4 +195,62 @@ describe("MarkdownView", () => {
     expect(texts(view)).toEqual([]);
     view.dispose();
   });
+});
+
+test("inline images survive prose, nested links, headings, lists and table cells", () => {
+  const source =
+    "# Heading ![title](title.png)\n\nBefore **bold [![linked](pic.png)](next.md) after** end.\n\n- List ![list](list.png)\n\n| ![header](head.png) | Other |\n|---|---|\n| before ![cell](cell.png) after | [![linked cell](link.png)](next.md) |";
+  const doc = markdownDocument(source, "https://example.test/posts/article.md");
+  const paragraph = doc.blocks[1];
+  if (paragraph.kind !== "paragraph") throw new Error("expected paragraph");
+  expect(documentInlines(paragraph.text).map((part) => part.kind)).toEqual([
+    "text",
+    "image",
+    "text",
+  ]);
+  expect(documentInlines(paragraph.text)[1]).toEqual({
+    kind: "image",
+    source: "https://example.test/posts/pic.png",
+    alt: "linked",
+    href: "https://example.test/posts/next.md",
+  });
+  expect(documentText(doc)).toContain("Before bold linked after end.");
+  const view = new MarkdownView(doc);
+  const nodes = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(nodes)];
+  const all = nodes(view);
+  const images = all.filter((node) => node.kind === "image");
+  expect(images.map((node) => node.state.content.imageSource)).toEqual(
+    ["title", "pic", "list", "head", "cell", "link"].map(
+      (name) => `https://example.test/posts/${name}.png`,
+    ),
+  );
+  expect(
+    all.filter((node) => node.kind === "link").map((node) => node.state.content.externalHref),
+  ).toEqual(["https://example.test/posts/next.md", "https://example.test/posts/next.md"]);
+  const bold = all.find((node) => node.state.content.text === "Before bold ");
+  expect(
+    bold?.state.content.styledText?.ranges.some((range) => range.format.weight === "bold"),
+  ).toBe(true);
+  view.resources([
+    { key: "https://example.test/posts/cell.png", state: "ready", source: "blob:cell" },
+  ]);
+  expect(images[4].state.content.imageSource).toBe("blob:cell");
+  view.document(markdownDocument("Replacement"));
+  expect(images.every((image) => image.lifecycle === "disposed")).toBe(true);
+  view.dispose();
+});
+
+test("image links bubble to document handlers and otherwise open through the host", () => {
+  const { environment, renderer, links } = recordingEnvironment();
+  const view = new MarkdownView(markdownDocument("[![Image](pic.png)](help://text)"));
+  environment.mount(view);
+  const imageLink = view.childNodes[0].childNodes[0];
+  renderer.emit({ type: "link", id: imageLink.id, href: "help://text" });
+  expect(links).toEqual(["help://text"]);
+  const seen: string[] = [];
+  view.onLink((href) => seen.push(href));
+  renderer.emit({ type: "link", id: imageLink.id, href: "help://text" });
+  expect(seen).toEqual(["help://text"]);
+  expect(links).toEqual(["help://text"]);
+  environment.dispose();
 });

@@ -5,8 +5,8 @@
 // WindowHandle and silently did nothing here (or threw).
 
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
@@ -119,8 +119,22 @@ async function desktop() {
     scheduler.advance(milliseconds);
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
+  /** Write the desktop as a PNG when YORE_SKIA_WINDOW_POLICY_CAPTURE names a directory. */
+  const capture = async (name: string) => {
+    const output = process.env.YORE_SKIA_WINDOW_POLICY_CAPTURE;
+    if (!output) return;
+    host.drawNow();
+    const image = surface.makeImageSnapshot();
+    try {
+      await mkdir(output, { recursive: true });
+      await writeFile(join(output, `${name}.png`), image.encodeToBytes()!);
+    } finally {
+      image.delete();
+    }
+  };
   return {
     host,
+    capture,
     system,
     environment,
     settle,
@@ -164,6 +178,7 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
     setWindowDirty(a, true);
     expect(windowSystem(a).frameState().unsaved).toBe(true);
     expect(closeButtonBackground(d.host, a)).toEqual(FRAME_UNSAVED_CLOSE.background);
+    await d.capture("skia-unsaved-close");
     setWindowDirty(a, false);
     expect(closeButtonBackground(d.host, a)).not.toEqual(FRAME_UNSAVED_CLOSE.background);
 

@@ -12,8 +12,8 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot)",
-    "exactAppDeltas": 2,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Brush renderer-neutral Painter operations",
+    "exactAppDeltas": 3,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -25,6 +25,11 @@
         "type": "adopt-shared-worker-webgl",
         "count": 1,
         "apps": ["teapot"]
+      },
+      {
+        "type": "brush-painter-operations",
+        "count": 1,
+        "apps": ["brush"]
       }
     ],
     "provenance": "Rebaselined after the fourth main→wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
@@ -173,6 +178,55 @@
             "before": 2,
             "after": 2
           }
+        }
+      ]
+    },
+    {
+      "id": "pr-1529-brush-painter-operations",
+      "status": "reviewed",
+      "owner": "Native desktop / PR #1529",
+      "apps": [
+        {
+          "id": "brush",
+          "migrationType": "brush-painter-operations",
+          "sources": [
+            {
+              "path": "apps/brush/strokes.ts",
+              "beforeSha256": "83296f56b9f947cb346d41c56e7ffbdf48c5c52a5b137c86499804150d804b5a",
+              "afterSha256": "a9686ff52d59e53bcd7bc951e2c21cdebf566f279097a24502c81d625f9679be"
+            }
+          ],
+          "typeOnlyEdges": {
+            "before": 11,
+            "after": 11
+          },
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/brush/strokes.ts",
+                "target": "sdk/gui/drawing.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/brush/strokes.ts",
+                "target": "sdk/std/color.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/brush/strokes.ts",
+                "target": "sdk/std/pixel.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "rationale": "sdk/gui/drawing.ts supplies Paint and the Painter vocabulary in place of vendor paint and canvas calls. sdk/std/color.ts supplies renderer-neutral colour values for those paints. sdk/std/pixel.ts supplies shared pure flood fill and stamp bounds while preserving straight-RGBA pixel semantics. These imports replace the raw CanvasKit receipt with public SDK operations; this records dependency evidence, not native catalog admission or capability acceptance."
         }
       ]
     }

@@ -71,11 +71,13 @@ made two migration mistakes easier to identify: a test imported the recording
 renderer from the wrong module, and an unsupported command allocated storage
 before rejecting. Both were corrected.
 
-One check remains deliberately visible. The frozen native dependency inventory
-requires a recorded review for Brush's three new public SDK imports. This slice
-forbids new ledger entries, so the inventory gate is unchanged and the PR records
-that remaining review requirement. Passing drawing tests is not permission to
-silence a separate gate.
+The frozen native dependency inventory also caught Brush's three new public SDK
+imports. I initially treated its review record as an exception ledger and left
+the PR in draft. Review clarified the distinction: the record documents intended
+dependency changes. The existing Teapot precedent supplied the format: exact
+source hashes, exact import evidence, and a rationale for each new dependency.
+Brush now records drawing vocabulary, colour values, and shared pixel algorithms
+that replace its raw vendor access. The frozen baseline and gate stay intact.
 
 This change left Brush's picture alone while changing who owns the machinery.
 The useful evidence was equally concrete: copied bytes for storage, real tool

@@ -26,23 +26,64 @@ finite samples are clamped to [-1, 1] while interleaving the exact typed-array
 spans. A format change requires draining queued input. Capacity/backpressure and
 device failures throw rather than reporting successful playback.
 
-System tones are produced in chunks of at most 2,048 samples at 48 kHz. The
-existing desktop pump feeds them with bounded lookahead; no new JS timers or
-workers are created. SDL owns conversion/mixing/output. Tones accept delay,
-frequency glide, the four basic waveforms and a brief attack/exponential decay.
-They are limited to thirty seconds including delay. Completed tones flush their
-resampler tail, wait for queued data to drain and allow a 100 ms final device
-quantum before closing. Disposal cancels pending sound and releases every stream
-before releasing the audio subsystem and FFI library; session cleanup awaits that
-synchronous native teardown. This is cancellation on shutdown, not a promise to
-play the rest of a queued song before logout.
+## Shared tone and noise synthesis (#1499)
 
-Logon/logoff now use the same tone API instead of independent Tone.js graphs.
-Their C-major ascent and G5/C5 descent keep the existing pitch order and note
-spacing, with explicitly authored shared decay envelopes and quieter gains. The
-old Tone.js envelope/timbre is not claimed sample-identical. Chime failures are
-logged and do not reject boot; explicit PCM/tone calls preserve device failures.
-Native basic waveforms are direct oscillators, not a band-limited synthesizer.
+`sdk/platform/tone-renderer.ts` is the sole tone/noise renderer. It imports no
+browser or native runtime and emits at most 2,048 mono frames per read. Its clock
+and random source are explicit inputs for deterministic headless tests. Both
+hosts consume this source through their existing PCM players; `AudioHost` no
+longer has a `tone` operation. The card-effects bus only authors envelope values.
+
+The renderer handles sine, square, sawtooth, triangle, white/pink noise,
+exponential pitch/filter glides, low/high/band-pass biquads, decay envelopes,
+and absolute `at` scheduling (`at` wins over `delay`; past times start now).
+Native consumes at 48 kHz; browser synthesis follows its context's sample rate.
+The native desktop pump retains its bounded lookahead, flushing and 100 ms final
+device quantum before closing. Browser playback uses bounded PCM turns and
+parks on context state changes while suspended. Session disposal still cancels
+native streams before releasing SDL. Thirty seconds including delay remains
+the maximum tone length and now applies consistently on both hosts.
+
+The system's 4 ms exponential attack and 20 ms tail are preserved. Card tones
+retain their 5 ms linear attack, exponential decay, band-pass Q=1.2, and sweep
+length; their bus gain is applied **after** the envelope. Master gain/mute still
+apply at device consumption. Effect-local gain changes apply to newly rendered
+chunks (up to roughly 143 ms of already queued audio can retain the prior value).
+
+Intentional synthesis differences:
+
+- Cards now use the system's existing Paul Kellet economy pink-noise coefficients
+  and normalization. The old card copy had different coefficients and gain.
+  Noise receives a fresh one-second random buffer per voice instead of sharing
+  one buffer across all system voices; seeded renders remain reproducible.
+- Native square/saw discontinuities now receive polynomial band limiting, and
+  triangle corners receive its integrated correction. Phases and normalization
+  follow the browser waveform conventions. This fixes the native aliasing and
+  phase mismatch. The browser uses this same approximation instead of its own
+  oscillator tables: pitch and envelopes are retained, but high-frequency
+  harmonics and levels are not sample-identical, especially near Nyquist.
+- Native noise and filters now work; `at` is honored. One-shot device failures
+  follow the browser's best-effort behavior instead of escaping before its try.
+  Explicit PCM writes continue to report device failures.
+
+Browser verification used repository-pinned agent-browser, one worktree session,
+and an owned production-path dev server. OfflineAudioContext reference graphs
+were compared with the shared PCM. At 440 Hz / 48 kHz, waveform correlation was
+at least 0.99927 and RMS level differences were below 0.51%; sine relative sample
+error was 0.000006. At 4 kHz the polynomial approximation differs more: square
+RMS level is about 4.7% lower and saw about 6.7% lower. Gliding sine tones with
+the old system envelope and low/high/band-pass filters had relative sample errors
+of 0.00014 / 0.00449 / 0.00058. Biquad Q follows Web Audio's dB convention for
+low/high-pass and linear convention for band-pass
+([Web Audio specification](https://www.w3.org/TR/webaudio/)).
+
+After a real gesture resumed the context, browser PCM capture of card tone,
+noise, sweep and a scheduled filtered system noise recorded 12 blocks, each at
+most 2,048 frames, with nonzero signal and the shared master gain. Native driver
+capture tests exercise the same effects, exact tone samples, gain/mute,
+chunking, failure cleanup and final drainage. This is PCM verification, not a
+speaker listening test. Long main-thread stalls can exhaust the bounded browser
+lookahead; synthesis/output in an AudioWorklet remains separate work.
 
 ## Evidence and commands
 

@@ -306,9 +306,12 @@ export function ensureAudio() {
 // though they share the one AudioContext/master gain. Routes through
 // ensureAudio()/audioCtx/masterGain like every other consumer here — no
 // AudioContext/GainNode type ever needs to be named OUTSIDE this module.
-export function createPcmPlayer(at?: number) {
+export function createPcmPlayer() {
   const host = audioHost();
-  if (host) return host.createPlayer();
+  return host ? host.createPlayer() : createBrowserPcmPlayer();
+}
+
+function createBrowserPcmPlayer(at?: number) {
   let nextTime = at ?? 0;
   let closed = false;
   const sources = new Set<AudioBufferSourceNode>();
@@ -352,10 +355,20 @@ export function createPcmPlayer(at?: number) {
 /** Browser scheduling only: the PCM producer owns every synthesis decision. */
 function playBrowserPcm(source: PcmSource, at: number): void {
   if (source.done) return;
-  const player = createPcmPlayer(at);
+  const player = createBrowserPcmPlayer(at);
+  const context = audioCtx!;
   let end = at;
   const tick = () => {
     try {
+      if (context.state === "closed") {
+        player.close();
+        return;
+      }
+      if (context.state !== "running") {
+        context.addEventListener("statechange", tick, { once: true });
+        void context.resume().catch(() => {});
+        return;
+      }
       if (source.done) {
         if (audioNow() >= end) player.close();
         else setTimeout(tick, 20);

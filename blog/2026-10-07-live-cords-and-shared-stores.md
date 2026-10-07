@@ -139,6 +139,28 @@ clock. It is the kind of bug a single-VM test can never find.
 
 ![Shopping List running in Wrench, the form's hosted session shown in the YoreLink sheet from Share…](assets/live-cords-and-shared-stores/shopping-list-share.png)
 
+## After review: three holes the release PR's reviewer found
+
+The F16 release PR's automated review found three real bugs, each reproduced
+as a failing test before it was fixed. The worst was data loss: a Store that
+both persists and shares, hosted here, loaded its file and then let the
+`canEdit` effect pull the brand-new session's empty list over it — and the
+pull marked the Store dirty, so 400 ms later the empty list was saved over the
+file. A host whose list is still empty now seeds it from its records, and a
+load after `share` pushes too. The first cut of that fix broke the existing
+two-VM test in an instructive way: the push read `_items` inside the effect,
+so the effect began following the records, re-ran inside the next `add`'s
+batch, saw a non-empty list, and pulled the half-applied change away. The
+effect now follows `canEdit` alone (`Signal.untrack` around the push and
+pull).
+
+The other two were identity bugs. Undoing a removal re-tracked the record with
+a new id, so a peer read the restored record as a different object; insert and
+remove ops now carry the id they had. And a Repeater whose Items listed the
+same record twice lost the second row on the next update, because every
+occurrence matched the first old key; keying now claims each old key once, in
+the old order.
+
 ## What this slice did not do
 
 The amber state is wired end to end but no sample has a failing formula, so

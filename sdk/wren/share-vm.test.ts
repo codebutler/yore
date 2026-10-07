@@ -8,6 +8,9 @@ import { afterEach, expect, test } from "bun:test";
 import { createTestVM, type TestVM } from "./test-vm.ts";
 import { recordSource, type RecordUnit } from "./runtime/record-model.ts";
 import { createTestSessionHub } from "./runtime/test-session.ts";
+import { instanceOf, stub } from "./bindings/define.ts";
+import { Files } from "./generated/system/files/Files.ts";
+import { FileWatch } from "./generated/system/files/FileWatch.ts";
 
 const item: RecordUnit = {
   id: "r_item",
@@ -26,10 +29,36 @@ afterEach(() => {
 
 const PRELUDE = `import "std/signal" for Signal\nimport "lib/store" for Store\nimport "lib/share" for Share\n${recordSource(item)}\n`;
 
-async function boot(hub: ReturnType<typeof createTestSessionHub>, name: string): Promise<TestVM> {
+/** The Files members Store.persist uses, over an in-memory map. */
+function filesIn(files: Map<string, string>) {
+  return stub(Files, {
+    exists: ({ path }) => files.has(path),
+    readText: ({ path }) => {
+      const body = files.get(path);
+      if (body === undefined) throw new Error(`ENOENT: ${path}`);
+      return body;
+    },
+    writeText: ({ path, text }) => {
+      files.set(path, text);
+      return { path, id: "v_1", type: "txt", body: text };
+    },
+    watch: () =>
+      instanceOf(FileWatch, {
+        props: { active: { get: () => true } },
+        methods: { cancel: () => undefined },
+      }),
+  });
+}
+
+async function boot(
+  hub: ReturnType<typeof createTestSessionHub>,
+  name: string,
+  files?: Map<string, string>,
+): Promise<TestVM> {
+  const user = hub.user({ pubkey: name.repeat(32).slice(0, 64), screenName: name });
   const vm = await createTestVM({
     stdlib: true,
-    hosts: { bindings: [hub.user({ pubkey: name.repeat(32).slice(0, 64), screenName: name })] },
+    hosts: { bindings: files ? [user, filesIn(files)] : [user] },
   });
   vms.push(vm);
   await vm.interpret(PRELUDE);
@@ -125,4 +154,70 @@ items.add(Item.new("Bread"))
     "[Milk]",
   );
   expect(await print(host, `System.print(share.memberCount)`)).toBe("2");
+});
+
+test("a host that persists seeds its new session from the file instead of emptying it", async () => {
+  const hub = createTestSessionHub();
+  const files = new Map([
+    [
+      "/Home/items.json",
+      JSON.stringify([
+        { id: "m1", text: "Milk", bought: false },
+        { id: "e1", text: "Eggs", bought: true },
+      ]),
+    ],
+  ]);
+  const host = await boot(hub, "a", files);
+  // Persist first, then share: the file's records are the session's.
+  await host.interpret(`
+var share = Share.host("Shopping")
+var items = Store.new(Item).persist("/Home/items.json").share(share, "items")
+`);
+  expect(host.errors()).toEqual([]);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
+  expect(
+    await print(
+      host,
+      `System.print([items.state.value, items.ids, items.items.value.map {|i| i.text.value }.toList])`,
+    ),
+  ).toBe("[ready, [m1, e1], [Milk, Eggs]]");
+  const peer = await boot(hub, "b");
+  await peer.interpret(`
+var share = Share.join(${JSON.stringify(await print(host, `System.print(share.invite)`))})
+var items = Store.new(Item).share(share, "items")
+`);
+  await settle();
+  expect(peer.errors()).toEqual([]);
+  expect(
+    await print(
+      peer,
+      `System.print([items.ids, items.items.value.map {|i| "%(i.text.value):%(i.bought.value)" }.toList])`,
+    ),
+  ).toBe("[[m1, e1], [Milk:false, Eggs:true]]");
+  // Share first, then persist: the loaded records reach the session too.
+  const files2 = new Map([["/Home/other.json", JSON.stringify([{ id: "b1", text: "Bread" }])]]);
+  const host2 = await boot(hub, "c", files2);
+  await host2.interpret(`
+var share = Share.host("Bakery")
+var items = Store.new(Item).share(share, "items").persist("/Home/other.json")
+`);
+  expect(host2.errors()).toEqual([]);
+  const peer2 = await boot(hub, "d");
+  await peer2.interpret(`
+var share = Share.join(${JSON.stringify(await print(host2, `System.print(share.invite)`))})
+var items = Store.new(Item).share(share, "items")
+`);
+  await settle();
+  expect(
+    await print(
+      peer2,
+      `System.print([items.ids, items.items.value.map {|i| i.text.value }.toList])`,
+    ),
+  ).toBe("[[b1], [Bread]]");
+  // Nothing wrote the file over with an empty list (a save lands 400 ms
+  // after a change).
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
+  expect(JSON.parse(files2.get("/Home/other.json")!).length).toBe(1);
 });

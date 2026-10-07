@@ -307,6 +307,67 @@ test("pointers report scene points and overlay handles, follow a drag, and doubl
   }
 });
 
+test("each pointer is followed on its own: a second finger does not break the first", () => {
+  const app = mounted(handleScene());
+  const samples: VectorCanvasPointerSample[] = [];
+  app.canvas.onVectorPointer((sample) => samples.push(sample));
+  try {
+    app.frame();
+    app.renderer.pointer(app.tree, {
+      type: "down",
+      x: 20,
+      y: 20,
+      pointerId: 1,
+      pointerType: "touch",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "down",
+      x: 60,
+      y: 30,
+      pointerId: 2,
+      pointerType: "touch",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "move",
+      x: 118,
+      y: 70,
+      pointerId: 1,
+      pointerType: "touch",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "move",
+      x: 70,
+      y: 35,
+      pointerId: 2,
+      pointerType: "touch",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 70,
+      y: 35,
+      pointerId: 2,
+      pointerType: "touch",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 118,
+      y: 70,
+      pointerId: 1,
+      pointerType: "touch",
+    });
+    expect(samples.map((sample) => [sample.pointerId, sample.phase, sample.x, sample.y])).toEqual([
+      [1, "down", 20, 20],
+      [2, "down", 60, 30],
+      [1, "move", 100, 60],
+      [2, "move", 70, 35],
+      [2, "up", 70, 35],
+      [1, "up", 100, 60],
+    ]);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("exportPng rasterizes through Skia; the text field edits through the shared session", async () => {
   const state = handleScene();
   const app = mounted(state);

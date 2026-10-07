@@ -33,11 +33,8 @@ import {
   vectorPathData,
   vectorTextLines,
 } from "./vector-canvas-svg.ts";
-import {
-  vectorFontRole,
-  vectorShapeBounds,
-  vectorViewTransform,
-} from "./vector-canvas-geometry.ts";
+import { vectorShapeBounds, vectorViewTransform } from "./vector-canvas-geometry.ts";
+import { vectorFontRole } from "./vector-canvas-fonts.ts";
 import { Color } from "../../std/color.ts";
 
 /** The checkerboard behind a `checker` scene: 8px squares, white at the

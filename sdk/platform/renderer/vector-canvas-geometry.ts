@@ -1,9 +1,7 @@
 // Renderer-neutral geometry of a vector scene: where the scene sits in its
-// box, which overlay handle is under a point, and which bundled typeface a
-// text shape's CSS family list means. Pure; the Skia renderer and the
-// toolkit's text field use it, and `bun test` covers it.
+// box and which overlay handle is under a point. Pure; the Skia renderer
+// and the toolkit's text field use it, and `bun test` covers it.
 
-import type { TypographyState } from "./types.ts";
 import type {
   VectorCanvasHit,
   VectorCanvasNode,
@@ -240,45 +238,4 @@ export function vectorShapeBounds(
     return { x, y, width: Math.abs(node.x2 - node.x1), height: Math.abs(node.y2 - node.y1) };
   }
   return null;
-}
-
-type FontRole = NonNullable<TypographyState["family"]>;
-
-/** Bundled faces by the name a CSS family list spells them with. */
-const NAMED_ROLES: Readonly<Record<string, FontRole>> = {
-  vt323: "ui",
-  "monaspace krypton": "mono",
-  "share tech mono": "technical",
-  "bitcount single ink": "display",
-};
-
-/** CSS generic families, in the order a role is tried for each. */
-const GENERIC_ROLES: Readonly<Record<string, readonly FontRole[]>> = {
-  monospace: ["mono", "code"],
-  "ui-monospace": ["mono", "code"],
-  serif: ["serif"],
-  "ui-serif": ["serif"],
-  "sans-serif": ["prose"],
-  "system-ui": ["ui"],
-  "ui-sans-serif": ["prose"],
-  cursive: ["handwriting"],
-};
-
-/**
- * The bundled typeface role a text shape's CSS family list draws in, read
- * the way CSS reads a list: the first family the host has wins. A family
- * the host has no face for is passed over, and a list with none at all
- * draws in the UI face.
- */
-export function vectorFontRole(fontFamily: string, has: (role: FontRole) => boolean): FontRole {
-  for (const raw of fontFamily.split(",")) {
-    const name = raw
-      .trim()
-      .replace(/^["']|["']$/g, "")
-      .toLowerCase();
-    const named = NAMED_ROLES[name];
-    if (named && has(named)) return named;
-    for (const role of GENERIC_ROLES[name] ?? []) if (has(role)) return role;
-  }
-  return "ui";
 }

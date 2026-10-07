@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import type { VectorCanvasNode } from "./vector-canvas-contract.ts";
-import {
-  vectorFontRole,
-  vectorHitAt,
-  vectorScenePoint,
-  vectorViewTransform,
-} from "./vector-canvas-geometry.ts";
+import { vectorHitAt, vectorScenePoint, vectorViewTransform } from "./vector-canvas-geometry.ts";
 
 const white = { type: "solid", color: Color.hex("#ffffff") } as const;
 
@@ -113,16 +108,4 @@ test("the topmost painted shape decides the hit, through transforms and groups",
   expect(vectorHitAt(overlay, 50, 153)).toBeNull();
   expect(vectorHitAt(overlay, 305, 5)?.key).toBe("ring");
   expect(vectorHitAt(overlay, 320, 20)).toBeNull();
-});
-
-test("a CSS family list draws in the first bundled face the host has", () => {
-  const has =
-    (...roles: string[]) =>
-    (role: string) =>
-      roles.includes(role);
-  expect(vectorFontRole("VT323, monospace", has("ui", "mono"))).toBe("ui");
-  expect(vectorFontRole("'Share Tech Mono', monospace", has("ui", "mono"))).toBe("mono");
-  expect(vectorFontRole("Georgia, serif", has("ui", "serif"))).toBe("serif");
-  expect(vectorFontRole("Georgia, serif", has("ui"))).toBe("ui");
-  expect(vectorFontRole("sans-serif", has("ui", "prose"))).toBe("prose");
 });

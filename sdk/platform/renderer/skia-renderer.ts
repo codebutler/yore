@@ -328,9 +328,9 @@ export class SkiaTree {
   /** Each mounted rich-text editor's projection of its shared owner. */
   readonly richTexts = new Map<WidgetId, SkiaRichText>();
   editorDrag: { id: WidgetId; pointerId: number } | null = null;
-  /** The VectorCanvas a pointer pressed: its samples follow the pointer
-   *  until it is released, as the DOM's pointer capture does. */
-  vectorDrag: { id: WidgetId; pointerId: number } | null = null;
+  /** The VectorCanvas each pressed pointer pressed: its samples follow that
+   *  pointer until it is released, as the DOM's per-pointer capture does. */
+  readonly vectorDrags = new Map<number, WidgetId>();
   /** The last primary release on a VectorCanvas, for its double-click. */
   vectorRelease: { id: WidgetId; x: number; y: number; time: number; count: number } | null = null;
   richDrag: { id: WidgetId; pointerId: number } | null = null;
@@ -1857,7 +1857,8 @@ export class SkiaWidgetRenderer
       tree.editors.delete(id);
       if (tree.editorDrag?.id === id) tree.editorDrag = null;
     }
-    if (tree.vectorDrag && !attachedSceneNode(tree, tree.vectorDrag.id)) tree.vectorDrag = null;
+    for (const [pointerId, id] of tree.vectorDrags)
+      if (!attachedSceneNode(tree, id)) tree.vectorDrags.delete(pointerId);
     for (const [id, port] of tree.richTexts) {
       if (attachedSceneNode(tree, id)) continue;
       tree.richTexts.delete(id);
@@ -3188,12 +3189,12 @@ export class SkiaWidgetRenderer
     const content = tree.layout.get(id).contentRect;
     const x = point.x - content.left;
     const y = point.y - content.top;
-    const dragging = tree.vectorDrag?.id === id && tree.vectorDrag.pointerId === pointerId;
+    const dragging = tree.vectorDrags.get(pointerId) === id;
     const over = x >= 0 && y >= 0 && x < scene.width && y < scene.height;
     if (!dragging && !over) return false;
     if (sample.type === "down") {
       this.#focus(tree, id, false);
-      tree.vectorDrag = { id, pointerId };
+      tree.vectorDrags.set(pointerId, id);
     }
     const at = vectorScenePoint(scene, x, y);
     const hit = vectorHitAt(scene.overlay, at.x, at.y);
@@ -3236,7 +3237,7 @@ export class SkiaWidgetRenderer
       },
     });
     if (sample.type === "up" || sample.type === "cancel") {
-      if (tree.vectorDrag?.pointerId === pointerId) tree.vectorDrag = null;
+      tree.vectorDrags.delete(pointerId);
     }
     if (sample.type === "up" && button === 0 && tree.scene.has(id)) {
       const now = performance.now();
@@ -4377,11 +4378,8 @@ export class SkiaWidgetRenderer
     const vectorHit = targetWidgets.find(
       (candidate) => tree.scene.get(candidate).kind === "vector-canvas",
     );
-    if (
-      tree.vectorDrag?.pointerId === id ||
-      (vectorHit !== undefined && editingHit === undefined && !tree.vectorDrag)
-    ) {
-      const vectorId = tree.vectorDrag?.id ?? vectorHit!;
+    if (tree.vectorDrags.has(id) || (vectorHit !== undefined && editingHit === undefined)) {
+      const vectorId = tree.vectorDrags.get(id) ?? vectorHit!;
       if (this.#eligible(tree, vectorId) && this.#vectorPointer(tree, vectorId, sample, id))
         return delivered({ type: "consume" });
     }

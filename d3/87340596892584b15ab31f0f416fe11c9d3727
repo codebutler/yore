@@ -1,0 +1,20 @@
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_a6da46ca6a289a::t_3f693b86d1d8aa 1-30,33-113,116-132,134-262
+  s_a6da46ca6a289a::t_c62c3e75062af0 31-32,114-115,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d387340596892584b15ab31f0f416fe11c9d3727",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_be468d58748740 2823,2829-2830,2833,2836,2840
+apps/settings-display/view.ts
+  s_14381e875138e7::t_9f4753fe8f73c7 207,236
+  s_14381e875138e7::t_be468d58748740 194-205,229
+docs/wren/declarations/gui/toolkit.wren
+  s_14381e875138e7::t_be468d58748740 370-373,387-388,391-392,401-402,411-412,424-425
+  s_14381e875138e7::t_a6a4b3d68de090 426
+sdk/gui/internal/widgets/frame.ts
+  s_14381e875138e7::t_6a86d90a578d70 2-6,11,25-28,39-45,51-55,62-80,82,85-88,91,93-95,98-105,117,129,132-133,135-137,140,176-177,194-200,213-218,247,251,253-254,263-281
+  s_14381e875138e7::t_73c55976431a63 257-262
+apps/settings-network/view.ts
+  s_14381e875138e7::t_9f4753fe8f73c7 239-240
+sdk/wren/generated/designer/Frame.ts
+  s_14381e875138e7::t_be468d58748740 148
+sdk/gui/internal/widgets/frame-shape.test.ts
+  s_14381e875138e7::t_be468d58748740 14,17-25,29,32-33,37,41,45,48,51,53
+sdk/gui/internal/widgets/frame-face.ts
+  s_14381e875138e7::t_7487d703232429 1-11
+sdk/wren/generated/gui/toolkit/host.ts
+  s_14381e875138e7::t_be468d58748740 67-69
+sdk/wren/generated/gui/toolkit/Frame.ts
+  s_14381e875138e7::t_be468d58748740 15,31-35,41,53-58,67-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61e0df1e3c332a769224f71aa5c54b67a9e9824a",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,5 +1,60 @@
 # Shared rich-text editing and native Page
 
+## Goal
+
+Copied verbatim from Eric's goal (2026-10-07). Progress against each box is
+tracked in "Goal progress" at the end of this file.
+
+# GOAL: Page on the Skia renderer at 100% parity with Page in the browser
+
+Set by Eric, 2026-10-07. One Page app, one `RichTextEditor` widget, one shared
+editing owner; the Skia renderer is a full realization of it. "Done" means a
+user cannot tell which renderer they are in, apart from pixels within the
+measured text-layout tolerance.
+
+## Definition of done (every box must be checked, with evidence)
+
+1. **Nothing refused.** Skia admission refuses nothing Page can produce:
+   paragraphs, H1–H6, ordered/unordered/nested lists, blockquote, pre/code,
+   tables, horizontal rules, alignment and indentation, links, underline,
+   strikethrough, sub/superscript, every inline font/size/colour/highlight,
+   and every embed (images, FancyText, Clipart). `docs/native-rich-text-editing.md`
+   lists no remaining refusals.
+2. **Full native editing.** Typing, IME composition, Backspace/Delete, Enter
+   and Shift+Enter, Tab in lists/tables; mouse click, drag, double/triple click,
+   Shift+click; keyboard navigation incl. word/line/document; clipboard copy,
+   cut and paste (plain + rich, sanitized); undo/redo; find and replace with
+   highlighting; link insert/edit/open; embed insert/select/resize/delete;
+   drag and drop of text and files.
+3. **Every Page command and export** works natively: Markdown, HTML, PDF,
+   Print, word/character counts, document-window menu, versions/revert,
+   drafts, rename-follow, close prompts.
+4. **Collaboration** (YoreLink share/join) works with a Skia-renderer Page as
+   host and as peer, interoperating with a browser Page.
+5. **Accessibility** tree exposed natively; the 0.21px letter-spacing SkParagraph
+   patch landed (fork-first per vendoring rules).
+6. **Known bugs fixed:** browser status-bar word/char count mismatch (20/140 vs
+   23/146 — check main first); Skia toolbar dropdown carets drawn over labels.
+7. **Verified in both renderers:** every `docs/repros/page-*.mjs` journey runs
+   against the browser and the native desktop; native GPU journeys cover typing,
+   IME, selection, clipboard, find, embeds, export and share; side-by-side
+   screenshots for every block type in light and dark.
+8. **Shipped:** each step is its own PR with CI green, review threads resolved,
+   blog post per CLAUDE.md, merged to main.
+
+Physical keyboard/mouse/IME verification on real hardware is the one item
+that may be listed as "for Eric to confirm" — everything else is proven with
+SDL-level events in tests.
+
+## Already decided
+
+- Keep #1488's shared file-opener change (failed opens show "Can't open"
+  instead of the crash screen) — Eric did not veto it.
+- No native-only app or code path in `apps/page`; no app-specific branches
+  below the app; Bun-first; `sdk/platform/vendors/` CSS/DOM untouched.
+
+## Inventory
+
 This is the implementation inventory for the authorized stacked follow-on to
 [Text #1400](https://github.com/codebutler/pc/pull/1400). It is not a completion
 report or a claim that native Page works. The master native epic #1264 remains

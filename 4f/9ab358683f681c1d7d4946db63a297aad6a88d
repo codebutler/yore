@@ -1,0 +1,89 @@
+scripts/native/native-desktop-value-adapter.test.ts
+  s_a6da46ca6a289a::t_f00d6a45be3175 165
+sdk/platform/renderer/frame-defaults.ts
+  s_a6da46ca6a289a::t_143ee31173c54d 60-62,64-67,69
+  s_a6da46ca6a289a::t_a1590e35154a66 1,63,68
+sdk/gui/internal/widgets/window.ts
+  s_a6da46ca6a289a::t_0e7d612f9ebe6b 27,222-226,298-299,1318-1326
+  s_a6da46ca6a289a::t_20bc803f80fd57 1327
+apps/calc/skia-renderer.test.ts
+  s_a6da46ca6a289a::t_f00d6a45be3175 643,737
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_a6da46ca6a289a::t_f00d6a45be3175 37,196,279,376
+sdk/system/windows/internal/activation.test.ts
+  s_a6da46ca6a289a::t_f00d6a45be3175 50
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_a6da46ca6a289a::t_f00d6a45be3175 200
+sdk/system/windows/internal/window-actions.ts
+  s_a6da46ca6a289a::t_e97cc2439d3703 137,141
+  s_a6da46ca6a289a::t_551c635cbcf259 333-334,337
+sdk/gui/widget-kernel.ts
+  s_a6da46ca6a289a::t_c8808b5997751d 318,2442
+sdk/platform/renderer/skia-renderer.ts
+  s_a6da46ca6a289a::t_c8808b5997751d 5207
+  s_a6da46ca6a289a::t_138033f2244f50 139
+  s_a6da46ca6a289a::t_a1590e35154a66 140-144,682
+  s_a6da46ca6a289a::t_fdb23d76582029 2315-2319
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_a6da46ca6a289a::t_551c635cbcf259 20,188
+sdk/system/windows/internal/window-state.test.ts
+  s_a6da46ca6a289a::t_8584beba06b93a 5,7-14,16-17
+sdk/platform/renderer/scene-layout.ts
+  s_a6da46ca6a289a::t_a1590e35154a66 10,69-70,101,407-413,543
+sdk/gui/internal/mounted-window-state.test.ts
+  s_a6da46ca6a289a::t_dc131c58722203 20
+sdk/system/windows.test.ts
+  s_a6da46ca6a289a::t_f00d6a45be3175 154
+sdk/gui/internal/mounted-window-state.ts
+  s_a6da46ca6a289a::t_c8808b5997751d 83
+sdk/gui/internal/widgets/window.test.ts
+  s_a6da46ca6a289a::t_dc131c58722203 306
+sdk/platform/renderer/window-frame-contract.ts
+  s_a6da46ca6a289a::t_fdb23d76582029 475-477,484-487
+  s_a6da46ca6a289a::t_c8808b5997751d 337-339
+sdk/platform/renderer/skia-painter.ts
+  s_a6da46ca6a289a::t_b45ed09a040234 29
+  s_a6da46ca6a289a::t_a1590e35154a66 1232-1234
+sdk/system/windows/internal/index.ts
+  s_a6da46ca6a289a::t_551c635cbcf259 263,268
+  s_adb950252e8aae::t_b2dc9d1c6ae390 10
+sdk/platform/renderer/skia-progress.test.ts
+  s_a6da46ca6a289a::t_dc131c58722203 250
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_a6da46ca6a289a::t_4c398c567968b1 169
+  s_a6da46ca6a289a::t_b45ed09a040234 1432,1486-1487,1537
+  s_a6da46ca6a289a::t_fdb23d76582029 1327-1332
+  s_a6da46ca6a289a::t_0672b03db70832 41,44,170-171,173,176,179
+sdk/platform/renderer/dom/window.ts
+  s_a6da46ca6a289a::t_2f527913c8bbcf 131
+  s_a6da46ca6a289a::t_e01a5ed75ed19a 127-130
+sdk/system/desktops.ts
+  s_a6da46ca6a289a::t_e01a5ed75ed19a 37,44
+sdk/system/windows/internal/cluster.ts
+  s_a6da46ca6a289a::t_d5a7e4917dd927 243-246
+  s_a6da46ca6a289a::t_0ca00a60baa9fb 379,400,403,421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f9ab358683f681c1d7d4946db63a297aad6a88d",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

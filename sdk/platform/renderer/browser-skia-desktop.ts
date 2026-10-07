@@ -1,24 +1,24 @@
-import { createBrowserCanvasKitLoader, createCanvasPresentation } from "../canvas-presentation.ts";
-import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
-import { createBrowserUiServices } from "./browser-ui-services.ts";
-import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
-import { cssCursor } from "./css-cursor.ts";
-import { SkiaText } from "../skia-text.ts";
+import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
+import { loadCoreFontAssets, requireNativeFontRoles } from "../font-assets.ts";
+import { createBrowserUiServices } from "./dom/browser-ui-services.ts";
+import { requestCanvasPointerStreamCapture } from "./dom/canvas-ui-environment.ts";
+import { cssCursor } from "./dom/css-cursor.ts";
+import { SkiaText } from "./skia-text.ts";
 import {
   createSkiaDesktopEnvironment,
   type SkiaDesktopEnvironment,
   type SkiaDesktopGeometry,
-} from "../skia-desktop-environment.ts";
-import type { SkiaKeyDelivery } from "../skia-desktop-queries.ts";
-import { UiKeyboard } from "../../ui-keyboard.ts";
-import { isApplePlatform } from "../../system-info.ts";
+} from "./skia-desktop-environment.ts";
+import type { SkiaKeyDelivery } from "./skia-desktop-queries.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
+import { isApplePlatform } from "../system-info.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
   DesktopWheelSample,
-} from "../../desktop-input-routing.ts";
-import type { KeyDispatchResult } from "../../keyboard.ts";
-import type { EventModifiers, Rect } from "../types.ts";
+} from "../desktop-input-routing.ts";
+import type { KeyDispatchResult } from "../keyboard.ts";
+import type { EventModifiers } from "./types.ts";
 
 // The browser host for the Skia desktop: the whole desktop drawn into one
 // full-page CanvasKit canvas — the realization the native host draws into its
@@ -159,7 +159,24 @@ export async function createBrowserSkiaDesktop(document: Document): Promise<Brow
       presentation = null;
     });
 
+    // Whether a Skia editor holds focus, read from the renderer like the
+    // native host's pump does: a window raised back to the front regains its
+    // editor without a new focus change, so no callback reports it.
     let editing = false;
+    let live: SkiaDesktopEnvironment | null = null;
+    const syncEditing = () => {
+      const target = live?.renderer.editingTarget() ?? null;
+      editing = target !== null;
+      if (target?.caret) {
+        field.style.left = `${target.caret.left}px`;
+        field.style.top = `${target.caret.top}px`;
+        field.style.height = `${Math.max(1, target.caret.height)}px`;
+      }
+      const active = document.activeElement;
+      if (editing) {
+        if (active === canvas || active === document.body) field.focus({ preventScroll: true });
+      } else if (active === field) canvas.focus({ preventScroll: true });
+    };
     const host: SkiaDesktopEnvironment = await createSkiaDesktopEnvironment({
       kit,
       editingHost: {
@@ -173,17 +190,7 @@ export async function createBrowserSkiaDesktop(document: Document): Promise<Brow
           });
           return true;
         },
-        textInput(rect: Rect | null, active?: boolean) {
-          editing = active === true;
-          if (rect) {
-            field.style.left = `${rect.left}px`;
-            field.style.top = `${rect.top}px`;
-            field.style.height = `${Math.max(1, rect.height)}px`;
-          }
-          if (editing) {
-            if (document.activeElement !== field) field.focus({ preventScroll: true });
-          } else if (document.activeElement === field) canvas.focus({ preventScroll: true });
-        },
+        textInput: () => syncEditing(),
       },
       text: { ownership: "supplied", value: text },
       services: {
@@ -200,13 +207,16 @@ export async function createBrowserSkiaDesktop(document: Document): Promise<Brow
             present() {
               frame.surface.flush();
               frame.present();
+              syncEditing();
             },
             release() {},
           };
         },
       },
     });
+    live = host;
     cleanups.push(async () => {
+      live = null;
       const failures: unknown[] = [];
       try {
         host.dispose();
@@ -316,7 +326,9 @@ export async function createBrowserSkiaDesktop(document: Document): Promise<Brow
                 // Already released by the browser.
               }
           }
-          if (type === "down" && !editing) canvas.focus({ preventScroll: true });
+          syncEditing();
+          if (type === "down" && !editing && document.activeElement !== canvas)
+            canvas.focus({ preventScroll: true });
           syncCursor(at.x, at.y);
         }
       };
@@ -384,6 +396,7 @@ export async function createBrowserSkiaDesktop(document: Document): Promise<Brow
           if (event.key === "Tab") event.preventDefault();
         } finally {
           delivering = null;
+          syncEditing();
         }
       };
       listen(view, "keydown", key, { capture: true });

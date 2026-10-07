@@ -4,7 +4,7 @@
 // obstacle reads over its retained trees, the retained boot curtain, the
 // shared desktop runtime with no DOM window root, and the shared input
 // router. Storage, identity and files are the browser's own bootstraps.
-import { createBrowserSkiaDesktop } from "../sdk/platform/renderer/dom/browser-skia-desktop.ts";
+import { createBrowserSkiaDesktop } from "../sdk/platform/renderer/browser-skia-desktop.ts";
 import {
   readSkiaDesktopObstacles,
   skiaControlBounds,

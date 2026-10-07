@@ -9,6 +9,11 @@ import { SkiaRichDocument, type RichParagraphPlan } from "./skia-rich-document.t
 import { skiaRichParagraphPlan } from "./skia-rich-plan.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
+import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
+
+// The window body's letter spacing is a length once computed (0.42px), and
+// every block of the document inherits that length, whatever its font size.
+const inheritedLetterSpacing = WINDOW_TYPOGRAPHY.letterSpacing * WINDOW_TYPOGRAPHY.size;
 
 const html = "http://www.w3.org/1999/xhtml";
 const tags = new Set(["P", "DIV", "SPAN", "BR", "B", "STRONG", "I", "EM", "FONT", "SMALL", "BIG"]);
@@ -143,7 +148,11 @@ export async function prepareSkiaRichProfile(
     );
     plans.push({
       ...result.plan,
-      style: { ...result.plan.style, wordBreak: "normal" },
+      style: {
+        ...result.plan.style,
+        wordBreak: "normal",
+        letterSpacing: inheritedLetterSpacing / item.computed.size,
+      },
       collapseEmpty: item.path.length > 0 && item.source.hardBreaks.length === 0,
     });
     result.missingFamilies.forEach((name) => missing.add(name));

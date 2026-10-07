@@ -3522,3 +3522,15 @@ request the face's normal weight (the `wght` variation still carries the
 weight, so a variable fallback face is unaffected). The styled-text test now
 asserts the exact contract — bold ink equals the regular ink unioned with
 itself shifted one pixel right — and fails on the previous emboldened output.
+
+### Inherited letter spacing in the native profile
+
+Measured in Page (`docs/repros/rich-block-margins.mjs`): every block, headings
+included, computes `letter-spacing: 0.42px` — the window body's 0.03em at
+14px, inherited as a length. The native profile now passes that length
+(as a per-paragraph em factor of its own size), so line widths and wrapping
+include it. Known gap: SkParagraph's `TextLine` shifts each line right by
+half the letter spacing (a Flutter compatibility shift marked "must be
+removed" upstream), so native carets and glyphs sit 0.21px right of
+Chromium's. Removing it needs another reviewed SkParagraph patch flag and a
+CanvasKit/native rebuild; the native viewport test pins the shift until then.

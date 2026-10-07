@@ -1,0 +1,31 @@
+sdk/platform/native/audio/output.test.ts
+  s_282bde6ee11cbc::t_61b223e357871b 198,202-204
+sdk/platform/audio-synth.ts
+  s_282bde6ee11cbc::t_61b223e357871b 33-40
+sdk/platform/tone-renderer.ts
+  s_282bde6ee11cbc::t_0febba803c097b 67-88,94-96,100-101,103
+  s_282bde6ee11cbc::t_89b452aa1610d2 97-98,102
+  s_282bde6ee11cbc::t_61b223e357871b 92
+  s_282bde6ee11cbc::t_1c673d4480656f 93
+sdk/platform/audio.ts
+  s_282bde6ee11cbc::t_61b223e357871b 76-79,83-97
+sdk/platform/tone-renderer.test.ts
+  s_282bde6ee11cbc::t_89b452aa1610d2 72,76
+  s_282bde6ee11cbc::t_e146d3bbde84b2 134-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "424eb1552ff20fc768108d16a60cd2a38ede570f",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

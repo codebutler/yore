@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { documentText, documentInlines, markdownDocument, type Block } from "./styled-document.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { MarkdownView } from "./internal/widgets/markdown-view.ts";
-import { run } from "./styled-text.ts";
+import { run, markdown } from "./styled-text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
 
@@ -253,4 +254,20 @@ test("image links bubble to document handlers and otherwise open through the hos
   expect(seen).toEqual(["help://text"]);
   expect(links).toEqual(["help://text"]);
   environment.dispose();
+});
+
+test("document inline formatting keeps the same child precedence as text runs", () => {
+  const source = "[**bold** and *italic*](https://example.test)";
+  const view = new MarkdownView(markdownDocument(source));
+  const text = new Text(markdown(source));
+  const actual = view.childNodes[0].state.content.styledText!;
+  const expected = text.state.content.styledText!;
+  expect(actual.text).toBe(expected.text);
+  expect(
+    actual.ranges.map((range) => ({ ...range, link: actual.links[range.link!]?.href })),
+  ).toEqual(
+    expected.ranges.map((range) => ({ ...range, link: expected.links[range.link!]?.href })),
+  );
+  view.dispose();
+  text.dispose();
 });

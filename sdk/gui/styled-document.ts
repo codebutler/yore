@@ -292,7 +292,7 @@ function inline(tokens: readonly BlockToken[] | undefined): Run {
         };
         walk(
           token.tokens,
-          (text) => style(format(text)),
+          (text) => style(format(run(text))),
           token.type === "link" ? token.href : href,
         );
       } else pending.push(style(run(...inlineRuns([token]))));

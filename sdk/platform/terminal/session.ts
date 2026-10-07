@@ -1,5 +1,7 @@
+import type { WidgetId } from "../renderer/types.ts";
+export type TerminalSessionId = WidgetId | symbol;
 import { loadTerminalKeyEncoder, type TerminalKeyEncoder } from "./key-encoder.ts";
-import { createModuleWorker } from "../make-worker.ts";
+import { workerHost, type OwnedWorker } from "../worker-host.ts";
 import { TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { isInteractiveTerminal } from "./options.ts";
 import type {
@@ -23,6 +25,7 @@ import type { TerminalSurfaceEvents } from "./events.ts";
 export class TerminalSession {
   readonly fontSize: number;
   readonly worker: Worker;
+  readonly #owned: OwnedWorker;
   grid: TerminalGrid | null = null;
   size: TerminalSurfaceSize = { cols: 80, rows: 24 };
   cellWidth = 8;
@@ -42,14 +45,18 @@ export class TerminalSession {
     public paint: (grid: TerminalGrid) => void,
     colors: TerminalColors,
   ) {
+    this.#owned = workerHost().createModuleWorker(new URL("./worker.ts", import.meta.url));
+    this.worker = this.#owned.worker;
+    this.#owned.signal.addEventListener("abort", () => this.#fail("Terminal worker stopped"), {
+      once: true,
+    });
     void loadTerminalKeyEncoder()
       .then((encoder) => {
-        if (this.#disposed) encoder.dispose();
+        if (this.#disposed || this.#failed) encoder.dispose();
         else this.#encoder = encoder;
       })
       .catch(() => {});
     this.fontSize = isInteractiveTerminal(options) ? TERMINAL_FONT_SIZE : (options.fontSize ?? 15);
-    this.worker = createModuleWorker(new URL("./worker.ts", import.meta.url));
     this.worker.onmessage = ({ data }: { data: TerminalOutput }) => this.#receive(data);
     this.worker.onerror = (event) => this.#fail(event.message || "Terminal worker stopped");
     this.send({
@@ -162,7 +169,9 @@ export class TerminalSession {
   #fail(message: string) {
     if (this.#disposed || this.#failed) return;
     this.#failed = true;
-    this.worker.terminate();
+    this.#encoder?.dispose();
+    this.#encoder = null;
+    void this.#owned.dispose();
     this.events.onError(message);
   }
   viewport(): TerminalViewport {
@@ -193,7 +202,7 @@ export class TerminalSession {
   dispose() {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.worker.terminate();
+    void this.#owned.dispose();
     this.#encoder?.dispose();
     this.#encoder = null;
     this.grid = null;
@@ -202,9 +211,9 @@ export class TerminalSession {
 
 // Retain the session across renderer/root adoption in the same commit. A
 // painter owns a subscription, not the lifetime of the byte stream.
-const sessions = new Map<unknown, { session: TerminalSession; owner: object | null }>();
+const sessions = new Map<TerminalSessionId, { session: TerminalSession; owner: object | null }>();
 export function acquireTerminalSession(
-  key: unknown,
+  key: TerminalSessionId,
   options: TerminalSurfaceState,
   events: TerminalSurfaceEvents,
   paint: (grid: TerminalGrid) => void,

@@ -1,5 +1,9 @@
 // DOM realization of the shared worker-owned VT grid. No VT parser lives here.
-import { acquireTerminalSession, type TerminalSession } from "../../terminal/session.ts";
+import {
+  acquireTerminalSession,
+  type TerminalSession,
+  type TerminalSessionId,
+} from "../../terminal/session.ts";
 import { terminalHex, terminalRuns } from "../../terminal/paint.ts";
 import type { TerminalGrid, TerminalColors } from "../../terminal/grid.ts";
 import type { TerminalSurfaceEvents } from "../../terminal/events.ts";
@@ -61,7 +65,7 @@ export class TerminalSurface {
     host: HTMLElement,
     state: TerminalSurfaceState,
     events: TerminalSurfaceEvents,
-    identity: unknown = {},
+    identity: TerminalSessionId = Symbol(),
   ) {
     this.#host = host;
     this.#ctx = this.#canvas.getContext("2d")!;
@@ -246,6 +250,7 @@ export class TerminalSurface {
           this.#session.send({
             type: "pointer",
             kind,
+            time: event.timeStamp,
             ...point,
             button: kind === "move" ? (event.buttons ? 0 : 3) : event.button,
             shift: event.shiftKey,
@@ -256,20 +261,6 @@ export class TerminalSurface {
         },
         { signal },
       );
-    this.#canvas.addEventListener(
-      "click",
-      (event) => {
-        if (event.detail >= 2) {
-          const point = this.#point(event);
-          this.#session.send({
-            type: "select-unit",
-            point: { ...point, row: (this.#session.grid?.top ?? 0) + point.row },
-            unit: event.detail >= 3 ? "line" : "word",
-          });
-        }
-      },
-      { signal },
-    );
     this.#canvas.addEventListener(
       "wheel",
       (event) => {

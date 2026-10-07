@@ -3,7 +3,11 @@ import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { Rect, RgbColor, TerminalKey, TerminalSurfaceState } from "./types.ts";
 import type { TerminalSurfaceEvents } from "../terminal/events.ts";
-import { acquireTerminalSession, type TerminalSession } from "../terminal/session.ts";
+import {
+  acquireTerminalSession,
+  type TerminalSession,
+  type TerminalSessionId,
+} from "../terminal/session.ts";
 import { terminalRuns } from "../terminal/paint.ts";
 import { ANSI_DARK, ANSI_LIGHT } from "../terminal/palette.ts";
 import type { ThemePalette } from "../theme-palette.ts";
@@ -32,7 +36,7 @@ export class SkiaTerminal {
     invalidate: () => void,
     readonly palette: ThemePalette,
     readonly dark: boolean,
-    identity: unknown = {},
+    identity: TerminalSessionId = Symbol(),
   ) {
     this.#blink = new CaretBlink(invalidate);
     const lease = acquireTerminalSession(identity, state, events, () => invalidate(), {
@@ -81,6 +85,11 @@ export class SkiaTerminal {
   }
   focus(focused: boolean) {
     this.focused = focused;
+    if (!focused) {
+      this.#pendingKey = null;
+      this.preedit = "";
+      this.#scrollDrag = null;
+    }
     this.#blink.enable(focused);
     this.session.send({ type: "focus", focused });
   }
@@ -91,6 +100,7 @@ export class SkiaTerminal {
       this.#pendingKey = key;
       return false;
     }
+    if (key.kind === "down") this.#pendingKey = null;
     this.session.send({ type: "key", key });
     return true;
   }
@@ -143,6 +153,7 @@ export class SkiaTerminal {
     this.session.send({
       type: "pointer",
       kind,
+      time: performance.now(),
       column: Math.max(
         0,
         Math.min(this.session.size.cols - 1, Math.floor(x / this.session.cellWidth)),

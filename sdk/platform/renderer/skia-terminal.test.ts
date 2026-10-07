@@ -1,4 +1,13 @@
-import { expect, test } from "bun:test";
+import { bindWorkerHost } from "../worker-host.ts";
+import { nativeWorkerHost } from "../native/worker-host.ts";
+let releaseWorkers: (() => Promise<void>) | undefined;
+beforeEach(() => {
+  releaseWorkers = bindWorkerHost(nativeWorkerHost);
+});
+afterEach(async () => {
+  await releaseWorkers?.();
+});
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -114,6 +123,30 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
       },
     });
     await until(() => data.includes("\r"));
+    const key = {
+      kind: "down",
+      key: "a",
+      code: "KeyA",
+      keyCode: 65,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+    } as const;
+    const before = data.length;
+    expect(port.key(key)).toBe(false);
+    port.textInput("a");
+    await until(() => data.length > before);
+    expect(data.slice(before)).toEqual(["a"]);
+    port.textInput("にほ", true);
+    expect(port.composing).toBe(true);
+    port.textInput("日本");
+    await until(() => data.includes("日本"));
+    expect(port.composing).toBe(false);
   } finally {
     mounted.dispose();
     text.dispose();

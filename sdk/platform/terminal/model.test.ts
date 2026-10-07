@@ -11,6 +11,7 @@ afterEach(() => {
 });
 async function create(cols = 20, rows = 5, interactive = true) {
   const events: TerminalOutput[] = [];
+  let revisions = 0;
   const model = new TerminalModel(
     new Ghostty(await WebAssembly.instantiate(wasm, {})),
     {
@@ -25,12 +26,14 @@ async function create(cols = 20, rows = 5, interactive = true) {
       colors: { foreground: 0x111111, background: 0xffffff, cursor: 0x123456, palette: [] },
     },
     (event) => events.push(event),
-    () => {},
+    () => {
+      revisions++;
+    },
   );
   models.push(model);
   const write = (text: string) =>
     model.input({ type: "write", bytes: new TextEncoder().encode(text) });
-  return { model, write, events };
+  return { model, write, events, revisions: () => revisions };
 }
 test("one VT emits closed cells, resolved colors, graphemes and cursor state", async () => {
   const { model, write } = await create();
@@ -167,4 +170,53 @@ test("console options keep raw LF and do not opt into desktop OSC effects", asyn
   expect(grid.marks).toEqual([]);
   expect(grid.cursor.blinking).toBe(false);
   expect(events).toEqual([]);
+});
+
+test("double and triple clicks select words and lines in the shared model", async () => {
+  const { model, write } = await create();
+  write("hello world");
+  const pointer = {
+    type: "pointer",
+    column: 7,
+    row: 0,
+    button: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+  } as const;
+  for (const time of [1000, 1100]) {
+    model.input({ ...pointer, kind: "down", time });
+    model.input({ ...pointer, kind: "up", time: time + 20 });
+  }
+  expect(model.snapshot().selection?.text).toBe("world");
+  model.input({ ...pointer, kind: "down", time: 1200 });
+  model.input({ ...pointer, kind: "up", time: 1220 });
+  expect(model.snapshot().selection?.text).toBe("hello world");
+});
+
+test("bare URLs cross soft wraps and explicit OSC 8 links keep their own target", async () => {
+  const { model, write } = await create(16, 4);
+  write("https://example.com/path\n\x1b]8;;https://target.test\x07https://label\x1b]8;;\x07");
+  const grid = model.snapshot();
+  expect(grid.lines[0][0].link).toBe("https://example.com/path");
+  expect(grid.lines[1][0].link).toBe("https://example.com/path");
+  expect(grid.lines[2][0].link).toBe("https://target.test");
+  write("\x1b[2;1Horg/new\x1b[K");
+  expect(model.snapshot().lines[0][0].link).toBe("https://example.org/new");
+});
+
+test("synchronized output publishes once after the program ends its update", async () => {
+  const { model, write, revisions } = await create();
+  write("\x1b[?2026hfirst");
+  write(" second");
+  expect(revisions()).toBe(0);
+  write("\x1b[?2026l");
+  expect(revisions()).toBe(1);
+  expect(
+    model
+      .snapshot()
+      .lines[0].slice(0, 12)
+      .map((c) => c.text)
+      .join(""),
+  ).toBe("first second");
 });

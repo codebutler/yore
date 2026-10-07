@@ -54,7 +54,7 @@ scope.onmessage = ({ data: message }) => {
         model = new TerminalModel(ghostty, data, emit, invalidate);
         for (const input of pending) if (input.type !== "init") model.input(input);
         pending = [];
-        invalidate();
+        model.invalidate();
       })
       .catch((error) => emit({ type: "error", message: String(error) }));
   } else if (model) {

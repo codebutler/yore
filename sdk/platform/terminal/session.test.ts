@@ -1,4 +1,13 @@
-import { expect, test } from "bun:test";
+import { bindWorkerHost } from "../worker-host.ts";
+import { nativeWorkerHost } from "../native/worker-host.ts";
+let releaseWorkers: (() => Promise<void>) | undefined;
+beforeEach(() => {
+  releaseWorkers = bindWorkerHost(nativeWorkerHost);
+});
+afterEach(async () => {
+  await releaseWorkers?.();
+});
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { acquireTerminalSession } from "./session.ts";
 import type { TerminalSurfaceEvents } from "./events.ts";
 const colors = { foreground: 0, background: 0xffffff, cursor: 0, palette: [] };
@@ -31,7 +40,7 @@ function events(data: string[]): TerminalSurfaceEvents {
   };
 }
 test("renderer adoption retains the VT and retires only the final subscription", async () => {
-  const id = {},
+  const id = Symbol(),
     first: string[] = [],
     second: string[] = [];
   const a = acquireTerminalSession(id, { mode: "interactive" }, events(first), () => {}, colors);
@@ -78,4 +87,27 @@ test("renderer adoption retains the VT and retires only the final subscription",
     await Promise.resolve();
   }
   expect(a.session.grid).toBeNull();
+});
+
+test("host shutdown retires the terminal worker and reports its loss once", async () => {
+  const failures: string[] = [];
+  const callbacks = events([]);
+  callbacks.onError = (message) => failures.push(message);
+  const lease = acquireTerminalSession(
+    Symbol(),
+    { mode: "interactive" },
+    callbacks,
+    () => {},
+    colors,
+  );
+  try {
+    await until(() => !!lease.session.grid);
+    await releaseWorkers!();
+    lease.session.send({ type: "write", bytes: new TextEncoder().encode("too late") });
+    expect(failures).toEqual(["Terminal worker stopped"]);
+  } finally {
+    lease.release();
+    await Promise.resolve();
+  }
+  expect(lease.session.grid).toBeNull();
 });

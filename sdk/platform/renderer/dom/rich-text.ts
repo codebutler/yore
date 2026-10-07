@@ -1,5 +1,6 @@
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
+import { richContextMenuTarget } from "../rich-context-target.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import type {
@@ -1933,28 +1934,30 @@ export class RichTextSurface {
       // A keyboard-invoked menu reports (0, 0) or the focus point; only a
       // pointer press moves the caret.
       const fromPointer = e.button === 2 || e.detail > 0 || e.clientX !== 0 || e.clientY !== 0;
+      let selection = this.selection();
+      let moved = false;
       if (fromPointer && !embedEl) {
-        const at = this.offsetAtPoint(e.clientX, e.clientY);
-        const current = this.selection();
-        const inside =
-          current != null &&
-          current.from !== current.to &&
-          at != null &&
-          at >= Math.min(current.from, current.to) &&
-          at <= Math.max(current.from, current.to);
-        if (at != null && !inside) this.select({ from: at, to: at });
+        const place = richContextMenuTarget(selection, this.offsetAtPoint(e.clientX, e.clientY));
+        if (place.move) {
+          this.select(place.move);
+          // A shared owner applies the move asynchronously; the menu reads the
+          // requested caret, not the range the owner still reports.
+          selection = place.selection;
+          moved = true;
+        }
       }
-      const selection = this.selection();
       const caret = selection ? Math.min(selection.from, selection.to) : null;
       const handled = fn({
         clientX: e.clientX,
         clientY: e.clientY,
         modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey },
         selection,
-        selectedText: this.selectedText(),
+        selectedText: moved ? "" : this.selectedText(),
         link: caret == null ? null : this.linkAt(caret),
         embed: embedEl ? this.infoFor(embedEl, this.offsetOfEmbed(embedEl)) : null,
-        editable: this.editor.getAttribute("contenteditable") === "true",
+        // The logical state: a shared owner keeps the projection itself inert
+        // (contenteditable=false) while its hidden input is writable.
+        editable: this.editable,
       });
       if (handled) {
         e.preventDefault();

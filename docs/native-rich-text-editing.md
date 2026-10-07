@@ -3585,3 +3585,26 @@ transform or extra spacing. The native compiler dropped its adaptive H1 tint
 and now admits H2 (`<p>a</p><h2>Two</h2><p>b</p><h1>One</h1><h2>Two</h2><p>z</p>`:
 Chromium tops 16 / 47.14 / 83.66 / 117.25 / 165.19 / 201.70, native within
 0.1px). Blockquote and pre remain rejected.
+
+### Review follow-ups (PR #1482)
+
+Measured with `docs/repros/page-review-threads.mjs` in Page (trusted keys via
+raw CDP, both `navigator.platform` paths):
+
+- **Undo shortcuts run once.** The toolkit keyboard router delivers a key in
+  the window's capture phase (`ui-keyboard.ts` → `input-routing-scope.ts`), so
+  Page's `onKeys` handles Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y first and
+  prevents the event; the input receiver returns on `defaultPrevented`. Every
+  chord applied exactly one history step and one `historyAction`. When Page's
+  history is disabled (a live share) it does not prevent, and the receiver's
+  own undo is the only one. No change.
+- **Context menus see the logical editable state.** A shared owner keeps the
+  projection `contenteditable=false` while its hidden input is writable; the
+  menu sample read that attribute, so Cut/Paste/Bold/Italic/Link were disabled
+  in every writable Page. It now reads the editor's `editable` state.
+- **A right-click outside the selection reports the moved caret.** The shared
+  owner applies the move asynchronously, so the sample still carried the old
+  range (Copy offered the previously selected text). The menu now reads the
+  requested caret (`richContextMenuTarget`, `rich-context-target.ts`, unit
+  tested); the select is queued before any menu command, so later commands act
+  on it.

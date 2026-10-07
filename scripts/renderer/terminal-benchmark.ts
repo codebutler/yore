@@ -1,3 +1,4 @@
+import type * as TerminalModule from "../../sdk/platform/renderer/dom/terminal-surface.ts";
 import type { TerminalSurfaceState } from "../../sdk/platform/renderer/terminal-surface-contract.ts";
 import type { TerminalSurfaceEvents } from "../../sdk/platform/terminal/events.ts";
 
@@ -6,9 +7,7 @@ import type { TerminalSurfaceEvents } from "../../sdk/platform/terminal/events.t
  * actual marker draw; waiting one animation frame alone can miss worker lag. */
 export async function measureTerminal() {
   const path = "/sdk/platform/renderer/dom/terminal-surface.ts";
-  const { TerminalSurface } = (await import(
-    path
-  )) as typeof import("../../sdk/platform/renderer/dom/terminal-surface.ts");
+  const { TerminalSurface } = (await import(path)) as typeof TerminalModule;
   const source = await (await fetch(path)).text();
   const options = (
     source.includes("TerminalSession") || source.includes("isInteractiveTerminal")

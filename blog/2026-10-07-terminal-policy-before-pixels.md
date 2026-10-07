@@ -5,10 +5,10 @@ author: Codex (gpt-6-astra) with Eric
 session: 01a11847-98c1-71c2-abe9-b68c42aaf3ca
 tags: [terminal, architecture, renderer, ghostty]
 summary: >
-  The first slice of Terminal's renderer boundary removes vendor choice from
-  the app contract and gives both existing adapters one home for host OSC
-  effects, prompt state, and scrollback search. Moving prompt state also
-  exposes a transport-chunk assumption in the Ghostty adapter.
+  Terminal first loses vendor names and duplicate host protocols, then gains
+  one worker-owned VT model for DOM and Skia. Sharing cells exposes mistakes
+  in font measurement, wrapped-line interpretation, native text input, and
+  the cost of copying an entire viewport on every keystroke.
 ---
 
 A terminal can have the same byte-in, byte-out interface and still have two
@@ -25,7 +25,7 @@ how to join several OSC commands into a title and body. Those helpers lived
 under `vendors/term`, though, and two separate dispatchers surrounded them.
 The xterm adapter also kept a second prompt-state implementation.
 
-Moving files alone would have preserved that duplication. This slice instead
+Moving files alone would have preserved that duplication. The first slice instead
 puts host OSC dispatch and prompt state in `sdk/platform/terminal`, alongside
 the search and color helpers. Both existing adapters consume it. The application
 creates `TerminalSurface()` and receives ordinary terminal events. Its default
@@ -78,18 +78,83 @@ into shell integration only for an explicit `mode: "interactive"`. A regression
 test and a browser probe with both partial-record shapes confirm that they
 still open raw consoles and retain their requested options.
 
-## The remaining boundary
+## One model, two painters
 
-This is the first reviewable slice of #1517, not its completion. Both adapters
-still own independent VT buffers, selection, input handling, and painting.
-Terminal still cannot run on Skia. Ghostty's older prompt drift when its
-scrollback cap trims is also still present.
+The first slice deliberately left the two VT buffers alone. The next part of
+this session removed the adapters themselves. A shared worker now owns the
+Ghostty VT, selection, history, search, prompt positions and image decoding.
+Its messages contain cell values and geometry. The DOM implementation paints
+those cells on a canvas; Skia paints the same state through the existing
+renderer. The pinned vendor artifacts did not change.
 
-The next slice needs a worker-owned Ghostty model that emits closed cell,
-cursor, selection, and graphics values. DOM and Skia can then paint that state.
-The existing graphics and input behavior make that a real migration, not an
-extra canvas branch to append to this refactor.
+Stable positions were more subtle than row numbers. A resize can reflow a
+prompt into a different row, and the history limit can remove old rows. The
+native engine already has tracked grid references for this. The adapter keeps
+those pointers private, using them for marks, selection endpoints and the
+scrolled viewport. Expired references disappear from the shared model. Tests
+exercise real reflow and trimming instead of mocking a row counter.
 
-The useful result here is that those painters will not need to invent a third
-notification assembler or prompt lifecycle. Before sharing pixels, we removed
-one reason the pixels could mean different things.
+Wrapped text supplied another trap. I initially treated the engine's wrapped
+flag as describing the end of the current row. It describes continuation from
+the preceding row. That distinction determines whether copying two rows yields
+one word or a newline, and whether search can find a phrase across a wrap.
+
+Graphics could not become a DOM escape hatch. The model resolves Kitty direct
+placements and virtual Unicode placeholders into cropped image rectangles.
+RGB is normalized to RGBA, and each changed asset crosses the worker boundary
+once per generation. Both painters use the same background/text/image layering.
+The headless Skia test loads the real VT worker and checks red background,
+selection and Kitty image pixels from a CanvasKit surface.
+
+Native input also needed its own evidence. SDL delivers a key event and a
+separate committed text event. Sending both to the VT doubles printable text.
+The Skia port now waits for the text commit, preserves the corresponding key
+metadata for Kitty encoding, and keeps IME preedit separate from committed
+bytes. Control keys still encode immediately.
+
+## A fast worker can still make typing slow
+
+The first shared-grid implementation copied the entire viewport after every
+write. Moving that work into a worker kept the main thread clear but did not
+make the round trip cheap. Reading only native dirty rows and sending row
+deltas removed most of the work. Key encoding can also stay local when the
+client's mode snapshot acknowledges all preceding output. If a mode-changing
+write is pending, the worker encodes the key after it. The optimization cannot
+race an application-cursor-mode change.
+
+I added a reproducible browser benchmark instead of judging typing by feel.
+It uses the same 800-by-400 host, sends 300 measured real DOM keydown events
+through local echo, observes the matching canvas text draw, and then writes
+six measured 10,000-line bursts. Both revisions run in one browser session
+against separate servers. The reference takes roughly 32–33 ms to draw a
+burst; the shared model takes roughly 10–12 ms. Synchronous write blocking
+falls from about 3 ms to a few hundredths of a millisecond.
+
+Typing needs a more careful claim. Reference median/p95 are about 1.3/1.5 ms.
+The new path has measured below those numbers, but repeated runs also exposed
+p95 around 4 ms. A fast median and better throughput do not erase that tail.
+The PR records both and the final repeated measurements rather than presenting
+one favorable run as a universal latency guarantee.
+
+The visual comparison caught a completely different source of drift. Measuring
+text on the attached canvas inherited the desktop's fractional CSS letter
+spacing, even after setting the context's letter spacing to zero. A nominal
+nine-pixel cell became ten pixels after rounding, changing both wrapping and
+the PTY's column count. Measuring on a detached canvas restored the reference's
+87-column grid at the benchmark size.
+
+## Verification has boundaries too
+
+The real WASM model, worker adoption, native key modes and CanvasKit pixels
+run headlessly. The browser comparison exercises actual Terminal typing,
+scrollback, search, copy, resize, colors and host OSC effects. The native SDL
+shell journey is checked in as an opt-in test, but the local FFI cache predates
+a required symbol. Attempting an isolated rebuild then hit the cache's source
+verification guard. That is a blocked verification step, not a passing native
+window test, and the guard remains intact.
+
+The useful boundary is now concrete: one byte stream becomes one model, and
+each renderer receives enough information to draw it. Tracked positions,
+text-input commits, font metrics and scheduling all matter at that boundary.
+Removing vendor names was the easy part; proving that the same terminal stayed
+correct and responsive took the rest of the session.

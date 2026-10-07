@@ -3980,6 +3980,48 @@ like the 0.21px letter-spacing shift; both need a native Skia rebuild (and a
 CanvasKit one for the letter spacing). The geometry test pins the current
 offset so it fails once the patch lands.
 
+## Tables and Tab (step 3b)
+
+- **Tables** follow Chromium's automatic table layout for Page's tables
+  (no `colspan`/`rowspan`, no table width — those are still refused by
+  name, as are tables nested in cells): `border-spacing: 2px`, cells with no
+  padding or border (the base sheet's reset), header cells bold and centred,
+  `vertical-align: middle`. Column widths come from each column's widest
+  min-content and max-content cell: columns that fit at their widest get it,
+  ones that cannot fit at their narrowest get that, otherwise each grows from
+  its narrowest towards its widest in proportion to the room it could use.
+  The profile measures in two passes: build the boxes with every cell as wide
+  as the table could be, shape the cell paragraphs for their intrinsic
+  widths, then build again with the columns. Each cell is its own block
+  formatting context (its children's margins stay inside it); a cell's
+  background fills its row's height.
+- **Geometry:** a press reaches the paragraph whose cell holds it (each cell
+  paragraph carries its cell's row band as its hit area), else the nearest
+  paragraph beside it before above or below it; Up and Down move to the
+  nearest line wholly below or above, and among cells side by side to the one
+  under the desired x — so Down from a header cell goes to the cell beneath it
+  (`SkiaRichDocument.#blockAt`, `#blockBeyond`). Left/Right keep document
+  order (the next cell), as in the browser.
+- **innerText** of tables follows the HTML standard's algorithm
+  (`rich-rendered-text.ts`): a tab after every cell but the last in its row,
+  a line break after every row but the last, required line-break counts
+  around blocks. It matches Chromium's innerText of the tables fixture
+  exactly.
+- **Tab** was unhandled in both renderers. It is now the document's in a list
+  item (Tab indents the item, Shift+Tab outdents it) and in a table cell
+  (Tab selects the next cell's content, Shift+Tab the previous one's); past a
+  table's last or first cell, and anywhere else, Tab still moves the focus on.
+  The innermost of a list and a cell decides. The logic is renderer-neutral
+  (`rich-tab-target.ts`); `RichTextEditor` asks its renderer (`tab` action)
+  from its own key handler and consumes the key only when the document took
+  it. Verified in browser Page (raw CDP Tab) and natively (SDL Tab).
+- **Measured** (`docs/repros/page-blocks.mjs` `runTables`): every probe's
+  vertical place matches Chromium's; across a column x drifts by up to 0.64px
+  — the 0.21px line shift plus the 0.42px of letter spacing SkParagraph's
+  intrinsic widths carry (measuring without the editor's terminator removes
+  it but then SkParagraph cannot fit a word in a column of exactly its width,
+  the same half-letter-spacing quirk; the Skia patch step fixes both).
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -3987,18 +4029,19 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find) — all merged. Step 3a (blocks and inline
-marks; branch `feat/page-skia-blocks`) is the open PR. Work continues on
+marks; branch `feat/page-skia-blocks`, #1530) and 3b (tables and Tab; branch
+`feat/page-skia-tables`, built on 3a) are open. Work continues on
 branches from main (or stacked on the open step), one PR per step.
 
 | Box | State |
 |---|---|
-| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). Left: tables (3b), embeds and floats (3c: FancyText and Clipart are SVG, and native Skia is built with `skia_enable_svg = false`, so this needs SkSVG in the native build). Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
-| 2 Full native editing | 2a/2b done; link open done (3a). Left: Tab in lists/tables (3b — Tab is unhandled in BOTH renderers today: the editor declares traverse, so it is new shared-owner work), embed insert/select/resize/delete (3c), drag and drop of text/files (new for both renderers). |
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name). Left: embeds and floats (3c: FancyText and Clipart are SVG, and native Skia is built with `skia_enable_svg = false`, so this needs SkSVG in the native build). Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Left: embed insert/select/resize/delete (3c), drag and drop of text/files (new for both renderers). |
 | 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf, embed commands (except read-selected-embed → null). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
 | 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label; Skia find-bar Input fields without frames). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
-| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs`, light + dark). |
+| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks and tables + Tab (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`, light + dark). |
 | 8 Shipped | #1488, #1489, #1524 merged. |
 
 **How to run things here:** FFI library `/private/tmp/claude/blocks-ffi/libyore-skia.dylib`

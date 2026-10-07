@@ -3117,8 +3117,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onResize: (size) => {
         tree.events({ type: "terminal-resize", id: attachment.id, size });
       },
-      onReady: (size) => {
-        tree.events({ type: "terminal-ready", id: attachment.id, size });
+      onReady: (state) => {
+        tree.events({ type: "terminal-ready", id: attachment.id, state });
       },
       onError: (message) => {
         tree.events({ type: "terminal-error", id: attachment.id, message });

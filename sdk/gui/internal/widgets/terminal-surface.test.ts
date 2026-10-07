@@ -50,7 +50,7 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
   renderer.emit({
     type: "terminal-ready",
     id: surface.id,
-    size: { cols: 100, rows: 30 },
+    state: { cols: 100, rows: 30, imageProtocol: "none" },
   });
   renderer.emit({
     type: "terminal-error",
@@ -61,7 +61,7 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
   expect(events).toEqual([
     ["data", [67]],
     ["resize", { cols: 100, rows: 30 }],
-    ["ready", { cols: 100, rows: 30 }],
+    ["ready", { cols: 100, rows: 30, imageProtocol: "none" }],
     ["error", "renderer failed"],
   ]);
 });
@@ -89,7 +89,14 @@ test("TerminalSurface ignores stale renderer events after disposal", () => {
 
   surface.dispose();
   mounted.flush();
-  renderer.emit({ type: "terminal-ready", id: surface.id, size: { cols: 80, rows: 24 } }, tree);
+  renderer.emit(
+    {
+      type: "terminal-ready",
+      id: surface.id,
+      state: { cols: 80, rows: 24, imageProtocol: "none" },
+    },
+    tree,
+  );
 
   expect(events).toEqual([]);
 });

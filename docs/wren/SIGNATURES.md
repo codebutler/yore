@@ -1440,7 +1440,7 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onSearchChange(_)` → `gui/engines.TerminalSurface.onSearchChange` — `onSearchChange(fn as Fn(TerminalSearchResult))`. The scrollback search's matches changed: how many, and which is current.
 - `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
 - `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.
-- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceSize))`. The terminal is ready, at this size.
+- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceReady))`. The terminal is ready, at this size.
 - `onError(_)` → `gui/engines.TerminalSurface.onError` — `onError(fn as Fn(TerminalSurfaceErrorEvent))`. The terminal could not start.
 - `onTitle(_)` → `gui/engines.TerminalSurface.onTitle` — `onTitle(fn as Fn(TerminalSurfaceTitleEvent))`. The program set the window title.
 - `onBell(_)` → `gui/engines.TerminalSurface.onBell` — `onBell(fn as Fn(TerminalSurfaceBellEvent))`. The program rang the bell.
@@ -1537,6 +1537,15 @@ Where a terminal's scrollback search stands.
 - `current` — `current as Num`. The current match, counting from 1 (0 when there is none).
 - `total` — `total as Num`. How many matches the scrollback holds.
 - `searching` — `searching as Bool`. Whether the search is still running.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceReady (value, import "gui/engines")
+
+A ready terminal's geometry and supported image transport. These describe the byte protocol a program can use, not the engine that implements it.
+
+- `imageProtocol` — `imageProtocol as "kitty" or "none"`. Direct Kitty graphics transfers, or text-only output.
+- `cols` — `cols as Num`. The number of columns.
+- `rows` — `rows as Num`. The number of rows.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalNotification (value, import "gui/engines")

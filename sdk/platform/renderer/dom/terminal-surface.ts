@@ -13,6 +13,7 @@ import type {
   TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "../terminal-surface-contract.ts";
@@ -21,7 +22,7 @@ export interface TerminalSurfaceEvents {
   readonly onSearch: (result: TerminalSearchResult) => void;
   readonly onData: (bytes: Uint8Array) => void;
   readonly onResize: (size: TerminalSurfaceSize) => void;
-  readonly onReady: (size: TerminalSurfaceSize) => void;
+  readonly onReady: (state: TerminalSurfaceReady) => void;
   readonly onError: (message: string) => void;
   readonly onTitle: (title: string) => void;
   readonly onBell: () => void;
@@ -77,6 +78,7 @@ export class TerminalSurface {
   #queued: QueuedAction[] = [];
   #size: TerminalSurfaceSize = { cols: 0, rows: 0 };
   #disposers: (() => void)[] = [];
+  #imageProtocol: TerminalSurfaceReady["imageProtocol"] = "none";
   #disposed = false;
   #failed = false;
   #bindingGeneration = 0;
@@ -94,6 +96,7 @@ export class TerminalSurface {
     // A private adapter preference, never a widget/app option. Existing
     // surfaces retain their backend when this setting changes.
     if (readLocalStorage("yore.terminal.backend") !== "xterm") {
+      this.#imageProtocol = "kitty";
       void Promise.all([import("../../vendors/ghostty-terminal.ts"), faceReady])
         .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
         .then((terminal) => this.#openInteractive(terminal))
@@ -189,7 +192,7 @@ export class TerminalSurface {
     const generation = this.#bindingGeneration;
     queueMicrotask(() => {
       if (!this.#disposed && !this.#failed && generation === this.#bindingGeneration) {
-        this.#events.onReady(this.#size);
+        this.#events.onReady({ ...this.#size, imageProtocol: this.#imageProtocol });
       }
     });
   }

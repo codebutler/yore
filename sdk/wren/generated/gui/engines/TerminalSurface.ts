@@ -13,6 +13,7 @@ import { TerminalSurfaceCwdEvent } from "./TerminalSurfaceCwdEvent.ts";
 import { TerminalSurfaceDataEvent } from "./TerminalSurfaceDataEvent.ts";
 import { TerminalSurfaceErrorEvent } from "./TerminalSurfaceErrorEvent.ts";
 import { TerminalSurfaceMarksChangeEvent } from "./TerminalSurfaceMarksChangeEvent.ts";
+import { TerminalSurfaceReady } from "./TerminalSurfaceReady.ts";
 import { TerminalSurfaceSize } from "./TerminalSurfaceSize.ts";
 import { TerminalSurfaceTitleEvent } from "./TerminalSurfaceTitleEvent.ts";
 import { TerminalViewport } from "./TerminalViewport.ts";
@@ -87,7 +88,7 @@ export const TerminalSurface = defineClass("TerminalSurface", {
       { e: t.value(TerminalSurfaceSize) },
       "The terminal's rows and columns changed.",
     ),
-    Ready: event({ e: t.value(TerminalSurfaceSize) }, "The terminal is ready, at this size."),
+    Ready: event({ e: t.value(TerminalSurfaceReady) }, "The terminal is ready, at this size."),
     Error: event({ e: t.value(TerminalSurfaceErrorEvent) }, "The terminal could not start."),
     Title: event({ e: t.value(TerminalSurfaceTitleEvent) }, "The program set the window title."),
     Bell: event({ e: t.value(TerminalSurfaceBellEvent) }, "The program rang the bell."),

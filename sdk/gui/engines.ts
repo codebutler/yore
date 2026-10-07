@@ -46,6 +46,7 @@ export {
   type TerminalNotification,
   type TerminalSurfaceOptions,
   type TerminalSurfaceSize,
+  type TerminalSurfaceReady,
   type TerminalViewport,
   type TerminalSearchResult,
 } from "./internal/widgets/terminal-surface.ts";

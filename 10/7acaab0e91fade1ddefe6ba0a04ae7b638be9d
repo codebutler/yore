@@ -1,0 +1,19 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_7bb9347984a2e8::t_70dcd0b3e3b866 1911-1912
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "107acaab0e91fade1ddefe6ba0a04ae7b638be9d",
+  "prompts": {},
+  "sessions": {
+    "s_7bb9347984a2e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1df67841-237c-43b0-a5ff-a643958736d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

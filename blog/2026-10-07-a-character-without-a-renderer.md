@@ -38,6 +38,13 @@ advance every gesture, restart it halfway through, cancel it, and check that
 disposal leaves no scheduled frame. Reduced motion skips decorative movement
 while the speech envelope and sleeping state continue to update.
 
+Review found another lifecycle detail: restoring a snapshot taken at animation
+start could discard an opacity binding or transform setter changed during
+playback. The player now keeps authored paint separate from the sampled pose.
+Bindings update the resting state, fluent transform setters merge against that
+state, and completion or cancellation restores the latest values. A regression
+test changes bindings and several transform components halfway through a sequence.
+
 Two small details mattered for fidelity. The robot turns about a point at 50%
 of its width and 90% of its height, so transform origins now accept fractional
 positions on both renderers. And transform order is visible: translating in a

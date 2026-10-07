@@ -1,7 +1,14 @@
+import { signal } from "../std/signal.ts";
 import { expect, test } from "bun:test";
 import { sampleMotion, validateMotion, type MotionSequence } from "./motion.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+
+class MotionBox extends Box {
+  saturate(value: number): this {
+    return this.paint({ saturation: value });
+  }
+}
 
 const motion: MotionSequence = {
   durationMs: 1000,
@@ -54,4 +61,38 @@ test("local translations follow the interpolated rotation and scale", () => {
   );
   expect(pose.translateX).toBeCloseTo(3);
   expect(pose.translateY).toBeCloseTo(0);
+});
+
+test("bindings and authored transforms changed during motion survive completion and cancellation", () => {
+  const { environment, scheduler } = recordingEnvironment(320, false);
+  const opacity = signal(0.6);
+  const box = new MotionBox().rotate(10).bindOpacity(opacity);
+  environment.mount(box);
+  box.keyframes(motion);
+  scheduler.advance(500);
+  opacity.set(0.8);
+  box.rotate(25).translate(4, 5).saturate(0.7).motion(["transform"], 80, "linear");
+  expect(box.state.paint.opacity).toBeCloseTo(0.4);
+  scheduler.advance(500);
+  expect(box.state.paint).toMatchObject({
+    opacity: 0.8,
+    saturation: 0.7,
+    transform: { rotateDegrees: 25, translateX: 4, translateY: 5 },
+    motion: { properties: ["transform"], durationMs: 80, easing: "linear" },
+  });
+  expect(box.state.paint.transform?.scaleX).toBeUndefined();
+  box.keyframes(motion);
+  scheduler.advance(250);
+  box.scale(2).rotate(40);
+  opacity.set(0.3);
+  box.stopKeyframes();
+  expect(box.state.paint.opacity).toBe(0.3);
+  expect(box.state.paint.transform).toEqual({
+    rotateDegrees: 40,
+    translateX: 4,
+    translateY: 5,
+    scaleX: 2,
+    scaleY: 2,
+  });
+  environment.dispose();
 });

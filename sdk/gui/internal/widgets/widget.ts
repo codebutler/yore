@@ -3,7 +3,12 @@
 // This module owns no native representation. Concrete widgets extend Widget
 // from their own modules; the DOM renderer lowers its typed state privately.
 
-import { sampleMotion, validateMotion, type MotionSequence } from "../../motion.ts";
+import {
+  sampleMotion,
+  validateMotion,
+  type MotionSequence,
+  type MotionPose,
+} from "../../motion.ts";
 import type {
   Length,
   MotionProperty,
@@ -513,6 +518,8 @@ export class Widget extends WidgetNode {
     to: Color.accent.withOpacity(0.4),
     durationMs: 1400,
   };
+  #keyframeRest: Pick<PaintState, "transform" | "opacity" | "saturation" | "motion"> | null = null;
+  #keyframePose: Required<MotionPose> | null = null;
   #cancelKeyframes: (() => void) | null = null;
   #keyframesRevision = 0;
   #cancelMotion: (() => void) | null = null;
@@ -549,6 +556,49 @@ export class Widget extends WidgetNode {
    *  @wren-hidden The designer, not user code, owns this context. */
   isDesignMode(): boolean {
     return this.#designMode;
+  }
+
+  /** Authored paint stays separate from the currently presented animation pose. */
+  protected override paint(changes: Partial<PaintState>): this {
+    if (
+      this.#keyframeRest &&
+      ["transform", "opacity", "saturation", "motion"].some((key) => key in changes)
+    ) {
+      const rest = this.#keyframeRest;
+      this.#keyframeRest = {
+        transform: "transform" in changes ? changes.transform : rest.transform,
+        opacity: "opacity" in changes ? changes.opacity : rest.opacity,
+        saturation: "saturation" in changes ? changes.saturation : rest.saturation,
+        motion: "motion" in changes ? changes.motion : rest.motion,
+      };
+      return super.paint({ ...changes, ...this.#keyframePresentation() });
+    }
+    return super.paint(changes);
+  }
+
+  #authoredTransform(): PaintState["transform"] {
+    return this.#keyframeRest ? this.#keyframeRest.transform : this.state.paint.transform;
+  }
+
+  #keyframePresentation(): Partial<PaintState> {
+    const { transform, opacity, saturation } = this.#keyframeRest!;
+    const pose = this.#keyframePose!;
+    return {
+      motion: undefined,
+      transform: {
+        ...transform,
+        translateX: pose.translateX,
+        translateY: pose.translateY,
+        scaleX: pose.scaleX,
+        scaleY: pose.scaleY,
+        rotateDegrees: pose.rotateDegrees,
+      },
+      opacity: (opacity ?? 1) * pose.opacity,
+      saturation:
+        saturation === undefined && pose.saturation === 1
+          ? undefined
+          : (saturation ?? 1) * pose.saturation,
+    };
   }
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */
@@ -1479,7 +1529,7 @@ export class Widget extends WidgetNode {
     // A pixel length is kept as its number, the form the renderers read first.
     const plain = (v: number | Length) => (typeof v === "object" && v.unit === "px" ? v.value : v);
     return this.paint({
-      transform: { ...this.state.paint.transform, translateX: plain(x), translateY: plain(y) },
+      transform: { ...this.#authoredTransform(), translateX: plain(x), translateY: plain(y) },
     });
   }
 
@@ -1489,26 +1539,26 @@ export class Widget extends WidgetNode {
     y: "top" | "center" | "bottom" | number,
   ): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, originX: x, originY: y },
+      transform: { ...this.#authoredTransform(), originX: x, originY: y },
     });
   }
 
   /** Scales the widget as it is drawn (1: its size), without changing its layout. */
   scale(x: number, y = x): this {
-    return this.paint({ transform: { ...this.state.paint.transform, scaleX: x, scaleY: y } });
+    return this.paint({ transform: { ...this.#authoredTransform(), scaleX: x, scaleY: y } });
   }
 
   /** Rotates the widget as it is drawn, in degrees clockwise. */
   rotate(degrees: number): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, rotateDegrees: degrees },
+      transform: { ...this.#authoredTransform(), rotateDegrees: degrees },
     });
   }
 
   /** Turns the widget about its vertical axis, in degrees (a card flip). */
   rotateY(degrees: number): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, rotateYDegrees: degrees },
+      transform: { ...this.#authoredTransform(), rotateYDegrees: degrees },
     });
   }
 
@@ -1541,16 +1591,25 @@ export class Widget extends WidgetNode {
       if (environment.services.preferences.read().reducedMotion) return;
       const { scheduler, preferences } = environment.services;
       const { transform, opacity, saturation, motion } = this.state.paint;
+      this.#keyframeRest = { transform, opacity, saturation, motion };
+      this.#keyframePose = sampleMotion(sequence, 0);
       const start = scheduler.now();
+      let active = true;
       let cancelFrame = () => {};
       let unsubscribe = () => {};
       const restore = () => {
+        if (!active) return;
+        active = false;
         cancelFrame();
         unsubscribe();
+        const resting = this.#keyframeRest!;
+        this.#keyframeRest = null;
+        this.#keyframePose = null;
         this.#cancelKeyframes = null;
-        if (this.lifecycle !== "disposed") this.paint({ transform, opacity, saturation, motion });
+        if (this.lifecycle !== "disposed") super.paint(resting);
       };
       const tick = (now: number) => {
+        if (!active) return;
         if (
           this.lifecycle !== "mounted" ||
           this.environment !== environment ||
@@ -1560,23 +1619,8 @@ export class Widget extends WidgetNode {
           restore();
           return;
         }
-        const pose = sampleMotion(sequence, now - start);
-        this.paint({
-          motion: undefined,
-          transform: {
-            ...transform,
-            translateX: pose.translateX,
-            translateY: pose.translateY,
-            scaleX: pose.scaleX,
-            scaleY: pose.scaleY,
-            rotateDegrees: pose.rotateDegrees,
-          },
-          opacity: (opacity ?? 1) * pose.opacity,
-          saturation:
-            saturation === undefined && pose.saturation === 1
-              ? undefined
-              : (saturation ?? 1) * pose.saturation,
-        });
+        this.#keyframePose = sampleMotion(sequence, now - start);
+        super.paint(this.#keyframePresentation());
         cancelFrame = scheduler.frame(tick);
       };
       this.#cancelKeyframes = restore;

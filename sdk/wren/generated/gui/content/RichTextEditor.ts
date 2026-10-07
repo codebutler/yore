@@ -5,11 +5,13 @@ import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Rect } from "../toolkit/Rect.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
+import { RichTextEditorErrorEvent } from "./RichTextEditorErrorEvent.ts";
 import { RichTextEditorKeysEvent } from "./RichTextEditorKeysEvent.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
 import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
 import { RichTextEmbedInfo } from "./RichTextEmbedInfo.ts";
 import { RichTextFormatState } from "./RichTextFormatState.ts";
+import { RichTextHistory } from "./RichTextHistory.ts";
 import { RichTextHtmlNode } from "./RichTextHtmlNode.ts";
 import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextLinkInfo } from "./RichTextLinkInfo.ts";
@@ -33,6 +35,21 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
   },
   methods: {
+    checkpointHtml: method(
+      {},
+      t.string,
+      "Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.",
+    ),
+    checkpointStandaloneHtml: method(
+      {},
+      t.string,
+      "Await the accepted export snapshot, resolving live theme colors in the host.",
+    ),
+    checkpointNodes: method(
+      {},
+      t.list(t.value(RichTextHtmlNode)),
+      "Await a plain-data tree snapshot for structured export.",
+    ),
     getHtml: method(
       {},
       t.string,
@@ -42,6 +59,26 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.string,
       "The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.",
+    ),
+    loadHtml: method(
+      { html: t.string },
+      t.string,
+      "Await document admission and presentation before establishing a save baseline.",
+    ),
+    receiveHtml: method(
+      { html: t.string },
+      t.string,
+      "Await remote document admission without resetting an equivalent baseline.",
+    ),
+    historyAction: method(
+      { action: t.enum(["undo", "redo"]) },
+      t.string,
+      "Undo or redo one accepted edit and await its presentation.",
+    ),
+    history: method(
+      {},
+      t.optional(t.value(RichTextHistory)),
+      "Null identifies the legacy browser owner, which does not expose its stack.",
     ),
     setHtml: method(
       { html: t.string },
@@ -153,9 +190,8 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
     insertInline: method(
       { html: t.string, at: t.optional(t.record({ from: t.num, to: t.num }, "RichTextRange")) },
-      t.void,
-      "Inserts inline HTML at the selection (or over `at`).",
-      { fluent: true },
+      t.string,
+      "Insert inline HTML at the selection (or over `at`) and await presentation.",
     ),
     linkAt: method(
       { at: t.num },
@@ -168,9 +204,8 @@ export const RichTextEditor = defineClass("RichTextEditor", {
         href: t.optional(t.string),
         text: t.optional(t.string),
       },
-      t.void,
-      "Links a range to an address (null: unlinks it), optionally replacing its text.",
-      { fluent: true },
+      t.string,
+      "Link a range to an address (null unlinks it), optionally replacing its text.",
     ),
     setHighlights: method(
       { ranges: t.list(t.record({ from: t.num, to: t.num }, "RichTextRange")), activeIndex: t.num },
@@ -187,6 +222,11 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       "Scrolls a marked range into view and makes it the current.",
       { fluent: true },
     ),
+    replaceRanges: method(
+      { ranges: t.list(t.record({ from: t.num, to: t.num }, "RichTextRange")), text: t.string },
+      t.string,
+      "Await one replacement batch before refreshing search or persisting it.",
+    ),
     replaceRange: method(
       { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
       t.void,
@@ -195,9 +235,8 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
     pasteText: method(
       { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
-      t.void,
+      t.string,
       "Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.",
-      { fluent: true },
     ),
     selectedEmbed: method(
       {},
@@ -222,9 +261,13 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     replaceEmbed: method(
       { embedId: t.string, html: t.string },
       t.optional(t.string),
-      "Replaces an embed with new HTML; the new embed's id, or null when the old one is gone.",
+      "Replace an embed, returning its new id or null when the original is gone.",
     ),
-    removeEmbed: method({ embedId: t.string }, t.void, "Deletes an embed.", { fluent: true }),
+    removeEmbed: method(
+      { embedId: t.string },
+      t.string,
+      "Delete an embed and await the resulting document.",
+    ),
     setEmbedSelected: method(
       { embedId: t.optional(t.string) },
       t.void,
@@ -233,9 +276,8 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
     setEmbedLayout: method(
       { embedId: t.string, layout: t.enum(["left", "right", "inline"]) },
-      t.void,
-      "Floats an embed left or right, or puts it inline.",
-      { fluent: true },
+      t.string,
+      "Float an embed left or right, or put it inline, then await presentation.",
     ),
     setEditable: method({ editable: t.bool }, t.void, "Whether the text can be edited.", {
       fluent: true,
@@ -247,6 +289,10 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     Input: event(
       { e: t.value(RichTextInputSample) },
       "The user typed or deleted: the kind of input, its text, and whether an input method is composing.",
+    ),
+    Error: event(
+      { e: t.value(RichTextEditorErrorEvent) },
+      "Failed host input retains the original rejection value.",
     ),
     SelectionChange: event({ e: t.optional(t.value(RichTextSelection)) }, "The selection changed."),
     ContextMenu: event(

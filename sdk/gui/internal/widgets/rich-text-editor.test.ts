@@ -49,11 +49,23 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
   let inputType = "";
+  let failure: unknown;
   editor
+    .onError((error) => {
+      try {
+        error.raise();
+      } catch (reason) {
+        failure = reason;
+      }
+    })
     .onInput((sample) => void (inputType = sample.inputType))
     .onPaste((sample) => ({ insertText: sample.text.toUpperCase() }))
     .onCustomLinkPolicy((href) => href.startsWith("yore://"));
   editor.mount(renderer, "page");
+
+  const originalFailure = { reason: "input rejected" };
+  renderer.emit({ type: "rich-text-error", id: editor.id, error: originalFailure });
+  expect(failure).toBe(originalFailure);
 
   expect(
     renderer.emit({
@@ -119,4 +131,106 @@ test("RichTextEditor reports a context-menu request with position and selection"
     embed: null,
     editable: true,
   });
+});
+
+test("RichTextEditor awaits renderer checkpoints and preserves original failures", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (html: string) => void;
+  const value = new Promise<string>((done) => {
+    resolve = done;
+  });
+  renderer.commandResults.push({ type: "rich-text", result: { type: "string-task", value } });
+  const checkpoint = editor.checkpointHtml();
+  let settled = false;
+  void checkpoint.then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "checkpoint-html" },
+  });
+  resolve("<p>committed</p>");
+  expect(await checkpoint).toBe("<p>committed</p>");
+  const failure = { kind: "editor failed" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.checkpointHtml().catch((error) => error)).toBe(failure);
+});
+
+test("export checkpoints await captured values and preserve renderer failures", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (value: string) => void;
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: {
+      type: "string-task",
+      value: new Promise<string>((done) => {
+        resolve = done;
+      }),
+    },
+  });
+  const html = editor.checkpointStandaloneHtml();
+  expect(renderer.commands.at(-1)).toMatchObject({
+    action: { type: "checkpoint-html", standalone: true },
+  });
+  resolve("<p>exported</p>");
+  expect(await html).toBe("<p>exported</p>");
+  const nodes = Object.freeze([]);
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "nodes-task", value: Promise.resolve(nodes) },
+  });
+  expect(await editor.checkpointNodes()).toBe(nodes);
+  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "checkpoint-nodes" } });
+  const failure = { code: "EXPORT_CHECKPOINT_FAILURE" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "nodes-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.checkpointNodes().catch((error) => error)).toBe(failure);
+});
+
+test("document loading waits for admission and preserves failure identity", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (html: string) => void;
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: {
+      type: "string-task",
+      value: new Promise<string>((done) => {
+        resolve = done;
+      }),
+    },
+  });
+  const loading = editor.loadHtml("<P>source</P>");
+  let settled = false;
+  void loading.then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "load-html", html: "<P>source</P>" },
+  });
+  resolve("<p>source</p>");
+  expect(await loading).toBe("<p>source</p>");
+  const failure = { kind: "document admission failed" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
 });

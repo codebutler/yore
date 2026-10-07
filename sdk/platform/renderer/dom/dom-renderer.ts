@@ -2062,7 +2062,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "font-style",
-      typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal",
+      typography?.fontStyle ??
+        (typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal"),
     );
     setStyle(
       style,
@@ -3365,8 +3366,17 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
-    const initialHtml = snapshot.state.content.richTextHtml;
-    if (initialHtml) surface.setHtml(initialHtml);
+    if (!tree.inputs.attachRichEditing) throw new Error("Shared rich editing host is unavailable");
+    surface.attachSharedOwner();
+    const owner = tree.inputs.attachRichEditing(attachment.id, (value, signal) =>
+      surface.preparePresentation(value, signal),
+    );
+    const reportFailure = (error: unknown) => {
+      console.error("[rich-editor] editing failed:", error);
+      tree.events({ type: "rich-text-error", id: attachment.id, error });
+    };
+    surface.attachSharedInput(owner, reportFailure);
+    void owner.open(snapshot.state.content.richTextHtml ?? "").catch(reportFailure);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
@@ -3711,6 +3721,19 @@ function richTextCommand(
   const profile = attachment.richTextProfile;
   if (!surface || !profile) throw new Error("rich-text command requires a rich-text attachment");
   switch (action.type) {
+    case "checkpoint-html":
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.checkpointHtml(action.standalone),
+        },
+      };
+    case "checkpoint-nodes":
+      return {
+        type: "rich-text",
+        result: { type: "nodes-task", value: surface.checkpointNodes() },
+      };
     case "read-html":
       return {
         type: "rich-text",
@@ -3724,6 +3747,23 @@ function richTextCommand(
     case "text-color":
       surface.textColor(action.color);
       return { type: "none" };
+    case "load-html":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.loadHtml(action.html) },
+      };
+    case "history-action":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.historyAction(action.action) },
+      };
+    case "read-history":
+      return { type: "rich-text", result: { type: "history", value: surface.history() } };
+    case "receive-html":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.receiveHtml(action.html) },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
@@ -3784,16 +3824,23 @@ function richTextCommand(
       };
     }
     case "insert-inline":
-      surface.insertInline(action.html, action.at);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.insertInline(action.html, action.at) },
+      };
     case "read-link":
       return {
         type: "rich-text",
         result: { type: "link", value: surface.linkAt(action.at) },
       };
     case "set-link":
-      surface.setLink(action.range, { href: action.href, text: action.text });
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.setLink(action.range, { href: action.href, text: action.text }),
+        },
+      };
     case "set-highlights":
       surface.setHighlights(action.ranges, action.activeIndex);
       return { type: "none" };
@@ -3803,12 +3850,19 @@ function richTextCommand(
     case "reveal-highlight":
       surface.revealHighlight(action.index);
       return { type: "none" };
+    case "replace-ranges":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.replaceRanges(action.ranges, action.text) },
+      };
     case "replace-range":
       surface.replaceRange(action.range, action.text);
       return { type: "none" };
     case "paste-text":
-      surface.pasteText(action.text, action.range);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.pasteText(action.text, action.range) },
+      };
     case "read-selected-embed": {
       const embed = surface.selectedEmbed();
       return {
@@ -3841,27 +3895,24 @@ function richTextCommand(
       };
     case "replace-embed": {
       const value = surface.replaceEmbed(action.embedId, action.html);
-      return { type: "rich-text", result: { type: "nullable-string", value } };
+      return { type: "rich-text", result: { type: "nullable-string-task", value } };
     }
     case "remove-embed":
-      surface.removeEmbed(action.embedId);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.removeEmbed(action.embedId) },
+      };
     case "select-embed":
       surface.setEmbedSelected(action.embedId);
       return { type: "none" };
     case "set-embed-layout":
-      surface.setEmbedStyle(
-        action.embedId,
-        "float",
-        action.layout === "inline" ? "" : action.layout,
-      );
-      surface.setEmbedStyle(
-        action.embedId,
-        "margin",
-        action.layout === "left" ? "0 12px 8px 0" : action.layout === "right" ? "0 0 8px 12px" : "",
-      );
-      surface.setEmbedSelected(action.embedId);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.setEmbedLayout(action.embedId, action.layout),
+        },
+      };
     case "set-editable":
       surface.setEditable(action.editable);
       return { type: "none" };

@@ -20,7 +20,7 @@ a[data-yore-run-link][data-yore-link-hover~="background"]:hover { background-col
 a[data-yore-run-link][data-yore-link-hover~="underline"]:hover { text-decoration-line:underline !important; }
 a[data-yore-run-link][data-yore-link-hover~="underline"]:hover [data-yore-run] { text-decoration-line:underline !important; }
 a[data-yore-run-link][data-yore-link-hover~="weight"]:hover { font-weight:var(--yore-link-hover-weight) !important; }
-a[data-yore-run-link][data-yore-link-hover~="italic"]:hover { font-style:italic !important; }
+a[data-yore-run-link][data-yore-link-hover~="italic"]:hover { font-style:var(--yore-link-hover-font-style, italic) !important; }
 a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yore-link-hover-opacity) !important; }
 [data-yore-run-icon].px-icon { width:1em; height:1em; vertical-align:-0.125em; flex:none; }
 `;
@@ -28,8 +28,13 @@ a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yor
 /** Inline style for one range, as property/value pairs. */
 export function rangeCss(format: TextRangeFormat): [string, string][] {
   const out: [string, string][] = [];
-  if (format.weight) out.push(["font-weight", format.weight === "bold" ? "700" : "400"]);
-  if (format.italic !== undefined) out.push(["font-style", format.italic ? "italic" : "normal"]);
+  if (format.weight)
+    out.push([
+      "font-weight",
+      String(format.weight === "bold" ? 700 : format.weight === "normal" ? 400 : format.weight),
+    ]);
+  if (format.fontStyle || format.italic !== undefined)
+    out.push(["font-style", format.fontStyle ?? (format.italic ? "italic" : "normal")]);
   const lines = [format.underline && "underline", format.strike && "line-through"].filter(Boolean);
   if (format.underline !== undefined || format.strike !== undefined)
     out.push(["text-decoration-line", lines.length ? lines.join(" ") : "none"]);
@@ -76,9 +81,18 @@ function linkAnchor(document: Document, state: StyledTextState, index: number): 
     if (hover.underline) flags.push("underline");
     if (hover.weight) {
       flags.push("weight");
-      anchor.style.setProperty("--yore-link-hover-weight", hover.weight === "bold" ? "700" : "400");
+      anchor.style.setProperty(
+        "--yore-link-hover-weight",
+        String(hover.weight === "bold" ? 700 : hover.weight === "normal" ? 400 : hover.weight),
+      );
     }
-    if (hover.italic) flags.push("italic");
+    if (hover.fontStyle || hover.italic !== undefined) {
+      flags.push("italic");
+      anchor.style.setProperty(
+        "--yore-link-hover-font-style",
+        hover.fontStyle ?? (hover.italic ? "italic" : "normal"),
+      );
+    }
     if (hover.opacity !== undefined) {
       flags.push("opacity");
       anchor.style.setProperty("--yore-link-hover-opacity", String(hover.opacity));

@@ -44,6 +44,18 @@ export class SkiaText {
     return this.#disposed ? 0 : 1 + this.#paragraph.resourceCount;
   }
 
+  /** Document fonts must be registered in the same provider that shapes them. */
+  resolveFontFamily(name: string): readonly string[] | null {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#fonts.resolveSystemFamily(name);
+  }
+
+  /** Explicit bundled fallback policy for a document's host font resolver. */
+  fontFamilies(role: NonNullable<TypographyState["family"]>): readonly string[] {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#fonts.familiesFor(role);
+  }
+
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
   intrinsic(
     value: string,

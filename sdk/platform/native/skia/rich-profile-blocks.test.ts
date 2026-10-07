@@ -74,13 +74,22 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
     } finally {
       blank.dispose();
     }
-    // H1 keeps the inherited colour in light mode and takes the base sheet's
-    // dark-mode accent; H3 is never tinted.
-    expect(colors).toContainEqual({
-      light: { token: "foreground", opacity: 1 },
-      dark: { token: "accent", opacity: 0.35 },
-    });
-    await expect(prepare("<h2>Two</h2>")).rejects.toThrow("not implemented for H2");
+    // Headings inherit the document foreground in both modes.
+    expect(colors.some((color) => "light" in color)).toBe(false);
+    // H2 (Chromium: 700 20.3px / 30.45px, margins 10.15px 0 6.09px).
+    const two = await prepare("<p>a</p><h2>Two</h2><p>b</p><h1>One</h1><h2>Two</h2><p>z</p>");
+    try {
+      const tops = [0, 1, 2, 3, 4, 5].map(
+        (block) => two.treeCaret({ path: [block, 0], offset: 0 }).top,
+      );
+      const chromium = [16, 47.140625, 83.65625, 117.25, 165.1875, 201.703125];
+      tops.forEach((top, index) => expect(Math.abs(top - chromium[index])).toBeLessThan(0.1));
+    } finally {
+      two.dispose();
+    }
+    await expect(prepare("<blockquote>Quoted</blockquote>")).rejects.toThrow(
+      "not implemented for BLOCKQUOTE",
+    );
   } finally {
     await text.layoutsSettled();
     text.dispose();

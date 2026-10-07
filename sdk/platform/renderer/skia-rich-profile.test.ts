@@ -25,7 +25,7 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
     ["<p>first</p><ul><li>second</li></ul>", "layout is not implemented for UL"],
     ["<p>first</p><table><tr><td>cell</td></tr></table>", "layout is not implemented for TABLE"],
     ["<p>first <u>underlined</u></p>", "layout is not implemented for U"],
-    ["<h2>Heading</h2>", "layout is not implemented for H2"],
+    ["<blockquote>Quoted</blockquote>", "layout is not implemented for BLOCKQUOTE"],
     [
       '<p style="text-decoration:underline">marked</p>',
       "style is not implemented: text-decoration",

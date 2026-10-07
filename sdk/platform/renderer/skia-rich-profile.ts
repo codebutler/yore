@@ -20,6 +20,7 @@ const tags = new Set([
   "P",
   "DIV",
   "H1",
+  "H2",
   "H3",
   "H4",
   "H5",
@@ -35,11 +36,10 @@ const tags = new Set([
   "BIG",
 ]);
 // Block margins in em of the block's own size, as Page computes them: the
-// word-processor recipe's h1/h3 rules; the base sheet resets the others to 0.
-// H2 also inherits the global h2 rule (Cairo, uppercase, spacing), so it stays
-// unadmitted until that context is reproduced.
+// word-processor recipe's h1–h3 rules; the base sheet resets the others to 0.
 const blockMargins: Readonly<Record<string, readonly [number, number]>> = {
   H1: [0.5, 0.3],
+  H2: [0.5, 0.3],
   H3: [0.5, 0.3],
 };
 const padding = { top: 16, right: 20, bottom: 16, left: 20 } as const;

@@ -24,13 +24,27 @@ export const CORE_FONT_FACES = {
     path: "fonts/NotoSansSymbols-Regular.ttf",
     probe: "←→",
   },
+  symbols2: {
+    id: "core-noto-symbols-2",
+    family: "Noto Sans Symbols 2",
+    path: "fonts/NotoSansSymbols2-Regular.ttf",
+    probe: "⌘⌥",
+  },
 } as const;
 
 // Krypton also covers geometric symbols (including the shell submenu arrow U+25B8)
-// absent from VT323 and Noto Sans Symbols. Keep it last so existing glyphs retain their face.
+// absent from VT323 and Noto Sans Symbols. Noto Sans Symbols 2 carries the Mac
+// shortcut glyphs (⌘ ⌥ ⌫ ⌦) no other face has; a Skia host has no OS font to
+// fall back on for them. Each comes after the faces before it so existing
+// glyphs retain their face.
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
 export const CORE_FONT_ASSETS = {
-  ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols, CORE_FONT_FACES.krypton],
+  ui: [
+    CORE_FONT_FACES.vt323,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
   mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   // One monospace face, as in the DOM renderer: "code" is the programming-text
   // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
@@ -41,6 +55,7 @@ export const CORE_FONT_ASSETS = {
     CORE_FONT_FACES.vt323,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
   ],
 } as const;
 

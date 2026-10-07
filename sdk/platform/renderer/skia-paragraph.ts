@@ -180,6 +180,15 @@ function numericWeight(weight: "normal" | "medium" | "bold" | number | undefined
   return weight === "bold" ? 700 : weight === "medium" ? 500 : 400;
 }
 
+/** Names the characters no face in the stack draws, so a report says which. */
+function missingGlyphs(codepoints: readonly number[], family: string): string {
+  const named = [...new Set(codepoints)]
+    .slice(0, 8)
+    .map((point) => `U+${point.toString(16).toUpperCase().padStart(4, "0")}`)
+    .join(" ");
+  return `Missing glyph in paragraph font ${family}: ${named}`;
+}
+
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
   readonly kit: CanvasKit;
@@ -416,7 +425,7 @@ export class SkiaParagraphText {
       // max-content beyond it (covered by the 1,040,000px regression probe).
       paragraph.layout(1e6);
       if (paragraph.unresolvedCodepoints().length)
-        throw new Error(`Missing glyph in paragraph font ${family}`);
+        throw new Error(missingGlyphs(paragraph.unresolvedCodepoints(), family));
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
@@ -949,7 +958,7 @@ export class SkiaParagraphText {
         if (signal?.aborted) throw signal.reason;
         if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
         if (paragraph.unresolvedCodepoints().length)
-          throw new Error(`Missing glyph in paragraph font ${family}`);
+          throw new Error(missingGlyphs(paragraph.unresolvedCodepoints(), family));
         lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
         lineHeight = paragraph.getHeight();
         if (!Number.isFinite(lineWidth) || lineWidth < 0)

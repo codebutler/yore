@@ -54,5 +54,16 @@
       "13": null,
       "14": "http://scripts.sil.org/OFL"
     }
+  },
+  {
+    "path": "fonts/NotoSansSymbols2-Regular.ttf",
+    "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d",
+    "names": {
+      "0": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)",
+      "1": "Noto Sans Symbols 2",
+      "5": "Version 2.008",
+      "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+      "14": "https://scripts.sil.org/OFL"
+    }
   }
 ]

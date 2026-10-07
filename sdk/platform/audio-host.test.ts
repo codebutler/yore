@@ -5,7 +5,7 @@ test("audio binding rejects overlap and stale release cannot retire the same hos
   const host: AudioHost = {
     ensure() {},
     setGain() {},
-    tone() {},
+    playPcm() {},
     createPlayer() {
       return { play() {}, close() {} };
     },

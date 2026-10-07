@@ -96,13 +96,18 @@ export function cameraSourceFrame(source: CameraSource): CameraFrame {
  * Hands the canvas's surface to a worker of the program's (an engine's): post
  * the returned transfer to it. See `.claude/rules/workers.md` for the commit
  * and frame-callback pair a display-paced worker owes.
+ *
+ * `context` says what the worker binds: `"offscreen"` (the default) needs a
+ * real OffscreenCanvas; `"webgl"` promises the worker only opens WebGL with
+ * `openWorkerWebGL` (sdk/lib/webgl.ts), which the native desktop can serve.
  */
 export function transferCanvasToWorker(
   canvas: Canvas,
   width: number,
   height: number,
+  options: { readonly context?: "offscreen" | "webgl" } = {},
 ): CanvasWorkerTransfer {
-  return canvasModes(canvas).transferToWorker(width, height);
+  return canvasModes(canvas).transferToWorker(width, height, options.context ?? "offscreen");
 }
 
 /** The worker that owns this surface finished drawing a frame: the surface's

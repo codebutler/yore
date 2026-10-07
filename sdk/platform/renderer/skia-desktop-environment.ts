@@ -69,6 +69,8 @@ export type SkiaDesktopFrameInstallation =
 
 interface SkiaDesktopEnvironmentCommonOptions {
   readonly editingHost?: SkiaTarget["editingHost"];
+  /** GPU surfaces a worker Canvas can draw into (native WebGL). */
+  readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly kit: CanvasKit;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
@@ -521,6 +523,7 @@ export async function createSkiaDesktopEnvironment(
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,
+    workerSurfaces: options.workerSurfaces,
     kit: options.kit,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");

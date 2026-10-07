@@ -162,3 +162,36 @@ test("unsupported commands fail without claiming a Skia Canvas surface", () => {
   expect(current.tree.canvasSurfaces.size).toBe(owned);
   current.dispose();
 });
+
+test("host image ingress paints directly and consumes images on replacement and retirement", async () => {
+  const current = fixture();
+  const source = kit.MakeSurface(8, 6)!;
+  source.getCanvas().clear(kit.parseColorString("#cc2244"));
+  const image = source.makeImageSnapshot();
+  source.dispose();
+  const canvas = current.tree.canvasSurface(current.canvas.id);
+  canvas.presentImage(image);
+  expect(current.invalidations()).toBe(1);
+  const frame = current.frame();
+  for (let offset = 0; offset < frame.length; offset += 4)
+    expect(frame.slice(offset, offset + 4)).toEqual([204, 34, 68, 255]);
+  let releases = 0;
+  const owned = image.delete.bind(image);
+  image.delete = () => {
+    releases++;
+    owned();
+  };
+  current.root.remove(current.canvas);
+  await Promise.resolve();
+  expect(releases).toBe(1);
+  let rejectedReleases = 0;
+  expect(() =>
+    canvas.presentImage({
+      delete() {
+        rejectedReleases++;
+      },
+    } as never),
+  ).toThrow("stale");
+  expect(rejectedReleases).toBe(1);
+  current.dispose();
+});

@@ -15,7 +15,12 @@ import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
-import type { SkiaApi as CanvasKit, SkiaSurface as Surface, SkiaCanvas } from "./skia-api.ts";
+import type {
+  SkiaApi as CanvasKit,
+  SkiaSurface as Surface,
+  SkiaCanvas,
+  SkiaImage as Image,
+} from "./skia-api.ts";
 import type {
   EventModifiers,
   HostFocusRequest,
@@ -95,12 +100,27 @@ import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-i
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
+import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 
 function validateSkiaWindowPaperScope(snapshot: RenderSnapshot, rootId: WidgetId): void {
   if (snapshot.state.content.windowPaper !== undefined && snapshot.id !== rootId)
     throw new Error("Skia window paper appearance is supported only on the tree root");
   for (const child of snapshot.children) validateSkiaWindowPaperScope(child, rootId);
+}
+
+/** One worker-owned surface the host opened for a Canvas. */
+export interface SkiaWorkerSurfaceLease {
+  /** Posted to the worker (the platform bridge attaches the native descriptor). */
+  readonly transfer: CanvasWorkerTransfer;
+  /** The newest frame the worker published since the last take, already
+   *  synchronised on the GPU; null when nothing new arrived. The caller owns it. */
+  take(): Image | null;
+  close(): void;
+}
+
+export interface SkiaWorkerSurfaces {
+  open(width: number, height: number): SkiaWorkerSurfaceLease;
 }
 
 export interface SkiaTarget {
@@ -120,6 +140,9 @@ export interface SkiaTarget {
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
   readonly retire?: (retirement: Promise<void>) => void;
+  /** Hosts that can give a worker a GPU surface (native WebGL). Without it a
+   *  worker Canvas fails its transfer visibly. */
+  readonly workerSurfaces?: SkiaWorkerSurfaces;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -271,6 +294,13 @@ export class SkiaTree {
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
   /** Host-owned real CanvasKit surfaces loaned to admitted Skia Canvas nodes. */
   readonly canvasSurfaces = new Map<WidgetId, SkiaCanvasSurface>();
+  /** Worker-owned Canvas surfaces: the lease, the frame on screen, and
+   *  whether a frame callback is owed (delivered after the next frame that
+   *  presents this tree, so a window nobody shows parks its worker). */
+  readonly workerCanvases = new Map<
+    WidgetId,
+    { readonly lease: SkiaWorkerSurfaceLease; image: Image | null; due: boolean }
+  >();
   readonly contextMenuListeners = new Set<{
     readonly handler: (sample: WindowFrameContextSample) => void;
   }>();
@@ -428,7 +458,7 @@ export class SkiaTree {
       target.clock ? () => target.clock!.now() : undefined,
       () => target.reducedMotion,
       () => target.scale,
-      (id) => this.canvasSurfaces.get(id)?.image() ?? null,
+      (id) => this.canvasSurfaces.get(id)?.image() ?? this.workerCanvases.get(id)?.image ?? null,
     );
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.editorFocused = (id) =>
@@ -513,6 +543,13 @@ export class SkiaTree {
     for (const id of this.windowMirrors.keys()) {
       if (!attached.has(id) || this.scene.get(id).state.content.canvasSurface?.profile !== "mirror")
         this.windowMirrors.delete(id);
+    }
+    for (const [id, worker] of this.workerCanvases) {
+      const node = attached.has(id) ? this.scene.get(id) : undefined;
+      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "worker")
+        continue;
+      this.workerCanvases.delete(id);
+      closeWorkerCanvas(worker);
     }
     for (const [id, canvas] of this.canvasSurfaces) {
       const node = attached.has(id) ? this.scene.get(id) : undefined;
@@ -602,6 +639,7 @@ export class SkiaTree {
       return;
     }
     this.expandedFrame = this.layout.get(this.scene.rootId).rect;
+    this.#observeSizes();
     if (!this.collapsed || expandedOnly) return;
     const body = attachedWindowBody(this, this.scene.rootId);
     if (!body) return;
@@ -613,6 +651,40 @@ export class SkiaTree {
         bodyId: body.id,
         expandedWidth: this.expandedFrame.width,
       },
+    });
+  }
+
+  /** Last padding-box size reported to each widget watching its size. */
+  readonly #observedSizes = new Map<WidgetId, { width: number; height: number }>();
+
+  /** The renderer's ResizeObserver: a widget with resize interest hears its
+   *  padding-box size (the DOM's clientWidth/Height) when it first has one
+   *  and whenever layout changes it. Delivered after the flush, as the DOM
+   *  backend does, so a handler that claims and commands a surface sees its
+   *  own patch applied first. */
+  #observeSizes(): void {
+    const changed: Array<{ id: WidgetId; width: number; height: number }> = [];
+    const seen = new Set<WidgetId>();
+    this.scene.walk((node) => {
+      if (!node.state.interactions.resize) return;
+      seen.add(node.id);
+      const item = this.layout.get(node.id);
+      if (item.layout.hidden) return;
+      const box = paddingBoxRect(item.rect, item.paint);
+      const width = Math.round(box.width),
+        height = Math.round(box.height);
+      if (!(width > 0 && height > 0)) return;
+      const previous = this.#observedSizes.get(node.id);
+      if (previous && previous.width === width && previous.height === height) return;
+      this.#observedSizes.set(node.id, { width, height });
+      changed.push({ id: node.id, width, height });
+    });
+    for (const id of this.#observedSizes.keys()) if (!seen.has(id)) this.#observedSizes.delete(id);
+    if (!changed.length) return;
+    queueMicrotask(() => {
+      for (const { id, width, height } of changed)
+        if (!this.stopped && this.scene.has(id) && this.scene.get(id).state.interactions.resize)
+          this.events({ type: "resize", id, width, height });
     });
   }
 
@@ -1418,6 +1490,7 @@ export class SkiaWidgetRenderer
       return;
     const bounds = source.layout.get(source.scene.rootId).rect;
     if (!(bounds.width > 0 && bounds.height > 0 && rect.width > 0 && rect.height > 0)) return;
+    this.#presented?.add(source);
     canvas.save();
     try {
       canvas.clipRect(
@@ -1494,8 +1567,11 @@ export class SkiaWidgetRenderer
     const { kit, surface, scale, palette } = target;
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+    const presented = new Set<SkiaTree>();
+    this.#presented = presented;
     const paint = (tree: SkiaTree, canvas: ReturnType<typeof surface.getCanvas>) => {
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
+      presented.add(tree);
       canvas.save();
       try {
         canvas.scale(scale, scale);
@@ -1511,10 +1587,55 @@ export class SkiaWidgetRenderer
         canvas.restore();
       }
     };
-    if (effects) {
-      effects.paint(canvas, trees, scale, surface.width() / scale, surface.height() / scale, paint);
-    } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
-    surface.flush();
+    try {
+      if (effects) {
+        effects.paint(
+          canvas,
+          trees,
+          scale,
+          surface.width() / scale,
+          surface.height() / scale,
+          paint,
+        );
+      } else for (const tree of trees) if (tree.visible) paint(tree, canvas);
+      surface.flush();
+    } finally {
+      this.#presented = null;
+    }
+    this.#deliverWorkerFrames(presented, trees);
+  }
+
+  /** Mirror sources painted during the current frame (null outside a frame). */
+  #presented: Set<SkiaTree> | null = null;
+
+  /** Frame callbacks for worker canvases whose tree this frame presented.
+   *  One per display frame however many commits landed in it; a tree nobody
+   *  presented keeps its callbacks owed until it is shown again. Delivered
+   *  after the frame, so a handler cannot reenter the composition. */
+  #deliverWorkerFrames(presented: ReadonlySet<SkiaTree>, composed: readonly SkiaTree[]): void {
+    // A shown tree this frame did not draw (its pixels came from a window
+    // effect's snapshot) still owes its worker a callback: ask for another
+    // frame rather than parking a worker that is on screen.
+    for (const tree of composed)
+      if (tree.visible && !presented.has(tree) && !tree.stopped)
+        for (const worker of tree.workerCanvases.values())
+          if (worker.due) {
+            tree.target.invalidate?.();
+            break;
+          }
+    const due: Array<{ tree: SkiaTree; id: WidgetId }> = [];
+    for (const tree of presented)
+      for (const [id, worker] of tree.workerCanvases)
+        if (worker.due) {
+          worker.due = false;
+          due.push({ tree, id });
+        }
+    if (!due.length) return;
+    queueMicrotask(() => {
+      for (const { tree, id } of due)
+        if (!tree.stopped && tree.workerCanvases.has(id))
+          tree.events({ type: "canvas-worker-frame", id });
+    });
   }
 
   // A retained node can still exist after release. Input requires an attached,
@@ -1886,6 +2007,37 @@ export class SkiaWidgetRenderer
             width: Math.max(1, Math.round(rect.width * scale)),
             height: Math.max(1, Math.round(rect.height * scale)),
           };
+        }
+        if (command.action.type === "transfer-to-worker") {
+          const host = tree.target.workerSurfaces;
+          if (command.action.context !== "webgl")
+            throw new Error(
+              "This renderer cannot give a worker an OffscreenCanvas; only WebGL worker surfaces are supported",
+            );
+          if (!host)
+            throw new Error("This renderer cannot give a worker a canvas surface (no GPU host)");
+          if (tree.workerCanvases.has(command.id))
+            throw new Error("Canvas: rendering control was already claimed");
+          const width = Math.max(1, Math.floor(command.action.width));
+          const height = Math.max(1, Math.floor(command.action.height));
+          const lease = host.open(width, height);
+          tree.workerCanvases.set(command.id, { lease, image: null, due: false });
+          return { type: "canvas-transfer", transfer: lease.transfer };
+        }
+        if (command.action.type === "worker-frame-committed") {
+          const worker = tree.workerCanvases.get(command.id);
+          if (!worker) return { type: "none" };
+          const image = worker.lease.take();
+          if (image) {
+            const previous = worker.image;
+            worker.image = image;
+            previous?.delete();
+          }
+          // The frame callback follows presentation: it is delivered after
+          // the next frame that draws this tree (or a live mirror of it).
+          worker.due = true;
+          tree.target.invalidate?.();
+          return { type: "none" };
         }
         if (command.action.type === "set-backing") {
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
@@ -5070,6 +5222,8 @@ export class SkiaWidgetRenderer
     tree.scrollOffsets.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
+    for (const worker of tree.workerCanvases.values()) closeWorkerCanvas(worker);
+    tree.workerCanvases.clear();
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();
     tree.editorDrag = null;
@@ -5105,5 +5259,15 @@ export class SkiaWidgetRenderer
     tree.bodyVisibility.clear();
     tree.stopped = true;
     if (dragFailure !== undefined) throw dragFailure;
+  }
+}
+
+function closeWorkerCanvas(worker: { lease: SkiaWorkerSurfaceLease; image: Image | null }): void {
+  const image = worker.image;
+  worker.image = null;
+  try {
+    image?.delete();
+  } finally {
+    worker.lease.close();
   }
 }

@@ -41,6 +41,8 @@ import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
 import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
 import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
 import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
+import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
 import { Audio } from "../../sdk/wren/generated/system/audio/Audio.ts";
 import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
@@ -152,9 +154,17 @@ function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
   return found.impl as ServiceBinding<D>["impl"];
 }
 
+let desktopUi = false;
+
 function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
   setWindowPresenter({ present: () => {} });
+  // A floating surface an example opens (a listbox) mounts into a recording
+  // UI environment: the one desktop environment, installed once.
+  if (!desktopUi) {
+    installDesktopEnvironment(recordingEnvironment().environment);
+    desktopUi = true;
+  }
   const enc = new TextEncoder();
   // cat.png/dot.png are just a PNG signature and the start of a 16 × 16
   // IHDR chunk — enough for examples that look at bytes or a Bitmap's size.

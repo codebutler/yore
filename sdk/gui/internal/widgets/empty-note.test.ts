@@ -20,7 +20,7 @@ import { TabbedPane } from "./tabbed-pane.ts";
 import { Tabs } from "./tabs.ts";
 import { ToolPalette } from "./tool-palette.ts";
 import { Tree } from "./tree.ts";
-import { VirtualList } from "./virtual-list.ts";
+import { ListView } from "./list-view.ts";
 import type { Widget } from "./widget.ts";
 
 /** Every EmptyState anywhere under `root`. */
@@ -51,7 +51,7 @@ describe("a record-driven widget's empty note", () => {
       new Tree(),
       new DockLayout(),
       new IconGrid(),
-      new VirtualList(),
+      new ListView(),
       new DesignSurface(),
       new CardTable(),
       new Tabs(),

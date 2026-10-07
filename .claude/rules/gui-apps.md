@@ -138,6 +138,15 @@ unwound into stores — the audit that closed it is the reference for what
   if X must be null whenever it's not in Y, make X a computed — don't write an
   imperative cleanup step (glyphs' `activeSelection` is the template; its
   predecessor was an action misused as housekeeping).
+- **A widget setter that draws at once must `untrack` its draw.** A program
+  often builds a widget inside an effect (`bindWidget`, a view effect), and
+  every signal the setter READS while drawing becomes a dependency of that
+  effect. A first `ListView` drew its rows synchronously from a setter and
+  read the list's own `#items`, then wrote `#items` from the signal it was
+  given: the Installer's page effect came to depend on the list it was
+  building, re-ran when the items landed, built another list, and so on until
+  the stack overflowed (PR #1487). Setters that render directly wrap the draw in
+  `untrack(...)`; the widget's own render effect keeps tracking.
 - `effect()` runs synchronously on creation and flushes synchronously on
   `set()` — DOM bindings can rely on that. Effects auto-dispose with the
   view's ownership root; `dispose` from `mountView` tears everything down.
@@ -148,9 +157,10 @@ unwound into stores — the audit that closed it is the reference for what
   old clear+reload churned every identity and silently defeated retention).
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.
-- Huge lists: `VirtualList` (row-based, tanstack-virtual: `keys(list)` +
-  `onRowNeeded({ index, key })` → `setRow(key, widget)`) for long single-
-  column lists; for multi-column tile grids use `contentVisibility(w, h)` +
+- Huge lists: `ListView` windows its rows (`virtual({ estimateSize })`, or by
+  itself past `AUTO_VIRTUAL_ROWS`) and, with `onRowNeeded`, asks the program
+  to fill only the rows in view; `scrollToIndex`/`visibleRange`/`restoreTop` for a transcript that
+  follows its tail — for long single-column lists; for multi-column tile grids use `contentVisibility(w, h)` +
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
 
@@ -434,7 +444,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   widget below shipped from a real caller, so the thing you're about to build
   by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
-  search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
+  search field (`SearchField`), a list of rows (`ListView`), a sidebar rail
   (`Sidebar`), or a sandboxed browser/document surface (`WebView`).
   Hand-rolling one that exists is a defect (internals' first port
   hand-rolled a `TreeView` + a bespoke table that both already existed — it was
@@ -900,7 +910,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   service from `onPromptChange(text, replaced)`, calling the wiring's
   `documentReplaced()` when the Console replaced the text — Scribe's Console
   and Wrench's Immediate window),
-  `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
+  `each`/`bindWidget`, `ListView`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose 48×32 screen is a Canvas the app paints
   and whose buttons emit A/B/C domain actions),
   `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
@@ -1021,7 +1031,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   sort/resize/column-reorder/localStorage-persist all carry over. Presentation
   uses fluent widget modifiers; there is no table stylesheet or raw table
   factory. Filer/archiver/internals all use this same widget, so do NOT
-  hand-roll a data grid or a Box list. **Keyboard (`Tree`/`SelectList`'s
+  hand-roll a data grid or a Box list. **Keyboard (`Tree`/`ListView`'s
   contract):** the table is ONE Tab stop (`role="grid"`, `focusStop()`, the
   dashed ring); rows never take focus, and a row click focuses the table. The
   app still owns the selection — the table reads it from each row's
@@ -1057,14 +1067,25 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Existing tab draw it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
-  own text: `value`/`bindValue` + `onInput`), `SelectList` (the
-  scrolling single-select list — cards, terminal's remote picker; one Tab
+  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
+  glyph, dim detail, key hint, marked characters), a plain string through the
+  classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
+  Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
+  row }) => …)` hands it a `ListViewRow` (`leading`/`trailing` slots, a
+  `rule`) to fill for each row it shows — the toolkit's on-request idiom
+  (`onPaneNeeded`, `onItemNeeded`), so a windowed list builds only the rows
+  in view and a Wren program fills them the same way. The items stay
+  `ListViewItem`s (their `id` is the row's key); a row is asked for again
+  only when its item says something new (label, detail, key hint, marks,
+  glyph, muted), so items rebuilt as new objects keep their rows;
+  `picking(false)` for rows that are not choices; cards, terminal's remote
+  picker, Tasks, Beacon, Filer's columns; one Tab
   stop whose rows never take focus: a click focuses the list, and the same
   navigation keys as `Tree` move the selection through `onChange`; an item's
   `detail` is dim text at the row's right and `marks` bolds the label's
   matched characters), `openQuickOpen({ anchor, items, placeholder, onPick,
   onClose?, empty?, width? }, environment)` (the quick-open palette: a query
-  field over a `SelectList` that narrows as it is typed — fuzzy, best first,
+  field over a `ListView` that narrows as it is typed — fuzzy, best first,
   matches marked (`sdk/std/fuzzy.ts`'s `fuzzyMatch`/`fuzzyFilter`, which any
   filter list should reuse) — hung centred from the anchor's top in the menu
   band; Up/Down/PageUp/PageDown/Enter on the desktop key stack, Escape or a
@@ -1086,9 +1107,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   installs (`sdk/gui/internal/engine-services.ts` ← `sdk/lib/gecko/
   controller.ts`) — Surf's Gecko mode, Doom, ClassiCube, Tux Racer). The
   engine widgets are Wren's `gui/engines` module.
-  **Unification-pass primitives (audit #420):** `ListRow` (the one
-  selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
-  the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
+  **Unification-pass primitives (audit #420):** `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
   machines' fixed sidebar; defaults to a `px` rail and an UNtinted detail pane,
   so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
@@ -1370,7 +1389,7 @@ new Text(markdown("**Saved** `x`"))                    // explicit; strings are 
   raw `Window.onKey` only when the keymap genuinely can't express it.
 - **No held references.** Events carry values/bounds (`ClickInfo`); handlers
   close over data, not widgets; keyboard nav scrolls by model index
-  (the widget reveals its own row — `Tree`/`SelectList` call
+  (the widget reveals its own row — `Tree`/`ListView` call
   `scrollIntoView()` on the row they already own; app code never holds one),
   not via a Map of tile widgets. Shared list-key policy lives in
   `sdk/gui/internal/list-navigation.ts`.
@@ -1434,7 +1453,7 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
   `yorePrint.release()`. Headless Chromium has no print dialog and the revert
   runs on the next tick, so this is the only way to screenshot or PDF-export
   the print document, and it is how the "live UI unchanged" check is taken.
-- **Honest gaps.** Virtualized content (`CodeEditor`, `VirtualList`) prints
+- **Honest gaps.** Virtualized content (`CodeEditor`, a windowed `ListView`) prints
   only what it has rendered. Under the flag-gated html-in-canvas compositor
   windows live inside `layoutsubtree` canvases and print output is unverified.
   Nested scroll regions *inside* the printed subtree keep their own clipping —

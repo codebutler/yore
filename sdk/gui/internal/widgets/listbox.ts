@@ -43,6 +43,8 @@ export interface ListboxOptions {
   readonly band?: ZBand;
 }
 
+let make: (options: ListboxOptions) => Listbox;
+
 /**
  * A floating list of rows hung from a widget — a completion or suggestion
  * popup. The program gives the rows (`rows`) and which one is highlighted
@@ -53,14 +55,17 @@ export interface ListboxOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Listbox, Text
+ * import "gui/toolkit" for Toolkit, Text
  * var field = Text.new("Type here")
- * var list = Listbox.new({"anchor": field})
+ * var list = Toolkit.openListbox({"anchor": field})
  * list.rows([Text.new("apple"), Text.new("apricot")]).highlight(0)
  * list.onActivate {|e| System.print(e.index) }
  * ```
  */
 export class Listbox extends Widget {
+  static {
+    make = (options) => new Listbox(options);
+  }
   readonly #options: ListboxOptions;
   #rows: Widget[] = [];
   #highlights: Signal<boolean>[] = [];
@@ -75,7 +80,7 @@ export class Listbox extends Widget {
   #dismiss: (() => void) | null = null;
 
   /** A listbox hung from `options.anchor`, with no rows yet. */
-  constructor(options: ListboxOptions) {
+  private constructor(options: ListboxOptions) {
     super("popover", "listbox");
     this.#options = options;
     this.own(() => this.#cancelHighlight?.());
@@ -196,6 +201,9 @@ export class Listbox extends Widget {
   }
 
   #position(): void {
+    // An anchor that is not on screen (a field built but never shown) has
+    // no place to hang the listbox from; it stays where it is.
+    if (this.#options.anchor.lifecycle !== "mounted") return;
     const raw = this.#options.anchor.measure();
     const gap = this.#options.gap ?? 4;
     const anchor = {
@@ -247,7 +255,7 @@ export class Listbox extends Widget {
  * ```
  */
 export function openListbox(options: ListboxOptions, environment: UiEnvironment): Listbox {
-  return new Listbox({
+  return make({
     ...options,
     placement: options.placement ?? "top-start",
     maxHeight: options.maxHeight ?? Math.round(environment.services.geometry.read().height * 0.6),

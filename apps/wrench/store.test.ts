@@ -816,14 +816,14 @@ describe("named history steps", () => {
 
   test("drag and drop settings are named steps (F17)", () => {
     const store = createWrenchStore(blankForm());
-    store.applyChange({ type: "create", token: "ListBox", x: 10, y: 10, dragged: false });
+    store.applyChange({ type: "create", token: "ListView", x: 10, y: 10, dragged: false });
     store.selection.set([store.doc.get().controls[0]!.id]);
     store.editProperty({ key: "draggable", value: true, phase: "commit" });
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     store.selection.set([]);
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add listBox1",
+      "Add listView1",
       "Draggable → True",
       "Allow Drop → True",
       "AllowDrop → True",

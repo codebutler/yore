@@ -73,7 +73,7 @@ forms:
           text: ""
           tooltip: Present full screen
       - id: c_deck
-        type: ListBox
+        type: ListView
         name: deck
         x: 8
         y: 38
@@ -134,7 +134,7 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent, Button
-      import "gui/lists" for ListBoxChangeEvent, ListBox
+      import "gui/lists" for ListViewChangeEvent, ListView
       import "gui/content" for Slide, SlidePlayLink, SlidePlayNavigation, SlidePlayStopEvent
       import "system/dialog" for Dialog
       import "system/files" for Files
@@ -186,7 +186,7 @@ forms:
           answerText.value = card == null ? "" : card["a"]
         }
 
-        deckChange(e as ListBoxChangeEvent(of ListBox)) { show_(deck.selectedIndex) }
+        deckChange(e as ListViewChangeEvent(of ListView)) { show_(deck.selectedIndex) }
 
         newButtonClick(e as PressSample(of Button)) {
           var value = document.value

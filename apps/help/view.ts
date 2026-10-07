@@ -39,14 +39,12 @@ import {
   NavGroup,
   Tree,
   SplitView,
-  ListRow,
   SearchField,
-  VirtualList,
-  each,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -339,32 +337,28 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
 
   // ── Left pane: Contents tree + Index + Search ──────────────────────
   const indexRows = computed(() => filterIndexEntries(indexEntries.get(), indexQuery.get()));
-  const indexByKey = new Map<string, { label: string; value: string }>();
-  const indexKeys = computed(() => {
-    indexByKey.clear();
-    return indexRows.get().map((entry) => {
-      const key = `${entry.label}\u0000${entry.value}`;
-      indexByKey.set(key, entry);
-      return key;
-    });
-  });
-  const indexList: VirtualList = new VirtualList({ estimateSize: 26 })
-    .bindKeys(indexKeys)
-    .onRowNeeded(({ key }) => {
-      const entry = indexByKey.get(key);
-      if (!entry) return;
-      indexList.setRow(
-        key,
-        new ListRow()
-          .bindSelected(computed(() => currentSig.get() === entry.value))
-          .onClick(() => select(entry.value))
-          .h(26)
-          .boxBorder()
-          .padY(0)
-          .nowrap()
-          .child(new Text(entry.label).style("inline").ellipsis()),
-      );
+  const indexKey = (entry: { label: string; value: string }) =>
+    `${entry.label}\u0000${entry.value}`;
+  const indexList = new ListView<string>()
+    .virtual({ estimateSize: 26 })
+    .bindValue(
+      computed(() => {
+        const current = currentSig.get();
+        const entry = indexRows.get().find((candidate) => candidate.value === current);
+        return entry ? indexKey(entry) : null;
+      }),
+    )
+    .onChange((key) => {
+      const entry = indexRows.get().find((candidate) => indexKey(candidate) === key);
+      if (entry) select(entry.value);
     })
+    .onRowNeeded(({ index, row }) => {
+      row.h(26).boxBorder().padY(0).nowrap();
+      row.child(new Text(indexRows.get()[index]?.label ?? "").style("inline").ellipsis());
+    })
+    .bindRows(
+      computed(() => indexRows.get().map((entry) => ({ id: indexKey(entry), label: entry.label }))),
+    )
     .grow()
     .minH(0)
     .thinScrollbar();
@@ -422,16 +416,25 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     )
     .child(new Text().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
-      each(
-        searchResults,
-        (hit) =>
-          new ListRow({ leading: new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7) })
-            .bindSelected(computed(() => currentSig.get() === hit.value))
-            .onClick(() => select(hit.value))
-            .nowrap()
-            .child(new Text().style("inline").text(hit.label).ellipsis()),
-        new Box().flexCol().grow().minH(0).scrollY().thinScrollbar(),
-      ),
+      new ListView<string>()
+
+        .bindValue(computed(() => currentSig.get()))
+        .onChange((value) => select(value))
+        .onRowNeeded(({ index, row }) => {
+          row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();
+          row.child(
+            new Text()
+              .style("inline")
+              .text(searchResults.get()[index]?.label ?? "")
+              .ellipsis(),
+          );
+        })
+        .bindRows(
+          computed(() => searchResults.get().map((hit) => ({ id: hit.value, label: hit.label }))),
+        )
+        .grow()
+        .minH(0)
+        .thinScrollbar(),
     );
 
   const paneTabs = new TabbedPane([

@@ -14,7 +14,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_cards
-        type: ListBox
+        type: ListView
         name: cards
         x: 10
         y: 10

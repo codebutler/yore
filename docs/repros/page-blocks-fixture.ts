@@ -69,3 +69,33 @@ export const PAGE_OBJECTS_FIXTURE =
   'font-weight="900" fill="#cc1f1f" stroke="#3a0000" stroke-width="1.5" paint-order="stroke">Hi' +
   '</text></svg> after <img src="img/clipart/cat.svg" alt="Cat" class="clipart" ' +
   'data-clipart-id="cat"> end</p><p>Next line</p>';
+
+/** Floated objects as Page's object bar lays them out: a Clipart floated
+ * left at a paragraph's start and a FancyText floated right mid-paragraph,
+ * with enough text to wrap beside both and run on below them. */
+export const PAGE_FLOATS_FIXTURE =
+  '<p><img src="img/clipart/cat.svg" alt="Cat" class="clipart" data-clipart-id="cat" ' +
+  'style="float: left; margin: 0px 12px 8px 0px;">The cat sits to the left of this paragraph, ' +
+  "and its lines are shortened beside it until they pass below the picture, where they run " +
+  "the whole width of the page again. More words follow so the paragraph wraps several times " +
+  'beside the art. <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" width="160" ' +
+  'height="90" class="fancytext" data-style="1" data-text="Hi" style="display: inline-block; ' +
+  "vertical-align: middle; cursor: var(--cursor-pointer); user-select: none; float: right; " +
+  'margin: 0px 0px 8px 12px;"><text x="80" y="64.8" text-anchor="middle" font-family="Impact, ' +
+  'Haettenschweiler, sans-serif" font-size="60" font-weight="900" fill="#cc1f1f" ' +
+  'stroke="#3a0000" stroke-width="1.5" paint-order="stroke">Hi</text></svg>And the FancyText ' +
+  "floats right, from the line its anchor is on, so these words wrap between the two of them " +
+  "for a while and then beside it alone.</p><p>A second paragraph also wraps beside a float " +
+  "that reaches down into it.</p><p>Last</p>";
+
+export const PAGE_FLOATS_PROBES = [
+  "The cat",
+  "whole",
+  "More",
+  "And the",
+  "wrap",
+  "alone",
+  "A second",
+  "reaches",
+  "Last",
+] as const;

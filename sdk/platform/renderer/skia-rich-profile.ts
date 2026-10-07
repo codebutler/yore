@@ -1,5 +1,6 @@
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
-import { RichDocumentSource } from "./rich-document-source.ts";
+import { RichDocumentSource, compareRichTreePoints } from "./rich-document-source.ts";
+import { floatInsets, wrapBands, type PlacedFloat, type WrapBand } from "./float-wrap.ts";
 import { richStyleFlow, type RichComputedStyle, type RichStyleFlow } from "./rich-style-flow.ts";
 import { parseRichFontFamilies } from "./rich-text-families.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
@@ -461,7 +462,7 @@ export async function prepareSkiaRichProfile(
   };
   await collect(root);
   /** Each paragraph's objects, in order, by plan index. */
-  let objectsByPlan = new Map<number, { path: readonly number[]; art: Art }[]>();
+  let objectsByPlan = new Map<number, { path: readonly number[]; art: Art; offset: number }[]>();
   let plans: RichParagraphPlan[] = [];
   const missing = new Set<string>();
   /** Each table's column widths, once measured. */
@@ -561,7 +562,7 @@ export async function prepareSkiaRichProfile(
         firstLine = false;
         return box;
       }
-      const placed: { path: readonly number[]; art: Art }[] = [];
+      const placed: { path: readonly number[]; art: Art; offset: number }[] = [];
       const result = skiaRichParagraphPlan(
         child,
         {
@@ -575,9 +576,14 @@ export async function prepareSkiaRichProfile(
         (run) => {
           const art = arts.get(run.node);
           if (!art) throw new Error("Native rich object has no art");
-          if (art.placement.float !== "none")
-            throw new Error("Native floating objects are not implemented");
-          placed.push({ path: run.path, art });
+          // A floated object leaves an empty anchor in the line; the layout
+          // places it beside the text, which wraps around it.
+          if (art.placement.float !== "none") {
+            if (inCell) throw new Error("Native floating objects in tables are not implemented");
+            placed.push({ path: run.path, art, offset: run.start });
+            return { width: 0, height: 0, baseline: 0 };
+          }
+          placed.push({ path: run.path, art, offset: run.start });
           // `vertical-align: middle`: the box's middle on the parent's
           // baseline raised by half its x-height.
           const computed = run.computed;
@@ -603,6 +609,9 @@ export async function prepareSkiaRichProfile(
       const size = child.computed.size;
       plans.push({
         ...result.plan,
+        outOfFlow: placed
+          .filter(({ art }) => art.placement.float !== "none")
+          .map(({ offset }) => offset),
         style: {
           ...result.plan.style,
           wordBreak: "normal",
@@ -761,7 +770,12 @@ export async function prepareSkiaRichProfile(
   const arrange = async (
     shaped: readonly RichShapedParagraph[],
     signal: AbortSignal,
+    reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
   ): Promise<RichArrangement> => {
+    // Floats, in the document's coordinates: each reaches in from its side of
+    // the page, and the lines beside it are shortened (float-wrap.ts).
+    const floats: PlacedFloat[] = [];
+    const floatBoxes: { path: readonly number[]; art: Art; rect: Rect }[] = [];
     const tops: number[] = Array.from({ length: shaped.length }, () => 0);
     const lineBoxes: boolean[] = Array.from({ length: shaped.length }, () => true);
     const areas: ({ left: number; top: number; width: number; height: number } | null)[] =
@@ -791,7 +805,7 @@ export async function prepareSkiaRichProfile(
       }
       return null;
     };
-    const placeTable = (table: Table): void => {
+    const placeTable = async (table: Table): Promise<void> => {
       // A table's margins do not collapse with border-spacing in the way;
       // its own (authored) margins are zero in Page's documents.
       resolve();
@@ -803,7 +817,13 @@ export async function prepareSkiaRichProfile(
       y += spacing;
       for (const row of table.rows) {
         const rowTop = y;
-        const placed = row.cells.map((cell) => {
+        const placed: {
+          cell: (typeof row.cells)[number];
+          height: number;
+          paras: number[];
+          paints: readonly [number, number];
+        }[] = [];
+        for (const cell of row.cells) {
           // Each cell is its own block formatting context: its children's
           // margins stay inside it.
           const outer = { y, pending, waiting };
@@ -817,12 +837,12 @@ export async function prepareSkiaRichProfile(
             else if (item.kind === "box") item.children.forEach(collect);
           };
           cell.box.children.forEach(collect);
-          cell.box.children.forEach((child) => place(child, false));
+          for (const child of cell.box.children) await place(child, false);
           resolve();
           const height = y - rowTop;
           ({ y, pending, waiting } = outer);
-          return { cell, height, paras, paints: [paintsBefore, background.length] as const };
-        });
+          placed.push({ cell, height, paras, paints: [paintsBefore, background.length] as const });
+        }
         const height = Math.max(0, ...placed.map((cell) => cell.height));
         const backgrounds: RichBoxPaint[] = [];
         for (const { cell, height: own, paras, paints } of placed) {
@@ -852,20 +872,70 @@ export async function prepareSkiaRichProfile(
         y = rowTop + height + spacing;
       }
     };
-    const place = (item: Box | Para | Table, root: boolean): void => {
+    /** Shape a paragraph at `top` around the floats that reach it. */
+    const wrap = async (index: number, top: number): Promise<SkiaRichParagraph> => {
+      const { plan, paragraph } = shaped[index];
+      if (!floats.length) return paragraph;
+      const box = Math.max(0, width - plan.insetLeft - plan.insetRight);
+      const bands = wrapBands(floats, top, plan.insetLeft, box, width);
+      return bands.length ? reshape(index, bands) : paragraph;
+    };
+    const place = async (item: Box | Para | Table, root: boolean): Promise<void> => {
       if (item.kind === "table") {
-        placeTable(item);
+        await placeTable(item);
         return;
       }
       if (item.kind === "para") {
-        const { paragraph } = shaped[item.index];
-        if (item.collapsible && !paragraph.offsets.text.length) {
+        if (item.collapsible && !shaped[item.index].paragraph.offsets.text.length) {
           lineBoxes[item.index] = false;
           tops[item.index] = y + pending;
           return;
         }
         resolve();
-        tops[item.index] = y;
+        const top = y;
+        tops[item.index] = top;
+        let paragraph = await wrap(item.index, top);
+        // This paragraph's own floats, in order: each goes against its side
+        // at the top of the line its anchor is on (beside what floats are
+        // already there), and the text from that line on wraps around it.
+        for (const object of objectsByPlan.get(item.index) ?? []) {
+          const float = object.art.placement.float;
+          if (float === "none") continue;
+          const { plan } = shaped[item.index];
+          const anchor = paragraph.lineBox(paragraph.line(object.offset, 1));
+          const { margin } = object.art.placement;
+          const height = margin.top + object.art.height + margin.bottom;
+          const floatTop = top + anchor.top;
+          const room = Math.max(0, width - plan.insetLeft - plan.insetRight);
+          const insets = floatInsets(
+            floats,
+            floatTop,
+            floatTop + height,
+            plan.insetLeft,
+            room,
+            width,
+          );
+          const artWidth = Math.min(object.art.width, room);
+          const left =
+            float === "left"
+              ? plan.insetLeft + insets.left + margin.left
+              : width - plan.insetRight - insets.right - margin.right - artWidth;
+          floats.push({
+            side: float,
+            top: floatTop,
+            bottom: floatTop + height,
+            width: float === "left" ? left + artWidth + margin.right : width - (left - margin.left),
+          });
+          floatBoxes.push({
+            path: object.path,
+            art: object.art,
+            rect: { left, top: floatTop + margin.top, width: artWidth, height: object.art.height },
+          });
+          paragraph = await reshape(
+            item.index,
+            wrapBands(floats, top, plan.insetLeft, room, width),
+          );
+        }
         y += paragraph.height;
         return;
       }
@@ -877,7 +947,7 @@ export async function prepareSkiaRichProfile(
         edge.top = y;
         y += before;
       } else waiting.push(edge);
-      item.children.forEach((child) => place(child, false));
+      for (const child of item.children) await place(child, false);
       const after = item.padding.bottom + item.border.bottom;
       if (waiting.includes(edge)) {
         // Nothing inside made a line box: the box's margins collapse through.
@@ -885,6 +955,8 @@ export async function prepareSkiaRichProfile(
         edge.top = y + pending;
       }
       if (root || after > 0) resolve();
+      // The page contains its floats (it is a block formatting context).
+      if (root) y = Math.max(y, ...floats.map((float) => float.bottom));
       y += after;
       const bottom = y;
       if (!root) pending = Math.max(pending, item.margin.bottom);
@@ -903,7 +975,7 @@ export async function prepareSkiaRichProfile(
         if (para !== null) markers.push({ box: item, para });
       }
     };
-    place(tree, true);
+    await place(tree, true);
     const paints: RichBoxPaint[] = [...background];
     try {
       for (const { box, para } of markers) {
@@ -990,6 +1062,7 @@ export async function prepareSkiaRichProfile(
       if (boxes.length !== placed.length)
         throw new Error("Native rich objects and their boxes disagree");
       placed.forEach(({ path, art }, at) => {
+        if (art.placement.float !== "none") return;
         const box = boxes[at];
         const { margin } = art.placement;
         const rect = {
@@ -1002,6 +1075,14 @@ export async function prepareSkiaRichProfile(
         objectBoxes.push({ path, ...rect });
       });
     }
+    for (const { path, art, rect } of floatBoxes) {
+      paints.push({ kind: "art", layer: "foreground", document: art.document, ...rect });
+      objectBoxes.push({ path, ...rect });
+    }
+    // Document order, as the objects' ids are read.
+    objectBoxes.sort((a, b) =>
+      compareRichTreePoints({ path: a.path, offset: 0 }, { path: b.path, offset: 0 }),
+    );
     return { tops, lineBoxes, height: y, paints, areas, objects: objectBoxes };
   };
   return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing], arrange);

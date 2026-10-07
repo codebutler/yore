@@ -9,7 +9,10 @@ interface Segment {
  * remain UTF-16 document offsets. This is not line wrapping: Skia shapes the
  * projected text, and its geometry is translated through this relation.
  * NBSP and non-ASCII spaces are authored content, never collapsible whitespace.
- * Explicit BR positions are supplied separately from authored newline text. */
+ * Explicit BR positions are supplied separately from authored newline text.
+ * `outOfFlow` are the offsets of one-unit anchors of floated boxes: white space
+ * collapses across them as if they were not there (CSS Text's white-space
+ * processing skips out-of-flow boxes), so "a [float] b" shows one space. */
 export class RichTextWhitespace {
   readonly text: string;
   readonly #segments: readonly Segment[];
@@ -19,6 +22,7 @@ export class RichTextWhitespace {
     readonly source: string,
     readonly mode: "normal" | "pre-wrap" = "normal",
     hardBreaks: readonly number[] = [],
+    outOfFlow: readonly number[] = [],
   ) {
     const segments: Segment[] = [];
     const pieces: string[] = [];
@@ -40,15 +44,32 @@ export class RichTextWhitespace {
         return;
       }
       const whitespace = /[\t\n\f\r ]+/g;
+      const anchors = new Set(outOfFlow.filter((at) => at >= start && at < limit));
+      // Only anchors (or nothing) in [from, to): white space does not see them.
+      const transparent = (from: number, to: number) => {
+        for (let at = from; at < to; at++) if (!anchors.has(at)) return false;
+        return true;
+      };
+      // At the line start, or after a collapsible space, a space collapses.
+      let afterSpace = true;
       let from = start;
+      const text = (to: number) => {
+        if (from >= to) return;
+        append(from, to, source.slice(from, to));
+        if (!transparent(from, to)) afterSpace = false;
+      };
       for (const match of source.slice(start, limit).matchAll(whitespace)) {
         const at = start + match.index;
-        if (from < at) append(from, at, source.slice(from, at));
+        text(at);
         const end = at + match[0].length;
-        append(at, end, at === start || end === limit ? "" : " ");
+        let rest = end;
+        while (anchors.has(rest) || /[\t\n\f\r ]/.test(source[rest] ?? "x")) rest++;
+        const hidden = afterSpace || rest >= limit;
+        append(at, end, hidden ? "" : " ");
+        if (!hidden) afterSpace = true;
         from = end;
       }
-      if (from < limit) append(from, limit, source.slice(from, limit));
+      text(limit);
     };
     let start = 0;
     let terminalBreak: number | null = null;

@@ -3,6 +3,7 @@ import { SHIFT, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 import {
   PAGE_BLOCKS_FIXTURE,
   PAGE_BLOCKS_PROBES,
+  PAGE_OBJECTS_FIXTURE,
   PAGE_TABLES_FIXTURE,
 } from "../../docs/repros/page-blocks-fixture.ts";
 
@@ -169,6 +170,130 @@ gpu(
       key("Tab", SHIFT);
       await settle();
       expect(read("read-html")).toEndWith("<ul><li>Item</li><li>Next item</li></ul>");
+    } finally {
+      await j.dispose();
+    }
+  },
+  120_000,
+);
+
+gpu(
+  "Page draws, selects, inserts and deletes FancyText and Clipart on the Skia renderer",
+  async () => {
+    const j = await startPageJourney(library!, "page-objects-gpu");
+    const { read, settle, capture, mouse, key, command } = j;
+    try {
+      await j.openPage("/Home/Documents/Objects.page", PAGE_OBJECTS_FIXTURE);
+      const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+      const { getWindowInstance } =
+        await import("../../sdk/system/windows/internal/window-instance.ts");
+      const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+      const page = getAllInstanceWindows("page")
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey))
+        .find(Boolean);
+      if (!page) throw new Error("Missing Page window");
+      page.win.move(120, 40, 720, 600);
+      await settle();
+      expect(j.editor().port.refusal).toBeNull();
+      await capture(shots, "page-objects");
+      const { tree, id } = j.editor();
+      const box = tree.rect(id)!;
+
+      const clicks: unknown[] = [];
+      page.surface!.onEmbedClick((embed) => clicks.push(embed));
+      // A click on the FancyText selects it (Page's float bar appears), and
+      // its box is where Chromium puts it: 52.28, 31, 160 × 90 in the editor.
+      mouse(0x400, box.left + 52 + 80, box.top + 31 + 45);
+      mouse(0x401, box.left + 52 + 80, box.top + 31 + 45);
+      mouse(0x402, box.left + 52 + 80, box.top + 31 + 45);
+      await settle();
+      const selected = command({ type: "read-selected-embed" });
+      if (selected?.type !== "embed" || !selected.value)
+        throw new Error(`No object selected; clicks ${JSON.stringify(clicks)}`);
+      expect(selected.value.kind).toBe("fancytext");
+      const rect = selected.value.rect;
+      expect(Math.abs(rect.left - box.left - 52.28)).toBeLessThan(0.5);
+      expect(Math.abs(rect.top - box.top - 31)).toBeLessThan(0.5);
+      expect(rect.width).toBeCloseTo(160, 3);
+      expect(rect.height).toBeCloseTo(90, 3);
+      await capture(shots, "page-objects-selected");
+      // Page's float bar (an absolute box in the editor's positioned
+      // host) floats the selection: its right button is Float right.
+      let bar: { left: number; top: number; width: number; height: number } | null = null;
+      for (const t of j.trees())
+        t.scene.walk((node) => {
+          const label = (node.state as { semantics?: { label?: string } }).semantics?.label;
+          if (label === "Image layout") bar = t.rect(node.id) ?? bar;
+        });
+      if (!bar) throw new Error("Page's float bar did not appear");
+      const { left, top, width, height } = bar;
+      // Below the object, inside the editor.
+      expect(top).toBeGreaterThan(rect.top + rect.height);
+      expect(top).toBeLessThan(box.top + box.height);
+      for (const type of [0x400, 0x401, 0x402]) mouse(type, left + width - 14, top + height / 2);
+      await settle();
+      await j.until("the float", () => read("read-html").includes("float:right"));
+      expect(j.editor().port.refusal).toBeNull();
+      const floated = command({ type: "read-selected-embed" });
+      if (floated?.type !== "embed" || !floated.value) throw new Error("Selection lost on float");
+      // Floated right (margin 0 0 8px 12px): its right edge meets the content
+      // box's (20px padding) and its top the first line's.
+      expect(floated.value.rect.left + floated.value.rect.width).toBeCloseTo(box.right - 20, 3);
+      expect(floated.value.rect.top).toBeCloseTo(box.top + 16, 3);
+      await capture(shots, "page-objects-floated");
+
+      // White space collapses across the float's anchor ("Text after", one
+      // space), so the Clipart sits where Chromium puts it: 83.95, 16.
+      const click = async (x: number, y: number) => {
+        for (const type of [0x400, 0x401, 0x402] as const) mouse(type, x, y);
+        await settle();
+        const value = command({ type: "read-selected-embed" });
+        if (value?.type !== "embed" || !value.value) throw new Error("No object selected");
+        return value.value;
+      };
+      const cat = await click(box.left + 84 + 60, box.top + 16 + 60);
+      expect(cat.kind).toBe("clipart");
+      expect(Math.abs(cat.rect.left - box.left - 83.95)).toBeLessThan(0.5);
+      expect(cat.rect.top - box.top).toBeCloseTo(16, 3);
+      expect((await click(box.left + 540 + 80, box.top + 16 + 45)).kind).toBe("fancytext");
+
+      // Backspace deletes the selected object.
+      key("Backspace");
+      await settle();
+      await j.until("the deletion", () => !read("read-html").includes("fancytext"));
+      expect(read("read-html")).toStartWith("<p>Text  after <img");
+
+      // FancyText made without a browser inserts and draws.
+      const { renderFancyTextMarkup } = await import("../../sdk/lib/fancytext.ts");
+      await page.surface!.insertInline(renderFancyTextMarkup("Yore", 25)!, { from: 0, to: 0 });
+      await settle();
+      expect(read("read-html")).toContain('class="fancytext" data-style="25" data-text="Yore"');
+      expect(j.editor().port.refusal).toBeNull();
+      await capture(shots, "page-objects-inserted");
+
+      // Insert Clipart: the picker shows its bundle (SVG thumbnails)
+      // natively, a double-click on a tile picks it, and the art inserts.
+      page.driver!.insertClipart();
+      let tile: { left: number; top: number; width: number; height: number } | null = null;
+      await j.until("the Clipart picker", () => {
+        for (const t of j.trees())
+          t.scene.walk((node) => {
+            const tooltip = (node.state as { content?: { tooltip?: string } }).content?.tooltip;
+            if (tooltip === "Heart") tile = t.rect(node.id) ?? tile;
+          });
+        return tile !== null;
+      });
+      await Bun.sleep(500);
+      await capture(shots, "page-objects-clipart-picker");
+      const at = tile! as { left: number; top: number; width: number; height: number };
+      const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
+      for (const type of [0x400, 0x401, 0x402, 0x401, 0x402] as const) mouse(type, x, y);
+      await j.until("the picked Clipart", () =>
+        read("read-html").includes('data-clipart-id="heart"'),
+      );
+      await settle();
+      expect(j.editor().port.refusal).toBeNull();
+      await capture(shots, "page-objects-clipart-inserted");
     } finally {
       await j.dispose();
     }

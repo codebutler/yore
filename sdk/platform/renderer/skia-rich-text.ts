@@ -76,6 +76,9 @@ type RichTextEvent = Extract<
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;
   readonly text: SkiaText;
+  /** Where the viewport's coordinates start on the desktop: object boxes are
+   *  reported where the editor's own box (`read-host-rect`) is. */
+  origin?(): { readonly left: number; readonly top: number };
   /** Attach this projection to the widget's mounted shared owner. */
   attach(prepare: PrepareRichEditingHost): RichEditingHost;
   emit(event: RichTextEvent): WidgetEventResponse;
@@ -235,21 +238,25 @@ export class SkiaRichText {
 
   // ── embedded objects ────────────────────────────────────────────────────
   // As in the browser's projection, an object's id lives as long as the
-  // presentation it was read from: a new presentation mints new ids and
-  // drops the object selection.
+  // document it was read from: an edit mints new ids and drops the object
+  // selection; a selection-only presentation (a click) keeps both.
   #objectIds: {
-    readonly root: RichTextTreeNode;
+    readonly html: string;
     readonly byPath: Map<string, string>;
     readonly byId: Map<string, readonly number[]>;
   } | null = null;
   #objectSeq = 0;
   #selectedObject: string | null = null;
   #lastGeometry: string | null = null;
+  // Commands that replace an object and select its successor (layout,
+  // replace) hold geometry reports until they settle, so the edit's own
+  // presentation does not report the selection gone in between.
+  #objectCommands = 0;
 
   #objectTable() {
-    const root = this.#presented().presentation.root;
-    if (this.#objectIds?.root !== root) {
-      this.#objectIds = { root, byPath: new Map(), byId: new Map() };
+    const html = this.#presented().presentation.html;
+    if (this.#objectIds?.html !== html) {
+      this.#objectIds = { html, byPath: new Map(), byId: new Map() };
       this.#selectedObject = null;
     }
     return this.#objectIds;
@@ -284,11 +291,19 @@ export class SkiaRichText {
     const box = this.#surface.objectBoxes()?.boxes.find(({ path }) => path.join("/") === key);
     if (!box) return null;
     const root = this.#presented().presentation.root;
+    const origin = this.services.origin?.() ?? { left: 0, top: 0 };
+    const rect = box.rect;
     return {
       id,
       kind: found.node.tagName === "svg" ? "fancytext" : "clipart",
       from: this.#offsetOf(root, { path: found.path, offset: 0 }) ?? 0,
-      rect: box.rect,
+      rect: {
+        ...rect,
+        left: rect.left + origin.left,
+        right: rect.right + origin.left,
+        top: rect.top + origin.top,
+        bottom: rect.bottom + origin.top,
+      },
     };
   }
 
@@ -305,7 +320,7 @@ export class SkiaRichText {
   /** Report the selected object's box whenever it changes (a scroll, a
    * re-layout) and null once there is none. */
   #publishObjectGeometry(): void {
-    if (this.#disposed || !this.#owner.presented) return;
+    if (this.#disposed || !this.#owner.presented || this.#objectCommands) return;
     this.#objectTable();
     const info = this.#selectedObject ? this.#objectInfo(this.#selectedObject) : null;
     if (!info) this.#selectedObject = null;
@@ -318,24 +333,28 @@ export class SkiaRichText {
   }
 
   /** The selected object's outline: a 2px dashed accent ring 2px outside its
-   * art, as the word processor's `.selected` rule draws it. */
+   * art, as the word processor's `.selected` rule draws it (Chromium dashes a
+   * 2px outline 4 on, 2 off). */
   #drawObjectOutline(canvas: SkiaCanvas): void {
     if (!this.#owner.presented) return;
     const info = this.#selectedObject ? this.#objectInfo(this.#selectedObject) : null;
     if (!info) return;
     const { kit } = this.services;
     const paint = new kit.Paint();
-    const dash = kit.PathEffect.MakeDash([6, 6]);
+    const dash = kit.PathEffect.MakeDash([4, 2]);
     try {
       paint.setStyle(kit.PaintStyle.Stroke);
       paint.setStrokeWidth(2);
       paint.setAntiAlias(true);
       paint.setPathEffect(dash);
       paint.setColor(this.services.color({ token: "accent", opacity: 1 }));
-      const { rect } = info;
+      // The info is in desktop coordinates; this canvas draws the viewport's.
+      const origin = this.services.origin?.() ?? { left: 0, top: 0 };
+      const left = info.rect.left - origin.left,
+        top = info.rect.top - origin.top;
       canvas.drawRRect(
         kit.RRectXY(
-          kit.LTRBRect(rect.left - 3, rect.top - 3, rect.right + 3, rect.bottom + 3),
+          kit.LTRBRect(left - 3, top - 3, left + info.rect.width + 3, top + info.rect.height + 3),
           4,
           4,
         ),
@@ -1279,19 +1298,43 @@ export class SkiaRichText {
     return null;
   }
 
+  /** Run an object command whose result is the object now at `from`,
+   * selected when `select` is set; geometry reports wait until it settles. */
+  async #objectCommand(
+    run: () => Promise<boolean>,
+    from: number,
+    select: boolean,
+  ): Promise<string | null> {
+    this.#objectCommands++;
+    try {
+      if (!(await run())) return null;
+      this.#check();
+      const current = this.#objectIdAt(from);
+      if (!current) throw new Error("Rich object command has no presented object");
+      if (select) this.#selectedObject = current;
+      return current;
+    } finally {
+      this.#objectCommands--;
+      if (!this.#disposed) this.#publishObjectGeometry();
+    }
+  }
+
   async #replaceObject(id: string, html: string): Promise<string | null> {
     const range = this.#objectRange(id);
-    const before = this.#presented().state.revision;
-    const result = await this.#owner.apply({
-      session: this.#owner.session,
-      baseRevision: before,
-      command: { type: "replace-embed", html, range },
-    });
-    this.#check();
-    if (result.state.revision === before) return null;
-    const replacement = this.#objectIdAt(range.from);
-    if (!replacement) throw new Error("Rich replacement has no presented object");
-    return replacement;
+    // As in the browser, the replacement is not selected: the caller selects it.
+    return this.#objectCommand(
+      async () => {
+        const before = this.#presented().state.revision;
+        const result = await this.#owner.apply({
+          session: this.#owner.session,
+          baseRevision: before,
+          command: { type: "replace-embed", html, range },
+        });
+        return result.state.revision !== before;
+      },
+      range.from,
+      false,
+    );
   }
 
   async #removeObject(id: string): Promise<string> {
@@ -1312,17 +1355,19 @@ export class SkiaRichText {
 
   async #layoutObject(id: string, layout: "left" | "right" | "inline"): Promise<string> {
     const range = this.#objectRange(id);
-    await this.#owner.apply({
-      session: this.#owner.session,
-      baseRevision: this.#presented().state.revision,
-      command: { type: "set-embed-layout", layout, range },
-    });
-    this.#check();
-    const current = this.#objectIdAt(range.from);
-    if (!current) throw new Error("Rich layout has no presented object");
-    this.#selectedObject = current;
-    this.#publishObjectGeometry();
-    return current;
+    const current = await this.#objectCommand(
+      async () => {
+        await this.#owner.apply({
+          session: this.#owner.session,
+          baseRevision: this.#presented().state.revision,
+          command: { type: "set-embed-layout", layout, range },
+        });
+        return true;
+      },
+      range.from,
+      true,
+    );
+    return current!;
   }
 
   #format(command: RichTextFormatCommand, value?: string): void {

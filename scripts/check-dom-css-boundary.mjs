@@ -14,6 +14,10 @@ export const CONTENT_SOURCES = new Map([
   ["apps/omnia/store.ts", "Encyclopedia contents document passed to isolated HtmlView"],
   ["apps/surf/store.ts", "Surf WebView documents (about and error pages)"],
   ["apps/page/export.ts", "Serialized HTML file export, not desktop chrome"],
+  [
+    "sdk/platform/renderer/fancy-text.ts",
+    "FancyText SVG document markup (its inline style is saved in the document)",
+  ],
   ["sdk/lib/markdown.ts", "Standalone Markdown/HTML reader documents"],
   ["sdk/system/web/internal/directory-page.ts", "HTTP directory response document"],
   ["shell/system-defaults.ts", "Seeded user website document"],

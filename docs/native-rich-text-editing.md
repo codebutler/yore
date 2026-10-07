@@ -4022,33 +4022,94 @@ offset so it fails once the patch lands.
   it but then SkParagraph cannot fit a word in a column of exactly its width,
   the same half-letter-spacing quirk; the Skia patch step fixes both).
 
+## Embedded objects and floats (step 3c)
+
+- **Art is SVG drawn by Skia.** FancyText is an `svg` element and Clipart an
+  `img` of an SVG, so the native build now enables Skia's SVG module
+  (`vendor/skia/native.gn`, `skia_enable_svg`). `sdk/platform/native/skia/svg.cc`
+  parses a document once (`SkSVGDOM`, its text shaped with HarfBuzz from the
+  paragraphs' font provider) and draws it into a laid-out box; it also reads a
+  family's ascent, descent and x-height (`ys_font_metrics`).
+- **What the module is given** (`rich-embed-art.ts`): FancyText's markup made
+  into what SkSVG draws as Chromium does — `href` as `xlink:href`, each
+  `font-family` list as the one face the host resolves first,
+  `paint-order: stroke` as a stroked copy under a filled one, and the page's
+  inherited letter spacing as per-character `dx`. Anything outside FancyText's
+  vocabulary is refused by name. Clipart is a `data:image/svg+xml` URL or a
+  bundled `img/clipart/*.svg` file; its box is the SVG's own size, or 300 wide
+  at its viewBox ratio, capped at the word processor's 160 × 120 keeping the
+  ratio. The FancyText builder (`fancy-text.ts`) is now DOM-free so it runs
+  natively; a fixture of Chromium's `outerHTML` for every style pins it.
+- **Inline objects** take `margin: 0 2px` and `vertical-align: middle`: the
+  box's middle sits on the baseline raised by half the x-height.
+- **Floats** (Page's Float left / right, with `margin: 0 0 8px 12px` or
+  mirrored) go against their side at the top of the line their anchor is on,
+  beside floats already there; the lines from there on wrap around them
+  (`SkiaRichParagraph` shapes one segment per run of lines with the same
+  room), the page contains its floats, and white space collapses across a
+  float's anchor as CSS skips out-of-flow boxes ("Text [float] after" shows
+  one space; `rich-text-whitespace.ts` `outOfFlow`). Floats inside table cells
+  are refused.
+- **Selection and commands:** a click on an object selects it (a 2px dashed
+  accent ring 2px outside, dashed 4 on 2 off like Chromium's), reports
+  `rich-text-embed` (a double-click opens FancyText's editor) and its geometry,
+  which Page's float bar follows. Backspace/Delete removes it; `select-embed`,
+  `read-embed-rect`/`-layout`/`-attribute`, `replace-embed`, `remove-embed` and
+  `set-embed-layout` are implemented. Geometry reports are held while a
+  command that replaces an object runs, so the edit's own presentation does
+  not report the selection gone (it did, and Page dismissed its bar). Browser
+  Page has no object resize; its object layout is the three float choices.
+- **Generic fixes found on the way:**
+  - Yoga placed every box `Relative`, so every box was a containing block:
+    Page's float bar (absolute in a static layer inside the editor's
+    positioned host) landed against the wrong box. Boxes are now `Static`
+    unless they say otherwise, as in CSS; the widgets whose DOM recipe CSS
+    carried `position: relative` (Select, Tree, DataTable, ScrollView,
+    IconGrid, the LCD device, Tasks' list) declare `.relative()` themselves and
+    the recipe CSS no longer does. A native sweep of 14 apps before/after
+    showed no difference beyond clocks, carets and random data.
+  - A Skia Button press always reported a click count of 1, so no toolkit
+    Button could be double-clicked natively (the Clipart picker's tiles). It
+    now counts presses like other widgets.
+  - SVG images decode in `SkiaImages` (the picker's thumbnails), capped at
+    4096 px; the Clipart manifest is fetched relative to its module.
+- **Measured** (`docs/repros/page-blocks.mjs` `runObjects`/`objectBoxes` vs
+  `page-blocks-gpu.test.ts`): inline FancyText at 52.28, 31 (160 × 90) in both;
+  the float bar at 88.28, 125 (browser) and 88.49, 125 (native, the 0.21px
+  shift); floated right at 540, 16 in both; the Clipart after it at 83.95, 16
+  in both. The floats fixture's probes match Chromium within 0.21px.
+- **Known gaps:** a caret on a line with a tall object is as tall as the line
+  box natively (SkParagraph's `Max` height) where Chromium's is the text's
+  own height; the native toolbar's Selects still lack their frame and caret
+  padding (box 6).
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
 file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
-clipboard, context menu, find) — all merged. Step 3a (blocks and inline
-marks; branch `feat/page-skia-blocks`, #1530) and 3b (tables and Tab; branch
-`feat/page-skia-tables`, built on 3a) are open. Work continues on
-branches from main (or stacked on the open step), one PR per step.
+clipboard, context menu, find), #1530 (3a blocks and inline marks) — merged.
+3b (tables and Tab, `feat/page-skia-tables`, #1535) and 3c (embeds and floats,
+`feat/page-skia-embeds`, stacked on 3b) are open. Work continues on branches
+from main (or stacked on the open step), one PR per step.
 
 | Box | State |
 |---|---|
-| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). Left: embeds and floats (3c: FancyText and Clipart are SVG, and native Skia is built with `skia_enable_svg = false`, so this needs SkSVG in the native build). Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
-| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Left: embed insert/select/resize/delete (3c), drag and drop of text/files (new for both renderers). |
-| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf, embed commands (except read-selected-embed → null). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Left: drag and drop of text/files (new for both renderers). |
+| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf (embed commands done in 3c). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label; Skia find-bar Input fields without frames). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
-| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks and tables + Tab (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`, light + dark). |
-| 8 Shipped | #1488, #1489, #1524 merged. |
+| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label — the Select recipe's frame and padding are DOM CSS only; Skia find-bar Input fields without frames; native caret beside a tall object spans the line box). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
+| 8 Shipped | #1488, #1489, #1524, #1530 merged. |
 
-**How to run things here:** FFI library `/private/tmp/claude/blocks-ffi/libyore-skia.dylib`
-(`YORE_SKIA_FFI_LIBRARY`; it has the HTML clipboard symbols and the text-style
-baseline shift — rebuild with `bun /private/tmp/claude/blocks-build-ffi.mjs`, which
-calls `scripts/native/build-skia-ffi.mjs` against the Skia cache
-`/private/tmp/pc-skia-1470-cache`, after native source changes; ~30 s); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+**How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`; built with SkSVG — rebuild with
+`bun /private/tmp/claude/embeds-build-ffi.mjs`, which calls
+`scripts/native/build-skia-ffi.mjs` against the SVG-enabled Skia cache
+`/private/tmp/pc-skia-svg-cache`, after native source changes; ~30 s); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
 run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
 saves PNGs. Browser: `python3 dev-server.py <port>` from this worktree (8751 for step 3), one agent-browser session
 (`pc-blocks`), raw CDP for chords/IME/click counts (see

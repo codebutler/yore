@@ -260,3 +260,107 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     native.dispose();
   }
 });
+
+nativeTest("native profile places inline and floated objects where Chromium does", async () => {
+  const fixtures = await import("../../../../docs/repros/page-blocks-fixture.ts");
+  const { buildOffsetMap } = await import("../../text-offsets.ts");
+  const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
+  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const face = new Uint8Array(
+    readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const text = new SkiaText(native.kit, singleFaceFontAssets({ ui: face, mono: face }));
+  const paint = {
+    color: () => native.kit.BLACK,
+    icon: () => {
+      throw new Error("Unexpected profile icon");
+    },
+  };
+  const documents: { delete(): void }[] = [];
+  const objects = {
+    svg: (source: string) => {
+      const document = text.makeSvg(new TextEncoder().encode(source));
+      documents.push(document);
+      return document;
+    },
+    read: async (path: string) =>
+      readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8"),
+  };
+  const layout = async (html: string) => {
+    const root = parseRichHtml(
+      html,
+      wordProcessorPolicy(() => false),
+    ).root;
+    const prepared = await prepareSkiaRichProfile(
+      text,
+      root,
+      720,
+      paint,
+      new AbortController().signal,
+      objects,
+    );
+    const map = buildOffsetMap(root, {
+      isEmbed: (node) =>
+        (node as { tagName?: string }).tagName === "svg" ||
+        (node as { tagName?: string }).tagName === "IMG",
+    });
+    const probe = (value: string) => {
+      const at = map.pointAt(map.text.indexOf(value) + 1, "start");
+      const caret = prepared.treeCaret({
+        path: richTreePath(root, at.node as typeof root)!,
+        offset: at.offset,
+      });
+      return [caret.left, caret.top + caret.height / 2];
+    };
+    return { prepared, probe };
+  };
+  try {
+    // Chromium 153 (docs/repros/page-blocks.mjs `run` on the objects fixture):
+    // FancyText 52.28, 31, 160 × 90; Clipart 251.88, 16, 120 × 120.
+    const inline = await layout(fixtures.PAGE_OBJECTS_FIXTURE);
+    try {
+      const [fancy, clip] = inline.prepared.objects;
+      expect(Math.abs(fancy.left - 52.28)).toBeLessThan(0.5);
+      expect(Math.abs(fancy.top - 31)).toBeLessThan(0.5);
+      expect(Math.abs(clip.left - 251.88)).toBeLessThan(0.7);
+      expect(Math.abs(clip.top - 16)).toBeLessThan(0.5);
+      expect([Math.round(clip.width), Math.round(clip.height)]).toEqual([120, 120]);
+      expect(Math.abs(inline.probe("Next line")[1] - 146.5)).toBeLessThan(0.5);
+    } finally {
+      inline.prepared.dispose();
+    }
+    // `runFloats`: the Clipart floated left at 20, 16; the FancyText floated
+    // right at 540, 58 (the top of its anchor's line); the probes.
+    const chromium: Record<(typeof fixtures.PAGE_FLOATS_PROBES)[number], [number, number]> = {
+      "The cat": [160.97, 26.5],
+      whole: [390.73, 47.5],
+      More: [582.2, 47.5],
+      "And the": [476.34, 68.5],
+      wrap: [265.69, 68.5],
+      alone: [213.38, 131.5],
+      "A second": [162.14, 152.5],
+      reaches: [458.38, 152.5],
+      Last: [28.97, 194.5],
+    };
+    const floated = await layout(fixtures.PAGE_FLOATS_FIXTURE);
+    try {
+      const [clip, fancy] = floated.prepared.objects;
+      expect([clip.left, clip.top, Math.round(clip.width)]).toEqual([20, 16, 120]);
+      expect(Math.abs(fancy.left - 540)).toBeLessThan(0.5);
+      expect(Math.abs(fancy.top - 58)).toBeLessThan(0.5);
+      for (const probe of fixtures.PAGE_FLOATS_PROBES) {
+        const [x, y] = floated.probe(probe);
+        expect([probe, Math.abs(y - chromium[probe][1]) < 0.5]).toEqual([probe, true]);
+        expect([probe, Math.abs(x - chromium[probe][0]) < 0.5]).toEqual([probe, true]);
+      }
+    } finally {
+      floated.prepared.dispose();
+    }
+  } finally {
+    for (const document of documents) document.delete();
+    await text.layoutsSettled();
+    text.dispose();
+    expect(native.resources).toBe(0);
+    native.dispose();
+  }
+});

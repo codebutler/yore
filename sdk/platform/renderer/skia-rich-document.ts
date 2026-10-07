@@ -5,6 +5,7 @@ import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
+import type { WrapBand } from "./float-wrap.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -24,6 +25,9 @@ export interface RichParagraphPlan {
   readonly ranges: readonly ParagraphRangeState[];
   readonly whitespace: "normal" | "pre-wrap";
   readonly hardBreaks?: readonly number[];
+  /** Source offsets of floated boxes' anchors, which white space collapses
+   * across (rich-text-whitespace.ts). */
+  readonly outOfFlow?: readonly number[];
   readonly gapBefore: number;
   readonly gapAfter?: number;
   /** Empty authored block boxes can have zero flow height while retaining a
@@ -242,6 +246,9 @@ export class SkiaRichDocument {
     arrange?: (
       shaped: readonly RichShapedParagraph[],
       signal: AbortSignal,
+      /** Shape a paragraph again wrapped beside floats (its old shape is
+       * released); `shaped` then holds the new one. */
+      reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
     ) => Promise<RichArrangement>,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
@@ -269,6 +276,7 @@ export class SkiaRichDocument {
         fontFamilies: plan.style.fontFamilies && [...plan.style.fontFamilies],
       },
       hardBreaks: [...(plan.hardBreaks ?? [])],
+      outOfFlow: [...(plan.outOfFlow ?? [])],
       ranges: plan.ranges.map((range) => ({
         ...range,
         format: {
@@ -305,6 +313,8 @@ export class SkiaRichDocument {
           plan.whitespace,
           plan.hardBreaks,
           plan.backgrounds,
+          [],
+          plan.outOfFlow,
         );
         shaped.push({ paragraph, plan });
       }
@@ -315,7 +325,28 @@ export class SkiaRichDocument {
       let areas: readonly (AreaRect | null)[] = [];
       let objects: readonly RichObjectBox[] = [];
       if (arrange) {
-        const arrangement = await arrange(Object.freeze([...shaped]), signal);
+        const reshape = async (index: number, bands: readonly WrapBand[]) => {
+          const { plan, paragraph: old } = shaped[index];
+          const paragraph = await SkiaRichParagraph.prepare(
+            text,
+            plan.source,
+            plan.style,
+            Math.max(0, width - plan.insetLeft - plan.insetRight),
+            plan.color,
+            plan.ranges,
+            paint,
+            signal,
+            plan.whitespace,
+            plan.hardBreaks,
+            plan.backgrounds,
+            bands,
+            plan.outOfFlow,
+          );
+          shaped[index] = { paragraph, plan };
+          old.dispose();
+          return paragraph;
+        };
+        const arrangement = await arrange(shaped, signal, reshape);
         paints = arrangement.paints;
         if (signal.aborted) throw signal.reason;
         if (

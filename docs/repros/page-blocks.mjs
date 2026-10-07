@@ -11,6 +11,9 @@ import {
   PAGE_BLOCKS_PROBES,
   PAGE_TABLES_FIXTURE,
   PAGE_TABLES_PROBES,
+  PAGE_FLOATS_FIXTURE,
+  PAGE_FLOATS_PROBES,
+  PAGE_OBJECTS_FIXTURE,
 } from './page-blocks-fixture.ts';
 
 function content(root = document) {
@@ -26,11 +29,28 @@ function content(root = document) {
 // Dark mode: `bunx agent-browser --session <s> set media dark` before running.
 export const run = () => measure(PAGE_BLOCKS_FIXTURE, PAGE_BLOCKS_PROBES);
 export const runTables = () => measure(PAGE_TABLES_FIXTURE, PAGE_TABLES_PROBES);
+export const runFloats = () => measure(PAGE_FLOATS_FIXTURE, PAGE_FLOATS_PROBES);
+// The objects journey's document at its window (720 × 600). Click the
+// FancyText and its float bar's right button with real input, then
+// `objectBoxes()` reports the art and the bar relative to the editor.
+export const runObjects = () => measure(PAGE_OBJECTS_FIXTURE, [], 600);
+export function objectBoxes() {
+  const editor = content();
+  const box = editor.getBoundingClientRect();
+  const rel = (rect) => [+(rect.left - box.left).toFixed(2), +(rect.top - box.top).toFixed(2), +rect.width.toFixed(2), +rect.height.toFixed(2)];
+  const bar = [...editor.getRootNode().querySelectorAll('[aria-label="Image layout"]')].find((el) => el.getBoundingClientRect().width);
+  return {
+    editor: [box.left, box.top, box.width, box.height],
+    objects: [...editor.querySelectorAll('svg.fancytext, img.clipart')].map((el) => rel(el.getBoundingClientRect())),
+    bar: bar ? rel(bar.getBoundingClientRect()) : null,
+    html: editor.innerHTML.slice(0, 400),
+  };
+}
 
-async function measure(fixture, probes) {
+async function measure(fixture, probes, height = 1000) {
   await prepare(fixture);
   const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
-  getAllInstanceWindows('page')[0].move(120, 40, 720, 1000);
+  getAllInstanceWindows('page')[0].move(120, 40, 720, height);
   await new Promise((resolve) => setTimeout(resolve, 300));
   const editor = content();
   const box = editor.getBoundingClientRect();
@@ -56,5 +76,10 @@ async function measure(fixture, probes) {
     const rect = range.getClientRects()[0];
     out[probe] = [+(rect.left - box.left).toFixed(2), +(rect.top + rect.height / 2 - box.top).toFixed(2)];
   }
+  // The embedded art's boxes too, where there is any.
+  out.objects = [...editor.querySelectorAll('svg.fancytext, img.clipart')].map((element) => {
+    const rect = element.getBoundingClientRect();
+    return [+(rect.left - box.left).toFixed(2), +(rect.top - box.top).toFixed(2), +rect.width.toFixed(2), +rect.height.toFixed(2)];
+  });
   return out;
 }

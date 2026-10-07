@@ -368,7 +368,7 @@ export class SkiaTree {
   readonly pointerLifetimes = new Map<number, SkiaPointerLifetime>();
   readonly buttonPointerOperations = new Map<
     number,
-    { id: WidgetId; operation: number; bounds: Rect }
+    { id: WidgetId; operation: number; bounds: Rect; clicks: number }
   >();
   readonly checkPointerOperations = new Map<
     number,
@@ -448,6 +448,7 @@ export class SkiaTree {
           kit: this.target.kit,
           text: this.target.text,
           attach: (prepare) => this.inputs.attachRichEditing!(id, prepare),
+          origin: () => ({ left: this.left, top: this.top }),
           emit: (event) => this.events(event),
           color: (value) => this.painter.themeColor(value),
           invalidate: () => this.target.invalidate?.(),
@@ -2765,20 +2766,7 @@ export class SkiaWidgetRenderer
       throw new Error("Skia check activation requires shared behavior");
     tree.flush();
     if (!this.#eligible(tree, id)) return;
-    const now = performance.now();
-    const prior = tree.lastPress;
-    const clickCount =
-      pointerId !== undefined &&
-      prior &&
-      prior.id === id &&
-      prior.pointerId === pointerId &&
-      now >= prior.time &&
-      now - prior.time <= 500 &&
-      Math.hypot(x - prior.x, y - prior.y) <= 4
-        ? prior.count + 1
-        : 1;
-    tree.lastPress =
-      pointerId === undefined ? null : { id, pointerId, x, y, time: now, count: clickCount };
+    const clickCount = this.#countPress(tree, id, x, y, pointerId);
     if (node.kind in frameIntents) {
       const type = frameIntents[node.kind as keyof typeof frameIntents];
       tree.events({
@@ -2837,6 +2825,25 @@ export class SkiaWidgetRenderer
     });
   }
 
+  /** A press's click count: one more than the last press's when it was on the
+   * same widget, by the same pointer, within 500ms and 4px (a double-click). */
+  #countPress(tree: SkiaTree, id: WidgetId, x: number, y: number, pointerId?: number): number {
+    const now = performance.now();
+    const prior = tree.lastPress;
+    const count =
+      pointerId !== undefined &&
+      prior &&
+      prior.id === id &&
+      prior.pointerId === pointerId &&
+      now >= prior.time &&
+      now - prior.time <= 500 &&
+      Math.hypot(x - prior.x, y - prior.y) <= 4
+        ? prior.count + 1
+        : 1;
+    tree.lastPress = pointerId === undefined ? null : { id, pointerId, x, y, time: now, count };
+    return count;
+  }
+
   #sendButtonPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, inside: boolean) {
     if (sample.type === "move") throw new Error("Button behavior does not accept pointer moves");
     const pointerId = sample.pointerId ?? 1;
@@ -2858,6 +2865,7 @@ export class SkiaWidgetRenderer
         id,
         operation: tree.inputs.beginButtonOperation(id, "pointer"),
         bounds: tree.visualRect(id),
+        clicks: this.#countPress(tree, id, sample.x, sample.y, pointerId),
       };
       tree.buttonPointerOperations.set(pointerId, tracked);
     }
@@ -2874,7 +2882,7 @@ export class SkiaWidgetRenderer
         primary,
         button: sample.button ?? 0,
         buttons,
-        detail: 1,
+        detail: tracked.clicks,
         clientX: sample.x,
         clientY: sample.y,
         movementX: previous ? sample.x - previous.x : 0,

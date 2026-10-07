@@ -1,0 +1,22 @@
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_d975d04dbe3eb6::t_083df7ae93a3b9 150-179,198-209
+sdk/platform/renderer/vector-canvas-svg.test.ts
+  s_d975d04dbe3eb6::t_083df7ae93a3b9 10,211-234
+  s_d975d04dbe3eb6::t_53b4bfc3aae477 235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c19f499b0b4ffc894e00f8e9bac1d08a432013a",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

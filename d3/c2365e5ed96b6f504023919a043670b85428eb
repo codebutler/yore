@@ -1,0 +1,23 @@
+sdk/platform/audio.ts
+  s_282bde6ee11cbc::t_34dd274048a9f0 309,311-314,358-359,363-371
+blog/2026-10-07-one-tone-renderer.md
+  s_282bde6ee11cbc::t_d9efe1f3e18f9b 1-84
+docs/native-audio-output.md
+  s_282bde6ee11cbc::t_2a94dc845edb63 29-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3c2365e5ed96b6f504023919a043670b85428eb",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

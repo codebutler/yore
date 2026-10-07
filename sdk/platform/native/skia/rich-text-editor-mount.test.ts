@@ -132,6 +132,8 @@ async function mountEditor(
     return { red, dark, light };
   };
   return {
+    kit,
+    surface,
     clipboard,
     host,
     keyboard,
@@ -568,6 +570,48 @@ nativeTest("find's replace edits through the owner and clears its marks", async 
     const before = fixture.ink();
     editor.setHighlights([], 0);
     expect(fixture.ink()).toEqual(before);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+nativeTest("the current find match reads in the foreground, whatever its text colour", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, kit, surface } = fixture;
+  try {
+    fixture.draw();
+    // Coloured text keeps its colour under a mark, except the current match,
+    // which is repainted in the foreground (red is easy to count).
+    await editor.loadHtml(
+      '<p><span data-yore-text-color=\'{"rgb":[220,0,0],"opacity":1}\'>fox fox</span></p>',
+    );
+    const red = () => {
+      fixture.draw();
+      const pixels = surface.getCanvas().readPixels(0, 0, {
+        width: WIDTH,
+        height: HEIGHT,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let count = 0;
+      for (let at = 0; at < pixels.length; at += 4)
+        if (pixels[at] > pixels[at + 1] + 60 && pixels[at] > pixels[at + 2] + 30) count++;
+      return count;
+    };
+    const plain = red();
+    expect(plain).toBeGreaterThan(40);
+    editor.setHighlights(
+      [
+        { from: 0, to: 3 },
+        { from: 4, to: 7 },
+      ],
+      0,
+    );
+    // The current "fox" is no longer red; the other match still is.
+    const marked = red();
+    expect(marked).toBeLessThan(plain * 0.7);
+    expect(marked).toBeGreaterThan(plain * 0.3);
   } finally {
     await fixture.dispose();
   }

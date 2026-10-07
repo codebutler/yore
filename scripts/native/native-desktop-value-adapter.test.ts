@@ -162,6 +162,7 @@ function semanticWindow(frameId: WidgetId): Window {
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,
+    unsaved: false,
   };
   const window = {
     frameId: () => frameId,

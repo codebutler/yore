@@ -197,6 +197,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,
+    unsaved: false,
   };
   const hooks: {
     apply?: (patch: Partial<FrameState>) => void;

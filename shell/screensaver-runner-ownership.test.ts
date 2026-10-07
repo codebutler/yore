@@ -98,7 +98,7 @@ if (!fixture) {
       return () => void calls.push("pointer-off");
     },
   }));
-  mock.module("../sdk/platform/focus.ts", () => ({
+  mock.module("../sdk/gui/internal/focus-restore.ts", () => ({
     captureFocus: () => {
       calls.push("capture-focus");
       return { token: true };

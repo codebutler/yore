@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 
 const runner = await Bun.file(new URL("./screensaver-runner.ts", import.meta.url)).text();
 const input = await Bun.file(new URL("../sdk/platform/input.ts", import.meta.url)).text();
-const focus = await Bun.file(new URL("../sdk/platform/focus.ts", import.meta.url)).text();
+const focus = await Bun.file(
+  new URL("../sdk/gui/internal/focus-restore.ts", import.meta.url),
+).text();
 const shell = await Bun.file(new URL("../sdk/platform/shell-state.ts", import.meta.url)).text();
 const ledger = await Bun.file(new URL("../scripts/check-sharedjs-dom.mjs", import.meta.url)).text();
 // The screensaver policy is handed its runner at boot; the shell's boot wires
@@ -53,11 +55,14 @@ test("screensaver receives the shell broker explicitly without a pending global 
   expect(keyboardContract).not.toContain("resetKeyboardBrokerForTest");
 });
 
-test("platform owns the saver input, focus, and shell state contracts", () => {
+test("platform owns the saver input and shell state; focus restore is semantic", () => {
   expect(input).toContain("export function onScreensaverPointerActivity");
   expect(input).toContain("export function onContextMenuShield");
   expect(focus).toContain("export function captureFocus");
   expect(focus).toContain("export function restoreFocus");
+  // A logical owner token, never a native element.
+  expect(focus).not.toContain("activeElement");
+  expect(focus).not.toContain("HTMLElement");
   expect(shell).toContain("export function setSaverShellState");
   expect(shell).toContain("setScreenHostSaverMode");
   expect(shell).toContain("export function requestStartMenuClose");

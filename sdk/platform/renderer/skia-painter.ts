@@ -26,6 +26,7 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
+  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -1228,7 +1229,9 @@ export class SkiaPainter {
             paint.setColor(
               this.#color(
                 node.kind === "window-close"
-                  ? { token: "foreground", opacity: 1 }
+                  ? item.frameUnsaved
+                    ? FRAME_UNSAVED_CLOSE.mark
+                    : { token: "foreground", opacity: 1 }
                   : { token: "inherit" },
                 foreground,
               ),

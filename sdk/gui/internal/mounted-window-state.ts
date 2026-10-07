@@ -80,6 +80,7 @@ export class MountedWindowStateController {
         offDesktop: patch.offDesktop ?? accepted.offDesktop,
         taskButtonHidden: patch.taskButtonHidden ?? accepted.taskButtonHidden,
         pinned: patch.pinned ?? accepted.pinned,
+        unsaved: patch.unsaved ?? accepted.unsaved,
       }),
       onAccepted,
       onCommitted,

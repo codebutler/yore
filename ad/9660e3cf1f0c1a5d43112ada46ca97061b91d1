@@ -1,0 +1,19 @@
+blog/2026-10-07-vector-canvas-two-renderers.md
+  s_be2b5b85501504::t_b9261c8c4e71e8 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad9660e3cf1f0c1a5d43112ada46ca97061b91d1",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

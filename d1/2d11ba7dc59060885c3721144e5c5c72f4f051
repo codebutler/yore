@@ -1,0 +1,45 @@
+sdk/platform/renderer/skia-text.ts
+  s_d975d04dbe3eb6::t_75f4e5ae3f9182 53-58
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_d975d04dbe3eb6::t_b3d568933406e1 60-61,229-237,273-275,282-290
+  s_d975d04dbe3eb6::t_b9a5825217b5ee 141,165-167,331-335,338
+  s_d975d04dbe3eb6::t_42dc8aac298f72 1-59,62-86,99-114,116-140,142-164,168-228,238-260,264-272,276-281,291-330,336-337,339-343
+  s_d975d04dbe3eb6::t_e99e700c194597 98
+  s_d975d04dbe3eb6::t_082071bae0f8cb 87-97,115,261-263
+docs/renderer-capability-matrix.md
+  s_d975d04dbe3eb6::t_42589e328b5fa8 124,156,187
+sdk/platform/renderer/skia-renderer.ts
+  s_d975d04dbe3eb6::t_77bc4752183dc5 2147-2163,2167-2171
+  s_d975d04dbe3eb6::t_f05b7ac473d181 103,313-316,3053-3110,3112-3142,4240-4250
+  s_d975d04dbe3eb6::t_b3d568933406e1 317,2164-2166
+  s_d975d04dbe3eb6::t_d8b487fb063e75 1800,3111
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_d975d04dbe3eb6::t_8738cb35d16752 6,89-94
+  s_d975d04dbe3eb6::t_7cf749716b63b7 95
+sdk/platform/renderer/skia-painter.ts
+  s_d975d04dbe3eb6::t_94ac2f6af5a4f5 43,54,116-117,231-238,833-835
+  s_d975d04dbe3eb6::t_b3d568933406e1 836-842
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_d975d04dbe3eb6::t_75f4e5ae3f9182 45,231,263,378-380,382,386,389,400,402,405,411-416,456,470,493,498,511,522,550,638-644,647-649
+  s_d975d04dbe3eb6::t_795cfbad8df701 1-39,46-89,96-101,107-135,141-194,201-229,232-243,245,247-253,255-257,260-262,264-316,324-377,381,383-385,387-388,390-399,401,403-404,406-410,417-430,434-447,457-461,469,471-492,494-497,499-510,512-521,523-549,551-637,645-646,650-671,676-699
+  s_d975d04dbe3eb6::t_06740846ca8b4e 230,244,246,254,258-259
+  s_d975d04dbe3eb6::t_b3d568933406e1 40-44,90-95,102-106,136-140,195-200,317-323,431-433,448-455,462-468,672-675
+sdk/platform/renderer/skia-capability-admission.ts
+  s_d975d04dbe3eb6::t_d8b487fb063e75 18,33,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d12d11ba7dc59060885c3721144e5c5c72f4f051",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -27,7 +27,7 @@
     "commit": "b2afae122eeb6ce09c52d63f67dc53fc517dbdc8",
     "sha256": "76c4542d5ad22fc944a5d50f4db5f2ad2ff3792ac48afb08d4415f0da41ce570"
   },
-  "argsSha256": "5472e689be99e948186bb6a20cbbace30a6bcb427f8741feed2b10891d5f5c97",
+  "argsSha256": "226d7441d194fdd3c280325fff0c53f595007c6f8534fe37e08d8dbb444d0789",
   "dependencies": {
     "buildtools": "https://chromium.googlesource.com/chromium/src/buildtools.git@729495f2ffa69080907780591fa2a630b2556e98",
     "third_party/externals/brotli": "https://skia.googlesource.com/external/github.com/google/brotli.git@6d03dfbedda1615c4cba1211f8d81735575209c8",
@@ -48,6 +48,7 @@
     "skparagraph",
     "skshaper",
     "skunicode_core",
-    "skunicode_icu"
+    "skunicode_icu",
+    "svg"
   ]
 }

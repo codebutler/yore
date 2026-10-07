@@ -1,0 +1,19 @@
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_14381e875138e7::t_b9e7d98c965817 483,534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca274389cda1435ab7c9378ad2b9d75ce7fcbf2c",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

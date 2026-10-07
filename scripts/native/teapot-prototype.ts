@@ -11,11 +11,11 @@ const option = (name: string) => {
   return index < 0 ? undefined : Bun.argv[index + 1];
 };
 const library = option("--library"),
-  angle = option("--angle"),
+  angle = option("--angle-cache"),
   profile = option("--profile");
 if (!library || !angle || !profile)
   throw new Error(
-    "Usage: bun scripts/native/teapot-prototype.ts --library <prototype-dylib> --angle <ANGLE-library-directory> --profile <disposable-profile> [--frames 120] [--screenshot <png>]",
+    "Usage: bun scripts/native/teapot-prototype.ts --library <prototype-dylib> --angle-cache <verified-ANGLE-cache> --profile <disposable-profile> [--frames 120] [--screenshot <png>]",
   );
 if (!profile.startsWith("/")) throw new Error("Prototype profile must be an absolute path");
 const exercise = Bun.argv.includes("--exercise");

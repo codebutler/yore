@@ -3,7 +3,7 @@ import { dlopen } from "bun:ffi";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 
 const library = process.env.YORE_ANGLE_SKIA_LIBRARY;
-const angle = process.env.YORE_ANGLE_DIRECTORY;
+const angle = process.env.YORE_ANGLE_CACHE;
 const gpuTest = library && angle && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
 
 gpuTest(

@@ -16,20 +16,19 @@ with `bun install --frozen-lockfile`. Set the following paths deliberately; nati
 sources, archives and dylibs remain outside the checkout:
 
 ```sh
-# An external ANGLE checkout at the exact revision below, with no modifications.
-ANGLE_SOURCE=/absolute/path/to/angle
-# Directory containing the two qualified Chromium ANGLE dylibs, described below.
-ANGLE_LIBRARIES=/absolute/path/to/chrome-headless-shell-mac-arm64
+ANGLE_CACHE="$HOME/Library/Caches/Yore Native/angle"
+bun scripts/native/build-angle-dependencies.mjs \
+  --cache "$ANGLE_CACHE" --fetch --build
 
 bun scripts/native/build-skia-ffi.mjs \
   --cache "$HOME/Library/Caches/Yore Native/skia" \
   --sdl "$HOME/Library/Caches/Yore Native/sdl3-3.4.16/install" \
   --output /private/tmp/yore-angle-ffi \
-  --angle-source "$ANGLE_SOURCE"
+  --angle-source "$ANGLE_CACHE/angle"
 
 bun scripts/native/teapot-prototype.ts \
   --library /private/tmp/yore-angle-ffi/libyore-skia.dylib \
-  --angle "$ANGLE_LIBRARIES" \
+  --angle-cache "$ANGLE_CACHE" \
   --profile /private/tmp/yore-angle-profile \
   --frames 600
 ```
@@ -49,25 +48,20 @@ unchanged.
 
 ## Dependency provenance
 
-`sdk/platform/native/webgl/manifest.json` records the tested **Chromium
-151.0.7922.34**, its DEPS ANGLE revision
-`6dab7c7e742b528fd52233d3cc926e61b1e7d70d`, and both dylib SHA-256 values. The worker
-verifies both libraries before loading them. The optional build checks the exact
-clean ANGLE source revision before using its headers. The existing Skia build
-verifies its pinned sources and archives and records the additional bridge inputs
-in the external FFI manifest.
+[`vendor/angle/manifest.json`](../vendor/angle/manifest.json) pins ANGLE
+`6dab7c7e742b528fd52233d3cc926e61b1e7d70d`, its standalone build dependencies,
+GN and Clang archives. The source-built Metal libraries replace the Chromium
+binaries used for the initial experiment. No browser installation is required.
 
-The qualified binaries were already installed by the repository's browser tooling,
-under `~/Library/Caches/ms-playwright/chromium_headless_shell-1234/` on the test
-machine. This path is **not automatic discovery** and another browser installation
-is not interchangeable. Supply the containing directory explicitly; a different
-hash fails. There are no runtime downloads and no ANGLE binaries or upstream source
-copies committed here. ANGLE is BSD-licensed; consult its source `LICENSE` and
-Chromium's distribution notices before any redistribution.
+See [`vendor/angle/SOURCE.md`](../vendor/angle/SOURCE.md) for prerequisites,
+offline rebuild/verification, failure recovery, exact provenance, and license
+scope. The worker verifies the local build manifest and both dylib hashes before
+loading. The FFI build checks the exact clean ANGLE source revision and the
+existing verified Skia archives. No runtime downloads occur. Native sources,
+tools and binaries remain in the external cache.
 
-This deliberately does not provide a production ANGLE source-build/package recipe.
-Replacing the borrowed, versioned browser distribution with reproducible standalone
-artifacts is required before enabling normal native WebGL admission. Existing native
+This completes the experiment's standalone dependency recipe, not normal app
+admission, a complete WebGL API, or signed release packaging. Existing desktop
 setup remains documented in `native-desktop-manual.md`.
 
 ## Ownership and synchronization
@@ -107,13 +101,14 @@ bun test sdk/platform/renderer/skia-canvas.test.ts \
   sdk/platform/renderer/yoga-layout.test.ts sdk/platform/renderer/scene-layout.test.ts
 
 YORE_ANGLE_SKIA_LIBRARY=/private/tmp/yore-angle-ffi/libyore-skia.dylib \
-YORE_ANGLE_DIRECTORY="$ANGLE_LIBRARIES" YORE_SKIA_GPU_TESTS=1 \
+YORE_ANGLE_CACHE="$ANGLE_CACHE" YORE_SKIA_GPU_TESTS=1 \
   bun test scripts/native/teapot-prototype.test.ts
 
 bun run lint
 bun run format:check
 bun run typecheck
 bun run test
+bun run test:renderer
 ```
 
 Without the explicit ANGLE paths and GPU flag, the GPU test skips. A skip is not
@@ -133,7 +128,7 @@ with zero tracked Skia/ANGLE resources. Screenshots belong in the accompanying P
 
 ## Work still required
 
-- Production ANGLE acquisition, source-build provenance, packaging and notices.
+- Distributable ANGLE packaging and complete release notices (source-build acquisition is now implemented).
 - A general host-owned worker-canvas realization using the existing transfer,
   commit and frame-due contracts, including hidden/occluded windows and mirrors.
 - Full worker failure/termination recovery, admission rollback and context loss.
@@ -161,3 +156,27 @@ This is baseline/load evidence, not a green aggregate gate; no timing limit or
 CI setting was changed. Browser initial-frame comparison remained pixel-identical
 after the shared motion extraction. Native orbit evidence is retained synthetic
 input, not an OS HID acceptance claim.
+
+## Standalone ANGLE follow-up — 2026-10-06
+
+The checked-in recipe now builds the same ANGLE source revision with the pinned
+Chromium Clang/GN packages and the installed Xcode Metal compiler. The qualified
+run compiled 460 Ninja actions in an isolated external cache, followed by a
+no-op rebuild and offline source/tool/artifact verification. Source checkouts
+were seeded from the exact fetched revisions; this is not a clean-machine
+packaging claim. Acquisition and refusal to overwrite modified/interrupted
+checkouts also have local Git-fixture regressions.
+
+The source-built-library GPU test passed all 26 assertions. A fresh-profile,
+60-frame shared-desktop run passed orbit and resize, reported zero native/ANGLE
+resources, and exited naturally. Its full screenshot was inspected. Browser app
+sources and behavior are unchanged by this dependency follow-up; the earlier
+reference comparison remains applicable.
+
+The initial source-build follow-up's full configured suite passed 9,750 tests,
+with 46 optional skips and the same Wren all-module startup assertion failing
+at 251 ms against its unchanged 100 ms budget. The isolated file also exceeded
+that budget at 216 ms (584 other tests passed). No timing limit was changed.
+The new recipe regressions are now included explicitly in the configured test
+gate, rather than only being run by hand. Final-head results are recorded in PR
+#1470.

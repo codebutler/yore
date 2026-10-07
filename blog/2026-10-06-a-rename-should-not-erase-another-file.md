@@ -164,3 +164,40 @@ packaging, general worker-canvas realization, visibility-aware pacing and broad
 WebGL compatibility still need their own work. The experiment answers the narrow
 question that makes those steps worthwhile: the existing drawing code can reach
 the existing native desktop without taking its pixels through the CPU.
+
+## Giving the teapot its own graphics dependency
+
+The first native teapot borrowed ANGLE from the Chromium installation used by
+our browser tests. That was useful evidence: Bun could drive the existing GLSL
+and geometry through ANGLE's Metal backend, then hand the GPU texture directly
+to Skia. It was a poor setup instruction. A native desktop should not need a
+particular browser-test installation to find its graphics libraries.
+
+The follow-up builds that exact ANGLE revision from source in an external cache.
+The repository now owns a small manifest and a Bun recipe; ANGLE, its build
+checkouts, compiler, objects and dylibs remain outside the application checkout.
+The runtime verifies local outputs and never downloads missing dependencies.
+
+The surprises were mostly in the toolchain. The GN executable from the Skia
+cache was too old for ANGLE's current build files. Apple's Clang lacked three
+flags from the pinned Chromium build, so substituting the system compiler was
+not a reproducible shortcut. The correct input was the exact Chromium Clang
+package named by ANGLE's own pinned tools. Linking then needed the separate,
+matching LLVM inspection package: `llvm-otool` was not in the compiler archive.
+Even Xcode's Metal compiler needed its separately installed component and a
+refresh of `xcrun`'s cached lookup.
+
+Those discoveries became explicit inputs and prerequisites instead of local
+patches to make the build limp through. The recipe verifies source revisions,
+archive hashes, extracted tools and their symlinks, then records both dylib
+hashes together with the actual SDK and compiler versions. Tests check damaged
+artifacts, stale pins, offline acquisition and preservation of a user's modified
+or interrupted checkout. Rebuilding does not reset somebody else's cache.
+
+The source-built libraries passed the same real Metal ownership regression as
+the borrowed ones, including consuming a texture after its worker context has
+retired. The shared-desktop exercise also passed orbit and resize and exited with
+zero tracked resources. The prototype still has a separate driver; ordinary
+catalog launch and the shared worker-canvas presentation lifecycle remain the
+next integration work. A reproducible graphics dependency removes one obstacle,
+not that entire boundary.

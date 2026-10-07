@@ -51,7 +51,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleSou
     );
   let angle = null;
   if (angleSource) {
-    const pinPath = join(native, "../webgl/manifest.json");
+    const pinPath = join(repository, "vendor/angle/manifest.json");
     const pin = JSON.parse(readFileSync(pinPath, "utf8"));
     const revision = spawnSync("git", ["-C", resolve(angleSource), "rev-parse", "HEAD"], {
       encoding: "utf8",
@@ -61,13 +61,13 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleSou
     });
     if (
       revision.status !== 0 ||
-      revision.stdout.trim() !== pin.angleCommit ||
+      revision.stdout.trim() !== pin.commit ||
       clean.status !== 0 ||
       clean.stdout.trim()
     )
-      throw new Error("ANGLE headers require the exact clean prototype source revision");
+      throw new Error("ANGLE headers require the exact clean pinned source revision");
     inputs.push(pinPath);
-    angle = { source: resolve(angleSource), commit: pin.angleCommit };
+    angle = { source: resolve(angleSource), commit: pin.commit };
   }
   const inputHashes = Object.fromEntries(inputs.map((path) => [path, hash(path)]));
   mkdirSync(output, { recursive: true });

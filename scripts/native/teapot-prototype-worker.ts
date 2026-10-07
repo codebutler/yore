@@ -1,7 +1,7 @@
 import { createAngleContext } from "../../sdk/platform/native/webgl/context.ts";
 import { createTeapotRenderer } from "../../apps/teapot/renderer.ts";
 
-import { verifyAnglePrototype } from "./verify-angle-prototype.ts";
+import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 
 let context: ReturnType<typeof createAngleContext> | undefined;
 let renderer: ReturnType<typeof createTeapotRenderer> | undefined;
@@ -10,8 +10,8 @@ self.onmessage = async (event) => {
   try {
     if (message.type === "init") {
       if (context) throw new Error("Prototype already initialized");
-      await verifyAnglePrototype(message.angle);
-      context = createAngleContext(message.library, message.angle);
+      const directory = await verifyAngleArtifacts(message.angle);
+      context = createAngleContext(message.library, directory);
       renderer = createTeapotRenderer(context.gl);
       postMessage({ type: "ready" });
     } else if (message.type === "draw") {

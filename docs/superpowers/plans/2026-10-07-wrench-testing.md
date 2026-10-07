@@ -25,10 +25,12 @@ Each was found while reading the code the spec names; the plan follows the resol
 9. **TAP reporter prints no source excerpt or stack** (upstream uses Wren Console's `Mirror`); it prints `# at <path> line N` after the message.
 10. **Test modules do not `import` project classes.** A project is one Wren module; the project source is compiled into the test VM as library lines (`{ library: true }`), so forms', modules' and records' classes are in scope by name and the test file's lines are the user lines (failure lines, breakpoints).
 11. **`Snapshot.of(form)`** renders the form's Canvas and PictureBox controls composited at their rects on a window-colour background of the form's size; other controls are not painted (the headless renderer has no pixels). Documented in Help.
+11a. **`Run.start()` on a `Main.run()` project** (no startup form) returns a `TestForm` over the first window the program showed (`ProgramHost.windows[0]`): `name` is its title, `shown`/`close()`/`press`/`advance` work, and `control(name)` aborts with `A window built in code has no named controls; use its widgets' own API.` A program that showed no window aborts `Run.start(): the program showed no window.` Code-built windows get no drivers beyond that in this plan.
 12. **`press(key)`** targets the control the test last drove (`click`/`type`/`select`), else the form.
 13. **Snapshot review files** live beside the snapshot as `<name>.new.png` and `<name>.diff.png` until Accept (rename over) or Reject (delete).
-14. **`Fake.clock`** also drives the program host's `Date` stub (previously a fixed 2003 instant) and gives timers due times so `advance(ms)` fires them in order and re-arms `every`.
+14. **`Fake.clock.set` takes epoch milliseconds** (`Date.now.epoch`), not a `Date` value: one number crosses both ways and `Date` already exposes it. **`Fake.clock`** also drives the program host's `Date` stub (previously a fixed 2003 instant) and gives timers due times so `advance(ms)` fires them in order and re-arms `every`.
 15. **The default reporter is host-driven:** results stream from the runner (which is authoritative on pass/fail from the interpret's result code); the module's default `WrenchReporter` class is a no-op so `Testie.reporter` always exists; a user-set reporter gets every call in upstream order.
+15a. **No ANSI colour anywhere:** `Testie.run()` calls `Expect.withoutColors` on both paths (Yore has no terminal), so failure messages are the plain text the tests assert.
 16. **`Testie.run()` outside the runner** (Scribe) runs upstream's own `Fiber.try` loop and prints; `Host.call("testing.suite", …)` answers `""` where no runner is bound.
 
 ## Global Constraints
@@ -58,7 +60,7 @@ Inputs the spec implies but no task's tests exercise directly; each line's test 
 
 **PR 1 — module, runner, project Tests section, Run ▸ Run Tests to Output**
 - Create `vendor/wren-testie/SOURCE.md`, `vendor/wren-testie/LICENSE`, `vendor/wren-testie/fixtures/{expect.wren,deepequals.test.wren,tap-success.spec.wren,tap-skip.spec.wren,tap-fail.spec.wren}`, `vendor/wren-testie/fixtures/expected/*.json` — upstream's own tests as conformance fixtures with their expected outcomes.
-- Create `sdk/wren/stdlib/testie/testie.wren` (Testie, Test, Skipper, WrenchReporter, TestieHost_), `expect.wren` (Expect, DeepEqual, ExpectError), `colors.wren` (Colors), `tap.wren` (TapReporter).
+- Create `sdk/wren/stdlib/testing-host.wren` (bootstrap: TestieHost_), `sdk/wren/stdlib/testie/testie.wren` (Testie, Test, Skipper, WrenchReporter, FailedFiber_), `expect.wren` (Expect, DeepEqual, ExpectError), `colors.wren` (Colors), `tap.wren` (TapReporter).
 - Modify `sdk/wren/stdlib-files.ts` (module paths), `sdk/wren/stdlib.ts` (generic loader), `sdk/wren/reference.ts` (IMPORTABLE_MODULES, DESKTOP_CLASSES); create `docs/wren/desktop/{testie,expect,deepequal,tapreporter}.md`.
 - Create `sdk/wren/runtime/testing/protocol.ts` (result/plan/filter types), `runner.ts` (`runTests`), `runner.test.ts`, `conformance.test.ts`, `test-outline.ts` (+ test) — the line map of `Testie.test`/`describe`/`test` calls (used by filters now, the gutter in PR 3).
 - Modify `sdk/wren/runtime/project-model.ts` (+ test): `tests` section, `PROJECT_VERSION = 10`; `apps/wrench/samples/*.wrench` version line.
@@ -188,13 +190,13 @@ git commit -m "chore(wren): vendor wren-testie's tests as conformance fixtures (
 ### Task 1.2: The testie-compatible Wren module
 
 **Files:**
-- Create: `sdk/wren/stdlib/testie/colors.wren`, `sdk/wren/stdlib/testie/expect.wren`, `sdk/wren/stdlib/testie/testie.wren`, `sdk/wren/stdlib/testie/tap.wren`
-- Modify: `sdk/wren/stdlib-files.ts`, `sdk/wren/stdlib.ts:85-100`, `sdk/wren/reference.ts:428-443` and `:708-727`
+- Create: `sdk/wren/stdlib/testie/colors.wren`, `sdk/wren/stdlib/testie/expect.wren`, `sdk/wren/stdlib/testie/testie.wren`, `sdk/wren/stdlib/testie/tap.wren`, `sdk/wren/stdlib/testing-host.wren` (a BOOTSTRAP file: `TestieHost_` must be a variable of module `main`, where the runner's library interprets compile — the same reason `WrenchForms_` lives in the prelude)
+- Modify: `sdk/wren/stdlib-files.ts` (`STDLIB_FILES` gains the bootstrap file; `STDLIB_MODULE_FILES` the four modules), `sdk/wren/stdlib.ts:85-100`, `sdk/wren/reference.ts:428-443` and `:708-727`
 - Create: `docs/wren/desktop/testie.md`, `docs/wren/desktop/expect.md`, `docs/wren/desktop/deepequal.md`, `docs/wren/desktop/tapreporter.md`
 - Test: `sdk/wren/stdlib/testie/testie.test.ts`
 
 **Interfaces:**
-- Produces (Wren): module `wren-testie/testie` exporting `Testie`, `Expect`, `WrenchReporter`, `TestieHost_`; `wren-testie/src/expect` exporting `Expect`, `DeepEqual`, `ExpectError`; `wren-testie/vendor/colors` exporting `Colors`; `wren-testie/reporters/tap` exporting `TapReporter`.
+- Produces (Wren): bootstrap class `TestieHost_` (in scope in every stdlib VM's `main`); module `wren-testie/testie` exporting `Testie`, `Expect`, `WrenchReporter`, `FailedFiber_`; `wren-testie/src/expect` exporting `Expect`, `DeepEqual`, `ExpectError`; `wren-testie/vendor/colors` exporting `Colors`; `wren-testie/reporters/tap` exporting `TapReporter`.
 - Produces (host protocol, consumed by Task 1.3): `Host.call("testing.suite", json)` where json is `{"name": string, "timeout": number|null, "tests": [{"index": n, "path": [string…], "skip": bool}]}`; the host answers `"driven"` (the runner drives) or `""` (no runner: run locally). `Host.post("testing.expect", json)` with `{"matcher": string, "expected": string|null, "actual": string|null}` right before an Expect aborts. Library entry points the runner interprets: `TestieHost_.run_(s, t)`, `TestieHost_.failed_(s, t, message)`, `TestieHost_.finish_(s)`.
 
 - [ ] **Step 1: Write the failing module test**
@@ -260,7 +262,7 @@ describe("wren-testie/testie", () => {
       "expect(received).toEqual(expected)\n\nExpected: 3\nReceived: 2",
     );
     expect(expects).toEqual([{ matcher: "toEqual", expected: "3", actual: "2" }]);
-    expect(await vm.interpret('TestieHost_.failed_(0, 1, "boom")', { library: true })).toBe(0);
+    expect(await vm.interpret('TestieHost_.failed_(0, 1, "boom", 5)', { library: true })).toBe(0);
     expect(await vm.interpret("TestieHost_.run_(0, 2)", { library: true })).toBe(0);
     expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
     // The default reporter is silent under a runner: results stream from the host.
@@ -310,7 +312,7 @@ s.run()
     ).toBe(0);
     await vm.interpret("TestieHost_.run_(0, 0)", { library: true });
     await vm.interpret("TestieHost_.run_(0, 1)", { library: true });
-    await vm.interpret('TestieHost_.failed_(0, 1, "msg")', { library: true });
+    await vm.interpret('TestieHost_.failed_(0, 1, "msg", 10)', { library: true });
     await vm.interpret("TestieHost_.run_(0, 2)", { library: true });
     await vm.interpret("TestieHost_.finish_(0)", { library: true });
     expect(vm.output()).toBe(
@@ -521,7 +523,7 @@ Note `printValue_` of a String adds backticks, so `expected: "3"` in the test (a
 // runner interprets run_/failed_/finish_ per test (each its own interpret,
 // so an abort ends only that test and a form driver may park the fiber);
 // "" → upstream's own loop runs here (Scribe, a droplet) and prints.
-import "main" for Host, JSON_
+import "main" for Host, JSON_, TestieHost_
 import "wren-testie/src/expect" for Expect
 
 class Test {
@@ -649,6 +651,8 @@ class Testie {
   }
 
   run() {
+    // Yore has no terminal: messages carry no ANSI colour on either path.
+    Expect.withoutColors
     var answer = Host.call("testing.suite", JSON_.stringify(plan_()))
     if (answer == "driven") {
       __driven = true
@@ -692,9 +696,10 @@ class Testie {
     reporter_().success(test.name)
     _afterEach.call()
   }
-  failed_(t, message) {
-    var fiber = Fiber.new { Fiber.abort(message) }
-    fiber.try()
+  failed_(t, message, line) {
+    // A stand-in for the fiber upstream hands a reporter: `.error` is the
+    // message (a String), `.line` the test file's line when the VM knew it.
+    var fiber = FailedFiber_.new(message, line)
     _fails = _fails + 1
     reporter_().fail(_tests[t].name, fiber)
     _afterEach.call()
@@ -733,14 +738,27 @@ class Testie {
   }
 }
 
+class FailedFiber_ {
+  construct new(message, line) {
+    _message = message
+    _line = line
+  }
+  error { _message }
+  line { _line }
+}
+
 class Skipper {
   construct new(that) { _that = that }
   test(a, b) { _that.skip(a, b) }
   should(a, b) { _that.skip(a, b) }
   must(a, b) { _that.skip(a, b) }
 }
-
-// What the runner interprets (library lines) to drive registered suites.
+```
+and the bootstrap file `sdk/wren/stdlib/testing-host.wren` (compiled into `main` of every stdlib VM, after `droplet.wren` in `STDLIB_FILES`):
+```wren
+// The runner's handle on the suites a test file registered: it interprets
+// these as library lines (module "main"), so the class lives in the
+// bootstrap, not in the testie module a test file imports.
 class TestieHost_ {
   static suites_ {
     if (__suites == null) __suites = []
@@ -748,7 +766,7 @@ class TestieHost_ {
   }
   static register_(suite) { suites_.add(suite) }
   static run_(s, t) { suites_[s].runOne_(t) }
-  static failed_(s, t, message) { suites_[s].failed_(t, message) }
+  static failed_(s, t, message, line) { suites_[s].failed_(t, message, line) }
   static finish_(s) { suites_[s].finish_() }
 }
 ```
@@ -806,11 +824,11 @@ class TapReporter {
   }
 }
 ```
-The runner knows the failing line (Task 1.3) and passes it into `failed_` as part of the message? No — the TAP text in `expected/tap-fail.spec.json` says `# at line 12`: the runner passes the line as a third argument: change `TestieHost_.failed_(s, t, message)` to `failed_(s, t, message, line)` and `Testie.failed_(t, message, line)` to store `line` on the stand-in fiber's wrapper: make `failed_` build `var fiber = FailedFiber_.new(message, line)` where `class FailedFiber_ { construct new(m, l) { _m = m; _l = l } error { _m } line { _l } }` (a reporter only reads `.error`; TapReporter reads `.line` when present: `static where_(f) { "at line %(f is FailedFiber_ ? f.line : "?")" }`). Update the module test's `failed_` calls to pass a line (`'TestieHost_.failed_(0, 1, "boom", 5)'`) and the reporter test's expectation (`fail b true` stays: `f.error is String`).
+`where_`/`line_` read the stand-in fiber's `line` (Task 1.2 step 5's `FailedFiber_`): replace the two placeholders with `static where_(fiber) { "at line %(fiber is FailedFiber_ && fiber.line != null ? fiber.line : "?")" }` — `tap.wren` imports it: `import "wren-testie/testie" for FailedFiber_`. The runner (Task 1.4) passes the failing line as the fourth argument of `TestieHost_.failed_`.
 
 - [ ] **Step 7: Register the module files and generalize the loader**
 
-`sdk/wren/stdlib-files.ts`:
+`sdk/wren/stdlib-files.ts`: `STDLIB_FILES` gains `"sdk/wren/stdlib/testing-host.wren"` as its last entry, and
 ```ts
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
@@ -1499,7 +1517,7 @@ describe("tests section", () => {
     expect(id.startsWith("t_")).toBe(true);
     expect(project.tests[0]).toMatchObject({ id, name: "Test1" });
     expect(project.tests[0]!.code).toContain('import "wren-testie/testie" for Testie, Expect');
-    expect(project.tests[0]!.code).toContain('import "system/testing" for Run, Fake');
+    // PR 2 adds `import "system/testing" for Run, Fake` once that module exists.
     const text = serializeProject(project);
     expect(text).toContain("\ntests:\n  - id: " + id);
     expect(parseProject(text)).toEqual(project);
@@ -1534,7 +1552,6 @@ export const newTestId = () => randomId("t_");
 export function testCode(name: string): string {
   return [
     'import "wren-testie/testie" for Testie, Expect',
-    'import "system/testing" for Run, Fake',
     "",
     `Testie.test("${name}") {|it, skip|`,
     '  it.should("pass") {',
@@ -1695,7 +1712,7 @@ Menu rows in `extraMenuItems` after "Restart": `new Menu("Run Tests").icon("chec
 
 - [ ] `bun run lint && bun run format:check && bun run typecheck`
 - [ ] `bun test sdk/wren/stdlib/testie sdk/wren/runtime/testing sdk/wren/runtime/project-model.test.ts sdk/wren/runtime/project-yaml.test.ts apps/wrench/project-store.test.ts apps/wrench/language-provider.test.ts apps/wrench/store.test.ts apps/wrench/samples.test.ts sdk/wren/reference.test.ts sdk/wren/language/diagnostics.test.ts apps/help/reference.test.ts`
-- [ ] `git push -u origin wrench-testing-1` then `gh pr create --base main --title "feat(wrench): testie-compatible tests — module, runner, Tests section, Run ▸ Run Tests" --attach "$TMPDIR/pr1-output.png#Run Tests in Output" --body-file "$TMPDIR/pr1-body.md"` — the body lists the spec deviations 1, 4, 7, 9, 10, 15, 16 and ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- [ ] `git push -u origin wrench-testing-1` then `gh pr create --base main --title "feat(wrench): testie-compatible tests — module, runner, Tests section, Run ▸ Run Tests" --attach "$TMPDIR/pr1-output.png#Run Tests in Output" --body-file "$TMPDIR/pr1-body.md"` — the body lists the spec deviations 1, 4, 7, 9, 10, 15, 15a, 16, and states the staged gap: in PR 1 a test VM binds the REAL stdlib services (a `Dialog.alert` in a test opens a real dialog) until PR 2 binds the fakes and ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 
 ---
 
@@ -1721,7 +1738,7 @@ export interface FakeClock {
   advance(ms: number): Promise<void>;
 }
 export interface FakeDialogs {
-  /** Queue an answer for the next dialog whose message contains `match` ("" matches any). */
+  /** Queue an answer. Answers are taken IN ORDER: the next dialog takes the head of the queue when its message contains the head's `match` ("" matches any); a head whose `match` does not fit the dialog shown is a test bug and fails the test: `expected a dialog matching "<match>" but "<message>" was shown`. */
   answer(match: string, choice: string | boolean | null): void;
   /** Every message shown, in order ("? message" for a prompt). */
   shown(): readonly string[];
@@ -2123,11 +2140,13 @@ Write the Wren as a real test file in the test (two tests: one for the happy pat
 
 - [ ] **Step 2: Run** — FAIL where `Run.start()` after `close()` returns the old handle.
 
-- [ ] **Step 3: Implement** — in the runner's context: `start()` boots again when `program && program.shown().length === 0` (the program closed its last form), disposing the old host first. Dialog/Http refusals already throw from the fakes (strict) — the message reaches the Wren fiber as the abort message ✓.
+- [ ] **Step 3: Implement** — in the runner's context: `start()` boots again when `program && program.shown().length === 0` (the program closed its last form), disposing the old host first. For `STARTUP_MAIN` projects, `createFormDriver` is given the first entry of `host.windows` (deviation 11a): `name` = `window.getTitle()`, `control()` aborts with the message there, `close()` = `window.close()`, and the runner aborts `Run.start(): the program showed no window.` when `host.windows` is empty after start. Dialog/Http refusals already throw from the fakes (strict) — the message reaches the Wren fiber as the abort message ✓.
 
 - [ ] **Step 4: Help examples** — in `apps/help/wren-examples.test.ts`'s `fakeDesktop()`, install the testing host for the examples: `setTestingHost(() => exampleContext)` where `exampleContext = { fakes: createFakes({ strictDialogs: false, strictHttp: false }), start: () => Promise.reject(new Error("no project in the examples")), open: … }`. Every `Fake.*` example in `sdk/system/testing.ts` then runs (`Fake.files.write("/Home/x.txt", "hi")` … `//> hi`). Run: `bun test apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts` → PASS.
 
-- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts apps/help/wren-examples.test.ts && git commit -m "feat(wren): fakes from Wren (dialogs, files, http, clock); fresh program after close"`.
+- [ ] **Step 4b: The starter test file** — `testCode(name)` in `project-model.ts` gains the line `'import "system/testing" for Run, Fake'` after the testie import, and `project-model.test.ts`'s starter assertion checks it.
+
+- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts apps/help/wren-examples.test.ts sdk/wren/runtime/project-model.ts sdk/wren/runtime/project-model.test.ts && git commit -m "feat(wren): fakes from Wren (dialogs, files, http, clock); fresh program after close"`.
 
 ### Task 2.6: `advance` with a re-arming `every` is bounded
 

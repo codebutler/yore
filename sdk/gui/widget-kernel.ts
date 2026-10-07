@@ -315,6 +315,7 @@ const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze(
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,
+  unsaved: false,
 });
 
 function leftoverWindowStateTransition(): MountedWindowStateTransition {
@@ -2438,6 +2439,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       offDesktop: false,
       taskButtonHidden: frame.noTaskButton ?? false,
       pinned: frame.sticky ?? false,
+      unsaved: false,
     });
   }
 

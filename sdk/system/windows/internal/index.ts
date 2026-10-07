@@ -5,14 +5,9 @@ import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
-import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
 import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
-import {
-  nativeWindowHandle,
-  semanticWindowForHandle,
-  semanticWindowHandle,
-} from "./semantic-window.ts";
+import { nativeWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import {
@@ -265,18 +260,12 @@ function reapplyMaximized(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
     if (frameSystem(m).frameState().minimized) continue;
-    const frame = semanticWindowHandle(m);
-    if (frameSystem(m).frameState().maximized) {
+    if (frameSystem(m).frameState().maximized)
       m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
-      if (!isMobile()) frame?.applyHeight(wa.height);
-    }
     const snapped = windowAnimationState(m).snapRegion;
     if (snapped) {
       const r = snapRectFor(snapped, wa);
-      if (r) {
-        m.setGeometry(r);
-        if (!isMobile()) frame?.applyHeight(r.height);
-      }
+      if (r) m.setGeometry(r);
     }
   }
 }

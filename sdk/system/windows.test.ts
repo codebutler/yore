@@ -151,6 +151,7 @@ function semanticFrame(
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,
+    unsaved: false,
   };
   const semantic = {
     frameId: () => 1,

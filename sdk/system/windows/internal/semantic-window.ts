@@ -2,7 +2,6 @@
 // window-manager handle. Apps receive the semantic object; only system policy
 // code needs this mapping to reach the DOM-backed frame machinery.
 
-import { windowAnimationState } from "./window-state.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameProjectionState } from "../../../platform/renderer/window-frame-contract.ts";
 import {
@@ -17,7 +16,6 @@ const windows = new WeakMap<WindowHandleType, Window>();
 export function registerSemanticWindow(semanticWindow: Window, handle: WindowHandleType): void {
   handles.set(semanticWindow, handle);
   windows.set(handle, semanticWindow);
-  handle.bindTransientState(() => windowAnimationState(semanticWindow));
 }
 
 export function semanticWindowHandle(semanticWindow: Window): WindowHandleType | null {

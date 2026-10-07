@@ -17,6 +17,7 @@ import { desktopFontsLoaded } from "../../../platform/renderer/dom/desktop-boots
 import { viewport } from "../../../platform/viewport.ts";
 import { semanticWindowHandle, registerSemanticWindow } from "./semantic-window.ts";
 import { drainPendingWindowReveals } from "./deferred-window-reveals.ts";
+import { windowAnimationState } from "./window-state.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
 import type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
@@ -184,7 +185,7 @@ async function completeBrowserNormalWindow(
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
-    isSnapped: () => frame?.flag("snapped") ?? false,
+    isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
     onGeometrySettled: (listener) =>
       frame
         ? frame.onGeomSettled(listener)

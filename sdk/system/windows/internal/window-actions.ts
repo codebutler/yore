@@ -16,7 +16,6 @@ import { clearWindowAnimationState, windowAnimationState } from "./window-state.
 import {
   getWindowClosePrompt,
   isWindowUserClosed,
-  isWindowDocumentEdited,
   setWindowDocumentEdited,
 } from "./window-policy-state.ts";
 import type { DesktopWindowCloseOperation, DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -54,7 +53,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function setAnimating(win: Window, value: boolean): void {
     animationState(win).animating = value;
-    semanticWindowHandle(win)?.setFlags({ animating: value });
   }
 
   function snapRegion(win: Window): string | null {
@@ -63,9 +61,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function setSnapRegion(win: Window, region: string | null): void {
     animationState(win).snapRegion = region;
-    const frame = semanticWindowHandle(win);
-    frame?.setFlags({ snapped: region !== null });
-    frame?.setSnapRegion(region);
   }
 
   /** The stable id a window was mounted with (`minId`), so a caller that
@@ -139,13 +134,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function setWindowDirty(value: Window, dirty = true): void {
     const win = value;
     setWindowDocumentEdited(win, dirty);
-    semanticWindowHandle(win)?.setFlags({ dirty });
+    frameSystem(win).applyFrameState({ unsaved: dirty });
   }
 
   function clusterHasDirty(win: Window): boolean {
-    return clusterMembers(win).some(
-      (member) => semanticWindowHandle(member)?.flag("dirty") ?? isWindowDocumentEdited(member),
-    );
+    return clusterMembers(win).some((member) => frameSystem(member).frameState().unsaved);
   }
 
   function confirmDiscardChanges(win: Window): Promise<boolean> {
@@ -275,7 +268,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function hideSingleWindow(value: Window): void {
     const win = value;
     if (!windowSystem.hideMember(win, FADE_MS)) return;
-    semanticWindowHandle(win)?.setFlags({ userClosed: true });
     const group = frameSystem(win).group();
     if (group) saveClusterOpenState(group);
   }
@@ -283,7 +275,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function showSingleWindow(value: Window): void {
     const win = value;
     if (!windowSystem.showMember(win)) return;
-    semanticWindowHandle(win)?.setFlags({ userClosed: false });
     playRevealEffect([win]);
     const group = frameSystem(win).group();
     if (group) {
@@ -339,9 +330,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         void host
           .genieMinimize(frameSystem(win).frameId(), target, effectMembers(members), done)
           .then((ok) => {
+            // A refused genie falls back to the flip, which stays animating
+            // until its own completion clears every member.
             if (!ok && expected.get(win)?.current() && host === effects())
               host.flip(effectMembers(members), target, "minimize", done);
-            setAnimating(win, false);
+            else setAnimating(win, false);
           });
       } else host.flip(effectMembers(members), target, "minimize", done);
     }
@@ -452,7 +445,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const wa = workingArea();
     const apply = () => {
       win.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
-      if (!isMobile()) semanticWindowHandle(win)?.applyHeight(wa.height);
     };
     morphGeometry(win, apply, true);
   }
@@ -489,7 +481,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       win,
       () => {
         win.setGeometry({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-        if (!isMobile()) semanticWindowHandle(win)?.applyHeight(rect.height);
       },
       true,
     );

@@ -303,6 +303,7 @@ test("Window exposes guest chrome and state through semantic commands", () => {
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,
+    unsaved: false,
   });
   root.setVisibility(false);
   expect(renderer.commands.map((command) => command.command)).toEqual([

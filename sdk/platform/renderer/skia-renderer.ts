@@ -136,7 +136,12 @@ export interface SkiaTarget {
   readonly reducedMotion?: boolean;
   readonly environment: Omit<
     SceneLayoutEnvironment,
-    "interaction" | "measureText" | "intrinsicText" | "frameActive" | "frameCollapsed"
+    | "interaction"
+    | "measureText"
+    | "intrinsicText"
+    | "frameActive"
+    | "frameCollapsed"
+    | "frameUnsaved"
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
@@ -674,6 +679,7 @@ export class SkiaTree {
       frameGeometry: this.effectGeometry ?? undefined,
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
+      frameUnsaved: this.frameProjectionState?.unsaved ?? false,
       measureText: (value, style, width, styled, wrap) =>
         this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
@@ -2305,6 +2311,11 @@ export class SkiaWidgetRenderer
         for (const key of Object.keys(command.appearance))
           if (!["detached", "icon", "iconImage", "iconPixels", "taskLabel"].includes(key))
             throw new Error(`Skia frame appearance ${key} is not supported yet`);
+        return { type: "none" };
+      case "set-carried":
+        // A Skia frame has no geometry transitions to suppress or play: a
+        // carried member's setGeometry lands at once, as the dragged frame's
+        // own moves do.
         return { type: "none" };
       case "set-drag-clamp":
         tree.dragClamp = command.clamp;
@@ -5200,6 +5211,7 @@ export class SkiaWidgetRenderer
       "offDesktop",
       "taskButtonHidden",
       "pinned",
+      "unsaved",
     ] as const;
     if (fields.some((field) => typeof input.state[field] !== "boolean"))
       throw new Error("Window frame projection requires complete boolean state");

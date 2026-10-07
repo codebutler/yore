@@ -124,11 +124,11 @@ export interface WindowFlags {
   offDesktop: boolean;
 }
 
-/** Native-only transitional/mechanical markers. Accepted semantic frame state
- * is written through Window.applyFrameState and projected by the renderer. */
-export type WindowDeferredFlagPatch = Partial<
-  Pick<WindowFlags, "snapped" | "animating" | "userClosed" | "dirty" | "detached">
->;
+/** The one marker the DOM effects write for themselves (`data-animating`
+ * while a flip or morph runs). Window policy keeps its own animating state on
+ * the semantic Window; accepted frame state is written through
+ * Window.applyFrameState and projected by the renderer. */
+export type WindowDeferredFlagPatch = Partial<Pick<WindowFlags, "animating">>;
 
 type FlagStorage =
   | { kind: "class"; key: string }
@@ -253,11 +253,6 @@ export interface WindowKeySample {
  *  populate THIS map, so duplicate minting is impossible by construction. */
 const handles = new WeakMap<object, WindowHandle>();
 
-export interface WindowTransientState {
-  animating: boolean;
-  snapRegion: string | null;
-}
-
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
  *
@@ -266,13 +261,6 @@ export interface WindowTransientState {
  * exactly as the element-keyed code they replace.
  */
 export class WindowHandle {
-  #transientState: (() => WindowTransientState) | null = null;
-
-  /** Share policy state with the semantic owner; DOM markers are projections. */
-  bindTransientState(read: () => WindowTransientState): void {
-    this.#transientState = read;
-  }
-
   /** @internal — construct via `windowHandle()`, never directly: a second
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
@@ -341,9 +329,6 @@ export class WindowHandle {
 
   /** One flag, without materializing the whole record. */
   flag(name: keyof WindowFlags): boolean {
-    const state = this.#transientState?.();
-    if (state && name === "animating") return state.animating;
-    if (state && name === "snapped") return state.snapRegion !== null;
     const spec = FLAG_STORAGE[name];
     if (spec.kind === "class") return this.win.classList.contains(spec.key);
     if (spec.kind === "data") return !!this.win.dataset[spec.key];
@@ -357,9 +342,6 @@ export class WindowHandle {
     for (const k of Object.keys(patch) as Array<keyof WindowDeferredFlagPatch>) {
       const v = patch[k];
       if (v === undefined) continue;
-      const state = this.#transientState?.();
-      if (state && k === "animating") state.animating = v;
-      if (state && k === "snapped" && !v) state.snapRegion = null;
       const spec = FLAG_STORAGE[k];
       if (spec.kind === "class") this.win.classList.toggle(spec.key, v);
       else if (spec.kind === "data") {
@@ -368,43 +350,6 @@ export class WindowHandle {
       } else if (v) this.win.setAttribute(spec.key, spec.key === "data-dirty" ? "1" : "");
       else this.win.removeAttribute(spec.key);
     }
-  }
-
-  /**
-   * WHICH region a snapped window is tiled to ("left", "top-right", …), or null
-   * when it isn't snapped. Deliberately NOT folded into `WindowFlags`: `snapped`
-   * is a boolean, and the region drives two behaviors a boolean would silently
-   * lose — same-region re-snap toggles the window back out, and the WM re-tiles
-   * every snapped window from this value when the working area changes. A
-   * typed field, so the enumeration in `FLAG_STORAGE` stays honest about being
-   * booleans-only.
-   */
-  snapRegion(): string | null {
-    return this.#transientState
-      ? this.#transientState().snapRegion
-      : this.win.dataset.snapRegion || null;
-  }
-  setSnapRegion(region: string | null): void {
-    const state = this.#transientState?.();
-    if (state) state.snapRegion = region;
-    if (region == null) delete this.win.dataset.snapRegion;
-    else this.win.dataset.snapRegion = region;
-  }
-
-  /** The virtual desktop assigned to this frame, or undefined until the
-   *  workspace policy first stamps it. Workspace identity is a semantic
-   *  window value; the renderer keeps its legacy data marker private. */
-  workspace(): number | undefined {
-    const value = this.win.dataset.workspace;
-    if (value == null) return undefined;
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-
-  /** Assign this frame to a virtual desktop. */
-  setWorkspace(index: number | undefined): void {
-    if (index == null) delete this.win.dataset.workspace;
-    else this.win.dataset.workspace = String(index);
   }
 
   // ── geometry ────────────────────────────────────────────────────────────
@@ -675,11 +620,6 @@ export class WindowHandle {
     });
   }
 
-  /** Set the outer frame height used by desktop maximize/snap policy. */
-  applyHeight(height: number): void {
-    this.setFrame({ height });
-  }
-
   // ── chrome / per-window presentation ────────────────────────────────────
   /** The window's color id (`data-color`) — the skin's palette selector, read
    *  back by the app that owns the window and by its context menu. */
@@ -715,45 +655,6 @@ export class WindowHandle {
   /** True for the root window in a docked multi-window group. */
   clusterLead(): boolean {
     return this.win.hasAttribute("group-lead");
-  }
-
-  /** Update the persisted dock relationship for this cluster member. */
-  setDock(targetName: string, side: string, align?: string): void {
-    this.win.dataset.dockTo = targetName;
-    this.win.dataset.dockSide = side;
-    if (align) this.win.dataset.dockAlign = align;
-  }
-
-  /** Cluster topology values kept behind the opaque frame capability. */
-  dockTarget(): string | null {
-    return this.win.dataset.dockTo ?? null;
-  }
-  dockSide(): string | null {
-    return this.win.dataset.dockSide ?? null;
-  }
-  dockAlign(): string {
-    return this.win.dataset.dockAlign ?? "start";
-  }
-  dockFitHeight(): boolean {
-    return this.win.hasAttribute("dock-fit-height");
-  }
-  dockFitWidth(): boolean {
-    return this.win.getAttribute("dock-fit-width") !== "false";
-  }
-  setEdgeCovered(covered: boolean): void {
-    if (covered) this.win.dataset.edgeCovered = "1";
-    else delete this.win.dataset.edgeCovered;
-  }
-
-  /** Paint the transient frame state used while cluster members are carried. */
-  setDragVisual(phase: "dragging" | "settling"): void {
-    this.win.style.transition = phase === "dragging" ? "none" : "";
-    this.win.classList.toggle("dragging", phase === "dragging");
-    this.win.classList.toggle("settling", phase === "settling");
-  }
-
-  clearSettlingVisual(): void {
-    this.win.classList.remove("settling");
   }
 
   /** Set a CSS custom property on the frame. Custom properties inherit through

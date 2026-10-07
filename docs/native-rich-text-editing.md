@@ -3845,3 +3845,42 @@ logical line end the paragraph's direction puts there. Copy and cut with
 nothing selected leave the clipboard alone, as the browser's do (review
 follow-ups on #1489).
 No physical keyboard, mouse or IME hardware was used.
+
+## Goal progress and how to resume
+
+Kept current at the end of every step so a fresh agent can resume from this
+file alone. Box numbers are the Goal's.
+
+**Merged / open PRs:** #1488 (mount, merged), #1489 (2a native input; open,
+auto-merge). Work continues on branches stacked on the previous one (or on
+main once it merges), one PR per step.
+
+| Box | State |
+|---|---|
+| 1 Nothing refused | Not started. Profile (`skia-rich-profile.ts`) admits P/DIV/H1–H6, SPAN/BR/B/STRONG/I/EM/FONT/SMALL/BIG, styles font-family/size/style/weight/line-height/color. Refused: lists, blockquote, pre, tables, hr, alignment, indentation, links, u/s/sub/sup, highlight, embeds. |
+| 2 Full native editing | 2a done (#1489). 2b in progress: rich clipboard, context menu, find highlights, link open, Tab in lists/tables, drag and drop. Embed insert/select/resize/delete needs box 1's embeds. |
+| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf, embed commands. |
+| 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
+| 5 Accessibility + 0.21px | Not started. |
+| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label). |
+| 7 Verification | Editing journey on both renderers (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`). |
+| 8 Shipped | #1488 merged. |
+
+**How to run things here:** FFI library `/private/tmp/pc-webgl-v3-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
+saves PNGs. Browser: `python3 dev-server.py 8743`, one agent-browser session
+(`pc-page-skia`), raw CDP for chords/IME/click counts (see
+`docs/repros/page-editing-browser.ts`). SDL3 event layouts and key codes are in
+`scripts/native/page-editing-gpu.test.ts`; push `SDL_EVENT_WINDOW_FOCUS_GAINED`
+(0x20e) before text input.
+
+**Architecture map:** port `sdk/platform/renderer/skia-rich-text.ts` (commands,
+input, paint) → `skia-rich-surface.ts` (presentation, geometry, provisional
+selection) → `skia-rich-document.ts` (shaped paragraphs; tree↔paragraph
+positions) ← `skia-rich-profile.ts` (the admitted subset and its layout). The
+renderer (`skia-renderer.ts`) routes `keyDefault`, `textInput`,
+`editingTarget`, pointer, wheel and focus to the port. Shared, renderer-neutral
+modules: `rich-editor-key.ts`, `rich-text-input-type.ts`, `rich-text-words.ts`,
+`rich-rendered-text.ts`, `rich-text-embeds.ts`. The DOM counterpart is
+`dom/rich-text.ts` + `dom/rich-text-input.ts`.

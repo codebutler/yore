@@ -11,6 +11,7 @@ import {
   SkiaRichDocument,
   type RichArrangement,
   type RichBoxPaint,
+  type RichObjectBox,
   type RichParagraphPlan,
   type RichShapedParagraph,
 } from "./skia-rich-document.ts";
@@ -18,7 +19,17 @@ import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { skiaRichParagraphPlan, skiaRichTypography } from "./skia-rich-plan.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
-import type { InputColor } from "./skia-api.ts";
+import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
+import { isRichEmbed } from "./rich-text-embeds.ts";
+import { resolveRichFontStack } from "./rich-text-families.ts";
+import {
+  richClipartBox,
+  richClipartSource,
+  richEmbedPlacement,
+  richFancyTextSvg,
+  richSvgRatio,
+  type RichEmbedPlacement,
+} from "./rich-embed-art.ts";
 import type { ThemeColor } from "./types.ts";
 import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 
@@ -106,6 +117,8 @@ const attributes = new Set([
 function admit(root: RichTextTreeNode): void {
   const visit = (node: RichTextTreeNode): void => {
     if (node.nodeType === 3 || node.nodeType === 8) return;
+    // Embedded art is atomic: its own vocabulary is checked as it is drawn.
+    if (isRichEmbed(node)) return;
     if (node.nodeType !== 11) {
       if (node.namespace !== html || !tags.has(node.tagName ?? ""))
         throw new Error(
@@ -327,11 +340,17 @@ function authoredMargins(
  * The shared worker's tree is the only source; no HTML re-import or alternate
  * editing buffer is involved. Unsupported profile content rejects explicitly. */
 export async function prepareSkiaRichProfile(
-  text: Pick<SkiaText, "editingLayoutAsync" | "resolveFontFamily" | "fontFamilies">,
+  text: Pick<SkiaText, "editingLayoutAsync" | "resolveFontFamily" | "fontFamilies" | "fontMetrics">,
   root: RichTextTreeNode,
   width: number,
   paint: StyledParagraphPaint,
   signal: AbortSignal,
+  /** Embedded art: an SVG document for a source (the editor caches and owns
+   * them) and the text of a file Clipart names. Without it, art is refused. */
+  objects?: {
+    svg(source: string): SkiaSvgDocument;
+    read(path: string, signal: AbortSignal): Promise<string>;
+  },
 ): Promise<SkiaRichDocument> {
   if (signal.aborted) throw signal.reason;
   if (!Number.isFinite(width) || width < 0)
@@ -388,9 +407,61 @@ export async function prepareSkiaRichProfile(
         css,
       }),
     },
-    () => false,
+    isRichEmbed,
   );
-  const source = new RichDocumentSource(flow, () => false);
+  const source = new RichDocumentSource(flow, isRichEmbed);
+
+  // ── embedded art, resolved before anything is shaped ──
+  interface Art {
+    readonly kind: "fancytext" | "clipart";
+    readonly document: SkiaSvgDocument;
+    readonly width: number;
+    readonly height: number;
+    readonly placement: RichEmbedPlacement;
+  }
+  const arts = new Map<RichTextTreeNode, Art>();
+  const firstFamily = (families: string): string => {
+    for (const family of parseRichFontFamilies(families)) {
+      const stack =
+        family.kind === "generic" ? fonts.generic(family.name) : fonts.named(family.name);
+      if (stack?.length) return stack[0];
+    }
+    return fonts.fallback[0];
+  };
+  const collect = async (node: RichTextTreeNode): Promise<void> => {
+    if (isRichEmbed(node)) {
+      if (!objects) throw new Error("Native rich document objects need an art host");
+      const placement = richEmbedPlacement(node);
+      if (node.tagName === "svg") {
+        const document = objects.svg(richFancyTextSvg(node, firstFamily, inheritedLetterSpacing));
+        if (document.width === null || document.height === null)
+          throw new Error("Native FancyText art requires its width and height");
+        arts.set(node, {
+          kind: "fancytext",
+          document,
+          width: document.width,
+          height: document.height,
+          placement,
+        });
+      } else {
+        const clip = richClipartSource(node);
+        const svg = clip.kind === "svg" ? clip.source : await objects.read(clip.path, signal);
+        if (signal.aborted) throw signal.reason;
+        const document = objects.svg(svg);
+        const size = richClipartBox(node, {
+          width: document.width,
+          height: document.height,
+          ratio: richSvgRatio(svg),
+        });
+        arts.set(node, { kind: "clipart", document, ...size, placement });
+      }
+      return;
+    }
+    for (const child of node.childNodes) await collect(child);
+  };
+  await collect(root);
+  /** Each paragraph's objects, in order, by plan index. */
+  let objectsByPlan = new Map<number, { path: readonly number[]; art: Art }[]>();
   let plans: RichParagraphPlan[] = [];
   const missing = new Set<string>();
   /** Each table's column widths, once measured. */
@@ -490,6 +561,7 @@ export async function prepareSkiaRichProfile(
         firstLine = false;
         return box;
       }
+      const placed: { path: readonly number[]; art: Art }[] = [];
       const result = skiaRichParagraphPlan(
         child,
         {
@@ -500,8 +572,34 @@ export async function prepareSkiaRichProfile(
         },
         fonts,
         paint,
+        (run) => {
+          const art = arts.get(run.node);
+          if (!art) throw new Error("Native rich object has no art");
+          if (art.placement.float !== "none")
+            throw new Error("Native floating objects are not implemented");
+          placed.push({ path: run.path, art });
+          // `vertical-align: middle`: the box's middle on the parent's
+          // baseline raised by half its x-height.
+          const computed = run.computed;
+          const { aliases } = resolveRichFontStack(computed.families, fonts);
+          const { xHeight } = text.fontMetrics(
+            aliases[0],
+            computed.size,
+            computed.weight ?? 400,
+            computed.style !== "normal",
+          );
+          const { margin } = art.placement;
+          // A wider-than-the-line object is narrowed (`max-width: 100%`).
+          const room = Math.max(0, width - contentLeft - contentRight - margin.left - margin.right);
+          return {
+            width: margin.left + Math.min(art.width, room) + margin.right,
+            height: margin.top + art.height + margin.bottom,
+            baseline: margin.top + art.height / 2 + xHeight / 2,
+          };
+        },
       );
       result.missingFamilies.forEach((name) => missing.add(name));
+      if (placed.length) objectsByPlan.set(plans.length, placed);
       const size = child.computed.size;
       plans.push({
         ...result.plan,
@@ -653,6 +751,7 @@ export async function prepareSkiaRichProfile(
       );
     }
     plans = [];
+    objectsByPlan = new Map();
     measured.clear();
     tree = build(flow, null, [], null);
   }
@@ -883,7 +982,27 @@ export async function prepareSkiaRichProfile(
       for (const item of paints) if (item.kind === "text") item.paragraph.dispose();
       throw error;
     }
-    return { tops, lineBoxes, height: y, paints, areas };
+    const objectBoxes: RichObjectBox[] = [];
+    for (const [index, placed] of objectsByPlan) {
+      if (!lineBoxes[index]) continue;
+      const { paragraph, plan } = shaped[index];
+      const boxes = paragraph.placeholders;
+      if (boxes.length !== placed.length)
+        throw new Error("Native rich objects and their boxes disagree");
+      placed.forEach(({ path, art }, at) => {
+        const box = boxes[at];
+        const { margin } = art.placement;
+        const rect = {
+          left: plan.insetLeft + box.left + margin.left,
+          top: tops[index] + box.top + margin.top,
+          width: box.width - margin.left - margin.right,
+          height: art.height,
+        };
+        paints.push({ kind: "art", layer: "foreground", document: art.document, ...rect });
+        objectBoxes.push({ path, ...rect });
+      });
+    }
+    return { tops, lineBoxes, height: y, paints, areas, objects: objectBoxes };
   };
   return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing], arrange);
 }

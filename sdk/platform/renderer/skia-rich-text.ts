@@ -6,7 +6,7 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
-import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type {
@@ -91,6 +91,8 @@ export interface SkiaRichTextServices {
   };
   /** Whether a blinking caret should hold still. */
   reducedMotion(): boolean;
+  /** The bytes of a file the desktop ships (Clipart's `img/clipart/…`). */
+  readAsset?(path: string, signal: AbortSignal): Promise<Uint8Array>;
 }
 
 export interface SkiaRichKey {
@@ -197,6 +199,14 @@ export class SkiaRichText {
             width,
             { color: services.color, icon: () => this.#unsupportedIcon() },
             signal,
+            {
+              svg: (source) => this.#art(source),
+              read: async (path, signal) => {
+                if (!services.readAsset)
+                  throw new Error("Native rich objects need an asset reader");
+                return new TextDecoder().decode(await services.readAsset(path, signal));
+              },
+            },
           );
           this.#layoutThemes.set(layout, theme);
           return layout;
@@ -217,6 +227,19 @@ export class SkiaRichText {
     );
     this.#owner = this.#surface.owner;
     this.#observe(this.#surface.open(html));
+  }
+
+  /** Embedded art's SVG documents, parsed once per source and kept until the
+   * editor goes: a layout on screen draws them, so none is freed under it. */
+  readonly #arts = new Map<string, SkiaSvgDocument>();
+
+  #art(source: string): SkiaSvgDocument {
+    let document = this.#arts.get(source);
+    if (!document) {
+      document = this.services.text.makeSvg(new TextEncoder().encode(source));
+      this.#arts.set(source, document);
+    }
+    return document;
   }
 
   #unsupportedIcon(): never {
@@ -1129,6 +1152,9 @@ export class SkiaRichText {
     if (this.#disposed) return Promise.resolve();
     this.#disposed = true;
     this.#blink.dispose();
-    return this.#surface.dispose();
+    return this.#surface.dispose().finally(() => {
+      for (const document of this.#arts.values()) document.delete();
+      this.#arts.clear();
+    });
   }
 }

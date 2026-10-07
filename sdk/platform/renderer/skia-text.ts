@@ -1,4 +1,9 @@
-import type { SkiaApi as CanvasKit, SkiaCanvas as Canvas, SkiaPaint as Paint } from "./skia-api.ts";
+import type {
+  SkiaApi as CanvasKit,
+  SkiaCanvas as Canvas,
+  SkiaPaint as Paint,
+  SkiaSvgDocument,
+} from "./skia-api.ts";
 import {
   SkiaParagraphText,
   type StyledParagraph,
@@ -48,6 +53,33 @@ export class SkiaText {
   resolveFontFamily(name: string): readonly string[] | null {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     return this.#fonts.resolveSystemFamily(name);
+  }
+
+  /** An SVG document whose text is set in this renderer's fonts (families
+   *  named by their resolved aliases). Refused where the host has no SVG
+   *  module (CanvasKit). */
+  makeSvg(bytes: Uint8Array): SkiaSvgDocument {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (!this.kit.MakeSVG) throw new Error("This Skia host does not draw SVG documents");
+    return this.kit.MakeSVG(this.#fonts.provider, bytes);
+  }
+
+  /** A resolved family alias's ascent, descent and x-height at a size. */
+  fontMetrics(
+    family: string,
+    size: number,
+    weight: number,
+    italic: boolean,
+  ): { readonly ascent: number; readonly descent: number; readonly xHeight: number } {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (!this.kit.fontMetrics) throw new Error("This Skia host does not report font metrics");
+    return this.kit.fontMetrics(
+      this.#fonts.provider,
+      family,
+      size,
+      weight,
+      italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
+    );
   }
 
   /** Explicit bundled fallback policy for a document's host font resolver. */

@@ -58,3 +58,14 @@ export const PAGE_TABLES_PROBES = [
   "Last",
   "After",
 ] as const;
+
+/** Page's two kinds of embedded art inline: a FancyText (style 1, as
+ * `renderFancyTextMarkup("Hi", 1)` writes it) and a Clipart file. */
+export const PAGE_OBJECTS_FIXTURE =
+  '<p>Text <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" width="160" height="90" ' +
+  'class="fancytext" data-style="1" data-text="Hi" style="display: inline-block; vertical-align: ' +
+  'middle; cursor: var(--cursor-pointer); user-select: none;"><text x="80" y="64.8" ' +
+  'text-anchor="middle" font-family="Impact, Haettenschweiler, sans-serif" font-size="60" ' +
+  'font-weight="900" fill="#cc1f1f" stroke="#3a0000" stroke-width="1.5" paint-order="stroke">Hi' +
+  '</text></svg> after <img src="img/clipart/cat.svg" alt="Cat" class="clipart" ' +
+  'data-clipart-id="cat"> end</p><p>Next line</p>';

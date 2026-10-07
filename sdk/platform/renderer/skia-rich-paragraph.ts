@@ -165,6 +165,16 @@ export class SkiaRichParagraph {
     }
   }
 
+  /** The object boxes (embedded art) laid out in the paragraph, in order. */
+  get placeholders(): readonly {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  }[] {
+    return this.shape.placeholders();
+  }
+
   /** Min-content and max-content widths. */
   get intrinsic(): { readonly min: number; readonly max: number } {
     return this.shape.intrinsic();

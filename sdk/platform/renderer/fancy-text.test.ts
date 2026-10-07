@@ -13,3 +13,14 @@ test("FancyText platform contract keeps the 30 stable style recipes", () => {
 test("FancyText platform contract rejects unknown styles without touching the DOM", () => {
   expect(renderFancyText("ignored", 999)).toBeNull();
 });
+
+test("FancyText markup is byte for byte what browser Page wrote, without a DOM", async () => {
+  // fancy-text.browser.json: Chromium 153's `outerHTML` of every style from
+  // the DOM implementation this module replaced, gradient and path ids
+  // normalized (they are random).
+  const browser = (await import("./fancy-text.browser.json")).default as Record<string, string>;
+  const normalize = (markup: string) => markup.replace(/ft-[a-z]+-[0-9]*-?[a-z0-9]+/g, "ID");
+  for (let id = 1; id <= 30; id++)
+    expect(normalize(renderFancyText('Hi & <x> "q"', id)!.markup)).toBe(browser[id]);
+  expect(normalize(renderFancyText("", 25)!.markup)).toBe(browser[0]);
+});

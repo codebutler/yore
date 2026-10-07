@@ -1,10 +1,10 @@
-// Native SVG realization for the FancyText semantic value.
-//
-// The program-facing seam returns serialized markup and a closed vector scene
-// for previews. SVG elements and DOM traversal remain private to this module.
+// The FancyText semantic value: its SVG markup and a closed vector scene for
+// previews. The markup is built as data and serialized as a browser's
+// `outerHTML` would write it (attribute order, escaping), with no DOM, so
+// every renderer inserts the same bytes.
 
-import { Color } from "../../../std/color.ts";
-import type { VectorCanvasNode, VectorCanvasState } from "../vector-canvas-contract.ts";
+import { Color } from "../../std/color.ts";
+import type { VectorCanvasNode, VectorCanvasState } from "./vector-canvas-contract.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DEFAULT_TEXT = "FancyText";
@@ -20,24 +20,71 @@ export interface FancyTextRender {
   readonly preview: VectorCanvasState;
 }
 
-function makeSvg(width: string | number, height: string | number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("xmlns", SVG_NS);
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(height));
-  svg.style.display = "inline-block";
-  svg.style.verticalAlign = "middle";
-  svg.style.cursor = "var(--cursor-pointer)";
-  svg.style.userSelect = "none";
+/** An SVG element as data: attributes in the order they were set, with the
+ * root's inline style serialized after them (where a browser writes it). */
+interface SvgNode {
+  readonly name: string;
+  readonly attrs: [string, string][];
+  children: (SvgNode | string)[];
+  style?: readonly string[];
+}
+
+function setAttr(node: SvgNode, name: string, value: string): void {
+  const existing = node.attrs.find(([key]) => key === name);
+  if (existing) existing[1] = value;
+  else node.attrs.push([name, value]);
+}
+
+function makeSvg(width: string | number, height: string | number): SvgNode {
+  const svg = svgEl("svg", {
+    xmlns: SVG_NS,
+    viewBox: `0 0 ${width} ${height}`,
+    width: String(width),
+    height: String(height),
+  });
+  svg.style = [
+    "display: inline-block",
+    "vertical-align: middle",
+    "cursor: var(--cursor-pointer)",
+    "user-select: none",
+  ];
   return svg;
 }
 
-function svgEl(name: string, attrs: Record<string, unknown> = {}): SVGElement {
-  const element = document.createElementNS(SVG_NS, name);
-  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
-  return element;
+function svgEl(name: string, attrs: Record<string, unknown> = {}): SvgNode {
+  return {
+    name,
+    attrs: Object.entries(attrs).map(([key, value]) => [key, String(value)]),
+    children: [],
+  };
 }
+
+const escapeText = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\u00a0/g, "&nbsp;");
+const escapeAttr = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\u00a0/g, "&nbsp;");
+
+function serialize(node: SvgNode | string): string {
+  if (typeof node === "string") return escapeText(node);
+  const attrs = [...node.attrs];
+  if (node.style) attrs.push(["style", node.style.map((part) => `${part};`).join(" ")]);
+  const open = attrs.map(([key, value]) => ` ${key}="${escapeAttr(value)}"`).join("");
+  return `<${node.name}${open}>${node.children.map(serialize).join("")}</${node.name}>`;
+}
+
+const elements = (node: SvgNode): SvgNode[] =>
+  node.children.filter((child): child is SvgNode => typeof child !== "string");
+const textOf = (node: SvgNode): string =>
+  node.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
 
 function estimateWidth(text: string, fontSize: number, family: string): number {
   const value = text || DEFAULT_TEXT;
@@ -51,7 +98,7 @@ function estimateWidth(text: string, fontSize: number, family: string): number {
   return Math.max(160, Math.round(value.length * fontSize * factor) + 40);
 }
 
-function solid(text: string, fill: string, stroke: string | null): SVGSVGElement {
+function solid(text: string, fill: string, stroke: string | null): SvgNode {
   const fontSize = 60;
   const height = 90;
   const family = "Impact, Haettenschweiler, sans-serif";
@@ -69,12 +116,12 @@ function solid(text: string, fill: string, stroke: string | null): SVGSVGElement
     "stroke-width": stroke ? 1.5 : 0,
     "paint-order": "stroke",
   });
-  node.textContent = text || DEFAULT_TEXT;
-  svg.appendChild(node);
+  node.children = [text || DEFAULT_TEXT];
+  svg.children.push(node);
   return svg;
 }
 
-function linearGradient(id: string, stops: string[][], direction = "vertical"): SVGElement {
+function linearGradient(id: string, stops: string[][], direction = "vertical"): SvgNode {
   const gradient = svgEl("linearGradient", {
     id,
     ...(direction === "horizontal"
@@ -84,14 +131,14 @@ function linearGradient(id: string, stops: string[][], direction = "vertical"): 
         : { x1: 0, y1: 0, x2: 0, y2: 1 }),
   });
   for (const [offset, color] of stops)
-    gradient.appendChild(svgEl("stop", { offset, "stop-color": color }));
+    gradient.children.push(svgEl("stop", { offset, "stop-color": color }));
   return gradient;
 }
 
-function radialGradientNode(id: string, stops: string[][]): SVGElement {
+function radialGradientNode(id: string, stops: string[][]): SvgNode {
   const gradient = svgEl("radialGradient", { id, cx: "50%", cy: "50%", r: "50%" });
   for (const [offset, color] of stops)
-    gradient.appendChild(svgEl("stop", { offset, "stop-color": color }));
+    gradient.children.push(svgEl("stop", { offset, "stop-color": color }));
   return gradient;
 }
 
@@ -105,7 +152,7 @@ function gradientText(
   stops: string[][],
   direction: string,
   outline: string,
-): SVGSVGElement {
+): SvgNode {
   const fontSize = 60;
   const height = 90;
   const family = "Impact, Haettenschweiler, sans-serif";
@@ -113,10 +160,10 @@ function gradientText(
   const svg = makeSvg(width, height);
   const id = nextGradientId();
   const defs = svgEl("defs");
-  defs.appendChild(
+  defs.children.push(
     direction === "radial" ? radialGradientNode(id, stops) : linearGradient(id, stops, direction),
   );
-  svg.appendChild(defs);
+  svg.children.push(defs);
   const node = svgEl("text", {
     x: width / 2,
     y: height * 0.72,
@@ -129,17 +176,12 @@ function gradientText(
     "stroke-width": outline ? 1.2 : 0,
     "paint-order": "stroke",
   });
-  node.textContent = text || DEFAULT_TEXT;
-  svg.appendChild(node);
+  node.children = [text || DEFAULT_TEXT];
+  svg.children.push(node);
   return svg;
 }
 
-function outlineShadow(
-  text: string,
-  fill: string,
-  outline: string,
-  shadowColor: string,
-): SVGSVGElement {
+function outlineShadow(text: string, fill: string, outline: string, shadowColor: string): SvgNode {
   const fontSize = 60;
   const height = 110;
   const family = "Impact, Haettenschweiler, sans-serif";
@@ -155,8 +197,8 @@ function outlineShadow(
     fill: shadowColor,
     opacity: 0.45,
   });
-  shadow.textContent = text || DEFAULT_TEXT;
-  svg.appendChild(shadow);
+  shadow.children = [text || DEFAULT_TEXT];
+  svg.children.push(shadow);
   const front = svgEl("text", {
     x: width / 2,
     y: height * 0.68,
@@ -170,12 +212,12 @@ function outlineShadow(
     "paint-order": "stroke",
     "stroke-linejoin": "round",
   });
-  front.textContent = text || DEFAULT_TEXT;
-  svg.appendChild(front);
+  front.children = [text || DEFAULT_TEXT];
+  svg.children.push(front);
   return svg;
 }
 
-function extrude3d(text: string, fill: string, sideColor: string, depth = 6): SVGSVGElement {
+function extrude3d(text: string, fill: string, sideColor: string, depth = 6): SvgNode {
   const fontSize = 60;
   const height = 110;
   const family = "Impact, Haettenschweiler, sans-serif";
@@ -191,8 +233,8 @@ function extrude3d(text: string, fill: string, sideColor: string, depth = 6): SV
       "font-weight": "900",
       fill: sideColor,
     });
-    layer.textContent = text || DEFAULT_TEXT;
-    svg.appendChild(layer);
+    layer.children = [text || DEFAULT_TEXT];
+    svg.children.push(layer);
   }
   const front = svgEl("text", {
     x: width / 2,
@@ -206,8 +248,8 @@ function extrude3d(text: string, fill: string, sideColor: string, depth = 6): SV
     "stroke-width": 1.2,
     "paint-order": "stroke",
   });
-  front.textContent = text || DEFAULT_TEXT;
-  svg.appendChild(front);
+  front.children = [text || DEFAULT_TEXT];
+  svg.children.push(front);
   return svg;
 }
 
@@ -224,13 +266,13 @@ function curvedText(
   fill: string,
   stroke: string | null,
   fontSize = 42,
-): SVGSVGElement {
+): SvgNode {
   const family = "Impact, Haettenschweiler, sans-serif";
   const svg = makeSvg(viewBoxWidth, viewBoxHeight);
   const id = nextPathId();
   const defs = svgEl("defs");
-  defs.appendChild(svgEl("path", { id, d: pathD, fill: "none" }));
-  svg.appendChild(defs);
+  defs.children.push(svgEl("path", { id, d: pathD, fill: "none" }));
+  svg.children.push(defs);
   const textNode = svgEl("text", {
     "font-family": family,
     "font-size": fontSize,
@@ -245,9 +287,9 @@ function curvedText(
     startOffset: "50%",
     "text-anchor": "middle",
   });
-  textPath.textContent = text || DEFAULT_TEXT;
-  textNode.appendChild(textPath);
-  svg.appendChild(textNode);
+  textPath.children = [text || DEFAULT_TEXT];
+  textNode.children.push(textPath);
+  svg.children.push(textNode);
   return svg;
 }
 
@@ -258,7 +300,7 @@ function curvedAuto(
   fill: string,
   stroke: string,
   fontSize = 42,
-): SVGSVGElement {
+): SvgNode {
   const width = Math.max(200, (text || DEFAULT_TEXT).length * 28 + 60);
   return curvedText(text, pathBuilder(width), width, fixedHeight, fill, stroke, fontSize);
 }
@@ -271,7 +313,7 @@ const slantUpPath = (width: number) => `M 20 ${90} L ${width - 20} ${30}`;
 const slantDownPath = (width: number) => `M 20 ${30} L ${width - 20} ${90}`;
 const buttonPath = (width: number) => `M 20 ${80} Q ${width / 2} ${20}, ${width - 20} ${80}`;
 
-type StyleRecipe = FancyTextStyle & { readonly render: (text: string) => SVGSVGElement };
+type StyleRecipe = FancyTextStyle & { readonly render: (text: string) => SvgNode };
 
 const STYLE_RECIPES: readonly StyleRecipe[] = [
   {
@@ -429,8 +471,12 @@ const STYLE_RECIPES: readonly StyleRecipe[] = [
     render: (text) => {
       const svg = outlineShadow(text, "url(#ft-silver)", "#333", "#222");
       const id = `ft-silver-${Math.random().toString(36).slice(2, 6)}`;
-      const defs = svg.querySelector("defs") || svg.insertBefore(svgEl("defs"), svg.firstChild);
-      defs.appendChild(
+      let defs = elements(svg).find((child) => child.name === "defs");
+      if (!defs) {
+        defs = svgEl("defs");
+        svg.children.unshift(defs);
+      }
+      defs.children.push(
         linearGradient(
           id,
           [
@@ -441,8 +487,8 @@ const STYLE_RECIPES: readonly StyleRecipe[] = [
           "vertical",
         ),
       );
-      const front = svg.querySelectorAll("text")[1];
-      if (front) front.setAttribute("fill", `url(#${id})`);
+      const front = elements(svg).filter((child) => child.name === "text")[1];
+      if (front) setAttr(front, "fill", `url(#${id})`);
       return svg;
     },
   },
@@ -530,11 +576,12 @@ export const FANCY_TEXT_STYLES: readonly FancyTextStyle[] = STYLE_RECIPES.map(
   ({ id, family, name }) => ({ id, family, name }),
 );
 
-function svgNodeToVector(node: SVGElement): VectorCanvasNode | null {
-  const attr = (name: string): string | null => node.getAttribute(name);
+function svgNodeToVector(node: SvgNode): VectorCanvasNode | null {
+  const attr = (name: string): string | null =>
+    node.attrs.find(([key]) => key === name)?.[1] ?? null;
   const numberAttr = (name: string, fallback = 0): number => Number(attr(name) ?? fallback);
-  const children = Array.from(node.children)
-    .map((child) => (child instanceof SVGElement ? svgNodeToVector(child) : null))
+  const children = elements(node)
+    .map(svgNodeToVector)
     .filter((child): child is VectorCanvasNode => child !== null);
   const fill = attr("fill");
   const stroke = attr("stroke");
@@ -550,7 +597,7 @@ function svgNodeToVector(node: SVGElement): VectorCanvasNode | null {
     ? { color: strokeColor, width: numberAttr("stroke-width", 1) }
     : undefined;
   const base = { ...(paint ? { paint } : {}), ...(outline ? { stroke: outline } : {}) };
-  switch (node.localName) {
+  switch (node.name) {
     case "g":
       return { kind: "group", children, ...base };
     case "rect":
@@ -594,7 +641,7 @@ function svgNodeToVector(node: SVGElement): VectorCanvasNode | null {
         kind: "text",
         x: numberAttr("x"),
         y: numberAttr("y") - numberAttr("font-size", 16),
-        value: node.textContent ?? "",
+        value: textOf(node),
         fontFamily: attr("font-family") ?? "sans-serif",
         fontSize: numberAttr("font-size", 16),
         ...(attr("font-weight") ? { fontWeight: numberAttr("font-weight") } : {}),
@@ -610,10 +657,13 @@ function svgNodeToVector(node: SVGElement): VectorCanvasNode | null {
   }
 }
 
-function previewScene(svg: SVGSVGElement): VectorCanvasState {
-  const viewBox = svg.getAttribute("viewBox")?.split(/\s+/).map(Number) ?? [0, 0, 200, 100];
-  const children = Array.from(svg.children)
-    .map((child) => (child instanceof SVGElement ? svgNodeToVector(child) : null))
+function previewScene(svg: SvgNode): VectorCanvasState {
+  const viewBox = svg.attrs
+    .find(([key]) => key === "viewBox")?.[1]
+    .split(/\s+/)
+    .map(Number) ?? [0, 0, 200, 100];
+  const children = elements(svg)
+    .map(svgNodeToVector)
     .filter((child): child is VectorCanvasNode => child !== null);
   const sourceWidth = viewBox[2] || 200;
   const sourceHeight = viewBox[3] || 100;
@@ -633,8 +683,8 @@ export function renderFancyText(text: string, styleId: number | string): FancyTe
   const style = STYLE_RECIPES.find((candidate) => candidate.id === Number(styleId));
   if (!style) return null;
   const svg = style.render(text || DEFAULT_TEXT);
-  svg.classList.add("fancytext");
-  svg.setAttribute("data-style", String(style.id));
-  svg.setAttribute("data-text", text || DEFAULT_TEXT);
-  return { markup: svg.outerHTML, preview: previewScene(svg) };
+  setAttr(svg, "class", "fancytext");
+  setAttr(svg, "data-style", String(style.id));
+  setAttr(svg, "data-text", text || DEFAULT_TEXT);
+  return { markup: serialize(svg), preview: previewScene(svg) };
 }

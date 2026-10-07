@@ -93,7 +93,9 @@ export function richStyleFlow(
       inherited: RichComputedStyle,
     ): void => {
       if (node.nodeType === 8) return;
-      const computed = inherit(node, inherited, false);
+      // An embed's own style is its box's (inline-block, middle, a float):
+      // the art inherits nothing it draws from the text around it.
+      const computed = isEmbed(node) ? inherited : inherit(node, inherited, false);
       const embed = isEmbed(node);
       const br = node.namespace === "http://www.w3.org/1999/xhtml" && node.tagName === "BR";
       if (embed || br || node.nodeType === 3) {

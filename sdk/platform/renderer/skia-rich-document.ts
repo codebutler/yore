@@ -4,7 +4,7 @@ import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -70,7 +70,27 @@ export type RichBoxPaint =
       readonly paragraph: SkiaRichParagraph;
       readonly left: number;
       readonly top: number;
+    }
+  | {
+      /** Embedded art: an SVG document drawn into its box. The document
+       * belongs to the editor's art cache, not to this layout. */
+      readonly kind: "art";
+      readonly layer: "foreground";
+      readonly document: SkiaSvgDocument;
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
     };
+
+/** An embedded object as laid out: its tree path and its art's box. */
+export interface RichObjectBox {
+  readonly path: readonly number[];
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /** One shaped paragraph as a layout sees it before placing it. */
 export interface RichShapedParagraph {
@@ -90,6 +110,8 @@ export interface RichArrangement {
   readonly paints: readonly RichBoxPaint[];
   /** Per paragraph, the box that reaches it (a table cell), or null. */
   readonly areas?: readonly (AreaRect | null)[];
+  /** The embedded objects, in document order. */
+  readonly objects?: readonly RichObjectBox[];
 }
 
 interface Block {
@@ -153,6 +175,8 @@ export class SkiaRichDocument {
     private readonly source?: RichDocumentSource,
     readonly missingFamilies: readonly string[] = Object.freeze([]),
     private readonly paints: readonly RichBoxPaint[] = Object.freeze([]),
+    /** The embedded objects' art boxes, in document order. */
+    readonly objects: readonly RichObjectBox[] = Object.freeze([]),
   ) {}
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
@@ -289,6 +313,7 @@ export class SkiaRichDocument {
       let heights: number[];
       let height: number;
       let areas: readonly (AreaRect | null)[] = [];
+      let objects: readonly RichObjectBox[] = [];
       if (arrange) {
         const arrangement = await arrange(Object.freeze([...shaped]), signal);
         paints = arrangement.paints;
@@ -301,6 +326,7 @@ export class SkiaRichDocument {
           throw new RangeError("Invalid rich document arrangement");
         tops = [...arrangement.tops];
         areas = arrangement.areas ?? [];
+        objects = arrangement.objects ?? [];
         heights = shaped.map(({ paragraph }, index) =>
           arrangement.lineBoxes[index] ? paragraph.height : 0,
         );
@@ -338,6 +364,7 @@ export class SkiaRichDocument {
         source,
         capturedMissing,
         Object.freeze([...paints]),
+        Object.freeze([...objects]),
       );
     } catch (error) {
       const errors: unknown[] = [error];
@@ -634,6 +661,11 @@ export class SkiaRichDocument {
         if (item.kind === "text") {
           if (item.top <= viewport.bottom && item.top + item.paragraph.height >= viewport.top)
             item.paragraph.draw(canvas, x + item.left, y + item.top);
+          continue;
+        }
+        if (item.kind === "art") {
+          if (item.top <= viewport.bottom && item.top + item.height >= viewport.top)
+            item.document.render(canvas, x + item.left, y + item.top, item.width, item.height);
           continue;
         }
         if (item.top > viewport.bottom || item.top + item.height < viewport.top) continue;

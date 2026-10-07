@@ -467,6 +467,12 @@ export class SkiaTree {
                   : {}),
               }
             : undefined,
+          ...(this.target.assets
+            ? {
+                readAsset: (path: string, signal: AbortSignal) =>
+                  this.target.assets!.read(path, signal),
+              }
+            : {}),
           // An absent motion preference keeps the caret steady, as the editor's does.
           reducedMotion: () => this.target.reducedMotion !== false,
         },

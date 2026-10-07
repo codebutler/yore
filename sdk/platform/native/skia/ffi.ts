@@ -795,6 +795,17 @@ export function createNativeSkia(
       ...floats(value.color ?? black, 4),
       ...floats(value.decorationColor ?? black, 4),
       ...floats(value.backgroundColor ?? black, 4),
+      ...(value.shadows?.length
+        ? [
+            value.shadows.length,
+            ...value.shadows.flatMap((shadow) => [
+              ...floats(shadow.color ?? black, 4),
+              shadow.offset?.[0] ?? 0,
+              shadow.offset?.[1] ?? 0,
+              shadow.blurRadius ?? 0,
+            ]),
+          ]
+        : []),
     ]);
     const names = familyBytes(value.fontFamilies);
     const axes = Float64Array.from(

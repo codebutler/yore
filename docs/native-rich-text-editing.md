@@ -3484,3 +3484,20 @@ hyphen break and a lone oversized word. CanvasKit and the native archives were
 rebuilt from the reviewed patch (`vendor/canvaskit/build-source.sh`); the
 manifests record the new patch and output hashes. Browser Page screenshots
 before and after are byte-identical (the DOM path is unchanged).
+
+### Faux bold and text shadows in the native binding
+
+The native text-style record now carries `TextStyle.shadows` (count, then
+color/offset/blur per shadow, built as CanvasKit's `TextShadow`). Before, the
+binding dropped them, so faux bold — a one-pixel unblurred copy for roles with
+no bold cut (`FAUX_BOLD_ROLES`) — never drew natively. The existing
+"executes shared paragraph caller" raster test (weights 200/400/700 against
+CanvasKit) failed for that reason with both the old and the rebuilt archives;
+it now passes.
+
+Drawing the shadows exposed a second bug the rich-font paint test caught: faux
+bold was chosen from the inherited role (`ui`) even when authored document
+families replaced it (Page's Times New Roman, which has a real bold cut).
+`SkiaParagraphText` now applies faux bold only when the run's face comes from
+its role, matching the DOM, where Page's `<b>` uses the face's own bold. The
+native skia suite passes 37 tests (13 conditional skips).

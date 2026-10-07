@@ -315,7 +315,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
-      ...this.#fauxBold(family, style.weight, color as InputColor),
+      ...this.#fauxBold(style.fontFamilies ? null : family, style.weight, color as InputColor),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -1303,7 +1303,14 @@ export class SkiaParagraphText {
         weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
-      shadows: this.#fauxBold(range.family ?? style.family, weight, color).shadows ?? [],
+      shadows:
+        this.#fauxBold(
+          (range.fontFamilies ?? (range.family ? undefined : style.fontFamilies))
+            ? null
+            : (range.family ?? style.family),
+          weight,
+          color,
+        ).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
       decorationColor: color,
@@ -1317,13 +1324,15 @@ export class SkiaParagraphText {
 
   /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
    *  bold cut is the glyph drawn again one pixel to the right, in its own
-   *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. */
+   *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. A run
+   *  whose authored families replace its role (`null`: a document's Times New
+   *  Roman) draws the face's own bold instead. */
   #fauxBold(
-    family: TypographyState["family"],
+    family: TypographyState["family"] | null,
     weight: TypographyState["weight"],
     color: InputColor,
   ): Pick<TextStyle, "shadows"> {
-    if (!isBoldWeight(weight) || !fauxBold(family)) return {};
+    if (family === null || !isBoldWeight(weight) || !fauxBold(family)) return {};
     return { shadows: [{ color, offset: [1, 0], blurRadius: 0 }] };
   }
 

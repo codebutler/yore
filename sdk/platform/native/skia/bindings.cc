@@ -732,7 +732,9 @@ YORE_EXPORT int ys_canvas_image_rect(uint32_t h, uint32_t image,
 
 // Text-style record: size,weight,width,slant,height-or-NaN,halfLeading,
 // letterSpacing,decoration,decorationStyle,thickness,hasBackground,
-// color[4],decorationColor[4],backgroundColor[4]. Families are NUL-delimited
+// color[4],decorationColor[4],backgroundColor[4], then optionally
+// shadowCount and per shadow color[4],offsetX,offsetY,blurSigma (CanvasKit's
+// TextShadow: faux bold is a one-pixel unblurred copy). Families are NUL-delimited
 // UTF-8; variations are pairs [big-endian 4-byte axis tag, numeric value] in
 // doubles.
 YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
@@ -740,7 +742,16 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
                                    const double *variations,
                                    size_t an) noexcept {
   return boundary<uint32_t>(0, [&] {
-    require(v && vn == 23 * sizeof(double), "invalid text-style record");
+    require(v && vn >= 23 * sizeof(double), "invalid text-style record");
+    size_t shadows = 0;
+    if (vn != 23 * sizeof(double)) {
+      require(vn >= 24 * sizeof(double) && v[23] >= 0 && v[23] <= 64,
+              "invalid text-style record");
+      shadows = size_t(v[23]);
+      require(v[23] == double(shadows) &&
+                  vn == (24 + 7 * shadows) * sizeof(double),
+              "invalid text-style record");
+    }
     require(an % (2 * sizeof(double)) == 0, "invalid variation span");
     auto p = std::make_shared<Style>();
     auto &t = p->style;
@@ -767,6 +778,16 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
       paint.setColor4f(
           {float(v[19]), float(v[20]), float(v[21]), float(v[22])});
       t.setBackgroundPaint(paint);
+    }
+    for (size_t i = 0; i < shadows; ++i) {
+      const double *d = v + 24 + 7 * i;
+      require(std::isfinite(d[4]) && std::isfinite(d[5]) &&
+                  std::isfinite(d[6]) && d[6] >= 0,
+              "invalid text shadow");
+      t.addShadow(TextShadow(
+          SkColor4f{float(d[0]), float(d[1]), float(d[2]), float(d[3])}
+              .toSkColor(),
+          SkPoint::Make(float(d[4]), float(d[5])), d[6]));
     }
     std::vector<SkFontArguments::VariationPosition::Coordinate> axes;
     for (size_t i = 0; i < an / sizeof(double); i += 2)

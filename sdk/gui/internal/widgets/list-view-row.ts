@@ -7,10 +7,17 @@ import { Box } from "./box.ts";
 import { accentColor } from "./widget.ts";
 
 let makeRow: () => ListViewRow;
+let resetRow: (row: ListViewRow) => void;
 
 /** A row for a ListView's template. Toolkit plumbing. */
 export function makeListViewRow(): ListViewRow {
   return makeRow();
+}
+
+/** Empties a row (its slots included) so a template can fill it again.
+ *  Toolkit plumbing. */
+export function resetListViewRow(row: ListViewRow): void {
+  resetRow(row);
 }
 
 /** A ListView's row around a template's content: `leading`/`trailing`
@@ -18,6 +25,11 @@ export function makeListViewRow(): ListViewRow {
 export class ListViewRow extends Box {
   static {
     makeRow = () => new ListViewRow();
+    resetRow = (row) => {
+      for (const child of row.childNodes.slice()) child.dispose();
+      row.#leading = null;
+      row.#trailing = null;
+    };
   }
   #trailing: WidgetNode | null = null;
   #leading: WidgetNode | null = null;

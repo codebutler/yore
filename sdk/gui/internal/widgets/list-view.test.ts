@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
+import { signal } from "../../../std/signal.ts";
 import { Text } from "./text.ts";
 
 test("a ListView draws a row per item, picks by key, and reports the pick", () => {
@@ -67,4 +68,28 @@ test("an empty list shows its note; a long list windows its rows", () => {
   const explicit = new ListView().options(["a", "b", "c"]).virtual({ estimateSize: 20 });
   explicit.mount(renderer, "root");
   expect(explicit.visibleRange()).toEqual({ start: 0, end: 3 });
+});
+
+test("a replaced item is drawn again in the same row; a kept one is left alone", () => {
+  const items = signal([
+    { id: "a", text: "Apple" },
+    { id: "b", text: "Banana" },
+  ]);
+  let renders = 0;
+  const list = new ListView<string>().template(
+    items,
+    (item) => item.id,
+    (item, row, index) => {
+      renders++;
+      return row.leading(new Text(String(index))).child(new Text(item.text));
+    },
+  );
+  const [apple, banana] = list.childNodes;
+  expect(renders).toBe(2);
+  items.set([items.get()[0]!, { id: "b", text: "Blueberry" }]);
+  expect(list.childNodes[0]).toBe(apple!);
+  expect(list.childNodes[1]).toBe(banana!);
+  expect(renders).toBe(3);
+  expect(banana!.childNodes.map((c) => c.state.content.text)).toEqual(["1", "Blueberry"]);
+  expect(apple!.childNodes.map((c) => c.state.content.text)).toEqual(["0", "Apple"]);
 });

@@ -1,6 +1,6 @@
 // Cards view — Windows 1.0 Cardfile-style rolodex, built on the sdk/gui
 // toolkit. Toolbar (prev/next/jump-to-letter/add/delete) + a fixed-width
-// left card list (SelectList) + a right "paper card" editor (title + Buzz/
+// left card list (ListView) + a right "paper card" editor (title + Buzz/
 // Mail pubkey links + notes + action buttons). The model lives in store.ts;
 // this file only builds widgets and wires signals to it.
 

@@ -12,6 +12,17 @@ import { createMigration } from "./migrate-widgets-lib.mjs";
 
 const same = (file) => ({ file, rewrite: (args) => ({ args: args.join(", "), chain: "" }) });
 const byHand = (file) => ({ file, rewrite: () => null });
+// `ListBox.new(["a", "b"])` took its options; a ListView takes ListViewItems,
+// so the strings move to `.options(...)`.
+const listBox = (file) => ({
+  file,
+  rewrite: (args) =>
+    args.length === 0
+      ? { args: "", chain: "" }
+      : args.length === 1
+        ? { args: "", chain: `.options(${args[0]})` }
+        : null,
+});
 
 export const migration = createMigration({
   target: "ListView",
@@ -19,7 +30,7 @@ export const migration = createMigration({
   targetModule: "gui/lists",
   classes: new Map([
     ["SelectList", same("select-list.ts")],
-    ["ListBox", same("list-box.ts")],
+    ["ListBox", listBox("list-box.ts")],
     ["VirtualList", byHand("virtual-list.ts")],
     ["ListRow", byHand("list-row.ts")],
   ]),

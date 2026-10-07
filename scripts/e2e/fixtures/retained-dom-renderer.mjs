@@ -1,5 +1,4 @@
-import { SelectionModel } from "/sdk/gui/internal/widgets/selection-model.ts";
-import { List } from "/sdk/gui/internal/widgets/list-view.ts";
+import { ListView } from "/sdk/gui/internal/widgets/list-view.ts";
 import { Separator } from "/sdk/gui/internal/widgets/separator.ts";
 import { Stack } from "/sdk/gui/internal/widgets/stack.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
@@ -481,7 +480,7 @@ export async function runDomWindowFrameProjectionContract() {
 export async function runRetainedDomContract() {
   const { WidgetNode, retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Button, Checkbox, Text, Progress, Select, Slider } = retainedWidgets;
-  const { computed, signal } = reactive;
+  const { signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
   const labeledPresses = [];
@@ -575,13 +574,15 @@ export async function runRetainedDomContract() {
       label: `Item ${index}`,
     })),
   );
-  const collectionSelection = new SelectionModel("multiple");
-  const collection = new List(collectionItems)
-    .key((item) => item.id)
-    .selection(collectionSelection)
-    .row((item) => new Text().bindText(computed(() => item.get().label)))
+  const collectionPicks = [];
+  const collection = new ListView()
+    .template(
+      collectionItems,
+      (item) => item.id,
+      (item) => new Text(item.label),
+    )
+    .onChange((id) => collectionPicks.push(id))
     .h(80)
-    .scrollY()
     .ariaLabel("Contract collection");
   const root = new WidgetNode("column")
     .layout({ gap: 4 })
@@ -857,32 +858,14 @@ export async function runRetainedDomContract() {
     (row, index) => row === initialRows[initialRows.length - 1 - index],
   );
   const updatedLabel = reorderedRows.at(-1)?.textContent;
-  reorderedRows[0].dispatchEvent(
-    new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }),
-  );
-  reorderedRows[2].dispatchEvent(
-    new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }),
-  );
+  reorderedRows[0].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  reorderedRows[2].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   collection.flush();
-  const clickSelection = [...collectionSelection.values()];
+  const clickSelection = [...collectionPicks];
   const ariaSelected = reorderedRows.filter(
     (row) => row.getAttribute("aria-selected") === "true",
   ).length;
-  collectionSelection.clear();
   collectionElement.focus();
-  // The fixture is body-mounted, so Ctrl makes the desktop icon broker yield
-  // while preserving the List's one-step ArrowDown behavior.
-  collectionElement.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key: "ArrowDown",
-      code: "ArrowDown",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  await Promise.resolve();
-  collection.flush();
   const collectionState = {
     count: reorderedRows.length,
     identities,
@@ -890,7 +873,6 @@ export async function runRetainedDomContract() {
     scrollPreserved,
     clickSelection,
     ariaSelected,
-    keyboardSelection: [...collectionSelection.values()],
     focused: document.activeElement === collectionElement,
   };
   compoundElement.dispatchEvent(new PointerEvent("pointerenter"));
@@ -1602,8 +1584,8 @@ export function mountRetainedIconGridContract() {
 
 export function mountRetainedVirtualListContract() {
   const { retainedWidgets, reactive } = window.__retainedDomModules;
-  const { Box, Text, VirtualList } = retainedWidgets;
-  const { computed, onCleanup, signal } = reactive;
+  const { Text, ListView } = retainedWidgets;
+  const { onCleanup, signal } = reactive;
   const host = document.createElement("div");
   host.id = "retained-virtual-list-contract-host";
   host.style.cssText = [
@@ -1626,27 +1608,24 @@ export function mountRetainedVirtualListContract() {
     })),
   );
   const state = { renders: 0, disposals: 0, presses: [] };
-  const list = new VirtualList(
-    items,
-    { estimateSize: 24, overscan: 2, key: (item) => item.id },
-    (item, index) => {
-      state.renders++;
-      onCleanup(() => state.disposals++);
-      return new Box()
-        .flexRow()
-        .items("center")
-        .h(24)
-        .padX(8)
-        .borderBottom(retainedWidgets.accent(0.12))
-        .hover((style) => style.bg(retainedWidgets.accent(0.08)))
-        .onClick(() => state.presses.push(item.get().id))
-        .child(
-          new Text()
-            .tabularNums()
-            .bindText(computed(() => `${index.get() + 1}. ${item.get().label}`)),
-        );
-    },
-  ).fill();
+  const list = new ListView()
+    .virtual({ estimateSize: 24, overscan: 2 })
+    .template(
+      items,
+      (item) => item.id,
+      (item, row, index) => {
+        state.renders++;
+        onCleanup(() => state.disposals++);
+        return row
+          .h(24)
+          .padY(0)
+          .padX(8)
+          .borderBottom(retainedWidgets.accent(0.12))
+          .onClick(() => state.presses.push(item.id))
+          .child(new Text().tabularNums().text(`${index + 1}. ${item.label}`));
+      },
+    )
+    .fill();
   const environment = createDomUiEnvironment(host);
   environment.mount(list);
 
@@ -1654,21 +1633,20 @@ export function mountRetainedVirtualListContract() {
   window.__retainedVirtualItems = items;
   window.__retainedVirtualState = state;
   window.__retainedVirtualCapture = (label) => {
-    window.__retainedVirtualCaptured = [...host.querySelectorAll('[role="listitem"]')].find((row) =>
+    window.__retainedVirtualCaptured = [...host.querySelectorAll('[role="option"]')].find((row) =>
       row.textContent.includes(label),
     );
   };
   window.__retainedVirtualIdentity = (label) =>
-    [...host.querySelectorAll('[role="listitem"]')].find((row) =>
-      row.textContent.includes(label),
-    ) === window.__retainedVirtualCaptured;
+    [...host.querySelectorAll('[role="option"]')].find((row) => row.textContent.includes(label)) ===
+    window.__retainedVirtualCaptured;
   window.__retainedVirtualDispose = () => {
     environment.dispose();
     host.remove();
   };
   return {
     range: list.visibleRange(),
-    rendered: host.querySelectorAll('[role="listitem"]').length,
-    spacerHeight: host.querySelector('[role="list"] > div').getBoundingClientRect().height,
+    rendered: host.querySelectorAll('[role="option"]').length,
+    spacerHeight: host.querySelector('[role="listbox"] > div').getBoundingClientRect().height,
   };
 }

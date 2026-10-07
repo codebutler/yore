@@ -28,7 +28,17 @@ describe("migrate-list-widgets", () => {
       migrateWren(
         'import "gui/lists" for ListBox\nvar fruit = ListBox.new(["pear"]).sorted(true)\n',
       ),
-    ).toBe('import "gui/lists" for ListView\nvar fruit = ListView.new(["pear"]).sorted(true)\n');
+    ).toBe(
+      'import "gui/lists" for ListView\nvar fruit = ListView.new().options(["pear"]).sorted(true)\n',
+    );
+    expect(
+      migrateCode(
+        "apps/x/view.ts",
+        'import { ListBox } from "../../sdk/gui/toolkit.ts";\nnew ListBox(["a"]);\nnew ListBox();\n',
+      ).source,
+    ).toBe(
+      'import { ListView } from "../../sdk/gui/toolkit.ts";\nnew ListView().options(["a"]);\nnew ListView();\n',
+    );
     expect(migrateWrench("        type: ListBox\n")).toBe("        type: ListView\n");
   });
 });

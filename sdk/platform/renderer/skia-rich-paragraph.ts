@@ -1,6 +1,6 @@
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -18,6 +18,12 @@ export class SkiaRichParagraph {
     private readonly shape: Shape,
     /** The paragraph's base direction, which maps the Left and Right keys. */
     readonly direction: "ltr" | "rtl",
+    /** Inline highlights in shaped offsets. */
+    private readonly backgrounds: readonly {
+      readonly start: number;
+      readonly end: number;
+      readonly color: InputColor;
+    }[] = [],
   ) {}
 
   static async prepare(
@@ -31,6 +37,11 @@ export class SkiaRichParagraph {
     signal: AbortSignal,
     whitespace: "normal" | "pre-wrap" = "normal",
     hardBreaks: readonly number[] = [],
+    backgrounds: readonly {
+      readonly start: number;
+      readonly end: number;
+      readonly color: InputColor;
+    }[] = [],
   ): Promise<SkiaRichParagraph> {
     if (signal.aborted) throw signal.reason;
     const offsets = new RichTextWhitespace(source, whitespace, hardBreaks);
@@ -57,7 +68,12 @@ export class SkiaRichParagraph {
       }
       throw signal.reason;
     }
-    return new SkiaRichParagraph(offsets, shape, style.direction ?? "ltr");
+    const shaped = backgrounds.flatMap((range) => {
+      const start = offsets.toDisplay(range.start, 1);
+      const end = offsets.toDisplay(range.end, 1);
+      return start < end ? [{ start, end, color: range.color }] : [];
+    });
+    return new SkiaRichParagraph(offsets, shape, style.direction ?? "ltr", shaped);
   }
 
   get height(): number {
@@ -111,6 +127,44 @@ export class SkiaRichParagraph {
       return [];
     }
     return this.shape.ranges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1));
+  }
+
+  /** The first line's baseline, from the paragraph's top. */
+  get firstBaseline(): number {
+    const line = this.shape.getLineMetrics()[0];
+    if (!line) throw new Error("Rich paragraph has no line");
+    return line.baseline;
+  }
+
+  /** The first line's font ascent (a paragraph shaped with a normal line
+   * height reports its primary font's). */
+  get firstAscent(): number {
+    const line = this.shape.getLineMetrics()[0];
+    if (!line) throw new Error("Rich paragraph has no line");
+    return line.ascent;
+  }
+
+  /** Inline highlights: each run's font box, ascent to descent. */
+  drawBackground(kit: SkiaApi, canvas: SkiaCanvas, x: number, y: number): void {
+    if (!this.backgrounds.length) return;
+    const paint = new kit.Paint();
+    try {
+      for (const { start, end, color } of this.backgrounds) {
+        paint.setColor(color);
+        for (const box of this.shape.ranges(start, end, true))
+          canvas.drawRect(
+            kit.LTRBRect(
+              x + box.left,
+              y + box.top,
+              x + box.left + box.width,
+              y + box.top + box.height,
+            ),
+            paint,
+          );
+      }
+    } finally {
+      paint.delete();
+    }
   }
 
   draw(canvas: SkiaCanvas, x: number, y: number): void {

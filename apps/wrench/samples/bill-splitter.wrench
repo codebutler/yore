@@ -118,7 +118,7 @@ forms:
           text: Who pays
           widthSizing: fill
       - id: c_totals
-        type: ListBox
+        type: ListView
         name: totals
         width: 120
         height: 100
@@ -152,7 +152,7 @@ forms:
           text: Items
           widthSizing: fill
       - id: c_items
-        type: ListBox
+        type: ListView
         name: itemList
         width: 120
         height: 100

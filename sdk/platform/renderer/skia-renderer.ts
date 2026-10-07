@@ -2676,6 +2676,13 @@ export class SkiaWidgetRenderer
             ? SLIDER_DEFAULTS.thumbActiveCursor
             : SLIDER_DEFAULTS.thumbCursor;
       }
+      // A document's link shows the pointer, as the word processor's
+      // `a { cursor: pointer }` does.
+      const rich = tree.richTexts.get(id);
+      if (rich && observation) {
+        const point = this.#sliderPoint(tree, id, observation);
+        if (point && rich.overLink(point.x, point.y)) return "pointer";
+      }
       const cursor = tree.layout.get(id).paint.cursor;
       if (cursor !== undefined) return cursor;
     }

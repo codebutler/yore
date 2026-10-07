@@ -1095,6 +1095,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),
+  constructorsOf(D.MediaPlayer, {}),
   constructorsOf(D.AudioPlayer, { new: (_a, _c) => wrapAudioPlayer.wrap(new M.AudioPlayer()) }),
   constructorsOf(D.VideoPlayer, { new: (_a, _c) => wrapVideoPlayer.wrap(new M.VideoPlayer()) }),
   constructorsOf(D.PdfPages, { new: (_a, _c) => wrapPdfPages.wrap(new M.PdfPages()) }),
@@ -1144,4 +1145,5 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.RichTextFailure, {}),
 ];

@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T20:40:00Z</updated>
+  <updated>2026-10-07T20:45:00Z</updated>
+  <entry>
+    <title>Lists, quotes and a superscript that counted twice</title>
+    <id>2026-10-07-page-on-skia-blocks</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-blocks.md"/>
+    <published>2026-10-07T20:45:00Z</published>
+    <updated>2026-10-07T20:45:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="layout"/>
+    <summary>Page on the Skia renderer now draws lists, quotes, code, rules, alignment, links and inline marks, placed within half a pixel of Chromium — except one line, where SkParagraph adds a superscript&#39;s baseline shift to the line height twice.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-page-on-skia-blocks.md"/>
+  </entry>
   <entry>
     <title>Copy, paste and find in Page on the Skia renderer</title>
     <id>2026-10-07-page-on-skia-clipboard-and-find</id>
@@ -22,6 +38,23 @@
     <summary>Rich copy and paste through the macOS pasteboard, Page&#39;s own right-click menu, and find&#39;s marks on the Skia renderer — plus a review that caught two real bugs in the previous step, and a missing font role that crashed the find bar.</summary>
     <link rel="related" href="73616cf1-069d-4c51-b9d9-9c3465c86623" title="Session"/>
     <content type="text/markdown" src="2026-10-07-page-on-skia-clipboard-and-find.md"/>
+  </entry>
+  <entry>
+    <title>One list that a script can fill</title>
+    <id>2026-10-07-one-list-that-a-script-can-fill</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-one-list-that-a-script-can-fill.md"/>
+    <published>2026-10-07T19:34:46Z</published>
+    <updated>2026-10-07T19:34:46Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="consolidation"/>
+    <category term="wren"/>
+    <category term="lists"/>
+    <category term="bindings"/>
+    <summary>Five list widgets became one ListView. The hard part was not the merge but the one member that only TypeScript could call: a row template. Replacing it with a request a Wren program can answer took a rejected design, a generator bug and a 5,706-list feedback loop to get right.</summary>
+    <link rel="related" href="1487" title="Pull request"/>
+    <link rel="related" href="74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-one-list-that-a-script-can-fill.md"/>
   </entry>
   <entry>
     <title>Typing into Page on the Skia renderer</title>

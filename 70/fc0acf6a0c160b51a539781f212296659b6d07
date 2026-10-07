@@ -1,0 +1,19 @@
+sdk/lib/linux/internal/linux-store.test.ts
+  s_7d96605db072cb::t_fd8f54b9979027 39-40,472-486
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70fc0acf6a0c160b51a539781f212296659b6d07",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

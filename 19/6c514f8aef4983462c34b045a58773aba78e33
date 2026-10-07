@@ -1,0 +1,35 @@
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_14381e875138e7::t_198eea2ec032c1 483,524,538,543,580,929,988,1215,1244,1249,1264,1269,1329,1359,1379,1431,1461,1517,1539-1540,1603,1642
+scripts/e2e/wrench-samples-smoke.mjs
+  s_14381e875138e7::t_198eea2ec032c1 229-230
+sdk/system/dialog.ts
+  s_14381e875138e7::t_89559992a3d26b 205,207,496,509,623,625
+scripts/e2e/retained-code-blocks.mjs
+  s_14381e875138e7::t_198eea2ec032c1 30-31,34
+scripts/e2e/retained-search-field.mjs
+  s_14381e875138e7::t_198eea2ec032c1 38,76
+scripts/e2e/retained-list-detail.mjs
+  s_14381e875138e7::t_198eea2ec032c1 41,57-58,66-67
+scripts/e2e/retained-script-permission.mjs
+  s_14381e875138e7::t_198eea2ec032c1 30-31,34
+scripts/e2e/retained-section-headers.mjs
+  s_14381e875138e7::t_198eea2ec032c1 1,124
+scripts/e2e/retained-paragraphs.mjs
+  s_14381e875138e7::t_198eea2ec032c1 30-32,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "196c514f8aef4983462c34b045a58773aba78e33",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

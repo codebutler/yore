@@ -4,7 +4,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Apply a platform-resolved inline style to mismatching selected text runs. */
 export function formatRichTextRuns<Context>(

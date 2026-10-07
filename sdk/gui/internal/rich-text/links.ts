@@ -12,7 +12,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const textContent = (node: RichHtmlNode): string =>
   node.nodeType === 3 ? (node.data ?? "") : node.childNodes.map(textContent).join("");

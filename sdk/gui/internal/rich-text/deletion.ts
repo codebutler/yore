@@ -6,7 +6,7 @@ import {
   type RichDocumentOptions,
   type RichDocumentState,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const joinable = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI"]);

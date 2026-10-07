@@ -19,12 +19,12 @@ export const Table = defineClass("Table", {
     head: method(
       {},
       t.handle(TableHead),
-      "The table's header section (made, at the top, the first time it is asked for).",
+      "The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).",
     ),
     body: method(
       {},
       t.handle(TableBody),
-      "The table's body section (made, after the header, the first time it is asked for).",
+      "The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).",
     ),
     fixedLayout: method(
       {},

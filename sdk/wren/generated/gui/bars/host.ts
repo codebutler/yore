@@ -84,6 +84,9 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      variant: (a, _c) => {
+        o.variant(a.value);
+      },
       getVariant: (_a, _c) => o.getVariant(),
       segmentLabels: (a, _c) => {
         o.segmentLabels([...a.labels]);

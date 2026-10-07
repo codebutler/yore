@@ -6,6 +6,7 @@
 
 import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -38,6 +39,28 @@ export interface SegmentedOption<T extends string> {
   readonly icon?: string;
   /** A widget after a tab's label, such as a count badge ("strip"/"subtle"). */
   readonly trailing?: WidgetNode;
+}
+
+/** The paint recipe each look starts from. */
+function recipeOf(variant: SegmentedVariant): PaintRecipe {
+  return variant === "strip" || variant === "subtle"
+    ? tabStripRecipe(variant)
+    : variant === "pill"
+      ? "segmented-pill-bar"
+      : variant === "icons"
+        ? "plain"
+        : "segmented-bar";
+}
+
+/** The fields of `before` that differ in `after`, with their `before`
+ *  values (undefined clears a field the change added). */
+function changedFrom<S extends object>(before: S, after: S): Partial<S> {
+  const out: Record<string, unknown> = {};
+  const a = after as Record<string, unknown>;
+  const b = before as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (a[key] !== b[key]) out[key] = b[key];
+  return out as Partial<S>;
 }
 
 /** The usual pair of views: a list and icons. */
@@ -86,7 +109,9 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
 export class Segmented<T extends string = string> extends Box {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
-  readonly #variant: SegmentedVariant;
+  #variant: SegmentedVariant;
+  /** The layout and paint an "icons" row replaced (to restore). */
+  #iconFrame: { layout: Partial<LayoutState>; paint: Partial<PaintState> } | null = null;
   /** Whether it has nothing to show. */
   readonly #none = signal(false);
   /** The note shown while it has nothing to show. */
@@ -102,39 +127,80 @@ export class Segmented<T extends string = string> extends Box {
    *  are given), the first selected. */
   constructor(options?: readonly SegmentedOption<NoInfer<T>>[], opts: SegmentedOptions = {}) {
     const variant = opts.variant ?? "tabs";
-    super(
-      variant === "strip" || variant === "subtle"
-        ? tabStripRecipe(variant)
-        : variant === "pill"
-          ? "segmented-pill-bar"
-          : variant === "icons"
-            ? "plain"
-            : "segmented-bar",
-    );
+    super(recipeOf(variant));
     this.#variant = variant;
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
     this.#current = signal<T>((given[0]?.value ?? "") as T);
+    this.#look(given);
+  }
+
+  /**
+   * Sets how the control is drawn (see `SegmentedVariant`). Its segments and
+   * value stay; an "icons" control with no segments gets List and Icons.
+   *
+   * @wren-design
+   * @wren-default tabs
+   */
+  variant(value: SegmentedVariant): this {
+    if (value === this.#variant) return this;
+    // Take the old look out: its tab strip, its buttons, and the frame an
+    // icon row draws.
+    if (this.#strip) {
+      this.#strip.dispose();
+      this.#strip = null;
+      this.semantics({ role: undefined });
+    }
+    for (const button of this.#buttons) button.dispose();
+    this.#buttons = [];
+    if (this.#iconFrame) {
+      this.layout(this.#iconFrame.layout).paint(this.#iconFrame.paint);
+      this.#iconFrame = null;
+    }
+    this.#variant = value;
+    this.paint({ recipe: recipeOf(value) });
+    const options =
+      value === "icons" && this.#options.length === 0
+        ? (LIST_AND_ICONS as readonly SegmentedOption<T>[])
+        : this.#options;
+    if (!options.some((option) => option.value === this.#current.get()) && options[0])
+      this.#current.set(options[0].value);
+    this.#look(options);
+    return this;
+  }
+
+  /** The look (`variant`). */
+  getVariant(): SegmentedVariant {
+    return this.#variant;
+  }
+
+  /** Builds the current variant's look over `options`. */
+  #look(options: readonly SegmentedOption<T>[]): void {
+    const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
       this.semantics({ role: "tablist" });
-      this.#strip = fillTabStrip(this, given, this.#current, variant, (value) =>
+      this.#strip = fillTabStrip(this, options, this.#current, variant, (value) =>
         this.#report(value),
       );
-      this.#options = given;
-      this.#none.set(given.length === 0);
-    } else if (variant === "icons") {
+      this.#options = options;
+      this.#none.set(options.length === 0);
+      return;
+    }
+    if (variant === "icons") {
+      // What the row's frame replaces, so another look can put it back.
+      const layout = { ...this.state.layout };
+      const paint = { ...this.state.paint };
       this.flexRow()
         .items("stretch")
         .flexNone()
         .border(accentColor(0.35))
         .paintBackground(accentColor(0.06));
-      this.#build(given);
-    } else this.#build(given);
-  }
-
-  /** The look it was made with. */
-  getVariant(): SegmentedVariant {
-    return this.#variant;
+      this.#iconFrame = {
+        layout: changedFrom(layout, this.state.layout),
+        paint: changedFrom(paint, this.state.paint),
+      };
+    }
+    this.#build(options);
   }
 
   #report(value: T): void {

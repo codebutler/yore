@@ -138,6 +138,15 @@ unwound into stores — the audit that closed it is the reference for what
   if X must be null whenever it's not in Y, make X a computed — don't write an
   imperative cleanup step (glyphs' `activeSelection` is the template; its
   predecessor was an action misused as housekeeping).
+- **A widget setter that draws at once must `untrack` its draw.** A program
+  often builds a widget inside an effect (`bindWidget`, a view effect), and
+  every signal the setter READS while drawing becomes a dependency of that
+  effect. `ListView.template()` once drew its rows synchronously, read the
+  list's own `#items`, then wrote `#items` from the signal it was given: the
+  Installer's page effect came to depend on the list it was building, re-ran
+  when the items landed, built another list, and so on until the stack
+  overflowed (PR #1487). Setters that render directly wrap the draw in
+  `untrack(...)`; the widget's own render effect keeps tracking.
 - `effect()` runs synchronously on creation and flushes synchronously on
   `set()` — DOM bindings can rely on that. Effects auto-dispose with the
   view's ownership root; `dispose` from `mountView` tears everything down.

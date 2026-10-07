@@ -122,6 +122,34 @@ export class SkiaText {
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }
 
+  /** Draw text's glyphs with a paint (a gradient, an outline, a blur):
+   *  `SkiaParagraphText.drawPainted`. */
+  drawPainted(
+    canvas: Canvas,
+    text: string,
+    style: TypographyState,
+    x: number,
+    top: number,
+    width: number,
+    foreground: { readonly paint: Paint; readonly everyRun: boolean },
+    styled: StyledParagraph | null = null,
+    styledPaint: StyledParagraphPaint | null = null,
+  ): TextMetrics {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    const metrics = this.#paragraph.drawPainted(
+      canvas,
+      text,
+      style,
+      x,
+      top,
+      width,
+      foreground,
+      styled,
+      styledPaint,
+    );
+    return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+  }
+
   /** Canvas2D replaces ASCII whitespace with spaces without collapsing advances. */
   measureCanvas(value: string, style: TypographyState): TextMetrics {
     return this.#paragraph.measure(value, style, undefined, null, null, true);

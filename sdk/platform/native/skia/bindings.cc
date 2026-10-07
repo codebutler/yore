@@ -568,6 +568,16 @@ YORE_EXPORT uint32_t ys_filter_compose(uint32_t outer,
                                              ref<SkColorFilter>(inner)));
   });
 }
+YORE_EXPORT uint32_t ys_filter_blur(float sx, float sy, int tile,
+                                    uint32_t input) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(std::isfinite(sx) && std::isfinite(sy) && sx >= 0 && sy >= 0,
+            "invalid blur sigma");
+    require(tile >= 0 && tile <= 3, "invalid tile mode");
+    return reference(SkImageFilters::Blur(sx, sy, SkTileMode(tile),
+                                          ref<SkImageFilter>(input)));
+  });
+}
 YORE_EXPORT uint32_t ys_filter_shadow(float x, float y, float sx, float sy,
                                       const float *p, size_t n,
                                       uint32_t input) noexcept {
@@ -879,6 +889,19 @@ YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) noexcept {
     auto b = get<Builder>(h);
     b->pristine = false;
     b->active().pushStyle(get<Style>(style)->style);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_builder_push_paint(uint32_t h, uint32_t style,
+                                      uint32_t foreground,
+                                      uint32_t background) noexcept {
+  return boundary<int>(-1, [&] {
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    TextStyle text = get<Style>(style)->style;
+    text.setForegroundPaint(get<Paint>(foreground)->paint);
+    text.setBackgroundPaint(get<Paint>(background)->paint);
+    b->active().pushStyle(text);
     return 1;
   });
 }

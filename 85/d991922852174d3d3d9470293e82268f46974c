@@ -1,0 +1,50 @@
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_cecf0246d0466d::t_b2f9cb5710f72b 39-48
+  s_cecf0246d0466d::t_15a6101faed08e 6,28
+sdk/platform/renderer/skia-renderer.ts
+  s_cecf0246d0466d::t_b2f9cb5710f72b 102,633-639
+  s_cecf0246d0466d::t_9983b52ebb6046 640-641,2146-2155
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_cecf0246d0466d::t_b2f9cb5710f72b 241-249,251
+  s_cecf0246d0466d::t_5e342d0f018484 19,250
+sdk/platform/renderer/canvas-drawing.ts
+  s_cecf0246d0466d::t_d6bf281a7bdfa3 199-205
+  s_cecf0246d0466d::t_b2f9cb5710f72b 6-7,40-44,48-51,53,76-81,93,97,180,184
+  s_cecf0246d0466d::t_ea543fc6d1e642 8,39,45-47
+apps/brush/strokes.test.ts
+  s_cecf0246d0466d::t_0ea4fbf5ad92e6 4-5
+apps/brush/strokes.ts
+  s_cecf0246d0466d::t_2181479aa8243b 66
+docs/native-brush-manual.md
+  s_cecf0246d0466d::t_6b2080ba4d5ec9 49-61
+scripts/native/shared-filesystem-gpu.test.ts
+  s_cecf0246d0466d::t_528043716d5284 95,98
+scripts/native/skia-brush.test.ts
+  s_cecf0246d0466d::t_02d67d053e0a0f 1-2
+sdk/gui/internal/canvas-drawing.ts
+  s_cecf0246d0466d::t_8fee17408f2cd3 27-29,56-57
+sdk/gui/internal/widgets/canvas.ts
+  s_cecf0246d0466d::t_88232a179c999e 2
+sdk/platform/renderer/dom/computed-color.ts
+  s_cecf0246d0466d::t_e9722aa56a4446 4,32-51
+sdk/platform/renderer/skia-canvas.test.ts
+  s_cecf0246d0466d::t_c5c198564fa842 189-216
+sdk/std/pixel.ts
+  s_cecf0246d0466d::t_9b75d4abdb44c1 22-23,30-31,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85d991922852174d3d3d9470293e82268f46974c",
+  "prompts": {},
+  "sessions": {
+    "s_cecf0246d0466d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117f5-59c5-7433-bb87-0c15fe0c88bc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -357,10 +357,19 @@ class Store(of T) {
       if (!e.local) self.pullShared_()
     }
     // The host is there (or is us): the records are the list's, and ready.
+    // A host whose list is still empty seeds it from its records instead
+    // (a session it has just made, a Store it has already loaded). Only
+    // canEdit is followed: the records the push reads are not.
     Signal.effect(Fn.new {
       var can = link.canEdit.value
       if (can) {
-        self.pullShared_()
+        Signal.untrack {
+          if (self.seeds_) {
+            self.pushShared_()
+          } else {
+            self.pullShared_()
+          }
+        }
         if (self.stateCell_.value == "loading") self.stateCell_.set("ready")
       } else if (self.stateCell_.value == "ready") {
         self.stateCell_.set("loading")
@@ -369,6 +378,8 @@ class Store(of T) {
     return this
   }
   stateCell_ { _state }
+  // Whether this program hosts the session and its list is still empty.
+  seeds_ { _link.role == "host" && _shared.count == 0 }
   // The records' ids, in order (what a shared list keys them by).
   ids as List(of String) { _items.value.map {|r| idOf_(r) }.toList }
   // Runs fn once the Store is ready (now, when it already is).
@@ -422,6 +433,8 @@ class Store(of T) {
         }
       }
       replaceAll_(items, ids)
+      // A host that loads after sharing: the session takes the file.
+      if (_shared != null && _link.role == "host") pushShared_()
     }
     fiber.try()
     if (fiber.error != null) {
@@ -673,13 +686,17 @@ class Store(of T) {
     if (kind == "insert") {
       var list = _items.value.toList
       list.insert(op[1].clamp(0, list.count), op[2])
-      track_(op[2])
+      // The op keeps the record's id (op[3]), so an undo or redo that puts
+      // it back gives it the same one.
+      track_(op[2], Store.opId_(op))
+      Store.keepId_(op, idOf_(op[2]))
       _items.set(list)
     } else if (kind == "remove") {
       var list = _items.value.toList
       var at = indexOf_(op[2])
       if (at < 0) return
       list.removeAt(at)
+      Store.keepId_(op, idOf_(op[2]))
       untrack_(op[2])
       _items.set(list)
       if (Object.same(_selection.value, op[2])) _selection.set(null)
@@ -697,11 +714,21 @@ class Store(of T) {
       setField_(record, op[2], op[4])
     }
   }
+  // The record id an insert or remove carries (op[3]), or null before it
+  // has been applied.
+  static opId_(op) { op.count > 3 ? op[3] : null }
+  static keepId_(op, id) {
+    if (op.count == 3) {
+      op.add(id)
+    } else if (op[3] == null) {
+      op[3] = id
+    }
+  }
   // The inverse of one operation.
   static inverse_(op) {
     var kind = op[0]
-    if (kind == "insert") return ["remove", op[1], op[2]]
-    if (kind == "remove") return ["insert", op[1], op[2]]
+    if (kind == "insert") return ["remove", op[1], op[2], Store.opId_(op)]
+    if (kind == "remove") return ["insert", op[1], op[2], Store.opId_(op)]
     if (kind == "move") return ["move", op[2], op[1]]
     return ["set", op[1], op[2], op[4], op[3]]
   }

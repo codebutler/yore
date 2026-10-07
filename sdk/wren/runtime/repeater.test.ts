@@ -190,6 +190,28 @@ describe("on the VM: Todo (Form)", () => {
   });
 });
 
+describe("an item that appears more than once", () => {
+  test("each occurrence keeps its own row when Items changes", async () => {
+    const run = await startTestRun(todoForm());
+    try {
+      await run.vm.interpret('var t = Todo.new("twice")\nForms.TodoForm.todos.set([t, t])');
+      expect(run.vm.errors()).toEqual([]);
+      const before = run.rows("list");
+      expect(before.length).toBe(2);
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("once")])',
+      );
+      expect(run.vm.errors()).toEqual([]);
+      const after = run.rows("list");
+      expect(after.map((r) => run.get(r.doneBox!, "text"))).toEqual(["twice", "twice", "once"]);
+      // The two rows it had are the same widgets.
+      expect(after.slice(0, 2).map((r) => r.doneBox)).toEqual(before.map((r) => r.doneBox));
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
 describe("Selected and Selectable (F16 § 6.1)", () => {
   /** Todo (Form) with the list Selectable and its Selected linked to a tray cell. */
   const selectable = async (): Promise<ProjectDoc> => {

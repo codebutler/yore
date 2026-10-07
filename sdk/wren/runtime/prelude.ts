@@ -661,9 +661,11 @@ class WrenchRepeat_ {
       var kept = {}
       for (item in list) {
         var k = null
-        for (entry in s["items"]) {
-          if (Object.same(entry.value, item)) {
-            k = entry.key
+        // The first old key, in the old order, that this run has not
+        // claimed yet: an item listed twice keeps both its rows, in order.
+        for (old in s["keys"]) {
+          if (!kept.containsKey(old) && Object.same(s["items"][old], item)) {
+            k = old
             break
           }
         }
@@ -671,10 +673,8 @@ class WrenchRepeat_ {
           k = s["next"]
           s["next"] = k + 1
         }
-        if (!kept.containsKey(k)) {
-          keys.add(k)
-          kept[k] = item
-        }
+        keys.add(k)
+        kept[k] = item
       }
       // The host's new rows: [[key, {name: ref}], …] for the keys it had not seen.
       var made = Host.callJSON("wrench.rows", [form.fid_, id, keys])

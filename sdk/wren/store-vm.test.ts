@@ -173,3 +173,26 @@ System.print(n)
 `),
   ).toBe("3\n0 0 Reloaded true\n3\n");
 });
+
+test("a record keeps its id across undo and redo of its removal and insertion", async () => {
+  expect(
+    await run(`
+var s = Store.new(Todo)
+var a = s.add(Todo.new("a"))
+var b = s.add(Todo.new("b"))
+var start = s.ids
+s.remove(a)
+s.history.undo()
+System.print(s.ids.join(",") == start.join(","))
+s.history.redo()
+s.history.undo()
+System.print(s.ids.join(",") == start.join(","))
+s.history.jumpTo(1)
+s.history.redo()
+System.print(s.ids.join(",") == start.join(","))
+s.clear()
+s.history.undo()
+System.print(s.ids.join(",") == start.join(","))
+`),
+  ).toBe("true\ntrue\ntrue\ntrue\n");
+});

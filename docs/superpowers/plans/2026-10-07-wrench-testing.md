@@ -6,6 +6,8 @@
 
 **Architecture:** A plain-Wren `wren-testie/testie` module (same classes and behaviour as upstream) collects tests and hands them to a host runner in `sdk/wren/runtime/testing/`, which boots one worker VM per test file and drives each test as its own interpret (an uncaught abort fails only that test). `Run.start()` boots the project in a second, fresh worker VM through the headless program host promoted out of `test-run.ts`; the test VM reaches the program's controls as handles on the same host widgets, and one set of fakes is bound into both VMs. The Wren-facing classes (`Run`, `TestForm`, `Frame`, `Fake.*`, `Snapshot`) are TypeScript in `sdk/system/testing.ts`, generated into the `system/testing` module; because `sdk/system` may not import `sdk/wren`, they call a contract (`sdk/system/testing/internal/host.ts`) the runner installs. Wrench adds a `tests:` section to the project, the Tests panel, gutter marks, Debug Test, snapshot review and Help.
 
+**Delivery:** 27 tasks across 5 PRs.
+
 **Tech Stack:** TypeScript (strict, DOM-free app code), Wren (vendored fork, worker VMs with watchdog + debugger), the generated Wren bindings (`bun run build:wren-bindings`), the toolkit (`sdk/gui`), CanvasKit (`vendor/canvaskit`) for rasterising snapshots, `bun test`, agent-browser.
 
 **Spec:** `docs/superpowers/specs/2026-10-07-wrench-testing-design.md`
@@ -14,8 +16,8 @@
 
 Each was found while reading the code the spec names; the plan follows the resolution written here.
 
-1. **Two VMs per test, not one.** `bootSource` declares `class Form1_ is Form1 {}` and `WrenchForms_.add_(…)` per form; a second `Run.start()` in the same VM would redeclare them (a compile error), while testie's reporter protocol (`start(count)` … `done()`) needs a whole file's tests in ONE VM. So: one **test VM** per test file (worker, watchdog, optional debugger) and a fresh **program VM** per `Run.start`/`Run.open`, booted by the program host promoted out of `test-run.ts`. `form.control(name)` is a handle, in the test VM, on the same host widget the program VM holds — the same generated class, the same object, so it is "the real control object" in every observable way. Consequence: **Debug Test** stops at breakpoints in the test file (the spec's "in the test worker"); breakpoints inside form handlers do not stop (the program VM has no debugger). Help says so plainly.
-2. **`form[name]` becomes `form.control(name)`.** The binding generator emits methods and properties only (no `[_]` operator; `@wren-name` cannot name one).
+1. **Two VMs per test, not one.** `bootSource` declares `class Form1_ is Form1 {}` and `WrenchForms_.add_(…)` per form; a second `Run.start()` in the same VM would redeclare them (a compile error), while testie's reporter protocol (`start(count)` … `done()`) needs a whole file's tests in ONE VM. So: one **test VM** per test file (worker, watchdog, optional debugger) and a fresh **program VM** per `Run.start`/`Run.open`, booted by the program host promoted out of `test-run.ts`. `form[name]` is a handle, in the test VM, on the same host widget the program VM holds — the same generated class, the same object, so it is "the real control object" in every observable way. Consequence: **Debug Test** stops at breakpoints in the test file (the spec's "in the test worker"); breakpoints inside form handlers do not stop (the program VM has no debugger). Help says so plainly.
+2. **Generator prerequisite, preserving the spec's `form[name]`.** Task 2.3 adds `@wren-operator []` on a TypeScript instance method, including generated dispatch, the canonical `[_]` signature, declarations/docs and language-service coverage. Task 2.4 uses it for `TestForm.lookup(name: string): Widget` → Wren `[name as String] as Widget`. There is no named lookup alias in Wren and no subscript assignment (`[]=`) in this plan.
 3. **`Fake.files` keeps the spec's spelling (a static getter) by reading the ACTIVE test, so test runs are serialized page-wide.** A static getter's generated adapter is `() => M.Fake.files` with no caller context (emit-ts.ts `staticProps`), so it cannot be keyed by program. One runner lock: a second **Run Tests** (another Wrench window) waits, and its panel shows "Waiting for <project>'s tests…".
 4. **`Expect` aborts with the message STRING.** Measured: `Fiber.abort(obj)` reaches the host as `[error object]`, so a failing test would lose its message. Upstream's `toAbortWith` unwraps an `ExpectError` or takes `f.error` as-is, so a string abort is observationally equal for every upstream test (`abortsWith(err)` compares the string). `ExpectError` stays exported (its `throw()` aborts with the string); the structured record (matcher, expected, actual) is posted to the runner first.
 5. **`Fake.random` is deferred.** Wren's `Random.new()` seeds from the clock inside the VM; nothing in `wren_host.c` exposes a seed. The honest fix is fork-first (`wrenSetRandomSeed` in codebutler/wren, then re-vendor) — a follow-up issue, not this plan. Help tells a test author to seed `Random.new(n)` explicitly. The frozen clock still makes `Date`/timers deterministic.
@@ -25,7 +27,7 @@ Each was found while reading the code the spec names; the plan follows the resol
 9. **TAP reporter prints no source excerpt or stack** (upstream uses Wren Console's `Mirror`); it prints `# at <path> line N` after the message.
 10. **Test modules do not `import` project classes.** A project is one Wren module; the project source is compiled into the test VM as library lines (`{ library: true }`), so forms', modules' and records' classes are in scope by name and the test file's lines are the user lines (failure lines, breakpoints).
 11. **`Snapshot.of(form)`** renders the form's Canvas and PictureBox controls composited at their rects on a window-colour background of the form's size; other controls are not painted (the headless renderer has no pixels). Documented in Help.
-11a. **`Run.start()` on a `Main.run()` project** (no startup form) returns a `TestForm` over the first window the program showed (`ProgramHost.windows[0]`): `name` is its title, `shown`/`close()`/`press`/`advance` work, and `control(name)` aborts with `A window built in code has no named controls; use its widgets' own API.` A program that showed no window aborts `Run.start(): the program showed no window.` Code-built windows get no drivers beyond that in this plan.
+11a. **`Run.start()` on a `Main.run()` project** (no startup form) returns a `TestForm` over the first window the program showed (`ProgramHost.windows[0]`): `name` is its title, `shown`/`close()`/`press`/`advance` work, and `form[name]` aborts with `A window built in code has no named controls; use its widgets' own API.` A program that showed no window aborts `Run.start(): the program showed no window.` Code-built windows get no drivers beyond that in this plan.
 12. **`press(key)`** targets the control the test last drove (`click`/`type`/`select`), else the form.
 13. **Snapshot review files** live beside the snapshot as `<name>.new.png` and `<name>.diff.png` until Accept (rename over) or Reject (delete).
 14. **`Fake.clock.set` takes epoch milliseconds** (`Date.now.epoch`), not a `Date` value: one number crosses both ways and `Date` already exposes it. **`Fake.clock`** also drives the program host's `Date` stub (previously a fixed 2003 instant) and gives timers due times so `advance(ms)` fires them in order and re-arms `every`.
@@ -50,11 +52,12 @@ Each was found while reading the code the spec names; the plan follows the resol
 
 Inputs the spec implies but no task's tests exercise directly; each line's test is added to the owning task below.
 
-1. **A test that never returns a value but never finishes (an `every` timer re-armed forever inside `form.advance`)** must end by the per-test timeout, not hang the runner — Task 1.5's timeout test covers a compute loop; Task 2.6 adds `advance` with a re-arming `every` bounded by the given ms.
+1. **A test that never returns a value but never finishes (an `every` timer re-armed forever inside `form.advance`)** must end by the per-test timeout, not hang the runner — Task 1.5's timeout test covers a compute loop; Task 2.7 adds `advance` with a re-arming `every` bounded by the given ms.
 2. **A test file whose top level throws before any `Testie.test`** (an `import` of a module that does not exist) must fail the file with the message and line, not report "0 tests" as success — Task 1.5.
-3. **Two suites in one file where the first's reporter is user-set and the second's is not** — the user reporter must receive only its own suite's calls — Task 1.4.
-4. **`Run.start()` twice in one test** returns the running form (spec), but **`Run.start()` after `form.close()` on a one-form project** must boot a fresh program, not return a closed handle — Task 2.5.
+3. **Two suites in one file where the first's reporter is user-set and the second's is not** — the user reporter must receive only its own suite's calls — Task 1.5.
+4. **`Run.start()` twice in one test** returns the running form (spec), but **`Run.start()` after `form.close()` on a one-form project** must boot a fresh program, not return a closed handle — Task 2.6.
 5. **A snapshot name with a path separator or a `..`** must be refused with a clear message, never write outside `snapshots/` — Task 4.4.
+6. **Subscript lookup must be generated end to end.** Task 2.3 proves tag → descriptor → generated TS adapter → Wren `[_]` → dispatch, typed heads and editor behaviour. Tasks 2.4–2.6 prove `form["entry"]` is the live concrete widget (including subtype members), missing names and code-built windows abort clearly, and no named lookup alias leaks into Wren. Task 5.1 exercises it in shipped samples.
 
 ## File Structure
 
@@ -67,6 +70,7 @@ Inputs the spec implies but no task's tests exercise directly; each line's test 
 - Modify `apps/wrench/project-store.ts` (+ test), `apps/wrench/view.ts` (Explorer Tests folder, Add Test), `apps/wrench/index.ts` (Run ▸ Run Tests, Run Tests in File → Output), `apps/wrench/store.ts` (`run-tests` key), `apps/wrench/language-provider.ts` (test units), `scripts/check-public-imports.mjs` (PUBLIC_WREN).
 
 **PR 2 — `Run`/`TestForm` drivers and `Fake.*`**
+- Modify `sdk/wren/gen/{tags,program,gen.test}.ts`, `sdk/wren/bindings/{emit-wren,signatures,lint}.ts`, `sdk/wren/language/{service,heads.test,signature-highlight.test}.ts`, `.claude/rules/wren.md` — generated subscript operators; inspect `gen/ir.ts`, `gen/emit-ts.ts` and `scripts/build-wren-bindings.mjs` and keep their existing pipeline. Regenerate bindings, declarations and `docs/wren/SIGNATURES.md`.
 - Create `sdk/wren/runtime/testing/fakes.ts` (+ test): the stubs lifted out of test-run.ts, with a simulated clock.
 - Create `sdk/wren/runtime/testing/program-host.ts`: `startProgramHost` promoted from test-run.ts (createVM directly; main or worker thread; watchdog); `sdk/wren/runtime/test-run.ts` becomes a thin wrapper.
 - Create `sdk/system/testing.ts` (`@wren-service`; Run, TestForm, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter), `sdk/system/testing/internal/host.ts` (contract + `setTestingHost`), generated `sdk/wren/generated/system/testing/*`.
@@ -1893,20 +1897,236 @@ class Form1 is Form {
 
 - [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/program-host.ts sdk/wren/runtime/testing/program-host.test.ts sdk/wren/runtime/test-run.ts scripts/check-public-imports.mjs && git commit -m "refactor(wren): the headless program host is startProgramHost; test-run wraps it"`.
 
-### Task 2.3: The `system/testing` contract and TypeScript classes
+### Task 2.3: Generate Wren subscript operators from `@wren-operator []`
+
+**Files:**
+- Modify: `sdk/wren/gen/tags.ts`, `sdk/wren/gen/program.ts`, `sdk/wren/gen/gen.test.ts`, `sdk/wren/bindings/emit-wren.ts`, `sdk/wren/bindings/signatures.ts`, `sdk/wren/bindings/lint.ts`, `sdk/wren/language/service.ts`, `sdk/wren/language/heads.test.ts`, `sdk/wren/language/signature-highlight.test.ts`, `.claude/rules/wren.md` (§ Bindings tag vocabulary)
+- Read/reuse: `scripts/build-wren-bindings.mjs`, `sdk/wren/gen/ir.ts`, `sdk/wren/gen/emit-ts.ts`, `sdk/wren/bindings/dispatch.ts`, `sdk/wren/language/{heads,library,declaration-source}.ts`, `sdk/wren/{declarations-document,signatures-document}.ts`
+- Generated: regenerate through `bun run build:wren-bindings`; no production source uses the tag until Task 2.4, so this task should leave the committed generated tree unchanged. The fixture below is generated in a temporary root, never hand-authored descriptors/wrappers.
+
+**Interfaces:**
+- Consumes: JSDoc `@wren-operator []` on a public, non-static TypeScript class method with exactly one required, non-rest, non-context, non-hidden parameter and a non-void, non-fluent return. Promise results may use the existing async adapter. This first version intentionally excludes interface signatures, module functions, constructors, accessors, value classes and other operators (including `[]=`).
+- Produces: `Tags.operator?: "[]"`; `FunctionIR.name = "[]"`, preserving `tsName` (e.g. `lookup`). The existing IR already separates Wren and TS names; do not add a parallel operator dispatch table. `emit-ts.ts`'s `members()` quotes descriptor keys and `hostFile()` calls `o.${f.tsName}` under `${str(f.name)}`: it can already emit `"[]": (a, _c) => o.lookup(a.name)` once the reader preserves both names.
+- Produces: descriptor `methods["[]"]`; emitted Wren `[name] { ... }`; canonical signature `[_]`; display `[name]`; typed head `[name as String] as String` for the fixture, and `[name as String] as Widget` for TestForm in Task 2.4. The host wire is `<module>.<Class>.[]` (instance dispatch still carries the handle and parameters normally).
+- No new handwritten Wren wrapper, descriptor, namespace or compatibility alias. `lookup` is only the TS method; Wren calls `object[name]`.
+
+- [ ] **Step 1: Write failing tag and reader tests** (append to `sdk/wren/gen/gen.test.ts`, reusing `fixture`, `service`, `problems`)
+
+```ts
+const indexedSource = service(`/** A named catalogue.
+ * @wren-handle
+ */
+export class Catalog {
+  /** Makes a catalogue. */
+  constructor() {}
+  /** Reads the item named name.
+   * @wren-operator []
+   */
+  lookup(name: string): string { return "item:" + name; }
+  /** Reads a normal method beside the operator. */
+  label(name: string): string { return "label:" + name; }
+}`);
+
+test("a TS method has a Wren operator name and keeps its TS call target", () => {
+  const parsed = readTags(
+    [{ name: "wren-operator", text: "[]" }], "member", "sdk/catalog.ts: Catalog.lookup",
+  );
+  expect(parsed.errors).toEqual([]);
+  expect(parsed.tags.operator).toBe("[]");
+  const root = fixture({ "sdk/catalog.ts": indexedSource });
+  const ir = readProgram(root, ["sdk/catalog.ts"]);
+  const cls = ir.modules[0]!.classes.find((c) => c.name === "Catalog")!;
+  expect(cls.methods.map((m) => [m.name, m.tsName])).toEqual([
+    ["[]", "lookup"], ["label", "label"],
+  ]);
+  const files = emitProgram(ir);
+  expect(files.get("sdk/wren/generated/catalog/Catalog.ts")).toContain('"[]": method(');
+  expect(files.get("sdk/wren/generated/catalog/host.ts")).toContain('"[]": (a, _c) => o.lookup(a.name)');
+  expect(files.get("sdk/wren/generated/catalog/Catalog.ts")).not.toContain('"lookup":');
+});
+```
+
+Add table-driven refusal cases using `problems({ "sdk/catalog.ts": source })`: `@wren-operator` with empty text, `+`, `[]=`, extra words or a duplicate tag; a tag on a module/class/field/accessor/constructor/interface method/module function/static method; zero/two parameters, optional/defaulted/rest/hidden/context parameters; a void/fluent result, a value class, and two distinct methods both tagged `[]`. Require each diagnostic to name the file, declaration and reason. Reject member-level `@wren-name` combined with the operator; allow `@wren-name key name` to rename its parameter (test that display is `[name]`, adapter still passes `a.name` to the TS `key` parameter). Reject incompatible `@wren-static`, `@wren-instance`, `@wren-nowait`, `@wren-local`, event/reader/binding/designer refinements instead of silently ignoring them.
+
+```bash
+bun test sdk/wren/gen/gen.test.ts
+```
+Expected: FAIL (unknown tag and the method is still named `lookup`).
+
+- [ ] **Step 2: Teach the tag reader and program reader**
+
+In `tags.ts`, add `operator?: "[]"` to `Tags`, vocabulary entry `"wren-operator": { sites: ["member"], arg: "text" }`, and a switch case accepting exactly `[]`. Validate duplicate tags and conflicts after parsing so tag order cannot change the result. In `program.ts`, validate the AST placement as well: `TagSite = "member"` also covers functions, constructors and accessors. `fillClass` collects accessors before normal methods, so validate their tags on that path too. Reject operators on value/interface classes and duplicate operator methods before `emit-ts.ts` can write duplicate object keys. Take the operator path before `bindX`/`onX`/`toString` and fluent-property conventions; it must be an ordinary instance method with a subscript spelling, not accidentally an event or property.
+
+After `readFunction` maps the parameter and result types, apply the constraints above and return `name: tags.operator ?? name` with the existing `tsName`. Keep `FunctionIR` and `emit-ts.ts`'s existing naming/adaptation machinery; update their comments if needed, not their dispatch architecture. Run the Step 1 command → PASS.
+
+- [ ] **Step 3: Write a failing round trip using the emitted fixture files**
+
+Append this test to `gen.test.ts`. Add imports for `pathToFileURL` from `node:url`, `createTestVM` from `../test-vm.ts`, `bindHost` from `../bindings/dispatch.ts`, `emitWren` from `../bindings/emit-wren.ts`, `bindingSignatures`, `signaturesMarkdown` from `../bindings/signatures.ts`, `lintDescriptor` from `../bindings/lint.ts`, `bindingLangClass` from `../language/library.ts`, and `classSource` from `../language/declaration-source.ts`.
+
+```ts
+test("a generated subscript compiles, dispatches and describes the same member", async () => {
+  const root = fixture({ "sdk/catalog.ts": indexedSource });
+  const files = emitProgram(readProgram(root, ["sdk/catalog.ts"]));
+  for (const [path, text] of files) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  // Generated imports resolve to the real binding machinery, not a test wrapper.
+  symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
+  const { Catalog } = await import(pathToFileURL(join(root, "sdk/wren/generated/catalog/Catalog.ts")).href);
+  const { bindings } = await import(pathToFileURL(join(root, "sdk/wren/generated/catalog/host.ts")).href);
+  expect(lintDescriptor(Catalog)).toEqual([]);
+  expect(bindingSignatures(Catalog).find((s) => s.signature === "[_]")).toMatchObject({
+    display: "[name]", kind: "operator", isStatic: false,
+    wire: "catalog.Catalog.[]", typed: "[name as String] as String",
+  });
+  expect(signaturesMarkdown([Catalog])).toContain("`[_]`");
+  expect(signaturesMarkdown([Catalog])).toContain("`[name as String] as String`");
+  const declaration = classSource(bindingLangClass(Catalog, null)).lines.join("\n");
+  expect(declaration).toContain("[name as String] as String");
+  expect(declaration).not.toContain("lookup(");
+  const source = emitWren([Catalog]);
+  expect(source).toContain("[name] {");
+  expect(source).not.toContain("[](name)");
+  const host = bindHost(bindings);
+  const vm = await createTestVM({ stdlib: true, library: source, methods: host.methods });
+  try {
+    expect(await vm.interpret('var catalog = Catalog.new()\nSystem.print(catalog["milk"])\nSystem.print(catalog.label("milk"))')).toBe(0);
+    expect(vm.output()).toBe("item:milk\nlabel:milk\n");
+    expect(await vm.interpret('catalog[42]')).toBe(2);
+    expect(vm.errors().some((e) => e.message.includes("Expected 'String' argument"))).toBe(true);
+  } finally {
+    vm.dispose();
+    host.dispose();
+  }
+});
+```
+
+```bash
+bun test sdk/wren/gen/gen.test.ts
+```
+Expected: FAIL: descriptor lint permits only VM operators today; `methodLines`/`methodSignatures` still emit `[](name)`/`[](_)`.
+
+- [ ] **Step 4: Emit the subscript head and signature, keeping normal dispatch**
+
+In `bindings/emit-wren.ts::methodLines`, use this head for the supported operator:
+```ts
+const head = name === "[]"
+  ? `[${ps.join(", ")}]`
+  : `${prefix}${name}(${ps.join(", ")})`;
+```
+The operator has exactly one required parameter, so it never enters the shorter-arity forwarder (`this.name(...)`). Preserve the existing `callBody({ wire, lead, params, returns, local, nowait })` path: argument checking, handle decode and host dispatch are the same as a method. Keep ordinary-method emission unchanged.
+
+In `bindings/signatures.ts::methodSignatures`, special-case `name === "[]"` for all three spellings:
+```ts
+signature: name === "[]" ? "[_]" : `${isStatic ? "static " : ""}${name}(${names.map(() => "_").join(",")})`,
+display: name === "[]" ? `[${names.join(", ")}]` : `${name}(${names.join(", ")})`,
+typed: name === "[]"
+  ? `[${typedParams(m.params, names)}]${returns(m.returns)}`
+  : `${name}${ofParams(m)}(${typedParams(m.params, names)})${returns(m.returns)}`,
+```
+`OPERATOR` already classifies `[]`; `bindingLangClass` already reads `[name]` via `memberName`/`displayParams`. In `bindings/lint.ts`, allow this host-backed instance operator in the class-method loop, retaining existing VM operator support and rejecting invalid subscript arity/optional arguments. Keep static/service operators rejected. `dispatch.ts` indexes instance methods by the descriptor key: the generated host adapter uses `"[]"` and calls TS `lookup`. The Step 3 VM test must prove that path without handwritten descriptors, wrappers, or a dispatcher special case.
+
+```bash
+bun test sdk/wren/gen/gen.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/bindings/roundtrip.test.ts
+```
+Expected: PASS, including the normal `label(name)` regression.
+
+- [ ] **Step 5: Test the language-service path and close the signature-help detection gap**
+
+`heads.ts::memberHead` already has `m.name === "[]"` and `"[]="` branches. `library.ts` already preserves subscript parameters; `service.ts::step` already infers the declared result for a class's `[]`, so completion after an index and hover can reuse them. Add to `heads.test.ts`:
+```ts
+test("a subscript uses the index type and declared result", () => {
+  const member: LangMember = {
+    name: "[]", kind: "method", isStatic: false, display: "[name]",
+    params: [{ name: "name", type: cls("String") }], returns: cls("Widget"),
+  };
+  expect(memberHead(member)).toBe("[name as String] as Widget");
+});
+```
+Unlike the head formatter, `service.ts::enclosingCall` currently stops only at `(`, `calleeAt` expects an identifier before it, and `parameterSpans` searches only for `(`. Add a failing regression in `signature-highlight.test.ts` with the existing `pos` helper and provider:
+```ts
+test("signature help finds a subscript's index argument", () => {
+  const source = `var items = ["milk"]
+items[0]
+`;
+  const svc = createWrenLanguageService({
+    library: () => library, provider: provider(() => [{ id: "main", source }]),
+  });
+  const help = svc.signatureHelp("main", pos(source, "items[0]", "[", 1));
+  expect(help).not.toBeNull();
+  expect(help!.activeParameter).toBe(0);
+  expect(help!.signatures[help!.active]!.label).toContain("[");
+  expect(help!.signatures[help!.active]!.parameters).toHaveLength(1);
+});
+```
+Extend the call detector to distinguish a postfix `[` after a receiver expression from a list literal; infer that receiver and resolve its `[]` overloads with `chainStart`, `inferTokens` and `overloadsOf`. Teach `parameterSpans` to start at `[` for a subscript head (preserve generic `(of …)` handling). Cover a caret after the opening bracket and after its argument, an unfinished subscript, nested subscripts/calls, list literals inside ordinary calls, and existing string/comment suppression. Do not offer operator names as dot-completion items; completion should show the indexed result's members.
+
+In Step 3's generated fixture test, add the following after its declaration assertions. Add `loadWrenLibrary` to its `../language/library.ts` import, `createWrenLanguageService` from `../language/service.ts`, and `completionMembersAt` from `../../platform/renderer/code-editor-completion.ts`. This injects the **generated descriptor**, not an invented `LangMember`; Task 2.4 repeats against the shipped TestForm descriptor returning Widget.
+```ts
+const library = await loadWrenLibrary((path) => Bun.file(join(REPO, path)).text(), {});
+const fixtureLibrary = {
+  ...library,
+  classes: new Map([...library.classes, ["Catalog", bindingLangClass(Catalog, null)]]),
+};
+const editorSource = 'var catalog = Catalog.new()\ncatalog["milk"].trim()\n';
+const editor = createWrenLanguageService({
+  library: () => fixtureLibrary,
+  provider: { units: () => [{ id: "main", source: editorSource }] },
+});
+expect(editor.hover("main", 'catalog["milk"]', { line: 2, col: 9 })?.text).toContain(
+  "[name as String] as String",
+);
+expect(completionMembersAt(editor.completionScope("main"), ["catalog", "[]"], 2)?.map((m) => m.name)).toContain("trim");
+const indexedHelp = editor.signatureHelp("main", { line: 2, col: 9 });
+expect(indexedHelp).not.toBeNull();
+expect(indexedHelp!.activeParameter).toBe(0);
+const signature = indexedHelp!.signatures[indexedHelp!.active]!;
+expect(signature.label).toBe("Catalog.[name as String] as String");
+expect(signature.parameters.map((p) => signature.label.slice(p.start, p.end))).toEqual([
+  "name as String",
+]);
+```
+
+```bash
+bun test sdk/wren/gen/gen.test.ts sdk/wren/language/heads.test.ts sdk/wren/language/signature-highlight.test.ts sdk/wren/language/arguments.test.ts sdk/wren/language/service.test.ts
+```
+Expected: the new signature-help cases fail before the detector change, then all PASS; existing completion/hover paths stay green.
+
+- [ ] **Step 6: Document the tag and verify the generator entry point**
+
+Add a row to `.claude/rules/wren.md`'s **full tag vocabulary**: `@wren-operator []`, public instance method on a handle class, exactly one required index argument, exposes `[name]` instead of the TS method name. Include the `lookup(name: string): Widget` JSDoc example from Task 2.4, the canonical `[_]`/typed `[name as String] as Widget` spellings, conflict rules, and that `[]=` is unsupported. `@wren-name` still accepts identifiers/parameter renames; it is not an operator escape hatch.
+
+Read `scripts/build-wren-bindings.mjs` end to end: it already writes `emitProgram` output, then `signaturesDocument()` and `declarationFiles()`, and checks all three with `--check`. Retain that single generation command; no handwritten declaration or SIGNATURES entry. Its `--root` fixture skips declarations and uses a signatures stand-in, so Step 3 explicitly tests the real descriptor-to-doc functions, while Task 2.4 gates the actual generated `system/testing` files.
+
+```bash
+bun run build:wren-bindings
+bun scripts/build-wren-bindings.mjs --check
+bun test sdk/wren/gen/gen.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/bindings/roundtrip.test.ts sdk/wren/declarations.test.ts sdk/wren/language/heads.test.ts sdk/wren/language/signature-highlight.test.ts sdk/wren/language/arguments.test.ts sdk/wren/language/service.test.ts apps/help/reference.test.ts
+```
+Expected: PASS; no generated diff until a production consumer is added in Task 2.4.
+
+- [ ] **Step 7: Commit**
+```bash
+git add sdk/wren/gen/tags.ts sdk/wren/gen/program.ts sdk/wren/gen/gen.test.ts sdk/wren/bindings/emit-wren.ts sdk/wren/bindings/signatures.ts sdk/wren/bindings/lint.ts sdk/wren/language/service.ts sdk/wren/language/heads.test.ts sdk/wren/language/signature-highlight.test.ts .claude/rules/wren.md
+git commit -m "feat(wren): generate subscript operators from TypeScript JSDoc"
+```
+
+### Task 2.4: The `system/testing` contract and TypeScript classes
 
 **Files:**
 - Create: `sdk/system/testing/internal/host.ts`, `sdk/system/testing.ts`
 - Generated: `sdk/wren/generated/system/testing/*`, `docs/wren/SIGNATURES.md`, `docs/wren/declarations/system/testing.wren` (by `bun run build:wren-bindings`)
-- Test: `sdk/system/testing.test.ts` (headless, over a fake context)
+- Test: `sdk/system/testing.test.ts` (headless, over a fake context), `sdk/wren/declarations.test.ts` (shipped operator), `sdk/wren/language/signature-highlight.test.ts` (shipped TestForm completion/hover/signature help)
 
 **Interfaces:**
+- Consumes: Task 2.3's `@wren-operator []`; TS uses `FormDriver.lookup(name)` internally, Wren uses only `form[name]`. `TestForm` is a handle class (`@wren-handle`); its declared result is `Widget`, while the generated `handleClass` machinery preserves the actual widget subclass at runtime.
 - Produces (`internal/host.ts`):
 ```ts
 export interface DriverModifiers { readonly shift?: boolean; readonly ctrl?: boolean; readonly alt?: boolean; readonly meta?: boolean }
 export interface FormDriver {
   readonly name: string;
-  control(name: string): Widget;                       // throws `Form1 has no control "x"`
+  lookup(name: string): Widget;                       // throws `Form1 has no control "x"`
   isShown(): boolean;
   click(name: string): Promise<void>;
   doubleClick(name: string): Promise<void>;
@@ -1922,10 +2142,10 @@ export interface FormDriver {
 export interface TestingContext {
   start(): Promise<FormDriver>;
   open(form: string): Promise<FormDriver>;
-  readonly fakes: Fakes;                               // import type from sdk/wren is NOT allowed here: declare the subset this module needs
+  readonly fakes: FakeSet;                             // declared locally; no sdk/wren import
 }
 ```
-Because `sdk/system` cannot import `sdk/wren`, `host.ts` declares its own `FakeSet` interface (the `files/dialogs/http/clock/clipboard/audio/printer` views with the methods the Wren classes call) and `Fakes` in `fakes.ts` structurally satisfies it (add `satisfies FakeSet` there in Task 2.4).
+Because `sdk/system` cannot import `sdk/wren`, `host.ts` declares its own `FakeSet` interface (the `files/dialogs/http/clock/clipboard/audio/printer` views with the methods the Wren classes call) and `Fakes` in `fakes.ts` structurally satisfies it (add `satisfies FakeSet` there in Task 2.5).
 ```ts
 let provider: (() => TestingContext | null) | null = null;
 /** Installed by the test runner (sdk/wren/runtime/testing/runner.ts). */
@@ -1937,15 +2157,15 @@ export function currentTest(): TestingContext {
   return cx;
 }
 ```
-- Produces (`sdk/system/testing.ts`, `@wren-service`): classes `Run` (static `start(): Promise<TestForm>`, `open(form: string): Promise<TestForm>`), `TestForm` (private ctor; `name`, `app: TestApp`, `shown: boolean` getters; `control(name): Widget`; the drivers above returning `Promise<void>`; `close()`), `TestApp` (private ctor; `open(form): Promise<TestForm>`), `Fake` (static getters `files: FakeFiles`, `http: FakeHttp`, `dialogs: FakeDialogs`, `clock: FakeClock`, `clipboard: FakeClipboard`, `audio: FakeAudio`, `printer: FakePrinter`), and the seven fake classes (private ctors):
+- Produces (`sdk/system/testing.ts`, `@wren-service`): classes `Run` (static `start(): Promise<TestForm>`, `open(form: string): Promise<TestForm>`), `TestForm` (private ctor; `name`, `app: TestApp`, `shown: boolean` getters; `lookup(name: string): Widget` tagged `@wren-operator []` (Wren `[name as String] as Widget`); the drivers above returning `Promise<void>`; `close()`), `TestApp` (private ctor; `open(form): Promise<TestForm>`), `Fake` (static getters `files: FakeFiles`, `http: FakeHttp`, `dialogs: FakeDialogs`, `clock: FakeClock`, `clipboard: FakeClipboard`, `audio: FakeAudio`, `printer: FakePrinter`), and the seven fake classes (private ctors):
   - `FakeFiles`: `write(path, text)`, `read(path): string` (aborts `NOT_FOUND` when absent), `exists(path): boolean`, `list(folder): string[]`.
-  - `FakeHttp`: `respond(url, body)`, `respond(url, status, body)` → one TS method `respond(url: string, bodyOrStatus: string | number, body?: string)` typed with `@wren-type`? No: write two TS overload-free methods `respond(url: string, body: string): void` and `respondWith(url: string, status: number, body: string): void` and give the second `@wren-name respond` — the generator keys overloads by arity, so both become `respond(_,_)` / `respond(_,_,_)`. `requests: string[]` getter.
-  - `FakeDialogs`: `answer(match, choice: string)`, `answerYes(match)`/`answerNo(match)` (a confirm's boolean — `@wren-name` them `answer`? No: a `string | boolean` union param is a `oneOf` of scalars, allowed: `answer(match: string, choice: string | boolean): void`), `shown: string[]` getter.
+  - `FakeHttp`: `respond(url, body)`, `respond(url, status, body)` use one TS method `respond(url: string, bodyOrStatus: string | number, body?: string): void`. The scalar union maps to `t.oneOf(t.string, t.num)` and the optional last parameter generates both Wren arities. A string second argument requires absent `body` and calls `http.respond(url, bodyOrStatus)`; a numeric second argument requires a string `body` and calls `http.respond(url, body, bodyOrStatus)` (the internal fake takes body before status). Reject the other combinations with a clear error. Do not rename two methods to `respond`: `emit-ts.ts::members` keys by name, not arity. `requests: string[]` getter.
+  - `FakeDialogs`: `answer(match: string, choice: string | boolean): void` (a string choice or a confirm's boolean, a supported scalar union); `shown: string[]` getter.
   - `FakeClock`: `set(epochMs: number)` (`Date` value crosses as fields; take a `number` and document `Date.now.epoch`), `advance(ms: number): Promise<void>`, `now: number` getter.
-  - `FakeClipboard`: `text: string` getter/setter pair → `text` property via `getText()`/`text(v)` fluent? Keep plain: `read(): string`, `write(text)`.
-  - `FakeAudio`: `played: Record<string, string | number | boolean>[]`? Tone options are JSON — `played: JsonValue` with `@wren-type List(of Map)`.
+  - `FakeClipboard`: `read(): string`, `write(text: string): void`.
+  - `FakeAudio`: `played: JsonValue` getter with `@wren-type List(of Map)`; tone options are JSON.
   - `FakePrinter`: `pages: number` (count of printed documents' pages) and `text: string` (every printed line joined) — the simplest useful readers; the full `PrintedDocument` shape stays TS-only.
-  Every member: one-sentence JSDoc + a ```` ```wren ```` example. `Run.start`'s example is `if (false) Run.start()` (the harness has no project); `Fake.*` examples run against the harness fakes Task 2.5 installs.
+  Every member: one-sentence JSDoc + a ```` ```wren ```` example. `Run.start`'s example is `if (false) Run.start()` (the harness has no project); `Fake.*` examples run against the harness fakes Task 2.6 installs.
 
 - [ ] **Step 1: Failing test** (`sdk/system/testing.test.ts`)
 ```ts
@@ -1953,7 +2173,7 @@ import { expect, test } from "bun:test";
 import { setTestingHost, currentTest, type TestingContext } from "./testing/internal/host.ts";
 import { Fake, Run } from "./testing.ts";
 
-test("without a runner, Run and Fake abort with NO_TEST", () => {
+test("without a runner, Run and Fake abort with NO_TEST", async () => {
   setTestingHost(null);
   expect(() => currentTest()).toThrow(/only inside a running test/);
   expect(() => Fake.files).toThrow(/only inside a running test/);
@@ -1972,17 +2192,59 @@ test("Fake.files reads and writes the active test's files", () => {
   setTestingHost(null);
 });
 ```
-(make the first test `async`.)
 
-- [ ] **Step 2: Run** — FAIL.
+Add this regression to `sdk/wren/declarations.test.ts` (import the generated `TestForm`, plus `bindingSignatures` from `./bindings/signatures.ts`). Before Task 2.4 generation its import fails; after generation it must pass:
+```ts
+test("TestForm declares the generated subscript and no named lookup alias", () => {
+  const members = bindingSignatures(TestForm);
+  expect(members.find((m) => m.signature === "[_]")).toMatchObject({
+    display: "[name]", typed: "[name as String] as Widget", kind: "operator",
+    wire: "system/testing.TestForm.[]",
+  });
+  expect(members.some((m) => /^(lookup|control)\(/.test(m.signature))).toBe(false);
+  const declaration = declarationFiles().get("docs/wren/declarations/system/testing.wren")!;
+  expect(declaration).toContain("[name as String] as Widget");
+  const digest = readFileSync(join(ROOT, "docs/wren/SIGNATURES.md"), "utf8");
+  expect(digest).toContain("`system/testing.TestForm.[]`");
+  expect(digest).toContain("`[name as String] as Widget`");
+});
+```
+In `language/signature-highlight.test.ts`, load the real generated library and use:
+```wren
+import "system/testing" for Run
+var form = Run.start()
+form["entry"].visible
+```
+Assert `completionMembersAt(scope, ["form", "[]"], 3)` includes `visible` and `enabled`, hover on `form["entry"]` contains `[name as String] as Widget`, and signature help after `[` (line 3, col 6) says `TestForm.[name as String] as Widget` with active parameter 0 and the span `name as String`. Also assert `form`'s completion members contain neither `lookup` nor `control`. This consumes generated descriptors, as the editor does; it never executes `Run.start()`.
 
-- [ ] **Step 3: Implement** `host.ts` (above) and `testing.ts` (file-level JSDoc with `@wren-service`, an overview and an `@example` using `Run.start()` under `if (false)`). Each `Fake.<x>` getter: `static get files(): FakeFiles { return FakeFiles.for(currentTest()) }` where `for` is a static maker reading a module-level `WeakMap<TestingContext, FakeFiles>`. Each `TestForm` driver forwards to the `FormDriver`; `control(name)` returns the driver's `Widget`.
+- [ ] **Step 2: Run** — `bun test sdk/system/testing.test.ts sdk/wren/declarations.test.ts sdk/wren/language/signature-highlight.test.ts` → FAIL (the new source/generated module is absent).
 
-- [ ] **Step 4: Generate and check** — `bun run build:wren-bindings` then `bun scripts/build-wren-bindings.mjs --explain Fake` (expect `files` … `printer` as static props), `--explain TestForm` (drivers as methods, `control(_)` returning `Widget`). Fix any generation error it names (an `unknown`, a missing description). Run `bun test sdk/system/testing.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts sdk/wren/gen/not-generated.test.ts apps/help/reference.test.ts` → PASS.
+- [ ] **Step 3: Implement** `host.ts` (above) and `testing.ts` (file-level JSDoc with `@wren-service`, an overview and an `@example` using `Run.start()` under `if (false)`). Each `Fake.<x>` getter: `static get files(): FakeFiles { return FakeFiles.for(currentTest()) }` where `for` is a static maker reading a module-level `WeakMap<TestingContext, FakeFiles>`. Each `TestForm` driver forwards to the `FormDriver`; `lookup(name)` returns `this.driver.lookup(name)` under `@wren-operator []` (code below).
 
-- [ ] **Step 5: Commit** — `git add sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/system/testing.test.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations && git commit -m "feat(system): system/testing — Run, TestForm, Fake.* for Wren tests (generated)"`.
+The member on `TestForm` is exactly this (with `private readonly driver: FormDriver` set by its private constructor and `Widget` imported from `../gui/toolkit.ts`):
+```ts
+/** Reads the named control as its live widget; aborts when the name is absent.
+ * @wren-operator []
+ * @example
+ * ```wren
+ * import "system/testing" for Run
+ * if (false) {
+ *   var form = Run.start()
+ *   System.print(form["entry"].visible)
+ * }
+ * ```
+ */
+lookup(name: string): Widget {
+  return this.driver.lookup(name);
+}
+```
+Do not implement `control` or export `lookup` as a second Wren member. Lookup itself may return a hidden/disabled widget so tests can inspect/change it; only drivers refuse to drive one. The Wren-facing result is the live widget, not a test wrapper or a copy. `wrapWidget` uses the registered concrete prototype (`bindings/marshal.ts::handleClass`); cover that with Task 2.5's `Input` test.
 
-### Task 2.4: The runner installs the testing host; `Run.start()` boots a program VM
+- [ ] **Step 4: Generate and check** — `bun run build:wren-bindings` then `bun scripts/build-wren-bindings.mjs --explain Fake` (expect `files` … `printer` as static props), `bun scripts/build-wren-bindings.mjs --explain TestForm` (drivers as methods, IR method `name: "[]", tsName: "lookup"` returning `Widget`; the emitted signature is `[_]`). Fix any generation error it names (an `unknown`, a missing description). Run `bun scripts/build-wren-bindings.mjs --check` and `bun test sdk/system/testing.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/declarations.test.ts sdk/wren/language/signature-highlight.test.ts sdk/wren/gen/not-generated.test.ts apps/help/reference.test.ts` → PASS. Inspect `sdk/wren/generated/system/testing/{TestForm,host}.ts`: the descriptor and adapter are keyed `"[]"`, the adapter calls `o.lookup(a.name)` and wraps its result through `wrapWidget`, and neither emits a `control`/`lookup` Wren method.
+
+- [ ] **Step 5: Commit** — `git add sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/system/testing.test.ts sdk/wren/declarations.test.ts sdk/wren/language/signature-highlight.test.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations && git commit -m "feat(system): system/testing — Run, TestForm, Fake.* for Wren tests (generated)"`.
+
+### Task 2.5: The runner installs the testing host; `Run.start()` boots a program VM
 
 **Files:**
 - Modify: `sdk/wren/runtime/testing/runner.ts`, `sdk/wren/runtime/testing/fakes.ts` (`satisfies FakeSet`)
@@ -2005,14 +2267,16 @@ import { createFormDriver } from "./form-driver.ts";
 const sample = parseProject(readFileSync(new URL("../../../../apps/wrench/samples/shopping-list.wrench", import.meta.url), "utf8"));
 
 describe("FormDriver", () => {
-  test("type + press Enter adds an item; control() is the live widget; a hidden control refuses", async () => {
+  test("type + press Enter adds an item; lookup() is the live widget; a hidden control refuses", async () => {
     const fakes = createFakes();
     const host = await startProgramHost(sample, { fakes });
     const form = createFormDriver(host, "ShoppingForm");
     await form.type("entry", "milk");
     await form.press("Enter");
     expect(host.rows("list")).toHaveLength(1);
-    expect(form.control("entry").kind).toBe("input");
+    expect(form.lookup("entry").kind).toBe("input");
+    expect(form.lookup("entry")).toBe(form.lookup("entry"));
+    expect(() => form.lookup("nope")).toThrow('ShoppingForm has no control "nope"');
     await expect(form.click("nope")).rejects.toThrow('ShoppingForm has no control "nope"');
     host.type("entry", "visible", false);
     await expect(form.type("entry", "x")).rejects.toThrow("entry is hidden");
@@ -2042,7 +2306,11 @@ export function createFormDriver(host: ProgramHost, formName: string): FormDrive
   const failed = (rc: number, what: string) => { if (rc !== 0) throw new Error(`${what} failed: ${host.vm.errors().map((e) => e.message).join("; ")}`); };
   const driver: FormDriver = {
     name: formName,
-    control: (name) => host.widget(host.controlId(name, formId) ?? fail(name)),   // add `widget(id)` to ProgramHost
+    lookup(name) {
+      const id = host.controlId(name, formId);
+      if (id === null) throw new Error(`${formName} has no control "${name}"`);
+      return host.widget(id);                  // add `widget(id): Widget` to ProgramHost
+    },
     isShown: () => host.shown().includes(formName),
     async click(name) { failed(await host.click(resolve(name)), `click ${name}`); },
     async doubleClick(name) { failed(await host.fire(resolve(name), "DoubleClick"), `doubleClick ${name}`); },
@@ -2062,7 +2330,7 @@ export function createFormDriver(host: ProgramHost, formName: string): FormDrive
     async pointer(name, phase, x, y) { failed(await host.fire(resolve(name), phase === "down" ? "MouseDown" : phase === "up" ? "MouseUp" : "MouseMove", { x, y }), `pointer ${name}`); },
     async advance(ms) { await host.fakes.clock.advance(ms); },
     async close() { failed(await host.close(formName), `close ${formName}`); },
-    async open(form) { failed(await host.fire("Form", "Load", {}, form) /* or show through WrenchForms_.byId_(id).show() */, `open ${form}`); return createFormDriver(host, form); },
+    async open(form) { failed(await host.showForm(form), `open ${form}`); return createFormDriver(host, form); },
   };
   return driver;
 }
@@ -2080,27 +2348,40 @@ let runLock: Promise<void> = Promise.resolve();
 
 - [ ] **Step 5: End-to-end runner test** (append to `runner.test.ts`, over `shopping-list.wrench` parsed as in the driver test)
 ```ts
-  test("a Wren test drives the startup form through Run and reads Fake.dialogs", async () => {
+  test("a Wren test drives the startup form and indexes its live Input", async () => {
     const results: TestResult[] = [];
     await runTests({
       project: sample,
-      files: [{ id: "t", name: "T", code: `import "wren-testie/testie" for Testie, Expect
-import "system/testing" for Run, Fake
+      files: [{ id: "t", name: "T", code: String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run
+import "gui/toolkit" for Input
 Testie.test("Shopping") {|it|
   it.should("add an item") {
     var form = Run.start()
     form.type("entry", "milk")
     form.press("Enter")
-    Expect.value(form.control("entry").value).toEqual("")
+    var entry = form["entry"]
+    Expect.value(entry is Input).toBe(true)
+    if (entry is Input) {
+      Expect.value(entry.value).toEqual("")
+      entry.value = "bread"
+      form.press("Enter")
+      Expect.value(entry.value).toEqual("")
+    }
+    Expect.value(form["entry"]).toBe(entry)
     Expect.value(form.shown).toBe(true)
   }
   it.should("start fresh each test") {
     var form = Run.start()
     Expect.value(Run.start()).toBe(form)
   }
+  it.should("refuse a missing subscript, naming the form and control") {
+    var form = Run.start()
+    Expect.that { form["nope"] }.toAbortWith("ShoppingForm has no control \"nope\"")
+  }
   it.should("refuse a hidden control, naming it") {
     var form = Run.start()
-    form.control("entry").visible(false)
+    form["entry"].visible(false)
     Expect.that { form.type("entry", "x") }.toAbortWith("entry is hidden")
   }
 }
@@ -2108,7 +2389,7 @@ Testie.test("Shopping") {|it|
       onResult: (r) => results.push(r),
     }).done;
     expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
-      ["add an item", "pass", undefined], ["start fresh each test", "pass", undefined], ["refuse a hidden control, naming it", "pass", undefined],
+      ["add an item", "pass", undefined], ["start fresh each test", "pass", undefined], ["refuse a missing subscript, naming the form and control", "pass", undefined], ["refuse a hidden control, naming it", "pass", undefined],
     ]);
   }, 20000);
 ```
@@ -2118,7 +2399,7 @@ Testie.test("Shopping") {|it|
 
 - [ ] **Step 7: Commit** — `git add sdk/wren/runtime/testing/form-driver.ts sdk/wren/runtime/testing/form-driver.test.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/fakes.ts sdk/wren/runtime/testing/program-host.ts && git commit -m "feat(wren): Run.start boots a program VM per test; form drivers; fakes shared by both VMs"`.
 
-### Task 2.5: Fresh program after close; `Fake.dialogs`, `Fake.http`, `Fake.files`, `Fake.clock` from Wren; Help examples
+### Task 2.6: Fresh program after close; `Fake.dialogs`, `Fake.http`, `Fake.files`, `Fake.clock` from Wren; Help examples
 
 **Files:**
 - Modify: `sdk/wren/runtime/testing/runner.test.ts`, `runner.ts`, `apps/help/wren-examples.test.ts`
@@ -2131,16 +2412,18 @@ Testie.test("Shopping") {|it|
     //   Expect.value(Fake.dialogs.shown.count).toEqual(1)
     //   Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
     //   f.close(); var g = Run.start(); Expect.value(g.shown).toBe(true)   // a fresh boot, not the closed handle
-    //   Fake.http.respond("https://api/x", "pong"); g.click("fetch"); Expect.value(g.control("label").text).toEqual("pong")
-    //   Fake.clock.set(0); g.click("stamp"); Expect.value(g.control("label").text).toEqual("1970")
+    //   Fake.http.respond("https://api/x", "pong"); g.click("fetch"); Expect.value(g["label"].text).toEqual("pong")
+    //   Fake.clock.set(0); g.click("stamp"); Expect.value(g["label"].text).toEqual("1970")
     // and: an unstubbed Http.fetch fails the test naming the URL; an unanswered Dialog.confirm fails naming its text.
   });
 ```
 Write the Wren as a real test file in the test (two tests: one for the happy path, one asserting the two refusals' messages: `no response was stubbed for https://api/other` and `no answer was queued for the dialog "Really?"`).
 
-- [ ] **Step 2: Run** — FAIL where `Run.start()` after `close()` returns the old handle.
+Also run a `STARTUP_MAIN` project that shows one code-built window. Its Wren test reads `form.shown`, presses a key, advances time, and asserts `Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")`, then closes it. A second fixture shows no window and must fail with `Run.start(): the program showed no window.` These are real runner tests, not documentation-only promises.
 
-- [ ] **Step 3: Implement** — in the runner's context: `start()` boots again when `program && program.shown().length === 0` (the program closed its last form), disposing the old host first. For `STARTUP_MAIN` projects, `createFormDriver` is given the first entry of `host.windows` (deviation 11a): `name` = `window.getTitle()`, `control()` aborts with the message there, `close()` = `window.close()`, and the runner aborts `Run.start(): the program showed no window.` when `host.windows` is empty after start. Dialog/Http refusals already throw from the fakes (strict) — the message reaches the Wren fiber as the abort message ✓.
+- [ ] **Step 2: Run** — `bun test sdk/wren/runtime/testing/runner.test.ts` → FAIL where `Run.start()` after `close()` returns the old handle or subscript lookup on a code-built window gives the wrong error.
+
+- [ ] **Step 3: Implement** — in the runner's context: `start()` boots again when `program && program.shown().length === 0` (the program closed its last form), disposing the old host first. For `STARTUP_MAIN` projects, `createFormDriver` is given the first entry of `host.windows` (deviation 11a): `name` = `window.getTitle()`, `form[name]` aborts with the message there, `close()` = `window.close()`, and the runner aborts `Run.start(): the program showed no window.` when `host.windows` is empty after start. Dialog/Http refusals already throw from the fakes (strict) — the message reaches the Wren fiber as the abort message ✓.
 
 - [ ] **Step 4: Help examples** — in `apps/help/wren-examples.test.ts`'s `fakeDesktop()`, install the testing host for the examples: `setTestingHost(() => exampleContext)` where `exampleContext = { fakes: createFakes({ strictDialogs: false, strictHttp: false }), start: () => Promise.reject(new Error("no project in the examples")), open: … }`. Every `Fake.*` example in `sdk/system/testing.ts` then runs (`Fake.files.write("/Home/x.txt", "hi")` … `//> hi`). Run: `bun test apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts` → PASS.
 
@@ -2148,7 +2431,7 @@ Write the Wren as a real test file in the test (two tests: one for the happy pat
 
 - [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts apps/help/wren-examples.test.ts sdk/wren/runtime/project-model.ts sdk/wren/runtime/project-model.test.ts && git commit -m "feat(wren): fakes from Wren (dialogs, files, http, clock); fresh program after close"`.
 
-### Task 2.6: `advance` with a re-arming `every` is bounded
+### Task 2.7: `advance` with a re-arming `every` is bounded
 
 **Files:**
 - Modify: `sdk/wren/runtime/testing/fakes.test.ts`
@@ -2158,9 +2441,9 @@ Write the Wren as a real test file in the test (two tests: one for the happy pat
 ### PR 2 gates and PR
 
 - [ ] `bun run lint && bun run format:check && bun run typecheck` (includes `build-wren-bindings --check`)
-- [ ] `bun test sdk/wren/runtime/testing sdk/system/testing.test.ts sdk/wren/runtime/run-forms.test.ts sdk/wren/runtime/step-into.test.ts sdk/wren/runtime/test-painter.test.ts apps/wrench/samples.test.ts apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts`
-- [ ] Browser check: in Wrench, Add Test → paste a `Run.start()` form test against the project's Form1 → Run Tests: Output shows ✓; a `form.click("missing")` test shows ✗ with `Form1 has no control "missing"`. Screenshot `$TMPDIR/pr2-output.png`.
-- [ ] `git push -u origin wrench-testing-2`; `gh pr create --base main --title "feat(system): system/testing — Run, TestForm and Fake.* for Wrench tests" --attach "$TMPDIR/pr2-output.png#A form test in Output"`; body lists deviations 1, 2, 3, 5, 6, 8, 12, 14.
+- [ ] `bun test sdk/wren/gen/gen.test.ts sdk/wren/bindings/roundtrip.test.ts sdk/wren/language/heads.test.ts sdk/wren/language/signature-highlight.test.ts sdk/wren/language/arguments.test.ts sdk/wren/language/service.test.ts sdk/wren/runtime/testing sdk/system/testing.test.ts sdk/wren/runtime/run-forms.test.ts sdk/wren/runtime/step-into.test.ts sdk/wren/runtime/test-painter.test.ts apps/wrench/samples.test.ts apps/help/wren-examples.test.ts apps/help/ts-examples.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/declarations.test.ts`
+- [ ] Browser check: in Wrench, Add Test → paste a `Run.start()` form test against the project's Form1 → Run Tests: Output shows ✓; `form["entry"]` returns its Input and permits reading/changing its value; a `form["missing"]` test shows ✗ with `Form1 has no control "missing"`. Screenshot `$TMPDIR/pr2-output.png`.
+- [ ] `git push -u origin wrench-testing-2`; `gh pr create --base main --title "feat(system): system/testing — Run, TestForm and Fake.* for Wrench tests" --attach "$TMPDIR/pr2-output.png#A form test in Output"`; body lists deviations 1, 3, 5, 6, 8, 12, 14 and the generator prerequisite (item 2): `form[name]` now matches the spec.
 
 ---
 
@@ -2434,7 +2717,7 @@ export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, na
 ### PR 4 gates and PR
 
 - [ ] `bun run lint && bun run format:check && bun run typecheck`
-- [ ] `bun test sdk/platform/drawing/recording-surface.test.ts sdk/platform/drawing/raster.test.ts sdk/wren/runtime/testing apps/help/wren-examples.test.ts sdk/wren/bindings.test.ts sdk/wren/declarations.test.ts`
+- [ ] `bun test sdk/platform/drawing/recording-surface.test.ts sdk/platform/drawing/raster.test.ts sdk/wren/runtime/testing apps/help/wren-examples.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/declarations.test.ts`
 - [ ] `git push -u origin wrench-testing-4`; `gh pr create --base main --title "feat(wrench): Frame queries and picture snapshots with review" --attach "$TMPDIR/pr4-review.png#Snapshot review"`; body notes deviations 11 and 13.
 
 ---
@@ -2463,14 +2746,49 @@ describe("sample tests", () => {
   }
 });
 ```
-**Step 2:** Add the `tests:` sections (write them in Wrench, save, copy the YAML — or hand-write; `version: 10` already). **Step 3:** `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts` (the diagnostics gate now scans the test units of shipped samples: zero findings). **Step 4:** `git add apps/wrench/samples/shopping-list.wrench apps/wrench/samples/countdown.wrench apps/wrench/samples.test.ts && git commit -m "feat(wrench): Shopping List and Countdown ship with tests"`.
+**Step 2:** Add the `tests:` sections (write them in Wrench, save, copy the YAML — or hand-write; `version: 10` already). Use `form["entry"]` in Shopping List and `form["readout"]` in Countdown (the actual Text control). For Shopping List, include this live-widget assertion after type + Enter; importing `Input` and narrowing makes its subtype property available to the language service while the operator's declared return stays `Widget`:
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run
+import "gui/toolkit" for Input
+Testie.test("Shopping List") {|it|
+  it.should("clear the entry after adding an item") {
+    var form = Run.start()
+    form.type("entry", "milk")
+    form.press("Enter")
+    var entry = form["entry"]
+    Expect.value(entry is Input).toBe(true)
+    if (entry is Input) Expect.value(entry.value).toEqual("")
+  }
+}
+```
+The host-level row-count assertion is already covered by Task 2.5's `host.rows("list")`; the shipped test reads the live Input. A Repeater has no `count` member, so do not substitute `form["list"].count` for that assertion. Countdown uses its existing `readout` Text, `startButton` and real dialog messages:
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run, Fake
+Testie.test("Countdown") {|it|
+  it.should("count down on the fake clock") {
+    Fake.dialogs.answer("How many seconds?", "2")
+    Fake.dialogs.answer("Time's up! Again?", "Done")
+    var form = Run.start()
+    form.click("startButton")
+    Expect.value(form["readout"].text).toEqual("2")
+    form.advance(1000)
+    Expect.value(form["readout"].text).toEqual("1")
+    form.advance(1000)
+    Expect.value(form["readout"].text).toEqual("0")
+    Expect.value(form["startButton"].enabled).toBe(true)
+  }
+}
+```
+**Step 3:** `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts` (the diagnostics gate now scans the test units of shipped samples: zero findings). **Step 4:** `git add apps/wrench/samples/shopping-list.wrench apps/wrench/samples/countdown.wrench apps/wrench/samples.test.ts && git commit -m "feat(wrench): Shopping List and Countdown ship with tests"`.
 
 ### Task 5.2: Help ▸ Testing
 
 **Files:**
 - Modify: `apps/wrench/help.md` (a `## Testing` chapter after `## Debugging`)
 
-- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`Run.start`, `Run.open`, `form.control(name)`, the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, `snapshots/` beside the project, review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Shopping List's test file, verbatim). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
+- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`Run.start`, `Run.open`, `form["name"]` (live concrete widget, declared as `Widget`; narrow with `is Input` for subtype completion), the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, `snapshots/` beside the project, review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Shopping List's test file, verbatim). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
 
 ### Task 5.3: Blog post
 
@@ -2487,7 +2805,9 @@ describe("sample tests", () => {
 
 ## Self-review
 
-- **Spec coverage.** § 1.1 testie surface → Tasks 1.2, 1.4 (conformance), 1.5 (two suites). § 1.2 `Run`/`TestForm`/`Fake`/`Frame`/`Snapshot` → 2.3–2.5, 4.3, 4.4 (with deviations 2, 3, 5, 6, 11, 12). § 2 running (worker VM, one VM per file, fresh fakes and program per test, order, timeouts, errors, results, run one, Debug Test) → 1.4, 1.5, 2.4, 3.4. § 3 project `tests:` / Explorer / Add Test / Make App exclusion → 1.6, 1.7 (Make App: Task 1.6 step 3 passes `{ ...snapshot, tests: [] }` to `serializeProject` at `apps/wrench/index.ts:1216`); Run ▸ rows + key → 1.8; Tests panel, gutter, inline marker, run on save → 3.1–3.3, 3.5; snapshot review → 4.4; Help → 5.2. § 4 layout → File Structure; the language service learns `system/testing` through the generated declarations (automatic) and testie through Task 1.2's `DESKTOP_CLASSES`/`IMPORTABLE_MODULES`. § 5 snapshot location, determinism (clock yes; random deferred, deviation 5), `Process.exit` not emulated (deviation 16's local path prints only).
-- **Placeholders.** Task 2.4 step 1's second test and Task 2.5 step 1 sketch their Wren in comments — the implementer writes them out as real test code from the described assertions (the assertions are fully specified). No "TBD"/"similar to" remains.
-- **Type consistency.** `TestResult`/`TestFilter`/`TestSummary` (1.3) are what the runner (1.4), model (3.1) and samples gate (5.1) use; `Fakes` (2.1) is what `startProgramHost` (2.2), the runner (2.4) and the `FakeSet` contract (2.3, structurally) use; `FormDriver` (2.3) is implemented by `createFormDriver` (2.4) and extended with `paint` (4.3); `PainterCommand` flows from `program-host.paint` → `FrameData` → `frameQueries`/`replayCommands` → `Rasterizer`.
-- **Review Focus.** 1 → Task 2.6; 2 → Task 1.5; 3 → Task 1.5; 4 → Task 2.5; 5 → Task 4.4 step 1.
+- **Spec coverage.** § 1.1 testie surface → Tasks 1.2, 1.4 (conformance), 1.5 (two suites). § 1.2 `Run`/`TestForm`/`Fake`/`Frame`/`Snapshot` → 2.3–2.6, 4.3, 4.4 (`form[name]` now matches the spec; remaining deviations 3, 5, 6, 11, 12). § 2 running (worker VM, one VM per file, fresh fakes and program per test, order, timeouts, errors, results, run one, Debug Test) → 1.4, 1.5, 2.5, 3.4. § 3 project `tests:` / Explorer / Add Test / Make App exclusion → 1.6, 1.7 (Make App: Task 1.6 step 3 passes `{ ...snapshot, tests: [] }` to `serializeProject` at `apps/wrench/index.ts:1216`); Run ▸ rows + key → 1.8; Tests panel, gutter, inline marker, run on save → 3.1–3.3, 3.5; snapshot review → 4.4; Help → 5.2. § 4 layout → File Structure; the language service learns `system/testing` from generated descriptors (the declaration files are a generated reading view), with explicit operator completion/hover/signature-help tests in 2.3–2.4 and testie through Task 1.2's `DESKTOP_CLASSES`/`IMPORTABLE_MODULES`. § 5 snapshot location, determinism (clock yes; random deferred, deviation 5), `Process.exit` not emulated (deviation 16's local path prints only).
+- **Placeholders.** The new operator task includes executable fixture/test bodies, precise implementation sites, expected failures and exact commands; TestForm's JSDoc member, generated signature assertions and sample are concrete. Existing non-operator sketches remain in Task 2.5 step 1's timer test and Task 2.6 step 1's fake-service scenarios; the implementation must expand those stated assertions into real tests. This revision does not claim the whole pre-existing plan is free of sketches. Blog filenames/PR attachments are resolved when those PRs are executed.
+- **Type consistency.** TS `FormDriver.lookup(name): Widget` → tagged `TestForm.lookup(name): Widget` → descriptor/adapter key `[]` → Wren `form[name]`, canonical `[_]`, typed `[name as String] as Widget`. No named lookup alias is generated; concrete widget subclasses survive the handle bridge, while editor completion uses the declared Widget type and normal narrowing. `Tags.operator` changes only the Wren IR name; `tsName` remains the TS dispatch target. `TestingContext.fakes` is `FakeSet` at the system boundary. The FakeHttp overload sketch is corrected to one union/optional TS method, matching the generator's actual name-keyed descriptors. `TestResult`/`TestFilter`/`TestSummary` (1.3) are what the runner (1.4), model (3.1) and samples gate (5.1) use; `Fakes` (2.1) is what `startProgramHost` (2.2), the runner (2.5) and the `FakeSet` contract (2.4, structurally) use; `FormDriver` (2.4) is implemented by `createFormDriver` (2.5) and extended with `paint` (4.3); `PainterCommand` flows from `program-host.paint` → `FrameData` → `frameQueries`/`replayCommands` → `Rasterizer`.
+- **Review Focus.** 1 → Task 2.7; 2 → Task 1.5; 3 → Task 1.5; 4 → Task 2.6; 5 → Task 4.4 step 1; 6 → Tasks 2.3–2.6 and 5.1.
+
+- **Plan-revision validation.** Started from a clean `wrench-testing` worktree (no partial edit to retain/discard). Checked all 27 task IDs and references, generator-task source paths, Markdown fences, removal of the old lookup spelling, and `git diff --check`. Syntax-parsed the 16 TypeScript snippets in Tasks 2.3–2.5 without executing them. Implementation tests and regeneration above are instructions for the future PRs, not work performed during this plan-only revision.

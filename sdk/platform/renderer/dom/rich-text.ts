@@ -7,6 +7,13 @@ import {
   richHistoryInputType,
 } from "../rich-text-input-type.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
+import { isRichEmbed } from "../rich-text-embeds.ts";
+import { EditorClicks } from "../editor-clicks.ts";
+import {
+  richGestureSelection,
+  richParagraphSelection,
+  richWordSelection,
+} from "../rich-text-words.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import type {
   RichTextTreePoint,
@@ -382,7 +389,10 @@ export class RichTextSurface {
     this.refreshSharedCaret();
     let pointer: {
       id: number;
-      revision: number;
+      /** The document the gesture's points belong to. A selection-only change
+       * (the first press of a double click) keeps it; an edit does not. */
+      html: string;
+      origin: RichTextTreeSelection;
       anchor: RichTextTreePoint;
       focus: RichTextTreePoint;
     } | null = null;
@@ -404,6 +414,7 @@ export class RichTextSurface {
       if (!this.sharedView) throw new Error("Rich pointer has no presentation");
       return this.sharedView.projection.point(node, position?.offset ?? range!.startOffset);
     };
+    const presses = new EditorClicks();
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || !this.sharedView) return;
       try {
@@ -411,11 +422,27 @@ export class RichTextSurface {
         if (!focus) return;
         event.preventDefault();
         const snapshot = this.sharedSnapshot();
+        // Two presses select the word under the pointer and three its
+        // paragraph, the same units every renderer uses. (A pointerdown's
+        // `detail` is always 0 in Chromium; the count is the shared one.)
+        const clicks = presses.press(event.clientX, event.clientY, event.timeStamp);
+        const unit =
+          clicks === 2
+            ? richWordSelection(snapshot.presentation.root, focus, isRichEmbed)
+            : clicks === 3
+              ? richParagraphSelection(snapshot.presentation.root, focus, isRichEmbed)
+              : null;
+        const origin = unit ?? {
+          anchor: event.shiftKey ? snapshot.selection.anchor : focus,
+          focus: event.shiftKey ? snapshot.selection.anchor : focus,
+        };
+        const selected = unit ?? { anchor: origin.anchor, focus };
         pointer = {
           id: event.pointerId,
-          revision: this.sharedView.revision,
-          anchor: event.shiftKey ? snapshot.selection.anchor : focus,
-          focus,
+          html: snapshot.presentation.html,
+          origin,
+          anchor: selected.anchor,
+          focus: selected.focus,
         };
         this.paintSharedSelection(this.sharedRange(pointer));
         this.sharedInput!.focus(false);
@@ -425,10 +452,10 @@ export class RichTextSurface {
     };
     const move = (event: PointerEvent) => {
       if (!pointer || pointer.id !== event.pointerId) return;
-      if (this.sharedView?.revision !== pointer.revision) return;
+      if (this.sharedOwner?.presented?.presentation.html !== pointer.html) return;
       try {
         const focus = hit(event);
-        if (focus) pointer.focus = focus;
+        if (focus) Object.assign(pointer, richGestureSelection(pointer.origin, focus));
         this.paintSharedSelection(this.sharedRange(pointer));
       } catch (error) {
         pointer = null;
@@ -440,13 +467,17 @@ export class RichTextSurface {
       const captured = pointer;
       pointer = null;
       try {
-        if (this.sharedView?.revision !== captured.revision)
-          throw new Error("Rich selection changed during pointer gesture");
-        const focus = hit(event) ?? captured.focus;
-        const accepted = owner.apply({
-          session: owner.session,
-          baseRevision: captured.revision,
-          command: { type: "select-tree", selection: { anchor: captured.anchor, focus } },
+        const stale = new Error("Rich selection changed during pointer gesture");
+        if (this.sharedOwner?.presented?.presentation.html !== captured.html) throw stale;
+        const focus = hit(event);
+        const selection = focus
+          ? richGestureSelection(captured.origin, focus)
+          : { anchor: captured.anchor, focus: captured.focus };
+        // Committed after the input queued before it, against the document the
+        // gesture measured; an edit in between makes its points stale.
+        const accepted = owner.selectFromHost(async (value) => {
+          if (value.presentation.html !== captured.html) throw stale;
+          return selection;
         });
         this.sharedInput!.observeCommand(accepted);
         this.sharedInput!.focus(false);

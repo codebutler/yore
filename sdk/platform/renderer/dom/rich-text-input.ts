@@ -1,7 +1,11 @@
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
-import { editorPrimaryModifier } from "../editor-key.ts";
-import { richEditorNavigation, type RichEditorNavigation } from "../rich-editor-key.ts";
+import {
+  richEditorKeyCommand,
+  richEditorNavigation,
+  type RichEditorNavigation,
+} from "../rich-editor-key.ts";
+import { richInputSample } from "../rich-text-input-type.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
 import type {
@@ -115,14 +119,13 @@ export class RichTextInputReceiver {
           this.#observe(this.move(navigation.direction, navigation.extend, navigation.granularity));
           return;
         }
-        if (
-          editorPrimaryModifier(
-            { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
-            platform,
-          ) &&
-          !event.altKey &&
-          event.key.toLowerCase() === "a"
-        ) {
+        const command = richEditorKeyCommand(
+          event.key,
+          { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
+          platform,
+        );
+        if (!command) return;
+        if (command.type === "select-all") {
           event.preventDefault();
           this.#observe(
             this.owner.selectFromHost(async (value) => ({
@@ -133,29 +136,9 @@ export class RichTextInputReceiver {
           return;
         }
         if (input.readOnly) return;
-        if (
-          editorPrimaryModifier(
-            { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
-            platform,
-          ) &&
-          !event.altKey &&
-          event.key.toLowerCase() === "z"
-        ) {
-          event.preventDefault();
-          this.#send({ type: event.shiftKey ? "redo" : "undo" });
-        } else if (
-          (event.key === "Backspace" || event.key === "Delete") &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.altKey
-        ) {
-          // An empty textarea need not emit beforeinput for deletion.
-          event.preventDefault();
-          this.#send({ type: "delete", direction: event.key === "Backspace" ? -1 : 1 });
-        } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-          event.preventDefault();
-          this.#send({ type: "break", kind: event.shiftKey ? "line" : "paragraph" });
-        }
+        // An empty textarea need not emit beforeinput for deletion.
+        event.preventDefault();
+        this.#send(command);
       },
       options,
     );
@@ -314,7 +297,7 @@ export class RichTextInputReceiver {
   }
 
   #send(command: RichEditingInput): void {
-    const sample = this.#inputSample(command);
+    const sample = richInputSample(command);
     this.#observe(
       this.owner.input(command).then(() => {
         // Only acknowledged, presented input reaches application dirty/save hooks.
@@ -322,39 +305,6 @@ export class RichTextInputReceiver {
         if (sample && !this.#listeners.signal.aborted) this.notifyInput(sample);
       }),
     );
-  }
-
-  #inputSample(command: RichEditingInput): RichTextInputSample | null {
-    let inputType: string;
-    let data: string | null = null;
-    switch (command.type) {
-      case "insert-text":
-        inputType = "insertText";
-        data = command.text;
-        break;
-      case "commit-composition":
-        inputType = "insertFromComposition";
-        data = command.text ?? null;
-        break;
-      case "paste":
-        inputType = "insertFromPaste";
-        break;
-      case "break":
-        inputType = command.kind === "paragraph" ? "insertParagraph" : "insertLineBreak";
-        break;
-      case "delete":
-        inputType = command.direction < 0 ? "deleteContentBackward" : "deleteContentForward";
-        break;
-      case "undo":
-        inputType = "historyUndo";
-        break;
-      case "redo":
-        inputType = "historyRedo";
-        break;
-      default:
-        return null;
-    }
-    return { inputType, data, composing: false };
   }
 
   #observe(work: Promise<unknown>): void {

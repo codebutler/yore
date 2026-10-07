@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml, admitRichHtmlTree } from "./html.ts";
+import { parseRichHtml, admitRichHtmlTree } from "../../../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 import { cloneRichSelection, cloneRichInlineContext } from "./clipboard.ts";
 import { richSelectionPoints } from "./selection.ts";

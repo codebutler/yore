@@ -6,7 +6,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Split selected items into converted lists. Untouched ordered fragments keep
  * their original ordinals, including reversed lists and LI value resets. */

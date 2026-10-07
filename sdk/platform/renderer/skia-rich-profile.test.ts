@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 

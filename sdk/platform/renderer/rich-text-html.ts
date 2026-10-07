@@ -1,15 +1,12 @@
-import {
-  richTextColorAttribute,
-  decodeRichTextColor,
-} from "../../../platform/renderer/rich-text-color-value.ts";
+import { richTextColorAttribute, decodeRichTextColor } from "./rich-text-color-value.ts";
 import {
   parse,
   parseFragment,
   serialize,
   defaultTreeAdapter,
-} from "../../../../vendor/html-parser/html-parser.mjs";
-import type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
-import type { RichTextTreeNode as RichHtmlNode } from "../../../platform/renderer/rich-text-contract.ts";
+} from "../../../vendor/html-parser/html-parser.mjs";
+import type { RichTextHtmlPolicy as RichHtmlPolicy } from "./rich-text-contract.ts";
+import type { RichTextTreeNode as RichHtmlNode } from "./rich-text-contract.ts";
 
 interface ParsedAttribute {
   name: string;
@@ -28,8 +25,8 @@ interface ParsedNode {
   content?: ParsedNode;
   parentNode?: ParsedNode;
 }
-export type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
-export type { RichTextTreeNode as RichHtmlNode } from "../../../platform/renderer/rich-text-contract.ts";
+export type { RichTextHtmlPolicy as RichHtmlPolicy } from "./rich-text-contract.ts";
+export type { RichTextTreeNode as RichHtmlNode } from "./rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 const attributeName = (attribute: ParsedAttribute) =>

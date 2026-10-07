@@ -7,7 +7,7 @@ import { SkiaRichParagraph } from "../../renderer/skia-rich-paragraph.ts";
 import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
 import type { RichParagraphSource } from "../../renderer/rich-paragraph-source.ts";
 import { richBlockFlow, type RichBlockFlow } from "../../renderer/rich-block-flow.ts";
-import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "../../renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
 import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";

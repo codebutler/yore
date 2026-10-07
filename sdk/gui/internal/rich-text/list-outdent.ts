@@ -8,7 +8,7 @@ import {
 } from "./document.ts";
 import { richTreePoint } from "./selection.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const isList = (node: RichHtmlNode | undefined) => node?.tagName === "UL" || node?.tagName === "OL";
 

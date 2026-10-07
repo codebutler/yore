@@ -1,7 +1,7 @@
 import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { richTreePoint } from "./selection.ts";
 
 /** Lift BRs out of selected inline ancestry, keeping text nodes and remapping

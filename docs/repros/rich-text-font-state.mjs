@@ -1,7 +1,7 @@
 // Shared font-emphasis projection versus the existing mounted browser surface.
 import { RichTextSurface } from "../../sdk/platform/renderer/dom/rich-text.ts";
 import { richTextOptions } from "../../sdk/platform/renderer/dom/rich-text-recipes.ts";
-import { parseRichHtml } from "../../sdk/gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { richFontRuns } from "../../sdk/gui/internal/rich-text/font-state.ts";
 import { buildOffsetMap } from "../../sdk/platform/text-offsets.ts";
 

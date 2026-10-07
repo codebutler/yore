@@ -1,4 +1,4 @@
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 const integer = (value: string | undefined): number | undefined => {
   const match = value?.match(/^[\t\n\f\r ]*([+-]?\d+)/);

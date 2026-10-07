@@ -275,7 +275,6 @@ function isListItem(value: unknown): value is ListViewItem {
  * @example
  * ```ts
  * import { ListView, Text, signal, type ListViewItem } from "../../sdk/gui/toolkit.ts";
- * const lines: string[] = [];
  * const picked = signal<string | null>(null);
  * const names = new ListView<string>([
  *   { id: "ada", label: "Ada", detail: "1815" },

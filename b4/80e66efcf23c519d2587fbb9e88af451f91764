@@ -1,0 +1,19 @@
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_932c71816aab83 131,135-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b480e66efcf23c519d2587fbb9e88af451f91764",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

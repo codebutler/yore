@@ -1,0 +1,34 @@
+sdk/gui/internal/focus-restore.test.ts
+  s_a6da46ca6a289a::t_06d5559326117f 1-72,76-97
+  s_a6da46ca6a289a::t_a8ffe96e600bf3 73-75
+shell/screensaver-runner-ownership.test.ts
+  s_a6da46ca6a289a::t_7feaa1d2e522ea 101
+shell/screensaver-runner.test.ts
+  s_a6da46ca6a289a::t_7feaa1d2e522ea 5-7,58,63-65
+sdk/gui/internal/input-routing-scope.ts
+  s_a6da46ca6a289a::t_e57cf0fc2b32fe 27-29
+sdk/gui/internal/input-routing-scope.test.ts
+  s_a6da46ca6a289a::t_db94ad9e8a9633 39
+sdk/gui/widget-kernel.ts
+  s_a6da46ca6a289a::t_e57cf0fc2b32fe 3681-3682
+sdk/gui/internal/focus-restore.ts
+  s_a6da46ca6a289a::t_e57cf0fc2b32fe 1-32
+shell/screensaver-runner.ts
+  s_a6da46ca6a289a::t_9072301733c4f1 23-27,207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06587099c322530393cccd44dc283828b8a993dd",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

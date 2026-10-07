@@ -101,6 +101,13 @@ not: an auto-width wrapper collapsed percentage-sized SVG images. Making the
 image itself the inline widget fixed the sizing. The expanded tests also load
 and paint images in prose and table cells with Skia.
 
+CI found one stale assertion outside the initial affected-test list: the
+SkiaText facade still expected plain preformatted text to throw. The new
+paragraph support correctly returned two measured lines. That assertion is
+now a positive contract for hard line breaks, preserved spaces and no soft
+wrapping; unsupported tab stops still fail explicitly. Font registration and
+missing-glyph behavior are separate contracts and keep their own tests.
+
 The useful test for a boundary move is the whole path. Follow the source
 through parsing, display, export and persistence, and make the second
 renderer paint it. A clean import graph alone cannot tell you whether a

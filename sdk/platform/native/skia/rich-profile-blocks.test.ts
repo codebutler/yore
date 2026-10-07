@@ -236,6 +236,17 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     // A press in a cell, below its centred text, reaches that cell.
     const short = layout.treeHit(40, 95);
     expect(JSON.stringify(short.path)).toBe(JSON.stringify(point(map.text.indexOf("Short")).path));
+    // Between two paragraphs of one cell, the nearer one is reached.
+    // ("Para one" wraps: its last line ends at its end.)
+    const one = layout.treeCaret(point(map.text.indexOf("Para one") + 8));
+    const two = layout.treeCaret(point(map.text.indexOf("Para two") + 1));
+    const gap = (one.bottom + two.top) / 2;
+    expect(JSON.stringify(layout.treeHit(one.left, gap - 2).path)).toBe(
+      JSON.stringify(point(map.text.indexOf("Para one")).path),
+    );
+    expect(JSON.stringify(layout.treeHit(one.left, gap + 2).path)).toBe(
+      JSON.stringify(point(map.text.indexOf("Para two")).path),
+    );
     // Down from a header cell goes to the cell beneath it, not the next cell.
     const down = layout.treeVertical(point(map.text.indexOf("Head") + 1), 1);
     expect(JSON.stringify(down.point.path)).toBe(

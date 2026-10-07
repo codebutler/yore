@@ -1,0 +1,42 @@
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_ab19cae79f3b41::t_6ac3ebca697990 357
+sdk/platform/font-assets.ts
+  s_ab19cae79f3b41::t_ed41e04235c653 35-38
+sdk/gui/shortcut-glyphs.test.ts
+  s_ab19cae79f3b41::t_0eedc83d2a4e63 15,20-23,32-33,35-36
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_ab19cae79f3b41::t_0eedc83d2a4e63 10-11
+  s_ab19cae79f3b41::t_fee39914afb002 61,63
+  s_ab19cae79f3b41::t_f93a6eb9a76735 1-9,12-60,62,64-83
+sdk/platform/renderer/skia-paragraph.ts
+  s_ab19cae79f3b41::t_fee39914afb002 231-232
+  s_ab19cae79f3b41::t_e26de16a681719 183-187,190-202,212-213,215-219,222-230,233-271,485,488-492,498-523,589,1480,1510
+  s_ab19cae79f3b41::t_b3e18aa2aec2cd 1034,1038-1039,1041-1044,1054-1057,1060-1081,1090
+sdk/platform/native/skia/ffi.test.ts
+  s_ab19cae79f3b41::t_6ac3ebca697990 356-362
+sdk/platform/renderer/skia-font-fallback.test.ts
+  s_ab19cae79f3b41::t_7782e64baaeb14 18-25
+sdk/platform/renderer/skia-text.ts
+  s_ab19cae79f3b41::t_54f643d073a76b 4,31-32,39
+sdk/platform/renderer/skia-text.test.ts
+  s_ab19cae79f3b41::t_6ac3ebca697990 117-123,127-129,400-403,405,545-546
+sdk/platform/renderer/native-font-collection.ts
+  s_ab19cae79f3b41::t_ed41e04235c653 5,79-83
+  s_ab19cae79f3b41::t_9e3ddeea8fd814 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb06a132a17bc247f8dc6c825c9cceb95c81d526",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

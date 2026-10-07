@@ -16,12 +16,21 @@ Tracking epic: see the issue that links this document.
 ## The rule being checked
 
 `.claude/rules/platform-layering.md`: shared code owns semantic behavior —
-activation, selection, navigation, editing, committed values, gesture meaning,
-document models, export formats, window and focus policy. Renderers realize
-state (paint, layout projection, hit testing, native capture, text shaping)
-and report closed observations. A renderer-only capability widget is justified
-only for genuinely native or vendor behavior that cannot be composed from
-primitives. A host binding supplies mechanism, never policy.
+activation, selection, navigation, editing, committed values, and logical
+focus — and renderers realize state (paint, layout projection, hit testing,
+native capture, text shaping) and report closed observations. Native
+delegation may execute a declared operation, but "does not permit a
+backend-specific copy of activation, radio-group, slider-value, navigation, or
+editing policy".
+
+This audit applies that rule more strictly than the current text does. It
+also treats document models, export formats and window policy as shared
+semantics, holds that a renderer-only capability widget is justified only for
+genuinely native or vendor behavior that cannot be composed from primitives,
+and holds that a host binding supplies mechanism, never policy. Those are
+**proposed** rules (see "Rules this audit argues for" at the end), not current
+policy; the current guide permits narrow domain capabilities such as
+`RichTextEditor`, `Sheet` and `Slide`.
 
 The good pattern exists: Text and code editing (#1400) is one TypeScript
 editing session with a DOM projection and a Skia projection. Most findings

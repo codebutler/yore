@@ -610,11 +610,13 @@ export class WidgetNode {
   }
 
   #queueTooltipSemantics(clearOwn = false): void {
-    for (let node: WidgetNode | null = this; node; node = node.parent) {
-      if (!node.state.content.tooltip && !(clearOwn && node === this)) continue;
+    const queue = (node: WidgetNode, clear = false): void => {
+      if (!node.state.content.tooltip && !clear) return;
       const { label, description } = node.#tooltipSemantics();
       node._root?.queue({ type: "semantics", id: node.id, changes: { label, description } });
-    }
+    };
+    queue(this, clearOwn);
+    for (let node = this.parent; node; node = node.parent) queue(node);
   }
 
   protected layout(changes: Partial<LayoutState>): this {

@@ -1,0 +1,19 @@
+.claude/rules/gui-apps.md
+  s_1cf87322f18567::t_791f16bd990797 889-896
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e54cc40fdc2546cdece3efb6e27cc1018240e166",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

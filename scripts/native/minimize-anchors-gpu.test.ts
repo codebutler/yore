@@ -4,7 +4,7 @@
 // icon. Before, Skia refused a `trayId` window outright, and both renderers
 // found the task button by an id string.
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { createNativeStorage, nativeControlBounds, startNativeDesktop } from "./
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
   const profile = process.argv[3]!;
+  const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.dispose();
@@ -80,6 +81,10 @@ if (import.meta.main && process.argv[2] === "child") {
     try {
       const calc = appWindows("calc")[0]!;
       minimizeWindow(calc);
+      if (screenshot) {
+        await settle(6);
+        await writeFile(screenshot, desktop.renderer.screenshot());
+      }
       await settle(40);
       assert.equal(calc.isMinimized(), true);
       near(
@@ -121,10 +126,19 @@ if (import.meta.main && process.argv[2] === "child") {
     async () => {
       const profile = await mkdtemp(join(tmpdir(), "yore-anchors-"));
       try {
-        const child = Bun.spawn([process.execPath, import.meta.path, "child", profile], {
-          stdout: "pipe",
-          stderr: "pipe",
-        });
+        const child = Bun.spawn(
+          [
+            process.execPath,
+            import.meta.path,
+            "child",
+            profile,
+            process.env.YORE_ANCHORS_SCREENSHOT ?? "",
+          ],
+          {
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
         const [exit, output, error] = await Promise.all([
           child.exited,
           new Response(child.stdout).text(),

@@ -1,0 +1,21 @@
+sdk/platform/renderer/yoga-layout.test.ts
+  s_36282c3290b7d9::t_c39522583ea4c8 19-44
+sdk/platform/renderer/yoga-layout.ts
+  s_36282c3290b7d9::t_c39522583ea4c8 309-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "506f2a2f039d7c92d96f4e1747aeef612ac6babe",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

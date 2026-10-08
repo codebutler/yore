@@ -5,6 +5,6 @@ import { Widget } from "./widget.ts";
 export class ScrollView extends Widget {
   constructor() {
     super("scroll-view", "scroll-region");
-    this.relative().flexCol().scrollY();
+    this.flexCol().scrollY();
   }
 }

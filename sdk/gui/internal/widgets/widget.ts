@@ -492,6 +492,16 @@ export const length = (value: LengthValue): Length => {
   }
 };
 
+/** Paint recipes whose widgets are positioned (`relative()`), so the
+ *  absolutely placed parts inside them are laid out against them. */
+const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
+  "scroll-region",
+  "icon-grid",
+  "select",
+  "lcd-device-shell",
+  "lcd-bezel",
+]);
+
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
@@ -520,6 +530,9 @@ export class Widget extends WidgetNode {
     super(kind);
     this.own(() => this.#cancelMotion?.());
     this.paint({ recipe });
+    // A recipe that holds absolutely placed parts (a Select's caret, a
+    // scroller's overlays) is their containing block, in every renderer.
+    if (CONTAINING_RECIPES.has(recipe)) this.relative();
   }
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */

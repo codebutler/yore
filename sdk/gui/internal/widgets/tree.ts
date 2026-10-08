@@ -471,8 +471,7 @@ export class Tree extends Widget {
   /** An empty tree. */
   constructor() {
     super("tree", "scroll-region");
-    this.relative()
-      .scroll()
+    this.scroll()
       .thinScrollbar()
       .uiFont()
       .size(14)

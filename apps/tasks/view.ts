@@ -218,7 +218,6 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       ),
     );
   const listWrap = new Box("scroll-region")
-    .relative()
     .flexCol()
     .grow()
     .minW(0)

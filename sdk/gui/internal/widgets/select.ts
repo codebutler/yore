@@ -40,8 +40,7 @@ export class Select extends Box {
       .h(14)
       .noPointer()
       .opacity(0.55);
-    this.relative()
-      .semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
+    this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
       .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))

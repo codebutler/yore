@@ -87,9 +87,9 @@ Select, and only the DOM recipe's CSS said the Select was positioned. Under
 `Static`, every chevron in Page's toolbar jumped to the toolbar's corner.
 
 The real cause was that the position lived only in a stylesheet one renderer
-reads. Select, Tree, DataTable, ScrollView, IconGrid and the LCD device now
-declare `.relative()` as layout state, which both renderers read, and the
-recipe CSS no longer carries it. The second sweep matched the first
+reads. The toolkit now positions every widget of those recipes (Select,
+the scrollers, the icon grid, the LCD device) as layout state, which both
+renderers read, and the recipe CSS no longer carries it. The second sweep matched the first
 everywhere except the clock, a blinking caret and one randomly generated
 key.
 

@@ -144,7 +144,7 @@ test("a theme change repaints without an Update", () => {
   s.canvas.dispose();
 });
 
-test("a picture (a PictureBox's pen drawing) is drawn whole in the thread, again on a theme change", async () => {
+test("a picture (a Shape's figure) is drawn whole in the thread, again on a theme change", async () => {
   const { canvasPainting } = await import("./canvas.ts");
   const s = setup(false);
   s.t.idle();

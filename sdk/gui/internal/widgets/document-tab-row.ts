@@ -5,7 +5,7 @@
 
 import { computed, effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { Dot } from "./dot.ts";
+import { Badge } from "./badge.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
@@ -55,7 +55,7 @@ export interface DocumentTabRowParts {
   readonly row: Box;
   readonly label: Text;
   readonly icon: Icon | null;
-  readonly dirty: Dot;
+  readonly dirty: Badge;
 }
 
 export function readTabTitle(tab: DocumentLayoutTab): ReadSignal<string> {
@@ -102,7 +102,8 @@ export function documentTabRow(
   // quieter, so the focused group reads at a glance.
   label.bindOpacity(computed(() => (options.active.get() && !strong.get() ? 0.8 : 1)));
   row.child(label);
-  const dot = new Dot(6)
+  const dot = new Badge()
+    .dot(6)
     .background(foregroundColor(0.75))
     .bindHidden(computed(() => !dirty.get()))
     .lineAlign("middle");

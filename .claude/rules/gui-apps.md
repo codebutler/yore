@@ -75,11 +75,15 @@ HTMLElement — using it fails the gate). What you use instead:
   `flow`: `free` (the default), `row`, `column` or `grid` (+ `gridColumns(n)`);
   every piece of text is `Text` with a `style` — `body` (the default block),
   `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
-  field's), `legend` (a Fieldset's), `section` (the small uppercase group
+  field's), `legend` (a Frame's title), `section` (the small uppercase group
   caption) and `heading1`…`heading6` (type-scale size, bold, heading role);
-  forms are `FieldGroup`/`Fieldset`; tabular markup is the `Table` family (Table/TableHead/
-  TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
-  as its reactive host). If the element you need has no named widget, ADD ONE
+  forms are `FieldGroup`, with `Frame` (`look`: a titled group box, a tinted
+  panel, a settings `section(icon, title)`, or plain) around related
+  controls; tabular markup is a `Table`, whose parts the table makes:
+  `table.head()`/`table.body()`, `section.row()`, `row.cell(text)` /
+  `row.headerCell(text)` — every part a widget to style, none placeable on
+  its own (`each()` takes `table.body()` as its reactive host, its render
+  making each row with `body.row()`). If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → the semantic `Window` exposed as
   `cx.window`: `title`, `onKey` (the key sample carries modifiers and
@@ -755,7 +759,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Toolbar` (overflows into a » menu by itself)/`Button.look("tool")` (+ `.icon()`,
   `.menu(menu)` — a menu button whose caret the renderer draws — and
   `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
-  toggle), `Spacer`, `Tabs` (a strip alone, over a body the app switches),
+  toggle), `Spacer`, `Segmented` with `variant: "strip"` or `"subtle"` (a tab
+  strip alone, over a body the app switches),
   `TabbedPane` (ONE widget since G2: a strip built from a spec array —
   trailing per-tab widget for badges — over its pages; `.pane(value, widget)`
   binds that page's visibility and parents it into the pages. Place the
@@ -766,8 +771,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   TabbedPane's pages are slots, one per tab of its Tabs row — `@wren-slot
   widget value=tabLabels Page`, a keyed slot — and Selected Tab is the page
   the designer shows). **Three looks**
-  (`variant`): `strip` — the tinted bar, the default of both `Tabs` and
-  `TabbedPane` (fixed option strips like help's Contents/Index/Search, app
+  (`variant`): `strip` — the tinted bar, the default of `TabbedPane` (and of a
+  strip `Segmented`) (fixed option strips like help's Contents/Index/Search, app
   section navigation); `panes` stays unframed. `connected` — OPT-IN
   (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
   Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
@@ -778,7 +783,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   inset it (`.p(8)` on the wrapper) so the frame does not double the window
   border. `subtle` — a light strip for
   sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
-  scribe's console, viewer's sidebar); `panes` stays unframed. A bare `Tabs`
+  scribe's console, viewer's sidebar); `panes` stays unframed. A strip `Segmented`
   has no panel to connect to, so it cannot be `connected`. (#1122 briefly made
   `connected` TabbedPane's default, which silently reframed help's rail; a
   new look is opt-in, never a changed default.) Every variant is ONE Tab stop with
@@ -843,13 +848,12 @@ platform at boot. The document menu's Undo/Redo rows use them.
   strips sharing its `mime`), don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed
   navigation/message events and no frame/document handout), `Segmented`
-  (filter tabs on a Signal),
-  `ViewToggle` (the classic `.yore-view-toggle` icon-only list/icons segmented
-  pair — bordered/tinted frame, 28px flat buttons, a divider between them;
-  Filer's toolbar and the file picker's topbar — promoted off Filer's
-  hand-rolled recipe when the file picker became a second consumer,
-  shell-migration epic #420 picker-family PR-A4, retiring
-  `css/yore-view-toggle.css`),
+  (one control for picking one of a few values, by `variant`: filter buttons
+  on a flat bar (`tabs`, the default) or as `pill`s; a tab strip over a body
+  the caller owns (`strip`, `subtle`); or `icons`, the bordered list/icons
+  view switch — 28px flat icon buttons with a divider between them, Filer's
+  toolbar and the file picker's topbar; a segment may carry an `icon` and a
+  `trailing` badge),
   `StatusBar` (the yore-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
@@ -864,7 +868,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
+  `Select` (entries with values, or the classic options face —
+  `options`/`addOption`/`sorted`/`selectedIndex` — whose values are indexes;
+  it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
+  the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
   groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
@@ -1120,14 +1127,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   **Unification-pass primitives (audit #420):** `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
   machines' fixed sidebar; defaults to a `px` rail and an UNtinted detail pane,
-  so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
-  replaces `.cls('yore-panel')` reaches; `.section(icon, title)` is the framed
-  settings/details section — thin rounded border, window colour, a glyph and
-  title band — that Machines and Executor had each hand-rolled), `StatTile` (label-above-value cell), `Text.style("section")` (the uppercase dim
+  so `detailBg` opts INTO a tint rather than out of one), `Frame` (titled bordered box: `look("panel")`
+  + `.headerBand()` replaced `.cls('yore-panel')` reaches; `.section(icon,
+  title)` is the framed settings/details section — thin rounded border,
+  window colour, a glyph and title band — that Machines and Executor had
+  each hand-rolled; the default `group` look is the titled group box), `StatTile` (label-above-value cell), `Text.style("section")` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
-  `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
-  `.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
+  `Badge.dot(size)` (round status/LED indicator — `.light()`/`.bindLight()`/
+  `.ring()`/`.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Brush next), `Button` in its five looks (`standard`; `ghost`, the chromeless inline

@@ -142,7 +142,7 @@ userControls:
           control: c_frame
     controls:
       - id: c_frame
-        type: GroupBox
+        type: Frame
         name: box
         x: 0
         y: 0

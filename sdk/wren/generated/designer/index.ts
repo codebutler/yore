@@ -17,43 +17,36 @@ import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
 import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
-import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
 import { DesignSurfaceDesign } from "./DesignSurface.ts";
 import { DockLayoutDesign } from "./DockLayout.ts";
 import { DocumentLayoutDesign } from "./DocumentLayout.ts";
 import { DocumentTabsDesign } from "./DocumentTabs.ts";
-import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
-import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FileTileDesign } from "./FileTile.ts";
 import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
+import { FrameDesign } from "./Frame.ts";
 import { GlyphDesign } from "./Glyph.ts";
-import { GroupBoxDesign } from "./GroupBox.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconGridDesign } from "./IconGrid.ts";
 import { IconGridLabelDesign } from "./IconGridLabel.ts";
 import { ImageDesign } from "./Image.ts";
-import { ImgDesign } from "./Img.ts";
 import { InputDesign } from "./Input.ts";
 import { LcdDeviceDesign } from "./LcdDevice.ts";
-import { LineDesign } from "./Line.ts";
 import { LinkDesign } from "./Link.ts";
 import { ListDetailDesign } from "./ListDetail.ts";
 import { ListViewDesign } from "./ListView.ts";
 import { MarkdownViewDesign } from "./MarkdownView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
-import { PanelDesign } from "./Panel.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
 import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
-import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
@@ -76,12 +69,6 @@ import { StatusBarDesign } from "./StatusBar.ts";
 import { StatusToggleDesign } from "./StatusToggle.ts";
 import { TabbedPaneDesign } from "./TabbedPane.ts";
 import { TableDesign } from "./Table.ts";
-import { TableBodyDesign } from "./TableBody.ts";
-import { TableCellDesign } from "./TableCell.ts";
-import { TableHeadDesign } from "./TableHead.ts";
-import { TableHeaderCellDesign } from "./TableHeaderCell.ts";
-import { TableRowDesign } from "./TableRow.ts";
-import { TabsDesign } from "./Tabs.ts";
 import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
 import { TextDesign } from "./Text.ts";
 import { TextAreaDesign } from "./TextArea.ts";
@@ -93,7 +80,6 @@ import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
-import { ViewToggleDesign } from "./ViewToggle.ts";
 import { Wasm4ConsoleDesign } from "./Wasm4Console.ts";
 import { WebViewDesign } from "./WebView.ts";
 import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
@@ -115,43 +101,36 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CodeEditorDesign,
   ColorPickerDesign,
   ColorPickerPanelDesign,
-  ComboBoxDesign,
   ConsoleDesign,
   DataTableDesign,
   DesignSurfaceDesign,
   DockLayoutDesign,
   DocumentLayoutDesign,
   DocumentTabsDesign,
-  DotDesign,
   EmptyStateDesign,
   EngineSurfaceDesign,
   FieldGroupDesign,
-  FieldsetDesign,
   FileListDesign,
   FileTileDesign,
   FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
+  FrameDesign,
   GlyphDesign,
-  GroupBoxDesign,
   IconDesign,
   IconGridDesign,
   IconGridLabelDesign,
   ImageDesign,
-  ImgDesign,
   InputDesign,
   LcdDeviceDesign,
-  LineDesign,
   LinkDesign,
   ListDetailDesign,
   ListViewDesign,
   MarkdownViewDesign,
   NavGroupDesign,
   NoticeDesign,
-  PanelDesign,
   PdfPagesDesign,
   PdfThumbnailsDesign,
-  PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,
   PropertyGridDesign,
@@ -174,12 +153,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   StatusToggleDesign,
   TabbedPaneDesign,
   TableDesign,
-  TableBodyDesign,
-  TableCellDesign,
-  TableHeadDesign,
-  TableHeaderCellDesign,
-  TableRowDesign,
-  TabsDesign,
   TerminalSurfaceDesign,
   TextDesign,
   TextAreaDesign,
@@ -191,7 +164,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TreeDesign,
   VectorCanvasDesign,
   VideoPlayerDesign,
-  ViewToggleDesign,
   Wasm4ConsoleDesign,
   WebViewDesign,
   WindowFramePreviewDesign,

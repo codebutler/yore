@@ -17,7 +17,7 @@ export const TableDesign: DesignerControl = {
     width: 40,
     height: 30,
   },
-  container: "place",
+  container: null,
   flow: null,
   slots: [],
   rows: [

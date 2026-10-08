@@ -2,11 +2,11 @@
 //
 // Every control sizes each axis one of three ways (Figma auto layout's
 // resizing modes, the toolkit's `Sizing`): Fixed (its Width / Height), Hug
-// (its content's size — VB's AutoSize; a Row, Column or GroupBox Hugs its
+// (its content's size — VB's AutoSize; a Row, Column or Frame Hugs its
 // children) or Fill (its container's space). In a Row or Box, Fill along
 // the flow shares the free space with the other Fill children and Fill
-// across it stretches. Placed at Left/Top (on the form, in a GroupBox or a
-// PictureBox), Fill stretches to the container keeping the margins it was
+// across it stretches. Placed at Left/Top (on the form, in a Frame or a
+// Box), Fill stretches to the container keeping the margins it was
 // drawn with — what anchoring to both edges used to say.
 //
 // Anchor says the rest: which ONE edge of its container a Fixed or Hug
@@ -90,7 +90,7 @@ export function modesOf(props: Readonly<Record<string, PropValue>>): ControlMode
   return { width: axisMode(props, "width"), height: axisMode(props, "height") };
 }
 
-/** The modes the layout realizes: a GroupBox or PictureBox places its
+/** The modes the layout realizes: a Frame or Box places its
  *  controls at Left/Top, so the layout cannot size it to them — the form
  *  model does (form-model.ts fitHuggingBoxes) and its Hug is laid out as
  *  that Fixed size. */

@@ -31,6 +31,7 @@ export class TabStripFill<T extends string> {
   readonly #version = signal(0);
   #options: readonly TabOption<T>[] = [];
   #tabs: Tab<T>[] = [];
+  readonly #effects: (() => void)[] = [];
 
   constructor(
     strip: Box,
@@ -53,14 +54,14 @@ export class TabStripFill<T extends string> {
       activate: (index) => this.#activate(index),
     });
     // Synchronous, so a key that selects a tab past the edge can focus it.
-    strip.own(
+    this.#own(
       effect(() => {
         current.get();
         this.#version.get();
         this.#overflow.reflow("selected");
       }),
     );
-    strip.own(
+    this.#own(
       effect(() => {
         const value = current.get();
         this.#version.get();
@@ -73,6 +74,21 @@ export class TabStripFill<T extends string> {
         this.#tabs.forEach((tab, index) => tab.tabIndex(index === at ? 0 : -1));
       }),
     );
+  }
+
+  #own(dispose: () => void): void {
+    this.#effects.push(dispose);
+    this.#strip.own(dispose);
+  }
+
+  /** Takes the tabs, the » button and the strip's effects out: the strip
+   *  is something else now (a Segmented that changed its look). */
+  dispose(): void {
+    for (const stop of this.#effects.splice(0)) stop();
+    this.#overflow.dispose();
+    for (const tab of this.#tabs) tab.dispose();
+    this.#tabs = [];
+    this.#options = [];
   }
 
   /** The tabs shown. */

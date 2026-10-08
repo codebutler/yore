@@ -158,7 +158,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .minW(104)
     .tooltip("Zoom")
     .ariaLabel("Zoom")
-    .bindOptions(zoomOptions)
+    .bindEntries(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
   const zoomInBtn = new Button("Zoom in (+)").look("icon").iconName("plus").onClick(h.onZoomIn);

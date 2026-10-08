@@ -10,13 +10,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Widget,
-  Fieldset,
   Table,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableHeaderCell,
-  TableCell,
   FormRow,
   Button,
   Checkbox,
@@ -27,7 +21,6 @@ import {
   StatusBar,
   Notice,
   Select,
-  Dot,
   DataTable,
   each,
   accentColor as accent,
@@ -38,6 +31,8 @@ import {
   transparentColor as transparent,
   Style,
   Text,
+  Badge,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { on } from "../../sdk/system/bus.ts";
@@ -241,15 +236,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   /** XP-style group box (fieldset + legend). */
   function groupBox(caption: string): Widget {
-    return new Fieldset()
-      .border(fg(0.4))
-      .padT(6)
-      .padX(10)
-      .padB(8)
-      .m(0)
-      .flexCol()
-      .gap(4)
-      .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text(caption));
+    // A little tighter than the standard group box: 10px in, 8px under.
+    return new Frame(caption).frameColor(fg(0.4)).padX(11).padB(9).gap(4);
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */
@@ -508,7 +496,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
           return {
             id: r.label,
             cells: [
-              new Dot(8).background(r.listening ? success(1) : fg(0.3)),
+              new Badge().dot(8).background(r.listening ? success(1) : fg(0.3)),
               r.label,
               r.ipv4,
               r.ipv6,
@@ -534,73 +522,51 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
-  const leasesTbody = each(
+  const leasesTable = new Table().wFull().borderCollapse().size(16);
+  const leasesHead = leasesTable.head().row();
+  for (const col of ["IP", "MAC", "Hostname"])
+    leasesHead
+      .headerCell(col)
+      .align("left")
+      .size(14)
+      .opacity(0.6)
+      .weight("normal")
+      .borderBottom(accent(0.2))
+      .padT(1)
+      .padR(5)
+      .padB(2)
+      .padL(0);
+  const leasesBody = leasesTable.body();
+  each(
     computed(() => {
       const s = vstatus.get();
       return s.leases.length ? s.leases : [LEASES_EMPTY];
     }),
     (lease) => {
-      const tr = new TableRow();
+      const tr = leasesBody.row();
       if (lease === LEASES_EMPTY) {
         // The classic .sn-leases-empty padding (6px 0) was dead — the
         // .sn-leases-table td rule (0-1-1) outranked it — so the real row
         // renders with the normal td padding, color, and bottom border.
-        return tr.child(
-          new TableCell()
-            .columnSpan(3)
-            .opacity(0.5)
-            .italic()
-            .align("center")
-            .padT(2)
-            .padR(5)
-            .padB(2)
-            .padL(0)
-            .foreground(fg(0.9))
-            .borderBottom(accent(0.08))
-            .text("No leases."),
-        );
+        tr.cell("No leases.")
+          .columnSpan(3)
+          .opacity(0.5)
+          .italic()
+          .align("center")
+          .padT(2)
+          .padR(5)
+          .padB(2)
+          .padL(0)
+          .foreground(fg(0.9))
+          .borderBottom(accent(0.08));
+        return tr;
       }
-      for (const val of [lease.ip, lease.mac, lease.hostname ?? "—"]) {
-        tr.child(
-          new TableCell()
-            .padT(2)
-            .padR(5)
-            .padB(2)
-            .padL(0)
-            .foreground(fg(0.9))
-            .borderBottom(accent(0.08))
-            .text(val),
-        );
-      }
+      for (const val of [lease.ip, lease.mac, lease.hostname ?? "—"])
+        tr.cell(val).padT(2).padR(5).padB(2).padL(0).foreground(fg(0.9)).borderBottom(accent(0.08));
       return tr;
     },
-    new TableBody(),
+    leasesBody,
   );
-
-  const leasesTable = new Table()
-    .wFull()
-    .borderCollapse()
-    .size(16)
-    .child(
-      new TableHead().child(
-        new TableRow().children(
-          ["IP", "MAC", "Hostname"].map((col) =>
-            new TableHeaderCell()
-              .align("left")
-              .size(14)
-              .opacity(0.6)
-              .weight("normal")
-              .borderBottom(accent(0.2))
-              .padT(1)
-              .padR(5)
-              .padB(2)
-              .padL(0)
-              .text(col),
-          ),
-        ),
-      ),
-    )
-    .child(leasesTbody);
 
   const lanPanel = new Box()
     .flexCol()
@@ -778,7 +744,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(6)
             .items("center")
             .mT(2)
-            .child(new Dot(8).bindLight(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
+            .child(
+              new Badge()
+                .dot(8)
+                .bindLight(computed(() => (udpCap.get().ok ? success(1) : warn(1)))),
+            )
             .child(
               new Text()
                 .style("inline")
@@ -834,7 +804,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .flexRow()
             .gap(7)
             .items("center")
-            .child(new Dot(9).bindLight(wanDotColor))
+            .child(new Badge().dot(9).bindLight(wanDotColor))
             .child(
               new Text().style("inline").size(16).foreground(fg(0.85)).bindText(wanStatusText),
             ),

@@ -30,13 +30,11 @@ import {
   Icon,
   Input,
   TextArea,
-  Tabs,
   StatusBar,
   Toolbar,
   Badge,
   Sidebar,
   SplitView,
-  Dot,
   type SidebarGroup,
   type SidebarItemContext,
   type SidebarItemSpec,
@@ -50,6 +48,7 @@ import {
   Text,
   ListView,
   type ListViewRow,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -615,7 +614,8 @@ function beaconView(
     const name = new Text().style("inline").clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Dot(6)
+        new Badge()
+          .dot(6)
           .inlineFlex()
           .mR(5)
           .lineAlign("middle")
@@ -719,7 +719,7 @@ function beaconView(
       return !readIds.has(ev.id);
     });
 
-    const dot = new Dot(7).mT(6);
+    const dot = new Badge().dot(7).mT(6);
     dot.own(effect(() => void dot.background(isUnread.get() ? accent(1) : transparent())));
 
     const title = new Text()
@@ -909,7 +909,7 @@ function beaconView(
       .child(titleInput)
       .child(
         new Box().child(
-          new Tabs(
+          new Segmented(
             [
               { value: "write", label: "Write" },
               { value: "preview", label: "Preview" },

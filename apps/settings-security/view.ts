@@ -12,13 +12,13 @@ import {
   Box,
   Select,
   Icon,
-  Panel,
   EmptyState,
   each,
   accentColor as accent,
   foregroundColor as fg,
   Style,
   Text,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
@@ -60,8 +60,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
-  function flushPanel(title: string): Panel {
-    const p = new Panel(title).padX(0).gap(4);
+  function flushPanel(title: string): Frame {
+    const p = new Frame(title).look("panel").padX(0).gap(4);
     p.titleWidget?.padX(10);
     return p;
   }

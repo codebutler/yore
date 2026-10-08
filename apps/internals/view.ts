@@ -4,7 +4,7 @@
 // unsubscribe the moment they're not visible, matching the classic app's
 // explicit mount/unmount tab controllers.
 
-import { Tabs, signal, foregroundColor as fg, type Window } from "../../sdk/gui/toolkit.ts";
+import { signal, foregroundColor as fg, type Window, Segmented } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildProcessesTab } from "./view-processes.ts";
 import { buildPerformanceTab } from "./view-performance.ts";
@@ -36,7 +36,7 @@ export function buildInternalsView(window: Window): InternalsView {
 
 function internalsView(cx: ViewCx): { root: Window } {
   const activeTab = signal("processes");
-  const tabs = new Tabs(TABS as Array<{ value: string; label: string }>)
+  const tabs = new Segmented(TABS as Array<{ value: string; label: string }>, { variant: "strip" })
     .bindValue(activeTab)
     .onChange((value) => activeTab.set(value));
 

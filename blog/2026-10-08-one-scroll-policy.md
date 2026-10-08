@@ -141,6 +141,27 @@ workbench is not registered"), and the Add/Remove list scrolls only 51px in
 Skia against 604 in the DOM. Both predate this change, and the second points
 to a ListView layout gap rather than anything in the scroll policy.
 
+## What review caught
+
+The first version decided which widgets were scrollers by reading their
+authored `overflowX`/`overflowY` in the kernel. Codex's review pointed out
+that this is not the overflow anything is drawn with. A `ScrollView` authors
+only `overflowY`, and CSS (and Skia's layout, which copies it) computes the
+other, visible axis to `auto` beside it. The Tabs strip authors nothing at
+all; its `overflowX: "auto"` comes from a recipe default. The old Skia wheel
+loop had read the realized layout, so moving the decision up had quietly
+lost sideways scrolling for both. The fix was to make `scroll-metrics` report
+the overflow each renderer realized and let the kernel choose from that. A
+test of a sideways wheel over a wide `ScrollView` fails on the earlier commit
+and passes on the fix.
+
+A second gap came up in my own review. The pressed-node anchor was guarded
+only by the kind of the *focused* widget. A terminal or an engine owns its
+keys through its own focus, so it can be pressed without ever becoming the
+kernel's focus owner, and Space pressed into it would then have scrolled the
+window around it. Keyboard scrolling now refuses any start that sits inside
+a key-owning control.
+
 ## Lessons
 
 - **Measure the platform before writing the constant.** I had the page step
@@ -150,6 +171,9 @@ to a ListView layout gap rather than anything in the scroll policy.
   better at being a wheel than anything we'd write in its place. Declaring it
   as a named native-peer executor kept the DOM unchanged and still left Skia
   with one policy to follow.
+- **Policy moved up still needs facts from below.** Authored state is what
+  a program asked for; the renderer knows what it realized. When a decision
+  moves into shared code, check which of the two the old code was reading.
 - **Test the measurement, not the mechanism.** A test that compares
   `scrollTop` across revisions catches drift that a unit test of
   `planScroll()` can't see, such as Skia's ListView extent.

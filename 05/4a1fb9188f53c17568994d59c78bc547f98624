@@ -1,0 +1,208 @@
+sdk/wren/generated/gui/engines/host.ts
+  s_1cf87322f18567::t_51e6db25165643 26-27,29-31
+sdk/gui/internal/widgets/pdf-page-view.ts
+  s_1cf87322f18567::t_51e6db25165643 15,23-29,46-48
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1cf87322f18567::t_51e6db25165643 2965-2967
+sdk/gui/engines.ts
+  s_1cf87322f18567::t_51e6db25165643 34
+sdk/platform/renderer/fixtures/vector-canvas-scene.json
+  s_1cf87322f18567::t_51e6db25165643 1-196
+sdk/platform/vendors/pdfjs.ts
+  s_1cf87322f18567::t_51e6db25165643 32,34-36,70-75,94,109,116-127,181,196-201,260,266-269,290-296,311,316-492,494
+sdk/platform/vendors/tuxracer.ts
+  s_1cf87322f18567::t_51e6db25165643 10
+sdk/platform/renderer/engine-surface-contract.ts
+  s_1cf87322f18567::t_51e6db25165643 1,3-4,6-7,43,48-50
+sdk/wren/generated/designer/EngineSurface.ts
+  s_1cf87322f18567::t_51e6db25165643 101-102,105
+sdk/gui/internal/engine-services.ts
+  s_1cf87322f18567::t_51e6db25165643 1-3,5-10,12-13
+sdk/platform/vendors/gecko-boot.ts
+  s_1cf87322f18567::t_51e6db25165643 9
+sdk/wren/generated/gui/vector/host.ts
+  s_1cf87322f18567::t_51e6db25165643 4-9,16,96-105
+apps/burst/render.test.ts
+  s_1cf87322f18567::t_51e6db25165643 2,4,49-68
+  s_1cf87322f18567::t_dd8d77278d5689 69
+sdk/gui/vector.ts
+  s_1cf87322f18567::t_51e6db25165643 25-26
+sdk/wren/generated/gui/styled-text/TextLinkState.ts
+  s_1cf87322f18567::t_51e6db25165643 1-19
+sdk/platform/vendors/doom.ts
+  s_1cf87322f18567::t_51e6db25165643 5,52-54
+sdk/platform/theme-palette.ts
+  s_1cf87322f18567::t_51e6db25165643 228-260
+sdk/gui/internal/widgets/engine-surface.ts
+  s_1cf87322f18567::t_51e6db25165643 1-3,13,15-16,38-41,70-71,73,76-91,123,130,147
+sdk/wren/generated/gui/styled-text/StyledTextState.ts
+  s_1cf87322f18567::t_51e6db25165643 1-25
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_1cf87322f18567::t_51e6db25165643 17,22-23,29-30,40,42,45,53-54
+sdk/platform/renderer/skia-api.ts
+  s_1cf87322f18567::t_51e6db25165643 123,369-371,395-400
+blog/2026-10-07-the-pdf-viewer-leaves-the-renderer.md
+  s_1cf87322f18567::t_51e6db25165643 11-12,152-212,226-229
+sdk/lib/gecko/saves.ts
+  s_1cf87322f18567::t_51e6db25165643 8
+sdk/platform/renderer/types.ts
+  s_1cf87322f18567::t_51e6db25165643 95,258,1078,1080,1084,1086,1088,1090,1092,1096,1098,1100,1102,1109,1111,1119,1121,1123,1125,1127,1134,1136,1138,1195,1428,1988-1992,2016
+sdk/platform/engine-slots.ts
+  s_1cf87322f18567::t_51e6db25165643 1,7-8
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_1cf87322f18567::t_51e6db25165643 6-8,24-25,91-132
+sdk/platform/renderer/vector-canvas-geometry.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-111
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_1cf87322f18567::t_51e6db25165643 1-614
+sdk/wren/generated/gui/vector/index.ts
+  s_1cf87322f18567::t_51e6db25165643 5,7,26,28,48,53,55
+.claude/rules/gui-apps.md
+  s_1cf87322f18567::t_51e6db25165643 889-896
+shell/engines.ts
+  s_1cf87322f18567::t_51e6db25165643 1-32
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_1cf87322f18567::t_51e6db25165643 6-7,14,17-23,44-60,73,78,88,110,117-118,142-143,157,205-207,209-213,217-221,223-228
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_1cf87322f18567::t_51e6db25165643 1-757
+sdk/platform/vendors/gecko-contract.ts
+  s_1cf87322f18567::t_51e6db25165643 1-154
+blog/2026-10-07-vector-canvas-two-renderers.md
+  s_1cf87322f18567::t_51e6db25165643 1-176
+sdk/platform/pdf.ts
+  s_1cf87322f18567::t_51e6db25165643 2-7,11-14,36-56,94-99
+sdk/wren/generated/gui/vector/VectorCanvasNode.ts
+  s_1cf87322f18567::t_51e6db25165643 6,60-61,97-100
+docs/wren/declarations/gui/styled-text.wren
+  s_1cf87322f18567::t_51e6db25165643 109-196
+sdk/gui/styled-text.ts
+  s_1cf87322f18567::t_51e6db25165643 49-57
+docs/wren/declarations/gui/vector.wren
+  s_1cf87322f18567::t_51e6db25165643 11-21,76-84,188-200
+sdk/platform/vendors/doom.test.ts
+  s_1cf87322f18567::t_51e6db25165643 40,52-53,60,68,81,87-88
+sdk/platform/renderer/skia-degradation.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-106,108-111,113-116,118-126,130-132,135-136,138-156,159-187,189-194,196-207
+  s_1cf87322f18567::t_79eb86697b0ec7 107,112,117,127-129,133-134,137,157-158,188,195
+docs/wren/SIGNATURES.md
+  s_1cf87322f18567::t_51e6db25165643 1401,1403-1406,1409-1410,2935-2977,5437-5442,5461-5467,5505-5506
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_1cf87322f18567::t_51e6db25165643 3-6,89,91-101,103-141,143-176,181,183-188,191-211
+sdk/platform/native/skia/bindings.cc
+  s_1cf87322f18567::t_51e6db25165643 571-580,895-904,906-907
+  s_1cf87322f18567::t_beb3d05745d2b0 905
+apps/doom/doom-window.ts
+  s_1cf87322f18567::t_51e6db25165643 31,283,370-372,411
+docs/wren/declarations/gui/engines.wren
+  s_1cf87322f18567::t_51e6db25165643 12,21-22,33-36,38,41-42,44-46,48-50,58-60,63
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_1cf87322f18567::t_51e6db25165643 3,63,65,73-78,81-98
+docs/renderer-capability-matrix.md
+  s_1cf87322f18567::t_51e6db25165643 120,152,183
+sdk/platform/engine-factories.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-22
+sdk/platform/engine-slots.test.ts
+  s_1cf87322f18567::t_51e6db25165643 3,6-8,11,16,18,24,29
+sdk/platform/renderer/dom/engine-surface.ts
+  s_1cf87322f18567::t_51e6db25165643 1,5,7-10,20,45,86-93,122,133,155-156,158,169,171,179-180,206-211
+sdk/platform/renderer/skia-pdf-page.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-223
+sdk/platform/renderer/skia-pdf-pages.ts
+  s_1cf87322f18567::t_51e6db25165643 1-261
+sdk/platform/renderer/skia-painter.test.ts
+  s_1cf87322f18567::t_51e6db25165643 12-13
+sdk/platform/renderer/skia-renderer.ts
+  s_1cf87322f18567::t_51e6db25165643 56-64,111,113-114,332-336,340-351,561,598,600,606-612,635,1162,1265-1267,1269,1314,1317-1318,1396-1399,1863-1864,2211-2237,3131-3267,4304,4383-4390,5096-5108,5710
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_1cf87322f18567::t_51e6db25165643 9,239-248,383-386,407-409,414
+sdk/platform/engine-factories.ts
+  s_1cf87322f18567::t_51e6db25165643 1-60
+sdk/platform/renderer/vector-canvas-svg.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-235
+sdk/wren/generated/gui/styled-text/index.ts
+  s_1cf87322f18567::t_51e6db25165643 7-11,13,17-24
+shell/boot.test.ts
+  s_1cf87322f18567::t_51e6db25165643 45,47
+shell/boot.ts
+  s_1cf87322f18567::t_51e6db25165643 18-19,106
+sdk/platform/vendors/pdfjs-shims.ts
+  s_1cf87322f18567::t_51e6db25165643 1-26
+sdk/platform/renderer/skia-capability-admission.ts
+  s_1cf87322f18567::t_3023b007267b2e 264-268,272-275,278-285
+  s_1cf87322f18567::t_51e6db25165643 1,17-18,26,33,41,48,71-77,97-100,164-168,175-176,178,211-236,241-263,269-271,276-277,286-437
+  s_1cf87322f18567::t_79eb86697b0ec7 237-240
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-666
+sdk/wren/generated/gui/vector/VectorCanvasTextContent.ts
+  s_1cf87322f18567::t_51e6db25165643 1-18
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_1cf87322f18567::t_51e6db25165643 1-241
+sdk/platform/renderer/pdf-text-geometry.ts
+  s_1cf87322f18567::t_51e6db25165643 1-136
+apps/burst/render.ts
+  s_1cf87322f18567::t_51e6db25165643 189-192,196,198
+sdk/lib/gecko/controller.ts
+  s_1cf87322f18567::t_51e6db25165643 16
+sdk/platform/renderer/skia-paragraph.ts
+  s_1cf87322f18567::t_51e6db25165643 4,51-57,476,505-512,983-1032,1572,1601-1607
+sdk/platform/vendors/gecko.ts
+  s_1cf87322f18567::t_51e6db25165643 31-32,87,448-458
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_1cf87322f18567::t_51e6db25165643 1,6,11,13-25,60-106,146-153,159-163,168,170-174,184-185,197-203,209,236-344
+sdk/lib/gecko/pickers.ts
+  s_1cf87322f18567::t_51e6db25165643 19
+sdk/platform/native/skia/vector-canvas.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-173
+sdk/wren/generated/gui/vector/Vector.ts
+  s_1cf87322f18567::t_51e6db25165643 1-22
+sdk/gui/widget-kernel.ts
+  s_1cf87322f18567::t_51e6db25165643 410,906-912
+sdk/platform/renderer/pdf-text-geometry.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-84
+sdk/platform/vendors/pdfjs-raster-worker.ts
+  s_1cf87322f18567::t_51e6db25165643 1-166
+apps/viewer/view.ts
+  s_1cf87322f18567::t_51e6db25165643 36-37,41-43,219-228,249
+sdk/platform/renderer/skia-painter.ts
+  s_1cf87322f18567::t_51e6db25165643 47,49,51,110,115-116,118-121,178-179,293-300,305-335,924,973-984
+sdk/platform/renderer/vector-canvas-fonts.test.ts
+  s_1cf87322f18567::t_51e6db25165643 1-16
+blog/feed.xml
+  s_1cf87322f18567::t_51e6db25165643 21,26-42,75-91
+  s_1cf87322f18567::t_259f96ae52aa6b 92
+sdk/platform/renderer/skia-text.ts
+  s_1cf87322f18567::t_51e6db25165643 56-61,125-148,151
+  s_1cf87322f18567::t_146db7a00aacc4 149-150,152
+sdk/platform/renderer/vector-canvas-fonts.ts
+  s_1cf87322f18567::t_51e6db25165643 1-47
+sdk/platform/native/skia/abi.h
+  s_1cf87322f18567::t_51e6db25165643 268-269,323-324
+sdk/platform/vendors/classicube.ts
+  s_1cf87322f18567::t_51e6db25165643 6
+sdk/wren/generated/gui/styled-text/TextRangeFormat.ts
+  s_1cf87322f18567::t_51e6db25165643 1-58
+sdk/platform/native/skia/ffi.ts
+  s_1cf87322f18567::t_51e6db25165643 143,217,1026-1041,1067,1169-1171
+sdk/wren/generated/gui/styled-text/TextRangeState.ts
+  s_1cf87322f18567::t_51e6db25165643 1-28
+sdk/platform/renderer/fixtures/vector-canvas-export.svg
+  s_1cf87322f18567::t_51e6db25165643 1-2
+apps/help/sdk-index.json
+  s_1cf87322f18567::t_ae21ab097cec1a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "054a1fb9188f53c17568994d59c78bc547f98624",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

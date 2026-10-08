@@ -1,6 +1,6 @@
 // Renderer-private Slide objects, shared by the author view, Play, Present and PDF.
 import type { SlideObject, SlideLayer, SlideTextRun, SlideTextEdit } from "../slide-contract.ts";
-import { attachDomTooltip } from "./dom-tooltips.ts";
+import type { TooltipHoverObservation } from "../types.ts";
 import { Color } from "../../../std/color.ts";
 import { cssColor } from "./css-color.ts";
 import { colorThemeValue } from "../color-value.ts";
@@ -139,7 +139,6 @@ export class SlideTextEditor {
   };
   #editing: EditingText | null = null;
   #savedRange: Range | null = null;
-  #tooltipDisposers: (() => void)[] = [];
 
   constructor(
     formatBar: HTMLDivElement,
@@ -148,6 +147,7 @@ export class SlideTextEditor {
     // Bar position relative to the edited element's box, keeping the
     // above/below flip.
     place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number },
+    private readonly tooltip: (hint: TooltipHoverObservation["hint"]) => void,
   ) {
     this.#formatBar = formatBar;
     this.#layer = layer;
@@ -186,7 +186,7 @@ export class SlideTextEditor {
   }
 
   stop(): void {
-    this.#clearTooltips();
+    this.tooltip(null);
     const editing = this.#editing;
     if (!editing) return;
     this.#editing = null;
@@ -195,20 +195,32 @@ export class SlideTextEditor {
     this.#formatBar.style.display = "none";
   }
 
-  #clearTooltips(): void {
-    for (const dispose of this.#tooltipDisposers.splice(0)) dispose();
-  }
-
   #showFormatBar(object: Extract<SlideObject, { kind: "text" }>): void {
-    this.#clearTooltips();
+    this.tooltip(null);
     this.#formatBar.replaceChildren();
     const button = (command: string, icon: string, title: string): HTMLButtonElement => {
       const result = document.createElement("button");
       result.type = "button";
       const name = formatButtonName(title);
       result.setAttribute("aria-label", name.ariaLabel);
-      const releaseTooltip = attachDomTooltip(result, name.tooltip);
-      if (releaseTooltip) this.#tooltipDisposers.push(releaseTooltip);
+      result.addEventListener("pointerenter", (event) => {
+        const rect = result.getBoundingClientRect();
+        this.tooltip({
+          text: name.tooltip,
+          bounds: {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            width: rect.width,
+            height: rect.height,
+          },
+          pointerType:
+            event.pointerType === "touch" ? "touch" : event.pointerType === "pen" ? "pen" : "mouse",
+        });
+      });
+      result.addEventListener("pointerleave", () => this.tooltip(null));
+      result.addEventListener("pointerdown", () => this.tooltip(null));
       const glyph = document.createElement("span");
       glyph.className = "px-icon " + icon;
       result.append(glyph);

@@ -117,7 +117,10 @@ export function createBrowserUiServices(
         },
       },
       links: { open: (href) => openLink(href) },
-      pointer: { read: () => pointerAt },
+      pointer: {
+        read: () => pointerAt,
+        coarse: () => view.matchMedia("(pointer: coarse)").matches,
+      },
       fonts: {
         ready: async (families) => {
           assertLive();

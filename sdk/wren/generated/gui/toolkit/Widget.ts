@@ -289,6 +289,7 @@ export const Widget = defineClass("Widget", {
     role: method(
       {
         role: t.enum([
+          "tooltip",
           "button",
           "checkbox",
           "dialog",

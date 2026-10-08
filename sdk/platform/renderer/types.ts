@@ -1138,7 +1138,8 @@ export interface ContentState {
   readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
-  readonly externalHref?: string;
+  /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
+  readonly linkHref?: string;
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
@@ -1291,6 +1292,7 @@ export interface ControlState {
 
 export interface SemanticsState {
   readonly role?:
+    | "tooltip"
     | "button"
     | "checkbox"
     | "dialog"
@@ -2441,7 +2443,19 @@ export interface HeldKeyOperationReceipt {
   readonly operation: number;
 }
 
+/** Hover over a renderer-owned subcontrol (for example an editor's format bar).
+ * The renderer reports geometry; shared UI owns all tooltip behavior. */
+export interface TooltipHoverObservation {
+  readonly id: WidgetId;
+  readonly hint: {
+    readonly text: string;
+    readonly bounds: Rect;
+    readonly pointerType: "mouse" | "pen" | "touch" | "unknown";
+  } | null;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  tooltip(observation: TooltipHoverObservation): void;
   /** Attach one projection to the mounted shared rich-text owner. */
   attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */

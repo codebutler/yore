@@ -386,6 +386,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
+  if (type === "code-editor-hover-position") return "codeEditorHoverPosition";
+  if (type === "code-editor-chrome") return "codeEditorChrome";
   if (type === "code-editor-change") return "codeEditorChange";
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
@@ -803,6 +805,25 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
+  }
+
+  protected onCodeEditorHoverPositionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover-position" }>>,
+  ): this {
+    return this.#on("code-editor-hover-position", handler, "bubble");
+  }
+
+  protected onCodeEditorChromeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-chrome" }>>,
+  ): this {
+    return this.#on("code-editor-chrome", handler, "bubble");
+  }
+
+  protected applyEditing(request: EditingRequest): EditingPresentation {
+    if (!this._root) throw new Error("widget is not mounted");
+    const view = this._root.editing(this.id, request);
+    this._root.queue({ type: "content", id: this.id, changes: {} });
+    return view;
   }
 
   protected onCodeEditorChangeEvent(
@@ -2254,9 +2275,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const inputs: WidgetHostInputSink = {
       event: eventSink,
       attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
-      editing: (id, request) => this.#editing(id, request),
+      editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         await this.#editors.get(id)!.session.prepareNavigation(right, extend);
       },
       retireEditingWork: (work) => {
@@ -2264,7 +2285,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         this.environment.retirement.own(work);
       },
       prepareEditingPointer: async (id, session, offset) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         return this.#editors.get(id)!.session.pointerRuns(offset);
       },
       editingFocused: (id) => {
@@ -4534,7 +4555,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     } satisfies RichEditingHost);
   }
 
-  #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation {
     const node = this.#find(id);
     if (!node || this.#stopped || node._root !== this)
       throw new Error("Editing input targets an inactive widget");
@@ -4560,7 +4581,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           authored,
           (input) => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
-              this.#editing(id, { input });
+              this.editing(id, { input });
           },
           () => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)

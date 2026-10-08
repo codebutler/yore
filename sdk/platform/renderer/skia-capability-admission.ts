@@ -15,8 +15,7 @@ export type SkiaUnsupportedDomainKind =
   | "sheet"
   | "slide"
   | "slide-object"
-  | "slide-paint-layer"
-  | "vector-canvas";
+  | "slide-paint-layer";
 
 export type SkiaRequiredCapability =
   | "assistant-character-surface"
@@ -31,8 +30,7 @@ export type SkiaRequiredCapability =
   | "flash-surface"
   | "wasm4-surface"
   | "sheet-surface"
-  | "slide-surface"
-  | "vector-canvas-surface";
+  | "slide-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:assistant-character"
@@ -47,8 +45,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:flash"
   | "native-runtime:wasm4"
   | "native-editor:sheet"
-  | "native-editor:slide"
-  | "native-editor:vector-canvas";
+  | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -101,10 +98,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   // card's objects were invisible with no error (renderer-boundary audit A2).
   "slide-object": { required: "slide-surface", owner: "native-editor:slide" },
   "slide-paint-layer": { required: "slide-surface", owner: "native-editor:slide" },
-  "vector-canvas": {
-    required: "vector-canvas-surface",
-    owner: "native-editor:vector-canvas",
-  },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -293,9 +286,13 @@ export const SKIA_RECIPE_DISPOSITION = {
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */
-export type SkiaMissingCapability = "recipe-paint";
+export type SkiaMissingCapability =
+  /** The recipe's look: the widget paints as a plain box. */
+  | "recipe-paint"
+  /** A VectorCanvas text shape the shaper refused: it is left out. */
+  | "vector-text";
 
-export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch";
+export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch" | "paint";
 
 export interface SkiaDegradation {
   readonly type: "degraded-renderer-capability";
@@ -372,15 +369,25 @@ export function diagnoseSkiaPatches(
 
 const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
+  "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
-  const what = `paint recipe "${value.recipe}"`;
+  const what = value.missing === "recipe-paint" ? `paint recipe "${value.recipe}"` : "text";
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
+}
+
+/** A gap found while painting (a VectorCanvas text the shaper refused). */
+export function skiaPaintDegradation(
+  id: WidgetId,
+  kind: WidgetKind,
+  missing: SkiaMissingCapability,
+): SkiaDegradation {
+  return degradation("paint", id, kind, missing);
 }
 
 export type SkiaDegradationSink = (value: SkiaDegradation) => void;

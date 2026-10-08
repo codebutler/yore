@@ -37,6 +37,7 @@ function setup() {
   const statuses: string[] = [];
   const canvas = { style: {} } as unknown as HTMLCanvasElement;
   const engine = createDoomEngine(canvas, {
+    surfaceId: "test",
     onStatus: (message) => statuses.push(message),
     onOverlay: () => {},
     onLocation: () => {},
@@ -48,15 +49,15 @@ function setup() {
 
 test("DOOM boots with the load's policy, or the shareware episode without one", async () => {
   const { engine, statuses } = setup();
-  const loading = engine.load({ url: "doom://host", doom: { extraArgs: ["-server"] } });
-  expect(boots).toEqual([{ extraArgs: ["-server"], useUserWads: undefined }]);
+  const loading = engine.load({ url: "doom://host", arguments: ["-server"] });
+  expect(boots).toEqual([{ extraArgs: ["-server"], useUserWads: false }]);
   finishBoot!();
   await loading;
   expect(statuses).toEqual(["Ready"]);
 
   const second = setup();
   const bare = second.engine.load({ url: "doom://sp" });
-  expect(boots).toEqual([{ extraArgs: [], useUserWads: undefined }]);
+  expect(boots).toEqual([{ extraArgs: [], useUserWads: false }]);
   finishBoot!();
   await bare;
 });
@@ -64,7 +65,7 @@ test("DOOM boots with the load's policy, or the shareware episode without one", 
 test("DOOM runs once: a load while it boots waits, a load once it runs is refused", async () => {
   const { engine } = setup();
   const first = engine.load({ url: "doom://sp" });
-  const during = engine.load({ url: "doom://join", doom: { extraArgs: ["-connect", "1"] } });
+  const during = engine.load({ url: "doom://join", arguments: ["-connect", "1"] });
   finishBoot!();
   await Promise.all([first, during]);
   await engine.load({ url: "doom://host" });
@@ -77,14 +78,14 @@ test("DOOM's reload replays the last load after a failed boot; before any load i
   await engine.reload();
   expect(boots).toHaveLength(0);
 
-  const failing = engine.load({ url: "doom://sp", doom: { extraArgs: ["-warp", "1"] } });
+  const failing = engine.load({ url: "doom://sp", arguments: ["-warp", "1"] });
   failBoot!(new Error("wasm missing"));
   await expect(failing).rejects.toThrow("wasm missing");
 
   const again = engine.reload();
   expect(boots).toEqual([
-    { extraArgs: ["-warp", "1"], useUserWads: undefined },
-    { extraArgs: ["-warp", "1"], useUserWads: undefined },
+    { extraArgs: ["-warp", "1"], useUserWads: false },
+    { extraArgs: ["-warp", "1"], useUserWads: false },
   ]);
   finishBoot!();
   await again;

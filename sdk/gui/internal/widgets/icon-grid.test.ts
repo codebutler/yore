@@ -3,6 +3,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
+import { IconGridLabel } from "./icon-grid-label.ts";
 import { type Widget, accentColor, transparentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
 
@@ -123,4 +124,18 @@ test("IconGrid is one Tab stop with one focus ring: its own, or the selected til
 
   grid.clear();
   expect(ring(grid)).toEqual(own);
+});
+
+test("an icon tile's name follows tileWidth set after it", () => {
+  const grid = new IconGrid().iconTile({ id: "a", icon: "file", label: "A long name" });
+  const label = () => {
+    const walk = (w: Widget): Widget | null =>
+      w instanceof IconGridLabel
+        ? w
+        : ((w.childNodes as Widget[]).map(walk).find((x) => x !== null) ?? null);
+    return walk(grid)!;
+  };
+  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 72 });
+  grid.tileWidth(48);
+  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 40 });
 });

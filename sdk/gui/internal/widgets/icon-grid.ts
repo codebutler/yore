@@ -165,6 +165,8 @@ export class IconGrid extends Widget {
   readonly #emptyContextCallbacks: Array<(point: IconGridPoint) => void> = [];
   #selection = new Set<string>();
   #tileWidth = 80;
+  /** The names `iconTile` made, so they follow `tileWidth`. */
+  #iconLabels: IconGridLabel[] = [];
   #marquee: IconGridMarquee | null = null;
   #ownRing: boolean | null = null;
 
@@ -211,6 +213,8 @@ export class IconGrid extends Widget {
     this.#tileWidth = px;
     this.gridAutoFill(px);
     for (const record of this.#records.values()) record.tile.w(px);
+    this.#iconLabels = this.#iconLabels.filter((label) => label.lifecycle !== "disposed");
+    for (const label of this.#iconLabels) label.maxW(px - 8);
     return this;
   }
 
@@ -234,6 +238,11 @@ export class IconGrid extends Widget {
 
   /** Adds a tile of an icon over its name. */
   iconTile(opts: IconGridIconTileOptions): this {
+    const label = new IconGridLabel(opts.label)
+      .maxW(this.#tileWidth - 8)
+      .lineHeight(1.1)
+      .textAlign("center")
+      .wordBreak("break-word");
     const content = new Text()
       .style("inline")
       .flexCol()
@@ -241,13 +250,8 @@ export class IconGrid extends Widget {
       .gap(4)
       .size(15)
       .child(new Icon(opts.icon).w(32).h(32))
-      .child(
-        new IconGridLabel(opts.label)
-          .maxW(this.#tileWidth - 8)
-          .lineHeight(1.1)
-          .textAlign("center")
-          .wordBreak("break-word"),
-      );
+      .child(label);
+    this.#iconLabels.push(label);
     return this.tile(content, opts);
   }
 
@@ -341,6 +345,7 @@ export class IconGrid extends Widget {
     this.#finishMarquee();
     for (const record of this.#records.values()) record.tile.dispose();
     this.#records.clear();
+    this.#iconLabels = [];
     this.#selection.clear();
     this.#syncFocusRing();
     this.#count.set(0);

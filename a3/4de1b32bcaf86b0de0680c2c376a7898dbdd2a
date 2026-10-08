@@ -1,0 +1,19 @@
+blog/2026-10-08-engines-without-app-names.md
+  s_e44117de2462f0::t_6833d4dc4592cd 6,70-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a34de1b32bcaf86b0de0680c2c376a7898dbdd2a",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

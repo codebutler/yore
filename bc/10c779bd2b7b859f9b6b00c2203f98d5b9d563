@@ -1,0 +1,19 @@
+docs/renderer-capability-matrix.md
+  s_1cf87322f18567::t_d916e8250f1467 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc10c779bd2b7b859f9b6b00c2203f98d5b9d563",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

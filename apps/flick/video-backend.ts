@@ -16,7 +16,7 @@ export interface VideoBackendOpts {
 }
 
 export function createVideoBackend({ stage, callbacks }: VideoBackendOpts): PlaybackBackend {
-  const media = new VideoPlayer().controls(false).pixelated(false).fit("contain");
+  const media = new VideoPlayer().pixelated(false).fit("contain");
   stage.replaceChildren([media]);
   media
     .onLoaded(() => callbacks.onLoaded?.())

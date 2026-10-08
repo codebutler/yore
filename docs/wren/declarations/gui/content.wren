@@ -831,9 +831,37 @@ class WebView is Widget {
   onMessage(fn as Fn(WebViewMessageEvent))
 }
 
+// Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns
+// playback; disposing the controls releases only their subscriptions. Space
+// toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The
+// volume slider keeps its own standard slider keyboard behavior.
+class MediaControls is Box {
+  // Controls a player without taking ownership of its lifetime.
+  construct new()
+
+  // Controls a player without taking ownership of its lifetime.
+  construct new(player as MediaPlayer)
+
+  // Pair these controls with a player. Neither widget owns the other's
+  // lifetime.
+  player(value as MediaPlayer) as MediaControls
+}
+
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
 // pause, seek), and the playback clock as events.
 class MediaPlayer is Widget {
+  // Playback volume, from silent (0) to full (1).
+  volume as Num
+
+  // Playback volume, from silent (0) to full (1).
+  volume=(value as Num)
+
+  // Silence playback without changing its volume.
+  muted as Bool
+
+  // Silence playback without changing its volume.
+  muted=(value as Bool)
+
   // Plays from this address (null: nothing loaded).
   source() as MediaPlayer
 
@@ -843,11 +871,17 @@ class MediaPlayer is Widget {
   // Follows a signal with the source address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as MediaPlayer
 
-  // Shows the player's own controls (play, the seek bar, volume).
-  controls() as MediaPlayer
+  // Playback volume, from silent (0) to full (1).
+  volume(value as Num) as MediaPlayer
 
-  // Shows the player's own controls (play, the seek bar, volume).
-  controls(value as Bool) as MediaPlayer
+  // Current volume; reactive when read inside an effect.
+  getVolume() as Num
+
+  // Silence playback without changing its volume.
+  muted(value as Bool) as MediaPlayer
+
+  // Whether playback is muted; reactive when read inside an effect.
+  isMuted() as Bool
 
   // Loads an address (the same as `source`), finishing once it is set.
   load(url as String)
@@ -881,13 +915,15 @@ class MediaPlayer is Widget {
   onPlayingChange(fn as Fn(MediaPlayerPlayingChangeEvent))
 }
 
-// Plays a sound file, with the player's own controls.
+// Plays a sound file, with playback controls supplied separately by
+// `MediaControls`.
 class AudioPlayer is MediaPlayer {
   // A player with nothing loaded.
   construct new()
 }
 
-// Plays a video, scaled to fit its box, with the player's own controls.
+// Plays a video, scaled to fit its box, with playback controls supplied
+// separately by `MediaControls`.
 class VideoPlayer is MediaPlayer {
   // A player with nothing loaded; the picture fits inside its box.
   construct new()

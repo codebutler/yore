@@ -22,7 +22,8 @@
 // without a stylesheet/adoption path.
 
 import { Style } from "./internal/style.ts";
-import { Box, accentColor as accent, type DragSample } from "./toolkit.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { accentColor as accent, type DragSample } from "./internal/widgets/widget.ts";
 
 export class SeekBar extends Box {
   private readonly fillElement: Box;

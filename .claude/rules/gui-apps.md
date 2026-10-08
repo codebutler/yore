@@ -866,8 +866,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Progress` (+ `.chunky()`),
   `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
-  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
-  groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
+  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
+  `MediaControls` (shared play/pause, SeekBar, clock, mute and volume chrome), `CameraSource` (renderer-owned camera acquisition; shows the
   live picture, and `frame()` is a drawable frame capability with live
   dimensions, never a video node or MediaStream — Cam hides the source and
   draws filtered frames), `Wasm4Console` (renderer-owned WASM-4 launcher/player;

@@ -1,6 +1,6 @@
 // Retained MediaPlayer widget (#950).
 
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 /**
@@ -9,9 +9,11 @@ import { Widget } from "./widget.ts";
  */
 export class MediaPlayer extends Widget {
   #requestSequence = 0;
-  #currentTime = 0;
-  #duration = 0;
-  #playing = false;
+  #currentTime = signal(0);
+  #duration = signal(0);
+  #playing = signal(false);
+  #volume = signal(1);
+  #muted = signal(false);
   readonly #playRequests = new Map<
     number,
     { resolve: () => void; reject: (error: Error) => void }
@@ -20,13 +22,13 @@ export class MediaPlayer extends Widget {
   /** A player of one media type; make an `AudioPlayer` or `VideoPlayer`. */
   protected constructor(readonly mediaType: "audio" | "video") {
     super("media-player");
-    this.content({ mediaType, mediaControls: true });
+    this.content({ mediaType, mediaVolume: 1, mediaMuted: false });
     this.onMediaTimeEvent((event) => {
-      this.#currentTime = event.currentTime;
-      this.#duration = event.duration;
+      this.#currentTime.set(event.currentTime);
+      this.#duration.set(event.duration);
     });
     this.onMediaPlayingEvent((event) => {
-      this.#playing = event.playing;
+      this.#playing.set(event.playing);
     });
     this.onMediaPlayResultEvent((event) => {
       const request = this.#playRequests.get(event.requestId);
@@ -45,6 +47,11 @@ export class MediaPlayer extends Widget {
 
   /** Plays from this address (null: nothing loaded). */
   source(value: string | null): this {
+    if (this.state.content.mediaSource === (value ?? undefined)) return this;
+    if (this.#playing.get()) this.pause();
+    this.#playing.set(false);
+    this.#currentTime.set(0);
+    this.#duration.set(0);
     return this.content({ mediaSource: value ?? undefined });
   }
 
@@ -53,9 +60,27 @@ export class MediaPlayer extends Widget {
     return this.own(effect(() => this.source(value.get())));
   }
 
-  /** Shows the player's own controls (play, the seek bar, volume). */
-  controls(value = true): this {
-    return this.content({ mediaControls: value });
+  /** Playback volume, from silent (0) to full (1). */
+  volume(value: number): this {
+    const volume = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
+    this.#volume.set(volume);
+    return this.content({ mediaVolume: volume });
+  }
+
+  /** Current volume; reactive when read inside an effect. */
+  getVolume(): number {
+    return this.#volume.get();
+  }
+
+  /** Silence playback without changing its volume. */
+  muted(value: boolean): this {
+    this.#muted.set(value);
+    return this.content({ mediaMuted: value });
+  }
+
+  /** Whether playback is muted; reactive when read inside an effect. */
+  isMuted(): boolean {
+    return this.#muted.get();
   }
 
   /** Loads an address (the same as `source`), finishing once it is set. */
@@ -114,17 +139,17 @@ export class MediaPlayer extends Widget {
 
   /** Whether it is playing now. */
   isPlaying(): boolean {
-    return this.#playing;
+    return this.#playing.get();
   }
 
   /** The playhead's time, in seconds. */
   currentTime(): number {
-    return this.#currentTime;
+    return this.#currentTime.get();
   }
 
   /** The media's length in seconds (0 until it is known). */
   duration(): number {
-    return this.#duration;
+    return this.#duration.get();
   }
 
   /**

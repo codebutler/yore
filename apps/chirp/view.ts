@@ -21,6 +21,7 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
+  MediaControls,
   each,
   em,
   accentColor as accent,
@@ -305,10 +306,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.child(new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4));
+        slot.child(
+          mediaSlot(new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4)),
+        );
         mediaUrls.add(url);
       } else if (kind === "audio") {
-        slot.child(new AudioPlayer().source(url).w(percent(100)).maxW(360));
+        slot.child(mediaSlot(new AudioPlayer().source(url)));
         mediaUrls.add(url);
       } else {
         const img = new Img().src(url).maxW(percent(100)).maxH(320).rounded(4).cursor("zoom-in");
@@ -585,13 +588,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     const kind = mediaKind(mime);
     if (kind === "video")
       return mediaSlot(new VideoPlayer().source(url).maxW(120).maxH(120).border(fg(0.2)));
-    if (kind === "audio") return mediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
+    if (kind === "audio") return mediaSlot(new AudioPlayer().source(url));
     return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
   }
 
   function mediaSlot(media: MediaPlayer): Box {
-    const slot = new Box();
-    slot.child(media);
+    const slot = new Box().flexCol().gap(4).wFull().maxW(480);
+    if (media.mediaType === "audio") media.h(0);
+    slot.child(media).child(new MediaControls(media));
     return slot;
   }
 

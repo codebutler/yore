@@ -1133,7 +1133,8 @@ export interface ContentState {
   readonly imageLoading?: "lazy" | "eager";
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
-  readonly mediaControls?: boolean;
+  readonly mediaVolume?: number;
+  readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
   readonly cameraSource?: boolean;

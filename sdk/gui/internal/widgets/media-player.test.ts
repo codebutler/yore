@@ -4,7 +4,7 @@ import { VideoPlayer } from "./video-player.ts";
 
 test("media player exposes playback as value commands and events", async () => {
   const renderer = new RecordingRenderer();
-  const player = new VideoPlayer().controls(false).pixelated(false);
+  const player = new VideoPlayer().pixelated(false);
   const events: unknown[] = [];
   player
     .onLoaded(() => events.push("loaded"))

@@ -474,15 +474,29 @@ A web page in a box: an address or an HTML document, sandboxed. Links and form s
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
 - `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
+## MediaControls (class is Box, import "gui/content")
+
+Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playback; disposing the controls releases only their subscriptions. Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The volume slider keeps its own standard slider keyboard behavior.
+
+- `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
+- `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
+- `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+
 ## MediaPlayer (class is Widget, import "gui/content")
 
 What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
 
+- `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
+- `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
+- `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
+- `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
 - `source(_)` → `gui/content.MediaPlayer.source` — `source(value as String)`. Plays from this address (null: nothing loaded).
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
-- `controls()` → `gui/content.MediaPlayer.controls` — `controls()`. Shows the player's own controls (play, the seek bar, volume).
-- `controls(_)` → `gui/content.MediaPlayer.controls` — `controls(value as Bool)`. Shows the player's own controls (play, the seek bar, volume).
+- `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
+- `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.
+- `muted(_)` → `gui/content.MediaPlayer.muted` — `muted(value as Bool)`. Silence playback without changing its volume.
+- `isMuted()` → `gui/content.MediaPlayer.isMuted` — `isMuted() as Bool`. Whether playback is muted; reactive when read inside an effect.
 - `load(_)` → `gui/content.MediaPlayer.load` — `load(url as String)`. Loads an address (the same as `source`), finishing once it is set.
 - `play()` → `gui/content.MediaPlayer.play` — `play()`. Starts playing; finishes when playback has started, or fails with why it could not (the player is not on screen, the media will not play).
 - `pause()` → `gui/content.MediaPlayer.pause` — `pause()`. Pauses playback.
@@ -496,13 +510,13 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 
 ## AudioPlayer (class is MediaPlayer, import "gui/content")
 
-Plays a sound file, with the player's own controls.
+Plays a sound file, with playback controls supplied separately by `MediaControls`.
 
 - `static new()` (Wren) — `new()`. A player with nothing loaded.
 
 ## VideoPlayer (class is MediaPlayer, import "gui/content")
 
-Plays a video, scaled to fit its box, with the player's own controls.
+Plays a video, scaled to fit its box, with playback controls supplied separately by `MediaControls`.
 
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).

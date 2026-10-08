@@ -1,0 +1,90 @@
+import { expect, test } from "bun:test";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { Box } from "./box.ts";
+import { MediaControls } from "./media-controls.ts";
+import { VideoPlayer } from "./video-player.ts";
+import type { WidgetId } from "../../../platform/renderer/types.ts";
+
+function key(
+  renderer: RecordingRenderer,
+  id: WidgetId,
+  key: string,
+  kind: "down" | "up" = "down",
+  repeat = false,
+) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind,
+    key,
+    code: key,
+    repeat,
+    composing: false,
+    modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+  });
+}
+function fixture() {
+  const renderer = new RecordingRenderer();
+  const player = new VideoPlayer().source("test.mp4");
+  const controls = new MediaControls(player);
+  const root = new Box().children([player, controls]);
+  root.mount(renderer, "media-controls");
+  const [play, seek, clock, mute, volume] = controls.childNodes[0].childNodes;
+  return { renderer, player, controls, root, play, seek, clock, mute, volume };
+}
+
+test("controls follow the player's clock and playback; seeking clamps and Space never repeats", async () => {
+  const { renderer, player, root, play, seek, clock } = fixture();
+  renderer.emit({ type: "media-time", id: player.id, currentTime: 58, duration: 60 });
+  renderer.emit({ type: "media-playing", id: player.id, playing: true });
+  expect(play.state.content.text).toBe("Pause");
+  expect(clock.state.content.text).toBe("0:58 / 1:00");
+  expect(seek.state.semantics.valueNow).toBe(58000);
+  key(renderer, seek.id, "ArrowRight");
+  expect(renderer.commands.at(-1)?.action).toEqual({ type: "seek", seconds: 60 });
+  key(renderer, seek.id, "Home");
+  expect(renderer.commands.at(-1)?.action).toEqual({ type: "seek", seconds: 0 });
+  key(renderer, seek.id, " ");
+  expect(renderer.commands.at(-1)?.action).toEqual({ type: "pause" });
+  const count = renderer.commands.length;
+  key(renderer, seek.id, " ", "down", true);
+  key(renderer, seek.id, " ", "up");
+  expect(renderer.commands.length).toBe(count);
+  renderer.emit({ type: "media-playing", id: player.id, playing: false });
+  key(renderer, seek.id, " ");
+  const request = renderer.commands.at(-1)!.action;
+  expect(request.type).toBe("play");
+  renderer.emit({
+    type: "media-play-result",
+    id: player.id,
+    requestId: request.requestId,
+    error: "Unsupported media",
+  });
+  await Promise.resolve();
+  expect(root.childNodes[1].childNodes[1].state.content.text).toBe("Unsupported media");
+  root.dispose();
+});
+
+test("volume is retained, clamped, and independently muted; source changes reset transport", () => {
+  const { renderer, player, controls, root, seek, volume, mute, clock } = fixture();
+  player.volume(0.4).muted(true);
+  expect(volume.state.control.value).toBe("40");
+  expect(mute.state.content.text).toBe("Unmute");
+  key(renderer, seek.id, "ArrowUp");
+  expect(player.getVolume()).toBeCloseTo(0.45);
+  expect(player.isMuted()).toBe(false);
+  player.volume(2);
+  expect(player.state.content.mediaVolume).toBe(1);
+  player.volume(-2);
+  expect(player.state.content.mediaVolume).toBe(0);
+  renderer.emit({ type: "media-time", id: player.id, currentTime: 20, duration: 60 });
+  renderer.emit({ type: "media-playing", id: player.id, playing: true });
+  player.source(null);
+  expect(player.isPlaying()).toBe(false);
+  expect(clock.state.content.text).toBe("0:00 / 0:00");
+  expect(seek.state.semantics.valueMax).toBe(0);
+  controls.dispose();
+  player.volume(0.8);
+  expect(volume.state.control.value).toBe("0");
+  root.dispose();
+});

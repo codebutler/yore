@@ -120,6 +120,10 @@ Labels already differ: "Previous / Replace all / Match case" vs
 **Fix:** build the chrome from `Input`, `Checkbox`, `Button` and a
 `SelectList` in a `Popover` (`openQuickOpen` is already that shape). Renderers
 paint text, gutters and overlays only.
+**Resolution (#1516):** `CodeEditor` owns `EditorChromeWidgets`, composed from
+Input, Checkbox, Button, Text and ListView (the current replacement for
+SelectList). DOM and Skia report closed state/caret/pane values. Both hand-built
+chrome copies and the session's nested find/go-to-line field models are removed.
 
 ### A6. `terminal-surface`
 The VT model, scrollback, search, OSC 133 marks and notifications live in

@@ -1,4 +1,5 @@
 import { notify } from "../../sdk/system/notify.ts";
+import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
@@ -241,6 +242,8 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         .tooltip(model.name)
         .ariaLabel(model.name)
         .children([glyph, label]);
+      // Wallpapers and desktop games keep clear of the icons.
+      tile.own(publishDesktopObstacle("icon", tile));
       tile.onClick((event) => {
         select(model.id);
         if (event.pointerType === "touch") model.onOpen();

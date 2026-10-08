@@ -1,4 +1,5 @@
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
+import { setWindowTrayAnchor } from "./minimize-anchors.ts";
 import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import type {
   WindowPresentationPeer,
@@ -31,17 +32,32 @@ import type { DocumentCfg } from "../../documents/model.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
-  /** The sole host responsibility: realize one semantic root. Browser
-   * implementations may be async only because the DOM renderer is loaded
-   * lazily to keep importing this shared transaction headless-safe. */
+  /** Realize one semantic root. Browser implementations may be async only
+   * because the DOM renderer is loaded lazily to keep importing this shared
+   * transaction headless-safe. */
   mountWindow(appWindow: Window, presentation?: WindowManifest): UiMount | Promise<UiMount>;
   presentWindow?(appWindow: Window, request: WindowPresentationRequest): WindowPresentationPeer;
+  /** The window system has registered `appWindow`: the host binds whatever
+   * it keeps beside the window (the DOM frame's observers). */
+  attachWindow(appWindow: Window): void;
+  /** Settles when windows may appear: the browser's font-ready batch, the
+   * desktop's fonts elsewhere. A window mounted earlier waits for it. */
+  revealReady(): Promise<void>;
+}
+
+/** The root every host without a presentation layer of its own uses: the
+ * environment mounts the window, and it may appear once the fonts are ready. */
+export function environmentRootHost(environment: UiEnvironment): DesktopRootHost {
+  return Object.freeze({
+    mountWindow: (appWindow: Window) => environment.mount(appWindow),
+    attachWindow() {},
+    revealReady: () => environment.services.fonts.ready(["ui", "mono", "display"]),
+  });
 }
 
 export interface NormalWindowAdmissionRequest {
   readonly center: boolean;
   readonly persistentGeometry: boolean;
-  readonly trayTarget: boolean;
 }
 
 export interface NormalWindowPresentationRequest {
@@ -62,7 +78,7 @@ export interface NormalWindowPresentationRequest {
 }
 
 export interface DesktopWindowComposition {
-  readonly host: DesktopRootHost;
+  readonly host: Pick<DesktopRootHost, "mountWindow" | "presentWindow">;
   readonly admission: {
     admitWindow(request: NormalWindowAdmissionRequest): void;
   };
@@ -110,13 +126,7 @@ export function environmentDesktopWindowComposition(
       mountWindow: (appWindow: Window) => environment.mount(appWindow),
     }),
     admission: Object.freeze({
-      admitWindow(request: NormalWindowAdmissionRequest) {
-        const unsupported = [request.trayTarget ? "trayId" : null].filter(
-          (value): value is string => value !== null,
-        );
-        if (unsupported.length)
-          throw new Error(`Desktop window composition does not provide: ${unsupported.join(", ")}`);
-      },
+      admitWindow() {},
     }),
     presentation: Object.freeze({
       mobile,
@@ -162,7 +172,6 @@ function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionReques
   return Object.freeze({
     center: manifest.center !== undefined,
     persistentGeometry: manifest.rememberGeom !== undefined,
-    trayTarget: !!manifest.trayId,
   });
 }
 
@@ -389,10 +398,11 @@ export function createSemanticWindowMounts(
       frameSystem(appWindow).configure({
         app: manifest.app,
         instanceKey: manifest.instanceKey,
-        trayId: manifest.trayId,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
+      // A tray-resident window minimizes into its tray icon.
+      setWindowTrayAnchor(appWindow, manifest.trayId);
       // A document window's own close (onClose) runs after the document
       // chrome has asked about a draft (closeDocumentWindow hands it back).
       setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));

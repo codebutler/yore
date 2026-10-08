@@ -5,13 +5,8 @@ import "./bootstrap-storage.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
 import "./bootstrap-pdf.ts";
-import { startDesktop } from "./boot.ts";
+import { runDesktop } from "./run-desktop.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.
-
-// Global crash screen — registers window 'error' + 'unhandledrejection'
-// handlers. Loaded first so it covers faults thrown during the rest of
-// the bootstrap sequence.
-import "./bsod.ts";
 
 // Mobile gate. Sets html.mobile (touch + phone-sized screen) on import — must
 // run before any consumer reads the class. long-press.ts is gated by its isTouch().
@@ -24,16 +19,11 @@ import "./long-press.ts";
 import "./bootstrap-meta.ts";
 import { desktopUi } from "./bootstrap-ui.ts";
 import { installCursorPaths } from "../sdk/platform/renderer/dom/cursor-paths.ts";
-import { isApplePlatform } from "../sdk/platform/system-info.ts";
-import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
 import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-styles.ts";
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
-import { armCyberSounds, releaseBootOpenCues } from "./cyber-fx/index.ts";
-import { consumeLinkOnBoot } from "../sdk/system/urls.ts";
-import { installLinkOpener } from "./link-opener.ts";
-import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
+import { mountBootCurtain } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 // Install base.css + icons.css into the document FIRST, before anything
@@ -63,13 +53,6 @@ try {
   // (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
   // document base and drop the subpath). Best-effort + self-polling.
   installCursorPaths();
-  // Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac).
-  setShortcutPlatform(isApplePlatform() ? "mac" : "other");
-  // A clicked link in styled text opens through the URL registry.
-  installLinkOpener();
-  // Hand the registry the shipped apps (and the droplet provider, started
-  // below) before anything — the VFS's /Apps listing, the login panel, the
-  // taskbar — can look an app up.
 
   // The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
   // isolation-header stamp) is registered by boot.js BEFORE this module is
@@ -88,26 +71,17 @@ try {
   // and only become visible once #content carries `fonts-loaded` (see
   // app-mount.js), so this gate has to be in place before runBootSession mounts
   // the login window. The 500ms batch reveal then catches any fade-in windows.
+  let bootRevealed!: () => void;
+  const windowsRevealed = new Promise<void>((resolve) => (bootRevealed = resolve));
   installFontReadyReveal(() => {
-    void import("../sdk/system/windows/mount.ts")
-      .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
-      .finally(() => releaseBootOpenCues());
+    desktopUi.revealWindows();
+    bootRevealed();
   });
 
   // Gate the system on login: show the boot session (mobile warning + login),
   // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-
   // link routing runs only after the user has logged in and the system is up.
-  await runBootSession();
-  const desktopSession = await startDesktop({
-    environment: desktopUi.environment,
-    runtime: desktopUi.apps,
-    windows: desktopUi.windows,
-    vfs: desktopUi.vfs,
-  });
-  desktopUi.ownShell(desktopSession.dispose);
-  await revealDesktop();
-  armCyberSounds();
-  consumeLinkOnBoot();
+  await runDesktop(desktopUi, { bootRevealed: windowsRevealed });
 } catch (error) {
   releaseSession();
   try {

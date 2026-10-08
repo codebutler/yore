@@ -4,6 +4,7 @@
 // member, and focus restore. Before #1501 each of these went through the DOM
 // WindowHandle and silently did nothing here (or threw).
 
+import { environmentRootHost } from "./semantic-window-mounts.ts";
 import { expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -110,7 +111,7 @@ async function desktop() {
     environment,
     windowSystem: system,
     geometry: { load: (key) => geometry.get(key) ?? null, save: (k, g) => geometry.set(k, g) },
-    root: { mountWindow: (win) => environment.mount(win) },
+    root: environmentRootHost(environment),
   });
   const unbindMounts = bindWindowMounts(mounts);
   // Dialogs ask the app runtime which process owns them; none does here.

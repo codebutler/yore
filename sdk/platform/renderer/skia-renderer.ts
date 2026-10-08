@@ -1,3 +1,4 @@
+import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -455,6 +456,49 @@ export class SkiaTree {
           ? (session, offset) => this.inputs.prepareEditingPointer!(id, session, offset)
           : undefined,
       );
+      if (this.scene.get(id).kind === "code-editor") {
+        surface.onChrome = (chrome) => {
+          const project = (bounds: CodeEditorBounds) =>
+            this.editorFrame(id, {
+              ...bounds,
+              width: bounds.right - bounds.left,
+              height: bounds.bottom - bounds.top,
+            });
+          let space: CodeEditorBounds = project(chrome.space);
+          if (this.scene.get(id).state.content.codeEditor?.commandLine) {
+            for (
+              let parent = this.scene.get(id).parent;
+              parent !== null;
+              parent = this.scene.get(parent).parent
+            ) {
+              const pane = this.scene.get(parent);
+              if (pane.state.layout.overflowY && pane.state.layout.overflowY !== "visible") {
+                const rect = this.layout.get(parent).rect;
+                space = {
+                  left: rect.left + this.left,
+                  right: rect.right + this.left,
+                  top: rect.top + this.top,
+                  bottom: rect.bottom + this.top,
+                };
+                break;
+              }
+            }
+          }
+          this.events({
+            type: "code-editor-chrome",
+            id,
+            chrome: {
+              ...chrome,
+              space,
+              caret: project(chrome.caret),
+              signature: chrome.signature ? project(chrome.signature) : null,
+              tip: chrome.tip ? project(chrome.tip) : null,
+            },
+          });
+        };
+        surface.onHoverPosition = (offset) =>
+          this.events({ type: "code-editor-hover-position", id, offset });
+      }
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);
     }
@@ -1688,6 +1732,7 @@ export class SkiaWidgetRenderer
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia composition changed during frame observation");
     const { kit, surface, scale, palette } = target;
+    for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     const presented = new Set<SkiaTree>();
@@ -2344,14 +2389,11 @@ export class SkiaWidgetRenderer
   }
 
   #configure(tree: SkiaTree, identity: WindowFrameIdentity): void {
-    const keys = new Set(["app", "instanceKey", "trayId", "startClosed", "userClosed"]);
+    const keys = new Set(["app", "instanceKey", "startClosed", "userClosed"]);
     for (const key of Object.keys(identity))
       if (!keys.has(key)) throw new Error(`Unsupported Skia window identity metadata: ${key}`);
     if (typeof identity.app !== "string" || identity.app.trim() === "")
       throw new Error("Skia window identity requires a non-empty app id");
-    if (identity.trayId !== undefined && typeof identity.trayId !== "string")
-      throw new Error("Invalid Skia window tray metadata");
-    if (identity.trayId?.trim()) throw new Error("Skia windows do not project tray targets");
     if (identity.startClosed !== undefined && typeof identity.startClosed !== "boolean")
       throw new Error("Invalid Skia window start-closed state");
     if (identity.userClosed !== undefined && typeof identity.userClosed !== "boolean")
@@ -4924,14 +4966,10 @@ export class SkiaWidgetRenderer
   editingTarget(): { composing: boolean; caret: Rect | null; multiline: boolean } | null {
     const target = this.#focusedEditor();
     if (target) {
-      const view = target.editor.apply({ type: "read" });
       return {
         composing: target.editor.composing,
         caret: target.tree.editorCaret(target.id),
-        multiline:
-          target.tree.scene.get(target.id).kind !== "text-field" &&
-          !view.search.field &&
-          !view.goToLine,
+        multiline: target.tree.scene.get(target.id).kind !== "text-field",
       };
     }
     const rich = this.#focusedRichText();
@@ -5138,9 +5176,7 @@ export class SkiaWidgetRenderer
         const host = tree.target.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
         editor.dispatchInput(() => {
-          const view = editor.apply({ type: "read" });
-          // Search/line fields remain editable in a read-only document.
-          if (key !== "c" && editor.readOnly && !view.search.field && !view.goToLine) return;
+          if (key !== "c" && editor.readOnly) return;
           if (key === "v") {
             const text = host.readClipboard();
             if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
@@ -5420,10 +5456,6 @@ export class SkiaWidgetRenderer
     if (active) tree.sliderActive.add(id);
     else tree.sliderActive.delete(id);
     tree.target.invalidate?.();
-  }
-
-  legacyTabStops(_tree: SkiaTree): readonly WidgetId[] {
-    return [];
   }
 
   releaseSliderCapture(tree: SkiaTree, id: WidgetId, operation: number, pointerId: number): void {

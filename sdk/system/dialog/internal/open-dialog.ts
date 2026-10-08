@@ -9,7 +9,6 @@ import {
 import { setWindowCloseAction } from "../../windows/internal/window-policy-state.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { calculatedLength, environmentLength, px } from "../../../gui/toolkit.ts";
-import { semanticWindowForHandle } from "../../windows/internal/semantic-window.ts";
 // The system dialog machinery: one window per dialog (a centered screen
 // modal, or a sheet on its parent), buttons, Enter/Escape, the per-target
 // concurrency slots, and withdrawal when the owner's signal aborts. The public
@@ -18,8 +17,7 @@ import { semanticWindowForHandle } from "../../windows/internal/semantic-window.
 
 import { pushHandler } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
-import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
-import { Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 
 import { isMobile } from "../../environment/internal/mobile.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
@@ -103,12 +101,10 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
 }
 
 /**
- * What a dialog may be parented to. Programs pass the semantic `Window` they
- * own; system policy modules (document-window, window-actions) hold the
- * renderer-side `WindowHandle` for the same window and may pass that instead.
+ * What a dialog may be parented to: the semantic `Window` it is a sheet on.
  * `null`/omitted means a centered screen modal.
  */
-export type DialogParent = Window | WindowHandle | null;
+export type DialogParent = Window | null;
 
 /** A button beside Cancel/OK that resolves the dialog with `value`. */
 export interface DialogExtraButton {
@@ -120,8 +116,8 @@ export interface DialogExtraButton {
   readonly leading?: boolean;
 }
 
-// Both spellings resolve to the frame handle the sheet mechanism attaches to;
-// an unmounted window resolves to null, which degrades to a screen modal.
+// An unreachable parent (unmounted, hidden, on another desktop) degrades to
+// a screen modal.
 function sheetIsReachableOn(win: Window): boolean {
   return (
     win.lifecycle === "mounted" &&
@@ -130,10 +126,6 @@ function sheetIsReachableOn(win: Window): boolean {
     !win.isClosed() &&
     windowSystem(win).isOnCurrentWorkspace()
   );
-}
-
-function resolveParentHandle(parent: Window | WindowHandle): Window | null {
-  return parent instanceof Window ? parent : semanticWindowForHandle(parent);
 }
 
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
@@ -217,9 +209,7 @@ export function openDialog({
     // a standalone centered modal. There is deliberately NO fallback to the
     // most-recently-focused window: attaching a sheet to whatever happens to
     // be active makes the dialog look like it belongs to an unrelated window.
-    // Programs pass a semantic Window; only this internal host integration
-    // resolves its renderer-owned frame for the existing sheet mechanism.
-    let parentWin = parent ? resolveParentHandle(parent) : null;
+    let parentWin = parent ?? null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;

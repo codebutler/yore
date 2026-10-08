@@ -2338,15 +2338,18 @@ export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
       openOverlay: (_a, c) => {
         o.openOverlay(c.environment);
       },
-      close: (_a, _c) => {
-        o.close();
+      anchor: (a, _c) => {
+        o.anchor(compact(a.anchor), compact(a.boundary));
+      },
+      close: (a, _c) => {
+        o.close(opt(a.reason));
       },
     },
     events: {
       ...base.events,
       Dismiss: (fire) => {
-        o.onDismiss(() => {
-          fire({ e: {} });
+        o.onDismiss((p0) => {
+          fire({ e: { reason: p0 } });
         });
       },
     },
@@ -2434,6 +2437,7 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           anchor: compact(r.anchor),
+          boundary: r?.boundary == null ? undefined : compact(r.boundary),
           content: wrapWidget.unwrap(r.content),
           trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
         }))(a.options),
@@ -2639,6 +2643,7 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) => ({
             ...compact(r),
             anchor: compact(r.anchor),
+            boundary: r?.boundary == null ? undefined : compact(r.boundary),
             content: wrapWidget.unwrap(r.content),
             trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
           }))(a.options),

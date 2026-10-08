@@ -65,12 +65,8 @@ module("sdk/system/files/internal/host-mount.ts", {
     calls.push("remount-finished");
   },
 });
-module("sdk/platform/renderer/dom/compositor.ts", { installDesktopHost: () => {} });
 module("shell/boot-session.ts", { reportBootPhase: () => {} });
-module("shell/cyber-fx/index.ts", { installCyberFx: () => {} });
-module("sdk/platform/renderer/dom/desktop-bootstrap.ts", {
-  prepareGridHighlightTitles: () => {}, notifyDesktopHostLayoutChanged: () => {},
-});
+module("shell/cyber-fx/index.ts", { installCyberFx: () => () => {} });
 let finishRestore;
 let finishShutdown;
 let restore = new Promise(resolve => { finishRestore = resolve; });
@@ -83,7 +79,7 @@ module("sdk/system/vnet.ts", {
   },
 });
 const { startDesktop } = await import(root + "shell/boot.ts");
-const boot = await startDesktop({ environment: { services: { assets: {} } } });
+const boot = await startDesktop({ environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } });
 while (!calls.includes("restore") || !calls.includes("remount-started")) await new Promise(resolve => setTimeout(resolve, 0));
 const disposal = boot.dispose();
 assert.equal(calls.at(-1), "disable");
@@ -113,7 +109,7 @@ failDesktop = true;
 restore = Promise.resolve();
 shutdown = new Promise(resolve => { finishShutdown = resolve; });
 let rolledBack = false;
-const failedBoot = startDesktop({ environment: { services: { assets: {} } } }).catch(error => {
+const failedBoot = startDesktop({ environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } }).catch(error => {
   rolledBack = true; return error;
 });
 while (!calls.includes("disable")) await new Promise(resolve => setTimeout(resolve, 0));

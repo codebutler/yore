@@ -17,7 +17,8 @@ import {
   TOPIC_BEFORE_CLOSE,
   TOPIC_WINDOW_CLOSED,
 } from "./windows.ts";
-import type { Window } from "../gui/toolkit.ts";
+import type { Widget, Window } from "../gui/toolkit.ts";
+import { publishWindowAnchor } from "./windows/internal/minimize-anchors.ts";
 import type { WindowFrameProjectionState } from "../platform/renderer/window-frame-contract.ts";
 import type { WindowClosedSettlement } from "./windows/internal/window-close-events.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
@@ -340,11 +341,15 @@ test("workspace changes during flip minimize release animation state without sta
   const stop = registerWindowEffects({
     ...windowEffects(),
     hostsEnabled: () => false,
-    minimizeTarget: () => ({ left: 10, top: 600, width: 100, height: 30 }),
     flip: (_members, _target, _direction, done) => {
       complete = done;
     },
   });
+  // The taskbar's button for it: where it minimizes to.
+  const unpublish = publishWindowAnchor(win, {
+    lifecycle: "mounted",
+    measure: () => ({ left: 10, top: 600, right: 110, bottom: 630, width: 100, height: 30 }),
+  } as unknown as Widget);
   try {
     minimizeWindow(win);
     expect(windowAnimationState(win).animating).toBe(true);
@@ -360,6 +365,7 @@ test("workspace changes during flip minimize release animation state without sta
     expect(win.frameState().minimized).toBe(true);
     expect(windowAnimationState(win).animating).toBe(false);
   } finally {
+    unpublish();
     stop();
   }
 });

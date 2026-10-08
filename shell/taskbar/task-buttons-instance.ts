@@ -1,5 +1,6 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
+import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import type {
   isPinned,
   pinToQuickLaunch,
@@ -296,6 +297,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     });
     button.own(effect(() => button.ariaLabel(model.title.get())));
     if (canPreview()) attachPreview(button, () => model.win);
+    // The window minimizes to (and restores from) this button.
+    button.own(publishWindowAnchor(model.win, button));
     const slot = new Box().overflow("hidden").child(button);
     // Workspace switches remount these slots under the cube overlay. Motion
     // here would capture a collapsed bar and then grow it after the spin.

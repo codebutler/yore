@@ -133,6 +133,17 @@ test("diagnostics and debugger details coexist without redirecting the debugger 
     detail: "42\n\nA number",
     link: "Inspect",
   });
+  for (const key of ["Shift", "Unidentified"]) {
+    const unchanged = apply({
+      type: "key",
+      key,
+      platform: "mac",
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    });
+    expect(unchanged.handled).toBe(false);
+    expect(unchanged.hover).toEqual(view.hover);
+    expect(unchanged.dataTip).toEqual(view.dataTip);
+  }
   expect(apply({ type: "data-tip-link" }).intent).toEqual({
     type: "data-tip-link",
     line: 1,
@@ -486,17 +497,15 @@ test("search replacement applies original non-overlapping matches in one undo st
   );
 });
 
-test("native search fields use shared editing and composition without changing document history", () => {
+test("toolkit search values do not change document undo until replacement", () => {
   const { apply } = driver("one two one");
   apply({ type: "command", action: { type: "open-search" } });
-  const composing = apply({ type: "preedit", text: "on", start: 2, length: 0 });
-  expect(composing.search.field?.state.composing).not.toBeNull();
-  expect(composing.search.query.text).toBe("");
-  const committed = apply({ type: "text", text: "one" });
+  const committed = apply({
+    type: "search",
+    input: { action: "update", query: { text: "one", replacement: "three" } },
+  });
   expect(committed.document).toBe("one two one");
   expect(committed.search.matches).toHaveLength(2);
-  apply({ type: "key", key: "Tab", modifiers });
-  expect(apply({ type: "text", text: "three" }).search.query.replacement).toBe("three");
   expect(apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
     type: "boolean",
     value: false,
@@ -504,7 +513,7 @@ test("native search fields use shared editing and composition without changing d
   expect(apply({ type: "search", input: { action: "replace-all" } }).document).toBe(
     "three two three",
   );
-  apply({ type: "key", key: "Escape", modifiers });
+  apply({ type: "search", input: { action: "close" } });
   expect(apply({ type: "command", action: { type: "undo" } }).document).toBe("one two one");
 });
 

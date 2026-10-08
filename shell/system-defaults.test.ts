@@ -11,6 +11,7 @@ import type { IdentityRecord } from "../sdk/system/identity/internal/identity-st
 import type { NetFsIdentity } from "../sdk/system/neighbors/identity.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 
@@ -62,6 +63,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     environment: host.environment,
     vfs,
     onSuspend: () => () => {},
+    platform: testHostPlatform().platform,
   });
   const reads: string[] = [];
   let failMovies = true;

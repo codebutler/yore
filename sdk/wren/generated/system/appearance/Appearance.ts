@@ -25,7 +25,7 @@ export const Appearance = defineService("Appearance", {
     effectsAvailable: method(
       {},
       t.bool,
-      "Whether the window effects can play in this browser (they need windows drawn as textures).",
+      "Whether the window effects can play on this desktop (they need windows drawn as textures).",
     ),
     cursorColorForPubkey: method(
       { pubkey: t.string },

@@ -1,15 +1,12 @@
-// sdk/platform/vendors/term/term-colors.ts — dynamic-color (OSC 10/11/12, 4/104,
+// sdk/platform/terminal/term-colors.ts — dynamic-color (OSC 10/11/12, 4/104,
 // 110-112) state machine shared by the two renderer wrappers (§6.1 of
 // docs/terminal.md). Pure + dependency-light so it loads headless under
 // `bun test`: color-spec parsing/formatting, the xterm 256-color palette
 // math, and a stateful handler that tracks program overrides on top of an
 // OS-theme base so a light/dark token flip can re-apply cleanly.
 //
-// Why the wrappers need this: ghostty-vt.wasm drops these OSCs outright
-// ("OSC 10 requires an allocator, but none was provided" is baked into the
-// binary), and while xterm.js applies the SET forms natively, routing both
-// renderers through one handler keeps behavior identical — including the
-// query (`?`) responses and the override-vs-OS-theme bookkeeping.
+// The xterm adapter uses this color policy to preserve query terminators and
+// theme overrides. Source-built Ghostty now owns its native color protocol.
 
 // Theme keys for OSC 10 / 11 / 12 in order (FinalTerm dynamic-color codes:
 // 10 = default foreground, 11 = default background, 12 = cursor). A single

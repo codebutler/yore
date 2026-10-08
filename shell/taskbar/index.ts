@@ -11,7 +11,7 @@ import { startMenuDependencies, bindStartMenu } from "./start-menu.ts";
 import { taskButtonsDependencies } from "./task-buttons.ts";
 import { trayDependencies } from "./tray.ts";
 import { initVolume } from "./volume.ts";
-import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/renderer/dom/compositor.ts";
+import { taskbarPlacement } from "../../sdk/platform/taskbar-placement.ts";
 import { createDesktopSession, type DesktopSessionOptions } from "../desktop-session.ts";
 export function createDesktopShell(options: Omit<DesktopSessionOptions, "services">) {
   const session = createDesktopSession({
@@ -28,8 +28,8 @@ export function createDesktopShell(options: Omit<DesktopSessionOptions, "service
         isMobile,
         taskbarEdge,
         isVertical,
-        hostsEnabled,
-        setHostedTaskbarDock,
+        taskbarOwnsFrame: () => taskbarPlacement().ownsFrame(),
+        placeTaskbar: (edge, thickness) => taskbarPlacement().place(edge, thickness),
         createDesktopPager,
         initEdge,
         initTaskbarContextMenu,

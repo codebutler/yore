@@ -3,7 +3,7 @@
 // at module load, no session/renderer imports. The HEAVY per-tab objects
 // (renderer instances, WASI sessions, screen DOM) are owned by the driver
 // (terminal-window.ts); this store holds only the small reactive record the
-// widget strip binds to — id / number / shell / renderer kind / live title.
+// widget strip binds to — id / number / shell / live title.
 
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
@@ -16,10 +16,9 @@ export interface TerminalTab {
   /** 1-based tab number, the fallback label until the shell sets a title. */
   n: number;
   shell: string;
-  rendererKind: string;
   /** Live tab label — the shell's OSC title, or the number until one arrives. */
   title: Signal<string>;
-  /** Provider glyph + the "<provider> · <renderer>" hover string, resolved
+  /** Provider glyph + the provider hover string, resolved
    *  once at creation so the strip renders straight off the record. */
   icon: string;
   tooltip: string;

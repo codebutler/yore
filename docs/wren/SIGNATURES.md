@@ -1379,8 +1379,8 @@ A registered game or browser engine running in a box. Choose its identity with `
 
 A terminal: bytes in, bytes out. `write` shows a program's output (escape sequences and all); what the user types arrives as `onData`. Connect the two to a shell, a serial line or a guest machine's console.
 
-- `static new()` (Wren) — `new()`. A terminal; an interactive xterm one if no options are given.
-- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive xterm one if no options are given.
+- `static new()` (Wren) — `new()`. A terminal; an interactive one if no options are given.
+- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive one if no options are given.
 - `write(_)` → `gui/engines.TerminalSurface.write` — `write(bytes as Bytes)`. Shows a program's output: text and escape sequences.
 - `fit()` → `gui/engines.TerminalSurface.fit` — `fit() as TerminalSurfaceSize`. Fits the rows and columns to the surface's size and returns them.
 - `focusTerminal()` → `gui/engines.TerminalSurface.focusTerminal` — `focusTerminal()`. Puts the keyboard focus in the terminal.
@@ -1392,7 +1392,7 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onSearchChange(_)` → `gui/engines.TerminalSurface.onSearchChange` — `onSearchChange(fn as Fn(TerminalSearchResult))`. The scrollback search's matches changed: how many, and which is current.
 - `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
 - `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.
-- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceSize))`. The terminal is ready, at this size.
+- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceReady))`. The terminal is ready, at this size.
 - `onError(_)` → `gui/engines.TerminalSurface.onError` — `onError(fn as Fn(TerminalSurfaceErrorEvent))`. The terminal could not start.
 - `onTitle(_)` → `gui/engines.TerminalSurface.onTitle` — `onTitle(fn as Fn(TerminalSurfaceTitleEvent))`. The program set the window title.
 - `onBell(_)` → `gui/engines.TerminalSurface.onBell` — `onBell(fn as Fn(TerminalSurfaceBellEvent))`. The program rang the bell.
@@ -1489,6 +1489,15 @@ Where a terminal's scrollback search stands.
 - `current` — `current as Num`. The current match, counting from 1 (0 when there is none).
 - `total` — `total as Num`. How many matches the scrollback holds.
 - `searching` — `searching as Bool`. Whether the search is still running.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceReady (value, import "gui/engines")
+
+A ready terminal's geometry and supported image transport. These describe the byte protocol a program can use, not the engine that implements it.
+
+- `imageProtocol` — `imageProtocol as "kitty" or "none"`. Direct Kitty graphics transfers, or text-only output.
+- `cols` — `cols as Num`. The number of columns.
+- `rows` — `rows as Num`. The number of rows.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalNotification (value, import "gui/engines")
@@ -3839,7 +3848,10 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 
 - `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
 - `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `anchor(_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
+- `anchor(_,_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds, boundary as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
 - `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
+- `close(_)` → `gui/toolkit.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
 ## SplitView (class is Box, import "gui/toolkit")
@@ -4479,6 +4491,7 @@ What a Listbox's Dismiss event carries.
 
 What a Popover's Dismiss event carries.
 
+- `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Tools (service, import "gui/tools")
@@ -6119,7 +6132,7 @@ The desktop's look: its accent colour, window effects and snap-to-grid.
 
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
-- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() as Bool`. Whether the window effects can play in this browser (they need windows drawn as textures).
+- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() as Bool`. Whether the window effects can play on this desktop (they need windows drawn as textures).
 - `static cursorColorForPubkey(_)` → `system/appearance.Appearance.cursorColorForPubkey` — `cursorColorForPubkey(pubkey as String) as String`. The colour a collaborator's cursor is drawn in, the same on every desktop for one public key.
 - `static cursorPosition()` → `system/appearance.Appearance.cursorPosition` — `cursorPosition() as CursorPosition`. Where the pointer is now, in desktop pixels.
 - `static closeEffect()` → `system/appearance.Appearance.closeEffect` — `closeEffect() as "fade" or "burn" or "dust" or "wipe"`. Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade — as does everyone else, since fade is the default now (wipe while Cyber FX is on).

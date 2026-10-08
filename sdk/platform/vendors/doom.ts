@@ -2,7 +2,7 @@
 // mode/network policy; this adapter owns the SDL canvas and EngineHost.
 
 import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-factories.ts";
 import { bootEngine, shutdownEngine } from "./doom-engine.ts";
 import type { EngineSurfaceLoad } from "../renderer/engine-surface-contract.ts";
 
@@ -46,13 +46,12 @@ export function createDoomEngine(
     if (running) return;
     checkMode(options.url);
     last = options;
-    const policy = options.doom ?? {};
     handlers.onOverlay("Starting DOOM…");
     booting = bootEngine({
       host,
-      extraArgs: [...(policy.extraArgs ?? [])],
-      useUserWads: policy.useUserWads,
-      userWads: policy.userWads,
+      extraArgs: [...(options.arguments ?? [])],
+      useUserWads: options.files !== undefined,
+      userWads: options.files,
     }).then(() => true);
     try {
       running = await booting;

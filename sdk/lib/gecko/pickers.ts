@@ -16,7 +16,7 @@ import { blobBase64 } from "../../platform/files.ts";
 import type {
   GeckoPickerReply,
   GeckoPickerRequest,
-} from "../../platform/renderer/engine-surface-contract.ts";
+} from "../../platform/vendors/gecko-contract.ts";
 
 export async function handlePicker(
   request: GeckoPickerRequest,

@@ -9,13 +9,7 @@ record CameraConstraints {
   audio as Bool or Null
 }
 
-record DoomBootPolicy {
-  extraArgs as List(of String) or Null
-  useUserWads as Bool or Null
-  userWads as List(of DoomWad) or Null
-}
-
-record DoomWad {
+record EngineFile {
   path as String
   bytes as Bytes
 }
@@ -24,7 +18,8 @@ record EngineSurfaceLoad {
   url as String
   pubkey as String or Null
   zone as String or Null
-  doom as DoomBootPolicy or Null
+  arguments as List(of String) or Null
+  files as List(of EngineFile) or Null
 }
 
 record TerminalSurfaceOptions {
@@ -35,26 +30,24 @@ record TerminalSurfaceOptions {
   renderer as "xterm" or "ghostty" or Null
 }
 
-// A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
-// the Gecko web browser. Choose it with `engine`, then `load` an address; the
-// engine starts on the first load and runs until the surface is disposed.
-// DOOM and ClassiCube cannot run beside another such engine (theirs share the
-// browser's globals): a load while one runs tells the user to quit it first
-// and reports `onBusy`.
+// A registered game or browser engine running in a box. Choose its identity
+// with `engine`, then `load` an address. The desktop supplies factories and
+// services; the renderer owns native canvas lifetime. Exclusive engines
+// report `onBusy` when another engine holds their shared runtime slot.
 class EngineSurface is Widget {
-  // A surface for an engine (Tux Racer if none is given).
+  // A surface for a registered engine; an unselected surface cannot load.
   construct new()
 
-  // A surface for an engine (Tux Racer if none is given).
-  construct new(kind as "doom" or "classicube" or "tuxracer" or "gecko")
+  // A surface for a registered engine; an unselected surface cannot load.
+  construct new(kind as String)
 
-  // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
-  // change only until the first `load`.
-  engine as "doom" or "classicube" or "tuxracer" or "gecko"
+  // The registered engine identity. It can change only until the first
+  // `load`.
+  engine as String
 
-  // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
-  // change only until the first `load`.
-  engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")
+  // The registered engine identity. It can change only until the first
+  // `load`.
+  engine=(value as String)
 
   // The note shown while it has no program ("" shows none).
   empty as String
@@ -62,12 +55,12 @@ class EngineSurface is Widget {
   // The note shown while it has no program ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
-  // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
-  // change only until the first `load`.
-  engine(value as "doom" or "classicube" or "tuxracer" or "gecko") as EngineSurface
+  // The registered engine identity. It can change only until the first
+  // `load`.
+  engine(value as String) as EngineSurface
 
   // Which engine runs.
-  getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"
+  getEngine() as String
 
   // Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or
   // a web or YoreNet page for Gecko. The first load starts the engine. DOOM

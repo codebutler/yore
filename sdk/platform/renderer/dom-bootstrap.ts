@@ -4,6 +4,9 @@ import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
 import { setDomScreenAmbience } from "./dom/screen-ambience.ts";
 import { bindScreenAmbience } from "../screen-ambience.ts";
+import { hostsEnabled, setHostedTaskbarDock } from "./dom/compositor.ts";
+import { registerTaskbarPlacement } from "../taskbar-placement.ts";
+import { registerWindowPreviews } from "./window-preview.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
 
@@ -18,6 +21,13 @@ export function bootstrapDomUi(): {
   adoptStartMenuRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();
   const unbindAmbience = bindScreenAmbience({ set: setDomScreenAmbience });
+  // Taskbar previews mirror a window only through the html-in-canvas hosts.
+  const unregisterPreviews = registerWindowPreviews(hostsEnabled);
+  // The compositor lifts the taskbar into a host of its own when hosts are on.
+  const unregisterTaskbar = registerTaskbarPlacement({
+    ownsFrame: hostsEnabled,
+    place: setHostedTaskbarDock,
+  });
   let keyboard: BrowserKeyboardComposition | null = null;
   let environment: UiEnvironment;
   try {
@@ -38,6 +48,8 @@ export function bootstrapDomUi(): {
       failures.push(cleanupError);
     }
     unbindAmbience();
+    unregisterPreviews();
+    unregisterTaskbar();
     if (failures.length === 1) throw error;
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
@@ -66,6 +78,8 @@ export function bootstrapDomUi(): {
       }
       setDomScreenAmbience({ scanlines: false, sweep: false });
       unbindAmbience();
+      unregisterPreviews();
+      unregisterTaskbar();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "DOM UI bootstrap disposal failed");

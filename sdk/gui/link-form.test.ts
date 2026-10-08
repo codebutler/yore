@@ -91,3 +91,21 @@ test("single-line Enter submits the nearest FieldGroup, while multiline, composi
   expect(inner).toBe(1);
   environment.dispose();
 });
+
+test("stopping press propagation still runs Link's default, while a removed route does not", () => {
+  const { environment, renderer, links } = recordingEnvironment();
+  const link = new Link("calc:", "Calculator");
+  const root = new Box().child(link);
+  let remove = false;
+  widgetKernel(root).onPressEvent(() => {
+    if (remove) root.remove(link);
+    return { type: "stop-propagation" };
+  }, "capture");
+  environment.mount(root);
+  renderer.mounts[0].events(press(link.id));
+  expect(links).toEqual(["calc:"]);
+  remove = true;
+  renderer.mounts[0].events(press(link.id));
+  expect(links).toEqual(["calc:"]);
+  environment.dispose();
+});

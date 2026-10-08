@@ -4741,6 +4741,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       pathIsCurrent() && (!genericPress || this.#userInteractionEligible(event.id, pathIds));
     if (!routeIsCurrent()) return genericPress ? { type: "prevent-default" } : { type: "ignored" };
     let response: WidgetEventResponse = { type: "ignored" };
+    // Stopping propagation and cancelling a default are distinct. A press
+    // that stops bubbling still activates its link unless it was prevented.
+    const pressDefault = (): WidgetEventResponse => {
+      if (
+        event.type === "press" &&
+        (response.type === "ignored" || response.type === "stop-propagation")
+      ) {
+        const link = path.find((node) => node.kind === "link");
+        const href = link && widgetKernel(link).state.content.linkHref;
+        if (link && href && event.button === 0) {
+          this.#dispatch({ type: "link", id: link.id, href });
+          return { type: "consume" };
+        }
+      }
+      return response;
+    };
     for (let index = path.length - 1; index >= 0; index--) {
       if (!routeIsCurrent())
         return genericPress
@@ -4754,7 +4770,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
     // distinct event for each entered/left element, but they do not bubble.
@@ -4777,20 +4793,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
-    if (
-      event.type === "press" &&
-      response.type !== "prevent-default" &&
-      response.type !== "consume"
-    ) {
-      const link = path.find((node) => node.kind === "link");
-      const href = link && widgetKernel(link).state.content.linkHref;
-      if (link && href && event.button === 0) {
-        this.#dispatch({ type: "link", id: link.id, href });
-        return { type: "consume" };
-      }
-    }
+    if (event.type === "press") return pressDefault();
     // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&

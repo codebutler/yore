@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import {
-  provideEngineBusyNotice,
-  provideGeckoServices,
-  type EngineBusyNotice,
-} from "../engine-services.ts";
-import type { GeckoSurfaceController } from "../../../platform/renderer/engine-surface-contract.ts";
+import { provideEngineBusyNotice, engineOwner, type EngineBusyNotice } from "../engine-services.ts";
 import { EngineSurface } from "./engine-surface.ts";
 import { Window } from "./window.ts";
 
@@ -65,9 +60,9 @@ test("EngineSurface reports only value-shaped browser chrome events", () => {
   ]);
 });
 
-test("EngineSurface's engine can change until it is realized, Tux Racer by default", () => {
+test("EngineSurface's engine can change until it is realized, no implicit default", () => {
   const surface = new EngineSurface();
-  expect(surface.getEngine()).toBe("tuxracer");
+  expect(surface.getEngine()).toBe("");
   surface.engine("classicube");
   expect(surface.getEngine()).toBe("classicube");
   expect(surface.snapshot()).toMatchObject({
@@ -75,32 +70,32 @@ test("EngineSurface's engine can change until it is realized, Tux Racer by defau
   });
 });
 
-test("a Gecko surface takes the desktop's Gecko services, asking for its window lazily", () => {
-  const owners: (Window | null)[] = [];
-  let ask: (() => Window | null) | null = null;
-  const services = { zones: () => [] } as unknown as GeckoSurfaceController;
-  provideGeckoServices((owner) => {
-    ask = owner;
-    return services;
-  });
-  try {
-    const surface = new EngineSurface("gecko");
-    expect(surface.snapshot().state.content.engineSurface?.controller?.gecko).toBe(services);
-    const window = new Window().child(surface);
-    owners.push(ask!());
-    expect(owners).toEqual([window]);
-    // Another engine drops them.
-    surface.engine("doom");
-    expect(surface.snapshot().state.content.engineSurface?.controller).toBeUndefined();
-  } finally {
-    provideGeckoServices(null);
-  }
+test("the composition root resolves only a live surface's semantic owner", () => {
+  const surface = new EngineSurface("test-engine");
+  const window = new Window().child(surface);
+  expect(engineOwner(surface.id)).toBe(window);
+  surface.dispose();
+  expect(engineOwner(surface.id)).toBeNull();
 });
 
-test("a Gecko surface on a desktop with no Gecko services carries none", () => {
-  expect(
-    new EngineSurface("gecko").snapshot().state.content.engineSurface?.controller,
-  ).toBeUndefined();
+test("boot status composes its overlay only after receiving text", () => {
+  const renderer = new RecordingRenderer();
+  const surface = new EngineSurface("test-engine");
+  surface.mount(renderer, "test");
+  expect(surface.childNodes).toHaveLength(0);
+  for (const message of [null, ""]) {
+    renderer.emit({ type: "engine-surface-overlay", id: surface.id, message });
+    expect(surface.childNodes).toHaveLength(0);
+  }
+  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Starting…" });
+  expect(surface.childNodes).toHaveLength(1);
+  expect(JSON.stringify(surface.snapshot())).toContain("Starting…");
+  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: null });
+  expect(JSON.stringify(surface.snapshot())).not.toContain("Starting…");
+  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Retrying…" });
+  expect(surface.childNodes).toHaveLength(1);
+  expect(JSON.stringify(surface.snapshot())).toContain("Retrying…");
+  surface.dispose();
 });
 
 test("a busy engine reports onBusy and has the desktop tell the user, until the surface goes", () => {

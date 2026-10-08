@@ -38,7 +38,6 @@ import {
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopRootHost } from "../sdk/system/windows/internal/semantic-window-mounts.ts";
-import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 import type { AppUrlIntentResult } from "../sdk/system/apps/internal/app-registry-types.ts";
 
 export interface DesktopRuntimeOptions {
@@ -166,10 +165,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
           isInstanceWindow: guiApp.isInstanceWindow,
           currentPath: documentWindow.currentPath,
           stat: vfs.stat,
-          activeWindow: () => {
-            const handle = windowManager.activeWindow();
-            return handle ? semanticWindowForHandle(handle) : null;
-          },
+          activeWindow: windowManager.activeSemanticWindow,
           minimizeWindow: windowActions.minimizeWindow,
           showWindowGroup: windowActions.showWindowGroup,
           releaseInstanceWindow: guiApp.releaseInstanceWindowForDevelopment,

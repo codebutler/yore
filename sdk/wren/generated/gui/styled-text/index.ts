@@ -4,11 +4,22 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { StyledText } from "./StyledText.ts";
 import { Run } from "./Run.ts";
-export { StyledText, Run };
+import { StyledTextState } from "./StyledTextState.ts";
+import { TextRangeState } from "./TextRangeState.ts";
+import { TextLinkState } from "./TextLinkState.ts";
+import { TextRangeFormat } from "./TextRangeFormat.ts";
+export { StyledText, Run, StyledTextState, TextRangeState, TextLinkState, TextRangeFormat };
 
-/** `import "gui/styled-text" for StyledText, Run` */
+/** `import "gui/styled-text" for StyledText, Run, StyledTextState, TextRangeState, TextLinkState, TextRangeFormat` */
 export const MODULE = {
   path: "gui/styled-text",
   file: "sdk/gui/styled-text.ts",
-  descriptors: [StyledText, Run] as readonly AnyDesc[],
+  descriptors: [
+    StyledText,
+    Run,
+    StyledTextState,
+    TextRangeState,
+    TextLinkState,
+    TextRangeFormat,
+  ] as readonly AnyDesc[],
 } as const;

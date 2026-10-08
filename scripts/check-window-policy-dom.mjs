@@ -39,6 +39,22 @@ const POLICY_FILES = [
   "sdk/system/desktops.ts",
   "shell/window-shortcuts.ts",
   "sdk/system/windows.ts",
+  // #1501: window state lives on the semantic Window.
+  "sdk/system/windows/internal/index.ts",
+  "sdk/system/windows/internal/cluster.ts",
+  "sdk/system/windows/internal/window-actions.ts",
+  "sdk/system/windows/internal/window-state.ts",
+  "sdk/system/windows/internal/window-policy-state.ts",
+  "sdk/system/windows/internal/state.ts",
+];
+
+// A policy file may not import the DOM renderer or the browser frame glue
+// either: a type-only import of the DOM WindowHandle is how policy state
+// ended up stored on the browser frame (#1501, audit D1).
+const FORBIDDEN_IMPORTS = [
+  /(^|\/)platform\/renderer\/dom\//,
+  /(^|\/)windows\/internal\/semantic-window\.ts$/,
+  /^\.\/semantic-window\.ts$/,
 ];
 
 const DOM_GLOBALS = new Set([
@@ -85,6 +101,14 @@ for (const rel of POLICY_FILES) {
     findings.push(`${relative(ROOT, join(ROOT, rel))}:${line + 1}: ${msg}`);
   };
   const visit = (node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      FORBIDDEN_IMPORTS.some((pattern) => pattern.test(node.moduleSpecifier.text))
+    ) {
+      reportAt(node, `imports browser frame code \`${node.moduleSpecifier.text}\``);
+    }
     if (ts.isIdentifier(node)) {
       const name = node.text;
       const parent = node.parent;

@@ -56,6 +56,9 @@ export interface WaylandWindowHost {
   readonly unmaximize: (window: WindowHandle) => void;
   readonly minimize: (window: WindowHandle) => void;
   readonly close: (window: WindowHandle) => void;
+  /** Route the window's close request (its × and closeWindow) to `action`
+   *  instead of the default teardown; null restores the default. */
+  readonly setCloseAction: (window: WindowHandle, action: (() => void) | null) => void;
   readonly setBodySize: (window: WindowHandle, width: number, height: number) => boolean;
   readonly setTaskButtonHidden: (window: WindowHandle, hidden: boolean) => void;
   readonly frameState: (window: WindowHandle) => {

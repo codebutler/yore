@@ -672,7 +672,7 @@ async function boot(host: WaylandWindowHost) {
     // (which routes through closeClient) so we never re-enter it. closeWindow →
     // the close-action override → … would loop forever otherwise.
     const destroyNow = () => {
-      win.setCloseAction(null);
+      host.setCloseAction(win, null);
       host.close(win);
     };
     // The × button calls closeWindow, which invokes this override. Send the
@@ -687,7 +687,7 @@ async function boot(host: WaylandWindowHost) {
     // that id drops DISPLAY=:1 for the whole guest; sommelier hangup-exits
     // and inittab takes ~5s to respawn — "× on xeyes, then nothing else can
     // open :1 until you open a new tab."
-    win.setCloseAction(() => {
+    host.setCloseAction(win, () => {
       if (record.destroying) {
         destroyNow();
         return;
@@ -1051,7 +1051,7 @@ async function boot(host: WaylandWindowHost) {
     if (record.win) {
       // Clear our close-action override first so closeWindow does its plain
       // destroy (the guest is already gone; don't re-route through closeClient).
-      record.win.setCloseAction(null);
+      host.setCloseAction(record.win, null);
       host.close(record.win);
     }
   };
@@ -1209,7 +1209,7 @@ async function boot(host: WaylandWindowHost) {
       rec.destroying = true;
       rec._stopResizeObservation?.();
       if (rec.win) {
-        rec.win.setCloseAction(null); // plain destroy; the guest is already gone
+        host.setCloseAction(rec.win, null); // plain destroy; the guest is already gone
         host.close(rec.win);
       }
     }

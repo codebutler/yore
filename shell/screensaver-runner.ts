@@ -20,7 +20,11 @@ import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts"
 import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
-import { captureFocus, restoreFocus, type FocusRestoreToken } from "../sdk/platform/focus.ts";
+import {
+  captureFocus,
+  restoreFocus,
+  type FocusRestoreToken,
+} from "../sdk/gui/internal/focus-restore.ts";
 import { requestStartMenuClose, setSaverShellState } from "../sdk/platform/shell-state.ts";
 import {
   ScreensaverKeyboardShield,
@@ -200,7 +204,7 @@ export async function runSaver(
     requestStartMenuClose();
     assertPreparing();
 
-    priorFocus = captureFocus();
+    priorFocus = captureFocus(desktopEnvironment());
     assertPreparing();
     ensureContextmenuGuard();
     assertPreparing();

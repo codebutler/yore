@@ -1,7 +1,7 @@
 // The noise a tone plays (B6): white is flat, pink loses power toward the
 // highs. Pure over its random source, so tested headless.
 import { expect, test } from "bun:test";
-import { fillNoise } from "./audio.ts";
+import { fillNoise } from "./tone-renderer.ts";
 
 /** A fixed random stream, so the measurement is repeatable. */
 function seeded(seed: number) {

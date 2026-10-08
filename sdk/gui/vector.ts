@@ -22,6 +22,8 @@
  */
 export {
   VectorCanvas,
+  vectorText,
+  type VectorCanvasTextContent,
   type VectorCanvasAction,
   type VectorCanvasBounds,
   type VectorCanvasColorStop,

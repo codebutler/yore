@@ -3,6 +3,7 @@
 
 import { bindShape, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { StyledTextState } from "../styled-text/StyledTextState.ts";
 import { VectorCanvasEffect } from "./VectorCanvasEffect.ts";
 import { VectorCanvasHit } from "./VectorCanvasHit.ts";
 import { VectorCanvasPaint } from "./VectorCanvasPaint.ts";
@@ -56,6 +57,8 @@ export const VectorCanvasNode = defineValue("VectorCanvasNode", {
     fontWeight: t.optional(t.num),
     alignment: t.optional(t.enum(["left", "right", "center"])),
     lineHeight: t.optional(t.num),
+    verticalOrigin: t.optional(t.enum(["em-top", "line-top"])),
+    styled: t.optional(t.value(StyledTextState)),
   },
   fieldDocs: {
     kind: 'The node\'s kind: "group", "rectangle", "ellipse", "line", "path", "image" or "text".',
@@ -91,6 +94,10 @@ export const VectorCanvasNode = defineValue("VectorCanvasNode", {
     fontWeight: "A text's weight (400 normal, 700 bold).",
     alignment: 'How a text sits on its anchor: "left" (default), "center" or "right".',
     lineHeight: "A text's line height, as a multiple of its size.",
+    verticalOrigin:
+      'Where a text\'s `y` is: "em-top" (default) — the first baseline is one font size below it, SVG\'s convention; "line-top" — the top of the first line, its baseline the font\'s ascent below. A box read back with `measureNode` is a "line-top" text\'s own `x`/`y`, so storing it and drawing from it keeps the text in place.',
+    styled:
+      "Bold, italic, underlined, struck-through, coloured or sized parts of the text: runs (sdk/gui/styled-text.ts) lowered by `vectorText` (`Vector.text` in Wren). A run's link, icon, background, font or baseline shift is refused.",
   },
 });
 bindShape(self, VectorCanvasNode);

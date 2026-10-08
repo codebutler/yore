@@ -11,12 +11,10 @@ import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { WidgetId } from "../../../gui/widget-kernel.ts";
-import { semanticWindowHandle } from "./semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {
   getWindowClosePrompt,
   isWindowUserClosed,
-  isWindowDocumentEdited,
   setWindowDocumentEdited,
 } from "./window-policy-state.ts";
 import type { DesktopWindowCloseOperation, DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -27,6 +25,8 @@ import type {
 } from "../../../platform/renderer/window-effects.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -52,7 +52,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function setAnimating(win: Window, value: boolean): void {
     animationState(win).animating = value;
-    semanticWindowHandle(win)?.setFlags({ animating: value });
   }
 
   function snapRegion(win: Window): string | null {
@@ -61,9 +60,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function setSnapRegion(win: Window, region: string | null): void {
     animationState(win).snapRegion = region;
-    const frame = semanticWindowHandle(win);
-    frame?.setFlags({ snapped: region !== null });
-    frame?.setSnapRegion(region);
+  }
+
+  /** The stable id a window was mounted with (`minId`), so a caller that
+   *  never held the Window can restore it. */
+  function minimizeId(win: Window): string | null {
+    return widgetKernel(windowFrameNode(win)).state.content.windowFrame?.minId ?? null;
   }
 
   function effectMembers(windows: readonly Window[]): WidgetId[] {
@@ -131,13 +133,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function setWindowDirty(value: Window, dirty = true): void {
     const win = value;
     setWindowDocumentEdited(win, dirty);
-    semanticWindowHandle(win)?.setFlags({ dirty });
+    frameSystem(win).applyFrameState({ unsaved: dirty });
   }
 
   function clusterHasDirty(win: Window): boolean {
-    return clusterMembers(win).some(
-      (member) => semanticWindowHandle(member)?.flag("dirty") ?? isWindowDocumentEdited(member),
-    );
+    return clusterMembers(win).some((member) => frameSystem(member).frameState().unsaved);
   }
 
   function confirmDiscardChanges(win: Window): Promise<boolean> {
@@ -174,10 +174,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   ): void {
     const semanticMembers = [...operation.windows];
     if (!semanticMembers.length || !operation.current()) return;
-    const members = semanticMembers.map((appWindow) => ({
-      appWindow,
-      frame: semanticWindowHandle(appWindow),
-    }));
     const leadRegistration = windowSystem.registration(semanticMembers[0]);
     if (!leadRegistration?.current()) return;
     const host = effects();
@@ -199,20 +195,18 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         settled = true;
         stopWatching();
       };
-      for (let index = 0; index < members.length; index++) {
-        const member = members[index];
-        const semantic = semanticMembers[index];
-        if (member.frame) stops.push(member.frame.onDisconnect(settleAfterEveryMount));
-        const registration = windowSystem.registration(semantic);
+      for (const member of semanticMembers) {
+        const registration = windowSystem.registration(member);
         if (registration) stops.push(registration.onTerminal(settleAfterEveryMount));
       }
-      for (const member of members) {
+      for (const member of semanticMembers) {
         if (!operation.current()) {
           stopWatching();
           return;
         }
-        if (member.frame) member.frame.remove();
-        else member.appWindow.dispose();
+        // Disposal is the close on every renderer: the registration ends with
+        // the Window, and the renderer takes the frame off the desktop.
+        member.dispose();
         settleAfterEveryMount();
       }
       settleAfterEveryMount();
@@ -247,15 +241,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
-      // All application and dialog close policy is attached to the semantic Window.
-      const frame = semanticWindowHandle(win);
-      const action = frame?.closeAction();
-      if (typeof action === "function") {
-        const authorization = await windowSystem.authorizeClose(win);
-        if (!authorization?.current()) return false;
-        await action(frame!);
-        return true;
-      }
+      // Close actions (an app's onClose, a dialog's cancel, a guest's own
+      // close) are semantic policy: prepareClose runs the one stored on the
+      // Window, so every renderer honors them.
       const decision = await windowSystem.prepareClose(win);
       if (!decision) return false;
       if (decision.kind === "detach") realizeDetachedClose(decision.operation, opts);
@@ -273,7 +261,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function hideSingleWindow(value: Window): void {
     const win = value;
     if (!windowSystem.hideMember(win, FADE_MS)) return;
-    semanticWindowHandle(win)?.setFlags({ userClosed: true });
     const group = frameSystem(win).group();
     if (group) saveClusterOpenState(group);
   }
@@ -281,7 +268,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function showSingleWindow(value: Window): void {
     const win = value;
     if (!windowSystem.showMember(win)) return;
-    semanticWindowHandle(win)?.setFlags({ userClosed: false });
     playRevealEffect([win]);
     const group = frameSystem(win).group();
     if (group) {
@@ -337,9 +323,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         void host
           .genieMinimize(frameSystem(win).frameId(), target, effectMembers(members), done)
           .then((ok) => {
+            // A refused genie falls back to the flip, which stays animating
+            // until its own completion clears every member.
             if (!ok && expected.get(win)?.current() && host === effects())
               host.flip(effectMembers(members), target, "minimize", done);
-            setAnimating(win, false);
+            else setAnimating(win, false);
           });
       } else host.flip(effectMembers(members), target, "minimize", done);
     }
@@ -358,7 +346,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         ? windowSystem
             .windows()
             .filter((win) => win.lifecycle === "mounted")
-            .find((candidate) => semanticWindowHandle(candidate)?.minId() === value)
+            .find((candidate) => minimizeId(candidate) === value)
         : value;
     if (!win || animating(win)) return;
     busEmit(TOPIC_WINDOW_RESTORED, win);
@@ -450,7 +438,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const wa = workingArea();
     const apply = () => {
       win.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
-      if (!isMobile()) semanticWindowHandle(win)?.applyHeight(wa.height);
     };
     morphGeometry(win, apply, true);
   }
@@ -487,7 +474,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       win,
       () => {
         win.setGeometry({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-        if (!isMobile()) semanticWindowHandle(win)?.applyHeight(rect.height);
       },
       true,
     );

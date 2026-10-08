@@ -24,6 +24,7 @@ import type {
   WindowFrameBooleanSource,
   WindowFrameAppearance,
   WindowFrameAuthoredGeometry,
+  WindowCarriedPhase,
   WindowFrameCommand,
   WindowFrameCommandResult,
   WindowFrameEventSink,
@@ -218,6 +219,11 @@ export interface WindowSystem {
   setDragClamp(clamp: WindowFramePositionClamp | null): Window;
   /** Snaps a dragged window to the desktop grid while the source says so (null: never). */
   setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
+  /** Presents the window as moved by another window's drag (null: settled). */
+  setCarried(phase: WindowCarriedPhase | null): Window;
+  /** Reports the frame's current place as settled, for a window that policy
+   *  moved rather than its own gesture (a group member carried by a drag). */
+  settleGeometry(): Window;
 }
 
 /** A window's `WindowSystem` half (see there). Not for programs. */
@@ -289,6 +295,8 @@ export class Window extends WindowBody {
         toggleCollapse: () => w.toggleCollapse(),
         setDragClamp: (clamp) => w.setDragClamp(clamp),
         setSnapToGrid: (source) => w.setSnapToGrid(source),
+        setCarried: (phase) => w.setCarried(phase),
+        settleGeometry: () => w.settleGeometry(),
       });
     };
   }
@@ -1304,6 +1312,16 @@ export class Window extends WindowBody {
 
   private setSnapToGrid(source: WindowFrameBooleanSource | null): this {
     this.#command({ type: "set-snap-to-grid", source });
+    return this;
+  }
+
+  private setCarried(phase: WindowCarriedPhase | null): this {
+    this.#command({ type: "set-carried", phase });
+    return this;
+  }
+
+  private settleGeometry(): this {
+    this.#policy.emit({ type: "geometry-settled", frame: this.frame() });
     return this;
   }
 

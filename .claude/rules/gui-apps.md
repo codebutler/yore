@@ -882,9 +882,19 @@ platform at boot. The document menu's Undo/Redo rows use them.
   events `onLoad` (page count and the outline with page numbers),
   `onLoadError`, `onPasswordRequest`, `onPageChange`, `onZoomChange`,
   `onFindResults`. `new PdfThumbnails().pages(pdf)` pairs them, in any
-  window. pdf.js, canvases, text layers and observers live in
-  `sdk/platform/vendors/pdfjs.ts`; Viewer and Wren (`gui/content`) use the
-  same API),
+  window. Both are shared toolkit code: page layout, fit, the page in view,
+  drawing only what is near the view, Find (`std/occurrences`) and the
+  password exchange are theirs. pdf.js is two narrow seams below them: the
+  host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
+  page text, `rasterize` into pixels in a worker from `workerHost()`, and
+  `textRuns` — where each text run sits; the browser host binds pdf.js in
+  `shell/bootstrap-pdf.ts`, and an unbound host throws — the native desktop
+  binds none, since pdf.js needs DOMMatrix, Path2D and a 2D canvas) and the
+  `pdf-page` capability (one page at a scale, its text layer and marked
+  ranges — `renderer/pdf-page-contract.ts`; DOM: pdf.js's canvas and text
+  layer in `sdk/platform/vendors/pdfjs.ts`; Skia: the raster painted like an
+  image, highlights and a drag selection from the runs, `skia-pdf-pages.ts`).
+  Viewer and Wren (`gui/content`) use the same API),
   `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a
   run, and `heading1`…`6`/`section`/`code`/`codeBlock`/`caption`/`legend`
   carry the other looks and roles — one widget, no per-look class), the semantic
@@ -1370,10 +1380,10 @@ new Text(markdown("**Saved** `x`"))                    // explicit; strings are 
   word wider than the room beside a float overflows into it (a browser
   moves the line below the float), and a box too wide for the room beside
   a float is squeezed rather than moved below it.
-  `MarkdownView` itself does not yet render under Skia (its text asks for
-  `wordBreak("break-word")` and code blocks for `pre`, which the Skia
-  paragraph refuses); the flow contract is proven there with
-  `scripts/e2e/fixtures/float-flow.html`.
+  `MarkdownView` renders under Skia, including plain preformatted code
+  blocks; `skia-markdown.test.ts` exercises the real document tree. Tab stops
+  in preformatted paragraphs and styled preformatted runs remain unsupported
+  and are explicitly refused.
 
 ## The cx contract (GPUI patterns)
 

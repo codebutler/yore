@@ -32,6 +32,7 @@ module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => { throw original; } });
 module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => {
   calls.push("identity");
@@ -80,6 +81,7 @@ module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (mode === "acquisition-error") throw failures[0];
   return { runtime: {}, dispose: async () => {
@@ -143,7 +145,7 @@ const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
 for (const path of ["shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
-  "shell/bsod.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
+  "shell/bootstrap-pdf.ts", "shell/bsod.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});
 let finishDispose;

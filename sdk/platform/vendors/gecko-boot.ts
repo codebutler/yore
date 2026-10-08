@@ -6,7 +6,7 @@
 // selects the built-in Gecko capability and owns park/poll/dispose on top.
 
 import { createTcpTransport } from "./gecko-transport.ts";
-import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
+import type { GeckoSurfaceController } from "./gecko-contract.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
 import type { GeckoTheme } from "../renderer/dom/gecko-theme.ts";
 

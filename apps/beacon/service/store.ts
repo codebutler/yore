@@ -28,6 +28,8 @@ export interface BeaconEvent {
   v?: number;
   /** "html" for RSS-backend items (prerendered); absent/"md" for P2P posts. */
   format?: "md" | "html";
+  /** Base address for relative Markdown resources. */
+  baseUrl?: string;
   /** RSS item link, when the feed carried one. */
   link?: string;
 }

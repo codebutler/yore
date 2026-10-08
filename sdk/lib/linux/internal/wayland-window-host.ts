@@ -8,12 +8,13 @@ import {
 } from "../../../system/windows.ts";
 import { workingArea } from "../../../system/windows/internal/index.ts";
 import {
-  applyFrameStateFor,
-  frameStateFor,
+  semanticWindowForHandle,
   semanticWindowHandle,
   requireSemanticWindow,
 } from "../../../system/windows/internal/semantic-window.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { getResizingWindow } from "../../../system/windows/internal/state.ts";
+import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import type {
@@ -115,15 +116,20 @@ export const waylandWindowHost: WaylandWindowHost = {
   unmaximize: (frame) => unmaximizeWindow(requireSemanticWindow(frame)),
   minimize: (frame) => minimizeWindow(requireSemanticWindow(frame)),
   close: (frame) => closeWindow(requireSemanticWindow(frame)),
+  setCloseAction: (frame, action) =>
+    setWindowCloseAction(requireSemanticWindow(frame), action ? () => action() : null),
   setBodySize: setWaylandWindowBodySize,
   setTaskButtonHidden: (handle, hidden) => {
-    applyFrameStateFor(handle, { taskButtonHidden: hidden });
+    windowSystem(requireSemanticWindow(handle)).applyFrameState({ taskButtonHidden: hidden });
   },
   frameState: (handle) => {
-    const state = frameStateFor(handle);
+    const state = windowSystem(requireSemanticWindow(handle)).frameState();
     return { active: state.active, maximized: state.maximized };
   },
-  isResizing: (handle) => getResizingWindow() === handle,
+  isResizing: (handle) => {
+    const resizing = getResizingWindow();
+    return resizing !== null && resizing === semanticWindowForHandle(handle);
+  },
   workingArea: () => {
     const area = workingArea();
     return { width: area.width, height: area.height };

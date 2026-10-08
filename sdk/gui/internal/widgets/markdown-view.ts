@@ -28,6 +28,8 @@ import type { Length } from "../../../platform/renderer/types.ts";
 import {
   markdownDocument,
   type Block,
+  type InlineImage,
+  documentInlines,
   type ListItem,
   type StyledDocument,
 } from "../../styled-document.ts";
@@ -36,6 +38,7 @@ import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { Text } from "./text.ts";
 import { HEADING_SIZES } from "../type-scale.ts";
+import { Link } from "./link.ts";
 import { Image } from "./image.ts";
 import { Table } from "./table.ts";
 import { TableBody } from "./table-body.ts";
@@ -168,7 +171,7 @@ export class MarkdownView extends Box {
   /** The embed keys the current document places. */
   #embedKeys = new Set<string>();
   /** Rebuilt images, by resource key, so a resource change patches in place. */
-  #images = new Map<string, { image: Image; frame: Box; missing: Text | null }[]>();
+  #images = new Map<string, { image: Image; missing: Text | null }[]>();
 
   #markdown = "";
 
@@ -369,7 +372,20 @@ export class MarkdownView extends Box {
   #text<W extends Widget>(widget: W, text: Run): W {
     // A document is read and copied: its text selects (and a double-click
     // finds the word under it).
-    widget.text(text).minW(0).wordBreak("break-word").selectable();
+    widget.minW(0).wordBreak("break-word").selectable();
+    const inlines = documentInlines(text);
+    if (inlines.every((part) => part.kind === "text")) widget.text(text);
+    else {
+      // Inline Text spans participate in one line flow; images are replaced
+      // inline boxes. Do not turn prose fragments into flex items.
+      for (const part of inlines) {
+        if (part.kind === "text") widget.child(new Text(part.text).style("inline"));
+        else {
+          const image = this.#inlineImage(part);
+          widget.child(part.href ? new Link(part.href, "").child(image) : image);
+        }
+      }
+    }
     // The measure is body text's; headings run the document's width.
     if (this.#look.measure !== null && widget instanceof Text && widget.getStyle() === "body")
       widget.maxW(this.#look.measure);
@@ -546,13 +562,15 @@ export class MarkdownView extends Box {
     const head = new TableRow();
     block.header.forEach((text, column) =>
       head.child(
-        cell(new TableHeaderCell(), column).text(text).background(accentColor(0.1)).weight("bold"),
+        this.#text(cell(new TableHeaderCell(), column), text)
+          .background(accentColor(0.1))
+          .weight("bold"),
       ),
     );
     const body = new TableBody();
     for (const row of block.rows) {
       const tr = new TableRow();
-      row.forEach((text, column) => tr.child(cell(new TableCell(), column).text(text)));
+      row.forEach((text, column) => tr.child(this.#text(cell(new TableCell(), column), text)));
       body.child(tr);
     }
     return new Table()
@@ -561,6 +579,18 @@ export class MarkdownView extends Box {
       .alignSelf("start")
       .child(new TableHead().child(head))
       .child(body);
+  }
+
+  #inlineImage(part: InlineImage): Image {
+    // A replaced inline widget must size against its paragraph/cell, not
+    // an auto-width wrapper (percentage-sized SVGs otherwise collapse).
+    const image = new Image(undefined, part.alt).maxW("100%");
+    const placed = { image, missing: null };
+    const list = this.#images.get(part.source) ?? [];
+    list.push(placed);
+    this.#images.set(part.source, list);
+    this.#showImage(part.source, placed);
+    return image;
   }
 
   #image(block: Extract<Block, { kind: "image" }>): Widget {
@@ -603,7 +633,7 @@ export class MarkdownView extends Box {
     return frame;
   }
 
-  #showImage(key: string, placed: { image: Image; frame: Box; missing: Text | null }): void {
+  #showImage(key: string, placed: { image: Image; missing: Text | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
     const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;

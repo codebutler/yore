@@ -26,6 +26,7 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
+  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -39,41 +40,12 @@ import type {
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
+import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 
-import type { ThemePalette } from "../theme-palette.ts";
+import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
-
-export function resolveThemeColor(
-  value: ThemeColor,
-  palette: ThemePalette,
-  inherited: RgbColor,
-  scheme: "light" | "dark" = "light",
-): RgbColor {
-  if ("rgb" in value) return value;
-  if ("light" in value)
-    return resolveThemeColor(
-      scheme === "dark" ? value.dark : value.light,
-      palette,
-      inherited,
-      scheme,
-    );
-  if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
-      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
-    const weight = Math.max(0, Math.min(1, value.ratio));
-    const alpha = a.opacity * weight + b.opacity * (1 - weight);
-    const component = (i: number) =>
-      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
-    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
-  }
-  if (value.token === "inherit") return inherited;
-  const base = palette[value.token];
-  return {
-    rgb: base.rgb,
-    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
-  };
-}
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
@@ -81,11 +53,18 @@ export class SkiaPainter {
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
+  #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
+  /** The boxes drawn over a PDF page: Find's highlights and the selection. */
+  pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  /** A VectorCanvas text the shaper refused; the renderer routes it to its
+   *  degradation sink. */
+  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
+    console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
@@ -142,6 +121,8 @@ export class SkiaPainter {
   }
 
   dispose(): void {
+    this.#vectorPainter?.dispose();
+    this.#vectorPainter = null;
     this.#icons.dispose();
     this.#progressTile?.delete();
     this.#progressTile = null;
@@ -255,8 +236,47 @@ export class SkiaPainter {
   }
 
   /** A theme colour as it paints now, over the window's foreground. */
+  /** VectorCanvas scenes (sdk/gui VectorCanvas): drawn, measured and
+   *  rasterized by one painter that keeps their decoded images. */
+  get vector(): SkiaVectorCanvasPainter {
+    return (this.#vectorPainter ??= new SkiaVectorCanvasPainter(this.kit, this.text, (value) =>
+      this.themeColor(value),
+    ));
+  }
+
   themeColor(value: ThemeColor): Float32Array {
     return this.#color(value, this.#themePalette().foreground);
+  }
+
+  /** Find's highlights and the text selection over a PDF page, in the
+   *  accent (as the DOM's text layer marks them: 0.35, 0.65 current, 0.3). */
+  #pdfOverlay(canvas: Canvas, id: WidgetId, content: Rect, foreground: RgbColor): void {
+    const boxes = this.pdfOverlay(id);
+    if (!boxes.length) return;
+    const paint = new this.kit.Paint();
+    paint.setAntiAlias(true);
+    canvas.save();
+    try {
+      canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, true);
+      for (const { box, kind } of boxes) {
+        const opacity = kind === "current" ? 0.65 : kind === "highlight" ? 0.35 : 0.3;
+        paint.setColor(this.#color({ token: "accent", opacity }, foreground));
+        const left = content.left + box.left,
+          top = content.top + box.top;
+        const rect = this.kit.LTRBRect(left, top, left + box.width, top + box.height);
+        // Text set at an angle (a turned page, a rotated line) marks at it.
+        if (box.angle) {
+          canvas.save();
+          canvas.rotate((box.angle * 180) / Math.PI, left, top);
+        }
+        if (kind === "selection") canvas.drawRect(rect, paint);
+        else canvas.drawRRect(this.kit.RRectXY(rect, 2, 2), paint);
+        if (box.angle) canvas.restore();
+      }
+    } finally {
+      canvas.restore();
+      paint.delete();
+    }
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -800,7 +820,7 @@ export class SkiaPainter {
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
-              : node.kind === "image" || rasterGlyph
+              : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
           if (raster && content.width > 0 && content.height > 0) {
@@ -850,6 +870,18 @@ export class SkiaPainter {
               filter?.delete();
             }
           }
+          if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
+          if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
+            // The scene sits at the box's top-left, at its own size, cut at
+            // the box's edge.
+            this.vector.paint(
+              canvas,
+              node.state.content.vectorCanvas,
+              content.left,
+              content.top,
+              content,
+              (error) => this.vectorTextFailed(id, error),
+            );
           if (node.kind === "glyph" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
@@ -1229,7 +1261,9 @@ export class SkiaPainter {
             paint.setColor(
               this.#color(
                 node.kind === "window-close"
-                  ? { token: "foreground", opacity: 1 }
+                  ? item.frameUnsaved
+                    ? FRAME_UNSAVED_CLOSE.mark
+                    : { token: "foreground", opacity: 1 }
                   : { token: "inherit" },
                 foreground,
               ),

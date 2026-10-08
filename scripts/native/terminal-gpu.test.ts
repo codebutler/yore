@@ -13,28 +13,68 @@ gpu(
       const terminal = () => j.trees().flatMap((tree) => [...tree.terminals.values()])[0];
       const screen = () =>
         terminal()
-          ?.session.grid?.lines.map((line) => line.map((c) => c.text).join(""))
+          ?.session.grid?.lines.map((line) =>
+            line
+              .filter((c) => c.width > 0)
+              .map((c) => c.text)
+              .join(""),
+          )
           .join("\n") ?? "";
-      await j.until("terminal prompt", () => screen().includes("$"));
+      const inputTrace: unknown[] = [];
+      const until = async (what: string, ready: () => boolean) => {
+        try {
+          await j.until(what, ready);
+        } catch (error) {
+          console.error("Terminal native input state", {
+            waitingFor: what,
+            inputTrace,
+            screen: screen(),
+            editing: j.desktop.renderer.host.renderer.editingTarget(),
+            trees: j
+              .trees()
+              .filter((t) => t.terminals.size)
+              .map((t) => ({
+                focus: t.focus,
+                active: t.active,
+                visible: t.visible,
+                terminals: [...t.terminals.keys()],
+              })),
+          });
+          await j.capture(process.env.YORE_NATIVE_TERMINAL_SCREENSHOTS, "terminal-native-failure");
+          throw error;
+        }
+      };
+      await until("terminal prompt", () => screen().includes("$"));
       await Bun.sleep(800);
       j.focusWindow();
+      const port = terminal()!;
+      const onData = port.session.events.onData;
+      port.session.events.onData = (bytes) => {
+        inputTrace.push({ type: "data", bytes: [...bytes], text: new TextDecoder().decode(bytes) });
+        onData(bytes);
+      };
+      const textInput = port.textInput.bind(port);
+      port.textInput = (text, preedit, paste) => {
+        inputTrace.push({ type: "text", text, preedit, paste });
+        textInput(text, preedit, paste);
+      };
       j.text(TEXT_INPUT, "echo native-terminal");
       j.key("Enter");
-      await j.until("shell echo", () => screen().split("native-terminal").length >= 3);
+      await until("shell echo", () => screen().split("native-terminal").length >= 3);
       j.text(TEXT_EDITING, "にほ", 2);
       await Bun.sleep(100);
       expect(j.desktop.renderer.host.renderer.editingTarget()?.composing).toBe(true);
       j.text(TEXT_EDITING, "");
       j.text(TEXT_INPUT, "echo 日本");
       j.key("Enter");
-      await j.until("Unicode shell echo", () => screen().split("日本").length >= 3);
+      await until("Unicode shell echo", () => screen().split("日本").length >= 3);
       expect(j.desktop.renderer.host.renderer.editingTarget()?.composing).toBe(false);
       j.text(
         TEXT_INPUT,
         "printf '\\033[31mRED\\033[0m\\n\\033]133;A\\007prompt\\n\\033]133;D;7\\007'",
       );
       j.key("Enter");
-      await j.until(
+      await until(
         "prompt mark",
         () => terminal()?.session.grid?.marks.some((mark) => mark.exit === 7) ?? false,
       );

@@ -188,10 +188,66 @@ paste is not mistaken for ordinary typing. Once the browser host landed, its
 gained the host's multiline declaration. The same browser journey now runs
 against the merged host. The browser comparison exercises actual Terminal typing,
 scrollback, search, copy, resize, colors and host OSC effects. The native SDL
-shell journey is checked in as an opt-in test, but the local FFI cache predates
-a required symbol. Attempting an isolated rebuild then hit the cache's source
-verification guard. That is a blocked verification step, not a passing native
-window test, and the guard remains intact.
+shell journey initially stopped at an old FFI cache missing a required symbol.
+An isolated rebuild hit the cache's source-verification guard; the guard stayed
+intact. A current verified library later let the test reach the actual SDL
+window, where two more problems became visible.
+
+
+## Native input exposed an ordering bug
+
+The first SDL command appeared on the next prompt without executing. The trace
+showed Enter arriving before the committed text preceding it. The local key
+encoder checked whether its mode snapshot was current, but not whether the
+worker still owed text input. An optimization had created two paths into one
+ordered byte stream.
+
+The session now waits for every preceding worker operation before encoding a
+key locally. Grid frames already acknowledge operations that repaint. A small
+closed `processed` event acknowledges those that do not, so a quiet terminal
+can return to the fast path. The regression test first proves that local
+encoding is active, queues text and Enter together, and verifies byte order.
+It also verifies that a nonpainting operation releases the barrier.
+
+That fixed the command test. Japanese IME text then arrived at the shell as
+mojibake. Tracing the bytes showed that SDL, the Skia input port and the shared
+VT session all preserved UTF-8. The older shared shell readline converted each
+byte with `String.fromCharCode`, then encoded those mistaken characters again.
+Each readline now owns a streaming decoder before editing and reverse search.
+Tests split a multibyte command at every byte boundary and interleave two
+editors to catch shared decoder state.
+
+The actual native Terminal journey now passes: shell input, IME preedit and
+commit, Japanese output, ANSI color and OSC marks. The separate native desktop
+file passes all ten tests with the same library. Browser DOM and Skia also
+exercise an IME commit immediately followed by Enter. Screenshot inspection
+keeps that claim precise: DOM and native draw the Japanese characters, while
+browser Skia preserves the text but displays missing-glyph boxes. Its shared
+bundled mono stack has no CJK face or OS-font fallback. That is a host font
+coverage follow-up, not a reason to substitute glyphs inside Terminal.
+
+![Native SDL Terminal showing command output, Japanese text, ANSI red and an OSC mark](assets/terminal-policy-before-pixels/native.png)
+
+After these fixes, I repeated five interleaved benchmark pairs against main at
+`e388f1034`, reversing order in pairs two and four. No native tests or gates
+ran during measurement. Host load ranged from roughly 27 to 33.
+
+| Pair | Main typing median / p95 | Shared typing median / p95 | Main / shared 10,000-line median |
+|---|---:|---:|---:|
+| 1 | 1.335 / 1.535 ms | 0.810 / 0.920 ms | 29.600 / 9.205 ms |
+| 2 | 1.320 / 1.570 ms | 0.810 / 0.920 ms | 30.350 / 9.200 ms |
+| 3 | 1.320 / 1.465 ms | 0.775 / 0.880 ms | 29.540 / 10.005 ms |
+| 4 | 1.325 / 1.435 ms | 0.795 / 0.955 ms | 29.660 / 9.385 ms |
+| 5 | 1.325 / 1.410 ms | 0.780 / 0.980 ms | 29.410 / 9.635 ms |
+
+The median of typing medians is **1.325 → 0.795 ms**; the median of the five
+p95s is **1.465 → 0.920 ms**. Every pair improves at p95, with disjoint observed
+ranges of 1.41–1.57 ms and 0.88–0.98 ms. Scroll time's median of medians is
+**29.600 → 9.385 ms**, about 3.15 times the throughput. Synchronous write
+blocking falls from **2.805 → 0.040 ms**. These final repeated measurements
+show no typing regression. They do not erase the earlier variability or prove
+that ordering alone caused the timing change; they are the evidence for the
+finished implementation on this host.
 
 The useful boundary is now concrete: one byte stream becomes one model, and
 each renderer receives enough information to draw it. Tracked positions,

@@ -346,7 +346,10 @@ Keystrokes use the native encoder. The client can encode a bounded key operation
 locally only when its mode snapshot acknowledges every preceding output/resize.
 Otherwise the worker encodes after those messages, preserving application-cursor
 and Kitty modes. Output parsing, search, history reflow and image decoding stay
-in the worker. Printable Skia keys wait for host text commits, so SDL/IME text
+in the worker. Local key encoding also waits for acknowledgement of every
+preceding worker operation, so Enter cannot overtake queued text or paste.
+Grid frames acknowledge operations that repaint; a closed `processed` event
+acknowledges operations that do not. Printable Skia keys wait for host text commits, so SDL/IME text
 is delivered once. The browser Skia host preserves `insertFromPaste` provenance
 as a closed text-input source; the model applies bracketed-paste framing when
 enabled. Terminal declares a multiline editing target so Enter reaches the VT.
@@ -818,6 +821,11 @@ the prompt the shell switches the tty to **raw mode** and runs a readline:
 This is a real component, not free — it's most of the "interactive" in an
 interactive shell. The shell hands raw→cooked back when a foreground program
 wants canonical input, and reclaims raw on return.
+
+Each readline owns a streaming UTF-8 decoder. Raw input is decoded before
+editing or reverse search, retaining partial code points across writes. IME
+commits and pasted multibyte text therefore reach the shell unchanged; treating
+individual bytes as characters would corrupt them before command execution.
 
 **Prompt timing:** the editor paints the prompt when `read()` begins an
 interactive wait — *not* eagerly when Enter submits a line. An eager paint

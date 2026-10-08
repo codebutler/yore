@@ -39,6 +39,21 @@
     <content type="text/markdown" src="2026-10-08-one-boot-two-hosts.md"/>
   </entry>
   <entry>
+    <title>Ordinary behavior without a browser</title>
+    <id>2026-10-08-ordinary-behavior-without-a-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-ordinary-behavior-without-a-browser.md"/>
+    <published>2026-10-08T01:08:00Z</published>
+    <updated>2026-10-08T01:08:00Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="skia"/>
+    <summary>Tooltip timing, link activation, and field submission become shared toolkit behavior. A browser comparison catches the details that type checking cannot.</summary>
+    <link rel="related" href="01a118fc-ccef-7622-9f90-9ee9dfc6aab6" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-ordinary-behavior-without-a-browser.md"/>
+  </entry>
+  <entry>
     <title>Tables, and the Tab key nobody had wired</title>
     <id>2026-10-07-page-on-skia-tables</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-tables.md"/>

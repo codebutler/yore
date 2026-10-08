@@ -17,6 +17,7 @@ const brokerInputConfig: RendererInputConfig = {
   },
   sliderExecutor: { pointer: "shared", key: "shared" },
   legacyKeyDefault: "renderer",
+  scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
 };
 
 const key = (kind: "down" | "up", value: string, repeat = false): KeyInput => ({

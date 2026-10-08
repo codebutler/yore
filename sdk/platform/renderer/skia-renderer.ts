@@ -1321,6 +1321,7 @@ export class SkiaWidgetRenderer
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "renderer",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     };
   }
 
@@ -2078,6 +2079,39 @@ export class SkiaWidgetRenderer
         const before = snapshotScrollOffsets(tree);
         tree.scrollTo(command.id, command.left, command.top);
         return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
+      }
+      case "scroll-metrics": {
+        tree.flush();
+        const { overflowX = "visible", overflowY = "visible" } = tree.layout.get(command.id).layout;
+        if (overflowX === "visible" && overflowY === "visible")
+          return {
+            type: "scroll-metrics",
+            metrics: {
+              overflowX,
+              overflowY,
+              scrollLeft: 0,
+              scrollTop: 0,
+              clientWidth: 0,
+              clientHeight: 0,
+              scrollWidth: 0,
+              scrollHeight: 0,
+            },
+          };
+        const metrics = tree.scrollMetrics(command.id),
+          offset = tree.scrollOffsets.get(command.id) ?? { left: 0, top: 0 };
+        return {
+          type: "scroll-metrics",
+          metrics: {
+            overflowX,
+            overflowY,
+            scrollLeft: offset.left,
+            scrollTop: offset.top,
+            clientWidth: metrics.width,
+            clientHeight: metrics.height,
+            scrollWidth: metrics.scrollWidth,
+            scrollHeight: metrics.scrollHeight,
+          },
+        };
       }
       case "scroll-to-end": {
         const before = snapshotScrollOffsets(tree);
@@ -3063,7 +3097,9 @@ export class SkiaWidgetRenderer
     return result.response;
   }
 
-  /** Returns whether widget handling or default scrolling consumed the sample. */
+  /** Returns whether widget handling or default scrolling consumed the sample.
+   *  Rich-text and code-editor viewports scroll inside their capability;
+   *  every other scroller is the shared scroll policy's. */
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
@@ -3108,47 +3144,16 @@ export class SkiaWidgetRenderer
       tree.editor(editingHit).scroll(sample.deltaX * factor, sample.deltaY * factor);
       return true;
     }
-    // Zoom gestures remain host policy unless the widget consumes them.
-    if (keys.ctrl) return false;
-    if (unit === "line" && (!Number.isFinite(sample.lineStep) || sample.lineStep! <= 0))
-      throw new Error("Line-mode wheel input requires a positive host lineStep");
-
-    let x = sample.deltaX,
-      y = sample.deltaY,
-      consumed = false;
-    if (keys.shift && x === 0) {
-      x = y;
-      y = 0;
-    }
-    for (const id of path) {
-      if (tree.stopped) return true;
-      tree.flush();
-      if (!this.#eligible(tree, id)) continue;
-      const layout = tree.layout.get(id).layout,
-        metrics = tree.scrollMetrics(id);
-      const previous = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
-      const scrollX = layout.overflowX === "auto" || layout.overflowX === "scroll";
-      const scrollY = layout.overflowY === "auto" || layout.overflowY === "scroll";
-      const stepX = unit === "page" ? metrics.width : unit === "line" ? sample.lineStep! : 1;
-      const stepY = unit === "page" ? metrics.height : unit === "line" ? sample.lineStep! : 1;
-      tree.scrollTo(
-        id,
-        previous.left + (scrollX ? x * stepX : 0),
-        previous.top + (scrollY ? y * stepY : 0),
-      );
-      if (tree.stopped) return true;
-      const next = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
-      if (next.left !== previous.left) {
-        x = 0;
-        consumed = true;
-      }
-      if (next.top !== previous.top) {
-        y = 0;
-        consumed = true;
-      }
-      if (x === 0 && y === 0) break;
-    }
-    return consumed;
+    // Which scroller takes the rest, and how far, is the shared scroll
+    // policy's (#1505); this tree only reports and realizes offsets.
+    return tree.inputs.wheel({
+      id: hit,
+      deltaX: sample.deltaX,
+      deltaY: sample.deltaY,
+      unit,
+      ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
+      modifiers: keys,
+    });
   }
 
   #sliderPoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {
@@ -4336,6 +4341,8 @@ export class SkiaWidgetRenderer
     const hit = this.#pointerTarget(tree, targetWidgets);
     if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
       tree.lastPress = null;
+    if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
+      tree.inputs.observePointerPress(targetWidgets[0]);
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
     if (
       !this.#current(tree) ||

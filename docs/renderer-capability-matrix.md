@@ -22,7 +22,7 @@ Host-service abbreviations used below:
   clipboard, media/camera, iframe, pointer lock, and OffscreenCanvas.
 - **COMP** — the browser html-in-canvas compositor and window-host bitmap
   registry.
-- **VENDOR** — CodeMirror, xterm, PDF.js, Ruffle, engine hosts, Sheet/Slide SVG
+- **VENDOR** — CodeMirror, xterm, PDF.js, Ruffle, engine hosts, Slide SVG
   hosts, or other capability-specific runtime.
 - **SK** — CanvasKit, the native font collection, Yoga, a CanvasKit surface,
   display scale, palette, clock, and invalidation callback.
@@ -119,7 +119,6 @@ existing second root; they do not need a separate native-select policy.
 | `flash-console` | `FlashConsole`; Flash | Renderer-owned Ruffle/catalog surface | Generic box; commands fail late | DOM/VENDOR. App model tests only; missing adapter lifecycle/admission |
 | `pdf-pages`, `pdf-thumbnails` | `PdfPages`/`PdfThumbnails`; Viewer | Renderer creates and couples a `PdfViewerSurface` over the two mounted peers | Generic boxes; coupling command fails late | DOM/VENDOR/assets. Viewer/vendor tests; missing wrong-peer/disposal/admission matrix |
 | `wasm4-console` | `Wasm4Console`; WASM-4 | Renderer-owned console surface with cart/error commands and open-file event | Generic box; commands fail late | DOM/VENDOR. R widget only; missing adapter lifecycle/admission |
-| `sheet` | `Sheet`; Sheet app | Renderer-owned `DomSheetSurface`, semantic grid/image/history events, focus command | Generic box; command fails late and retained sheet state is ignored | DOM/VENDOR. R widget + app model/image tests; missing DOM failure/disposal and Skia admission |
 | `slide` | `Slide`; Slide app | Renderer-owned `DomSlideSurface`, editing/presentation/PDF commands and events | Generic box; all commands fail late | DOM/VENDOR. R widget + app adapter/model tests; missing DOM failure/disposal and Skia admission |
 | `vector-canvas` | `VectorCanvas`; Burst and FancyText | SVG realized from the shared encoder (`vector-canvas-svg.ts`); measure; PNG rasterizes the shared SVG. Text editing is a toolkit TextArea, SVG export is shared | Scene drawn natively (`skia-vector-canvas.ts`): paths, gradients, aligned strokes, dash, effects, images, styled text, overlay hit-testing, measure, PNG. Refuses gradient/outline/blur on text | DOM/SK. S/L: `vector-canvas-svg` (byte fixture), `vector-canvas-geometry`, `skia-vector-canvas` (pixel parity with the DOM PNG) |
 
@@ -151,7 +150,6 @@ default throw.
 | `flash-console` | `FlashConsole` | `load-movie`, catalog, rewind, play, pause | **Late unsupported** | App tests only; admission needed |
 | `pdf-viewer-surface` | `PdfPages.connect(PdfThumbnails)` | Resolves both mounted peers and returns one renderer-owned viewer capability | **Late unsupported** | No exact wrong-kind/stale-peer matrix; admission needed |
 | `canvas-surface` | `Canvas` | All actions listed below via `DomCanvasSurface` | **Late unsupported** | R command shape only; no actual surface lifecycle/admission suite |
-| `sheet` | `Sheet.focus` | Renderer-owned sheet focus | **Late unsupported** | R only; admission needed |
 | `slide` | `Slide` | `focus`, presentation start/navigate/stop, PDF export | **Late unsupported** | R routing/export only; admission needed |
 | `vector-canvas` | `VectorCanvas` | `focus`, key measurement, `rasterize` (PNG) | Implemented | R routing; SK command tests in `skia-vector-canvas` |
 
@@ -181,7 +179,7 @@ adapter:
   terminal (`write`, `fit`, `focus`, `read-marks`, `read-viewport`,
   `scroll-to-line`), media (`play`, `pause`, `seek`), camera (`start`, `stop`,
   `frame`), WASM-4 (`open-cart`, `show-error`), Flash (`load-movie`,
-  `back-to-catalog`, `rewind`, `play`, `pause`), Sheet (`focus`), Slide
+  `back-to-catalog`, `rewind`, `play`, `pause`), Slide
   (`focus`, `start-presentation`, `navigate-presentation`,
   `stop-presentation`, `export-pdf`), and vector canvas (`focus`, `measure`,
   `rasterize`; SVG export is the shared encoder, not a renderer action).

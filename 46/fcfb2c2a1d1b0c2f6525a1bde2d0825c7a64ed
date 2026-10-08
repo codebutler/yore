@@ -1,0 +1,191 @@
+sdk/system/windows.test.ts
+  s_1cf87322f18567::t_810790b2419517 20-21,348-352,368
+sdk/platform/renderer/dom/slide-content.ts
+  s_1cf87322f18567::t_810790b2419517 1,66,77
+sdk/gui/tooltips.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-162
+sdk/platform/z-bands.ts
+  s_1cf87322f18567::t_810790b2419517 48-49
+scripts/native/minimize-anchors-gpu.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-155
+sdk/gui/link-form.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-111
+sdk/platform/ui-environment.ts
+  s_1cf87322f18567::t_810790b2419517 46-50
+sdk/gui/internal/focus-restore.test.ts
+  s_1cf87322f18567::t_810790b2419517 24
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_1cf87322f18567::t_810790b2419517 58,129,134,152-154,165,172-184
+sdk/platform/desktop-obstacles.ts
+  s_1cf87322f18567::t_810790b2419517 1-4
+sdk/gui/internal/tooltips.ts
+  s_1cf87322f18567::t_810790b2419517 1-199
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_1cf87322f18567::t_810790b2419517 120-123
+sdk/platform/renderer/skia-tab-stops.test.ts
+  s_1cf87322f18567::t_810790b2419517 14,28-34
+sdk/system/windows/internal/minimize-anchors.ts
+  s_1cf87322f18567::t_810790b2419517 1-49
+sdk/platform/renderer/skia-capability-admission.ts
+  s_1cf87322f18567::t_810790b2419517 217,221,365,376,398
+sdk/system/windows/internal/semantic-window.ts
+  s_1cf87322f18567::t_810790b2419517 7-9,21-24,149-168
+shell/browser-host-platform.ts
+  s_1cf87322f18567::t_810790b2419517 17
+shell/main.ts
+  s_1cf87322f18567::t_810790b2419517 77-78
+shell/taskbar/tray-instance.ts
+  s_1cf87322f18567::t_810790b2419517 10,201-202
+sdk/platform/renderer/skia-degradation.test.ts
+  s_1cf87322f18567::t_810790b2419517 2,71-80,93,173
+shell/desktop-runtime.ts
+  s_1cf87322f18567::t_810790b2419517 40-43,59-69,72-77,147
+shell/test-host-platform.ts
+  s_1cf87322f18567::t_810790b2419517 5,27
+shell/boot.ts
+  s_1cf87322f18567::t_810790b2419517 37,46,141-142,144,206-207
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_1cf87322f18567::t_810790b2419517 66,70
+sdk/gui/internal/scroll-policy.ts
+  s_1cf87322f18567::t_810790b2419517 1-207
+sdk/gui/widget-kernel.ts
+  s_1cf87322f18567::t_810790b2419517 1,114-115,132-141,175-194,270,281,611,618-655,659,701-703,710-713,721-724,1633,1966,2001,2196,2242-2244,2363-2373,2453-2456,2706,3463,3567,3622,3625-3636,3798,3829,3961-3972,4164-4195,4218-4223,4236-4341,4932-4940,4981-4996,5010,5033,5035,5043,5315
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_1cf87322f18567::t_810790b2419517 594
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1cf87322f18567::t_810790b2419517 1222,1237-1238,2183,2255,2916,4895,5026,5767-5787
+  s_1cf87322f18567::t_9928a084113611 5788-5789
+sdk/gui/semantic-key-routing.test.ts
+  s_1cf87322f18567::t_810790b2419517 20
+sdk/system/documents.ts
+  s_1cf87322f18567::t_810790b2419517 86,124-125,137
+shell/boot.test.ts
+  s_1cf87322f18567::t_810790b2419517 82,112
+shell/bootstrap-ui.ts
+  s_1cf87322f18567::t_810790b2419517 4,21,23,30
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_1cf87322f18567::t_810790b2419517 99
+sdk/platform/renderer/skia-scroll.test.ts
+  s_1cf87322f18567::t_810790b2419517 258-260
+shell/desktop/surface.ts
+  s_1cf87322f18567::t_810790b2419517 2,246-247
+shell/taskbar/task-buttons-instance.ts
+  s_1cf87322f18567::t_810790b2419517 3,300-301
+scripts/native/desktop.ts
+  s_1cf87322f18567::t_810790b2419517 979-987,1023
+sdk/platform/renderer/dom/slide-object-dom.ts
+  s_1cf87322f18567::t_810790b2419517 3,150,189,199,206-223
+sdk/platform/z-bands.test.ts
+  s_1cf87322f18567::t_810790b2419517 25
+sdk/platform/taskbar-placement.ts
+  s_1cf87322f18567::t_810790b2419517 1-45
+blog/2026-10-08-ordinary-behavior-without-a-browser.md
+  s_1cf87322f18567::t_810790b2419517 1-94
+sdk/platform/renderer/widget-defaults.ts
+  s_1cf87322f18567::t_810790b2419517 47-48,141,207
+shell/taskbar/window-identity.ts
+  s_1cf87322f18567::t_810790b2419517 23-26
+sdk/system/windows/internal/minimize-anchors.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-45
+shell/bootstrap-canvas-ui.ts
+  s_1cf87322f18567::t_810790b2419517 3-4,17,44,75-76
+sdk/wren/generated/designer/Link.ts
+  s_1cf87322f18567::t_810790b2419517 97
+docs/wren/SIGNATURES.md
+  s_1cf87322f18567::t_810790b2419517 2992,6154
+scripts/check-renderer-dom-imports.ledger.json
+  s_1cf87322f18567::t_810790b2419517 16
+sdk/platform/renderer/skia-button-input.test.ts
+  s_1cf87322f18567::t_810790b2419517 31-32
+sdk/platform/renderer/window-preview.ts
+  s_1cf87322f18567::t_810790b2419517 20-21
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_1cf87322f18567::t_810790b2419517 1-5,8-9,11-14,16-67,69,102-104,106-117
+sdk/platform/renderer/skia-radio.test.ts
+  s_1cf87322f18567::t_810790b2419517 56-57
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_1cf87322f18567::t_810790b2419517 28
+shell/taskbar/index.ts
+  s_1cf87322f18567::t_810790b2419517 14,31-32
+sdk/system/windows/internal/window-actions.ts
+  s_1cf87322f18567::t_810790b2419517 22,285,359
+shell/browser-rollback.test.ts
+  s_1cf87322f18567::t_810790b2419517 23,31,76,80,155
+sdk/platform/renderer/dom-bootstrap.ts
+  s_1cf87322f18567::t_810790b2419517 7-10,13-14,21-26,33-39,60-61,67-68,73-89,109-110
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1cf87322f18567::t_810790b2419517 292
+sdk/gui/internal/access-keys.test.ts
+  s_1cf87322f18567::t_810790b2419517 26
+blog/2026-10-08-one-boot-two-hosts.md
+  s_1cf87322f18567::t_810790b2419517 158-192
+shell/taskbar/composition.ts
+  s_1cf87322f18567::t_810790b2419517 3,24-27,52-53,81-84,91,94
+sdk/platform/renderer/types.ts
+  s_1cf87322f18567::t_810790b2419517 1167-1168,1321,1594-1595,1701-1722,1727,2443-2455,2510-2520,2522,2550-2558,2568-2576
+  s_1cf87322f18567::t_ef788a44aa4ff9 2577
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_1cf87322f18567::t_810790b2419517 7,114
+docs/wren/declarations/gui/toolkit.wren
+  s_1cf87322f18567::t_810790b2419517 720
+sdk/platform/renderer/skia-pointer.test.ts
+  s_1cf87322f18567::t_810790b2419517 1350-1372
+sdk/gui/internal/scroll-policy.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-137
+sdk/system/dialog/internal/open-dialog.ts
+  s_1cf87322f18567::t_810790b2419517 20,104,107,119-120,212
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_1cf87322f18567::t_810790b2419517 25-46,72,86-91
+sdk/gui/styled-document.test.ts
+  s_1cf87322f18567::t_810790b2419517 229
+sdk/system/appearance.ts
+  s_1cf87322f18567::t_810790b2419517 38,79,81
+blog/2026-10-08-one-scroll-policy.md
+  s_1cf87322f18567::t_810790b2419517 1-179
+sdk/system/dialog/internal/open-dialog.test.ts
+  s_1cf87322f18567::t_810790b2419517 2,32
+scripts/native/screensaver-gpu.test.ts
+  s_1cf87322f18567::t_810790b2419517 96-97
+sdk/platform/renderer/skia-scroll-policy.test.ts
+  s_1cf87322f18567::t_810790b2419517 1-231
+docs/wren/declarations/system/appearance.wren
+  s_1cf87322f18567::t_810790b2419517 14
+sdk/platform/renderer/dom/styles/tokens.css
+  s_1cf87322f18567::t_810790b2419517 36
+sdk/gui/widget-kernel.test.ts
+  s_1cf87322f18567::t_810790b2419517 482,1777,1891,1938,1958,2061,2113
+sdk/platform/renderer/skia-renderer.ts
+  s_1cf87322f18567::t_810790b2419517 1324,2083-2115,2426,3100-3102,3147-3156,4344-4345
+sdk/platform/renderer/widget-defaults.test.ts
+  s_1cf87322f18567::t_810790b2419517 194
+shell/desktop-session-fixture.test.ts
+  s_1cf87322f18567::t_810790b2419517 155-156
+sdk/gui/internal/widgets/link.ts
+  s_1cf87322f18567::t_810790b2419517 27-30
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_1cf87322f18567::t_810790b2419517 8,23
+blog/feed.xml
+  s_1cf87322f18567::t_810790b2419517 41-55,90-106
+sdk/platform/renderer/skia-slider.test.ts
+  s_1cf87322f18567::t_810790b2419517 332-333
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_1cf87322f18567::t_810790b2419517 2,35-37,40-55,81,129,404-405
+apps/help/sdk-index.json
+  s_1cf87322f18567::t_f8224d290d6500 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46fcfb2c2a1d1b0c2f6525a1bde2d0825c7a64ed",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

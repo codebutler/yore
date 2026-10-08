@@ -1,0 +1,28 @@
+sdk/platform/renderer/skia-rich-text.ts
+  s_a0a50e54287eb5::t_0e2cb527098ab1 451-457
+scripts/native/page-journey.ts
+  s_a0a50e54287eb5::t_c03e33fdfe06cf 70-81,194
+scripts/native/page-blocks-gpu.test.ts
+  s_a0a50e54287eb5::t_c03e33fdfe06cf 220-247
+sdk/platform/renderer/scene-layout.test.ts
+  s_a0a50e54287eb5::t_509f667cc4a819 961-981,984-988
+  s_a0a50e54287eb5::t_0358195af042f5 982-983
+sdk/platform/renderer/yoga-layout.ts
+  s_a0a50e54287eb5::t_0e2cb527098ab1 238-239,243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47a7036b1e079e36058084e82ed0ac8556d11081",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

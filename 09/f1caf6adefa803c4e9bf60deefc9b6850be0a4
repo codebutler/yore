@@ -1,0 +1,19 @@
+apps/flash/view.ts
+  s_e44117de2462f0::t_95f378ece5163d 52-55,210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09f1caf6adefa803c4e9bf60deefc9b6850be0a4",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

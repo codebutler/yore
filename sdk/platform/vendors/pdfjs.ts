@@ -66,6 +66,12 @@ const TEXT_LAYER_CSS = `
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
 }
+/* The desktop's elements are unselectable; a page's text is not. */
+.textLayer,
+.textLayer * {
+  user-select: text;
+  -webkit-user-select: text;
+}
 .textLayer :is(span, br) {
   color: transparent;
   position: absolute;
@@ -84,6 +90,7 @@ const TEXT_LAYER_CSS = `
 }
 .textLayer .markedContent { display: contents; }
 .textLayer ::selection { background: rgb(var(--c-accent) / 0.3); }
+.textLayer br::selection { background: transparent; }
 .textLayer mark.viewer-hit {
   background-color: rgb(var(--c-accent) / 0.35);
   color: transparent;

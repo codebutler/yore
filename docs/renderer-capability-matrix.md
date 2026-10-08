@@ -43,7 +43,7 @@ The DOM-behavior column is an implementation audit. It is not itself test
 evidence; the final column distinguishes indirect source/unit checks from
 actual browser execution.
 
-## All 78 `WidgetKind` values
+## All 74 `WidgetKind` values
 
 ### Window and shell kinds
 
@@ -52,10 +52,7 @@ actual browser execution.
 | `application-window` | Private `WindowFrameNode` owned by public `Window`; every windowed app through `mountWindow`/`toolkitApp` | `<section>` plus `DomWindowFrameAttachment`; renderer owns chrome, body binding, effects, geometry, native input, and handle registration | Full retained frame/body layout and frame/chrome paint; shared input for the implemented controls. Only a subset of frame commands is implemented | DOM/COMP/E versus SK. R/L: `widgets/window.test.ts`; DU: `window-frame-renderer.test.ts` inspects helpers/CSS/source without a browser; S/L: Calculator and Skia composition/control tests |
 | `window-body` | `WindowBody`, inherited by `Window`; every windowed app | `<div>` with an open shadow root and renderer stylesheet/content host | Special body viewport/clipping inside an `application-window` | DOM versus SK. R/L: `widgets/window.test.ts`; S: `scene-layout.test.ts`, Calculator |
 | `surface` | `Surface`, `MenuSurface`; Start/taskbar/context menus, quick look, overlays, notifications | `<div class="yore-popup">`, optional shadow root, backdrop and context-menu marker | Ordinary retained box only; no DOM shadow/backdrop semantics | E/DOM. R/L: `widgets/surface.test.ts`, `environment-overlays.test.ts`; no cross-adapter surface test |
-| `screensaver-backdrop` | `ScreensaverBackdrop`; `shell/screensaver-runner.ts` | `<section id="saver-backdrop">` | Ordinary retained box | E/DOM or SK. R: widget test; no adapter parity test |
-| `preview-stamp` | `PreviewStamp`; `shell/preview-stamp.ts` | `<section id="preview-stamp">` | Ordinary retained box | E/DOM or SK. R only |
-| `desktop-icon-label` | `DesktopIconLabel`; desktop icon composition | `<div data-role="name">`; CSS supplies the desktop-label presentation | Shaped text in a generic box; pre/wrap-anywhere requests hit current Skia Paragraph rejection | DOM or SK/fonts. R: widget test; missing cross-adapter whitespace fixture |
-| `selection-marquee` | `SelectionMarquee`; desktop selection machinery | `<div data-yore-system="selection-marquee">` | Ordinary painted box | DOM or SK. R only |
+| `preview-stamp` | `PreviewStamp`; `shell/preview-stamp.ts` | `<section id="preview-stamp">`; the id is only for the platform placement module (look is typed: z band, text shadow) | Ordinary retained box | E/DOM or SK. R only |
 | `assistant-character` | `AssistantCharacter`; Butler | `<div>` plus renderer-owned `AssistantCharacterSurface` and its animation resources | Ordinary box; `assistantCharacter` content is ignored, with no admission failure | DOM/VENDOR. R: widget test; no DOM construction/disposal or Skia-rejection test |
 | `window-close`, `window-minimize`, `window-maximize`, `window-collapse` | Private `WinButton`; all normal window chrome according to frame options | `<div>` with exact frame-host class; native frame attachment emits typed intents | Painted control glyphs, shared hit testing and typed intents | DOM/COMP versus SK. R: frame-button/titlebar tests; S: Calculator and `skia-button-*`; DU: source-level class checks, not browser execution |
 | `window-resize` | Private `WindowResizeHandle` | Frame-host `<div>`; pointer capture and typed resize events | Painted/hit-tested frame part | DOM/COMP versus SK. R: resize-handle; DU: frame renderer helper/source tests, not browser execution; partial S through window tests |
@@ -75,7 +72,6 @@ actual browser execution.
 | `field-label` | `FieldLabel`; forms throughout apps | Native `<label>` | Shaped text/generic box; no native label/control association | DOM or SK/fonts. R only for composition |
 | `icon` | `Icon`; pervasive | `<span>` with private icon-class projection | Closed icon-vector lookup and paint; raster fallback is asset-backed | DOM/assets versus SK/assets. S/L: `skia-icons`, `skia-images` |
 | `glyph` | `Glyph`; file/application glyphs | `<span>` with renderer-private composed glyph projection | Vector/raster glyph layout, image loading, overlays and badges | DOM/assets versus SK/assets. R: glyph widget; S/L: `skia-icons`, `skia-images` |
-| `icon-grid-label` | `IconGridLabel`; icon grids | `<div data-role="name">` | Shaped text/generic box | DOM or SK/fonts. R only |
 | `link` | `Link`; Help, Mail, rich app content | Native `<a target="_blank" rel="noopener noreferrer">` | Generic painted text/box; link activation has no Skia-specific default | DOM navigation versus SK. R event coverage only; needs explicit admission/default test |
 | `image` | `Image`/`Img`; pervasive media and document UI | Native `<img>` with load/error events and fit/loading projection | Renderer-owned async asset decode, intrinsic size, raster paint | DOM/network versus SK/assets. R: image widget; S/L: `skia-image-widget`, `skia-images` |
 | `separator`, `badge` | `Separator`, `Badge`; menus/toolbars/status UI | `<hr>` and `<span>` | Generic retained paint/layout/text | DOM or SK. Recipe/visual coverage is partial |

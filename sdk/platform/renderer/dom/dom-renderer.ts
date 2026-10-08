@@ -506,7 +506,6 @@ export const RETAINED_CSS =
 @keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-#preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
 [data-yore-recipe="toolbar"] { box-sizing:${TOOLBAR_DEFAULTS.layout.boxSizing}; display:flex; align-items:${TOOLBAR_DEFAULTS.layout.align}; min-width:${length(TOOLBAR_DEFAULTS.layout.minWidth)}; min-height:${length(TOOLBAR_DEFAULTS.layout.minHeight)}; gap:${TOOLBAR_DEFAULTS.layout.gap}px; padding:${TOOLBAR_DEFAULTS.layout.padding.top}px ${TOOLBAR_DEFAULTS.layout.padding.right}px ${TOOLBAR_DEFAULTS.layout.padding.bottom}px ${TOOLBAR_DEFAULTS.layout.padding.left}px; border-bottom:${TOOLBAR_DEFAULTS.paint.borderBottom.width}px ${TOOLBAR_DEFAULTS.paint.borderBottom.pattern} ${color(TOOLBAR_DEFAULTS.paint.borderBottom.color)}; background:${color(TOOLBAR_DEFAULTS.paint.background)}; overflow-x:${TOOLBAR_DEFAULTS.layout.overflowX}; overflow-y:${TOOLBAR_DEFAULTS.layout.overflowY}; }
 ${buttonRecipeCss()}
 ${paintRecipeCss()}
@@ -1266,9 +1265,6 @@ function elementFor(
       return document.createElement("div");
     case "text":
       return document.createElement(textElementTag(content.textStyle));
-    case "icon-grid-label":
-    case "desktop-icon-label":
-    case "selection-marquee":
     case "assistant-character":
       return document.createElement("div");
     case "icon":
@@ -1281,7 +1277,6 @@ function elementFor(
       return document.createElement("section");
     case "window-body":
       return document.createElement("div");
-    case "screensaver-backdrop":
     case "preview-stamp":
     case "dialog":
     case "sheet":
@@ -2692,11 +2687,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     element.classList.add(desktopSurface ? DESKTOP_HOST_CLASS : SURFACE_HOST_CLASS);
   if (snapshot.state.paint.recipe === "desktop-icon")
     element.classList.add(DESKTOP_ICON_HOST_CLASS);
-  if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
-  if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
-  if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
-  if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
   if (snapshot.kind === "surface" && !desktopSurface) {

@@ -3,7 +3,7 @@ import { DesktopIconLabel } from "./desktop-icon-label.ts";
 
 test("desktop icon labels retain their system geometry and rename role", () => {
   expect(new DesktopIconLabel("Yore Computer").snapshot()).toMatchObject({
-    kind: "desktop-icon-label",
+    kind: "box",
     state: {
       layout: { maxWidth: { unit: "px", value: 88 } },
       paint: {

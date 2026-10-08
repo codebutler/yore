@@ -12,7 +12,6 @@ export type SkiaUnsupportedDomainKind =
   | "terminal-surface"
   | "flash-console"
   | "wasm4-console"
-  | "sheet"
   | "slide"
   | "slide-object"
   | "slide-paint-layer";
@@ -29,7 +28,6 @@ export type SkiaRequiredCapability =
   | "terminal-surface"
   | "flash-surface"
   | "wasm4-surface"
-  | "sheet-surface"
   | "slide-surface";
 
 export type SkiaCapabilityOwner =
@@ -44,7 +42,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:terminal"
   | "native-runtime:flash"
   | "native-runtime:wasm4"
-  | "native-editor:sheet"
   | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
@@ -92,7 +89,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  sheet: { required: "sheet-surface", owner: "native-editor:sheet" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
   // Slide's author view: Skia admitted these and never painted them, so the
   // card's objects were invisible with no error (renderer-boundary audit A2).

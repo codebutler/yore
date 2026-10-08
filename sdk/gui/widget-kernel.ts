@@ -464,13 +464,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
-  if (type === "sheet-selection-change") return "sheetSelectionChange";
-  if (type === "sheet-cell-commit") return "sheetCellCommit";
-  if (type === "sheet-resize") return "sheetResize";
-  if (type === "sheet-image-action") return "sheetImageAction";
-  if (type === "sheet-clear") return "sheetClear";
-  if (type === "sheet-fill") return "sheetFill";
-  if (type === "sheet-history") return "sheetHistory";
   if (type === "slide-text-edit") return "slideTextEdit";
   if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-play-link") return "slidePlayLink";
@@ -1277,55 +1270,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
-  }
-
-  protected onSheetSelectionChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-selection-change", handler, phase);
-  }
-
-  protected onSheetCellCommitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-cell-commit", handler, phase);
-  }
-
-  protected onSheetResizeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-resize", handler, phase);
-  }
-
-  protected onSheetImageActionEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-image-action", handler, phase);
-  }
-
-  protected onSheetClearEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-clear", handler, phase);
-  }
-
-  protected onSheetFillEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-fill", handler, phase);
-  }
-
-  protected onSheetHistoryEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-history", handler, phase);
   }
 
   protected onSlideTextEditEvent(

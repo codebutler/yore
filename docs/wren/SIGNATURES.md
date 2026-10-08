@@ -2507,7 +2507,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `onImageAction(_)` → `gui/sheet.Sheet.onImageAction` — `onImageAction(fn as Fn(SheetImageAction))`. An image was selected, moved, resized, deleted, or double-clicked to edit.
 - `onClear(_)` → `gui/sheet.Sheet.onClear` — `onClear(fn as Fn(SheetClear))`. The selected cells were cleared (Delete).
 - `onFill(_)` → `gui/sheet.Sheet.onFill` — `onFill(fn as Fn(SheetFill))`. The fill handle was dragged across cells.
-- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.
+- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the grid (a cell being edited keeps its own undo); `preventDefault()` when the program did it.
 
 ## SheetDocument (value, import "gui/sheet")
 
@@ -2592,7 +2592,7 @@ Undo or redo was asked for with its key in the sheet.
 
 - `action` — `action as "undo" or "redo"`. "undo" or "redo".
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. The program did it: the cell editor's own undo does not run.
+- `preventDefault()` (Wren) — `preventDefault()`. The program did it.
 
 ## SheetCell (value, import "gui/sheet")
 
@@ -2607,7 +2607,7 @@ One cell: its formula or value and its look.
 
 ## SheetImage (value, import "gui/sheet")
 
-A closed, renderer-ready image description.
+An image floating over the cells: a picture by address, or a drawing's SVG markup.
 
 - `id` — `id as String`. The image's id (its actions name it).
 - `kind` — `kind as String`. "image" (a picture by address) or "markup" (drawn from SVG markup).

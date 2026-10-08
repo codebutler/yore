@@ -231,3 +231,29 @@ test("a header grip drag resizes its column; an image drag moves it", () => {
     { type: "move", imageId: "logo", anchor: { col: 2, row: 3, dx: 44, dy: 4 } },
   ]);
 });
+
+test("a retained image follows its record's description", () => {
+  const image = (alt: string) => ({
+    id: "logo",
+    kind: "image" as const,
+    anchor: { col: 1, row: 1 },
+    w: 20,
+    h: 20,
+    src: "data:image/png;base64,AA==",
+    alt,
+  });
+  const document = (alt: string) => ({
+    version: 1,
+    cells: {},
+    cols: {},
+    rows: {},
+    images: [image(alt)],
+  });
+  const { sheet, nodes } = mounted(document("Logo"));
+  const picture = () => nodes().find((node) => node.kind === "image")!;
+  const first = picture();
+  expect(first.state.content.imageAlt).toBe("Logo");
+  sheet.document(document("Company logo"));
+  expect(picture()).toBe(first);
+  expect(picture().state.content.imageAlt).toBe("Company logo");
+});

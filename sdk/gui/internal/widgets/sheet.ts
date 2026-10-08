@@ -308,6 +308,7 @@ interface ImageView {
   readonly picture: Image;
   record: SheetImage;
   source: string;
+  alt: string;
 }
 
 type Gesture =
@@ -1252,12 +1253,20 @@ export class Sheet extends Widget {
             sample.consume();
             if (this.#editable) this.#emitImage({ type: "edit-request", imageId: id });
           });
-        view = { picture, record, source };
+        view = { picture, record, source, alt: record.kind === "image" ? record.alt : "" };
         this.#images.set(record.id, view);
         this.#imageLayer.child(picture);
-      } else if (view.source !== source) {
-        view.picture.source(source);
-        view.source = source;
+      } else {
+        if (view.source !== source) {
+          view.picture.source(source);
+          view.source = source;
+        }
+        // A retained picture keeps describing its current record.
+        const alt = record.kind === "image" ? record.alt : "";
+        if (view.alt !== alt) {
+          view.picture.alt(alt);
+          view.alt = alt;
+        }
       }
       view.record = record;
       this.#placeImage(record.id, this.#imageRect(record));

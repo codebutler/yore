@@ -11,7 +11,6 @@ export type SkiaUnsupportedDomainKind =
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
-  | "pdf-page"
   | "wasm4-console"
   | "slide"
   | "slide-object"
@@ -29,7 +28,6 @@ export type SkiaRequiredCapability =
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
-  | "pdf-page-surface"
   | "wasm4-surface"
   | "slide-surface"
   | "vector-canvas-surface";
@@ -45,7 +43,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
-  | "native-runtime:pdf"
   | "native-runtime:wasm4"
   | "native-editor:slide"
   | "native-editor:vector-canvas";
@@ -94,7 +91,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
-  "pdf-page": { required: "pdf-page-surface", owner: "native-runtime:pdf" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
   // Slide's author view: Skia admitted these and never painted them, so the

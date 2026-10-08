@@ -886,10 +886,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   drawing only what is near the view, Find (`std/occurrences`) and the
   password exchange are theirs. pdf.js is two narrow seams below them: the
   host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
-  page text; the browser host binds pdf.js in `shell/bootstrap-pdf.ts`, and
-  an unbound host throws) and the `pdf-page` capability (one page at a scale,
-  its text layer and marked ranges — `renderer/pdf-page-contract.ts`, DOM
-  realization in `sdk/platform/vendors/pdfjs.ts`; Skia refuses it for now).
+  page text, `rasterize` into pixels in a worker from `workerHost()`, and
+  `textRuns` — where each text run sits; the browser host binds pdf.js in
+  `shell/bootstrap-pdf.ts`, and an unbound host throws — the native desktop
+  binds none, since pdf.js needs DOMMatrix, Path2D and a 2D canvas) and the
+  `pdf-page` capability (one page at a scale, its text layer and marked
+  ranges — `renderer/pdf-page-contract.ts`; DOM: pdf.js's canvas and text
+  layer in `sdk/platform/vendors/pdfjs.ts`; Skia: the raster painted like an
+  image, highlights and a drag selection from the runs, `skia-pdf-pages.ts`).
   Viewer and Wren (`gui/content`) use the same API),
   `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a
   run, and `heading1`…`6`/`section`/`code`/`codeBlock`/`caption`/`legend`

@@ -12,6 +12,7 @@ import {
   type PdfTextRange,
 } from "../../../platform/renderer/pdf-page-contract.ts";
 import { Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 export class PdfPageView extends Widget {
   #state: PdfPageState = PDF_PAGE_DEFAULT;
@@ -19,6 +20,13 @@ export class PdfPageView extends Widget {
   constructor() {
     super("pdf-page");
     this.relative().flexNone();
+    this.#focusable(true);
+  }
+
+  /** A page whose text can be selected takes focus when pressed (not by
+   *  Tab), so a copy chord reaches the renderer that holds its selection. */
+  #focusable(on: boolean): void {
+    widgetKernel(this).semantics({ focusable: on, tabIndex: on ? -1 : undefined });
   }
 
   #commit(changes: Partial<PdfPageState>): this {
@@ -35,7 +43,9 @@ export class PdfPageView extends Widget {
 
   /** Whether the page's text is laid out over it (selection, highlights). */
   textLayer(on: boolean): this {
-    return this.#state.text === on ? this : this.#commit({ text: on });
+    if (this.#state.text === on) return this;
+    this.#focusable(on);
+    return this.#commit({ text: on });
   }
 
   /** Marks ranges of the page's text; `current` is the one shown as current. */

@@ -108,6 +108,8 @@ import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-i
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
+import { SkiaPdfPages } from "./skia-pdf-pages.ts";
+import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 
@@ -328,6 +330,18 @@ export class SkiaTree {
   richDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
+  /** PDF pages: their rasters, text runs, highlights and selection. */
+  readonly pdfPages = new SkiaPdfPages({
+    changed: () => {
+      if (this.stopped) return;
+      this.syncImages();
+      this.target.invalidate?.();
+    },
+    highlight: (id, placement) => {
+      if (!this.stopped && this.scene.has(id))
+        this.events({ type: "pdf-page-highlight", id, placement });
+    },
+  });
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
   readonly progressStarts = new Map<WidgetId, number>();
   progressReducedMotion: boolean | undefined;
@@ -537,6 +551,7 @@ export class SkiaTree {
     this.painter.editorFocused = (id) =>
       this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
+    this.painter.pdfOverlay = (id) => this.pdfPages.overlay(id);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
       const seedProgress = (id: WidgetId, ancestorHidden: boolean): void => {
@@ -573,13 +588,21 @@ export class SkiaTree {
 
   syncImages(): void {
     const live = new Set<WidgetId>();
+    const pdfPages = new Set<WidgetId>();
     this.scene.walk((node) => {
+      if (node.kind === "pdf-page") pdfPages.add(node.id);
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
           : node.kind === "glyph"
             ? glyphRaster(node.state.content.glyph)?.source
-            : undefined;
+            : node.kind === "pdf-page"
+              ? (this.pdfPages.pixels(
+                  node.id,
+                  node.state.content.pdfPage ?? PDF_PAGE_DEFAULT,
+                  this.target.scale,
+                ) ?? undefined)
+              : undefined;
       if (!source) return;
       live.add(node.id);
       if (this.imageSources.get(node.id) === source) return;
@@ -602,6 +625,7 @@ export class SkiaTree {
           console.error("Skia image notification failed", error);
         });
     });
+    for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
       this.imageSources.delete(id);
@@ -3067,6 +3091,53 @@ export class SkiaWidgetRenderer
     return point;
   }
 
+  /** A primary press on a PDF page's text starts a selection there, a drag
+   *  extends it, and a press anywhere else clears it (as a browser's text
+   *  selection does). The press itself goes on to the widgets as usual. */
+  #pdfSelectionPointer(
+    tree: SkiaTree,
+    sample: SkiaPointerSample,
+    pointerId: number,
+    targets: readonly WidgetId[],
+  ): void {
+    const pages = tree.pdfPages;
+    if (sample.type === "down") {
+      if ((sample.button ?? 0) !== 0) return;
+      const page = targets.find(
+        (candidate) => tree.scene.has(candidate) && tree.scene.get(candidate).kind === "pdf-page",
+      );
+      // A page that declares itself focusable takes the focus when pressed,
+      // as a browser focuses a tabindex element on mousedown; a copy chord
+      // then reaches it (keyDefault).
+      if (
+        page !== undefined &&
+        tree.scene.get(page).state.semantics.focusable &&
+        this.#eligible(tree, page)
+      )
+        this.#focus(tree, page, false);
+      const point = page === undefined ? null : this.#pdfPagePoint(tree, page, sample);
+      if (page !== undefined && point && pages.selectable(page))
+        pages.beginSelection(page, pointerId, point.x, point.y);
+      else pages.clearSelection();
+      return;
+    }
+    const page = pages.selecting(pointerId);
+    if (page === null) return;
+    if (sample.type === "move" && tree.scene.has(page)) {
+      const point = this.#pdfPagePoint(tree, page, sample);
+      if (point) pages.extendSelection(pointerId, point.x, point.y);
+    } else if (sample.type === "up" || sample.type === "cancel") pages.endSelection(pointerId);
+  }
+
+  /** A pointer's place on a PDF page, from the page's top left. */
+  #pdfPagePoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {
+    tree.flush();
+    const point = this.#sliderPoint(tree, id, sample);
+    if (!point) return null;
+    const rect = tree.layout.get(id).contentRect;
+    return { x: point.x - rect.left, y: point.y - rect.top };
+  }
+
   #sliderFacts(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample) {
     tree.flush();
     const point = this.#sliderPoint(tree, id, sample);
@@ -4103,6 +4174,7 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
+    this.#pdfSelectionPointer(tree, sample, id, targetWidgets);
     const richHit = targetWidgets.find((candidate) => tree.isRichText(candidate));
     if (
       sample.type === "down" &&
@@ -4886,6 +4958,19 @@ export class SkiaWidgetRenderer
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
+    // Copy a PDF page's selected text, unless an editor has the keys.
+    if (
+      sample.kind === "down" &&
+      !sample.composing &&
+      sample.key.toLowerCase() === "c" &&
+      editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
+      !tree.isEditor(id) &&
+      !tree.isRichText(id)
+    ) {
+      const text = tree.pdfPages.selectedText();
+      const host = tree.target.editingHost;
+      if (text && host?.writeClipboard(text)) return { handled: true, nativeDefault: "suppress" };
+    }
     if (tree.isRichText(id) && sample.kind === "down") {
       // The menu key (or Shift+F10) opens the editor's menu at its caret.
       if (sample.key === "ContextMenu" || (sample.key === "F10" && sample.shift)) {
@@ -5487,6 +5572,7 @@ export class SkiaWidgetRenderer
     for (const port of tree.richTexts.values()) this.#retireRichText(tree, port);
     tree.richTexts.clear();
     tree.richDrag = null;
+    tree.pdfPages.dispose();
     tree.images.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();

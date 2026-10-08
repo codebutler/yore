@@ -1,0 +1,19 @@
+blog/2026-10-08-media-controls-belong-to-the-toolkit.md
+  s_9d547eca3cfabe::t_f7aa671c5547cd 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9d1582e90b787e987f6e5218d092ec4c6b021fb",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

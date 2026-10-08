@@ -1,7 +1,14 @@
 import { SLIDER_DEFAULTS } from "../slider-defaults.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "../check-control-defaults.ts";
-import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "../glyph-layout.ts";
+import {
+  GLYPH_BADGE_ASSETS,
+  GLYPH_BADGE_CHROME,
+  GLYPH_DEFAULTS,
+  GLYPH_SYNC_PERIOD_MS,
+} from "../glyph-layout.ts";
+import { cssColor } from "./css-color.ts";
+import { SPIN_KEYFRAMES_CSS, spinKeyframes } from "./paint-css.ts";
 import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "../widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
@@ -49,9 +56,44 @@ import { absolutizeUrls } from "./css-import.ts";
 // location of their own (relative url()s would otherwise resolve against the
 // *document* URL, breaking under a subpath deploy), so every ref is
 // absolutized up front exactly like js/css-import.js does for a real fetch.
+// One badge: ::before is the bordered box (content-box, so
+// --yore-glyph-badge is its content size), ::after the masked symbol
+// `symbolInset` inside the box's outer edge.
+function glyphBadgeCss(
+  kind: keyof typeof GLYPH_BADGE_ASSETS & ("alias" | "shared" | "syncing"),
+  extra = "",
+): string {
+  const { background, border, symbol, symbolInset } = GLYPH_BADGE_CHROME;
+  const shrink = 2 * symbolInset - 2 * border.width;
+  const asset = GLYPH_BADGE_ASSETS[kind];
+  return `.yore-${kind}-glyph { position: relative; }
+.yore-${kind}-glyph::before {
+  content: '';
+  position: absolute;
+  left: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  width: var(--yore-glyph-badge);
+  height: var(--yore-glyph-badge);
+  background: ${cssColor(background)};
+  border: ${border.width}px ${border.pattern} ${cssColor(border.color)};
+}
+.yore-${kind}-glyph::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--yore-glyph-overlay-offset) + ${symbolInset}px);
+  bottom: calc(var(--yore-glyph-overlay-offset) + ${symbolInset}px);
+  width: calc(var(--yore-glyph-badge) - ${shrink}px);
+  height: calc(var(--yore-glyph-badge) - ${shrink}px);
+  background-color: ${cssColor(symbol)};
+  -webkit-mask: url("../../../../../${asset}") center/contain no-repeat;
+  mask: url("../../../../../${asset}") center/contain no-repeat;
+  ${extra}
+}`;
+}
+
 const CSS_DIR = new URL("./styles/", import.meta.url).href;
 
-const BASE_CSS = `
+export const BASE_CSS = `
 * { box-sizing: border-box; }
 /* Reset UA margins/padding on the HTML elements that actually carry them,
    rather than a blanket \`* { margin:0; padding:0 }\`. base.css is adopted into
@@ -755,97 +797,16 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   color: rgb(var(--c-accent));
 }
 
-/* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
-   glyph's lower-left corner. Surface-agnostic: any glyph element with
-   .yore-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
-   Renderers add the class when the entry is an alias or shortcut. */
-.yore-alias-glyph { position: relative; }
-.yore-alias-glyph::before {
-  content: '';
-  position: absolute;
-  left: var(--yore-glyph-overlay-offset);
-  bottom: var(--yore-glyph-overlay-offset);
-  /* --yore-glyph-badge is content size; +1px border each side = badge + 2
-     visual. The arrow inside is 2px smaller (1px border + 1px pad). */
-  width: var(--yore-glyph-badge);
-  height: var(--yore-glyph-badge);
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.7);
-}
-.yore-alias-glyph::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--yore-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
-  width: calc(var(--yore-glyph-badge) - 2px);
-  height: calc(var(--yore-glyph-badge) - 2px);
-  background-color: rgb(var(--c-fg));
-  -webkit-mask: url("../../../../../${GLYPH_BADGE_ASSETS.alias}") center/contain no-repeat;
-  mask: url("../../../../../${GLYPH_BADGE_ASSETS.alias}") center/contain no-repeat;
-}
-
-/* Shared-folder badge — a "share" symbol in a bordered box pinned to
-   the glyph's lower-left corner. Same box shape as alias so the visual
-   hierarchy stays consistent; the symbol distinguishes the meaning.
-   Renderers add .yore-shared-glyph when the entry's path is one of the
-   configured shared roots (see vfs.isSharedPath).
-
-   Two pseudo-elements: ::before draws the bordered box, ::after masks
-   the SVG into a themed color block so the symbol picks up dark-mode
-   tokens without a separate asset. */
-.yore-shared-glyph { position: relative; }
-.yore-shared-glyph::before {
-  content: '';
-  position: absolute;
-  left: var(--yore-glyph-overlay-offset);
-  bottom: var(--yore-glyph-overlay-offset);
-  width: var(--yore-glyph-badge);
-  height: var(--yore-glyph-badge);
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.7);
-}
-.yore-shared-glyph::after {
-  content: '';
-  position: absolute;
-  /* Inset 2px from ::before's visual edge (1px border + 1px pad) so the
-     symbol centers inside the box at any badge size. */
-  left: calc(var(--yore-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
-  width: calc(var(--yore-glyph-badge) - 2px);
-  height: calc(var(--yore-glyph-badge) - 2px);
-  background-color: rgb(var(--c-fg));
-  -webkit-mask: url("../../../../../${GLYPH_BADGE_ASSETS.shared}") center/contain no-repeat;
-  mask: url("../../../../../${GLYPH_BADGE_ASSETS.shared}") center/contain no-repeat;
-}
-
-/* Folder-sync: file is actively uploading/downloading. Same badge chrome
-   as .yore-shared-glyph; mask uses pixelarticons sync. */
-.yore-syncing-glyph { position: relative; }
-.yore-syncing-glyph::before {
-  content: '';
-  position: absolute;
-  left: var(--yore-glyph-overlay-offset);
-  bottom: var(--yore-glyph-overlay-offset);
-  width: var(--yore-glyph-badge);
-  height: var(--yore-glyph-badge);
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.7);
-}
-.yore-syncing-glyph::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--yore-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
-  width: calc(var(--yore-glyph-badge) - 2px);
-  height: calc(var(--yore-glyph-badge) - 2px);
-  background-color: rgb(var(--c-fg));
-  -webkit-mask: url("../../../../../${GLYPH_BADGE_ASSETS.syncing}") center/contain no-repeat;
-  mask: url("../../../../../${GLYPH_BADGE_ASSETS.syncing}") center/contain no-repeat;
-  animation: yore-syncing-spin ${GLYPH_SYNC_PERIOD_MS}ms linear infinite;
-}
-@keyframes yore-syncing-spin {
-  to { transform: rotate(360deg); }
-}
+/* Alias, shared-folder and folder-sync badges: a symbol in a bordered box
+   pinned to the glyph's lower-left corner, the same box for each so the
+   symbol alone carries the meaning. Generated from GLYPH_BADGE_CHROME, the
+   values the Skia renderer paints the badge from (glyph-layout.ts). The
+   symbol is a masked colour block, so it follows the theme without a
+   separate asset; the sync arrow turns. */
+${glyphBadgeCss("alias")}
+${glyphBadgeCss("shared")}
+${glyphBadgeCss("syncing", `animation: ${spinKeyframes("z")} ${GLYPH_SYNC_PERIOD_MS}ms linear infinite;`)}
+${SPIN_KEYFRAMES_CSS}
 
 /* Small bordered toggle button — Winamp's SHUF/REP/EQ/PL aesthetic. Used
    wherever an app needs a compact "on/off" control with a clear active

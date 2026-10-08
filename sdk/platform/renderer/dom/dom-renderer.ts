@@ -10,6 +10,19 @@ import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
+import {
+  backgroundImage,
+  borderRadius,
+  boxShadows,
+  insets,
+  length,
+  linearGradient,
+  radialGradient,
+  repeatingLinearGradient,
+  SPIN_KEYFRAMES_CSS,
+  spinKeyframes,
+  transform,
+} from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -37,6 +50,7 @@ import {
   TAB_PANEL_DEFAULTS,
   TINT_BUTTON_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
+  FELT_PAINT,
   TOOLBAR_DEFAULTS,
 } from "../widget-defaults.ts";
 
@@ -85,6 +99,7 @@ import type {
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
+import { paintRecipeCss } from "./recipe-css.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
@@ -469,7 +484,7 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS =
+export const RETAINED_CSS =
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -489,35 +504,14 @@ const RETAINED_CSS =
 @keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
 @keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-[data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
-[data-yore-recipe="window"] { box-sizing:border-box; }
 [data-yore-recipe="toolbar"] { box-sizing:${TOOLBAR_DEFAULTS.layout.boxSizing}; display:flex; align-items:${TOOLBAR_DEFAULTS.layout.align}; min-width:${length(TOOLBAR_DEFAULTS.layout.minWidth)}; min-height:${length(TOOLBAR_DEFAULTS.layout.minHeight)}; gap:${TOOLBAR_DEFAULTS.layout.gap}px; padding:${TOOLBAR_DEFAULTS.layout.padding.top}px ${TOOLBAR_DEFAULTS.layout.padding.right}px ${TOOLBAR_DEFAULTS.layout.padding.bottom}px ${TOOLBAR_DEFAULTS.layout.padding.left}px; border-bottom:${TOOLBAR_DEFAULTS.paint.borderBottom.width}px ${TOOLBAR_DEFAULTS.paint.borderBottom.pattern} ${color(TOOLBAR_DEFAULTS.paint.borderBottom.color)}; background:${color(TOOLBAR_DEFAULTS.paint.background)}; overflow-x:${TOOLBAR_DEFAULTS.layout.overflowX}; overflow-y:${TOOLBAR_DEFAULTS.layout.overflowY}; }
 ${buttonRecipeCss()}
-[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:${domFontFamily("ui")}; font-size:16px; letter-spacing:.03em; outline:none; }
-input[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; }
-textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4); outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; position:relative; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
-[data-yore-recipe="select"]:hover { background:rgb(var(--c-accent) / .05); }
-[data-yore-recipe="select"]:focus-within { outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:${domFontFamily("ui")}; font-size:14px; pointer-events:auto; }
-[data-yore-recipe="list-row"] { box-sizing:border-box; }
-[data-yore-recipe="scroll-region"] { position:relative; }
+${paintRecipeCss()}
 ${statusHeaderRecipeCss()}
 ${tabsSegmentedRecipeCss()}
-[data-yore-recipe="taskbar-start"] { background:var(--bg-start); }
-[data-yore-recipe="taskbar-start"]:hover { background:rgb(var(--c-accent) / .12); }
-[data-yore-recipe="taskbar-start"]:active { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="taskbar-start"][aria-pressed="true"] { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="throbber"] { perspective:80px; }
-[data-yore-recipe="throbber"] .px-icon { transform-style:preserve-3d; }
-[data-yore-recipe="throbber"][aria-busy="true"] .px-icon, [data-yore-recipe="throbber"]:hover .px-icon { animation:yore-retained-throbber-spin 1.6s linear infinite; }
-[data-yore-recipe="throbber"]:hover:not([aria-busy="true"]) .px-icon { animation-duration:.9s; }
-[data-yore-recipe="throbber"]:hover { cursor:var(--cursor-pointer, pointer); }
-@keyframes yore-retained-throbber-spin { from { transform:rotateX(-12deg) rotateY(0deg); } to { transform:rotateX(-12deg) rotateY(360deg); } }
-@media (prefers-reduced-motion:reduce) { [data-yore-recipe="throbber"] .px-icon { animation:none !important; } }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:${PROGRESS_DEFAULTS.height}px; appearance:none; border:1px solid rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.borderOpacity}); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:${PROGRESS_DEFAULTS.chunkyHeight}px; border-color:rgb(var(--c-fg) / .4); }
 [data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
@@ -533,26 +527,12 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
 [data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
-[data-yore-recipe="card-table-scene"], [data-yore-recipe="card-table-felt"] { box-sizing:content-box; touch-action:none; }
-[data-yore-recipe="card-table-felt"] { background:radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / .08), transparent 60%),radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / .1), transparent 55%),rgb(var(--c-accent) / .05); }
-[data-yore-recipe="card-pile"], [data-yore-recipe="card-pile-clear"] { box-sizing:border-box; border:1px solid rgb(var(--c-accent) / .35); border-radius:4px; background:rgb(var(--c-accent) / .03); }
-[data-yore-recipe="card-pile-clear"] { border:0; background:transparent; }
 [data-yore-recipe="icon-grid"] { position:relative; box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
 [data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
 [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
 [data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active] { background:rgb(var(--c-accent) / .28); outline-offset:0; }
 .yore-window:not(.active) [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-fg) / .08); outline-color:rgb(var(--c-fg) / .35); }
 [data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
-[data-yore-recipe="playing-card"] { box-sizing:border-box; border:1px solid light-dark(rgb(20 30 60 / .55), rgb(220 230 245 / .4)); border-radius:4px; }
-[data-yore-recipe="playing-card-back"] { position:absolute; inset:2px; border-radius:3px; background:repeating-linear-gradient(45deg, rgb(var(--c-accent) / .55) 0 4px, rgb(var(--c-accent) / .85) 4px 8px),repeating-linear-gradient(-45deg, transparent 0 6px, rgb(var(--c-accent) / .18) 6px 12px),rgb(var(--c-accent) / .6); }
-[data-yore-recipe="card-status"] { font-family:${domFontFamily("ui")}; }
-[data-yore-recipe="lcd-device-shell"] { box-sizing:border-box;width:220px;padding:22px 18px 16px;border:1px solid rgb(var(--c-accent) / .5);border-radius:50% / 22%;background:radial-gradient(ellipse at 30% 18%,rgb(255 255 255 / .5) 0%,transparent 55%),linear-gradient(180deg,rgb(var(--c-accent) / .12) 0%,rgb(var(--c-accent) / .04) 100%),var(--bg-window);box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),inset 0 -2px 0 rgb(0 0 0 / .05),2px 2px 0 rgb(var(--c-accent) / .18);position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;}
-[data-yore-recipe="lcd-bezel"] { box-sizing:border-box;width:168px;height:112px;border:2px solid rgb(var(--c-accent) / .65);border-radius:4px;background:#6c7860;box-shadow:inset 0 2px 4px rgb(0 0 0 / .35),inset 0 -1px 0 rgb(255 255 255 / .08);position:relative;overflow:hidden;}
-[data-yore-recipe="lcd-glow"] { position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,light-dark(#c8d7a8,#aac28a) 0%,light-dark(#9eb084,#7c9268) 75%,light-dark(#889a72,#647a52) 100%);}
-[data-yore-recipe="lcd-button"] { box-sizing:border-box;width:32px;height:32px;min-width:auto;padding:3px 12px;border:1px solid rgb(var(--c-accent) / .55);border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .45) 0%,transparent 55%),var(--bg-button);box-shadow:0 1px 0 rgb(255 255 255 / .35) inset,0 -1px 0 rgb(0 0 0 / .08) inset,1px 1px 0 rgb(var(--c-accent) / .18);color:rgb(var(--c-fg) / .85);font-family:${domFontFamily("ui")};font-size:14px;cursor:var(--cursor-pointer,pointer);transition:transform 80ms,box-shadow 80ms;}
-[data-yore-recipe="lcd-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
-[data-yore-recipe="lcd-button"]:active:not(:disabled) { transform:translateY(1px);box-shadow:0 1px 1px rgb(0 0 0 / .15) inset,1px 1px 0 rgb(var(--c-accent) / .18); }
-[data-yore-recipe="lcd-brand"] { margin-top:-2px;color:rgb(var(--c-fg) / .55);font-family:${domFontFamily("ui")};font-size:11px;letter-spacing:.2em;text-transform:uppercase; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -1327,43 +1307,6 @@ export function windowFrameTag(kind: WindowFrameHostKind): string {
   return windowFrameHostClass(kind);
 }
 
-function length(value: Length): string {
-  switch (value.unit) {
-    case "px":
-      return `${value.value}px`;
-    case "em":
-      return `${value.value}em`;
-    case "character":
-      return `${value.value}ch`;
-    case "percent":
-      return `${value.value}%`;
-    case "viewport-width":
-      return `${value.value}vw`;
-    case "viewport-height":
-      return `${value.value}vh`;
-    case "fraction":
-      return `${value.value}fr`;
-    case "calculation":
-      return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
-    case "environment":
-      return `env(${value.name})`;
-    case "none":
-      return "none";
-    case "fill":
-      return "100%";
-    case "content":
-      return "fit-content";
-    case "max-content":
-      return "max-content";
-    case "auto":
-      return "auto";
-  }
-}
-
-function insets(value: Insets): string {
-  return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
-}
-
 function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
@@ -1379,33 +1322,6 @@ function observedBoxSize(
   };
 }
 
-function linearGradient(value: PaintState["linearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
-}
-
-function repeatingLinearGradient(value: PaintState["repeatingLinearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map(
-      (stop) =>
-        `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
-    )
-    .join(", ");
-  return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
-}
-
-function radialGradient(value: PaintState["radialGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
-}
-
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -1413,26 +1329,6 @@ function setStyle(style: CSSStyleDeclaration, name: string, value: string | unde
 
 function px(value: number | undefined): string | undefined {
   return value === undefined ? undefined : `${value}px`;
-}
-
-function borderRadius(value: PaintState["radius"]): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === "number") return `${value}px`;
-  return `${value.topLeft}px ${value.topRight}px ${value.bottomRight}px ${value.bottomLeft}px`;
-}
-
-function transform(value: PaintState["transform"]): string | undefined {
-  if (!value) return undefined;
-  const parts: string[] = [];
-  if (value.translateX !== undefined || value.translateY !== undefined)
-    parts.push(
-      `translate(${typeof value.translateX === "number" ? `${value.translateX}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${value.translateY}px` : value.translateY ? length(value.translateY) : "0px"})`,
-    );
-  if (value.scaleX !== undefined || value.scaleY !== undefined)
-    parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
-  if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
-  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${value.rotateYDegrees}deg)`);
-  return parts.join(" ") || undefined;
 }
 
 function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
@@ -1803,6 +1699,12 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "background-image", repeatingLinearGradient(changes.repeatingLinearGradient));
   if ("radialGradient" in changes)
     setStyle(style, "background-image", radialGradient(changes.radialGradient));
+  if ("backgroundLayers" in changes)
+    setStyle(
+      style,
+      "background-image",
+      changes.backgroundLayers && backgroundImage(changes.backgroundLayers),
+    );
   if ("border" in changes) {
     const border = changes.border;
     setStyle(
@@ -1837,16 +1739,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("shadows" in changes) {
     const shadows = changes.shadows;
-    setStyle(
-      style,
-      "box-shadow",
-      shadows
-        ?.map(
-          (shadow) =>
-            `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
-        )
-        .join(", "),
-    );
+    setStyle(style, "box-shadow", shadows && boxShadows(shadows));
   }
   if ("outline" in changes) {
     const outline = changes.outline;
@@ -1888,6 +1781,20 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(
       style,
+      "--yore-spin-perspective",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.perspective}px`
+        : undefined,
+    );
+    setStyle(
+      style,
+      "--yore-spin-tilt",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.tiltXDegrees}deg`
+        : undefined,
+    );
+    setStyle(
+      style,
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
@@ -1897,7 +1804,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
             ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
             : animation?.kind === "background-pulse"
               ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
-              : undefined,
+              : animation?.kind === "spin"
+                ? `${spinKeyframes(animation.axis)} ${animation.durationMs}ms linear infinite`
+                : undefined,
     );
   }
   if ("motion" in changes) {
@@ -1958,7 +1867,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style,
       "background",
       changes.texture === "felt"
-        ? "radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / .08), transparent 60%),radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / .1), transparent 55%),rgb(var(--c-accent) / .05)"
+        ? `${backgroundImage(FELT_PAINT.backgroundLayers)},${color(FELT_PAINT.background)}`
         : changes.texture === "checkerboard"
           ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
           : undefined,

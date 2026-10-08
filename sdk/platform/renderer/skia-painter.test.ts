@@ -33,6 +33,7 @@ const palette: ThemePalette = {
   window: white,
   button: white,
   input: white,
+  start: white,
   warning: black,
   success: black,
   danger: black,

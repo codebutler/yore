@@ -58,6 +58,11 @@ function normalizedRadii(
   rect: Rect,
   value: PaintState["radius"],
 ): readonly [number, number, number, number, number, number, number, number] {
+  if (value !== undefined && typeof value !== "number" && "percent" in value) {
+    const x = Math.max(0, (rect.width * value.percent[0]) / 100);
+    const y = Math.max(0, (rect.height * value.percent[1]) / 100);
+    return normalizePairs(rect, [x, y, x, y, x, y, x, y]);
+  }
   const corners = (
     typeof value === "number"
       ? [value, value, value, value]
@@ -74,6 +79,26 @@ function normalizedRadii(
     bottomLeft,
     bottomLeft,
   ]);
+}
+
+/** `box`'s corners, each radius grown by `spread` (a shadow's), on `rect`. */
+export function spreadRoundedBox(box: RoundedBox, rect: Rect, spread: number): RoundedBox {
+  return {
+    rect,
+    radii: normalizePairs(
+      rect,
+      box.radii.map((radius) => Math.max(0, radius + spread)) as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ],
+    ),
+  };
 }
 
 export function roundedBox(rect: Rect, paint: PaintState, edge: "border" | "padding"): RoundedBox {

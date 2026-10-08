@@ -585,7 +585,9 @@ export type ThemeColor =
       /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
-  | { readonly token: "window" | "button" | "input" | "inherit" }
+  /** A theme surface: the window, a button, a field, the taskbar's Start
+   *  button wash (`start`), or the parent's colour (`inherit`). */
+  | { readonly token: "window" | "button" | "input" | "start" | "inherit" }
   | {
       /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
@@ -807,6 +809,12 @@ export interface RadialGradientState {
   readonly stops: readonly GradientStop[];
 }
 
+/** One image layer of a box's background, painted over its colour. */
+export type BackgroundLayer =
+  | { readonly linear: LinearGradientState }
+  | { readonly repeatingLinear: RepeatingLinearGradientState }
+  | { readonly radial: RadialGradientState };
+
 export interface TransformState {
   readonly translateX?: number | Length;
   readonly translateY?: number | Length;
@@ -867,6 +875,22 @@ export type AnimationState =
       readonly durationMs: number;
       readonly from: ThemeColor;
       readonly to: ThemeColor;
+    }
+  /** A steady turn about the box's centre, one revolution per `durationMs`:
+   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
+   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
+   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "z";
+    }
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "y";
+      readonly perspective: number;
+      readonly tiltXDegrees: number;
     };
 
 export interface PaintRefinementState {
@@ -991,6 +1015,9 @@ export interface PaintState {
   readonly linearGradient?: LinearGradientState;
   readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;
+  /** Background image layers over `background`, topmost first (CSS order).
+   *  An empty list clears them. */
+  readonly backgroundLayers?: readonly BackgroundLayer[];
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
   readonly borderRight?: BorderState;
@@ -1010,7 +1037,10 @@ export interface PaintState {
         readonly topRight: number;
         readonly bottomRight: number;
         readonly bottomLeft: number;
-      };
+      }
+    /** Every corner an ellipse whose radii are percentages of the box's
+     *  width and height (`[50, 50]` rounds a square into a circle). */
+    | { readonly percent: readonly [x: number, y: number] };
   readonly opacity?: number;
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;

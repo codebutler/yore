@@ -333,6 +333,7 @@ export class SceneLayout {
             selected: node.state.semantics.selected || held,
             semanticPressed: held,
             semanticSelected: node.state.semantics.selected === true,
+            multiline: node.kind === "text-area",
             firstSibling: siblingIndex === 0,
             lastSibling: siblingIndex === siblings.length - 1,
             directIconChild:

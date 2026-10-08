@@ -164,6 +164,7 @@ export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemeP
     window: rgb(colors.window),
     button: rgb(colors.button),
     input: rgb(colors.input),
+    start: rgb(colors.start),
     warning: rgb(theme.colors.warning),
     share: rgb(theme.colors.share),
     success: rgb(theme.colors.success),

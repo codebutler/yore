@@ -3055,12 +3055,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           id: attachment.id,
           click,
         }),
-      onTextEdit: (edit) =>
-        tree.events({
-          type: "vector-canvas-text-edit",
-          id: attachment.id,
-          edit,
-        }),
     });
     attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());

@@ -46,6 +46,15 @@ import { Color } from "../std/color.ts";
 import { markdownRuns } from "./internal/markdown-runs.ts";
 import { setRunResolver, setRunFormatter } from "./internal/run-access.ts";
 
+// Runs lowered: plain text plus sorted styled ranges, the closed value a
+// renderer draws (a VectorCanvas text shape carries one, from `vectorText`).
+export type {
+  StyledTextState,
+  TextLinkState,
+  TextRangeFormat,
+  TextRangeState,
+} from "../platform/renderer/types.ts";
+
 /** The typeface families a run may name. */
 export type RunFont =
   | "ui"

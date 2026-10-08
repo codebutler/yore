@@ -224,3 +224,36 @@ function oklchToRgb({ L, C, H }: Oklch): Rgb {
     linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
   ];
 }
+
+/** The pixels a retained paint resolves to in `palette`, in `scheme`, under
+ *  `inherited` (the foreground it sits in). */
+export function resolveThemeColor(
+  value: ThemeColor,
+  palette: ThemePalette,
+  inherited: RgbColor,
+  scheme: "light" | "dark" = "light",
+): RgbColor {
+  if ("rgb" in value) return value;
+  if ("light" in value)
+    return resolveThemeColor(
+      scheme === "dark" ? value.dark : value.light,
+      palette,
+      inherited,
+      scheme,
+    );
+  if ("mix" in value) {
+    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
+      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
+    const weight = Math.max(0, Math.min(1, value.ratio));
+    const alpha = a.opacity * weight + b.opacity * (1 - weight);
+    const component = (i: number) =>
+      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
+    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
+  }
+  if (value.token === "inherit") return inherited;
+  const base = palette[value.token];
+  return {
+    rgb: base.rgb,
+    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
+  };
+}

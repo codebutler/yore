@@ -1699,7 +1699,14 @@ describe("widget kernel", () => {
     const oldTree = first.mounts[0];
 
     rootB.append(child);
-    first.emit({ type: "terminal-ready", id: child.id, size: { cols: 80, rows: 24 } }, oldTree);
+    first.emit(
+      {
+        type: "terminal-ready",
+        id: child.id,
+        state: { cols: 80, rows: 24, imageProtocol: "none" },
+      },
+      oldTree,
+    );
     mountedA.flush();
     mountedB.flush();
 
@@ -1715,7 +1722,11 @@ describe("widget kernel", () => {
         children: [expect.objectContaining({ id: child.id, kind: "text" })],
       }),
     );
-    second.emit({ type: "terminal-ready", id: child.id, size: { cols: 80, rows: 24 } });
+    second.emit({
+      type: "terminal-ready",
+      id: child.id,
+      state: { cols: 80, rows: 24, imageProtocol: "none" },
+    });
     expect(calls).toEqual(["ready"]);
     expect(child.lifecycle).toBe("mounted");
   });

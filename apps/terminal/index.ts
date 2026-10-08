@@ -84,9 +84,7 @@ export function create() {
       ]);
       openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
     };
-    // "+" right-click: two radio groups (renderer, shell) persisted via
-    // localStorage. keepOpen so both can be set in one visit: a pick moves
-    // its group's mark in the open menu.
+    // "+" right-click: the persisted default shell.
     const openDefaultsMenu = (bounds: MenuBounds) => {
       const defs = store.tabDefaults();
       const groups = new Map<keyof TabDefaults, Menu[]>();
@@ -103,10 +101,6 @@ export function create() {
         return item;
       };
       const menu = new Menu().replaceItems([
-        new Menu("Default Renderer").header(),
-        radio("renderer", "Ghostty", "ghostty"),
-        radio("renderer", "xterm.js", "xterm"),
-        new Menu().separator(),
         new Menu("Default Shell").header(),
         ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) => radio("shell", p.label, p.id)),
       ]);

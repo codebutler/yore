@@ -36,7 +36,8 @@ await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
     // xterm.js renderer: DOM rows (readable textContent) — Ghostty is canvas.
-    localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+    localStorage.setItem("yore.term.defaults", JSON.stringify({ shell: "ash" }));
+    localStorage.setItem("yore.terminal.backend", "xterm");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });

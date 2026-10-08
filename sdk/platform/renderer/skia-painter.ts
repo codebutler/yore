@@ -1185,6 +1185,7 @@ export class SkiaPainter {
                 ? { letterSpacing: style.typography.letterSpacing }
                 : {}),
             };
+            editor.inset = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;

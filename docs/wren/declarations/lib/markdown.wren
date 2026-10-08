@@ -7,8 +7,7 @@ record PageDocOptions {
   html as Bool or Null
 }
 
-// Markdown to HTML: the converter Text's preview, Surf and Beacon use, and
-// the page around it.
+// Markdown to HTML for exported documents, served pages and HTML readers.
 class Markdown {
   // The stylesheet of a Markdown page: the `.md-doc` document look `page`
   // applies.
@@ -24,6 +23,10 @@ class Markdown {
 
   // Markdown text as HTML.
   static toHtml(md as String) as String
+
+  // Whether Markdown contains authored HTML requiring a sandboxed HTML
+  // reader. Includes inline tags; ignores comments, code and escaped markup.
+  static markdownContainsHtml(md as String) as Bool
 
   // A whole HTML document around `bodyHtml`: the desktop's fonts, colours and
   // Markdown look, plus `extraCss`.

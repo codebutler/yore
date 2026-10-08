@@ -36,11 +36,6 @@ export function isPageHidden(): boolean {
   return typeof document !== "undefined" && document.hidden;
 }
 
-/** Whether this host is a browser main thread capable of spawning workers. */
-export function canUseBackgroundWorker(): boolean {
-  return typeof document !== "undefined" && typeof Worker !== "undefined";
-}
-
 export function onPageHide(fn: () => void): Dispose {
   if (lifecycleHost) return lifecycleHost.onPageHide(fn);
   window.addEventListener("pagehide", fn);

@@ -2,9 +2,10 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, variant } from "../../../bindings/marshal.ts";
+import { compact, opt, variant } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/styled-document.ts";
 import * as D from "./index.ts";
+import type { DocumentInline as S_DocumentInline } from "../../../../gui/styled-document.ts";
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import { wrapRun } from "../styled-text/host.ts";
 
@@ -86,6 +87,10 @@ function out_Block(v: unknown): unknown {
     caption: r.caption == null ? r.caption : wrapRun.wrap(r.caption),
   };
 }
+function out_DocumentInline(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, text: r.text == null ? r.text : wrapRun.wrap(r.text) };
+}
 function out_ListItem(v: unknown): unknown {
   const r = v as Record<string, never>;
   return {
@@ -111,13 +116,29 @@ function out_StyledDocument(v: unknown): unknown {
 export const bindings: readonly ServiceBinding[] = [
   implement(D.StyledDocument, {
     statics: {
+      documentRun: (a, _c) => {
+        const r = M.documentRun(
+          a.inlines.map(
+            (x) =>
+              ((r) => ({
+                ...compact(r),
+                text: r?.text == null ? undefined : wrapRun.unwrap(r.text),
+              }))(x) as S_DocumentInline,
+          ),
+        );
+        return wrapRun.wrap(r);
+      },
+      documentInlines: (a, _c) => {
+        const r = M.documentInlines(wrapRun.unwrap(a.text));
+        return r.map((x) => (x == null ? x : out_DocumentInline(x)) as never);
+      },
       styledDocument: (a, _c) => {
         const r = M.styledDocument(a.blocks.map((x) => in_Block(x) as never));
         return (r == null ? r : out_StyledDocument(r)) as never;
       },
       documentText: (a, _c) => M.documentText(in_StyledDocument(a.document) as never),
       markdown: (a, _c) => {
-        const r = M.markdownDocument(a.source);
+        const r = M.markdownDocument(a.source, opt(a.baseUrl));
         return (r == null ? r : out_StyledDocument(r)) as never;
       },
     },

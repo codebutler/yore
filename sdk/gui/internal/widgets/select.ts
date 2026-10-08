@@ -1,4 +1,5 @@
-// Retained Select widget (#950).
+// Retained Select widget (#950; toolkit consolidation PR 5 folded ComboBox in:
+// the classic string-options face over the same drop-down).
 
 import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
@@ -7,10 +8,35 @@ import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
+import {
+  EMPTY_STRING_LIST,
+  addItem,
+  insertItem,
+  removeItemAt,
+  replaceItems,
+  selectIndex,
+  selectItem,
+  setItem,
+  setSorted,
+  type StringListState,
+} from "../string-list.ts";
 import { percent, accentColor, foregroundColor } from "./widget.ts";
 
 /**
- * A drop-down list: the user picks one of its options.
+ * A drop-down list: the user picks one of its entries. Its entries are
+ * values with labels (`entries`), or one-line texts through the classic
+ * options face (`options`, `addOption`, `sorted`, `selectedIndex`, …),
+ * whose values are their indexes.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for Select
+ * var size = Select.new().options(["Small", "Medium", "Large"])
+ * size.selectedIndex = 2
+ * System.print(size.selectedOption) //> Large
+ * var unit = Select.new([{"value": "mm", "label": "Millimetres"}, {"value": "in", "label": "Inches"}])
+ * System.print(unit.value) //> mm
+ * ```
  *
  * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
  * @wren-category Lists
@@ -26,6 +52,9 @@ export class Select extends Box {
   #disabled = false;
   #popupStyle: "select" | "context" = "select";
   #request = 0;
+  // The classic string-options face, when used.
+  readonly #options = signal<StringListState>(EMPTY_STRING_LIST);
+  #optionsWired = false;
 
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
@@ -67,7 +96,7 @@ export class Select extends Box {
         this.#label.text(selected?.label ?? "");
       }),
     );
-    this.options(entries);
+    this.entries(entries);
     this.own(() => this.#close());
   }
 
@@ -110,8 +139,8 @@ export class Select extends Box {
     return this;
   }
 
-  /** Sets the options the list offers. */
-  options(entries: readonly SelectEntry[]): this {
+  /** Sets the entries the list offers: options (a value and its label) and headers. */
+  entries(entries: readonly SelectEntry[]): this {
     this.#entries.set(entries);
     const selectable = entries.filter(isSelectOption);
     const current = untrack(() => this.#value.get());
@@ -123,9 +152,14 @@ export class Select extends Box {
     return this;
   }
 
-  /** Follows a signal with the options the list offers. */
-  bindOptions(entries: ReadSignal<readonly SelectEntry[]>): this {
-    return this.own(effect(() => this.options(entries.get())));
+  /** The entries the list offers. */
+  getEntries(): readonly SelectEntry[] {
+    return this.#entries.get();
+  }
+
+  /** Follows a signal with the entries the list offers. */
+  bindEntries(entries: ReadSignal<readonly SelectEntry[]>): this {
+    return this.own(effect(() => this.entries(entries.get())));
   }
 
   /** Picks the option with this value. */
@@ -223,6 +257,124 @@ export class Select extends Box {
     if (value === this.#value.get()) return;
     this.#value.set(value);
     this.control({ value });
+    if (this.#optionsWired)
+      this.#options.set(selectIndex(this.#optionsNow(), Number(value), "Select.onChange"));
     for (const handler of this.#changeHandlers) handler(value);
+  }
+
+  // ── The classic string-options face ──────────────────────────────────────
+
+  #optionsNow(): StringListState {
+    return untrack(() => this.#options.get());
+  }
+
+  #applyOptions(next: StringListState): this {
+    if (!this.#optionsWired) {
+      this.#optionsWired = true;
+      this.own(
+        effect(() => {
+          const state = this.#options.get();
+          untrack(() => {
+            this.entries(state.items.map((label, index) => ({ value: String(index), label })));
+            this.value(state.selectedIndex === null ? "" : String(state.selectedIndex));
+          });
+        }),
+      );
+    }
+    this.#options.set(next);
+    return this;
+  }
+
+  /**
+   * Replaces the options with one-line texts (the selection is cleared); an
+   * option's value is its index.
+   *
+   * @wren-design row=list
+   */
+  options(options: string[]): this {
+    return this.#applyOptions(replaceItems(this.#optionsNow(), options, "Select.options"));
+  }
+
+  /** The options, in the order shown. */
+  getOptions(): string[] {
+    return [...this.#optionsNow().items];
+  }
+
+  /** How many options there are. */
+  getOptionCount(): number {
+    return this.#optionsNow().items.length;
+  }
+
+  /** The option at an index. */
+  getOption(index: number): string {
+    const items = this.#optionsNow().items;
+    if (!Number.isInteger(index) || index < 0 || index >= items.length)
+      throw new RangeError(`Select.getOption: no option at ${index}.`);
+    return items[index]!;
+  }
+
+  /** The index of an option, or -1. */
+  indexOfOption(option: string): number {
+    return this.#optionsNow().items.indexOf(option);
+  }
+
+  /** Adds an option at the end (in order, when sorted). */
+  addOption(option: string): this {
+    return this.#applyOptions(addItem(this.#optionsNow(), option, "Select.addOption"));
+  }
+
+  /** Adds an option at an index. */
+  insertOption(index: number, option: string): this {
+    return this.#applyOptions(insertItem(this.#optionsNow(), index, option, "Select.insertOption"));
+  }
+
+  /** Changes the option at an index. */
+  setOption(index: number, option: string): this {
+    return this.#applyOptions(setItem(this.#optionsNow(), index, option, "Select.setOption"));
+  }
+
+  /** Removes the option at an index. */
+  removeOptionAt(index: number): this {
+    return this.#applyOptions(removeItemAt(this.#optionsNow(), index, "Select.removeOptionAt"));
+  }
+
+  /** Removes every option. */
+  clearOptions(): this {
+    return this.#applyOptions(replaceItems(this.#optionsNow(), [], "Select.clearOptions"));
+  }
+
+  /**
+   * Shows the options in alphabetical order.
+   *
+   * @wren-design
+   */
+  sorted(value = true): this {
+    return this.#applyOptions(setSorted(this.#optionsNow(), value));
+  }
+
+  /** Whether the options are shown sorted. */
+  isSorted(): boolean {
+    return this.#optionsNow().sorted;
+  }
+
+  /** Selects the option at an index (null for none). */
+  selectedIndex(index: number | null): this {
+    return this.#applyOptions(selectIndex(this.#optionsNow(), index, "Select.selectedIndex"));
+  }
+
+  /** The selected option's index, or null. */
+  getSelectedIndex(): number | null {
+    return this.#optionsNow().selectedIndex;
+  }
+
+  /** Selects an option by its text (null for none). */
+  selectedOption(option: string | null): this {
+    return this.#applyOptions(selectItem(this.#optionsNow(), option, "Select.selectedOption"));
+  }
+
+  /** The selected option's text, or null. */
+  getSelectedOption(): string | null {
+    const state = this.#optionsNow();
+    return state.selectedIndex === null ? null : (state.items[state.selectedIndex] ?? null);
   }
 }

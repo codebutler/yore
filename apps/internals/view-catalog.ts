@@ -7,7 +7,6 @@ import {
   Box,
   StatusBar,
   DataTable,
-  Tabs,
   signal,
   Button,
   Icon,
@@ -16,6 +15,7 @@ import {
   transparentColor as transparent,
   type Widget,
   Style,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import {
@@ -29,7 +29,7 @@ import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export function buildCatalogTab(): Box {
   const sub = signal("apps");
-  const subTabs = new Tabs(
+  const subTabs = new Segmented(
     [
       { value: "apps", label: "Apps" },
       { value: "types", label: "File types" },

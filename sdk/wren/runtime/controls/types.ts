@@ -24,7 +24,7 @@ interface PropSpecBase {
   /** A boolean only one control of the type may hold: setting it true on one
    *  clears it on the others — on the whole form (`true`: Button Default /
    *  Cancel), or in the same container (`"container"`: a Radio's Checked,
-   *  one set per GroupBox/PictureBox). */
+   *  one set per Frame or Box). */
   readonly exclusive?: true | "container";
 }
 
@@ -135,8 +135,8 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** Other controls can be drawn into it and dropped onto it (GroupBox,
-   *  PictureBox, Row, Column): they become its children. */
+  /** Other controls can be drawn into it and dropped onto it (a Frame,
+   *  a Box): they become its children. */
   readonly container?: boolean;
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */

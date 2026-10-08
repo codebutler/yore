@@ -153,6 +153,25 @@ export const SelectDesign: DesignerControl = {
       default: 1,
     },
     {
+      key: "options",
+      label: "Options",
+      description:
+        "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
+      kind: "list",
+      setter: "options",
+      reader: "getOptions",
+      default: "",
+    },
+    {
+      key: "sorted",
+      label: "Sorted",
+      description: "Shows the options in alphabetical order.",
+      kind: "boolean",
+      setter: "sorted",
+      reader: "isSorted",
+      default: false,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

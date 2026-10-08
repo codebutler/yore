@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_scope
-        type: PictureBox
+        type: Canvas
         name: scope
         x: 10
         y: 150
@@ -77,7 +77,8 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, Text, PressSample
-      import "gui/pictures" for PictureBoxPaintEvent, PictureBox
+      import "gui/drawing" for Paint
+      import "gui/pictures" for CanvasPaintEvent, Canvas
       import "std/color" for Color
       import "std/timers" for Timers
       import "system/audio" for Audio
@@ -196,14 +197,17 @@ forms:
 
         // What the desktop is playing, as bars: Audio.spectrum is 64 levels,
         // bass first.
-        scopePaint(e as PictureBoxPaintEvent(of PictureBox)) {
-          scope.clear()
+        scopePaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear()
+          p.drawRect(0.5, 0.5, p.width - 1, p.height - 1, Paint.new().stroke().color(Color.foreground).alpha(0.5))
           var levels = Audio.spectrum()
           var bars = 32
-          var w = scope.width / bars
+          var w = p.width / bars
+          var bar = Paint.new().color(Color.accent)
           for (i in 0...bars) {
-            var h = levels[i] / 255 * (scope.height - 4)
-            if (h >= 1) scope.fillBox(i * w + 1, scope.height - 2 - h, w - 2, h, Color.accent)
+            var h = levels[i] / 255 * (p.height - 4)
+            if (h >= 1) p.drawRect(i * w + 1, p.height - 2 - h, w - 2, h, bar)
           }
         }
       }

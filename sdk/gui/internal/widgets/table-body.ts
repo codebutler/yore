@@ -1,17 +1,33 @@
-// Retained TableBody widget (#950).
+// Retained TableBody widget (#950). A part of a Table, made only by the table
+// and its parts (toolkit consolidation PR 5), so it is not a Toolbox control.
 
 import { Widget } from "./widget.ts";
+import { makeTableRow, type TableRow } from "./table-row.ts";
+
+let make: () => TableBody;
+
+/** Makes a TableBody. Toolkit plumbing. */
+export function makeTableBody(): TableBody {
+  return make();
+}
 
 /**
- * The body rows of a table.
- *
- * @wren-control icon=section-copy size=240x80 min=40x20 event=Click
- * @wren-category Tables
- * @wren-container
+ * The body rows of a table: made by its table (`Table.body()`).
  */
 export class TableBody extends Widget {
+  static {
+    make = () => new TableBody();
+  }
+
   /** Makes an empty body. */
-  constructor() {
+  private constructor() {
     super("table-body");
+  }
+
+  /** Adds a row at the end and gives it back. */
+  row(): TableRow {
+    const row = makeTableRow();
+    this.child(row);
+    return row;
   }
 }

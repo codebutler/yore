@@ -45,7 +45,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * `style` picks what the text is: `body` (a block of text, the default),
  * `inline` (a run inside a line of other widgets), `bold`, `code` (inline,
  * monospace), `codeBlock` (a preformatted block), `caption` (a form field's
- * caption), `legend` (a Fieldset's caption), `section` (the small uppercase
+ * caption), `legend` (a Frame's title), `section` (the small uppercase
  * caption over a group or list) and `heading1` to `heading6` (the type scale's
  * sizes, bold, with the heading role). A style's typography sticks only while
  * the caller has not set that property themselves: `size(20)` on a heading

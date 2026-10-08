@@ -1213,6 +1213,12 @@ export class SkiaParagraphText {
     return {
       width: metrics.width,
       height: metrics.height,
+      /** CSS min-content and max-content widths (a table sizes its columns
+       * from them). */
+      intrinsic: () => ({
+        min: current().getMinIntrinsicWidth(),
+        max: current().getMaxIntrinsicWidth(),
+      }),
       getLineMetrics: () =>
         current()
           .getLineMetrics()

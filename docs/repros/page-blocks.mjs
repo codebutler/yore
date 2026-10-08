@@ -6,7 +6,12 @@
 //   bunx agent-browser --session <s> open "http://localhost:<port>/?user=E&saver=0&welcome=0"
 //   bunx agent-browser --session <s> eval "(async()=>{const m=await import('/docs/repros/page-blocks.mjs');return JSON.stringify(await m.run())})()"
 import { prepare } from './page-editing.mjs';
-import { PAGE_BLOCKS_FIXTURE, PAGE_BLOCKS_PROBES } from './page-blocks-fixture.ts';
+import {
+  PAGE_BLOCKS_FIXTURE,
+  PAGE_BLOCKS_PROBES,
+  PAGE_TABLES_FIXTURE,
+  PAGE_TABLES_PROBES,
+} from './page-blocks-fixture.ts';
 
 function content(root = document) {
   for (const element of root.querySelectorAll('*')) {
@@ -18,16 +23,19 @@ function content(root = document) {
   }
 }
 
-export async function run(dark = false) {
-  await prepare(PAGE_BLOCKS_FIXTURE);
+// Dark mode: `bunx agent-browser --session <s> set media dark` before running.
+export const run = () => measure(PAGE_BLOCKS_FIXTURE, PAGE_BLOCKS_PROBES);
+export const runTables = () => measure(PAGE_TABLES_FIXTURE, PAGE_TABLES_PROBES);
+
+async function measure(fixture, probes) {
+  await prepare(fixture);
   const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
   getAllInstanceWindows('page')[0].move(120, 40, 720, 1000);
-  if (dark) document.documentElement.dataset.theme = 'dark';
   await new Promise((resolve) => setTimeout(resolve, 300));
   const editor = content();
   const box = editor.getBoundingClientRect();
   const out = {};
-  for (const probe of PAGE_BLOCKS_PROBES) {
+  for (const probe of probes) {
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
     let found = null;
     // A probe may cross nodes ("2 x"): match its first character's node.

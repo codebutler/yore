@@ -292,9 +292,11 @@ export type SkiaMissingCapability =
   /** A Link's activation: pressing it opens nothing. */
   | "link-activation"
   /** A FieldGroup's submit: Enter in its fields raises no onSubmit. */
-  | "form-submit";
+  | "form-submit"
+  /** A VectorCanvas text shape the shaper refused: it is left out. */
+  | "vector-text";
 
-export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch";
+export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch" | "paint";
 
 export interface SkiaDegradation {
   readonly type: "degraded-renderer-capability";
@@ -384,6 +386,7 @@ const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
   "link-activation": "Skia has no link activation, so pressing it opens nothing",
   "form-submit": "Skia has no form submit, so Enter in its fields raises no onSubmit",
+  "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
@@ -392,12 +395,23 @@ export function formatSkiaDegradation(value: SkiaDegradation): string {
       ? `paint recipe "${value.recipe}"`
       : value.missing === "link-activation"
         ? "link"
-        : "submit handler";
+        : value.missing === "form-submit"
+          ? "submit handler"
+          : "text";
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
+}
+
+/** A gap found while painting (a VectorCanvas text the shaper refused). */
+export function skiaPaintDegradation(
+  id: WidgetId,
+  kind: WidgetKind,
+  missing: SkiaMissingCapability,
+): SkiaDegradation {
+  return degradation("paint", id, kind, missing);
 }
 
 export type SkiaDegradationSink = (value: SkiaDegradation) => void;

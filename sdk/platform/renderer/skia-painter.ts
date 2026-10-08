@@ -61,6 +61,10 @@ export class SkiaPainter {
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
   pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  /** A VectorCanvas text the shaper refused; the renderer routes it to its
+   *  degradation sink. */
+  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
+    console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
@@ -875,6 +879,7 @@ export class SkiaPainter {
               content.left,
               content.top,
               content,
+              (error) => this.vectorTextFailed(id, error),
             );
           if (node.kind === "glyph" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);

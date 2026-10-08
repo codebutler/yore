@@ -9,6 +9,7 @@ import { resolveThemeColor, themePalette } from "../theme-palette.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter, dashIntervals } from "./skia-vector-canvas.ts";
+import { formatSkiaDegradation, type SkiaDegradation } from "./skia-capability-admission.ts";
 import type { ThemeColor } from "./types.ts";
 import type {
   VectorCanvasPointerSample,
@@ -66,6 +67,10 @@ function pixels(png: Uint8Array) {
   }
 }
 
+/** A draw no text of which should fail. */
+const fail = (error: unknown) => {
+  throw error;
+};
 const dataUrlBytes = (url: string) => Uint8Array.from(Buffer.from(url.split(",")[1], "base64"));
 const near = (actual: number[], expected: number[], tolerance = 3) =>
   actual.every((value, index) => Math.abs(value - expected[index]) <= tolerance);
@@ -74,7 +79,7 @@ test("Skia's PNG of the fixture scene matches the DOM renderer's", () => {
   const text = new SkiaText(kit, { ui: vt323() });
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
-    const skia = pixels(dataUrlBytes(painter.rasterize(scene(), 1)));
+    const skia = pixels(dataUrlBytes(painter.rasterize(scene(), 1, undefined, fail)));
     // fixtures/vector-canvas-export.png is origin/main's DOM exportPng() of
     // the same scene (Chrome rasterizing the SVG export).
     const dom = pixels(fixture("vector-canvas-export.png"));
@@ -124,7 +129,7 @@ test("a region exports at its own scale; an even dash list is kept and an odd on
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
     const crop = pixels(
-      dataUrlBytes(painter.rasterize(scene(), 2, { x: 130, y: 12, width: 60, height: 40 })),
+      dataUrlBytes(painter.rasterize(scene(), 2, { x: 130, y: 12, width: 60, height: 40 }, fail)),
     );
     expect([crop.width, crop.height]).toEqual([120, 80]);
     expect(near(crop.at(60, 40), [40, 70, 140, 255])).toBe(true);
@@ -171,12 +176,15 @@ test("text measures as the DOM's getBBox does", () => {
   }
 });
 
-function mounted(state: VectorCanvasState) {
+function mounted(
+  state: VectorCanvasState,
+  options: { text?: SkiaText; degradations?: (value: SkiaDegradation) => void } = {},
+) {
   const canvas = new VectorCanvas(state);
   const root = new Box().flow("column").w(120).h(80).child(canvas);
   const surface = kit.MakeSurface(120, 80)!;
-  const text = new SkiaText(kit, { ui: vt323() });
-  const renderer = new SkiaWidgetRenderer();
+  const text = options.text ?? new SkiaText(kit, { ui: vt323() });
+  const renderer = new SkiaWidgetRenderer("direct", undefined, options.degradations);
   const app = root.mount(renderer, {
     kit,
     surface,
@@ -465,7 +473,14 @@ function textPixels(nodes: VectorCanvasState["content"]) {
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
     const png = pixels(
-      dataUrlBytes(painter.rasterize({ width: 200, height: 60, content: nodes, overlay: [] }, 1)),
+      dataUrlBytes(
+        painter.rasterize(
+          { width: 200, height: 60, content: nodes, overlay: [] },
+          1,
+          undefined,
+          fail,
+        ),
+      ),
     );
     const painted = (test: (rgba: number[]) => boolean) => {
       const found: [number, number][] = [];
@@ -543,10 +558,10 @@ test("text takes a gradient fill over its own box, an outline on top, and a blur
   expect(blurredLeft).toBeLessThan(sharpLeft - 2);
 });
 
-test("painting never throws: a shape with nothing drawable is skipped, text reported once", () => {
+test("painting never throws: a shape with nothing drawable is skipped", () => {
   const text = new SkiaText(kit, { ui: vt323() });
-  const reports: string[] = [];
-  const painter = new SkiaVectorCanvasPainter(kit, text, color, (message) => reports.push(message));
+  const failures: unknown[] = [];
+  const painter = new SkiaVectorCanvasPainter(kit, text, color);
   const surface = kit.MakeSurface(40, 40)!;
   try {
     painter.paint(
@@ -566,15 +581,19 @@ test("painting never throws: a shape with nothing drawable is skipped, text repo
           },
           { kind: "rectangle", x: 1, y: 1, width: -5, height: 3 },
           { kind: "image", x: 0, y: 0, width: 4, height: 4, source: "data:image/png;base64,AAAA" },
+          { ...words, fontSize: 0 },
+          // A glyph the face has not got draws as a box; an icon range, which
+          // the toolkit refuses, draws nothing.
+          { ...words, value: "\u4e2d" },
           {
             kind: "text",
             x: 2,
             y: 2,
-            value: "x￼",
+            value: "x\uFFFC",
             fontFamily: "nowhere",
             fontSize: 10,
             styled: {
-              text: "x￼",
+              text: "x\uFFFC",
               links: [],
               ranges: [{ start: 1, end: 2, format: {}, icon: "x" }],
             },
@@ -584,21 +603,64 @@ test("painting never throws: a shape with nothing drawable is skipped, text repo
       0,
       0,
       { left: 0, top: 0, right: 40, bottom: 40 },
+      (error) => failures.push(error),
     );
-    // A glyph the font has not got: the text is skipped and reported, once
-    // however often it is painted.
-    painter.paint(
-      surface.getCanvas(),
-      { width: 40, height: 40, overlay: [], content: [{ ...words, key: "w", value: "\u4e2d" }] },
-      0,
-      0,
-      { left: 0, top: 0, right: 40, bottom: 40 },
-    );
-    expect(reports).toHaveLength(1);
-    expect(reports[0]).toStartWith("[skia-vector-canvas] text");
+    expect(failures).toEqual([]);
   } finally {
     surface.dispose();
     painter.dispose();
     text.dispose();
+  }
+});
+
+test("a text the shaper refuses is left out and reported once through the degradation sink", () => {
+  /** A text service that refuses one string, as a shaper failure would. */
+  class Refusing extends SkiaText {
+    override measure(...args: Parameters<SkiaText["measure"]>) {
+      if (args[0] === "refused") throw new Error("shaper refused");
+      return super.measure(...args);
+    }
+  }
+  const seen: SkiaDegradation[] = [];
+  const state: VectorCanvasState = {
+    ...handleScene(),
+    content: [
+      ...handleScene().content,
+      {
+        kind: "text",
+        key: "refused",
+        x: 0,
+        y: 0,
+        value: "refused",
+        fontFamily: "VT323",
+        fontSize: 12,
+      },
+    ],
+  };
+  const app = mounted(state, {
+    text: new Refusing(kit, { ui: vt323() }),
+    degradations: (value) => seen.push(value),
+  });
+  try {
+    const first = app.frame();
+    app.frame();
+    // The rest of the scene still draws.
+    expect(first.at(20, 20)).toEqual([255, 0, 0, 255]);
+    expect(seen).toEqual([
+      {
+        type: "degraded-renderer-capability",
+        renderer: "skia",
+        phase: "paint",
+        widget: { id: app.canvas.id, kind: "vector-canvas" },
+        missing: "vector-text",
+      },
+    ]);
+    // Left out, so it has no box.
+    expect(app.canvas.measureNode("refused")).toBeNull();
+    expect(formatSkiaDegradation(seen[0])).toStartWith(
+      `[skia-admission] widget ${app.canvas.id} (vector-canvas) uses text: Skia could not lay out`,
+    );
+  } finally {
+    app.dispose();
   }
 });

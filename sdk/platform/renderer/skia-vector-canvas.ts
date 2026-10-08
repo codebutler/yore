@@ -63,27 +63,15 @@ export class SkiaVectorCanvasPainter {
   readonly #images = new Map<string, Image | null>();
   #disposed = false;
 
-  readonly #reported = new Set<string>();
+  /** The current draw's report of a text it could not lay out. */
+  #textFailed: (error: unknown) => void = () => {};
 
   constructor(
     readonly kit: CanvasKit,
     readonly text: SkiaText,
     /** A retained paint as the colour it paints now (accent, mode). */
     readonly color: (value: ThemeColor) => Float32Array,
-    /** Where a shape Skia cannot draw is reported, once per kind of problem. */
-    readonly report: (message: string) => void = (message) => console.warn(message),
   ) {}
-
-  /** Report a problem once (the first shape that showed it is named). */
-  #report(problem: string, where: string, error: unknown): void {
-    if (this.#reported.has(problem)) return;
-    this.#reported.add(problem);
-    const detail = error instanceof Error ? error.message : String(error);
-    this.report(
-      `[skia-vector-canvas] ${where}: ${problem} (${detail}). ` +
-        "The shape is not drawn. Reported once per renderer.",
-    );
-  }
 
   /**
    * Draw a scene with its origin at (left, top): the checkerboard (unless
@@ -101,8 +89,11 @@ export class SkiaVectorCanvasPainter {
       readonly right: number;
       readonly bottom: number;
     },
+    /** A text shape the shaper refused; it is left out, the rest drawn. */
+    textFailed: (error: unknown) => void,
   ): void {
     this.#live();
+    this.#textFailed = textFailed;
     const width = Math.max(1, scene.width);
     const height = Math.max(1, scene.height);
     canvas.save();
@@ -124,8 +115,14 @@ export class SkiaVectorCanvasPainter {
 
   /** The artwork alone (never the overlay or checkerboard) as a PNG data URL,
    *  at `scale` pixels per scene pixel, optionally one region of it. */
-  rasterize(scene: VectorCanvasScene, scale: number, region?: VectorCanvasBounds): string {
+  rasterize(
+    scene: VectorCanvasScene,
+    scale: number,
+    region: VectorCanvasBounds | undefined,
+    textFailed: (error: unknown) => void,
+  ): string {
     this.#live();
+    this.#textFailed = textFailed;
     const factor = Number.isFinite(scale) && scale > 0 ? scale : 1;
     const crop = region ?? { x: 0, y: 0, width: scene.width, height: scene.height };
     const surface = this.kit.MakeSurface(
@@ -177,7 +174,14 @@ export class SkiaVectorCanvasPainter {
       return null;
     };
     const node = find(scene.content);
-    return node ? this.#bounds(node) : null;
+    if (!node) return null;
+    try {
+      return this.#bounds(node);
+    } catch {
+      // A text the shaper refuses is left out of the drawing (and reported
+      // when painted): it is not shown, so it has no box.
+      return null;
+    }
   }
 
   dispose(): void {
@@ -579,16 +583,15 @@ export class SkiaVectorCanvasPainter {
   #text(canvas: Canvas, node: VectorCanvasText): void {
     const fill = node.paint ?? { type: "solid" as const, color: BLACK };
     if (fill.type === "none" && !node.stroke) return;
+    // Like SVG, text with no size draws nothing.
+    if (!(node.fontSize > 0)) return;
     let layout: TextLayout;
     try {
       layout = this.#textLayout(node);
     } catch (error) {
-      // The shaper refuses text its fonts cannot draw (a missing glyph).
-      this.#report(
-        "text Skia cannot lay out",
-        `text ${node.key ?? JSON.stringify(node.value.slice(0, 20))}`,
-        error,
-      );
+      // The shaper refused it: leave this shape out, report it (the
+      // renderer's degradation sink, once), and draw the rest.
+      this.#textFailed(error);
       return;
     }
     const styledPaint = {

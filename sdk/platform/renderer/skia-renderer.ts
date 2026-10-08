@@ -59,6 +59,7 @@ import {
   diagnoseSkiaSnapshots,
   requireSkiaSnapshots,
   SkiaDegradationReporter,
+  skiaPaintDegradation,
   type SkiaDegradationSink,
 } from "./skia-capability-admission.ts";
 import type {
@@ -1313,6 +1314,8 @@ export class SkiaWidgetRenderer
     this.#degradations.report(diagnoseSkiaSnapshots([admittedRoot], "initial-snapshot"));
     const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
     tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
+    tree.painter.vectorTextFailed = (id) =>
+      this.#degradations.report([skiaPaintDegradation(id, "vector-canvas", "vector-text")]);
     this.#trees.set(admittedRoot.id, tree);
     try {
       tree.syncImages();
@@ -2223,7 +2226,9 @@ export class SkiaWidgetRenderer
         let dataUrl: Promise<string>;
         try {
           dataUrl = Promise.resolve(
-            tree.painter.vector.rasterize(scene, action.scale, action.region),
+            tree.painter.vector.rasterize(scene, action.scale, action.region, (error) =>
+              tree.painter.vectorTextFailed(command.id, error),
+            ),
           );
         } catch (error) {
           dataUrl = Promise.reject(error);

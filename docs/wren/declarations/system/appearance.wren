@@ -11,7 +11,7 @@ class Appearance {
   // The close effects a window can play (`fade` is the plain close).
   static closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")
 
-  // Whether the window effects can play in this browser (they need windows
+  // Whether the window effects can play on this desktop (they need windows
   // drawn as textures).
   static effectsAvailable() as Bool
 

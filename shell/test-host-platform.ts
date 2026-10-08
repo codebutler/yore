@@ -2,7 +2,7 @@
 // screen installs and the restarts it asks for, so a test can inject a fault.
 
 import type { BrowserFault } from "../sdk/platform/lifecycle.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime.ts";
+import { PLAIN_DESKTOP_PRESENTATION, type DesktopHostPlatform } from "./desktop-runtime.ts";
 
 export function testHostPlatform(options: { isApple?: boolean; launchLink?: string } = {}) {
   const faults = new Set<(fault: BrowserFault) => void>();
@@ -24,6 +24,7 @@ export function testHostPlatform(options: { isApple?: boolean; launchLink?: stri
       },
     },
     launchLink: () => options.launchLink ?? null,
+    desktop: PLAIN_DESKTOP_PRESENTATION,
   };
   return {
     platform,

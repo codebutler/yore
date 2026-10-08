@@ -39,7 +39,6 @@ import {
 } from "./files.ts";
 import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
-import { WindowHandle, type WindowTitleRect } from "../platform/renderer/dom/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
@@ -84,7 +83,7 @@ export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 // touches the fields below, so a single loose interface (rather than a
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
-type WindowIdentity = DocWin | WindowHandle;
+type WindowIdentity = DocWin;
 
 function documentVfs(documentCfg: DocumentCfg): AppVfs {
   return documentCfg.vfs ?? boundFileSystem();
@@ -122,8 +121,8 @@ export async function currentPath(
   win: WindowIdentity,
   vfs: Pick<AppVfs, "pathFor"> = boundFileSystem(),
 ): Promise<string | null> {
-  // A WindowHandle is a frame; the semantic Window's key is the window system's.
-  return policyCurrentPath(win instanceof WindowHandle ? win : windowSystem(win), vfs);
+  // The semantic Window's key is the window system's.
+  return policyCurrentPath(windowSystem(win), vfs);
 }
 
 // Opens the document-window menu anchored to the clicked title region.
@@ -135,7 +134,7 @@ export async function currentPath(
 export async function openDocumentMenu(
   win: DocWin,
   documentCfg: DocumentCfg,
-  anchor: WindowTitleRect,
+  anchor: { readonly left: number; readonly bottom: number },
   shouldOpen: () => boolean = () => true,
 ) {
   const menu = await documentMenu(win, documentCfg);

@@ -93,7 +93,8 @@ if (import.meta.main && process.argv[2] === "child") {
   try {
     if (restoring) {
       assert.equal(currentVisualId(), "sonar");
-      const { readDesktopObstacles } = await import("../../sdk/platform/desktop-obstacles.ts");
+      const { getObstacleRects: readDesktopObstacles } =
+        await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
       // Desktop refresh and presentation settle asynchronously after boot.
       for (let n = 0; n < 100 && readDesktopObstacles(["icon"]).length !== 9; n++)
         await Bun.sleep(10);

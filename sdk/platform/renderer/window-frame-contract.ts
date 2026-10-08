@@ -290,7 +290,6 @@ export function validateWindowFrameBodySize(width: number, height: number): void
 export interface WindowFrameIdentity {
   readonly app: string;
   readonly instanceKey?: string | number | null;
-  readonly trayId?: string;
   readonly startClosed?: boolean;
   readonly userClosed?: boolean;
 }

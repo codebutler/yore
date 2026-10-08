@@ -37,7 +37,10 @@ import {
 } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
-import type { DesktopRootHost } from "../sdk/system/windows/internal/semantic-window-mounts.ts";
+import {
+  environmentRootHost,
+  type DesktopRootHost,
+} from "../sdk/system/windows/internal/semantic-window-mounts.ts";
 import type { AppUrlIntentResult } from "../sdk/system/apps/internal/app-registry-types.ts";
 import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
 import { installLinkOpener } from "./link-opener.ts";
@@ -53,7 +56,24 @@ export interface DesktopHostPlatform {
   /** The internal URL the desktop was opened with (an invite link), taken
    * once after the desktop is revealed; null when there is none. */
   launchLink(): string | null;
+  /** The renderer's own steps while the desktop starts. */
+  readonly desktop: DesktopPresentation;
 }
+
+/** What a renderer does as the desktop comes up. Most do nothing; the DOM
+ * renderer's html-in-canvas compositor takes the desktop over. */
+export interface DesktopPresentation {
+  /** The taskbar is mounted. */
+  shellMounted(): void;
+  /** The desktop icons are placed. */
+  desktopLaidOut(): void;
+}
+
+/** A renderer that draws the desktop with nothing extra to set up. */
+export const PLAIN_DESKTOP_PRESENTATION: DesktopPresentation = Object.freeze({
+  shellMounted() {},
+  desktopLaidOut() {},
+});
 
 export interface DesktopRuntimeOptions {
   readonly environment: UiEnvironment;
@@ -124,7 +144,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       environment: options.environment,
       windowSystem: desktopWindows,
       geometry: { load: loadGeom, save: saveGeom },
-      root: options.root ?? { mountWindow: (win) => options.environment.mount(win) },
+      root: options.root ?? environmentRootHost(options.environment),
     });
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({

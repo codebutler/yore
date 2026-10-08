@@ -13,7 +13,7 @@ import type {
   GeckoContextMenuActions,
   GeckoContextMenuRequest,
   GeckoSurfaceController,
-} from "../../platform/renderer/engine-surface-contract.ts";
+} from "../../platform/vendors/gecko-contract.ts";
 
 export function createGeckoController(owner: () => Window | null): GeckoSurfaceController {
   return {

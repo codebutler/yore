@@ -120,22 +120,11 @@ import type {
 } from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
-  DoomBootPolicy,
-  DoomWad,
-  EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
-  GeckoPromptReply,
-  GeckoPromptRequest,
-  GeckoContextMenuActions,
-  GeckoContextMenuFlags,
-  GeckoContextMenuInfo,
-  GeckoContextMenuRequest,
-  GeckoSocket,
-  GeckoSurfaceController,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -1389,6 +1378,7 @@ export interface InteractionState {
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
+  readonly engineSurfaceOverlay?: boolean;
   readonly engineSurfaceStatus?: boolean;
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
@@ -1951,6 +1941,11 @@ export type WidgetEvent =
       readonly message: WebViewMessage;
     }
   | {
+      readonly type: "engine-surface-overlay";
+      readonly id: WidgetId;
+      readonly message: string | null;
+    }
+  | {
       readonly type: "engine-surface-status";
       readonly id: WidgetId;
       readonly message: string;
@@ -1973,7 +1968,7 @@ export type WidgetEvent =
     }
   | {
       /** The engine could not start: another engine holds the emscripten
-       *  slot. `engine` and `holder` are display names ("DOOM"). */
+       *  slot. `engine` and `holder` are display names. */
       readonly type: "engine-surface-busy";
       readonly id: WidgetId;
       readonly engine: string;

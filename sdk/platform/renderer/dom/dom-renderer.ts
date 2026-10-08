@@ -3068,7 +3068,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "engine-surface") {
     const state = snapshot.state.content.engineSurface;
     if (!state) throw new Error("retained engine surface requires initial state");
-    const surface = new EngineSurface(attachment.element, state, {
+    const surface = new EngineSurface(attachment.element, attachment.id, state, {
+      onOverlay: (message) =>
+        tree.events({ type: "engine-surface-overlay", id: attachment.id, message }),
       onStatus: (message) => {
         tree.events({
           type: "engine-surface-status",

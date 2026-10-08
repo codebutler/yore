@@ -1,7 +1,6 @@
-// Retained injected-engine canvas. Native canvas, overlay, resize, and engine
-// lifetime are owned by the renderer-private capability; the desktop services
-// an engine needs (Gecko's disc, sockets and prompts) come from the shell
-// (../engine-services.ts), never from the program.
+// Retained injected-engine canvas with a composed boot-status overlay.
+// Native canvas, resize and engine lifetime belong to the private capability;
+// the composition root supplies each engine's service dependencies.
 
 import type {
   EngineSurfaceAction,

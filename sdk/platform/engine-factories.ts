@@ -46,8 +46,11 @@ const factories = new Map<string, EngineFactory>();
 export function registerEngineFactory(id: string, factory: EngineFactory): () => void {
   if (factories.has(id)) throw new Error(`Engine factory already registered: ${id}`);
   factories.set(id, factory);
+  let active = true;
   return () => {
-    if (factories.get(id) === factory) factories.delete(id);
+    if (!active) return;
+    active = false;
+    factories.delete(id);
   };
 }
 export function engineFactory(id: string): EngineFactory {

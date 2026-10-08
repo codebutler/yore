@@ -13,7 +13,7 @@ test("factories are injected, cannot silently replace a live registration, and u
   expect(engineFactory("test-engine")).toBe(factory);
   expect(() => registerEngineFactory("test-engine", factory)).toThrow("already registered");
   stop();
-  const next = { ...factory };
+  const next = factory;
   const stopNext = registerEngineFactory("test-engine", next);
   stop();
   expect(engineFactory("test-engine")).toBe(next);

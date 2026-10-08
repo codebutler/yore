@@ -14,7 +14,6 @@ import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
-import { PrintHost } from "./PrintHost.ts";
 import { FormRow } from "./FormRow.ts";
 import { Link } from "./Link.ts";
 import { ListDetail } from "./ListDetail.ts";
@@ -110,7 +109,6 @@ export {
   Checkbox,
   CheckControl,
   TextControl,
-  PrintHost,
   FormRow,
   Link,
   ListDetail,
@@ -195,7 +193,7 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -212,7 +210,6 @@ export const MODULE = {
     Checkbox,
     CheckControl,
     TextControl,
-    PrintHost,
     FormRow,
     Link,
     ListDetail,

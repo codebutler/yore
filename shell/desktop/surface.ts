@@ -1,6 +1,6 @@
 import { notify } from "../../sdk/system/notify.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
-import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
@@ -8,7 +8,6 @@ import {
   Box,
   Surface,
   Glyph,
-  IconGridLabel,
   accentColor,
   foregroundColor,
   transparentColor,

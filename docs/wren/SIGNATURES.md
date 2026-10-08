@@ -127,7 +127,15 @@ Card games' table: `CardTable`, the retained scene of piles and cards with drag,
 - `static DEAL_STAGGER_MS` (Wren) — `DEAL_STAGGER_MS = 35`. The pause between two cards of a deal, in milliseconds.
 - `static FLIP_MS` (Wren) — `FLIP_MS = 180`. How long a card's flip takes, in milliseconds.
 - `static MOVE_MS` (Wren) — `MOVE_MS = 200`. How long a card's move takes, in milliseconds.
+- `static cardTableBar()` → `gui/card-table.Cards.cardTableBar` — `cardTableBar() as CardTableBar`. Makes the strip that goes across the top of a card game, over its table (place it above the table in the window).
 - `static pyramidSlotPos(_,_,_)` → `gui/card-table.Cards.pyramidSlotPos` — `pyramidSlotPos(layout as PyramidLayout, row as Num, col as Num) as CardSlotPos`. Where the card at (row, col) sits in a centered card pyramid — row r holds r + 1 cards, each straddling the two it covers, so consecutive rows are offset by half a step.
+
+## CardTableBar (class is Box, import "gui/card-table")
+
+The strip across the top of a card game, over its table: the game's title or game buttons, a Spacer, then its commands. `cardTableBar()` makes one; `button(label)` adds a command to it.
+
+- `button()` → `gui/card-table.CardTableBar.button` — `button() as CardTableButton`. Adds a command button reading `label` (or nothing yet: give it an icon or bind its text) at the end of the bar, and returns it.
+- `button(_)` → `gui/card-table.CardTableBar.button` — `button(label as String) as CardTableButton`. Adds a command button reading `label` (or nothing yet: give it an icon or bind its text) at the end of the bar, and returns it.
 
 ## CardSlotPos (value, import "gui/card-table")
 
@@ -136,18 +144,10 @@ Where a card sits on the board, in pixels.
 - `x` — `x as Num`. Its left edge.
 - `y` — `y as Num`. Its top edge.
 
-## CardTableBar (class is Box, import "gui/card-table")
-
-The strip across the top of a card game, over its table: the game's title or game buttons, a Spacer, then its commands (CardTableButton).
-
-- `static new()` (Wren) — `new()`. An empty bar: give it children.
-
 ## CardTableButton (class is Button, import "gui/card-table")
 
-A command on a card game's CardTableBar (New, Undo, Mute): a compact button with an accent border, larger text than a dialog's, the standard hover and press washes.
+A command on a card game's bar (New, Undo, Mute): a compact button with an accent border, larger text than a dialog's, the standard hover and press washes. `CardTableBar.button` makes one.
 
-- `static new()` (Wren) — `new()`. A command button reading `label`.
-- `static new(_)` (Wren) — `new(label as String)`. A command button reading `label`.
 
 ## CardTable (class is Box, import "gui/card-table")
 
@@ -1693,12 +1693,8 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 
 ## FileTile (class is Text, import "gui/lists")
 
-A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
+A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. `IconGrid.fileTile` makes one in a tile.
 
-- `static new()` (Wren) — `new()`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_)` (Wren) — `new(title as String)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_,_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `title` (Wren) — `title as String`. The file's name, under its glyph.
 - `title=(_)` (Wren) — `title=(value as String)`. The file's name, under its glyph.
 - `title(_)` → `gui/lists.FileTile.title` — `title(text as String)`. The file's name, under its glyph.
@@ -1707,7 +1703,7 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 - `spec(_)` → `gui/lists.FileTile.spec` — `spec(value as String or GlyphComposite)`. A better glyph, once the file's content type is known.
 - `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
 - `syncing(_)` → `gui/lists.FileTile.syncing` — `syncing(value as "up" or "down")`. The syncing badge, and the tooltip naming its direction.
-- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() as String or Null`. Edits the name in place (see `IconGridLabel.beginRename`): the new name, or null when the edit was cancelled or changed nothing.
+- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() as String or Null`. Edits the name in place: the new name, or null when the edit was cancelled or changed nothing.
 
 ## FileList (class is Widget, import "gui/lists")
 
@@ -1750,13 +1746,16 @@ The folders from the root down to the open folder, then the folders inside it, i
 
 ## IconGrid (class is Widget, import "gui/lists")
 
-A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
+A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. A tile shows a file (`fileTile`), an icon over its name (`iconTile`), or any widget of the caller's (`tile`).
 
 - `static new()` (Wren) — `new()`. An empty grid.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tiles ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tiles ("" shows none).
 - `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px as Num)`. The width of every tile and of the grid's columns (80 by default).
 - `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content as Widget, opts as IconGridTileOptions)`. Adds a tile showing `content`.
+- `iconTile(_)` → `gui/lists.IconGrid.iconTile` — `iconTile(opts as IconGridIconTileOptions)`. Adds a tile of an icon over its name.
+- `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
+- `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
 - `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
@@ -1769,14 +1768,6 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn as Fn(IconGridOpenEvent))`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
 - `onEmptyContextMenu(_)` → `gui/lists.IconGrid.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(IconGridPoint))`. The grid's empty area was right-clicked.
-
-## IconGridLabel (class is Widget, import "gui/lists")
-
-The name under an icon grid tile, editable in place.
-
-- `static new()` (Wren) — `new()`. A label showing `text`.
-- `static new(_)` (Wren) — `new(text as String)`. A label showing `text`.
-- `beginRename()` → `gui/lists.IconGridLabel.beginRename` — `beginRename() as String or Null`. Edits the name in place: the label becomes a field until Enter, Escape or a click elsewhere. Resolves with the new name, or null when the edit was cancelled or left the name as it was (the label shows the new name either way; refusing it is the caller's, by setting the text back).
 
 ## ListView (class is Widget, import "gui/lists")
 
@@ -3469,15 +3460,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## PrintHost (class is Box, import "gui/toolkit")
-
-An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
-
-- `static new()` (Wren) — `new()`. Makes an empty, zero-size host.
-- `printContent(_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
-- `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
-- `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
-
 ## FormRow (class is Box, import "gui/toolkit")
 
 A form row: a fixed-width, right-aligned label beside one or more controls.
@@ -4621,6 +4603,8 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 - `surfaceSize` (Wren) — `surfaceSize as ArtboardSize`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `surfaceSize=(_)` (Wren) — `surfaceSize=(value as ArtboardSize or Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `surface(_)` → `gui/tools.Artboard.surface` — `surface(widget as Widget)`. The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.
+- `designSurface()` → `gui/tools.Artboard.designSurface` — `designSurface() as DesignSurface`. Makes a designer's surface (an artboard of real widgets the user selects, moves and resizes) and shows it as this artboard's surface.
+- `windowFrame()` → `gui/tools.Artboard.windowFrame` — `windowFrame() as WindowFramePreview`. Draws an application window's frame around the surface — the chrome real windows wear, as a form designer shows the window a form runs in — and returns the frame to set its look and client size. The artboard makes room for the frame as its look changes; sizes stay the client's.
 - `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() as ArtboardSize`. The surface's size (`surfaceSize`).
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. Follows a signal with the surface's size.
@@ -4634,16 +4618,14 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 
 ## WindowFramePreview (class is Box, import "gui/tools")
 
-A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts.
+A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 
-- `static new()` (Wren) — `new()`. A frame around `client`.
-- `static new(_)` (Wren) — `new(client as Widget)`. A frame around `client`.
 - `look(_)` → `gui/tools.WindowFramePreview.look` — `look(look as WindowFrameLook)`. The chrome to draw. A title-only change retitles in place.
 - `bindLook(_)` (Wren) — `bindLook(signal as Signal(of WindowFrameLook) or Computed(of WindowFrameLook) or (Fn() as WindowFrameLook))`. Follows a signal with the chrome to draw (`look`).
 - `clientSize(_)` → `gui/tools.WindowFramePreview.clientSize` — `clientSize(size as WindowFrameClientSize)`. The client box — the window's body size, not its outer size.
 - `bindClientSize(_)` (Wren) — `bindClientSize(signal as Signal(of WindowFrameClientSize) or Computed(of WindowFrameClientSize) or (Fn() as WindowFrameClientSize))`. Follows a signal with the client box's size (`clientSize`).
 - `getInsets()` → `gui/tools.WindowFramePreview.getInsets` — `getInsets() as WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
-- `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look: an artboard hosting the picture makes room for them (`Artboard.surfaceInsets`).
+- `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look (an artboard hosting the picture follows them itself).
 - `onTitlebarPress(_)` → `gui/tools.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn as Fn(PressSample))`. A press on the titlebar (its buttons included — they do not act).
 - `onTitlePress(_)` → `gui/tools.WindowFramePreview.onTitlePress` — `onTitlePress(fn as Fn(PressSample))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
 
@@ -4738,9 +4720,8 @@ One node of a dock arrangement: a split, a tab group, or the center.
 
 ## DesignSurface (class is Box, import "gui/tools")
 
-An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay.
+An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay. An `Artboard` makes one (`designSurface`) and shows it as its surface.
 
-- `static new()` (Wren) — `new()`. An empty 640×400 surface: give it `designItems`.
 - `surfaceSize` (Wren) — `surfaceSize as DesignSize`. The artboard's size, in pixels.
 - `surfaceSize=(_)` (Wren) — `surfaceSize=(value as DesignSize or Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))`. The artboard's size, in pixels.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).

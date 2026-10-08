@@ -217,6 +217,27 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       tile: (a, _c) => {
         o.tile(wrapWidget.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.opts));
       },
+      iconTile: (a, _c) => {
+        o.iconTile(((r) => ({ ...compact(r) }))(a.opts));
+      },
+      fileTile: (a, _c) => {
+        const r = o.fileTile(
+          ((r) => ({ ...compact(r) }))(a.opts),
+          a.glyph == null
+            ? null
+            : typeof a.glyph === "object" && a.glyph !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.glyph)
+              : typeof a.glyph === "string"
+                ? prefixed(a.glyph, "px-")
+                : a.glyph,
+        );
+        return wrapFileTile.wrap(r);
+      },
       tileWidget: (a, _c) => {
         const r = o.tileWidget(a.id);
         return r == null ? null : wrapWidget.wrap(r);
@@ -263,25 +284,6 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
   };
 };
 export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid);
-export const membersIconGridLabel = (o: M.IconGridLabel): ClassImpl<typeof D.IconGridLabel> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      beginRename: async (_a, _c) => {
-        const r = await o.beginRename();
-        return nul(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapIconGridLabel = handleClass(
-  D.IconGridLabel,
-  M.IconGridLabel,
-  membersIconGridLabel,
-);
 export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
   const base = membersWidget(o);
   return {
@@ -722,27 +724,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
   }),
   constructorsOf(D.DataTable, { new: (_a, _c) => wrapDataTable.wrap(new M.DataTable()) }),
-  constructorsOf(D.FileTile, {
-    new: (a, _c) =>
-      wrapFileTile.wrap(
-        new M.FileTile(
-          opt(a.title),
-          a.spec == null
-            ? null
-            : typeof a.spec === "object" && a.spec !== null
-              ? ((r) => ({
-                  ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
-                }))(a.spec)
-              : typeof a.spec === "string"
-                ? prefixed(a.spec, "px-")
-                : a.spec,
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.badges),
-        ),
-      ),
-  }),
+  constructorsOf(D.FileTile, {}),
   constructorsOf(D.FileList, {
     new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
   }),
@@ -750,9 +732,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
   }),
   constructorsOf(D.IconGrid, { new: (_a, _c) => wrapIconGrid.wrap(new M.IconGrid()) }),
-  constructorsOf(D.IconGridLabel, {
-    new: (a, _c) => wrapIconGridLabel.wrap(new M.IconGridLabel(opt(a.text))),
-  }),
   constructorsOf(D.ListView, {
     new: (a, _c) =>
       wrapListView.wrap(

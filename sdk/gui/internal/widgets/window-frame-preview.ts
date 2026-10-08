@@ -146,23 +146,31 @@ function descendants(node: WidgetNode): WidgetNode[] {
   return found;
 }
 
+let makePreview: (client: Widget) => WindowFramePreview;
+/** Internal (Artboard, Wrench's printouts, tests): a frame around `client`. */
+export function makeWindowFramePreview(client: Widget): WindowFramePreview {
+  return makePreview(client);
+}
+
 /**
  * A picture of an application window's frame around one client widget, for a
  * designer: the chrome real windows wear, drawn around the designer's surface.
  * It is not a window; a press on its titlebar is reported, and nothing acts.
+ * An `Artboard` makes one around its surface (`windowFrame`).
  *
  * @example
  * ```wren
  * import "gui/toolkit" for Box
- * import "gui/tools" for WindowFramePreview
- * var frame = WindowFramePreview.new(Box.new()).look({"title": "Form1"})
+ * import "gui/tools" for Artboard
+ * var frame = Artboard.new().surface(Box.new()).windowFrame().look({"title": "Form1"})
  * frame.clientSize({"width": 320, "height": 200})
  * ```
- *
- * @wren-control icon=window-frame size=320x220 min=120x80 event=TitlebarPress
- * @wren-category Layout
  */
 export class WindowFramePreview extends Box {
+  static {
+    makePreview = (client) => new WindowFramePreview(client);
+  }
+
   readonly #client: Box;
   readonly #edge: Box;
   #insets: WindowFrameInsets = windowFrameInsets({});
@@ -174,7 +182,7 @@ export class WindowFramePreview extends Box {
   readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
 
   /** A frame around `client`. */
-  constructor(client: Widget = new Box()) {
+  private constructor(client: Widget) {
     super();
     this.layout(FRAME_DEFAULTS.layout).paint(FRAME_DEFAULTS.paint).flexCol().relative().flexNone();
     // The window's bottom rule: an overlay on the client's last row, above
@@ -214,18 +222,14 @@ export class WindowFramePreview extends Box {
     return this.#insets;
   }
 
-  /** The frame's metrics changed with its look: an artboard hosting the
-   *  picture makes room for them (`Artboard.surfaceInsets`). */
+  /** The frame's metrics changed with its look (an artboard hosting the
+   *  picture follows them itself). */
   onInsetsChange(handler: (insets: WindowFrameInsets) => void): this {
     this.#onInsets.push(handler);
     return this;
   }
 
-  /**
-   * A press on the titlebar (its buttons included — they do not act).
-   *
-   * @wren-design
-   */
+  /** A press on the titlebar (its buttons included — they do not act). */
   onTitlebarPress(handler: (sample: PressSample) => void): this {
     this.#onTitlebarPress = handler;
     return this;

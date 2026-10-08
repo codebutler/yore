@@ -225,6 +225,14 @@ export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => 
       surface: (a, _c) => {
         o.surface(wrapWidget.unwrap(a.widget));
       },
+      designSurface: (_a, _c) => {
+        const r = o.designSurface();
+        return wrapDesignSurface.wrap(r);
+      },
+      windowFrame: (_a, _c) => {
+        const r = o.windowFrame();
+        return wrapWindowFramePreview.wrap(r);
+      },
       surfaceSize: (a, _c) => {
         o.surfaceSize(compact(a.size));
       },
@@ -931,12 +939,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Artboard, { new: (_a, _c) => wrapArtboard.wrap(new M.Artboard()) }),
-  constructorsOf(D.WindowFramePreview, {
-    new: (a, _c) =>
-      wrapWindowFramePreview.wrap(
-        new M.WindowFramePreview(a.client == null ? undefined : wrapWidget.unwrap(a.client)),
-      ),
-  }),
+  constructorsOf(D.WindowFramePreview, {}),
   constructorsOf(D.DockLayout, {
     new: (a, _c) =>
       wrapDockLayout.wrap(
@@ -963,9 +966,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.DesignSurface, {
-    new: (_a, _c) => wrapDesignSurface.wrap(new M.DesignSurface()),
-  }),
+  constructorsOf(D.DesignSurface, {}),
   constructorsOf(D.DocumentTabs, { new: (_a, _c) => wrapDocumentTabs.wrap(new M.DocumentTabs()) }),
   constructorsOf(D.DocumentLayout, {
     new: (a, _c) =>

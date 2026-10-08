@@ -2339,25 +2339,6 @@ class TextControl is Widget {
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
 }
 
-// An invisible place to build what is only for paper (a report, a listing):
-// `printContent` puts content in it and prints it without ever showing it.
-class PrintHost is Box {
-  // Makes an empty, zero-size host.
-  construct new()
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode) as PrintHost
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode, options as PrintOptions) as PrintHost
-
-  // Drop the last printed content now (it is otherwise kept until the next
-  // print, for the print-hold flag).
-  clearContent() as PrintHost
-}
-
 // A form row: a fixed-width, right-aligned label beside one or more controls.
 class FormRow is Box {
   // Makes a row of `labelText` beside the control (or controls).

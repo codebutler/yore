@@ -5,7 +5,7 @@
 // button, the score panel, and the match-over card, all positioned absolutely
 // in board coordinates as the widget's children. Zero app CSS.
 
-import { CardTable, CardTableBar, CardTableButton } from "../../sdk/gui/card-table.ts";
+import { CardTable, cardTableBar } from "../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -63,20 +63,20 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   cx.action("mute", () => muted.set(opts.onToggleMute()));
   cx.bindKeys({ n: "new", m: "mute" });
 
-  const newBtn = new CardTableButton("New")
+  const menu = cardTableBar().child(
+    new Text().text("Hearts").serif().size(20).foreground(fg()).padX(4),
+  );
+  menu.child(new Spacer());
+  menu
+    .button("New")
     .tooltip("New game (N)")
     .onClick(() => void cx.dispatch("new"));
-  const muteBtn = new CardTableButton()
+  menu
+    .button()
     .tooltip("Mute (M)")
     .bindPressed(muted)
     .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
-
-  const menu = new CardTableBar()
-    .child(new Text().text("Hearts").serif().size(20).foreground(fg()).padX(4))
-    .child(new Spacer())
-    .child(newBtn)
-    .child(muteBtn);
 
   // ── the board + its overlay window ──
 

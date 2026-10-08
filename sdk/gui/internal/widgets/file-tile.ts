@@ -1,7 +1,7 @@
 // The file tile of an icon view (#950): a file's glyph over its name, with
 // the alias, shared-folder and syncing badges. The file manager's icon mode
-// and Wrench's New Project dialog (Existing tab) both draw it, inside an
-// IconGrid tile. Resolving the glyph and the badges from a file is the
+// and Wrench's New Project dialog (Existing tab) both draw it, made and
+// placed by `IconGrid.fileTile`. Resolving the glyph and the badges from a file is the
 // caller's (it needs the file system); the tile only draws them.
 
 import { Glyph, type GlyphSpec } from "./glyph.ts";
@@ -21,6 +21,16 @@ export interface FileTileBadges {
 
 export type FileTileSync = "up" | "down" | null;
 
+let make: (title: string, spec: GlyphSpec | null, badges: FileTileBadges) => FileTile;
+/** Internal (IconGrid): makes a tile. */
+export function makeFileTile(
+  title: string,
+  spec: GlyphSpec | null,
+  badges: FileTileBadges,
+): FileTile {
+  return make(title, spec, badges);
+}
+
 let commitRename: (
   tile: FileTile,
   commit: (name: string) => void | Promise<void>,
@@ -37,26 +47,25 @@ const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
 
 /**
  * A file in an icon view: its glyph over its name, with the alias, shared
- * and syncing badges. Place it in an `IconGrid` tile.
+ * and syncing badges. `IconGrid.fileTile` makes one in a tile.
  *
  * @example
  * ```wren
- * import "gui/lists" for FileTile
- * var tile = FileTile.new("Notes.txt")
+ * import "gui/lists" for IconGrid
+ * var tile = IconGrid.new().fileTile({"id": "notes", "title": "Notes.txt"})
+ * System.print(tile.getTitle()) //> Notes.txt
  * ```
- *
- * @wren-control icon=file size=80x64 min=40x40
- * @wren-category Lists
  */
 export class FileTile extends Text {
   static {
+    make = (title, spec, badges) => new FileTile(title, spec, badges);
     commitRename = (tile, commit) => commitIconGridLabelRename(tile.#label, commit);
   }
   readonly #glyph: Glyph;
   readonly #label: IconGridLabel;
 
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
-  constructor(title = "", spec: GlyphSpec | null = null, badges: FileTileBadges = {}) {
+  private constructor(title: string, spec: GlyphSpec | null, badges: FileTileBadges) {
     super();
     this.style("inline");
     this.#glyph = new Glyph(spec ?? "px-file", {
@@ -84,12 +93,7 @@ export class FileTile extends Text {
     if (badges.syncing) this.syncing(badges.syncing);
   }
 
-  /**
-   * The file's name, under its glyph.
-   *
-   * @wren-design label=Text
-   * @wren-default NAME
-   */
+  /** The file's name, under its glyph. */
   title(text: string): this {
     this.#label.text(text);
     return this;
@@ -113,8 +117,8 @@ export class FileTile extends Text {
     return this;
   }
 
-  /** Edits the name in place (see `IconGridLabel.beginRename`): the new
-   *  name, or null when the edit was cancelled or changed nothing. */
+  /** Edits the name in place: the new name, or null when the edit was
+   *  cancelled or changed nothing. */
   beginRename(): Promise<string | null> {
     return this.#label.beginRename();
   }

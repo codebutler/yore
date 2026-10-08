@@ -20,14 +20,10 @@ export function isTaskbarLead(win: Window): boolean {
 }
 
 /**
- * The control id the renderer realizes on a task button.
- *
- * Keyed on the window's FRAME identity, not its content id: the window-effects
- * host looks a minimize target up as `yore-task-button-<frame id>`, because a
- * renderer only ever knows a window by the frame it mounted. Since Window
- * became its own content root those two ids differ by one, and keying this on
- * `win.id` silently gave every window a null minimize target — no genie, just
- * an instant minimize.
+ * The control id the renderer realizes on a task button, keyed on the
+ * window's FRAME identity (what tests and diagnostics name a window by).
+ * Minimizing does not look it up: the button publishes itself as the
+ * window's anchor (sdk/system/windows/internal/minimize-anchors.ts).
  */
 export function taskButtonControlId(win: Window): string {
   return `yore-task-button-${windowSystem(win).frameId()}`;

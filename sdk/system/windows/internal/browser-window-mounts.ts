@@ -11,17 +11,8 @@ import { bindWindowGestures } from "./index.ts";
 import { installDocumentWindow } from "../../documents.ts";
 import type { Menu, Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
-import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import { desktopFontsLoaded } from "../../../platform/renderer/dom/desktop-bootstrap.ts";
 import { viewport } from "../../../platform/viewport.ts";
-import {
-  bindWindowFrame,
-  browserDesktopPolicy,
-  registerSemanticWindow,
-  semanticWindowHandle,
-} from "./semantic-window.ts";
-import { drainPendingWindowReveals } from "./deferred-window-reveals.ts";
 import { windowAnimationState } from "./window-state.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
@@ -33,26 +24,6 @@ import {
   type NormalWindowPresentationRequest,
 } from "./semantic-window-mounts.ts";
 import { presentTransientWindow } from "./transient-window-presentation.ts";
-import {
-  createDomWindowRoot,
-  type BrowserWindowPresentation,
-} from "../../../platform/renderer/dom/desktop-window-root.ts";
-import { fxEnabled } from "../../appearance/internal/window-effects.ts";
-
-export function browserWindowRoot(
-  environment: UiEnvironment,
-  presentation: BrowserWindowPresentation,
-): DesktopRootHost {
-  return createDomWindowRoot(environment, {
-    ...presentation,
-    policy: browserDesktopPolicy,
-    register: registerSemanticWindow,
-    genieEnabled: () => fxEnabled("genie"),
-    mount: (win, renderer, root, env) => widgetKernel(win).mount(renderer, root, env),
-    frameId: (win) => frameSystem(win).frameId(),
-    zIndex: (win) => frameSystem(win).authoredGeometry().zIndex,
-  });
-}
 export type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
 
 export interface DesktopWindowMountDependencies {
@@ -72,16 +43,11 @@ export interface BrowserWindowMounts {
   getSingletonWindow(appId: string): SemanticWindow | null;
   clearInstanceCache(appId: string, instanceKey?: string | number | null): void;
   getAllInstanceWindows(appId: string): SemanticWindow[];
-  revealFontReadyWindows(): void;
   dispose(): void;
 }
 interface BrowserWindowMountState {
   readonly dependencies: DesktopWindowMountDependencies;
   readonly mountedWindows: Set<SemanticWindow>;
-  readonly fontReadyWindows: Map<
-    SemanticWindow,
-    { reveal: ReturnType<SemanticWindow["deferReveal"]>; sheet: boolean; onRevealed?: () => void }
-  >;
   cascadeIndex: number;
   disposed: boolean;
 }
@@ -89,8 +55,7 @@ function cascadePosition(state: BrowserWindowMountState) {
   return sharedCascadePosition(state.cascadeIndex++);
 }
 function isCachedWindowMounted(win: SemanticWindow): boolean {
-  const frame = semanticWindowHandle(win);
-  return win.lifecycle === "mounted" && (!frame || frame.isConnected());
+  return win.lifecycle === "mounted";
 }
 
 /** One mount transaction and one semantic roster for every window kind and host. */
@@ -100,7 +65,6 @@ export function createDesktopWindowMounts(
   const state: BrowserWindowMountState = {
     dependencies,
     mountedWindows: new Set(),
-    fontReadyWindows: new Map(),
     cascadeIndex: 0,
     disposed: false,
   };
@@ -112,7 +76,6 @@ export function createDesktopWindowMounts(
         state.mountedWindows.add(win);
         win.own(() => {
           state.mountedWindows.delete(win);
-          state.fontReadyWindows.delete(win);
         });
         return mounted;
       },
@@ -149,11 +112,9 @@ export function createDesktopWindowMounts(
     getSingletonWindow: (app) => mounts.get(app),
     clearInstanceCache: mounts.clear,
     getAllInstanceWindows: (app) => mounts.values(app),
-    revealFontReadyWindows: () => drainPendingWindowReveals(state.fontReadyWindows),
     dispose() {
       if (state.disposed) return;
       state.disposed = true;
-      state.fontReadyWindows.clear();
       mounts.dispose();
     },
   } satisfies BrowserWindowMounts);
@@ -164,19 +125,14 @@ async function completeBrowserNormalWindow(
   request: NormalWindowPresentationRequest,
   mobile: boolean,
 ): Promise<void> {
-  const frame = semanticWindowHandle(appWindow);
   const current = () =>
-    !state.disposed &&
-    state.mountedWindows.has(appWindow) &&
-    appWindow.lifecycle === "mounted" &&
-    (!frame || frame.isConnected());
+    !state.disposed && state.mountedWindows.has(appWindow) && appWindow.lifecycle === "mounted";
   if (!current()) throw new Error("Window realization became stale");
   const placement: WindowPlacementHost = {
     mobile,
     current,
-    size: () => frame?.offsetSize() ?? appWindow.frame(),
+    size: () => appWindow.frame(),
     observeSize: (listener) => {
-      if (frame) return frame.observeSize(listener);
       let active = true;
       appWindow.onResize(() => {
         if (!active || !current()) return;
@@ -193,11 +149,9 @@ async function completeBrowserNormalWindow(
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
     isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
     onGeometrySettled: (listener) =>
-      frame
-        ? frame.onGeomSettled(listener)
-        : frameSystem(appWindow).onFrameEvent((event) => {
-            if (event.type === "geometry-settled") listener();
-          }),
+      frameSystem(appWindow).onFrameEvent((event) => {
+        if (event.type === "geometry-settled") listener();
+      }),
     geometry: state.dependencies.geometry,
   };
   initializeWindowSize(appWindow, request, placement);
@@ -208,28 +162,26 @@ async function completeBrowserNormalWindow(
     bindClusterDrag(appWindow);
   }
   bindWindowGestures(appWindow);
-  if (frame) bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
+  state.dependencies.root.attachWindow(appWindow);
 
   if (request.modal || request.sheet) {
     await presentTransientWindow(appWindow, request, state.dependencies);
     return;
   } else placeWindow(appWindow, request, placement);
 
-  const onRevealed = () => {
-    if (!request.modal && !request.sheet) playRevealEffect([appWindow]);
-  };
-  if (!frame) await state.dependencies.environment.services.fonts.ready(["ui", "mono", "display"]);
-  if (!current()) throw new Error("Window realization became stale");
-  if (!frame || desktopFontsLoaded()) {
-    frameSystem(appWindow).reveal(!!request.sheet);
-    onRevealed();
-  } else {
-    state.fontReadyWindows.set(appWindow, {
-      reveal: frameSystem(appWindow).deferReveal(),
-      sheet: !!request.sheet,
-      onRevealed,
-    });
-  }
+  // One reveal gate on every host. A window the program hides (or shows)
+  // before the gate opens keeps that choice: the deferred reveal is dropped.
+  const reveal = frameSystem(appWindow).deferReveal();
+  const sheet = !!request.sheet;
+  void state.dependencies.root.revealReady().then(
+    () => {
+      if (reveal.reveal(sheet)) playRevealEffect([appWindow]);
+    },
+    (error: unknown) => {
+      console.error("[mountWindow] the desktop could not ready its fonts:", error);
+      reveal.reveal(sheet);
+    },
+  );
   if (mobile && !request.modal && !request.sheet) maximizeWindow(appWindow);
 }
 

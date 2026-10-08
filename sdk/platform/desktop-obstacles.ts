@@ -1,4 +1,7 @@
-import { desktopObstacleRects, punchDesktopObstacle } from "./renderer/dom/desktop-obstacles.ts";
+// What a desktop obstacle is (a window, the taskbar, a desktop icon), as
+// values a wallpaper or desktop game reads. The window system and the shell
+// publish them; sdk/system/wallpaper/internal/desktop-obstacles.ts measures
+// them, the same way on every renderer.
 import type { WidgetId } from "./renderer/types.ts";
 
 export type DesktopObstacleKind = "window" | "taskbar" | "icon";
@@ -23,23 +26,3 @@ export const DEFAULT_DESKTOP_OBSTACLES: readonly DesktopObstacleKind[] = [
   "taskbar",
   "icon",
 ];
-export interface DesktopObstacleHost {
-  read(kinds: readonly DesktopObstacleKind[]): DesktopObstacleRect[];
-  punch(id: string, dx: number, dy: number): void;
-}
-let owner: { host: DesktopObstacleHost } | null = null;
-export function bindDesktopObstacleHost(next: DesktopObstacleHost): () => void {
-  if (owner) throw new Error("Desktop obstacle host is already bound");
-  const receipt = { host: next };
-  owner = receipt;
-  return () => {
-    if (owner === receipt) owner = null;
-  };
-}
-export function readDesktopObstacles(kinds = DEFAULT_DESKTOP_OBSTACLES): DesktopObstacleRect[] {
-  return owner ? owner.host.read(kinds) : desktopObstacleRects(kinds);
-}
-export function punchObstacle(id: string, dx: number, dy: number): void {
-  if (owner) owner.host.punch(id, dx, dy);
-  else punchDesktopObstacle(id, dx, dy);
-}

@@ -20,7 +20,7 @@ const original = new Error(stage + " failed");
 const module = (path, exports) => mock.module(root + path, () => exports);
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
   if (stage === "host") throw original;
-  return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, dispose: () => {
+  return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {}, dispose: () => {
     calls.push("host");
     if (stage === "cleanup") throw new Error("host cleanup failed");
   } };
@@ -28,8 +28,7 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
   if (stage === "styles") throw original;
 } });
-module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
-module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
+module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
@@ -74,12 +73,11 @@ let finishApps, finishIdentity;
 const apps = new Promise(resolve => { finishApps = resolve; });
 const identity = new Promise(resolve => { finishIdentity = resolve; });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
-  environment: {}, loadCanvasKit: () => {}, scrollY: () => 0,
+  environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {},
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
-module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
-module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
+module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
@@ -154,7 +152,7 @@ let finishDispose;
 const pending = new Promise(resolve => { finishDispose = resolve; });
 let stopShell;
 module("shell/bootstrap-ui.ts", { desktopUi: {
-  environment: {}, apps: {}, windows: {}, vfs: {}, platform: { launchLink: () => null },
+  environment: {}, apps: {}, windows: {}, vfs: {}, platform: { launchLink: () => null }, revealWindows: () => {},
   ownShell: stop => { calls.push("own-shell"); stopShell = stop; },
   dispose: async () => {
     calls.push("dispose-start"); await pending; await stopShell?.(); calls.push("dispose-end");

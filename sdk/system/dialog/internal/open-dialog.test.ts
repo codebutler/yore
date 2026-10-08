@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
 import { Box, type Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -28,7 +29,7 @@ test("a dialog accepted during mount awaits the exact mount and teardown before 
     environment: host.environment,
     windowSystem: system,
     geometry: { load: () => null, save() {} },
-    root: { mountWindow: (win) => host.environment.mount(win) },
+    root: environmentRootHost(host.environment),
   });
   let mounted!: (win: Window) => void;
   const reachedMount = new Promise<Window>((resolve) => {

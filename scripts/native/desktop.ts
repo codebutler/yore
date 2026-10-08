@@ -766,14 +766,12 @@ export async function startNativeDesktop(options: {
         import("../../sdk/system/files/internal/vfs-instance.ts"),
         import("../../sdk/system/files/internal/files-binding.ts"),
       ]);
-    const { currentIdentity } = await import("../../sdk/system/identity.ts");
+    const { identityParticipants } =
+      await import("../../sdk/system/files/internal/session-participants.ts");
     const files = createNativeVfs({
       rootDirectory: options.profile,
       catalog: APP_TABLE,
-      participants: () => {
-        const me = currentIdentity();
-        return me ? [{ name: me.screenName || "You", pubkey: me.pubkey }] : [];
-      },
+      participants: identityParticipants,
     });
     cleanups.push(() => files.dispose());
     await files.init();

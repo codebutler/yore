@@ -1,4 +1,5 @@
 import { FileSession, createFileSession } from "./file-session.ts";
+import { appsInCategory, type CategorizedApp } from "../../apps/internal/app-categories.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
@@ -88,7 +89,7 @@ export interface VfsInstanceOptions {
   readonly participants?: () => SessionParticipant[];
   readonly onSuspend?: (callback: () => void) => () => void;
   readonly catalog: VfsCatalog;
-  readonly appsByCategory?: (category: string) => ReturnType<typeof staticAppsByCategory>;
+  readonly appsByCategory?: (category: string) => CategorizedApp[];
   readonly neighbors?: BackendFs | null;
   readonly sharedPaths?: () => readonly string[];
   readonly storageEstimate?: () => Promise<VfsStorageEstimate | undefined>;
@@ -99,23 +100,6 @@ export interface VfsInstanceOptions {
 // ── Types ────────────────────────────────────────────────────────────
 
 type Xattrs = Record<string, unknown>;
-
-function staticAppsByCategory(catalog: VfsCatalog, category: string) {
-  const out = [];
-  for (const [id, entry] of Object.entries(catalog)) {
-    const appCategory = entry.category || entry.kind;
-    if (appCategory !== category) continue;
-    out.push({
-      id,
-      label: entry.label,
-      kind: entry.kind,
-      category: appCategory,
-      icon: entry.icon,
-      formerLabels: entry.formerLabels,
-    });
-  }
-  return out;
-}
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -177,7 +161,7 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 export function createVfsInstance(options: VfsInstanceOptions) {
   const { userFs, catalog } = options;
   const appsByCategory =
-    options.appsByCategory ?? ((category: string) => staticAppsByCategory(catalog, category));
+    options.appsByCategory ?? ((category: string) => appsInCategory(catalog, category));
   const liveWriters = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS

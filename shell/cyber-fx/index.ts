@@ -1,7 +1,7 @@
 // Cyber FX — the 2advanced-style ambient layer (spec:
 // docs/superpowers/specs/2026-09-22-cyber-fx-design.md). Policy only: reads
 // the prefs and drives renderer-owned realizations.
-import { setScreenAmbience } from "../../sdk/platform/renderer/dom/screen-ambience.ts";
+import { screenAmbienceAvailable, setScreenAmbience } from "../../sdk/platform/screen-ambience.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { cyberFx, TOPIC_FX_CHANGED } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -9,6 +9,9 @@ import { installCyberSounds } from "./sounds.ts";
 
 /** Re-apply the overlay from the current prefs (panel toggles call this). */
 export function applyCyberFx(): void {
+  // The Skia hosts have no ambience overlay yet; the rest of Cyber FX
+  // (sounds, the boot readout) does not depend on it.
+  if (!screenAmbienceAvailable()) return;
   const on = cyberFx();
   setScreenAmbience({ scanlines: on, sweep: on && !prefersReducedMotion() });
 }

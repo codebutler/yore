@@ -16,6 +16,9 @@ if (import.meta.main && process.argv[2] === "child") {
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.setItem("yore.welcome.disabled", "1");
+  // Cyber sounds on: the window-open cue below must play, not fault.
+  storage.local.setItem("yore.fx.cyber", "1");
+  storage.local.setItem("yore.fx.cyberSounds", "1");
   storage.dispose();
   let ended: SessionAction | null = null;
   const desktop = await startNativeDesktop({
@@ -56,7 +59,7 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(appWindows("calc").length, 1);
 
     await settle(50);
-    // An uncaught fault shows the crash screen.
+    // An uncaught fault shows the crash screen (and nothing has faulted yet).
     assert.ok(!controlIds().includes("bsod"));
     setTimeout(() => {
       throw new Error("injected native fault");

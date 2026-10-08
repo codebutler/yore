@@ -142,6 +142,12 @@ with `"restart"` — the path that used to be `location.reload()`.
   list was a hand-synced copy of the palette's keys with a "keep in sync"
   comment. Each is one export now, and the swatch table is a
   `Record<AccentId, …>`, so a palette id without a swatch fails to compile.
+- Turning Cyber FX on in the native test, to prove the window-open cue plays
+  rather than faults, crashed the native boot instead: the scanline overlay
+  was a `document.createElement` reached straight from shell code. It is a
+  host capability now (`bindScreenAmbience`), bound by the DOM host;
+  the Skia hosts have no overlay yet and say so with
+  `screenAmbienceAvailable()`.
 - `installCyberFx` and `armCyberSounds` subscribed to the bus and never
   unsubscribed; both now return their disposer and are owned by the shell.
 - The native library at hand was older than `main`'s FFI ("invalid

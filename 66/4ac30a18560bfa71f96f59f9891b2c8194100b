@@ -1,0 +1,182 @@
+sdk/platform/renderer/skia-capability-admission.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 18,33,48,289-293,295,372,384-390
+  s_974468ca64f82c::t_d1c6d8ff23b3c0 376
+  s_974468ca64f82c::t_21ec2dcc685c48 391-392
+apps/doom/doom-window.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 31,283,370-372,411
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 3048-3050
+sdk/wren/generated/gui/vector/Vector.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-22
+sdk/platform/renderer/vector-canvas-fonts.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-47
+sdk/platform/native/skia/vector-canvas.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-173
+docs/wren/declarations/gui/vector.wren
+  s_974468ca64f82c::t_3154bbeccd9c3a 11-21,76-84,188-200
+apps/burst/render.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 2,4,49-68
+  s_974468ca64f82c::t_e7b884430bc910 69
+sdk/platform/native/skia/ffi.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 143,217,1026-1041,1067,1169-1171
+sdk/platform/renderer/types.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 95,258,1052,1054,1058,1060,1062,1064,1066,1070,1072,1074,1076,1083,1085,1093,1095,1097,1099,1101,1108,1110,1112,1170,1404,1964-1968,1992
+sdk/platform/renderer/fixtures/vector-canvas-export.svg
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-2
+sdk/platform/renderer/skia-paragraph.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 4,51-57,476,505-512,983-1032,1572,1601-1607
+sdk/gui/styled-text.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 49-57
+sdk/platform/renderer/dom/engine-surface.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1,5,7-10,20,45,86-93,122,133,155-156,158,169,171,179-180,206-211
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 17,22-23,29-30,40,42,45,53-54
+sdk/wren/generated/gui/vector/VectorCanvasTextContent.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-18
+docs/wren/declarations/gui/engines.wren
+  s_974468ca64f82c::t_3154bbeccd9c3a 12,21-22,33-36,38,41-42,44-46,48-50,58-60,63
+sdk/platform/renderer/skia-api.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 123,369-371,395-400
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 3,63,65,73-78,81-98
+docs/renderer-capability-matrix.md
+  s_974468ca64f82c::t_3154bbeccd9c3a 124,156,187
+sdk/platform/native/skia/abi.h
+  s_974468ca64f82c::t_3154bbeccd9c3a 268-269,323-324
+sdk/platform/renderer/skia-painter.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 12-13
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-666
+sdk/gui/internal/widgets/engine-surface.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-3,13,15-16,38-41,70-71,73,76-91,123,130,147
+sdk/gui/widget-kernel.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 413,956-962
+sdk/platform/renderer/fixtures/vector-canvas-scene.json
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-196
+sdk/platform/renderer/skia-text.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 56-61,125-148,151
+  s_974468ca64f82c::t_6370af473e4a90 149-150,152
+sdk/lib/gecko/controller.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 16
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-614
+sdk/wren/generated/gui/styled-text/index.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 7-11,13,17-24
+shell/boot.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 45,47
+sdk/gui/vector.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 25-26
+sdk/platform/engine-slots.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1,7-8
+docs/wren/declarations/gui/styled-text.wren
+  s_974468ca64f82c::t_3154bbeccd9c3a 109-196
+sdk/platform/engine-slots.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 3,6-8,11,16,18,24,29
+sdk/platform/vendors/classicube.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 6
+apps/burst/render.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 189-192,196,198
+sdk/wren/generated/gui/vector/index.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 5,7,26,28,48,53,55
+blog/feed.xml
+  s_974468ca64f82c::t_3154bbeccd9c3a 27-42
+  s_974468ca64f82c::t_35d5f79876fff3 26
+sdk/lib/gecko/pickers.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 19
+sdk/platform/renderer/engine-surface-contract.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1,3-4,6-7,43,48-50
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1,6,11,13-25,60-106,146-153,159-163,168,170-174,184-185,197-203,209,236-344
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 9,239-248,383-386,407-409,414
+sdk/platform/theme-palette.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 227-259
+sdk/platform/renderer/vector-canvas-geometry.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-111
+sdk/platform/renderer/skia-renderer.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 62,111,332-336,1317-1318,1863-1864,2211-2237,3178-3267,4383-4390
+shell/engines.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-32
+sdk/platform/vendors/doom.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 40,52-53,60,68,81,87-88
+sdk/wren/generated/gui/styled-text/TextRangeFormat.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-58
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 8,126-131
+  s_974468ca64f82c::t_f52a1305bf1664 132
+sdk/platform/vendors/gecko.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 31-32,87,448-458
+sdk/gui/internal/engine-services.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-3,5-10,12-13
+sdk/wren/generated/gui/styled-text/TextLinkState.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-19
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-757
+sdk/platform/vendors/doom.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 5,52-54
+sdk/platform/engine-factories.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-60
+sdk/gui/engines.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 34
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 6-7,14,17-23,44-60,73,78,88,110,117-118,142-143,157,205-207,209-213,217-221,223-228
+sdk/wren/generated/gui/styled-text/StyledTextState.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-25
+sdk/platform/vendors/gecko-boot.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 9
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-241
+sdk/platform/renderer/vector-canvas-svg.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-235
+sdk/wren/generated/gui/styled-text/TextRangeState.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-28
+sdk/platform/vendors/gecko-contract.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-154
+sdk/platform/renderer/skia-painter.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 45,47,56,64-67,124-125,239-246,873-883
+sdk/lib/gecko/saves.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 8
+sdk/platform/renderer/vector-canvas-fonts.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-16
+sdk/wren/generated/gui/vector/host.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 4-9,16,96-105
+blog/2026-10-07-vector-canvas-two-renderers.md
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-176
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 3-6,89,91-101,103-141,143-176,181,183-188,191-211
+sdk/wren/generated/designer/EngineSurface.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 101-102,105
+sdk/platform/native/skia/bindings.cc
+  s_974468ca64f82c::t_3154bbeccd9c3a 571-580,895-904,906-907
+  s_974468ca64f82c::t_5b2e396d48df00 905
+sdk/platform/vendors/tuxracer.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 10
+docs/wren/SIGNATURES.md
+  s_974468ca64f82c::t_3154bbeccd9c3a 1401,1403-1406,1409-1410,2935-2977,5437-5442,5461-5467,5505-5506
+sdk/wren/generated/gui/engines/host.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 26-27,29-31
+shell/boot.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 18-19,106
+sdk/wren/generated/gui/vector/VectorCanvasNode.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 6,60-61,97-100
+sdk/platform/engine-factories.test.ts
+  s_974468ca64f82c::t_3154bbeccd9c3a 1-22
+apps/help/sdk-index.json
+  s_974468ca64f82c::t_c6ca801155f333 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "664ac30a18560bfa71f96f59f9891b2c8194100b",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

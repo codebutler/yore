@@ -1,0 +1,40 @@
+sdk/gui/internal/widgets/link.ts
+  s_974468ca64f82c::t_d65b31dfebc2c8 27-29
+  s_974468ca64f82c::t_fd34f9f7d197d8 30
+sdk/gui/widget-kernel.ts
+  s_974468ca64f82c::t_0d30d083147285 4047
+  s_974468ca64f82c::t_36b81542c48cff 4026-4038,4757-4762
+  s_974468ca64f82c::t_d65b31dfebc2c8 4023-4025,4039-4046,4048-4054,4763-4768,4776
+sdk/platform/renderer/skia-capability-admission.ts
+  s_974468ca64f82c::t_d65b31dfebc2c8 296,368,378
+  s_974468ca64f82c::t_fd34f9f7d197d8 224,228,391
+sdk/platform/renderer/types.ts
+  s_974468ca64f82c::t_d65b31dfebc2c8 1129
+  s_974468ca64f82c::t_0d30d083147285 1128
+sdk/platform/renderer/skia-degradation.test.ts
+  s_974468ca64f82c::t_36b81542c48cff 72-80
+  s_974468ca64f82c::t_fd34f9f7d197d8 2,173
+  s_974468ca64f82c::t_d65b31dfebc2c8 71,93
+sdk/gui/styled-document.test.ts
+  s_974468ca64f82c::t_d65b31dfebc2c8 229
+sdk/gui/link-form.test.ts
+  s_974468ca64f82c::t_f6c90cbe2dc0b0 1-93
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_974468ca64f82c::t_8c309aca0265df 1248,1263-1264,2284,4979
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8492a0f43cc513962ec0eb17601cc7771f7bb5b4",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

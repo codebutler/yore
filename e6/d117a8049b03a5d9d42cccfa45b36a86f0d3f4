@@ -1,0 +1,54 @@
+sdk/gui/widget-kernel.ts
+  s_974468ca64f82c::t_43b7bc85118ee0 238,249,1865,1900,4695-4696,4703
+  s_974468ca64f82c::t_36b81542c48cff 1,2260-2270,4697-4702
+sdk/platform/z-bands.ts
+  s_974468ca64f82c::t_43b7bc85118ee0 47-48
+sdk/gui/tooltips.test.ts
+  s_974468ca64f82c::t_f6c90cbe2dc0b0 1-94
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_974468ca64f82c::t_28f427a8f49cff 292
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_974468ca64f82c::t_36b81542c48cff 2988
+  s_974468ca64f82c::t_43b7bc85118ee0 2352
+docs/wren/SIGNATURES.md
+  s_974468ca64f82c::t_28f427a8f49cff 3071
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_974468ca64f82c::t_43b7bc85118ee0 120-123
+sdk/platform/renderer/dom/slide-object-dom.ts
+  s_974468ca64f82c::t_36b81542c48cff 3,150,189,199,206-223
+sdk/platform/ui-environment.ts
+  s_974468ca64f82c::t_43b7bc85118ee0 46-50
+docs/wren/declarations/gui/toolkit.wren
+  s_974468ca64f82c::t_28f427a8f49cff 637
+sdk/platform/z-bands.test.ts
+  s_974468ca64f82c::t_36b81542c48cff 25
+sdk/platform/renderer/dom/styles/tokens.css
+  s_974468ca64f82c::t_43b7bc85118ee0 36
+sdk/platform/renderer/types.ts
+  s_974468ca64f82c::t_36b81542c48cff 2422-2432
+  s_974468ca64f82c::t_0d30d083147285 1282
+  s_974468ca64f82c::t_bb2f71c72e82e5 2434
+sdk/platform/renderer/dom/slide-content.ts
+  s_974468ca64f82c::t_36b81542c48cff 1,66,77
+sdk/gui/internal/tooltips.ts
+  s_974468ca64f82c::t_7d37b70e2aa027 34-50
+  s_974468ca64f82c::t_86f55ca5fbb4d5 33
+  s_974468ca64f82c::t_43b7bc85118ee0 1-5,7-11,17-32,74-95,102-105,114,116-132,139,145-149,158-174,197,199
+  s_974468ca64f82c::t_36b81542c48cff 6,12-16,51-73,96-101,106-113,115,133-138,140-144,150-157,175-196,198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6d117a8049b03a5d9d42cccfa45b36a86f0d3f4",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

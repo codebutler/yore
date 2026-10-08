@@ -1,0 +1,42 @@
+sdk/system/windows.test.ts
+  s_317d94c4bb886e::t_ec4344b4f8d380 20-21,348-352,368
+sdk/system/windows/internal/window-actions.ts
+  s_317d94c4bb886e::t_780c4b9b38eaf8 22,285,359
+sdk/system/windows/internal/minimize-anchors.test.ts
+  s_317d94c4bb886e::t_ec4344b4f8d380 1-45
+shell/taskbar/window-identity.ts
+  s_317d94c4bb886e::t_fe452478edcdbb 23-26
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_317d94c4bb886e::t_cd41f7f2b24015 594
+scripts/native/minimize-anchors-gpu.test.ts
+  s_317d94c4bb886e::t_8d65d974df7103 1-120
+  s_317d94c4bb886e::t_d9440a7518c718 121-126
+sdk/platform/renderer/skia-renderer.ts
+  s_317d94c4bb886e::t_c3ed19168cfb35 2309
+shell/taskbar/task-buttons-instance.ts
+  s_317d94c4bb886e::t_fe452478edcdbb 3,300-301
+shell/taskbar/tray-instance.ts
+  s_317d94c4bb886e::t_fe452478edcdbb 10,201-202
+sdk/system/windows/internal/minimize-anchors.ts
+  s_317d94c4bb886e::t_d626b2611b29ae 45
+  s_317d94c4bb886e::t_15c7091dbc8350 1-44,46-49
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_317d94c4bb886e::t_f6f8d961e37b18 113
+  s_317d94c4bb886e::t_c3ed19168cfb35 2,388-389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c32244752fd0c53cca5995cab1a936e76c387e4",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

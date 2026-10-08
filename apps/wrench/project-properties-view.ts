@@ -113,7 +113,7 @@ export function projectPropertiesBody(
   const mainReady = hasMainRun(project);
   const startup = signal(current.startup);
   const choose = new Select()
-    .options([
+    .entries([
       ...project.forms.map((f) => ({ value: f.id, label: f.doc.form.name })),
       // Offered once a module declares it, so it can never be a dead choice.
       ...(mainReady || current.startup === STARTUP_MAIN
@@ -188,7 +188,7 @@ export function projectPropertiesBody(
   // its startup form full-desktop once made.
   const kind = signal<string>(current.app.kind);
   const kindChoice = new Select()
-    .options([
+    .entries([
       { value: "app", label: "App (in windows)" },
       { value: "game", label: "Game (the whole screen)" },
       { value: "wallpaper", label: "Wallpaper (behind the windows)" },
@@ -206,7 +206,7 @@ export function projectPropertiesBody(
   // beneath it and watches it with Screen.onPointer (B4).
   const pointer = signal<string>(current.app.pointer);
   const pointerChoice = new Select()
-    .options([
+    .entries([
       { value: "own", label: "The game's (it is on top)" },
       { value: "desktop", label: "The desktop's (Screen.onPointer)" },
     ])
@@ -221,7 +221,7 @@ export function projectPropertiesBody(
 
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
-    .options([
+    .entries([
       { value: "raise", label: "Bring its windows forward" },
       { value: "new-window", label: "Open a new window" },
     ])
@@ -360,7 +360,7 @@ export function projectPropertiesBody(
         scriptField(r, "name", 90, "Verb name", "newNote"),
         scriptField(r, "params", 130, "Verb arguments", "text: string"),
         new Select()
-          .options([
+          .entries([
             { value: "void", label: "returns nothing" },
             ...PARAM_TYPES.map((t) => ({ value: t, label: `returns ${t}` })),
           ])
@@ -476,7 +476,7 @@ export function projectPropertiesBody(
   };
   const docFormChoice = signal(current.app.document?.form ?? "");
   const docForm = new Select()
-    .options([
+    .entries([
       { value: "", label: "None: not a document app" },
       ...project.forms.map((f) => ({ value: f.id, label: f.doc.form.name })),
     ])
@@ -529,7 +529,7 @@ export function projectPropertiesBody(
   docIcon.onInput((raw) => setDoc({ icon: raw.trim().replace(/^px-/, "") }));
   const docContent = signal<string>(current.app.document?.content ?? "text");
   const docContentChoice = new Select()
-    .options([
+    .entries([
       { value: "text", label: "Text" },
       { value: "json", label: "A Map or List (saved as JSON)" },
     ])

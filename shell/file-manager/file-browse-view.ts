@@ -11,7 +11,7 @@
 //   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
 //   breadcrumb/type-a-path frame — see shell/file-manager/path-bar.ts) plus a list/icons/columns
-//   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
+//   view-mode toggle (the toolkit's `Segmented` icons toggle). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
 // - Listing pane is a shared folder-view component (see shell/file-manager/folder-view.ts)
@@ -28,7 +28,7 @@ import type {
   PickerBrowseOptions,
   PickerBrowseView,
 } from "../../sdk/system/dialog/internal/file-picker-browse.ts";
-import { Box, SplitView, Tree, ViewToggle, signal, accentColor } from "../../sdk/gui/toolkit.ts";
+import { Box, SplitView, Tree, signal, accentColor, Segmented } from "../../sdk/gui/toolkit.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const VIEW_KEY = "yore.file-picker.view";
@@ -162,11 +162,14 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // disposal like every other child.
   topbar.child(pathBar);
 
-  const viewToggle = new ViewToggle<FolderViewMode>([
-    { value: "list", icon: "bulletlist", label: "List view" },
-    { value: "icons", icon: "grid-2x2", label: "Icon view" },
-    { value: "columns", icon: "view-columns", label: "Column view" },
-  ])
+  const viewToggle = new Segmented<FolderViewMode>(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
+    ],
+    { variant: "icons" },
+  )
     .bindValue(viewModeSig)
     .onChange((value) => viewModeSig.set(value))
     .onChange((v) => {

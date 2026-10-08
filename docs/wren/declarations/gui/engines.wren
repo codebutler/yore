@@ -27,7 +27,7 @@ record TerminalSurfaceOptions {
   cursorBlink as Bool or Null
   convertEol as Bool or Null
   scrollback as Num or Null
-  renderer as "xterm" or "ghostty" or Null
+  mode as "interactive" or Null
 }
 
 // A registered game or browser engine running in a box. Choose its identity
@@ -113,10 +113,10 @@ class EngineSurface is Widget {
 // sequences and all); what the user types arrives as `onData`. Connect the
 // two to a shell, a serial line or a guest machine's console.
 class TerminalSurface is Widget {
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new()
 
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new(options as TerminalSurfaceOptions)
 
   // Shows a program's output: text and escape sequences.
@@ -157,7 +157,7 @@ class TerminalSurface is Widget {
   onTerminalResize(fn as Fn(TerminalSurfaceSize))
 
   // The terminal is ready, at this size.
-  onReady(fn as Fn(TerminalSurfaceSize))
+  onReady(fn as Fn(TerminalSurfaceReady))
 
   // The terminal could not start.
   onError(fn as Fn(TerminalSurfaceErrorEvent))
@@ -349,6 +349,22 @@ class TerminalSearchResult(of T as TerminalSurface) {
 
   // Whether the search is still running.
   searching as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A ready terminal's geometry and supported image transport. These describe
+// the byte protocol a program can use, not the engine that implements it.
+class TerminalSurfaceReady(of T as TerminalSurface) {
+  // Direct Kitty graphics transfers, or text-only output.
+  imageProtocol as "kitty" or "none"
+
+  // The number of columns.
+  cols as Num
+
+  // The number of rows.
+  rows as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

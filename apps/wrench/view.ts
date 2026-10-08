@@ -1213,7 +1213,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Properties: the object list over the grid (which owns its own
   // description pane and column splitter) ────────────────────────────────
   const objectSelect = new Select()
-    .bindOptions(store.objects)
+    .bindEntries(store.objects)
     .bindValue(store.selectedObject)
     .onChange((value) => store.selectObject(value))
     .flexNone()

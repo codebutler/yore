@@ -34,7 +34,6 @@
 
 import { APPS, loadAppModule, startApp } from "./apps.ts";
 import { alertDialog } from "./dialog.ts";
-import { replacePageUrl } from "../platform/lifecycle.ts";
 
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 
@@ -171,18 +170,4 @@ export function fromExternalLink(raw: string) {
     return null;
   }
   return isInternalUrl(inner) ? inner : null;
-}
-
-// Boot hook: if the page was opened via an invite web link
-// (…#link=<internal URL>), route the inner URL and strip the fragment
-// so the secret doesn't linger in the address bar or survive a reload.
-export function consumeLinkOnBoot() {
-  const inner = fromExternalLink(location.href);
-  if (!inner) return;
-  try {
-    replacePageUrl(location.pathname + location.search);
-  } catch {}
-  // A stale/broken invite link is a graceful no-op, not a crash — don't
-  // let a dispatch rejection reach the global unhandledrejection handler.
-  dispatchUrl(inner).catch((e) => console.warn("[url-schemes] invite link dispatch failed:", e));
 }

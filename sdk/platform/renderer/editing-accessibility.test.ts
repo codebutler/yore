@@ -24,48 +24,20 @@ test("text-service snapshots preserve UTF-16 selections and redact protected con
   }
 });
 
-test("active child text fields expose their own state without document restrictions", () => {
+test("navigation chrome never substitutes a field for the document accessibility owner", () => {
   const session = new TextEditingSession("private document");
-  const child = new TextEditingSession("123:4");
   try {
-    const view = session.apply({ input: { type: "read" } });
-    const field = child.apply({ input: { type: "select", anchor: 0, focus: 3 } });
-    const line = editingAccessibility(
-      {
-        ...view,
-        goToLine: {
-          session: field.session,
-          state: field.state,
-          document: field.document,
-          revision: field.state.revision,
-        },
-      },
-      { ...options, password: true, readOnly: true },
-    );
-    expect(line.field).toBe("line");
-    expect(line.session).toBe(field.session);
-    expect(line.text).toBe("123:4");
-    expect(line.selectedText).toBe("123");
-    expect(line.label).toBe("Go to line");
-    expect(line.protected).toBe(false);
-    expect(line.readOnly).toBe(false);
-    const search = editingAccessibility(
-      {
-        ...view,
-        search: {
-          ...view.search,
-          field: { name: "replacement", session: field.session, state: field.state },
-        },
-      },
-      { ...options, readOnly: true },
-    );
-    expect(search.field).toBe("replacement");
-    expect(search.session).toBe(field.session);
-    expect(search.label).toBe("Replace with");
-    expect(search.text).toBe("123:4");
-    expect(search.readOnly).toBe(false);
+    const view = session.apply({ input: { type: "go-to-line", action: "open" } }, true, {
+      code: true,
+    });
+    const snapshot = editingAccessibility(view, { ...options, password: true, readOnly: true });
+    expect(snapshot.field).toBe("document");
+    expect(snapshot.session).toBe(view.session);
+    expect(snapshot.text).toBe("•".repeat(16));
+    expect(snapshot.label).toBe("Document");
+    expect(snapshot.protected).toBe(true);
+    expect(snapshot.readOnly).toBe(true);
   } finally {
-    child.dispose();
     session.dispose();
   }
 });
@@ -88,7 +60,6 @@ test("queued text service actions reject changed owners, revisions and compositi
         select,
       ),
     ).toBeNull();
-    expect(editingAccessibilityInput(selected, { ...selected, field: "text" }, select)).toBeNull();
     const replace = { type: "replace-selected-text", text: "three" } as const;
     expect(
       editingAccessibilityInput(selected, { ...selected, readOnly: true }, replace),

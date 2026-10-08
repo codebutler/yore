@@ -99,7 +99,7 @@ describe("clipboard", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    let doc = addControl(blankForm(), "GroupBox", {
+    let doc = addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
     }).doc;

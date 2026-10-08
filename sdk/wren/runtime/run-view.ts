@@ -11,7 +11,7 @@
 // Order: controls are added in TabIndex order, so Tab walks them the way
 // the designer numbered them, and each one's z-index carries the z-order
 // (the document's control order) — the two no longer fight over DOM order.
-// A control inside a container (GroupBox, PictureBox) is placed in
+// A control inside a container (a Frame, a Box) is placed in
 // that container's widget, from its top-left: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
 // RadioButtons of one container are one native group. A Row or Box lays
@@ -236,7 +236,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   const zs = new Map<string, number>();
 
   // Input bubbles from a control out through the containers around it: the
-  // innermost host claims it for the rest of this dispatch, so a GroupBox
+  // innermost host claims it for the rest of this dispatch, so a Frame
   // does not hear its children's keys, focus and presses as its own.
   let claimed: string | null = null;
   function claim(key: string): boolean {
@@ -439,7 +439,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       placedHost(hosts.get(id)!, rect, liveModes(control));
     }
   }
-  // A GroupBox/PictureBox that changes size (anchored, or grown by a Row)
+  // A Frame or Box that changes size (anchored, or grown by a Row)
   // carries its anchored controls.
   function resized(id: string, width: number, height: number): void {
     if (sizes.has(id) && !flows.has(id) && width > 0 && height > 0)

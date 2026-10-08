@@ -18,7 +18,6 @@
   "shell/boot.ts -> sdk/platform/renderer/dom/desktop-bootstrap.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/bootstrap-ui.ts -> sdk/platform/renderer/dom/dom-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/bootstrap-ui.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
-  "shell/cyber-fx/index.ts -> sdk/platform/renderer/dom/screen-ambience.ts  // screen ambience is a DOM-only effect; needs a host seam",
   "shell/file-manager/quick-look.ts -> sdk/platform/renderer/dom/base-styles.ts  // scrollbar CSS for its WebView document; WebView should supply it",
   "shell/main.ts -> sdk/platform/renderer/dom/base-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/main.ts -> sdk/platform/renderer/dom/cursor-paths.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",

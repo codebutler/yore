@@ -75,8 +75,8 @@ Machines' v86 — and all three were dead on production for two weeks.
 
 - The desktop's **picture worker** (`sdk/platform/drawing/picture-worker.ts`,
   page side `sdk/gui/internal/picture-thread.ts`) — ONE painter worker for the
-  whole page that draws every retained picture (`PictureCommand[]`: a Shape,
-  a Line, a PictureBox's pen drawing) whose canvas has no program thread of
+  whole page that draws every retained picture (`PictureCommand[]`: a
+  Shape's figure or line) whose canvas has no program thread of
   its own (design time in Wrench, a main-thread VM). `CanvasPainting.picture`
   uses it automatically; it starts on the first such canvas and ends 30 s
   after the last one goes. Never start a worker per small surface for this.

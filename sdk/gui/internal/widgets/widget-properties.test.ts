@@ -1,6 +1,6 @@
 // The properties G1.3c-1 added so each is a Wren property (a setter with a
 // reader): visible, background/foreground, font, the readers on tooltip,
-// text alignment and gap, Slider/Progress ranges, ListBox/ComboBox, and a
+// text alignment and gap, Slider/Progress ranges, ListView/Select, and a
 // Window's frame placement before it is shown.
 
 import { expect, test } from "bun:test";
@@ -10,7 +10,7 @@ import { effect, root } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Badge } from "./badge.ts";
 import { Box } from "./box.ts";
-import { ComboBox } from "./combo-box.ts";
+import { Select } from "./select.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
 import { ListView } from "./list-view.ts";
@@ -76,13 +76,13 @@ test("Slider and Progress ranges", () => {
   expect(p.state.control).toMatchObject({ progress: 5, max: 10 });
 });
 
-test("ListBox and ComboBox share the string list", () => {
+test("ListView and Select share the string list", () => {
   const list = new ListView().options(["pear", "apple"]).sorted().addOption("fig");
   list.selectedOption("fig");
   expect([list.getOptions(), list.getSelectedIndex()]).toEqual([["apple", "fig", "pear"], 1]);
   expect(list.getOption(2)).toBe("pear");
   expect(() => list.getOption(3)).toThrow(/ListView.getOption/);
-  const combo = new ComboBox(["S", "M", "L"]).selectedIndex(2);
+  const combo = new Select().options(["S", "M", "L"]).selectedIndex(2);
   expect(combo.getSelectedOption()).toBe("L");
   expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
 });

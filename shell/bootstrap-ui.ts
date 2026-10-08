@@ -7,6 +7,7 @@ import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { desktopRendererChoice } from "../sdk/system/environment/internal/boot-flags.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { browserHostPlatform } from "./browser-host-platform.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 
 async function bootstrapBrowserUi() {
@@ -19,6 +20,7 @@ async function bootstrapBrowserUi() {
       environment: host.environment,
       vfs,
       onSuspend: onPageHide,
+      platform: browserHostPlatform,
       scrollY: host.scrollY,
       root: browserWindowRoot(host.environment, presentation),
     });

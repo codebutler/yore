@@ -167,7 +167,9 @@ class Icon is Widget {
   bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Icon
 }
 
-// A picture, from an address (a `/Home/…` path's URL, or a data: URL).
+// A picture, from an address (a `/Home/…` path's URL, or a data: URL), or
+// from a picture file (`file`). `lazy()` loads it only once it is near the
+// view.
 class Image is Widget {
   // Makes an image from an address, with the text that describes it.
   construct new()
@@ -189,6 +191,14 @@ class Image is Widget {
 
   // Shows a picture file (a `/Home/…` path; null: none).
   file=(value as String)
+
+  // Loads the picture only once it is near the view (or, given false, at
+  // once).
+  lazy as Bool
+
+  // Loads the picture only once it is near the view (or, given false, at
+  // once).
+  lazy=(value as Bool)
 
   // Sets how the picture fills the widget: "contain" (all of it shows),
   // "cover" (it fills, cropped) or "fill" (it stretches).
@@ -216,6 +226,17 @@ class Image is Widget {
   // The picture file shown, or null.
   getFile() as String or Null
 
+  // Loads the picture only once it is near the view (or, given false, at
+  // once).
+  lazy() as Image
+
+  // Loads the picture only once it is near the view (or, given false, at
+  // once).
+  lazy(value as Bool) as Image
+
+  // Whether the picture loads only once it is near the view.
+  isLazy() as Bool
+
   // Sets the text that describes the picture.
   alt(value as String) as Image
 
@@ -239,250 +260,24 @@ class Image is Widget {
   onError(fn as Fn(ImageErrorEvent))
 }
 
-// A lazily loaded picture that fits its box (pixel art stays crisp).
-class Img is Image {
-  // Makes an empty picture.
-  construct new()
-
-  // Shows the picture at `value` (null: none).
-  src() as Img
-
-  // Shows the picture at `value` (null: none).
-  src(value as String) as Img
-
-  // `src()` that follows a signal.
-  bindSrc(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Img
-}
-
-// A picture, a surface to draw on and a container for other widgets. The
-// drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given
-// a colour; `drawText` writes at the pen's position and moves it a line down.
-// `onPaint` asks for the drawing when the box is first laid out, whenever it
-// changes size, and on `refresh()`.
-class PictureBox is Widget {
-  // Makes an empty picture box with a border.
-  construct new()
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture as String or Null
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture=(value as String)
-
-  // Draws a border around the box (or, given false, none).
-  bordered as Bool
-
-  // Draws a border around the box (or, given false, none).
-  bordered=(value as Bool)
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor as Color or Null
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor=(value as Color)
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth as Num
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth=(value as Num)
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize as Num
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize=(value as Num)
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX as Num
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX=(value as Num)
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY as Num
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY=(value as Num)
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture() as PictureBox
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture(path as String) as PictureBox
-
-  // The picture file shown, or null.
-  getPicture() as String or Null
-
-  // Stretches the picture to fill the box (or, given false, fits it inside).
-  stretch() as PictureBox
-
-  // Stretches the picture to fill the box (or, given false, fits it inside).
-  stretch(value as Bool) as PictureBox
-
-  // Whether the picture is stretched to fill the box.
-  isStretched() as Bool
-
-  // Draws a border around the box (or, given false, none).
-  bordered() as PictureBox
-
-  // Draws a border around the box (or, given false, none).
-  bordered(value as Bool) as PictureBox
-
-  // Whether the box has a border.
-  isBordered() as Bool
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor() as PictureBox
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor(value as Color) as PictureBox
-
-  // The pen's colour, or null for the theme's foreground.
-  getPenColor() as Color or Null
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth(value as Num) as PictureBox
-
-  // How wide lines, boxes and circles draw, in pixels.
-  getPenWidth() as Num
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize(value as Num) as PictureBox
-
-  // The size `drawText` writes at, in pixels.
-  getTextSize() as Num
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX(value as Num) as PictureBox
-
-  // Where the next text goes, from the left, in pixels.
-  getPenX() as Num
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY(value as Num) as PictureBox
-
-  // Where the next text goes, from the top, in pixels.
-  getPenY() as Num
-
-  // Clears everything drawn; the pen goes back to 0, 0.
-  clear() as PictureBox
-
-  // Draws a line (in the pen's colour, or the colour given); the pen moves to
-  // its end.
-  line(x1 as Num, y1 as Num, x2 as Num, y2 as Num) as PictureBox
-
-  // Draws a line (in the pen's colour, or the colour given); the pen moves to
-  // its end.
-  line(x1 as Num, y1 as Num, x2 as Num, y2 as Num, color as Color) as PictureBox
-
-  // Draws a rectangle's outline (in the pen's colour, or the colour given).
-  box(x as Num, y as Num, width as Num, height as Num) as PictureBox
-
-  // Draws a rectangle's outline (in the pen's colour, or the colour given).
-  box(x as Num, y as Num, width as Num, height as Num, color as Color) as PictureBox
-
-  // Fills a rectangle (in the pen's colour, or the colour given).
-  fillBox(x as Num, y as Num, width as Num, height as Num) as PictureBox
-
-  // Fills a rectangle (in the pen's colour, or the colour given).
-  fillBox(x as Num, y as Num, width as Num, height as Num, color as Color) as PictureBox
-
-  // Draws a circle's outline around (x, y) (in the pen's colour, or the
-  // colour given).
-  circle(x as Num, y as Num, radius as Num) as PictureBox
-
-  // Draws a circle's outline around (x, y) (in the pen's colour, or the
-  // colour given).
-  circle(x as Num, y as Num, radius as Num, color as Color) as PictureBox
-
-  // Fills a circle around (x, y) (in the pen's colour, or the colour given).
-  fillCircle(x as Num, y as Num, radius as Num) as PictureBox
-
-  // Fills a circle around (x, y) (in the pen's colour, or the colour given).
-  fillCircle(x as Num, y as Num, radius as Num, color as Color) as PictureBox
-
-  // Sets one pixel (in the pen's colour, or the colour given); the pen moves
-  // there.
-  point(x as Num, y as Num) as PictureBox
-
-  // Sets one pixel (in the pen's colour, or the colour given); the pen moves
-  // there.
-  point(x as Num, y as Num, color as Color) as PictureBox
-
-  // Writes text at the pen's position; the pen moves to the start of the next
-  // line.
-  drawText(text as String) as PictureBox
-
-  // Asks for the drawing again (`onPaint`).
-  refresh() as PictureBox
-
-  // The box needs its drawing: it was first laid out, changed size, or
-  // `refresh()` was called.
-  onPaint(fn as Fn(PictureBoxPaintEvent))
-}
-
-// A line across the widget's box: horizontal, vertical, or diagonal down (top
-// left to bottom right) or up (bottom left to top right).
-class Line is Widget {
-  // Makes a line that crosses its box that way (horizontally by default).
-  construct new()
-
-  // Makes a line that crosses its box that way (horizontally by default).
-  construct new(direction as "horizontal" or "vertical" or "down" or "up")
-
-  // Sets which way the line crosses its box.
-  direction as "horizontal" or "vertical" or "down" or "up"
-
-  // Sets which way the line crosses its box.
-  direction=(value as "horizontal" or "vertical" or "down" or "up")
-
-  // Sets the line's colour.
-  strokeColor as Color
-
-  // Sets the line's colour.
-  strokeColor=(value as Color)
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth as Num
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth=(value as Num)
-
-  // Sets which way the line crosses its box.
-  direction(value as "horizontal" or "vertical" or "down" or "up") as Line
-
-  // Which way the line crosses its box.
-  getDirection() as "horizontal" or "vertical" or "down" or "up"
-
-  // Sets the line's colour.
-  strokeColor(value as Color) as Line
-
-  // The line's colour.
-  getStrokeColor() as Color
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth(value as Num) as Line
-
-  // The line's width, in pixels.
-  getStrokeWidth() as Num
-}
-
 // A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or
-// square — with a fill and an outline. The square kinds are centred in the
-// widget's box; the outline is drawn inside it.
+// square — with a fill and an outline, or a line across the widget's box
+// (`horizontalLine`, `verticalLine`, `diagonalDown` from top left to bottom
+// right, `diagonalUp` from bottom left to top right), drawn in the outline's
+// colour and width. The square kinds are centred in the widget's box; the
+// outline is drawn inside it.
 class Shape is Widget {
   // Makes a shape of that figure (a rectangle by default).
   construct new()
 
   // Makes a shape of that figure (a rectangle by default).
-  construct new(figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")
+  construct new(figure as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")
 
   // Sets the figure drawn.
-  figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"
+  figure as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp"
 
   // Sets the figure drawn.
-  figure=(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")
+  figure=(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")
 
   // Fills the inside with a colour (null: the inside stays transparent).
   fillColor as Color or Null
@@ -503,10 +298,10 @@ class Shape is Widget {
   strokeWidth=(value as Num)
 
   // Sets the figure drawn.
-  figure(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare") as Shape
+  figure(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp") as Shape
 
   // The figure drawn.
-  getFigure() as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"
+  getFigure() as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp"
 
   // Fills the inside with a colour (null: the inside stays transparent).
   fillColor() as Shape
@@ -623,12 +418,6 @@ class ImageLoadEvent(of T as Image) {
 
 // What a Image's Error event carries.
 class ImageErrorEvent(of T as Image) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a PictureBox's Paint event carries.
-class PictureBoxPaintEvent(of T as PictureBox) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

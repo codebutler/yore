@@ -440,6 +440,8 @@ test("review records for unknown apps and stale source hashes fail closed", () =
   ).toContain("reviewed source identity is stale");
 });
 
+// The checker reads the whole tree: ~4s on an idle machine, past Bun's 5s
+// default on the shared CI runner (.claude/rules/ci-workflows.md).
 test("the regular checker validates the current tree without historical git objects", () => {
   const run = spawnSync(process.execPath, ["scripts/renderer/check-native-desktop-inventory.mjs"], {
     cwd: root,
@@ -448,4 +450,4 @@ test("the regular checker validates the current tree without historical git obje
   expect(run.stderr).toBe("");
   expect(run.status).toBe(0);
   expect(run.stdout).toContain("93 apps");
-});
+}, 30_000);

@@ -14,9 +14,9 @@ import {
   Select,
   Checkbox,
   FormRow,
-  Panel,
   foregroundColor as fg,
   Text,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -116,8 +116,9 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
   }
 
   const body = new Box().grow().minH(0).scroll().flexCol().gap(10).p(10);
-  body.child(new Panel().section("info-box", "General").child(generalBody));
-  if (opts.fields.length) body.child(new Panel().section("cpu", "System").child(systemBody));
+  body.child(new Frame().look("panel").section("info-box", "General").child(generalBody));
+  if (opts.fields.length)
+    body.child(new Frame().look("panel").section("cpu", "System").child(systemBody));
   if (opts.onResetDisk) {
     const storageBody = new Box()
       .flexCol()
@@ -139,7 +140,7 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
           .padY(3)
           .onClick(() => opts.onResetDisk?.()),
       );
-    body.child(new Panel().section("hdd", "Storage").child(storageBody));
+    body.child(new Frame().look("panel").section("hdd", "Storage").child(storageBody));
   }
 
   // ── Footer (same recipe as gallery-view's Cancel/OK strip) ──

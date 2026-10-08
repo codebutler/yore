@@ -134,6 +134,10 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
         const r = o.getFile();
         return nul(r);
       },
+      lazy: (a, _c) => {
+        o.lazy(opt(a.value));
+      },
+      isLazy: (_a, _c) => o.isLazy(),
       alt: (a, _c) => {
         o.alt(a.value);
       },
@@ -158,132 +162,6 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   };
 };
 export const wrapImage = handleClass(D.Image, M.Image, membersImage);
-export const membersImg = (o: M.Img): ClassImpl<typeof D.Img> => {
-  const base = membersImage(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      src: (a, _c) => {
-        o.src(nul(a.value));
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapImg = handleClass(D.Img, M.Img, membersImg);
-export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      picture: (a, _c) => {
-        o.picture(nul(a.path));
-      },
-      getPicture: (_a, _c) => {
-        const r = o.getPicture();
-        return nul(r);
-      },
-      stretch: (a, _c) => {
-        o.stretch(opt(a.value));
-      },
-      isStretched: (_a, _c) => o.isStretched(),
-      bordered: (a, _c) => {
-        o.bordered(opt(a.value));
-      },
-      isBordered: (_a, _c) => o.isBordered(),
-      penColor: (a, _c) => {
-        o.penColor(a.value == null ? null : revive(T_Color, a.value));
-      },
-      getPenColor: (_a, _c) => {
-        const r = o.getPenColor();
-        return nul(r);
-      },
-      penWidth: (a, _c) => {
-        o.penWidth(a.value);
-      },
-      getPenWidth: (_a, _c) => o.getPenWidth(),
-      textSize: (a, _c) => {
-        o.textSize(a.value);
-      },
-      getTextSize: (_a, _c) => o.getTextSize(),
-      penX: (a, _c) => {
-        o.penX(a.value);
-      },
-      getPenX: (_a, _c) => o.getPenX(),
-      penY: (a, _c) => {
-        o.penY(a.value);
-      },
-      getPenY: (_a, _c) => o.getPenY(),
-      clear: (_a, _c) => {
-        o.clear();
-      },
-      line: (a, _c) => {
-        o.line(a.x1, a.y1, a.x2, a.y2, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      box: (a, _c) => {
-        o.box(a.x, a.y, a.width, a.height, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      fillBox: (a, _c) => {
-        o.fillBox(
-          a.x,
-          a.y,
-          a.width,
-          a.height,
-          a.color == null ? undefined : revive(T_Color, a.color),
-        );
-      },
-      circle: (a, _c) => {
-        o.circle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      fillCircle: (a, _c) => {
-        o.fillCircle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      point: (a, _c) => {
-        o.point(a.x, a.y, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      drawText: (a, _c) => {
-        o.drawText(a.text);
-      },
-      refresh: (_a, _c) => {
-        o.refresh();
-      },
-    },
-    events: {
-      ...base.events,
-      Paint: (fire) => {
-        o.onPaint(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapPictureBox = handleClass(D.PictureBox, M.PictureBox, membersPictureBox);
-export const membersLine = (o: M.Line): ClassImpl<typeof D.Line> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      direction: (a, _c) => {
-        o.direction(a.value);
-      },
-      getDirection: (_a, _c) => o.getDirection(),
-      strokeColor: (a, _c) => {
-        o.strokeColor(revive(T_Color, a.value));
-      },
-      getStrokeColor: (_a, _c) => o.getStrokeColor(),
-      strokeWidth: (a, _c) => {
-        o.strokeWidth(a.value);
-      },
-      getStrokeWidth: (_a, _c) => o.getStrokeWidth(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapLine = handleClass(D.Line, M.Line, membersLine);
 export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
   const base = membersWidget(o);
   return {
@@ -394,9 +272,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
-  constructorsOf(D.Img, { new: (_a, _c) => wrapImg.wrap(new M.Img()) }),
-  constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
-  constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
   constructorsOf(D.LcdDevice, { new: (_a, _c) => wrapLcdDevice.wrap(new M.LcdDevice()) }),
   constructorsOf(D.AssistantCharacter, {

@@ -1,0 +1,24 @@
+sdk/platform/renderer/skia-sheet.test.ts
+  s_c65124f72d8ac7::t_9ea80da9a8bd12 72-73
+  s_c65124f72d8ac7::t_3a37913772c924 3-4,90-91,99-106,138
+  s_c65124f72d8ac7::t_90d0a393e664a2 1-2,5-29,31-68,74-76,78-79,81-89,92-98,107-137
+  s_c65124f72d8ac7::t_c99a868a7ce020 30,69-71,77,80
+sdk/gui/internal/widgets/sheet.ts
+  s_c65124f72d8ac7::t_4e5011ae77c8c5 1107-1108,1110-1112,1185-1189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "33303ba77351562cbbb0d25818d28c2b00a064cf",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

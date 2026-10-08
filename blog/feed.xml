@@ -73,6 +73,23 @@
     <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
   </entry>
   <entry>
+    <title>Who decides where Tab goes? Moving Tab stops out of the browser</title>
+    <id>2026-10-07-tab-stops-from-the-kernel</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-tab-stops-from-the-kernel.md"/>
+    <published>2026-10-07T22:06:05Z</published>
+    <updated>2026-10-07T22:06:05Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="focus"/>
+    <category term="accessibility"/>
+    <summary>Under the Skia renderer, Tab skipped dropdowns, links, trees and tabs. The cause was one renderer method asking the browser which elements had a tabIndex. The kernel now decides Tab stops from widget semantics, and a 70-window probe showed the DOM order did not change, with one exception: a camera video that claimed to be a Tab stop and could never take focus.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1541" title="Pull request"/>
+    <link rel="related" href="e22e9aa5-4a5c-4278-98e2-12545fec0237" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-tab-stops-from-the-kernel.md"/>
+  </entry>
+  <entry>
     <title>Terminal policy before pixels</title>
     <id>2026-10-07-terminal-policy-before-pixels</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-terminal-policy-before-pixels.md"/>

@@ -1,0 +1,95 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_e44117de2462f0::t_71a8ae19103929 3072-3073
+  s_e44117de2462f0::t_70939a4c6c9301 3071
+sdk/platform/engine-slots.ts
+  s_e44117de2462f0::t_70939a4c6c9301 1,7-8
+sdk/platform/vendors/tuxracer.ts
+  s_e44117de2462f0::t_70939a4c6c9301 10
+sdk/platform/renderer/types.ts
+  s_e44117de2462f0::t_70939a4c6c9301 1381,1943-1944
+  s_e44117de2462f0::t_8c20bfd0ed8188 1945-1947,1971
+sdk/gui/internal/engine-services.ts
+  s_e44117de2462f0::t_70939a4c6c9301 2-3,7
+  s_e44117de2462f0::t_71a8ae19103929 8-10,12-13
+  s_e44117de2462f0::t_63b52988a440e9 1,5-6
+sdk/platform/engine-slots.test.ts
+  s_e44117de2462f0::t_9c6c8bc4156419 3,6-8,11,16,18,24,29
+sdk/lib/gecko/pickers.ts
+  s_e44117de2462f0::t_70939a4c6c9301 19
+sdk/platform/vendors/classicube.ts
+  s_e44117de2462f0::t_70939a4c6c9301 6
+sdk/platform/vendors/doom.ts
+  s_e44117de2462f0::t_70939a4c6c9301 5,52-54
+sdk/platform/vendors/gecko-boot.ts
+  s_e44117de2462f0::t_70939a4c6c9301 9
+sdk/platform/renderer/dom/engine-surface.ts
+  s_e44117de2462f0::t_9c6c8bc4156419 169
+  s_e44117de2462f0::t_70939a4c6c9301 5,20,90,122,133,155-156,158,171,179-180
+  s_e44117de2462f0::t_71a8ae19103929 7-10,86-89,91-93,206-211
+  s_e44117de2462f0::t_150bc0571fbd5b 1,45
+shell/boot.ts
+  s_e44117de2462f0::t_71a8ae19103929 18
+  s_e44117de2462f0::t_70939a4c6c9301 19,106
+sdk/platform/vendors/doom.test.ts
+  s_e44117de2462f0::t_9c6c8bc4156419 40,52-53,60,68,81,87-88
+sdk/platform/vendors/gecko.ts
+  s_e44117de2462f0::t_71a8ae19103929 32,450-457
+  s_e44117de2462f0::t_70939a4c6c9301 31,87,448-449,458
+apps/doom/doom-window.ts
+  s_e44117de2462f0::t_71a8ae19103929 370-372
+  s_e44117de2462f0::t_70939a4c6c9301 31,283,411
+sdk/platform/vendors/gecko-contract.ts
+  s_e44117de2462f0::t_70939a4c6c9301 1-154
+sdk/lib/gecko/saves.ts
+  s_e44117de2462f0::t_71a8ae19103929 8
+sdk/platform/renderer/engine-surface-contract.ts
+  s_e44117de2462f0::t_70939a4c6c9301 1,3-4,6-7,43,48-50
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_e44117de2462f0::t_71a8ae19103929 3
+  s_e44117de2462f0::t_9c6c8bc4156419 63,65,73-78,81-88
+sdk/platform/engine-factories.test.ts
+  s_e44117de2462f0::t_71a8ae19103929 1-22
+shell/engines.ts
+  s_e44117de2462f0::t_70939a4c6c9301 1-12,18,28,32
+  s_e44117de2462f0::t_71a8ae19103929 13-17,19-27,29-31
+sdk/gui/engines.ts
+  s_e44117de2462f0::t_70939a4c6c9301 34
+sdk/lib/gecko/controller.ts
+  s_e44117de2462f0::t_70939a4c6c9301 16
+sdk/platform/engine-factories.ts
+  s_e44117de2462f0::t_71a8ae19103929 4-8,40-43,49-51
+  s_e44117de2462f0::t_70939a4c6c9301 2-3,9-20,22-39,44-48,52-57
+  s_e44117de2462f0::t_36a7962cc0a38c 1,21
+sdk/gui/widget-kernel.ts
+  s_e44117de2462f0::t_71a8ae19103929 908-910
+  s_e44117de2462f0::t_70939a4c6c9301 410,907
+  s_e44117de2462f0::t_3c82ff31ca68e2 911-913
+shell/boot.test.ts
+  s_e44117de2462f0::t_9c6c8bc4156419 45,47
+sdk/gui/internal/widgets/engine-surface.ts
+  s_e44117de2462f0::t_9c6c8bc4156419 39-42,142
+  s_e44117de2462f0::t_70939a4c6c9301 14,16-17,71-72,74,77-78,83-86,118,125
+  s_e44117de2462f0::t_71a8ae19103929 79-82
+sdk/wren/generated/designer/EngineSurface.ts
+  s_e44117de2462f0::t_cde70a5440aa32 101-102,105
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_e44117de2462f0::t_09a27736248d74 17,22-23,29-30,40,42,45,53-54
+sdk/wren/generated/gui/engines/host.ts
+  s_e44117de2462f0::t_bb1727c2c1111c 26-27,29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee2932aaf2b10ae6f208acc329671a419db695e9",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

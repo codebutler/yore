@@ -113,7 +113,6 @@
   "apps/filer/view.ts -> shell/file-manager/folder-view.ts  // the one sanctioned apps → shell edge (plan § 2.2, decision 6)",
   "apps/flash/flash-window.ts -> sdk/platform/storage.ts",
   "apps/flash/flash-window.ts -> sdk/system/files/internal/file-handlers.ts",
-  "apps/flash/store.ts -> sdk/platform/vendors/flash-catalog.ts",
   "apps/flick/view.ts -> sdk/platform/lifecycle.ts",
   "apps/glider/glider-window.ts -> sdk/platform/input.ts",
   "apps/glider/glider-window.ts -> sdk/platform/lifecycle.ts",

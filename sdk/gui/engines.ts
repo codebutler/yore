@@ -51,5 +51,5 @@ export {
 } from "./internal/widgets/terminal-surface.ts";
 export { CameraSource } from "./internal/widgets/camera-source.ts";
 export type { CameraConstraints } from "../platform/renderer/camera-source-contract.ts";
-export { Wasm4Console } from "./internal/widgets/wasm4-console.ts";
+export { Wasm4Console, type Wasm4ConsoleState } from "./internal/widgets/wasm4-console.ts";
 export { FlashConsole, type FlashConsoleState } from "./internal/widgets/flash-console.ts";

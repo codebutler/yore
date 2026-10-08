@@ -12,8 +12,8 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows",
-    "exactAppDeltas": 3,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows; app-owned Flash and WASM-4 catalogs",
+    "exactAppDeltas": 5,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -35,6 +35,14 @@
         "count": 1,
         "apps": [
           "tasks"
+        ]
+      },
+      {
+        "type": "app-owned-game-catalog",
+        "count": 2,
+        "apps": [
+          "flash",
+          "wasm4"
         ]
       }
     ],
@@ -218,6 +226,112 @@
           "typeOnlyEdges": {
             "before": 4,
             "after": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "app-owned-flash-wasm4-catalogs",
+      "status": "reviewed",
+      "owner": "engines:source-review",
+      "reason": "PR #1551 narrows Flash and WASM-4 native capabilities to playback and moves catalogs into app stores and toolkit views; vendored runtimes are unchanged.",
+      "apps": [
+        {
+          "id": "flash",
+          "migrationType": "app-owned-game-catalog",
+          "reason": "flash moves catalog policy into its app store and composes browsing UI with toolkit widgets; this records dependencies, not native player capability acceptance.",
+          "sources": [
+            {
+              "path": "apps/flash/index.ts",
+              "beforeSha256": "79d7d8bc7d15b202695acd128b0d57c5cec6dee9e95303ca68bffd191d9443a8",
+              "afterSha256": "48ed56fbeb6e80ec62cdaec6aa75d132d70da8368b165d5e41061853a9c2e076"
+            },
+            {
+              "path": "apps/flash/view.ts",
+              "beforeSha256": "c247ed2b8f8ce41ffa6de545f351d69682ebff2c8c5a56955148dac9c2d791e7",
+              "afterSha256": "a99c3cd8d1ad8a88e1b145583b381cf030d20d9c6ba47a49cd01f6a64f8c76c7",
+              "reason": "Use the consolidated Image/source API from main while preserving lazy loading, pixelated rendering and tile sizing; dependency evidence is unchanged."
+            },
+            {
+              "path": "apps/flash/flash-window.ts",
+              "beforeSha256": "726d8bc138c15e985907de3d02625ccd3238720fc1a65469edbcc7b308c50281",
+              "afterSha256": "3353c88f5ad88075f29f95dae3906f24bdc1b5db26ff8925f289a8962ab183fd"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/flash/store.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": "",
+                "reason": "The app-owned Flash store uses shared signals for catalog results, request state and navigation."
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/flash/store.ts",
+                "target": "sdk/system/prefs.ts",
+                "expression": "",
+                "reason": "Flash catalog proxy selection moves from renderer-local storage policy to the app preference service."
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 2,
+            "reason": "Window joins the existing toolkit import instead of a separate type-only import; no runtime dependency is introduced."
+          }
+        },
+        {
+          "id": "wasm4",
+          "migrationType": "app-owned-game-catalog",
+          "reason": "wasm4 moves catalog policy into its app store and composes browsing UI with toolkit widgets; this records dependencies, not native player capability acceptance.",
+          "sources": [
+            {
+              "path": "apps/wasm4/index.ts",
+              "beforeSha256": "b953023f7e2efb95462074db1cf9a1590ea301b25353b003689285e7d0b21e48",
+              "afterSha256": "20b8f58384589d6e316ed41afd1d1d4d1867c30233f8cd3b10450d360f0f23da"
+            },
+            {
+              "path": "apps/wasm4/view.ts",
+              "beforeSha256": "577763c371cf30e06ef12be37c9c3fe6502db70cfcaae7ec96966067bfb4b1e2",
+              "afterSha256": "305049f0b21cf480d6de18540ee95b7d1c385190ba33c9fd39841d97f4f05934",
+              "reason": "Use the consolidated Image/source API from main while preserving lazy loading, pixelated rendering and tile sizing; dependency evidence is unchanged."
+            },
+            {
+              "path": "apps/wasm4/wasm4-window.ts",
+              "beforeSha256": "fcc70ff8ad36c5fbb199b0b4510443c6fa8bcea8281b9533f3732460550df85d",
+              "afterSha256": "071d714fdaa7fb8e03cf2d4b60129747c7017050803b532e99e66e474e08a0ce"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wasm4/store.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": "",
+                "reason": "The app-owned WASM-4 store uses shared signals for catalog filtering, download state and navigation."
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wasm4/view.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": "",
+                "reason": "The WASM-4 toolkit view uses shared reactive state to compose catalog, player and status controls."
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 2,
+            "reason": "The driver now types its app view locally while Window joins the toolkit import, preserving the total erased-edge count."
           }
         }
       ]

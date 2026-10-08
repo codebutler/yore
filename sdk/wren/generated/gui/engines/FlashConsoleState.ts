@@ -13,11 +13,13 @@ export const FlashConsoleState = defineValue("FlashConsoleState", {
   fields: {
     name: t.optional(t.string),
     started: t.bool,
+    error: t.optional(t.string),
     source: t.typeParam("T", t.optional(t.handle(classRef("FlashConsole")))),
   },
   fieldDocs: {
-    name: "The movie's name; null while the catalog shows.",
+    name: "The movie's name; null while stopped.",
     started: "The movie has started playing.",
+    error: "The player failed to load the movie.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

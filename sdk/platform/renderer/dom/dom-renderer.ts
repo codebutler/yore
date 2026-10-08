@@ -3138,9 +3138,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   }
   if (snapshot.kind === "wasm4-console") {
     const surface = createWasm4ConsoleSurface(attachment.element, {
-      onOpenFileRequested: () => {
-        tree.events({ type: "wasm4-open-file", id: attachment.id });
-      },
+      onState: (state) => tree.events({ type: "wasm4-state", id: attachment.id, state }),
     });
     attachment.wasm4Console = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -3157,9 +3155,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   }
   if (snapshot.kind === "flash-console") {
     const surface = createFlashConsoleSurface(attachment.element, {
-      onOpenFileRequested: () => {
-        tree.events({ type: "flash-open-file", id: attachment.id });
-      },
       onStatus: (message) => {
         tree.events({ type: "flash-status", id: attachment.id, message });
       },
@@ -3609,8 +3604,8 @@ function cameraSourceCommand(
 function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction): void {
   const surface = attachment.wasm4Console;
   if (!surface) throw new Error("WASM-4 console command requires a WASM-4 capability");
-  if (action.type === "show-error") {
-    surface.showError(action.message);
+  if (action.type === "stop") {
+    surface.stop();
     return;
   }
   void surface.openCart(action.bytes, action.diskName);

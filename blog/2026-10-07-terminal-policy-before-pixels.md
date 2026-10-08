@@ -147,7 +147,25 @@ That is a throughput improvement and a typing regression. The new path also
 measured 0.88/1.18 ms median/p95 in another run, but that does not erase the
 slower samples. Temporary instrumentation split the tail across worker queue
 time, model work, and delivery back to the main thread. The performance gate
-remains open; the PR is a draft, not a claim that typing cannot become slower.
+remained open; the initial draft did not claim that typing could not become slower.
+
+After the contract and browser Skia host merged, I rebased onto main and ran
+three more interleaved pairs against a fresh reference at `b2a865161`. Each
+pair uses 300 typing samples and six scroll bursts. I reversed the order of
+the middle pair, and ran no tests from this worktree during measurement.
+
+| Pair | Reference typing median / p95 | Shared typing median / p95 | Reference / shared 10,000-line median |
+|---|---:|---:|---:|
+| 1 | 1.40 / 1.66 ms | 0.93 / 3.13 ms | 34.49 / 10.74 ms |
+| 2 | 1.36 / 1.52 ms | 0.84 / 1.21 ms | 29.83 / 9.33 ms |
+| 3 | 1.34 / 1.47 ms | 0.77 / 0.95 ms | 29.70 / 9.68 ms |
+
+Median typing improved in all three pairs, and the final two also improved
+the p95. Scroll throughput improved by about 3.1–3.2 times. But the first
+pair's tail still regressed. Host load had risen again before the measurements;
+these are shared-machine observations, not a controlled claim that the worker
+never adds latency. Keeping every pair visible matters more than choosing the
+most flattering number.
 
 The visual comparison caught a completely different source of drift. Measuring
 text on the attached canvas inherited the desktop's fractional CSS letter
@@ -165,7 +183,10 @@ not: pointer coordinates included the window's content offset, and a completed
 selection retained its pointer lifetime, blocking the next resize gesture.
 Both now have targeted regression coverage. Clipboard-event testing also
 preserves paste provenance through the host text-input boundary, so bracketed
-paste is not mistaken for ordinary typing. The browser comparison exercises actual Terminal typing,
+paste is not mistaken for ordinary typing. Once the browser host landed, its
+`insertFromPaste` bridge joined this branch, and Terminal's editing target
+gained the host's multiline declaration. The same browser journey now runs
+against the merged host. The browser comparison exercises actual Terminal typing,
 scrollback, search, copy, resize, colors and host OSC effects. The native SDL
 shell journey is checked in as an opt-in test, but the local FFI cache predates
 a required symbol. Attempting an isolated rebuild then hit the cache's source

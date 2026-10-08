@@ -347,7 +347,10 @@ locally only when its mode snapshot acknowledges every preceding output/resize.
 Otherwise the worker encodes after those messages, preserving application-cursor
 and Kitty modes. Output parsing, search, history reflow and image decoding stay
 in the worker. Printable Skia keys wait for host text commits, so SDL/IME text
-is delivered once. DOM uses its textarea; clipboard and link activation remain
+is delivered once. The browser Skia host preserves `insertFromPaste` provenance
+as a closed text-input source; the model applies bracketed-paste framing when
+enabled. Terminal declares a multiline editing target so Enter reaches the VT.
+DOM uses its textarea; clipboard and link activation remain
 host effects. Double/triple click word/line selection belongs to the model.
 
 ### 6.1 Escape-sequence feature coverage

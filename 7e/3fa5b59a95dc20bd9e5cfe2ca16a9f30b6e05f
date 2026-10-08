@@ -1,0 +1,23 @@
+docs/wren/declarations/system/appearance.wren
+  s_317d94c4bb886e::t_8f0d4e7202b798 14
+docs/wren/SIGNATURES.md
+  s_317d94c4bb886e::t_8f0d4e7202b798 6227
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_317d94c4bb886e::t_8f0d4e7202b798 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e3fa5b59a95dc20bd9e5cfe2ca16a9f30b6e05f",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -112,7 +112,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
 
   const form = new Box().flexCol().gap(10).minW(280);
 
-  // Avatar preview — a toolkit Img widget. An identicon by default, replaced
+  // Avatar preview — a toolkit Image widget. An identicon by default, replaced
   // by the profile's real avatar (once fetched) or a freshly staged upload.
   // `hasCustomAvatar` is a plain race guard: the identicon fetch and the
   // avatar-hash fetch can both be in flight, and a late-resolving identicon

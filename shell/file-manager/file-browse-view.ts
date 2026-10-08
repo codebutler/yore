@@ -11,7 +11,7 @@
 //   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
 //   breadcrumb/type-a-path frame — see shell/file-manager/path-bar.ts) plus a list/icons/columns
-//   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
+//   view-mode toggle (the toolkit's `Segmented` icons toggle). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
 // - Listing pane is a shared folder-view component (see shell/file-manager/folder-view.ts)

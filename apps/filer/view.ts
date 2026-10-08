@@ -93,7 +93,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .background(accentColor(0.03))
     .child(tree);
 
-  // View-mode toggle — the shared ViewToggle widget (shell-migration epic
+  // View-mode toggle — the shared Segmented icons toggle (shell-migration epic
   // #420, picker-family PR-A4: promoted off this hand-rolled recipe once
   // the file picker became a second consumer).
   const modeToggle = new Segmented<FilerViewMode>(

@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-tab-stops.test.ts
+  s_14381e875138e7::t_af89107a2c36b4 14,28-34
+sdk/platform/renderer/fixed-table-layout.test.ts
+  s_14381e875138e7::t_4a0a096755b912 3-7,27-28,30-31,36-37,64-68,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c174a7d4d4170e8ba274a615199469b1c39f102",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

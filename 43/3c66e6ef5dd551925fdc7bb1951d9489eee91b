@@ -1,0 +1,31 @@
+docs/wren/declarations/gui/styled-text.wren
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 113,116,119,127,130,133,136,139,146,149,158,161,167,170,173,176,179,185,188,191,194
+sdk/wren/generated/gui/styled-text/TextLinkState.ts
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 15-18
+sdk/wren/generated/gui/styled-text/TextRangeFormat.ts
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 44-45,47-51,53-56
+sdk/wren/generated/gui/styled-text/TextRangeState.ts
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 21-27
+sdk/platform/renderer/types.ts
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 1063,1065,1069,1071,1073,1075,1077,1081,1083,1085,1087,1094,1096,1104,1106,1108,1110,1112,1119,1121,1123
+sdk/wren/generated/gui/styled-text/StyledTextState.ts
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 20-24
+docs/wren/SIGNATURES.md
+  s_d975d04dbe3eb6::t_1596f2d1f634c9 2939-2941,2947-2951,2957-2958,2964-2965,2967-2971,2973-2976
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "433c66e6ef5dd551925fdc7bb1951d9489eee91b",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

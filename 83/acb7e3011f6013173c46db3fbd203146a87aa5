@@ -1,0 +1,21 @@
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_9d547eca3cfabe::t_6eddd7906f1598 69-84
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_6eddd7906f1598 13,15-19,145-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83acb7e3011f6013173c46db3fbd203146a87aa5",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

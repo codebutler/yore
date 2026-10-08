@@ -10,9 +10,13 @@ import { Z_BANDS } from "../floating-layer.ts";
 import { rgbColor, fillLength, px } from "./widget.ts";
 import type { MediaPlayer } from "./media-player.ts";
 
-function time(seconds: number): string {
+function time(seconds: number, showHours: boolean): string {
   const total = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(total / 60);
+  const secondsText = String(total % 60).padStart(2, "0");
+  return showHours
+    ? `${Math.floor(total / 3600)}:${String(minutes % 60).padStart(2, "0")}:${secondsText}`
+    : `${minutes}:${secondsText}`;
 }
 
 /** Shared transport chrome for an AudioPlayer or VideoPlayer. The player
@@ -138,7 +142,9 @@ export class MediaControls extends Box {
         seek
           .setMax(Math.round(player.duration() * 1000))
           .setValue(Math.round(player.currentTime() * 1000));
-        clock.text(`${time(player.currentTime())} / ${time(player.duration())}`);
+        const duration = player.duration();
+        const showHours = duration >= 3600;
+        clock.text(`${time(player.currentTime(), showHours)} / ${time(duration, showHours)}`);
         mute.text(player.isMuted() ? "Unmute" : "Mute");
         volume.value(player.getVolume() * 100);
       }),

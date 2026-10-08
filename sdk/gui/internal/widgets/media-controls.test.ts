@@ -66,6 +66,22 @@ test("controls follow the player's clock and playback; seeking clamps and Space 
   root.dispose();
 });
 
+test("the clock uses hours for both times when the duration reaches one hour", () => {
+  const { renderer, player, root, clock } = fixture();
+  for (const [currentTime, duration, expected] of [
+    [0, 59, "0:00 / 0:59"],
+    [61, 3599.9, "1:01 / 59:59"],
+    [61, 3600, "0:01:01 / 1:00:00"],
+    [3600, 3661, "1:00:00 / 1:01:01"],
+    [3661.9, 36000, "1:01:01 / 10:00:00"],
+    [61, 120, "1:01 / 2:00"],
+  ] as const) {
+    renderer.emit({ type: "media-time", id: player.id, currentTime, duration });
+    expect(clock.state.content.text).toBe(expected);
+  }
+  root.dispose();
+});
+
 test("volume is retained, clamped, and independently muted; source changes reset transport", () => {
   const { renderer, player, controls, root, seek, volume, mute, clock } = fixture();
   player.volume(0.4).muted(true);

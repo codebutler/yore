@@ -91,7 +91,7 @@ import {
   type ProjectDoc,
 } from "./project-model.ts";
 import { controlById, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
-import { Box, Canvas, PictureBox, type Widget } from "../../gui/toolkit.ts";
+import { Box, Canvas, type Widget } from "../../gui/toolkit.ts";
 import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
 import { registerSurface, type PictureCommand } from "../../platform/drawing/surfaces.ts";
 import { RecordingSurface, type PainterCommand } from "../../platform/drawing/recording-surface.ts";
@@ -226,9 +226,9 @@ export interface TestRun {
   /** A tray Share's session as the VM last posted it (`wrench.share`):
    *  invite, role, state, hostName, members. */
   share(formId: string, trayId: string): unknown;
-  /** A PictureBox's picture as it last committed it (the PictureCommand[]
-   *  its canvas shows), by control name: its drawing is committed a moment
-   *  after the last draw call, so this waits for it. */
+  /** A control's retained picture as it last committed it (the
+   *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
+   *  committed a moment after it changes, so this waits for it. */
   picture(name: string): Promise<readonly PictureCommand[]>;
   /** One frame of a Canvas, by control name: its form's Paint handler runs
    *  with a Painter that records instead of drawing, and what it drew comes
@@ -1392,12 +1392,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           tree,
         );
         return true;
-      case "Paint":
-        if (w instanceof PictureBox) {
-          w.refresh();
-          return true;
-        }
-        return false;
       default:
         return false;
     }
@@ -1571,7 +1565,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     printedForms: () => formPrints.slice(),
     async picture(name) {
       const widget = all.get(idOf(name))!.instance.widget;
-      if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);
       const find = (node: WidgetNode): readonly PictureCommand[] | null => {
         if (node instanceof Canvas) {
           const picture = canvasPainting(node).shownPicture();

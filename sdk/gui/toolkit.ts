@@ -58,7 +58,7 @@ export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
-export { Fieldset } from "./internal/widgets/fieldset.ts";
+export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
@@ -77,14 +77,12 @@ export {
 } from "./internal/widgets/text-control.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
-export { GroupBox } from "./internal/widgets/group-box.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export {
   ListDetail,
   type ListDetailOptions,
   type ListDetailOpts,
 } from "./internal/widgets/list-detail.ts";
-export { Panel } from "./internal/widgets/panel.ts";
 export { Style } from "./internal/style.ts";
 export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
 export { recentColors, resolveColorHex } from "./internal/widgets/color-picker-panel.ts";

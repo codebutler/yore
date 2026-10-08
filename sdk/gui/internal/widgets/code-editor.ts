@@ -1,6 +1,8 @@
 // Retained source-code editor capability. A shared editing session owns behavior;
 // DOM and native projections consume its document-shaped state.
 
+import { EditorChromeWidgets } from "./editor-chrome-widgets.ts";
+
 import type { Bounds } from "../floating-layer.ts";
 import type {
   CodeEditorAction,
@@ -56,6 +58,7 @@ const COMMAND_MAX_ROWS = 6;
  * @wren-category Content
  */
 export class CodeEditor extends Widget {
+  readonly #chrome: EditorChromeWidgets;
   #fit = false;
   #commandLine = false;
   #state: CodeEditorState = {
@@ -83,6 +86,11 @@ export class CodeEditor extends Widget {
     collaboration: null,
   };
 
+  /** @internal Floating controls follow the editor's mounted lifetime. */
+  override _publishLifecycle(): void {
+    if (this.lifecycle !== "mounted") this.#chrome.detach();
+  }
+
   /** An empty editor, in plain text. */
   constructor() {
     super("code-editor");
@@ -96,6 +104,15 @@ export class CodeEditor extends Widget {
     // A Tab stop in its own right: its focusable content element is private
     // to the renderer, which forwards traversal focus there.
     this.focusStop();
+    const chrome = (this.#chrome = new EditorChromeWidgets(
+      this,
+      (request) => {
+        this.applyEditing(request);
+      },
+      () => this.#state.readOnly,
+    ));
+    this.onCodeEditorHoverPositionEvent((event) => chrome.hover(event.offset));
+    this.onCodeEditorChromeEvent((event) => chrome.observe(event.chrome));
     this.onCodeEditorChangeEvent((event) => {
       this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();

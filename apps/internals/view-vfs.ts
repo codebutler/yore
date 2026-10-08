@@ -7,13 +7,13 @@ import {
   Box,
   StatusBar,
   DataTable,
-  Panel,
   signal,
   computed,
   accentColor as accent,
   foregroundColor as fg,
   percent,
   Text,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
@@ -58,7 +58,8 @@ export function buildVfsTab(): Box {
 
   // Panel with the .mon-vfs-storage overrides (flush border, header-strip
   // bottom divider, 8px/12px padding, 4px gap).
-  const storagePanel = new Panel("Storage usage")
+  const storagePanel = new Frame("Storage usage")
+    .look("panel")
     .flexNone()
     .gap(4)
     .noBorder()

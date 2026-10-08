@@ -9,7 +9,6 @@ import {
   Box,
   Button,
   Icon,
-  Img,
   SplitView,
   computed,
   each,
@@ -23,6 +22,7 @@ import {
   type Window,
   Style,
   Text,
+  Image,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -126,7 +126,17 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       if (tok.kind === "smiley") {
         // lineAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
         // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
-        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
+        span.child(
+          new Image()
+            .lazy()
+            .fill()
+            .pixelated()
+            .source(tok.src)
+            .w(16)
+            .h(16)
+            .inlineFlex()
+            .lineAlign(-0.2),
+        );
       } else if (tok.kind === "mention") {
         const m = new Text()
           .style("inline")
@@ -161,9 +171,17 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     if (mentionsMe) row.background(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
-      const av = new Img().w(16).h(16).inlineFlex().lineAlign(-0.2).mR(4);
+      const av = new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .w(16)
+        .h(16)
+        .inlineFlex()
+        .lineAlign(-0.2)
+        .mR(4);
       store.identiconUri(m.fromPubkey, 16).then((uri) => {
-        av.src(uri);
+        av.source(uri);
       });
       row.child(av);
     }
@@ -243,7 +261,15 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .border(accent(0.3))
     .background(bgButton())
     .tooltip("Insert emoji")
-    .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
+    .child(
+      new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .source("img/icons/dotto/smiling_face_with_smiling_eyes.svg")
+        .w(16)
+        .h(16),
+    )
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
 
   const colorSlot = new Box()
@@ -307,9 +333,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
 
   // ── members pane ─────────────────────────────────────────────────────────
   function memberRow(m: { pubkey: string; screenName?: string }): Box {
-    const av = new Img().w(16).h(16);
+    const av = new Image().lazy().fill().pixelated().w(16).h(16);
     store.identiconUri(m.pubkey, 16).then((uri) => {
-      av.src(uri);
+      av.source(uri);
     });
     const row = new Box()
       .flexRow()

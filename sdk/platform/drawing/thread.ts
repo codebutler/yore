@@ -83,7 +83,7 @@ export type SurfaceRequest =
 /** How a surface is drawn. */
 export interface DrawingSurfaceOptions {
   /** Draw in software, with no WebGL context: for a surface that only ever
-   *  shows a retained picture (a Shape, a Line, a PictureBox's pen drawing).
+   *  shows a retained picture (a Shape's figure or line).
    *  A browser keeps only so many WebGL contexts alive and silently loses the
    *  oldest past that, so a form of many small pictures cannot each have one. */
   readonly software?: boolean;
@@ -100,7 +100,7 @@ export interface DrawingThread {
   ): number;
   resize(surface: number, size: DrawingSurfaceSize): void;
   /** Draw a whole retained picture as frame `frame` of the surface (a
-   *  PictureBox's pen drawing): no program code runs; `committed` follows. */
+   *  Shape's figure): no program code runs; `committed` follows. */
   picture(surface: number, frame: number, picture: readonly PictureCommand[]): void;
   appearance(surface: number, appearance: DrawingAppearance): void;
   detach(surface: number): void;

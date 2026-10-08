@@ -61,14 +61,14 @@ export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | stri
     .map((l) => l.trim())
     .filter(Boolean)) {
     const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)$/.exec(line);
-    if (!m) return `"${line}" is not name = container (like body = panel1).`;
+    if (!m) return `"${line}" is not name = container (like body = frame1).`;
     const [, name, controlName] = m as unknown as [string, string, string];
     if (out.some((x) => x.name === name)) return `${name} is a slot twice.`;
     const control = doc.controls.find((c) => c.name === controlName);
     if (!control) return `${doc.form.name} has no control named ${controlName}.`;
     const shape = controlShape(control.type);
     if (!shape.container || shape.slots.length || shape.slotList || flowOfControl(control))
-      return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like a Box, GroupBox or PictureBox.`;
+      return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like a Box or a Frame.`;
     if (out.some((x) => x.control === control.id)) return `${controlName} is a slot twice.`;
     out.push({ name, control: control.id });
   }

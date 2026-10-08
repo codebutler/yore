@@ -36,8 +36,6 @@ import {
   Badge,
   Notice,
   Table,
-  TableRow,
-  TableCell,
   Button,
   EmptyState,
   CodeEditor,
@@ -229,41 +227,36 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
     const table = new Table().wFull().borderCollapse();
     for (const k of keys) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
-      const tr = new TableRow()
-        .child(td().weight(600).nowrap().foreground(accent(1)).text(k))
+      const tr = table.body().row();
+      const td = () => tr.cell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
+      td().weight(600).nowrap().foreground(accent(1)).text(k);
+      td()
+        .wFull()
+        .preWrap()
+        .wordBreak("break-word")
+        .cursor("text")
+        .hover(new Style().background(accent(0.08)))
+        .text(String(snap[k]))
+        .tooltip("Click to edit")
+        .onClick(async () => {
+          const next = await promptDialog(`Value for "${k}"`, {
+            parent: cx.window,
+            defaultValue: String(snap[k]),
+          });
+          if (next == null) return;
+          previewStore.set(k, coerceValue(next));
+          schedulePreview();
+        });
+      td()
+        .align("right")
         .child(
-          td()
-            .wFull()
-            .preWrap()
-            .wordBreak("break-word")
-            .cursor("text")
-            .hover(new Style().background(accent(0.08)))
-            .text(String(snap[k]))
-            .tooltip("Click to edit")
-            .onClick(async () => {
-              const next = await promptDialog(`Value for "${k}"`, {
-                parent: cx.window,
-                defaultValue: String(snap[k]),
-              });
-              if (next == null) return;
-              previewStore.set(k, coerceValue(next));
-              schedulePreview();
-            }),
-        )
-        .child(
-          td()
-            .align("right")
-            .child(
-              storeBtn("", "close", () => {
-                previewStore.delete(k);
-                schedulePreview();
-              })
-                .padY(1)
-                .padX(4),
-            ),
+          storeBtn("", "close", () => {
+            previewStore.delete(k);
+            schedulePreview();
+          })
+            .padY(1)
+            .padX(4),
         );
-      table.child(tr);
     }
     box.child(table);
     return box;

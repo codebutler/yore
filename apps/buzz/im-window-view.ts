@@ -11,13 +11,13 @@ import {
   Box,
   Button,
   Icon,
-  Img,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
   Text,
+  Image,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
@@ -58,7 +58,17 @@ function bodySpan(body: MessageBody): Text {
     if (tok.kind === "smiley") {
       // lineAlign's number overload is EM — a bare -3 would sink the smiley a
       // whole line below its text run.
-      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
+      span.child(
+        new Image()
+          .lazy()
+          .fill()
+          .pixelated()
+          .source(tok.src)
+          .w(16)
+          .h(16)
+          .inlineFlex()
+          .lineAlign(-0.2),
+      );
     } else {
       span.child(new Text().style("inline").text(tok.text));
     }
@@ -189,7 +199,15 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .border(accent(0.3))
     .background(bgButton())
     .tooltip("Insert emoji")
-    .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
+    .child(
+      new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .source("img/icons/dotto/smiling_face_with_smiling_eyes.svg")
+        .w(16)
+        .h(16),
+    )
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
 
   const colorSlot = new Box()
@@ -273,9 +291,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .background(accent(0.06))
     .p(1);
   {
-    const img = new Img().w(44).h(44);
+    const img = new Image().lazy().fill().pixelated().w(44).h(44);
     store.identiconUri(pubkey, 44).then((uri) => {
-      img.src(uri);
+      img.source(uri);
     });
     avatar.child(img);
   }

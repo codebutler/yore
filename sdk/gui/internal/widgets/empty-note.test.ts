@@ -18,7 +18,7 @@ import { PdfThumbnails } from "./pdf-thumbnails.ts";
 import { EngineSurface } from "./engine-surface.ts";
 import { CameraSource } from "./camera-source.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
-import { Tabs } from "./tabs.ts";
+import { Segmented } from "./segmented.ts";
 import { ToolPalette } from "./tool-palette.ts";
 import { Tree } from "./tree.ts";
 import { ListView } from "./list-view.ts";
@@ -55,7 +55,7 @@ describe("a record-driven widget's empty note", () => {
       new ListView(),
       new DesignSurface(),
       new CardTable(),
-      new Tabs(),
+      new Segmented([], { variant: "strip" }),
       new TabbedPane(),
       new Sidebar(),
       new PdfPages(),

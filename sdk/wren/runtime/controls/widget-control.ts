@@ -13,7 +13,6 @@ import {
   Button,
   Checkbox,
   Color,
-  ComboBox,
   Image,
   Input,
   Radio,
@@ -23,6 +22,7 @@ import {
   type Widget,
   markdown,
   Text,
+  Select,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
@@ -331,7 +331,7 @@ function placed(widget: Widget): void {
   else if (widget instanceof Checkbox || widget instanceof Radio)
     widget.overflow("hidden").nowrap();
   else if (widget instanceof Text) widget.overflow("hidden").preWrap().lineHeight(1.2);
-  else if (widget instanceof ComboBox || widget instanceof Input) widget.minW(0);
+  else if (widget instanceof Select || widget instanceof Input) widget.minW(0);
   else if (widget instanceof TextArea) widget.minH(0).resizable("none");
 }
 

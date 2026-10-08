@@ -7,12 +7,12 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
-  Tabs,
   ListDetail,
   each,
   accentColor as accent,
   foregroundColor as fg,
   Text,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
@@ -61,7 +61,7 @@ interface Conn {
 
 export function buildNetworkTab(): Box {
   const sub = signal("status");
-  const subTabs = new Tabs(
+  const subTabs = new Segmented(
     [
       { value: "status", label: "Status" },
       { value: "messages", label: "Messages" },

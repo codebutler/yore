@@ -10,10 +10,8 @@ import {
   Box,
   Button,
   Badge,
-  Dot,
   Icon,
   Input,
-  Panel,
   Spacer,
   accentColor as accent,
   foregroundColor as fg,
@@ -22,6 +20,7 @@ import {
   autoLength,
   Style,
   Text,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -200,16 +199,19 @@ export function buildStatusView(): StatusViewHandle {
     .background(accent(0.08))
     .borderBottom(accent(0.25))
     .child(
-      new Dot(11).bindLight(dotColor).bindShadows(
-        computed(() =>
-          online.get()
-            ? [
-                { offsetX: 0, offsetY: 0, blur: 8, spread: 0, color: success(0.6) },
-                { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: success(0.25) },
-              ]
-            : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.2), inset: true }],
+      new Badge()
+        .dot(11)
+        .bindLight(dotColor)
+        .bindShadows(
+          computed(() =>
+            online.get()
+              ? [
+                  { offsetX: 0, offsetY: 0, blur: 8, spread: 0, color: success(0.6) },
+                  { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: success(0.25) },
+                ]
+              : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.2), inset: true }],
+          ),
         ),
-      ),
     )
     .child(
       new Box()
@@ -239,7 +241,8 @@ export function buildStatusView(): StatusViewHandle {
     .onClick(() => shuffleHostname())
     .child(new Icon("reload").w(16).h(16));
 
-  const namePanel = new Panel("Computer Name")
+  const namePanel = new Frame("Computer Name")
+    .look("panel")
     .gap(6)
     .child(
       new Box()
@@ -270,7 +273,8 @@ export function buildStatusView(): StatusViewHandle {
     .bindEnabled(computed(() => npub.get().startsWith("npub")))
     .onClick(() => void copyText(npub.get(), copyNpubBtn));
 
-  const identityPanel = new Panel("This desktop's identity")
+  const identityPanel = new Frame("This desktop's identity")
+    .look("panel")
     .gap(8)
     .child(
       new Box()

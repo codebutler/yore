@@ -2176,7 +2176,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         !controlShape(container.spec.type).container
       )
         throw new Error(
-          "A control goes inside a container on the form (a GroupBox, PictureBox, Row, Column, SplitView, TabbedPane…).",
+          "A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).",
         );
       if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
       parent = container.spec.id;

@@ -16,7 +16,6 @@ import {
   EmptyState,
   Toolbar,
   ListDetail,
-  Panel,
   type Widget,
   foregroundColor as fg,
   successColor as success,
@@ -27,6 +26,7 @@ import {
   each,
   Style,
   Text,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -116,7 +116,7 @@ function toolbarBtn(opts: {
   return b;
 }
 
-function detailSection(icon: string, title: string, rows: [string, string][]): Panel {
+function detailSection(icon: string, title: string, rows: [string, string][]): Frame {
   // Each label/value pair are TWO separate grid children (matching the
   // classic's flat <dl><dt/dd>×N children) so the grid's auto-placement
   // actually alternates them across the "auto 1fr" column tracks, one row
@@ -130,7 +130,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     rowsBox.child(new Text(k).style("inline").opacity(0.7).nowrap());
     rowsBox.child(new Text(v).style("inline").minW(0).wordBreak("break-word"));
   }
-  return new Panel().section(icon, title).child(rowsBox);
+  return new Frame().look("panel").section(icon, title).child(rowsBox);
 }
 
 function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
@@ -265,7 +265,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   // allowlist, default off). Rendered only while the VM runs with a vnet
   // port (index.ts populates netInfo for exactly those). Same Panel frame as
   // detailSection, but with widget values (copy button / toggle / input).
-  function netSection(vmId: string, net: VmNetInfo): Panel {
+  function netSection(vmId: string, net: VmNetInfo): Frame {
     const rows: [string, Widget][] = [];
     rows.push([
       "IPv6 Address",
@@ -330,7 +330,8 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       rowsBox.child(new Text(k).style("inline").opacity(0.7).nowrap());
       rowsBox.child(w);
     }
-    return new Panel()
+    return new Frame()
+      .look("panel")
       .gap(0)
       .padX(0)
       .padY(0)

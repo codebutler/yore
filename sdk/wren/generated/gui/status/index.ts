@@ -6,22 +6,13 @@ import { Throbber } from "./Throbber.ts";
 import { StatTile } from "./StatTile.ts";
 import { Notice } from "./Notice.ts";
 import { Badge } from "./Badge.ts";
-import { Dot } from "./Dot.ts";
 import { ShareStatus } from "./ShareStatus.ts";
 import { EmptyState } from "./EmptyState.ts";
-export { Throbber, StatTile, Notice, Badge, Dot, ShareStatus, EmptyState };
+export { Throbber, StatTile, Notice, Badge, ShareStatus, EmptyState };
 
-/** `import "gui/status" for Throbber, StatTile, Notice, Badge, Dot, ShareStatus, EmptyState` */
+/** `import "gui/status" for Throbber, StatTile, Notice, Badge, ShareStatus, EmptyState` */
 export const MODULE = {
   path: "gui/status",
   file: "sdk/gui/status.ts",
-  descriptors: [
-    Throbber,
-    StatTile,
-    Notice,
-    Badge,
-    Dot,
-    ShareStatus,
-    EmptyState,
-  ] as readonly AnyDesc[],
+  descriptors: [Throbber, StatTile, Notice, Badge, ShareStatus, EmptyState] as readonly AnyDesc[],
 } as const;

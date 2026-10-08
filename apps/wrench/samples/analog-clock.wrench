@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_face
-        type: PictureBox
+        type: Canvas
         name: face
         x: 20
         y: 16
@@ -25,9 +25,7 @@ forms:
         tabIndex: 0
         handlers:
           Paint: facePaint
-        props:
-          bordered: false
-          penWidth: 2
+        props: {}
       - id: c_digital
         type: Text
         name: digital
@@ -46,7 +44,8 @@ forms:
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
-      import "gui/pictures" for PictureBoxPaintEvent, PictureBox
+      import "gui/drawing" for Paint
+      import "gui/pictures" for CanvasPaintEvent, Canvas
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.
@@ -54,40 +53,35 @@ forms:
           Timers.every(1000) { face.refresh() }
         }
 
-        facePaint(e as PictureBoxPaintEvent(of PictureBox)) {
-          var cx = face.width / 2
-          var cy = face.height / 2
+        facePaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          var cx = p.width / 2
+          var cy = p.height / 2
           var r = cx.min(cy) - 4
-          face.clear()
-          face.penWidth = 2
-          face.circle(cx, cy, r)
+          p.clear()
+          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground))
           for (i in 0...60) {
             var a = i * Num.pi / 30
             var inner = i % 5 == 0 ? r - 14 : r - 6
-            face.penWidth = i % 5 == 0 ? 3 : 1
-            face.line(cx + inner * a.sin, cy - inner * a.cos, cx + r * a.sin, cy - r * a.cos)
+            var tick = Paint.new().stroke(i % 5 == 0 ? 3 : 1).color(Color.foreground)
+            p.drawLine(cx + inner * a.sin, cy - inner * a.cos, cx + r * a.sin, cy - r * a.cos, tick)
           }
           // One read of the clock, so the three hands always agree.
           var now = Date.now()
           var h = now.hour
           var m = now.minute
           var s = now.second
-          hand_(cx, cy, (h % 12 + m / 60) * Num.pi / 6, r * 0.5, 6, null)
-          hand_(cx, cy, (m + s / 60) * Num.pi / 30, r * 0.75, 4, null)
-          hand_(cx, cy, s * Num.pi / 30, r * 0.85, 2, Color.red)
-          face.fillCircle(cx, cy, 5, Color.red)
+          hand_(p, cx, cy, (h % 12 + m / 60) * Num.pi / 6, r * 0.5, 6, Color.foreground)
+          hand_(p, cx, cy, (m + s / 60) * Num.pi / 30, r * 0.75, 4, Color.foreground)
+          hand_(p, cx, cy, s * Num.pi / 30, r * 0.85, 2, Color.red)
+          p.drawCircle(cx, cy, 5, Paint.new().color(Color.red))
           digital.text = pad_(h) + ":" + pad_(m) + ":" + pad_(s)
         }
 
-        hand_(cx, cy, angle, length, width, color) {
-          face.penWidth = width
+        hand_(p, cx, cy, angle, length, width, color) {
           var x = cx + length * angle.sin
           var y = cy - length * angle.cos
-          if (color == null) {
-            face.line(cx, cy, x, y)
-          } else {
-            face.line(cx, cy, x, y, color)
-          }
+          p.drawLine(cx, cy, x, y, Paint.new().stroke(width).color(color))
         }
 
         pad_(n) { n < 10 ? "0%(n)" : "%(n)" }

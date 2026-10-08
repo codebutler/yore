@@ -101,7 +101,7 @@ export function canvasModes(canvas: Canvas): CanvasModes {
   return modesOf(canvas);
 }
 
-/** A canvas's painting (internal: a PictureBox draws its pen picture
+/** A canvas's painting (internal: a Shape draws its retained picture
  *  through it). */
 export function canvasPainting(canvas: Canvas): CanvasPainting {
   return paintingOf(canvas);

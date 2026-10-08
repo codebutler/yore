@@ -1,5 +1,5 @@
 // A list of one-line texts and which one is selected — what a ListBox and a
-// ComboBox show. Pure, bun-tested. Indexes count from 0 in the order shown:
+// Select show. Pure, bun-tested. Indexes count from 0 in the order shown:
 // with `sorted` on, an item lands where sorting puts it (an insert's index
 // only orders it among equals) and the selection follows its item. A bad
 // argument throws an Error whose message names the call (`owner.what`).

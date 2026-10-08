@@ -31,6 +31,10 @@ export interface RichParagraphPlan {
   readonly collapseEmpty?: boolean;
   readonly insetLeft: number;
   readonly insetRight: number;
+  /** The paragraph's box width, when it is not the document's less the
+   * insets: a table cell past the editor's right edge (a table whose columns'
+   * min-content widths do not fit overflows, as in the browser). */
+  readonly boxWidth?: number;
   /** Inline highlights, painted behind their runs' glyphs only (the font's
    * ascent to descent, as the browser paints an inline box's background). */
   readonly backgrounds?: readonly RichParagraphBackground[];
@@ -88,6 +92,11 @@ export interface RichArrangement {
   readonly lineBoxes: readonly boolean[];
   readonly height: number;
   readonly paints: readonly RichBoxPaint[];
+  /** Per paragraph, the box that reaches it (a table cell), or null. */
+  readonly areas?: readonly (AreaRect | null)[];
+  /** How far right the arranged content reaches (a table wider than the
+   * document), for the scrollable width. */
+  readonly width?: number;
 }
 
 interface Block {
@@ -95,6 +104,17 @@ interface Block {
   readonly left: number;
   readonly top: number;
   readonly end: number;
+  readonly height: number;
+  /** The width it was laid out in (its column, for a table cell's). */
+  readonly width: number;
+  /** The box a pointer inside reaches this paragraph from (a table cell's
+   * row), when it is larger than the paragraph's own lines. */
+  readonly area: AreaRect | null;
+}
+interface AreaRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
   readonly height: number;
 }
 
@@ -225,6 +245,8 @@ export class SkiaRichDocument {
     )
       throw new Error("Rich layout plans do not match the document source");
     const capturedMissing = Object.freeze([...missingFamilies]);
+    const boxWidth = (plan: RichParagraphPlan) =>
+      plan.boxWidth ?? Math.max(0, width - plan.insetLeft - plan.insetRight);
     const captured = plans.map((plan) => ({
       ...plan,
       style: {
@@ -246,9 +268,13 @@ export class SkiaRichDocument {
     }));
     for (const plan of captured) {
       if (
-        [plan.gapBefore, plan.gapAfter ?? 0, plan.insetLeft, plan.insetRight].some(
-          (value) => !Number.isFinite(value) || value < 0,
-        )
+        [
+          plan.gapBefore,
+          plan.gapAfter ?? 0,
+          plan.insetLeft,
+          plan.insetRight,
+          plan.boxWidth ?? 0,
+        ].some((value) => !Number.isFinite(value) || value < 0)
       )
         throw new RangeError("Invalid rich paragraph placement");
     }
@@ -260,7 +286,7 @@ export class SkiaRichDocument {
           text,
           plan.source,
           plan.style,
-          Math.max(0, width - plan.insetLeft - plan.insetRight),
+          boxWidth(plan),
           plan.color,
           plan.ranges,
           paint,
@@ -275,6 +301,8 @@ export class SkiaRichDocument {
       let tops: number[];
       let heights: number[];
       let height: number;
+      let areas: readonly (AreaRect | null)[] = [];
+      let arranged = 0;
       if (arrange) {
         const arrangement = await arrange(Object.freeze([...shaped]), signal);
         paints = arrangement.paints;
@@ -286,6 +314,8 @@ export class SkiaRichDocument {
         )
           throw new RangeError("Invalid rich document arrangement");
         tops = [...arrangement.tops];
+        areas = arrangement.areas ?? [];
+        arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
         heights = shaped.map(({ paragraph }, index) =>
           arrangement.lineBoxes[index] ? paragraph.height : 0,
         );
@@ -303,15 +333,20 @@ export class SkiaRichDocument {
         }
         height = top;
       }
-      let contentWidth = width;
+      let contentWidth = Math.max(width, arranged);
       const blocks = shaped.map(({ paragraph, plan }, index) => {
-        contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
+        contentWidth = Math.max(
+          contentWidth,
+          plan.insetLeft + Math.max(paragraph.width, boxWidth(plan)) + plan.insetRight,
+        );
         return {
           paragraph,
           left: plan.insetLeft,
           top: tops[index],
           end: plan.source.length,
           height: heights[index],
+          width: boxWidth(plan),
+          area: areas[index] ?? null,
         };
       });
       return new SkiaRichDocument(
@@ -332,7 +367,15 @@ export class SkiaRichDocument {
             errors.push(failure);
           }
       release(
-        shaped.map(({ paragraph }) => ({ paragraph, left: 0, top: 0, end: 0, height: 0 })),
+        shaped.map(({ paragraph }) => ({
+          paragraph,
+          left: 0,
+          top: 0,
+          end: 0,
+          height: 0,
+          width: 0,
+          area: null,
+        })),
         errors,
       );
       throw error;
@@ -357,21 +400,70 @@ export class SkiaRichDocument {
     return placedRect(box, block);
   }
 
+  /** The paragraph a pointer reaches: one whose box (a table cell) holds the
+   * point, else the nearest with a line box — beside it before above or
+   * below it, so a point in a column reaches that column's paragraph. */
+  #blockAt(x: number, y: number): number {
+    const distance = (start: number, size: number, at: number) =>
+      at < start ? start - at : at > start + size ? at - (start + size) : 0;
+    let best = -1;
+    let score = [Infinity, Infinity, Infinity];
+    this.blocks.forEach((block, index) => {
+      if (block.height === 0) return;
+      const area = block.area;
+      const inside =
+        !!area &&
+        distance(area.left, area.width, x) === 0 &&
+        distance(area.top, area.height, y) === 0;
+      const dx = distance(block.left, block.width, x);
+      const dy = distance(block.top, block.height, y);
+      const next = [inside ? 0 : dx > 0 ? 2 : 1, dy, dx];
+      const order = next.findIndex((value, at) => value !== score[at]);
+      if (order < 0 || next[order] > score[order]) return;
+      best = index;
+      score = next;
+    });
+    return best < 0 ? 0 : best;
+  }
+
+  /** The paragraph a vertical move leaves a line for: the nearest one wholly
+   * below (or above) it, and among those beside each other (a table row's
+   * cells) the one under the desired x. */
+  #blockBeyond(from: number, line: Rect, direction: -1 | 1, x: number): number | null {
+    const candidates = this.blocks
+      .map((block, index) => ({ block, index }))
+      .filter(
+        ({ block, index }) =>
+          index !== from &&
+          block.height > 0 &&
+          (direction > 0
+            ? block.top >= line.bottom - 0.5
+            : block.top + block.height <= line.top + 0.5),
+      );
+    if (!candidates.length) return null;
+    const gap = ({ block }: (typeof candidates)[number]) =>
+      direction > 0 ? block.top - line.bottom : line.top - (block.top + block.height);
+    const nearest = candidates.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+    const row = candidates.filter(({ block }) =>
+      direction > 0
+        ? block.top < nearest.block.top + nearest.block.height
+        : block.top + block.height > nearest.block.top,
+    );
+    const dx = ({ block }: (typeof candidates)[number]) =>
+      x < block.left
+        ? block.left - x
+        : x > block.left + block.width
+          ? x - block.left - block.width
+          : 0;
+    return row.reduce((a, b) => (dx(b) < dx(a) || (dx(b) === dx(a) && gap(b) < gap(a)) ? b : a))
+      .index;
+  }
+
   hit(x: number, y: number, affinity: -1 | 1 = 1): RichParagraphPosition {
     this.#check();
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new RangeError("Invalid rich pointer position");
-    let low = 0,
-      high = this.blocks.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (this.blocks[middle].top <= y) low = middle + 1;
-      else high = middle;
-    }
-    let index = Math.max(0, low - 1);
-    const current = this.blocks[index],
-      next = this.blocks[index + 1];
-    if (next && y > (current.top + current.height + next.top) / 2) index++;
+    const index = this.#blockAt(x, y);
     const block = this.blocks[index];
     return { block: index, offset: block.paragraph.hit(x - block.left, y - block.top, affinity) };
   }
@@ -429,11 +521,9 @@ export class SkiaRichDocument {
     let block = this.blocks[index];
     let line = block.paragraph.line(position.offset, affinity) + direction;
     if (line < 0 || line >= block.paragraph.lineCount) {
-      do {
-        index += direction;
-      } while (this.blocks[index]?.height === 0);
-      if (index < 0 || index >= this.blocks.length)
-        return { point: source.point(position, affinity), x, affinity };
+      const next = this.#blockBeyond(index, this.caret(position, affinity), direction, x);
+      if (next === null) return { point: source.point(position, affinity), x, affinity };
+      index = next;
       block = this.blocks[index];
       line = direction > 0 ? 0 : block.paragraph.lineCount - 1;
     }
@@ -601,9 +691,14 @@ export class SkiaRichDocument {
   ): void {
     this.#check();
     this.#drawPaints(kit, canvas, x, y, viewport, "background");
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
     for (const block of this.blocks) {
-      if (block.top > viewport.bottom) break;
-      if (block.height > 0 && block.top + block.height >= viewport.top)
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
         block.paragraph.drawBackground(kit, canvas, x + block.left, y + block.top);
     }
   }
@@ -616,9 +711,14 @@ export class SkiaRichDocument {
     kit?: SkiaApi,
   ): void {
     this.#check();
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
     for (const block of this.blocks) {
-      if (block.top > viewport.bottom) break;
-      if (block.height > 0 && block.top + block.height >= viewport.top)
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
         block.paragraph.draw(canvas, x + block.left, y + block.top);
     }
     if (this.paints.length) {

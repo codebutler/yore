@@ -103,7 +103,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "analog-clock.wrench",
     title: "Analog Clock",
-    description: "A PictureBox's Paint event draws the face; a Timer moves the hands.",
+    description: "A Canvas's Paint event draws the face; a Timer moves the hands.",
     icon: "clock",
   },
   {

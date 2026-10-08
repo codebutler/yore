@@ -293,7 +293,7 @@ export function userControlType(
         // A slot is a layer over its container in the image, where the
         // designer draws the form's controls placed in it (F15.6). A layer
         // of its own, not the container: the designer keeps a slot's own
-        // children, and a GroupBox's children are its frame, not its content.
+        // children, and a Frame's title is its own, not its content.
         const layers = new Map<string, Widget>();
         const slot = (slotName: string) => {
           const id = slotControl(doc, slotName);

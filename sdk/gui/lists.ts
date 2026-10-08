@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
+ * Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
@@ -32,7 +32,6 @@ export {
   type DataTableRowContext,
 } from "./internal/widgets/data-table.ts";
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
-export { ComboBox } from "./internal/widgets/combo-box.ts";
 export { FileList } from "./internal/widgets/file-list.ts";
 export { FolderList } from "./internal/widgets/folder-list.ts";
 export {

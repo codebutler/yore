@@ -1,0 +1,37 @@
+sdk/platform/renderer/skia-painter.ts
+  s_36282c3290b7d9::t_98ab24e7b78142 822-824
+sdk/platform/native/skia/bindings.cc
+  s_36282c3290b7d9::t_ec9cb143d00701 486-490
+blog/2026-10-08-workers-send-pictures.md
+  s_36282c3290b7d9::t_f89725f51af72f 68-73,109-115
+sdk/platform/native/skia/ffi.ts
+  s_36282c3290b7d9::t_ed2071c0a9b237 26,696-698,700-701
+  s_36282c3290b7d9::t_ec9cb143d00701 699
+sdk/platform/renderer/skia-renderer.ts
+  s_36282c3290b7d9::t_98ab24e7b78142 624-625,627-628
+  s_36282c3290b7d9::t_ec9cb143d00701 321-322,623,626,629-631,1852,1911
+  s_36282c3290b7d9::t_f89725f51af72f 1893-1895
+sdk/platform/renderer/skia-api.ts
+  s_36282c3290b7d9::t_ed2071c0a9b237 226
+sdk/platform/renderer/skia-worker-canvas.test.ts
+  s_36282c3290b7d9::t_98ab24e7b78142 270-272,312-314
+  s_36282c3290b7d9::t_a19fc6932f5275 261-269,273-311,315-317
+sdk/platform/native/skia/drawing-stream.test.ts
+  s_36282c3290b7d9::t_a19fc6932f5275 99-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c80d824522d33aaab8acb45c2c15cf195916821",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

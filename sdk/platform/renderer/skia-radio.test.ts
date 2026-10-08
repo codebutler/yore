@@ -53,6 +53,8 @@ function fixture(multipleChecked = false, direct = false, scope?: SemanticGroupS
     observeFocus: () => {},
     resolveFocus: () => {},
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),
+    wheel: () => false,
+    observePointerPress: () => {},
     heldKeyOperations: () => [],
     button: () => ({
       handled: false,

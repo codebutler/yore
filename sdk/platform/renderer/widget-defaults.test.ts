@@ -191,7 +191,7 @@ describe("shared widget defaults", () => {
     expect(disabledIcon.paint).toMatchObject({
       opacity: 0.4,
       cursor: "default",
-      pointerEvents: "none",
+      pointerEvents: "auto",
     });
     expect(
       resolveWidgetStyle({}, paint, {

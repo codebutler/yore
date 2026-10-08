@@ -523,7 +523,6 @@ function setGeometry(element: HTMLElement, geometry: WindowFrameGeometry): void 
 function setIdentity(element: HTMLElement, identity: WindowFrameIdentity): void {
   element.setAttribute("app", identity.app);
   if (identity.instanceKey != null) element.dataset.instanceKey = String(identity.instanceKey);
-  if (identity.trayId) element.dataset.trayId = identity.trayId;
 }
 
 function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance): void {

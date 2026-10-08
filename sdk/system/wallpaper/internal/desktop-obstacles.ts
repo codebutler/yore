@@ -1,14 +1,72 @@
-// Semantic obstacle queries used by wallpaper toys. Browser geometry and
-// window mutation are implemented by the platform renderer.
+// What a wallpaper toy or desktop game must not draw over, and the window
+// "punch" a ball game lands on one. The window system's windows are read
+// from the window system; the shell publishes the taskbar and the desktop
+// icons. Every rectangle is a measurement of a widget, so the same code
+// answers on every renderer — no selector, no element id, no recipe match.
 import {
-  readDesktopObstacles,
-  punchObstacle as punchDesktopObstacle,
   DEFAULT_DESKTOP_OBSTACLES,
+  type DesktopObstacleKind,
+  type DesktopObstacleRect,
 } from "../../../platform/desktop-obstacles.ts";
+import { viewport } from "../../../platform/viewport.ts";
+import type { Widget, Window } from "../../../gui/toolkit.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { desktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 
-export function getObstacleRects(kinds = DEFAULT_DESKTOP_OBSTACLES) {
-  return readDesktopObstacles(kinds);
+type PublishedKind = Exclude<DesktopObstacleKind, "window">;
+const published = new Map<Widget, PublishedKind>();
+
+/** The shell: `widget` (the taskbar, a desktop icon) is an obstacle until the
+ *  returned release. */
+export function publishDesktopObstacle(kind: PublishedKind, widget: Widget): () => void {
+  published.set(widget, kind);
+  return () => {
+    if (published.get(widget) === kind) published.delete(widget);
+  };
 }
+
+/** The windows a desktop visual sees: on screen, not minimized or closed. */
+function obstacleWindows(): Window[] {
+  let windows: readonly Window[];
+  try {
+    windows = desktopWindowSystem().windows();
+  } catch {
+    return []; // No desktop (a test, a worker): nothing is in front of anything.
+  }
+  return windows.filter((win) => {
+    if (win.lifecycle !== "mounted") return false;
+    const state = frameSystem(win).frameState();
+    return state.visible && !state.minimized && !state.closed && !state.offDesktop;
+  });
+}
+
+export function getObstacleRects(kinds = DEFAULT_DESKTOP_OBSTACLES): DesktopObstacleRect[] {
+  const result: DesktopObstacleRect[] = [];
+  if (kinds.includes("window"))
+    for (const win of obstacleWindows()) {
+      const rect = win.rect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const frame = frameSystem(win).frameId();
+      result.push({ id: `window:${frame}`, kind: "window", frame, ...edges(rect) });
+    }
+  for (const [widget, kind] of published) {
+    if (!kinds.includes(kind) || widget.lifecycle !== "mounted") continue;
+    const rect = widget.measure();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    result.push({ id: `${kind}:${widget.id}`, kind, frame: null, ...edges(rect) });
+  }
+  return result;
+}
+
+function edges(rect: { left: number; top: number; width: number; height: number }) {
+  return {
+    left: rect.left,
+    top: rect.top,
+    right: rect.left + rect.width,
+    bottom: rect.top + rect.height,
+  };
+}
+
 export function getObstacleCellSet(
   cellSize: number,
   kinds = DEFAULT_DESKTOP_OBSTACLES,
@@ -41,6 +99,20 @@ export function fillObstacleMask(
       for (let x = left; x < right; x += 1) buffer[y * cols + x] = 1;
   }
 }
+
+/** A ball hit window obstacle `id`: roll it up (or down) and nudge its
+ *  cluster by dx, dy, kept on screen. Anything else is not punchable. */
 export function punchObstacle(id: string, dx: number, dy: number): void {
-  punchDesktopObstacle(id, dx, dy);
+  if (!id.startsWith("window:")) return;
+  const hit = obstacleWindows().find((win) => `window:${frameSystem(win).frameId()}` === id);
+  if (!hit) return;
+  frameSystem(hit).toggleCollapse();
+  const { width, height } = viewport();
+  for (const member of desktopWindowSystem().members(hit)) {
+    const rect = member.rect();
+    member.setGeometry({
+      left: Math.max(-rect.width + 30, Math.min(width - 30, rect.left + dx)),
+      top: Math.max(0, Math.min(height - 30, rect.top + dy)),
+    });
+  }
 }

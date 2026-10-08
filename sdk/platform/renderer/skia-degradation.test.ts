@@ -1,5 +1,5 @@
 // What Skia admits but only partly realizes is reported, once, by name
-// (renderer-boundary audit C1, C2, B5, B6; issue #1493).
+// (renderer-boundary audit C1, C2; issue #1493).
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -68,32 +68,16 @@ test("every unrealized recipe is diagnosed; realized and structural ones are not
   }
 });
 
-test("a Link is diagnosed for its missing activation", () => {
-  const link = new Link("https://yore.computer/", "Yore");
-  expect(diagnoseSkiaSnapshots([snapshot(link)], "inserted-subtree")).toEqual([
-    {
-      type: "degraded-renderer-capability",
-      renderer: "skia",
-      phase: "inserted-subtree",
-      widget: { id: link.id, kind: "link" },
-      missing: "link-activation",
-    },
-  ]);
-});
-
-test("a FieldGroup is diagnosed only when something listens for its submit", () => {
-  const quiet = new FieldGroup();
-  expect(diagnoseSkiaSnapshots([snapshot(quiet)], "initial-snapshot")).toEqual([]);
-  const form = new FieldGroup().onSubmit(() => {});
-  expect(diagnoseSkiaSnapshots([snapshot(form)], "initial-snapshot")).toEqual([
-    {
-      type: "degraded-renderer-capability",
-      renderer: "skia",
-      phase: "initial-snapshot",
-      widget: { id: form.id, kind: "form" },
-      missing: "form-submit",
-    },
-  ]);
+test("shared links and forms have no Skia behavior gaps", () => {
+  expect(
+    diagnoseSkiaSnapshots(
+      [
+        snapshot(new Link("https://yore.computer/", "Yore")),
+        snapshot(new FieldGroup().onSubmit(() => {})),
+      ],
+      "initial-snapshot",
+    ),
+  ).toEqual([]);
 });
 
 test("patches that introduce a gap on an existing widget are diagnosed", () => {
@@ -106,7 +90,7 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
     [
       { type: "paint", id: 1, changes: { recipe: "empty-state" } },
       { type: "paint", id: 1, changes: { recipe: "button" } },
-      { type: "content", id: 2, changes: { externalHref: "yore:help" } },
+      { type: "content", id: 2, changes: { linkHref: "yore:help" } },
       { type: "interactions", id: 3, changes: { submit: true } },
       { type: "interactions", id: 3, changes: { submit: false } },
       { type: "paint", id: 99, changes: { recipe: "empty-state" } },
@@ -115,8 +99,6 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
   );
   expect(found.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
     [1, "recipe-paint", "empty-state"],
-    [2, "link-activation", undefined],
-    [3, "form-submit", undefined],
   ]);
   expect(found.every((value) => value.phase === "patch")).toBe(true);
 });
@@ -186,18 +168,14 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
       [pileA.id, "recipe-paint", "icon-grid"],
-      [link.id, "link-activation", undefined],
     ]);
 
-    // A gap that arrives later (a submit listener on an inserted group) is
-    // reported when it arrives; a repeated one is not.
+    // Shared submit behavior and a repeated recipe gap add no diagnostics.
     const form = new FieldGroup().onSubmit(() => {});
     root.children([pileA, pileB, link, form, new Box("icon-grid")]).flush();
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing])).toEqual([
       [pileA.id, "recipe-paint"],
-      [link.id, "link-activation"],
-      [form.id, "form-submit"],
     ]);
   } finally {
     root.dispose();

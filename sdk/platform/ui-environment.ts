@@ -43,7 +43,11 @@ export interface UiEnvironmentServices {
   /** Where the pointer last was, in viewport pixels (null before it has
    *  moved): a menu popped up "at the pointer" opens there. Optional: a host
    *  with no pointer leaves it out. */
-  readonly pointer?: { read(): { readonly x: number; readonly y: number } | null };
+  readonly pointer?: {
+    read(): { readonly x: number; readonly y: number } | null;
+    /** The primary pointing device cannot hover precisely. */
+    coarse?(): boolean;
+  };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

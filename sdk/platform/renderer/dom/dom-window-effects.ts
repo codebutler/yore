@@ -57,45 +57,12 @@ function snapshotStats(canvas: HTMLCanvasElement): { w: number; h: number; opaqu
 
 type WindowSnapshot = NonNullable<Awaited<ReturnType<typeof captureWindow>>>;
 
-const widgetIds = new WeakMap<WindowHandle, string>();
-const minimizeTargets = new WeakMap<WindowHandle, HTMLElement>();
 /** What each minimized window looked like, for the restore to play back
  *  (it is display:none by then, so there is nothing live to capture). */
 const minimizeSnapshots = new WeakMap<WindowHandle, WindowSnapshot>();
 
 function native(window: WindowHandle): HTMLElement {
   return window._platformElement();
-}
-
-function rect(element: Element): WindowEffectRect {
-  const value = element.getBoundingClientRect();
-  return {
-    left: value.left,
-    top: value.top,
-    width: value.width,
-    height: value.height,
-  };
-}
-
-function targetElement(window: WindowHandle): HTMLElement | null {
-  const widgetId = widgetIds.get(window);
-  const taskButton = widgetId ? document.getElementById(`yore-task-button-${widgetId}`) : null;
-  if (taskButton) return taskButton;
-  const trayId = native(window).dataset.trayId;
-  return trayId ? document.getElementById(trayId) : null;
-}
-
-function minimizeTarget(window: WindowHandle): WindowEffectRect | null {
-  const target = targetElement(window);
-  if (!target) return null;
-  minimizeTargets.set(window, target);
-  target.setAttribute("morphing", "");
-  return rect(target);
-}
-
-function clearMinimizeTarget(window: WindowHandle): void {
-  minimizeTargets.get(window)?.removeAttribute("morphing");
-  minimizeTargets.delete(window);
 }
 
 function flip(
@@ -568,11 +535,6 @@ const domWindowEffects: WindowEffectsHost = {
   sheet: (id, target, direction, onFrame) =>
     runGenie(native(frame(id)), target, direction, { neck: "top", onFrame }).then(Boolean),
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
-  minimizeTarget: (id) => minimizeTarget(frame(id)),
-  clearMinimizeTarget: (id) => {
-    const value = effectFrames.get(id);
-    if (value) clearMinimizeTarget(value);
-  },
   flip: (ids, target, direction, done) => flip(ids.map(frame), target, direction, done),
   genieMinimize: (id, target, ids, done) => genieMinimize(frame(id), target, ids.map(frame), done),
   genieRestore: (id, target, ids, done) => genieRestore(frame(id), target, ids.map(frame), done),
@@ -629,13 +591,11 @@ export function installDomWindowEffects(): Dispose {
   };
 }
 
-/** Associate a native frame handle with its semantic task-button identity. */
+/** Associate a native frame handle with its semantic frame identity. */
 export function registerDomWindowEffectIdentity(window: WindowHandle, widgetId: WidgetId): void {
-  widgetIds.set(window, String(widgetId));
   effectFrames.set(widgetId, window);
   window.onDisconnect(() => {
     if (effectFrames.get(widgetId) === window) effectFrames.delete(widgetId);
-    clearMinimizeTarget(window);
     minimizeSnapshots.delete(window);
   });
 }

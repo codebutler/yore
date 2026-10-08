@@ -1347,3 +1347,26 @@ test("hiding the physical leaf cannot redirect pending context intent to its anc
     app.dispose();
   }
 });
+
+test("disabled button recipes retain hover geometry without activating", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let presses = 0;
+  try {
+    const button = new Button().look("tool").enabled(false).w(20).h(20).tooltip("Reply");
+    button.onPointer((event) => {
+      phases.push(event.phase);
+    });
+    app.root
+      .replaceChildren([button])
+      .onClick(() => presses++)
+      .flush();
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5 });
+    expect(phases).toContain("enter");
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5 });
+    app.renderer.pointer(app.tree, { type: "up", x: 5, y: 5 });
+    expect(presses).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});

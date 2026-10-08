@@ -24,9 +24,10 @@ export class Link extends Widget {
   /** Makes a link to `href` showing `text`. */
   constructor(href = "https://yore.computer/", text = "Link", options: LinkOptions = {}) {
     super("link", "link");
-    this.content({ text, externalHref: href }).semantics({ role: "link" });
-    // Route activation through retained link bubbling and the desktop URL service.
-    this.onLinkEvent(() => ({ type: "ignored" }));
+    this.content({ text, linkHref: href }).semantics({ role: "link", focusable: true });
+    // Both renderers report presses; the kernel owns activation and URL routing.
+    this.interactions({ press: true });
+    this.underline().cursor("pointer");
     if (options.accented) this.paintForeground(accentColor());
   }
 }

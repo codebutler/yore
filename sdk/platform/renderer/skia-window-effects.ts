@@ -83,17 +83,6 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   #members(ids: readonly WidgetId[]): SkiaTree[] {
     return this.trees().filter((tree) => ids.includes(tree.scene.rootId));
   }
-  minimizeTarget = (id: WidgetId): WindowEffectRect | null => {
-    for (const tree of this.trees()) {
-      let target: WindowEffectRect | null = null;
-      tree.scene.walk((node) => {
-        if (node.state.content.elementId === `yore-task-button-${id}`) target = tree.rect(node.id);
-      });
-      if (target) return target;
-    }
-    return null;
-  };
-  clearMinimizeTarget = (_id: WidgetId): void => {};
   #queue(
     ids: readonly WidgetId[],
     spec: Omit<Run, "trees" | "start" | "snapshots" | "effects" | "resolve">,

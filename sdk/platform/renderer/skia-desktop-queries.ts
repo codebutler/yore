@@ -1,5 +1,4 @@
 import type { ControlBounds } from "../display.ts";
-import type { DesktopObstacleKind, DesktopObstacleRect } from "../desktop-obstacles.ts";
 import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-routing.ts";
 import type { KeyInput } from "../keyboard.ts";
 import type { UiKeyboard } from "../ui-keyboard.ts";
@@ -32,39 +31,6 @@ export function skiaControlBounds(host: SkiaDesktopEnvironment, id: string): Con
     if (snapshot.current()) return null;
   }
   throw new Error("Skia control geometry did not settle");
-}
-
-/** The desktop's obstacles (windows, the taskbar, desktop icons) as rects. */
-export function readSkiaDesktopObstacles(
-  host: SkiaDesktopEnvironment,
-  kinds: readonly DesktopObstacleKind[],
-): DesktopObstacleRect[] {
-  const result: DesktopObstacleRect[] = [];
-  for (const root of host.inputRoots.snapshot().roots) {
-    if (!root.current() || !root.measure().visible) continue;
-    const tree = host.renderer.tree(root.rootId);
-    if (root.role === "window" && kinds.includes("window"))
-      result.push({
-        id: `window:${root.rootId}`,
-        kind: "window",
-        // A window's tree is keyed by its frame widget, the root.
-        frame: tree.scene.get(root.rootId).kind === "application-window" ? root.rootId : null,
-        ...root.measure().rect,
-      });
-    tree.scene.walk((node) => {
-      const kind =
-        node.state.paint.recipe === "desktop-icon"
-          ? "icon"
-          : node.state.content.elementId === "yore-taskbar"
-            ? "taskbar"
-            : null;
-      if (!kind || !kinds.includes(kind)) return;
-      const rect = tree.rect(node.id);
-      if (rect.width > 0 && rect.height > 0)
-        result.push({ id: `${kind}:${node.id}`, kind, frame: null, ...rect });
-    });
-  }
-  return result;
 }
 
 /** The key event a host is delivering, so a consumed key can stop the

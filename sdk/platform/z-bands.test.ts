@@ -22,6 +22,7 @@ test("the bands stack in the documented order", () => {
     "saver",
     "lock",
     "menu",
+    "tooltip",
     "crash",
   ] as const;
   expect(Object.keys(Z_LAYERS).sort()).toEqual([...order].sort());

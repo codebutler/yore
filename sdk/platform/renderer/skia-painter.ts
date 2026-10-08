@@ -1171,11 +1171,19 @@ export class SkiaPainter {
           }
           const editor = this.editor(id);
           if (editor) {
+            // A text field sets its text in its recipe's type; a one-line
+            // field centres its line in the box, as a native input does.
+            const field = node.kind === "text-field" || node.kind === "text-area";
+            const size =
+              field && typeof style.typography?.size === "number" ? style.typography.size : 14;
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
-              size: 14,
+              size,
               lineHeight: 1.4,
               align: style.typography?.align,
+              ...(field && typeof style.typography?.letterSpacing === "number"
+                ? { letterSpacing: style.typography.letterSpacing }
+                : {}),
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
@@ -1188,9 +1196,13 @@ export class SkiaPainter {
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
+            const line = size * 1.4;
+            const lineTop = content.top + (content.height - line) / 2;
             editor.draw(
               canvas,
-              content,
+              node.kind === "text-field"
+                ? { ...content, top: lineTop, bottom: lineTop + line, height: line }
+                : content,
               this.kit.Color(...foreground.rgb, foreground.opacity),
               this.#color({ token: "accent", opacity: 0.3 }, foreground),
               this.editorFocused(id),

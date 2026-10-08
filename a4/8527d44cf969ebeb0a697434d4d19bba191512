@@ -1,0 +1,21 @@
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_e44117de2462f0::t_c0a42a7c1ab887 81,85-89,91,95-98
+sdk/gui/internal/widgets/engine-surface.ts
+  s_e44117de2462f0::t_c0a42a7c1ab887 77,79-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a48527d44cf969ebeb0a697434d4d19bba191512",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

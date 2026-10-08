@@ -47,7 +47,7 @@ function renderAscii(
 ): void {
   const cols = clamp(detail, 30, 220),
     rows = Math.max(1, Math.floor((frame.height / frame.width) * cols * 0.5)),
-    sampled = sampler.sample(frame, cols, rows),
+    sampled = sampler.sample(frame, cols, rows, true),
     cw = 8.4,
     ch = 11.9;
   const lines: string[] = [];
@@ -83,7 +83,7 @@ function renderBlocks(
   const cols = clamp(detail * 0.6, 24, 160),
     rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
     cell = 8,
-    sampled = sampler.sample(frame, cols, rows);
+    sampled = sampler.sample(frame, cols, rows, true);
   out.writePixels(
     pixels(cols * cell, rows * cell, (x, y) => {
       const i = (((y / cell) | 0) * cols + ((x / cell) | 0)) * 4;
@@ -99,7 +99,7 @@ function renderDither(
 ): void {
   const cols = clamp(detail * 2, 120, 480),
     rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
-    sampled = sampler.sample(frame, cols, rows);
+    sampled = sampler.sample(frame, cols, rows, true);
   out.writePixels(
     pixels(cols, rows, (x, y, i) => {
       const l =
@@ -118,7 +118,7 @@ function renderGameboy(
 ): void {
   const cols = clamp(detail * 1.6, 100, 240),
     rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
-    sampled = sampler.sample(frame, cols, rows);
+    sampled = sampler.sample(frame, cols, rows, true);
   out.writePixels(
     pixels(cols, rows, (_x, _y, i) => {
       const l =
@@ -149,7 +149,7 @@ export const FILTERS: readonly {
   { id: "crt", label: "CRT", pixelated: false, render: renderCrt },
 ];
 export function applyNoBg(out: CanvasCameraSurface, mask: DrawableFrame): void {
-  out.applyMask(mask);
+  out.applyMask(mask, true, colorPaint(rgbColor(0, 177, 64)));
 }
 export function filterById(id: string) {
   return FILTERS.find((f) => f.id === id) || FILTERS[0];

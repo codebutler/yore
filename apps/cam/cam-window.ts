@@ -7,6 +7,7 @@
 // `CamCallbacks.onOverlay`); this file only ever reports a message.
 
 import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
+import { encodePixels, blobToDataUrl } from "../../sdk/lib/images.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../sdk/platform/vendors/mediapipe.ts";
 import type { CameraSource, Canvas } from "../../sdk/gui/toolkit.ts";
@@ -195,9 +196,12 @@ export function createCamDriver(
       return;
     }
     tick(); // grab the current frame (loop is ~55ms stale otherwise)
+    const pixels = out.readPixels();
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-    const body = out.snapshot().src;
+    const body = await blobToDataUrl(
+      await encodePixels(pixels, { type: "image/jpeg", quality: 0.9 }),
+    );
     await vfsWrite(filePath, { type: "image", creator: "brush", body });
     setStatus(`SAVED ${pathBase(filePath)}`);
   }

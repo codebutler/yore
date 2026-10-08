@@ -48,7 +48,7 @@ const PROFILE_ACTIONS = {
     "camera-sample",
     "camera-frame",
     "camera-overlay",
-    "camera-snapshot",
+    "camera-pixels",
     "camera-mask",
     "camera-text",
     "blit-pixels",

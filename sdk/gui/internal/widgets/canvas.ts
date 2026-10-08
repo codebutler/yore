@@ -501,12 +501,12 @@ export class Canvas extends Widget {
       resize: (width, height) => {
         this.backing(width, height);
       },
-      sample: (frame, width, height) => {
-        const result = this.#write({ type: "camera-sample", frame, width, height });
+      sample: (frame, width, height, mirror) => {
+        const result = this.#write({ type: "camera-sample", frame, width, height, mirror });
         if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
         return result.pixels;
       },
-      show: (frame, width, height, mirror = true) => {
+      show: (frame, width, height, mirror) => {
         this.#write({ type: "camera-frame", frame, width, height, mirror });
       },
       overlay: (color, composite = "source-over", scanlines) => {
@@ -515,13 +515,13 @@ export class Canvas extends Widget {
       writePixels: (pixels) => {
         this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 }));
       },
-      snapshot: () => {
-        const result = this.#write({ type: "camera-snapshot" });
-        if (result.type !== "canvas-image") throw new Error("renderer returned no camera image");
-        return result.image;
+      readPixels: () => {
+        const result = this.#write({ type: "camera-pixels" });
+        if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
+        return result.pixels;
       },
-      applyMask: (mask) => {
-        this.#expectNone(this.#write({ type: "camera-mask", mask }));
+      applyMask: (mask, mirror, background) => {
+        this.#expectNone(this.#write({ type: "camera-mask", mask, mirror, background }));
       },
       textGrid: (grid) => {
         // The surface takes the grid's size, as the renderer will.

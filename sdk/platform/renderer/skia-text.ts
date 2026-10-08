@@ -1,6 +1,7 @@
 import type { SkiaApi as CanvasKit, SkiaCanvas as Canvas, SkiaPaint as Paint } from "./skia-api.ts";
 import {
   SkiaParagraphText,
+  type MissingGlyphSink,
   type StyledParagraph,
   type StyledParagraphPaint,
 } from "./skia-paragraph.ts";
@@ -27,13 +28,15 @@ export class SkiaText {
     faces:
       | NativeFontAssets<NonNullable<TypographyState["family"]>>
       | Readonly<Partial<Record<NonNullable<TypographyState["family"]>, ArrayBuffer>>>,
+    /** Where a character no bundled face draws is reported (once each). */
+    options: { readonly missingGlyphs?: MissingGlyphSink } = {},
   ) {
     this.#fonts = new NativeFontCollection(
       kit,
       "stacks" in faces ? faces : singleFaceFontAssets(faces),
     );
     try {
-      this.#paragraph = new SkiaParagraphText(kit, this.#fonts);
+      this.#paragraph = new SkiaParagraphText(kit, this.#fonts, options);
     } catch (error) {
       this.#fonts.dispose();
       throw error;

@@ -1569,8 +1569,8 @@ A key pressed or released in a terminal.
 
 The player lifecycle, including errors reported by the adapter.
 
-- `phase` — `phase as "idle" or "loading" or "playing" or "error"`.
-- `message` — `message as String or Null`.
+- `phase` — `phase as "idle" or "loading" or "playing" or "error"`. Current lifecycle: "idle", "loading", "playing", or "error".
+- `message` — `message as String or Null`. Explanation of the player state, or null when none is provided.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## FlashConsoleState (value, import "gui/engines")

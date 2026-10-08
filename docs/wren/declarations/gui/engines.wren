@@ -415,8 +415,10 @@ class TerminalKeySample(of T as TerminalSurface) {
 
 // The player lifecycle, including errors reported by the adapter.
 class Wasm4ConsoleState(of T as Wasm4Console) {
+  // Current lifecycle: "idle", "loading", "playing", or "error".
   phase as "idle" or "loading" or "playing" or "error"
 
+  // Explanation of the player state, or null when none is provided.
   message as String or Null
 
   // The object the event happened to: the one whose handler or block it is.

@@ -15,5 +15,9 @@ export const Wasm4ConsoleState = defineValue("Wasm4ConsoleState", {
     message: t.optional(t.string),
     source: t.typeParam("T", t.optional(t.handle(classRef("Wasm4Console")))),
   },
-  fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
+  fieldDocs: {
+    phase: 'Current lifecycle: "idle", "loading", "playing", or "error".',
+    message: "Explanation of the player state, or null when none is provided.",
+    source: "The object the event happened to: the one whose handler or block it is.",
+  },
 });

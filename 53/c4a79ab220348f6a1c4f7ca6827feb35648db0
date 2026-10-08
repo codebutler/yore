@@ -1,0 +1,28 @@
+docs/terminal.md
+  s_be2b5b85501504::t_84c22d0e69c5e6 41,238-239,279-284,287-298,312-319,323,325-326,331-351,355-361,363-365,367-374,1407-1411,1425-1439,1464-1465
+  s_be2b5b85501504::t_9e3ab12917bbe1 362,366
+scripts/renderer/measure-terminal.mjs
+  s_be2b5b85501504::t_057e3d3fc67b1d 18-23
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_e4c646509d7074 8-11,28,81-160
+scripts/e2e/terminal-images.js
+  s_be2b5b85501504::t_f3a800edf06144 43
+scripts/renderer/terminal-benchmark.ts
+  s_be2b5b85501504::t_d6a76f83d141cf 1,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53c4a79ab220348f6a1c4f7ca6827feb35648db0",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

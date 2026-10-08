@@ -1,0 +1,174 @@
+scripts/e2e/linux-persistence.mjs
+  s_be2b5b85501504::t_7117c447510b8c 45-46
+sdk/gui/internal/widgets/terminal-surface.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 69,71,107
+  s_be2b5b85501504::t_3479b95884550c 53,64,92-99
+apps/terminal/terminal-model.ts
+  s_be2b5b85501504::t_4822310819b875 5-6
+  s_be2b5b85501504::t_7117c447510b8c 3,45,56
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_be2b5b85501504::t_7117c447510b8c 16-17,21
+  s_be2b5b85501504::t_d08b6c399de27f 33-39
+apps/terminal/store.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 6
+apps/terminal/index.ts
+  s_be2b5b85501504::t_7117c447510b8c 87
+scripts/linux-demo/disc-boot-cc.mjs
+  s_be2b5b85501504::t_7117c447510b8c 82-83
+apps/terminal/terminal-model.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 28-29,38,41
+apps/terminal/terminal-window.ts
+  s_be2b5b85501504::t_7117c447510b8c 26,379,441,513
+  s_be2b5b85501504::t_ca586b40319cae 425
+  s_be2b5b85501504::t_daad4c76d92926 20,362,378
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_be2b5b85501504::t_7117c447510b8c 54,62-63
+  s_be2b5b85501504::t_6ace3b7f0e6fb1 13,24,162-163
+  s_be2b5b85501504::t_fef662edc8c88d 1-2
+apps/terminal/store.ts
+  s_be2b5b85501504::t_7117c447510b8c 6,21
+scripts/linux-demo/survives-close.mjs
+  s_be2b5b85501504::t_7117c447510b8c 39-40
+docs/wren/SIGNATURES.md
+  s_be2b5b85501504::t_bf3a2ae96eaeaf 1382-1383
+  s_d975d04dbe3eb6::t_7203ccd1c2a299 1395,1494-1502
+docs/wren/declarations/gui/engines.wren
+  s_be2b5b85501504::t_b67b6216cb53e2 30,116,119
+  s_d975d04dbe3eb6::t_d86486d90094fc 160,357-372
+sdk/wren/generated/gui/engines/TerminalSurface.ts
+  s_be2b5b85501504::t_f67fff6c7c9c8f 39,45
+  s_d975d04dbe3eb6::t_72ff01162295a4 16,91
+sdk/wren/generated/gui/engines/host.ts
+  s_be2b5b85501504::t_9d20f6fdba6ce6 5,321-327
+  s_d975d04dbe3eb6::t_1a83f185d53155 144
+sdk/platform/terminal/scrollback-search.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-184
+sdk/platform/terminal/scrollback-search.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-99
+docs/terminal.md
+  s_be2b5b85501504::t_952209b03313e4 397-398,2259-2263
+  s_be2b5b85501504::t_65e8d7bba86211 274,283-289,303-308,312-325,331-335,337-339,341-347,358,360-362,368,380,400
+  s_be2b5b85501504::t_8c21b4b72eceb4 309-311,2664-2670
+sdk/platform/terminal/session-protocol.test.ts
+  s_be2b5b85501504::t_40550949d05803 1-119
+sdk/platform/terminal/term-marks.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-66
+sdk/platform/terminal/term-protocol.ts
+  s_be2b5b85501504::t_40550949d05803 52-53
+  s_be2b5b85501504::t_7117c447510b8c 6-25,27-30,32-33,36-49,51,54-56,58-221,266,289
+  s_be2b5b85501504::t_e6d84bf78642c1 1-5,26,31,34-35,50,57,222-265,288
+  s_be2b5b85501504::t_0f85d098bd3264 267-287
+sdk/platform/terminal/term-marks.ts
+  s_be2b5b85501504::t_e6d84bf78642c1 1-3,5-7,13,15-17,19,28,36,40-48,57-59,61-63,67,71
+  s_be2b5b85501504::t_ca586b40319cae 9-11,23-26,49-56
+  s_be2b5b85501504::t_7117c447510b8c 4,8,12,14,18,20-22,27,29-35,37-39,60,64-66,68-70,72-98
+sdk/platform/terminal/term-protocol.test.ts
+  s_be2b5b85501504::t_7117c447510b8c 1-174
+sdk/gui/engines.ts
+  s_be2b5b85501504::t_b3c13d50ce9f08 48
+sdk/gui/widget-kernel.test.ts
+  s_be2b5b85501504::t_9c7b9579a17ded 1702-1709,1725-1729
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_be2b5b85501504::t_32a18d4a92dded 3143-3144
+  s_be2b5b85501504::t_65b17aee326a62 3187-3188
+sdk/platform/renderer/types.ts
+  s_be2b5b85501504::t_fc2e9026c5660c 64,149,2024
+sdk/system/kernel/internal/wasi/viu-wasi.test.ts
+  s_be2b5b85501504::t_29a9d60ef9e415 44,112
+sdk/wren/generated/gui/engines/TerminalSurfaceReady.ts
+  s_d975d04dbe3eb6::t_89d531abc1e2d6 1-26
+sdk/wren/generated/gui/engines/index.ts
+  s_d975d04dbe3eb6::t_8a2fdca6f69b55 16,46,66,82
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_ea50dbaa2ddd84 1-4,6-73,81-95
+  s_be2b5b85501504::t_f503f09fb970f4 5
+  s_be2b5b85501504::t_592e029207f570 74-80
+sdk/platform/terminal/options.test.ts
+  s_be2b5b85501504::t_07f3d20b928163 1-12
+sdk/platform/terminal/options.ts
+  s_be2b5b85501504::t_07f3d20b928163 1-14
+sdk/platform/terminal/worker.ts
+  s_be2b5b85501504::t_e39567ce27c4fb 1-2,4-5,8-19,44-47,51-67
+  s_be2b5b85501504::t_e839d0f873b177 3,6-7,20-43,48-50
+sdk/platform/vendors/ghostty-key.ts
+  s_be2b5b85501504::t_e39567ce27c4fb 2-112
+  s_be2b5b85501504::t_3f32d9620fd168 1
+sdk/platform/terminal/model.test.ts
+  s_be2b5b85501504::t_a3efb27e1a16f4 1-11,13-17,21-51,53-59,61-113
+  s_be2b5b85501504::t_3c13218f6973d9 114-115,117-133,135-170
+  s_be2b5b85501504::t_1770132fc17c16 12,18-20,52,60,116,134
+sdk/platform/terminal/events.ts
+  s_be2b5b85501504::t_e39567ce27c4fb 1-26
+sdk/platform/terminal/palette.ts
+  s_be2b5b85501504::t_ede030f9d1244c 1-38
+sdk/platform/renderer/skia-renderer.ts
+  s_be2b5b85501504::t_5d503a05979612 2113-2115,2242-2257,3190-3203,4462-4484,5101-5114,5127-5130,5132-5133,5220
+  s_be2b5b85501504::t_cb43f5c0d4a759 2,330-331,444-511,669,1974-1979,2100-2101,2112,5215-5219,5299-5315,5921-5922
+sdk/platform/terminal/session.ts
+  s_be2b5b85501504::t_e39567ce27c4fb 2-15,19-41,43-64,72-74,78-98,110-179,183,185-236
+  s_be2b5b85501504::t_e2283071eec54c 69-70
+  s_be2b5b85501504::t_e2763d7987b7f4 1,16-18,42,65-68,71,75-77,99-109,180-182,184
+sdk/platform/terminal/model.ts
+  s_be2b5b85501504::t_35d5ab3ae1e81f 1,222-223,231,423-449,486,489-492,496-497,513-545
+  s_be2b5b85501504::t_6ffd1f0187051e 451,547-548
+  s_be2b5b85501504::t_ede030f9d1244c 280-282,373,410,413
+  s_be2b5b85501504::t_e39567ce27c4fb 2,4-22,25,85-90,92-94,98-100,118,121-122,125,127-156,158-160,162-187,191-199,202-208,210-221,224-230,238-244,247-249,251-279,283,285-286,288-303,306-310,312-316,319-325,327-350,353-370,372,375-394,396-403,408-409,414-422,452-485,487-488,493-495,498-512,546,551-565,567-573,577-579,582-587
+  s_be2b5b85501504::t_5c63c7c9195aa0 37-49,161,304,317,326,351,395,411,580-581
+  s_be2b5b85501504::t_a42994b4eba4d6 23-24,26-30,32-36,50-84,91,96-97,101-102,120,123-124,126,188-190,200,237,250,284,287,311,374,404-407,576,588-589
+  s_be2b5b85501504::t_371ee013b6afcd 3,31,95,103-117,119,157,201,209,232-236,245-246,305,318,352,371,412,450,549-550,566,574-575
+sdk/platform/terminal/kitty-placeholders.ts
+  s_be2b5b85501504::t_35d5ab3ae1e81f 1-35
+sdk/platform/renderer/skia-terminal.test.ts
+  s_be2b5b85501504::t_6f8e5361392df8 1-92,94-122
+  s_be2b5b85501504::t_85e4f169ebcbb2 93
+sdk/platform/terminal/grid.ts
+  s_be2b5b85501504::t_35d5ab3ae1e81f 16-17,21
+  s_be2b5b85501504::t_e39567ce27c4fb 2-8,23-31,41-48,53-54,56-62,64-70,76-81,84-107,109-119,121-122,129-137
+  s_be2b5b85501504::t_3f32d9620fd168 9-15,18-20,22,32-33,35-40,49-51,55,71-75,82-83,120
+  s_be2b5b85501504::t_472e9a75c7781e 1,34,52,63,108,123-125,127-128
+sdk/platform/terminal/session.test.ts
+  s_be2b5b85501504::t_3eaf08badac1b2 1-81
+sdk/platform/renderer/skia-terminal.ts
+  s_be2b5b85501504::t_ede030f9d1244c 2-5,7-20,26-36,39-86,93-114,116,143-207,209-244,247-299,302-305,309
+  s_be2b5b85501504::t_3c13218f6973d9 21,117-142
+  s_be2b5b85501504::t_2d62fa58e755a6 1,6,22-25,37-38,87-92,115,208,245-246,300-301,306-308,310
+sdk/platform/terminal/paint.ts
+  s_be2b5b85501504::t_35d5ab3ae1e81f 17,42,45
+  s_be2b5b85501504::t_e39567ce27c4fb 1-3,5-16,18-23,25-34,37-41,43-44,46-56
+  s_be2b5b85501504::t_afa29069bdc894 4,24,35-36
+sdk/platform/vendors/ghostty-vt.ts
+  s_be2b5b85501504::t_3f32d9620fd168 1,3,5-14,17-22,24-28,33,37-38
+  s_be2b5b85501504::t_e39567ce27c4fb 2,4,15-16,23,29-32,34-36
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_be2b5b85501504::t_35597b2b7c2d14 1-11,13-15,17-37,41-51,53,55-65,67-74,76-304,306-314,316-321,323,325-357,359-425,427-445,447-466,469-476,478-480,483-484,486,489-495
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_be2b5b85501504::t_fc0cd247b53c9d 1-3
+sdk/platform/renderer/skia-painter.ts
+  s_be2b5b85501504::t_399cc34be8a6ec 1,70,1133
+sdk/platform/terminal/key-encoder.ts
+  s_be2b5b85501504::t_a8e825887a7710 1-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27a5fff3232d8a98e5bcd77dfad9dd10d815e312",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

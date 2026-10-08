@@ -1,0 +1,64 @@
+shell/desktop-runtime.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 59-69,72-76
+  s_317d94c4bb886e::t_2e743f6ca0235c 40-43,147
+  s_317d94c4bb886e::t_343a27228e2563 77
+shell/boot.test.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 82,112
+shell/browser-host-platform.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 17
+sdk/platform/renderer/dom-bootstrap.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 7-8,25-26,81-89
+  s_317d94c4bb886e::t_76959ffc70141f 13-14,21-24,67-68,73-80
+shell/bootstrap-ui.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 21
+  s_317d94c4bb886e::t_2e743f6ca0235c 4,23,30
+shell/browser-rollback.test.ts
+  s_317d94c4bb886e::t_562e13e0a372cb 23,31,76,80
+  s_317d94c4bb886e::t_555c7d7b718a81 155
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_317d94c4bb886e::t_562e13e0a372cb 8,23
+scripts/native/desktop.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 979-982,1023
+  s_317d94c4bb886e::t_6c862a7f2710da 983-987
+shell/boot.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 40,49,145-146,148,210-211
+shell/main.ts
+  s_317d94c4bb886e::t_2e743f6ca0235c 77-78
+shell/test-host-platform.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 5,27
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_317d94c4bb886e::t_781e44ed0db8bb 35-37,40-55
+  s_317d94c4bb886e::t_6428141618a32a 81
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_317d94c4bb886e::t_76959ffc70141f 89-90
+  s_317d94c4bb886e::t_a6cf28056a78a5 25-46,72,86-88,91
+sdk/system/windows/internal/semantic-window.ts
+  s_317d94c4bb886e::t_a3c8c1d06b2f19 23-24,153,158-165
+  s_317d94c4bb886e::t_6428141618a32a 168
+  s_317d94c4bb886e::t_2e743f6ca0235c 7-9,21-22,149-152,154-157,166-167
+shell/bootstrap-canvas-ui.ts
+  s_317d94c4bb886e::t_f74a3f3ed883b7 17,44
+  s_317d94c4bb886e::t_2e743f6ca0235c 75-76
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_317d94c4bb886e::t_365700ab2ca1d2 58,129,134,152-154,165,172-184
+sdk/system/dialog/internal/open-dialog.test.ts
+  s_317d94c4bb886e::t_562e13e0a372cb 2,32
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_317d94c4bb886e::t_562e13e0a372cb 7,114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18edcfb0f447f85fb3c8dafe21b4a72b2927a0b5",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

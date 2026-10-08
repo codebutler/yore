@@ -560,7 +560,12 @@ export class Sheet extends Widget {
       .focusStyle(new Style().outline(Color.accent.withOpacity(0.55), 1, -1, "dashed"))
       .children([
         new Box().flexRow().flexNone().children([corner, this.#columnStrip]),
-        new Box().flexRow().grow().minH(0).children([this.#rowStrip, this.#scroller]),
+        new Box()
+          .flexRow()
+          .items("stretch")
+          .grow()
+          .minH(0)
+          .children([this.#rowStrip, this.#scroller]),
       ])
       .onKeyEvent((event) => this.#key(event));
     widgetKernel(this).semantics({ role: "grid", focusable: true });
@@ -795,6 +800,9 @@ export class Sheet extends Widget {
     const rect = cellRect(this.#axes, point);
     this.#editor
       .move(rect.left, rect.top, Math.max(rect.width, 60), rect.height)
+      // The line fills the box inside the 2px border, so the text sits in the
+      // middle on a renderer that does not centre a field's line itself.
+      .lineHeight(`${Math.max(0, rect.height - 4)}px`)
       .value(text)
       .hidden(false);
     if (this.lifecycle === "mounted") {

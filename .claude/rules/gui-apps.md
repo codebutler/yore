@@ -1133,8 +1133,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   menubar item that, like Win32, draws no arrow; `icon`, the standalone
   icon-only button whose text is its tooltip and accessible name; `iconLabel`,
   the vertical icon-over-label face — archiver's Open/Extract/View/Up strip
-  + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
-  lazy-loaded; bracket auto-close and an in-editor find/replace panel — `mod+f`,
+  + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (shared editing session with DOM and Skia projections; bracket auto-close and an in-editor find/replace panel — `mod+f`,
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
   because prose editors read better without one.
@@ -1181,9 +1180,13 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.signatureHelp({ line, col, signatures: [{ label, parameters: [{ start,
   end }], documentation? }], active, activeParameter } | null)` is signature
   help as a closed value: the app decides when it shows and what it says,
-  the renderer draws every overload with the active parameter marked, in a
-  CodeMirror tooltip hung at the call's `(` (so, like completion, it flips
-  or shrinks inside the editor rather than being clipped by the pane).
+  the widget builds every overload with the active parameter marked from
+  toolkit Text rows in a Popover hung at the call's `(`. Find/replace,
+  go-to-line, completion and data tips are also owned by CodeEditor and use
+  Input, Checkbox, Button and ListView (which replaced SelectList). Renderers
+  report closed caret/pane geometry and paint the document, gutters and marks.
+  Popovers follow the caret and fit inside the visible editor pane; each field
+  owns its own editing/IME/undo session.
   `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
   "read" }])` marks document-highlight occurrences; the marks follow edits
   until the next list, and an empty list (the default) draws nothing. Wren
@@ -1234,7 +1237,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
-  placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
+  placement?, matchWidth?, boundary?, dismissOnEscape?})` (anchored, edge-flipped, shadow-sealed content
   adopting the layered base sheets so compiled widget states win over
   document-level base.css). Programs open a `Menu` through **`sdk/gui/menu.ts`**
   (`openMenu`/`openContextMenu`/`closeAllMenus`); the engine — submenus,

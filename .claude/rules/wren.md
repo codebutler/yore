@@ -303,8 +303,7 @@ lookup, and never hand-builds a completion list.
   window or dialog around the editor (Slide's). Highlights run 60 ms after
   the caret rests, and a lone occurrence marks nothing. The editor carries
   both as closed values: `CodeEditor.signatureHelp(value | null)` (a
-  CodeMirror tooltip, so `tooltipSpace` keeps it inside the editor like
-  completion) and `CodeEditor.highlights(list)` (mark decorations that
+  toolkit Popover constrained to the editor pane, like completion) and `CodeEditor.highlights(list)` (mark decorations that
   follow edits until replaced).
 - **Declaration units** (`decl:Timer`) answer `symbolAt`/`references`/
   `prepareRename`/`rename` for the member on the caret's LINE

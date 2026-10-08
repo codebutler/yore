@@ -1,0 +1,32 @@
+scripts/native/minimize-anchors-gpu.test.ts
+  s_317d94c4bb886e::t_6ba9ba855c1d67 1-2,37-50
+  s_317d94c4bb886e::t_912cbe724ce836 51
+shell/taskbar/composition.ts
+  s_317d94c4bb886e::t_6e48f966816644 3,81-82
+shell/bootstrap-canvas-ui.ts
+  s_317d94c4bb886e::t_f4a9fa3f32b666 3-4
+scripts/native/screensaver-gpu.test.ts
+  s_317d94c4bb886e::t_6e48f966816644 96-97
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_317d94c4bb886e::t_20c953ed851396 1-5,8-9,11-14,16-67,69,102-104,106-117
+sdk/platform/desktop-obstacles.ts
+  s_317d94c4bb886e::t_283e281070d8b5 1-4
+shell/desktop/surface.ts
+  s_317d94c4bb886e::t_6e48f966816644 2,246-247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db6135da746265b34a1e1a656c11dcc3a8e965d0",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

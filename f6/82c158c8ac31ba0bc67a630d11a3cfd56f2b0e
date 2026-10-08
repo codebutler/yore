@@ -1,0 +1,117 @@
+sdk/platform/renderer/types.ts
+  s_c05c3fcff01a51::t_a569a725d90afa 1,1391,1900
+  s_c05c3fcff01a51::t_44efd6ec75bf2c 1342-1345
+  s_c05c3fcff01a51::t_c5de4eaf532953 1392,1895-1899
+sdk/platform/renderer/skia-editor.ts
+  s_c05c3fcff01a51::t_b0c47f84d5c9a7 1,29-30,297,547,558-563,576,1117,1365-1366,1404,1446-1450,1452-1454,1463-1471
+  s_c05c3fcff01a51::t_00df6cc8665dd3 258,260-261
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 1457
+  s_c05c3fcff01a51::t_4c2fe3eb39f6ef 264,271,321,522,1455-1456,1458-1462
+sdk/platform/renderer/editor-chrome-contract.ts
+  s_c05c3fcff01a51::t_a569a725d90afa 1-6,8-17
+  s_c05c3fcff01a51::t_cb9fbced2199a4 7
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_c05c3fcff01a51::t_3662f9aedb9d91 1611-1629
+sdk/gui/widget-kernel.ts
+  s_c05c3fcff01a51::t_a569a725d90afa 390,810-818,820-828,2278,2280,2288,4558,4584
+  s_c05c3fcff01a51::t_3002e2c3eabbc3 389,819
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c05c3fcff01a51::t_44efd6ec75bf2c 2522-2541
+  s_c05c3fcff01a51::t_a569a725d90afa 2904-2905,2907-2912
+  s_c05c3fcff01a51::t_6c129be960f2a6 2903,2906
+sdk/platform/renderer/dom/code-editor.ts
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 1602
+  s_c05c3fcff01a51::t_a569a725d90afa 1,31-32,212,368,376-377,380,664,671,677,707,1582-1585,1587-1595,1598-1599,1608-1612,1619
+  s_c05c3fcff01a51::t_5805d20931a6ef 1614,1616-1618
+  s_c05c3fcff01a51::t_00df6cc8665dd3 613,617-623,643,648
+  s_c05c3fcff01a51::t_26fc9a566f35c4 378-379,1586,1600-1601,1603-1607,1613,1615,1646
+sdk/gui/internal/text-editing.ts
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 166,1958,2067-2069
+  s_c05c3fcff01a51::t_8d58ebb79df6f3 167-168,1001-1002,1009,1011,1957,2075-2077,2262,2268-2269
+  s_c05c3fcff01a51::t_00df6cc8665dd3 1752,1763,1772
+  s_c05c3fcff01a51::t_1974fd3c9cd2d3 2070-2074
+sdk/gui/internal/editor-navigation.test.ts
+  s_c05c3fcff01a51::t_2b95d012e0ac63 27,31,33-35,46,52,55-57,59,61-62,64-65,67
+  s_c05c3fcff01a51::t_96d05c67538345 36,60,66
+sdk/platform/renderer/editing-contract.ts
+  s_c05c3fcff01a51::t_034a3d649e8937 45-46,147
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 148
+sdk/gui/internal/text-editing.test.ts
+  s_c05c3fcff01a51::t_2b95d012e0ac63 500,503-504,506,516
+  s_c05c3fcff01a51::t_b8ed2a65e7fbfc 138-140
+  s_c05c3fcff01a51::t_007be326ccf643 136-137,141-146,505
+sdk/platform/renderer/editing-accessibility.ts
+  s_c05c3fcff01a51::t_8d58ebb79df6f3 10-12,16,19
+sdk/gui/internal/widgets/code-editor.ts
+  s_c05c3fcff01a51::t_ac4e1fb3e24b57 4-5,61,89-93,107,113
+  s_c05c3fcff01a51::t_6dd433fbe079bd 108-111,115
+  s_c05c3fcff01a51::t_ebb7124ac4642c 112,114
+sdk/gui/internal/widgets/editor-chrome-widgets.ts
+  s_c05c3fcff01a51::t_b8ed2a65e7fbfc 388
+  s_c05c3fcff01a51::t_deba0cbf1fa4bb 385-387,389-390
+  s_c05c3fcff01a51::t_8ba27d44f55673 1-33,35-47,49-51,63-84,86-104,106-110,112-218,223-276,278-295,297-313,321-324,326-353,359-360,362-364,366-384,391-402,404-413
+  s_c05c3fcff01a51::t_ac4e1fb3e24b57 48,52-62,85
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 34,219-222,355-356,358,403
+  s_c05c3fcff01a51::t_44efd6ec75bf2c 277,296,314-320,325,357,361,365
+  s_c05c3fcff01a51::t_8d71ab845e9b34 105,111,354
+sdk/platform/renderer/skia-renderer.ts
+  s_c05c3fcff01a51::t_b0c47f84d5c9a7 459-461
+  s_c05c3fcff01a51::t_69f172eab3fa32 1,431-458,462-473,4749,4943
+sdk/gui/environment-overlays.test.ts
+  s_c05c3fcff01a51::t_2d447da862c879 332-354,362-366
+  s_c05c3fcff01a51::t_d76d1961922c09 355-361
+sdk/gui/internal/widgets/popover.ts
+  s_c05c3fcff01a51::t_2b95d012e0ac63 57,64,75,105,111,127,182
+  s_c05c3fcff01a51::t_6dd433fbe079bd 17-18,54,97-100,130,142-145,148-152,154-155,159-160,162,164-167
+  s_c05c3fcff01a51::t_a8ab5ceadf6ce7 134-141,161
+  s_c05c3fcff01a51::t_d59b363f4d2eb5 181
+  s_c05c3fcff01a51::t_56ad49f119d791 19-20,101-103,153,179
+sdk/platform/renderer/editing-accessibility.test.ts
+  s_c05c3fcff01a51::t_2b95d012e0ac63 27,30,32-39
+  s_c05c3fcff01a51::t_3c8aacea777964 31
+sdk/gui/internal/widgets/editor-chrome.test.ts
+  s_c05c3fcff01a51::t_34b4e7981e84da 88-91
+  s_c05c3fcff01a51::t_489cb0287dabe8 1-2,4-6,8,10-14,20,22-23,47,51-55,57-59,62,64-66,68-77,98,100-103
+  s_c05c3fcff01a51::t_b8ed2a65e7fbfc 78-87,92-96
+  s_c05c3fcff01a51::t_233e2a10a27095 24-46,49-50
+  s_c05c3fcff01a51::t_17cb8ca7764cfc 21,97,99
+  s_c05c3fcff01a51::t_1b7b0813fa5ec3 3,7,9,15-19,48,56,60-61,63,67
+docs/wren/SIGNATURES.md
+  s_c05c3fcff01a51::t_cdcec513684239 3970-3971,3973,4604
+docs/wren/declarations/gui/toolkit.wren
+  s_c05c3fcff01a51::t_12923a37f5152b 104-105,3419-3424,3428-3430,4662-4664
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c05c3fcff01a51::t_7dabe1fad03f41 411-413
+sdk/wren/generated/gui/toolkit/Popover.ts
+  s_c05c3fcff01a51::t_5c64c0ad4f2985 25-28,70-85
+sdk/wren/generated/gui/toolkit/PopoverDismissEvent.ts
+  s_974468ca64f82c::t_6c37ee97923c7e 13-20
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_c05c3fcff01a51::t_361c67d2684626 135-138
+sdk/wren/generated/gui/toolkit/host.ts
+  s_974468ca64f82c::t_5ddb6c85cc841f 2324-2328,2334-2335,2423,2634
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f682c158c8ac31ba0bc67a630d11a3cfd56f2b0e",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c05c3fcff01a51": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118f7-8eb6-7f92-a9ff-a6903959cf86",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

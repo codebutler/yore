@@ -36,7 +36,6 @@ import {
 } from "../../../system/identity/internal/keys.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
-import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 interface DocBinding {
   seed?: () => void | Promise<void>;
@@ -64,11 +63,11 @@ interface YoreLinkHooks {
 }
 
 // The minimal shape yorelink-doc.ts itself needs off an app's window entry —
-// the interned WindowHandle's title (`win.label()`). Not used as a generic
+// its window's label (`win.label()`). Not used as a generic
 // constraint on TEntry — cast to this shape at the one place this module
 // reads off an app's entry.
 interface YoreLinkEntryBase {
-  win?: WindowHandle | null;
+  win?: { label(): string } | null;
 }
 
 interface YoreLinkSession {

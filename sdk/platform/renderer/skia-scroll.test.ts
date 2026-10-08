@@ -255,7 +255,9 @@ test("scroll-into-view reveals a target through nested scroll containers", () =>
     expect(tree.scrollOffsets.get(inner.id)?.top).toBe(10);
     inner.scrollTo(0, 0);
     renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1, unit: "page" });
-    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(20);
+    // A page is the browser's: 87.5% of the 20px viewport.
+    expect(tree.scrollOffsets.get(inner.id)?.top).toBe(17.5);
+    inner.scrollTo(0, 20);
     expect(() => renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1, unit: "line" })).toThrow(
       "lineStep",
     );

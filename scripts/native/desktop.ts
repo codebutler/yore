@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
-  readSkiaDesktopObstacles,
   skiaControlBounds,
   skiaKeyboardIngress,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
@@ -949,15 +948,6 @@ export async function startNativeDesktop(options: {
         isAppInputCaptured: () => false,
       }),
     );
-    const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
-    cleanups.push(
-      bindDesktopObstacleHost({
-        read: (kinds) => readSkiaDesktopObstacles(renderer.host, kinds),
-        punch() {
-          throw new Error("Native obstacle punching is not implemented");
-        },
-      }),
-    );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
       bindClipboardHost({
@@ -986,12 +976,15 @@ export async function startNativeDesktop(options: {
       for (const off of resizeSubscriptions) off();
       unbindDisplay();
     });
-    const [{ createDesktopRuntime }, { endSession }, { faultFromError, errorFromRejection }] =
-      await Promise.all([
-        import("../../shell/desktop-runtime.ts"),
-        import("../../sdk/platform/session.ts"),
-        import("../../sdk/platform/lifecycle.ts"),
-      ]);
+    const [
+      { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION },
+      { endSession },
+      { faultFromError, errorFromRejection },
+    ] = await Promise.all([
+      import("../../shell/desktop-runtime.ts"),
+      import("../../sdk/platform/session.ts"),
+      import("../../sdk/platform/lifecycle.ts"),
+    ]);
     const owner = await createDesktopRuntime({
       environment: renderer.host.environment,
       vfs,
@@ -1027,6 +1020,7 @@ export async function startNativeDesktop(options: {
         },
         // A native launch carries no invite link.
         launchLink: () => null,
+        desktop: PLAIN_DESKTOP_PRESENTATION,
       },
       onSuspend(callback) {
         suspendListeners.add(callback);

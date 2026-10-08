@@ -7,6 +7,7 @@ import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 //
 // Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
+import { publishTrayAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import {
   trayIcons,
   type TrayIcon,
@@ -197,6 +198,8 @@ export function createTrayInstance({
         root.ariaLabel(icon.spec.get().label || icon.id);
       }),
     );
+    // A tray-resident window (mounted with this `trayId`) minimizes here.
+    root.own(publishTrayAnchor(icon.id, root));
     // flashActivity() in the model bumps `activity`; each bump is one pulse.
     let flashes = untrack(() => icon.activity.get());
     root.own(

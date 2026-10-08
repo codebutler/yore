@@ -1,6 +1,5 @@
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
-import { noteWindowFrame } from "./window-frame-ids.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -138,7 +137,6 @@ import {
   validateGridAutoFillSnapshot,
 } from "../layout-contract.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
-import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
@@ -162,7 +160,6 @@ import type {
 } from "../slider-control-contract.ts";
 
 installDomStyles();
-installDomTooltips();
 
 interface Attachment {
   readonly id: WidgetId;
@@ -203,8 +200,6 @@ interface Attachment {
   children: WidgetId[];
   iconClass: string | null;
   glyphSpec: GlyphSpec | null;
-  tooltipText: string | null;
-  tooltipDispose: (() => void) | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
@@ -1245,7 +1240,7 @@ function elementFor(
     case "fieldset":
       return document.createElement("fieldset");
     case "form":
-      return document.createElement("form");
+      return document.createElement("div");
     case "data-table":
       return document.createElement("table");
     case "table-head":
@@ -1260,12 +1255,8 @@ function elementFor(
       return document.createElement("td");
     case "image":
       return document.createElement("img");
-    case "link": {
-      const link = document.createElement("a");
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      return link;
-    }
+    case "link":
+      return document.createElement("a");
     case "separator":
       return document.createElement("hr");
     case "canvas":
@@ -2285,9 +2276,7 @@ function applyContent(
     element.classList.toggle("px-icon", !!name);
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
   }
-  if ("externalHref" in changes && element instanceof HTMLAnchorElement) {
-    setAttribute(element, "href", changes.externalHref);
-  }
+
   if ("glyph" in changes && kind === "glyph") {
     const glyph = changes.glyph;
     attachment.glyphSpec = glyph?.spec ?? null;
@@ -2359,13 +2348,7 @@ function applyContent(
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
   }
-  if ("tooltip" in changes) {
-    const text = changes.tooltip ?? null;
-    attachment.tooltipText = text;
-    setAttribute(element, "title", changes.tooltip);
-    attachment.tooltipDispose?.();
-    attachment.tooltipDispose = attachDomTooltip(element, text);
-  }
+
   // Surface backing is CSS pixels. A device-resolution scene then sizes the
   // bitmap to CSS×dpr and paints. Applying surface after the scene resets
   // canvas.width to CSS pixels and clears the bitmap — Disk Usage's sunburst
@@ -2857,15 +2840,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     children: [],
     iconClass: null,
     glyphSpec: null,
-    tooltipText: null,
-    tooltipDispose: null,
     interactions: {},
     visibilityObserver: null,
     fileDragDisposer: null,
     fileDragBlobUrl: null,
     titleLabelEditCancel: null,
   };
-  if (attachment.windowFrame) noteWindowFrame(element, snapshot.id);
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
@@ -3033,6 +3013,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       (edit) => {
         tree.events({ type: "slide-text-edit", id: attachment.id, edit });
       },
+      (hint) => tree.inputs.tooltip({ id: attachment.id, hint }),
     );
     attachment.slideObjectView = view;
     attachment.capabilityDisposers.push(() => view.dispose());
@@ -3529,8 +3510,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   if (!attachment) return;
   if (preserve) preserveTerminalSurface(attachment);
   for (const child of attachment.children) forget(tree, child, preserve);
-  attachment.tooltipDispose?.();
-  attachment.tooltipDispose = null;
   attachment.fileDragDisposer?.();
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
@@ -4160,18 +4139,6 @@ function installEventRouting(
       const href = runLink.getAttribute("href");
       if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
       return;
-    }
-    const linkTarget = interactionAttachment(tree, event, "link");
-    if (linkTarget) {
-      const anchor = event
-        .composedPath()
-        .find((value): value is HTMLAnchorElement => value instanceof HTMLAnchorElement);
-      const href = anchor?.getAttribute("href");
-      if (href) {
-        event.preventDefault();
-        respond(event, tree.events({ type: "link", id: linkTarget.id, href }));
-        return;
-      }
     }
     // Route from the nearest node that actually owns a press interaction. A
     // compound button is commonly clicked through its text/icon child; using
@@ -5020,10 +4987,7 @@ function installEventRouting(
     };
   listen(tree, root, "focusin", focus(true));
   listen(tree, root, "focusout", focus(false));
-  listen(tree, root, "submit", (event) => {
-    const target = interactionAttachment(tree, event, "submit");
-    if (target) respond(event, tree.events({ type: "submit", id: target.id }));
-  });
+
   listen(
     tree,
     root,
@@ -5154,6 +5118,7 @@ export class DomWidgetRenderer
       },
       sliderExecutor: { pointer: "native-peer", key: "native-peer" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
       tabExecutor: "shared",
     };
   }
@@ -5892,6 +5857,29 @@ export class DomWidgetRenderer
         return {
           type: "scrolled",
           moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
+        };
+      }
+      case "scroll-metrics": {
+        const owner = scrollOwner(current);
+        const style = getComputedStyle(owner);
+        const overflow = (value: string) =>
+          value === "auto" || value === "scroll" || value === "hidden"
+            ? value
+            : value === "clip"
+              ? "hidden"
+              : "visible";
+        return {
+          type: "scroll-metrics",
+          metrics: {
+            overflowX: overflow(style.overflowX),
+            overflowY: overflow(style.overflowY),
+            scrollLeft: owner.scrollLeft,
+            scrollTop: owner.scrollTop,
+            clientWidth: owner.clientWidth,
+            clientHeight: owner.clientHeight,
+            scrollWidth: owner.scrollWidth,
+            scrollHeight: owner.scrollHeight,
+          },
         };
       }
       case "scroll-to-end": {

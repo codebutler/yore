@@ -27,18 +27,14 @@ import { seedSystemDefaults } from "./system-defaults.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
-import { installDesktopHost } from "../sdk/platform/renderer/dom/compositor.ts";
 import { reportBootPhase } from "./boot-session.ts";
 import { installCyberFx } from "./cyber-fx/index.ts";
-import {
-  notifyDesktopHostLayoutChanged,
-  prepareGridHighlightTitles,
-} from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
+import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
@@ -47,6 +43,7 @@ export interface DesktopBootOptions {
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
   vfs: AppVfs;
+  platform: Pick<DesktopHostPlatform, "desktop">;
 }
 
 export interface DesktopBoot {
@@ -141,13 +138,10 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     own(desktopSession.dispose);
     own(installCyberFx());
 
-    // Permanent html-in-canvas hosts (desktop + nested window canvases + the
-    // taskbar) when the flag is on and the browser supports nesting. The bar
-    // is lifted into the screen host so cube faces capture it with the
-    // desktop. No-op otherwise — plain-DOM desktop; effects fall back to
-    // FLIP/fade/instant/tooltip (no reparent-capture middle path).
+    // The renderer's turn with the mounted shell (the DOM renderer installs
+    // its html-in-canvas hosts here when the flag is on).
     reportBootPhase("hosts");
-    installDesktopHost();
+    options.platform.desktop.shellMounted();
 
     // Network service: registers its own (always-present) tray icon so the
     // dial-up status is visible from boot. Must run after initTaskbar() so
@@ -206,15 +200,11 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // late registrations slid in.
     desktopSession.finishBootstrap();
 
-    // Auto-set window title from inner card-title text for any grid-highlight
-    // element that doesn't already have one.
-    prepareGridHighlightTitles();
-
     reportBootPhase("desktop");
     own(initWindows());
     own(await initDesktop());
-    // Desktop icons may change yore-desktop's box — refresh absolute pins.
-    notifyDesktopHostLayoutChanged();
+    // Desktop icons may change the desktop's box (the DOM hosts re-pin).
+    options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());
     own(initWindowShortcuts());
     own(initVirtualDesktops());

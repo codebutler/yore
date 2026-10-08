@@ -152,8 +152,8 @@ export function desktopSessionFixture(
       isMobile,
       taskbarEdge,
       isVertical,
-      hostsEnabled: () => false,
-      setHostedTaskbarDock: () => {},
+      taskbarOwnsFrame: () => false,
+      placeTaskbar: () => {},
       createDesktopPager: null,
       initEdge: (root) => {
         bar = root;

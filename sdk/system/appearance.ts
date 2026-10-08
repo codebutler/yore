@@ -35,7 +35,7 @@
 
 import { ACCENT_SWATCHES, type AccentId } from "./appearance/internal/accent-prefs.ts";
 import { CLOSE_EFFECTS, type CloseEffect } from "./appearance/internal/window-effects.ts";
-import { hostsEnabled } from "../platform/renderer/dom/compositor.ts";
+import { windowEffects } from "../platform/renderer/window-effects.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
 export { cursorPosition, type CursorPosition } from "./appearance/internal/cursor.ts";
@@ -76,7 +76,7 @@ export function closeEffects(): CloseEffect[] {
   return [...CLOSE_EFFECTS];
 }
 
-/** Whether the window effects can play in this browser (they need windows drawn as textures). */
+/** Whether the window effects can play on this desktop (they need windows drawn as textures). */
 export function effectsAvailable(): boolean {
-  return hostsEnabled();
+  return windowEffects().hostsEnabled();
 }

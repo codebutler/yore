@@ -74,9 +74,8 @@ try {
   let bootRevealed!: () => void;
   const windowsRevealed = new Promise<void>((resolve) => (bootRevealed = resolve));
   installFontReadyReveal(() => {
-    void import("../sdk/system/windows/mount.ts")
-      .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
-      .finally(bootRevealed);
+    desktopUi.revealWindows();
+    bootRevealed();
   });
 
   // Gate the system on login: show the boot session (mobile warning + login),

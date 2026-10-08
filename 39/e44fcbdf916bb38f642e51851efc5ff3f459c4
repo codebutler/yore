@@ -1,0 +1,19 @@
+blog/2026-10-08-a-spreadsheet-made-of-ordinary-widgets.md
+  s_c65124f72d8ac7::t_cdb1960a7567aa 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39e44fcbdf916bb38f642e51851efc5ff3f459c4",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

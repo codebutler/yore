@@ -1,0 +1,32 @@
+apps/egg/render.ts
+  s_36282c3290b7d9::t_e5b7ea2de2f952 10-11,98
+  s_36282c3290b7d9::t_8a5000b74d87b8 1-2
+sdk/gui/canvas-surface.ts
+  s_36282c3290b7d9::t_d192286926cc08 10,12-13
+  s_36282c3290b7d9::t_d96fc75595105c 23-28,45-54
+  s_36282c3290b7d9::t_e5b7ea2de2f952 41-44,55
+  s_36282c3290b7d9::t_67629bd0639aea 56
+apps/tama/view.ts
+  s_36282c3290b7d9::t_8a5000b74d87b8 121
+  s_36282c3290b7d9::t_e5b7ea2de2f952 24-25,119
+apps/internals/view-performance.ts
+  s_36282c3290b7d9::t_d3923d7215efea 156,162,184
+  s_36282c3290b7d9::t_e5b7ea2de2f952 27-28,194
+  s_36282c3290b7d9::t_8a5000b74d87b8 7,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a81348eb18c7b77abfbca66f100dccbae0abaa6",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

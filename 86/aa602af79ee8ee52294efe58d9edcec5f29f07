@@ -1,0 +1,40 @@
+sdk/platform/renderer/skia-terminal.test.ts
+  s_be2b5b85501504::t_79e8f977abb197 155-161
+  s_be2b5b85501504::t_b20b721dfe1909 150-154
+  s_be2b5b85501504::t_25c0f2b7fef3b6 162-169
+sdk/platform/renderer/skia-renderer.ts
+  s_be2b5b85501504::t_79e8f977abb197 262,4066,4116,4143-4146,4477-4481,4493,4500-4507,5057-5061,5974
+  s_be2b5b85501504::t_dd524bba686e94 4499
+  s_be2b5b85501504::t_b20b721dfe1909 5262-5266
+sdk/platform/terminal/grid.ts
+  s_be2b5b85501504::t_79e8f977abb197 112
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_be2b5b85501504::t_79e8f977abb197 237
+sdk/platform/terminal/model.ts
+  s_be2b5b85501504::t_79e8f977abb197 399-403
+  s_be2b5b85501504::t_dd524bba686e94 438
+sdk/platform/renderer/skia-terminal.ts
+  s_be2b5b85501504::t_b20b721dfe1909 117,126,128
+  s_be2b5b85501504::t_357690d1bc735e 141-142
+  s_be2b5b85501504::t_dd524bba686e94 148,158
+  s_be2b5b85501504::t_79e8f977abb197 131,137-140,185-195
+  s_be2b5b85501504::t_a1f0de41f962bf 42-59,103,196-197
+sdk/platform/renderer/editing-contract.ts
+  s_be2b5b85501504::t_b20b721dfe1909 72-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86aa602af79ee8ee52294efe58d9edcec5f29f07",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { CameraSource } from "../../gui/internal/widgets/camera-source.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
@@ -21,7 +22,6 @@ const unsupportedKinds = [
   "slide",
   "slide-object",
   "slide-paint-layer",
-  "vector-canvas",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
@@ -121,4 +121,11 @@ test("a CameraSource is refused at admission, named as the camera it needs", () 
     "initial-snapshot",
   );
   expect(player.type === "rejected" && player.issue.required).toBe("media-player-surface");
+});
+
+test("Skia admits a VectorCanvas: it draws the scene itself", () => {
+  const canvas = new VectorCanvas({ width: 10, height: 10, content: [], overlay: [] });
+  expect(admitSkiaSnapshots([canvas.snapshot()], "initial-snapshot")).toEqual({
+    type: "admitted-for-current-checks",
+  });
 });

@@ -42,40 +42,10 @@ import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 
-import type { ThemePalette } from "../theme-palette.ts";
+import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
-
-export function resolveThemeColor(
-  value: ThemeColor,
-  palette: ThemePalette,
-  inherited: RgbColor,
-  scheme: "light" | "dark" = "light",
-): RgbColor {
-  if ("rgb" in value) return value;
-  if ("light" in value)
-    return resolveThemeColor(
-      scheme === "dark" ? value.dark : value.light,
-      palette,
-      inherited,
-      scheme,
-    );
-  if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
-      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
-    const weight = Math.max(0, Math.min(1, value.ratio));
-    const alpha = a.opacity * weight + b.opacity * (1 - weight);
-    const component = (i: number) =>
-      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
-    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
-  }
-  if (value.token === "inherit") return inherited;
-  const base = palette[value.token];
-  return {
-    rgb: base.rgb,
-    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
-  };
-}
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
@@ -83,6 +53,7 @@ export class SkiaPainter {
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
+  #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
@@ -90,6 +61,10 @@ export class SkiaPainter {
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
   pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  /** A VectorCanvas text the shaper refused; the renderer routes it to its
+   *  degradation sink. */
+  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
+    console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
@@ -146,6 +121,8 @@ export class SkiaPainter {
   }
 
   dispose(): void {
+    this.#vectorPainter?.dispose();
+    this.#vectorPainter = null;
     this.#icons.dispose();
     this.#progressTile?.delete();
     this.#progressTile = null;
@@ -259,6 +236,14 @@ export class SkiaPainter {
   }
 
   /** A theme colour as it paints now, over the window's foreground. */
+  /** VectorCanvas scenes (sdk/gui VectorCanvas): drawn, measured and
+   *  rasterized by one painter that keeps their decoded images. */
+  get vector(): SkiaVectorCanvasPainter {
+    return (this.#vectorPainter ??= new SkiaVectorCanvasPainter(this.kit, this.text, (value) =>
+      this.themeColor(value),
+    ));
+  }
+
   themeColor(value: ThemeColor): Float32Array {
     return this.#color(value, this.#themePalette().foreground);
   }
@@ -885,6 +870,17 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
+          if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
+            // The scene sits at the box's top-left, at its own size, cut at
+            // the box's edge.
+            this.vector.paint(
+              canvas,
+              node.state.content.vectorCanvas,
+              content.left,
+              content.top,
+              content,
+              (error) => this.vectorTextFailed(id, error),
+            );
           if (node.kind === "glyph" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {

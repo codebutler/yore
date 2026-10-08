@@ -6,6 +6,7 @@
 // attributes, namespaces, and tree mutation APIs must not cross this seam.
 
 import type { Color } from "../../std/color.ts";
+import type { StyledTextState } from "./types.ts";
 
 /**
  * How a vector shape is filled: one colour (`solid`), a gradient along an
@@ -235,6 +236,16 @@ export interface VectorCanvasText extends VectorCanvasShape {
   readonly alignment?: "left" | "center" | "right";
   /** A text's line height, as a multiple of its size. */
   readonly lineHeight?: number;
+  /** Where a text's `y` is: "em-top" (default) — the first baseline is one
+   *  font size below it, SVG's convention; "line-top" — the top of the first
+   *  line, its baseline the font's ascent below. A box read back with
+   *  `measureNode` is a "line-top" text's own `x`/`y`, so storing it and
+   *  drawing from it keeps the text in place. */
+  readonly verticalOrigin?: "em-top" | "line-top";
+  /** Bold, italic, underlined, struck-through, coloured or sized parts of
+   *  the text: runs (sdk/gui/styled-text.ts) lowered by `vectorText` (`Vector.text` in Wren).
+   *  A run's link, icon, background, font or baseline shift is refused. */
+  readonly styled?: StyledTextState;
 }
 
 /** One shape of a vector scene. */
@@ -369,6 +380,10 @@ export interface VectorCanvasState {
   readonly appearance?: "plain" | "checker";
 }
 
+/** What a renderer draws: the scene less its text field, which the toolkit
+ *  places over it as an ordinary text area (sdk/gui VectorCanvas). */
+export type VectorCanvasScene = Omit<VectorCanvasState, "textEditor">;
+
 /** A rectangle in scene units. */
 export interface VectorCanvasBounds {
   /** Its left edge. */
@@ -389,12 +404,14 @@ export interface VectorCanvasPngOptions {
   readonly region?: VectorCanvasBounds;
 }
 
+/** A command to a mounted canvas's renderer. `rasterize` draws the artwork
+ *  (never the overlay) as a PNG at `scale` pixels per unit, optionally one
+ *  region of it; each renderer draws it as it paints the scene. */
 export type VectorCanvasAction =
   | { readonly type: "focus" }
   | { readonly type: "measure"; readonly key: string }
-  | { readonly type: "export-svg" }
   | {
-      readonly type: "export-png";
+      readonly type: "rasterize";
       readonly scale: number;
       readonly region?: VectorCanvasBounds;
     };

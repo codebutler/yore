@@ -407,6 +407,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
+  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -433,7 +434,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-play-stop") return "slidePlayStop";
   if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
   if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
-  if (type === "vector-canvas-text-edit") return "vectorCanvasTextEdit";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -896,6 +896,13 @@ export class WidgetNode {
     return this.#on("web-view-message", handler, phase);
   }
 
+  protected onEngineSurfaceOverlayEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-overlay", handler, phase);
+  }
+
   protected onEngineSurfaceStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1209,13 +1216,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-double-click", handler, phase);
-  }
-
-  protected onVectorCanvasTextEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
   protected fileDragSource(source: FileDragSource | null): this {

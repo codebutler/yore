@@ -28,11 +28,8 @@ import {
 } from "./gecko-chrome.ts";
 import { createPopupHost } from "./gecko-popup-host.ts";
 import { connectGeckoTheme } from "../renderer/dom/gecko-theme.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
-import type {
-  GeckoPickerRequest,
-  GeckoSurfaceController,
-} from "../renderer/engine-surface-contract.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-factories.ts";
+import type { GeckoPickerRequest, GeckoSurfaceController } from "./gecko-contract.ts";
 
 export {
   toEngineUrl,
@@ -87,9 +84,8 @@ const POLL_MS = 500;
 export function createGeckoEngine(
   canvas: HTMLCanvasElement,
   handlers: EngineSurfaceHandlers,
+  controller: GeckoSurfaceController,
 ): EngineSurfaceEngine {
-  const controller = handlers.controller?.gecko;
-  if (!controller) throw new Error("Gecko engine surface requires a configured controller");
   const services: GeckoSurfaceController = controller;
   const geckoHandlers: GeckoEngineHandlers = {
     onStatus: handlers.onStatus,
@@ -449,6 +445,17 @@ export function createGeckoEngine(
       if (width > 0 && height > 0) {
         viewport = { w: width, h: height };
         await engine.resize(width, height);
+        const wrap = canvas.parentElement;
+        if (wrap?.dataset.libxulGlwrap === "1") {
+          Object.assign(wrap.style, {
+            position: "absolute",
+            inset: "0",
+            width: "100%",
+            height: "100%",
+            display: "block",
+            lineHeight: "0",
+          });
+        }
       }
     },
     dispose() {

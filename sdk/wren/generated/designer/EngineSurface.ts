@@ -98,30 +98,11 @@ export const EngineSurfaceDesign: DesignerControl = {
     {
       key: "engine",
       label: "Engine",
-      description:
-        'Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.',
-      kind: "enum",
-      options: [
-        {
-          value: "doom",
-          label: "Doom",
-        },
-        {
-          value: "classicube",
-          label: "Classicube",
-        },
-        {
-          value: "tuxracer",
-          label: "Tuxracer",
-        },
-        {
-          value: "gecko",
-          label: "Gecko",
-        },
-      ],
+      description: "The registered engine identity. It can change only until the first `load`.",
+      kind: "text",
       setter: "engine",
       reader: "getEngine",
-      default: "tuxracer",
+      default: "",
     },
     {
       key: "font",

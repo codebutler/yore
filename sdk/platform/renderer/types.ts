@@ -81,8 +81,7 @@ import type {
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
   VectorCanvasPointerSample,
-  VectorCanvasState,
-  VectorCanvasTextEdit,
+  VectorCanvasScene,
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
@@ -109,22 +108,11 @@ import type {
 } from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
-  DoomBootPolicy,
-  DoomWad,
-  EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
-  GeckoPromptReply,
-  GeckoPromptRequest,
-  GeckoContextMenuActions,
-  GeckoContextMenuFlags,
-  GeckoContextMenuInfo,
-  GeckoContextMenuRequest,
-  GeckoSocket,
-  GeckoSurfaceController,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -239,6 +227,7 @@ export type {
   VectorCanvasPointerSample,
   VectorCanvasPaint,
   VectorCanvasPathPoint,
+  VectorCanvasScene,
   VectorCanvasState,
   VectorCanvasStroke,
   VectorCanvasTextEdit,
@@ -1031,27 +1020,40 @@ export interface PaintState {
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
  *  line share a baseline and the line is as tall as its tallest range. */
 export interface TextRangeFormat {
+  /** The range's weight: "normal", "bold", or a number (400 normal, 700 bold). */
   readonly weight?: "normal" | "bold" | number;
+  /** The range is italic. */
   readonly italic?: boolean;
   /** Explicit slant takes precedence over the legacy italic flag. */
   readonly fontStyle?: "normal" | "italic" | "oblique";
+  /** The range is underlined. */
   readonly underline?: boolean;
+  /** How the underline is drawn: "dotted" (solid when absent). */
   readonly underlineStyle?: "dotted";
+  /** The range is struck through. */
   readonly strike?: boolean;
+  /** The range's text colour. */
   readonly foreground?: ThemeColor;
+  /** The colour behind the range. */
   readonly background?: ThemeColor;
   /** Pad and round the background into a chip (inline code). */
   readonly chip?: boolean;
+  /** The range's size, as a multiple of the widget's font size. */
   readonly scale?: number;
+  /** The range's typeface role. */
   readonly family?: TypographyState["family"];
+  /** How opaque the range is, 0 to 1. */
   readonly opacity?: number;
+  /** The range is raised ("super") or lowered ("sub"). */
   readonly baseline?: "super" | "sub";
 }
 
 /** A link inside styled text: where it goes and how it looks while the
  *  pointer is over it. Ranges refer to it by index. */
 export interface TextLinkState {
+  /** The address the link opens. */
   readonly href: string;
+  /** How the link's ranges look while the pointer is over them. */
   readonly hover?: TextRangeFormat;
 }
 
@@ -1059,18 +1061,26 @@ export interface TextLinkState {
  *  `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
  *  the named pixel icon in its place, sized to the text. */
 export interface TextRangeState {
+  /** Where the range starts: a UTF-16 offset into the text. */
   readonly start: number;
+  /** Where the range ends (exclusive). */
   readonly end: number;
+  /** How the range differs from the widget's own typography. */
   readonly format: TextRangeFormat;
+  /** The link the range belongs to: an index into `links`. */
   readonly link?: number;
+  /** The pixel icon the range draws in place of its one U+FFFC. */
   readonly icon?: string;
 }
 
 /** A widget's text as plain text plus sorted, non-overlapping styled
  *  ranges. Text outside every range is drawn in the widget's own style. */
 export interface StyledTextState {
+  /** The plain text. */
   readonly text: string;
+  /** The styled ranges, sorted and non-overlapping. */
   readonly ranges: readonly TextRangeState[];
+  /** The links the ranges refer to. */
   readonly links: readonly TextLinkState[];
 }
 
@@ -1126,7 +1136,7 @@ export interface ContentState {
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
-  readonly vectorCanvas?: VectorCanvasState;
+  readonly vectorCanvas?: VectorCanvasScene;
 }
 
 export interface SurfaceState {
@@ -1359,6 +1369,7 @@ export interface InteractionState {
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
+  readonly engineSurfaceOverlay?: boolean;
   readonly engineSurfaceStatus?: boolean;
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
@@ -1397,7 +1408,6 @@ export interface InteractionState {
   readonly slidePlayStop?: boolean;
   readonly vectorCanvasPointer?: boolean;
   readonly vectorCanvasDoubleClick?: boolean;
-  readonly vectorCanvasTextEdit?: boolean;
 }
 
 export interface WidgetState {
@@ -1637,7 +1647,6 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-svg"; readonly source: string }
   | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
   | { readonly type: "slide"; readonly result: SlideResult };
 
@@ -1909,6 +1918,11 @@ export type WidgetEvent =
       readonly message: WebViewMessage;
     }
   | {
+      readonly type: "engine-surface-overlay";
+      readonly id: WidgetId;
+      readonly message: string | null;
+    }
+  | {
       readonly type: "engine-surface-status";
       readonly id: WidgetId;
       readonly message: string;
@@ -1931,7 +1945,7 @@ export type WidgetEvent =
     }
   | {
       /** The engine could not start: another engine holds the emscripten
-       *  slot. `engine` and `holder` are display names ("DOOM"). */
+       *  slot. `engine` and `holder` are display names. */
       readonly type: "engine-surface-busy";
       readonly id: WidgetId;
       readonly engine: string;
@@ -2093,11 +2107,6 @@ export type WidgetEvent =
       readonly type: "vector-canvas-double-click";
       readonly id: WidgetId;
       readonly click: VectorCanvasDoubleClick;
-    }
-  | {
-      readonly type: "vector-canvas-text-edit";
-      readonly id: WidgetId;
-      readonly edit: VectorCanvasTextEdit;
     }
   | {
       readonly type: "scroll";

@@ -14,8 +14,7 @@ export type SkiaUnsupportedDomainKind =
   | "wasm4-console"
   | "slide"
   | "slide-object"
-  | "slide-paint-layer"
-  | "vector-canvas";
+  | "slide-paint-layer";
 
 export type SkiaRequiredCapability =
   | "assistant-character-surface"
@@ -29,8 +28,7 @@ export type SkiaRequiredCapability =
   | "terminal-surface"
   | "flash-surface"
   | "wasm4-surface"
-  | "slide-surface"
-  | "vector-canvas-surface";
+  | "slide-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:assistant-character"
@@ -44,8 +42,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:terminal"
   | "native-runtime:flash"
   | "native-runtime:wasm4"
-  | "native-editor:slide"
-  | "native-editor:vector-canvas";
+  | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -97,10 +94,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   // card's objects were invisible with no error (renderer-boundary audit A2).
   "slide-object": { required: "slide-surface", owner: "native-editor:slide" },
   "slide-paint-layer": { required: "slide-surface", owner: "native-editor:slide" },
-  "vector-canvas": {
-    required: "vector-canvas-surface",
-    owner: "native-editor:vector-canvas",
-  },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -295,9 +288,11 @@ export type SkiaMissingCapability =
   /** A Link's activation: pressing it opens nothing. */
   | "link-activation"
   /** A FieldGroup's submit: Enter in its fields raises no onSubmit. */
-  | "form-submit";
+  | "form-submit"
+  /** A VectorCanvas text shape the shaper refused: it is left out. */
+  | "vector-text";
 
-export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch";
+export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch" | "paint";
 
 export interface SkiaDegradation {
   readonly type: "degraded-renderer-capability";
@@ -387,6 +382,7 @@ const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
   "link-activation": "Skia has no link activation, so pressing it opens nothing",
   "form-submit": "Skia has no form submit, so Enter in its fields raises no onSubmit",
+  "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
@@ -395,12 +391,23 @@ export function formatSkiaDegradation(value: SkiaDegradation): string {
       ? `paint recipe "${value.recipe}"`
       : value.missing === "link-activation"
         ? "link"
-        : "submit handler";
+        : value.missing === "form-submit"
+          ? "submit handler"
+          : "text";
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
+}
+
+/** A gap found while painting (a VectorCanvas text the shaper refused). */
+export function skiaPaintDegradation(
+  id: WidgetId,
+  kind: WidgetKind,
+  missing: SkiaMissingCapability,
+): SkiaDegradation {
+  return degradation("paint", id, kind, missing);
 }
 
 export type SkiaDegradationSink = (value: SkiaDegradation) => void;

@@ -24,6 +24,23 @@
     <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
   </entry>
   <entry>
+    <title>One drawing, two renderers: taking VectorCanvas out of the DOM</title>
+    <id>2026-10-07-vector-canvas-two-renderers</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-vector-canvas-two-renderers.md"/>
+    <published>2026-10-07T21:38:17Z</published>
+    <updated>2026-10-07T21:38:17Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="svg"/>
+    <category term="burst"/>
+    <category term="toolkit"/>
+    <summary>Burst&#39;s drawing surface only existed as SVG inside the DOM renderer. Moving its policy into shared code — one SVG encoder, a toolkit text field, a pure hit test — let Skia draw the same scene, and proved it pixel for pixel against the browser.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1539" title="Pull request"/>
+    <link rel="related" href="e416918b-e42e-4c5c-93b8-11dbd8fc7270" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-vector-canvas-two-renderers.md"/>
+  </entry>
+  <entry>
     <title>The window that remembered itself in the wrong place</title>
     <id>2026-10-07-window-state-on-the-semantic-window</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-window-state-on-the-semantic-window.md"/>

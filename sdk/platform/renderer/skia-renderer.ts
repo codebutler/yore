@@ -5461,10 +5461,6 @@ export class SkiaWidgetRenderer
     tree.target.invalidate?.();
   }
 
-  legacyTabStops(_tree: SkiaTree): readonly WidgetId[] {
-    return [];
-  }
-
   releaseSliderCapture(tree: SkiaTree, id: WidgetId, operation: number, pointerId: number): void {
     const capture = tree.captures.get(pointerId);
     if (capture?.id === id && capture.sliderOperation === operation)

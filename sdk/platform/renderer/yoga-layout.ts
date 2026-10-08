@@ -235,11 +235,12 @@ export class YogaLayoutBox {
     // CSS positioning: a box is static unless it says otherwise, so an
     // absolute box is placed against its nearest positioned ancestor (Page's
     // object bar sits in a static layer inside a relative host), not against
-    // whatever its parent happens to be.
+    // whatever its parent happens to be. A sticky box is positioned too (a
+    // DataTable header holds its column's resize strip).
     node.setPositionType(
       layout.position === "absolute" || layout.position === "fixed"
         ? PositionType.Absolute
-        : layout.position === "relative"
+        : layout.position === "relative" || layout.stickyTop !== undefined
           ? PositionType.Relative
           : PositionType.Static,
     );

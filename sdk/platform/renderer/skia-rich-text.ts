@@ -438,7 +438,13 @@ export class SkiaRichText {
     if (sameRect(next, this.#viewport)) return;
     this.#viewport = next;
     if (this.#refusal) return;
-    this.#observe(this.#surface.setViewport(next));
+    // A resize may scroll (the caret is kept in view) without a new
+    // presentation: the selected object's geometry follows.
+    this.#observe(
+      this.#surface.setViewport(next).then(() => {
+        if (!this.#disposed) this.#publishObjectGeometry();
+      }),
+    );
   }
 
   draw(canvas: SkiaCanvas, foreground: InputColor, focused: boolean): void {

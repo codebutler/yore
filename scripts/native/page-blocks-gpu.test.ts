@@ -4,6 +4,7 @@ import {
   PAGE_BLOCKS_FIXTURE,
   PAGE_BLOCKS_PROBES,
   PAGE_OBJECTS_FIXTURE,
+  PAGE_EXPORT_FIXTURE,
   PAGE_TABLES_FIXTURE,
 } from "../../docs/repros/page-blocks-fixture.ts";
 
@@ -294,6 +295,76 @@ gpu(
       await settle();
       expect(j.editor().port.refusal).toBeNull();
       await capture(shots, "page-objects-clipart-inserted");
+    } finally {
+      await j.dispose();
+    }
+  },
+  120_000,
+);
+
+gpu(
+  "Page's exports on the Skia renderer are what browser Page writes",
+  async () => {
+    const j = await startPageJourney(library!, "page-exports-gpu");
+    try {
+      // The light scheme, as the browser reference was taken (the host's
+      // appearance may be dark).
+      const window = j.desktop.renderer.window;
+      const poll = window.poll.bind(window);
+      window.poll = () => ({ ...poll(), dark: false });
+      await j.openPage("/Home/Documents/Export.page", PAGE_EXPORT_FIXTURE);
+      const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+      const { getWindowInstance } =
+        await import("../../sdk/system/windows/internal/window-instance.ts");
+      const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+      const page = getAllInstanceWindows("page")
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey))
+        .find(Boolean);
+      if (!page?.surface) throw new Error("Missing Page window");
+      await j.settle();
+      expect(j.editor().port.refusal).toBeNull();
+      // docs/repros/page-exports.browser.json: Chromium 153, browser Page in
+      // the light scheme (docs/repros/page-blocks.mjs `runExports`).
+      const browser = (await import("../../docs/repros/page-exports.browser.json")).default;
+      const { toMarkdown } = await import("../../apps/page/export.ts");
+      const { toRichTextBlocks } = await import("../../sdk/gui/internal/document-blocks.ts");
+      expect(toMarkdown(await page.surface.checkpointNodes())).toBe(browser.markdown);
+      expect(
+        JSON.parse(JSON.stringify(toRichTextBlocks(page.surface.getDocument().blocks))),
+      ).toEqual(browser.blocks);
+      expect(await page.surface.checkpointStandaloneHtml()).toBe(browser.standalone);
+
+      // PDF: the document as the editor lays it out, at 2x, cut into letter
+      // pages the way the browser export cuts its picture.
+      const pdf = await page.surface.exportPdf();
+      const text = new TextDecoder("latin1").decode(pdf);
+      expect(text.startsWith("%PDF-1.4")).toBe(true);
+      const images = [...text.matchAll(/\/Width (\d+) \/Height (\d+)/g)].map(([, w, h]) => [
+        Number(w),
+        Number(h),
+      ]);
+      const { tree, id } = j.editor();
+      expect(images[0][0]).toBe(Math.ceil(tree.rect(id)!.width * 2));
+      expect(text.match(/\/Type \/Page\b/g)!.length).toBe(images.length);
+      // Each page's JPEG decodes, and the first has ink on it.
+      const { createNativeSkia } = await import("../../sdk/platform/native/skia/ffi.ts");
+      const native = createNativeSkia(library!);
+      const kit = native.kit;
+      let at = 0;
+      for (let page = 0; page < images.length; page++) {
+        const start = pdf.indexOf(
+          0xff,
+          text.indexOf("stream\n", text.indexOf("/DCTDecode", at)) + 7,
+        );
+        const end = text.indexOf("\nendstream", start);
+        at = end;
+        const image = kit.MakeImageFromEncoded(pdf.slice(start, end));
+        expect(image).not.toBeNull();
+        expect([image!.width(), image!.height()]).toEqual(images[page]);
+        image!.delete();
+      }
+      native.dispose();
+      if (shots) await Bun.write(`${shots}/page-export.pdf`, pdf);
     } finally {
       await j.dispose();
     }

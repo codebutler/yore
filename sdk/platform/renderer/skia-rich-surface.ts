@@ -355,6 +355,28 @@ export class SkiaRichSurface {
     }
   }
 
+  /** The presented document's size, or null before the first layout. */
+  documentSize(): { readonly width: number; readonly height: number } | null {
+    this.#check();
+    const view = this.#presentation.view;
+    return view ? { width: view.layout.width, height: view.layout.height } : null;
+  }
+
+  /** The presented document alone (no selection, caret or scroll), its top
+   *  left at `x`, `y`, the rows `visible` covers: an export's picture. */
+  drawDocument(
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    visible: { readonly top: number; readonly bottom: number },
+  ): void {
+    this.#check();
+    const view = this.#presentation.view;
+    if (!view) throw new Error("Rich document export requires a presented layout");
+    view.layout.drawBackground(this.kit, canvas, x, y, visible);
+    view.layout.draw(canvas, x, y, visible, this.kit);
+  }
+
   draw(
     canvas: SkiaCanvas,
     caretColor: InputColor,

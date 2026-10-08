@@ -34,6 +34,7 @@ export async function runDomWindowCommitFocusOrderContract() {
     attention: false,
     offDesktop: false,
     pinned: false,
+    unsaved: false,
   });
   const initial = attachment.prepareProjection(
     { id: "commit-focus-order", revision: 1, expectedAcceptedRevision: 0, state: state(true) },
@@ -192,6 +193,7 @@ export function runDomWindowLegacyReleaseContract() {
     attention: false,
     offDesktop: false,
     pinned: false,
+    unsaved: false,
     ...changes,
   });
   tree = renderer.mount(root.snapshot(), host, events, inputs);
@@ -274,6 +276,7 @@ export function runIntegratedDomWindowFrameProjectionContract() {
     attention: false,
     offDesktop: false,
     pinned: false,
+    unsaved: false,
     ...changes,
   });
   const project = (revision, expectedAcceptedRevision, value) => {
@@ -370,6 +373,7 @@ export async function runDomWindowFrameProjectionContract() {
     attention: false,
     offDesktop: false,
     pinned: false,
+    unsaved: false,
     ...changes,
   });
   const prepare = (revision, expectedAcceptedRevision, value) =>

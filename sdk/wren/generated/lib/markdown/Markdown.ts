@@ -7,8 +7,7 @@ import { t } from "../../../bindings/types.ts";
 export const Markdown = defineService("Markdown", {
   module: "lib/markdown",
   wire: "lib/markdown.Markdown",
-  description:
-    "Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.",
+  description: "Markdown to HTML for exported documents, served pages and HTML readers.",
   docs: 'GitHub-flavoured: tables, fenced code, task lists and autolinks. `toHtml`\nconverts; `page` (or `pageDocument`) wraps the result in the desktop\'s\ndocument look, for a web view or a page a program serves.\n\n```wren\nimport "lib/markdown" for Markdown\nSystem.print(Markdown.toHtml("# Hi").trim()) //> <h1>Hi</h1>\nSystem.print(Markdown.escapeHtml("a < b")) //> a &lt; b\n```',
   constants: {
     MARKDOWN_CSS: constant(
@@ -32,6 +31,11 @@ export const Markdown = defineService("Markdown", {
     toHtml: method({ md: t.string }, t.string, "Markdown text as HTML.", {
       docs: 'Raw HTML in the text passes through, so show the result in a web view\n(which cannot run its scripts), not as trusted markup.\n\n```wren\nimport "lib/markdown" for Markdown\nSystem.print(Markdown.toHtml("**bold** and `code`").trim())\n//> <p><strong>bold</strong> and <code>code</code></p>\n```',
     }),
+    markdownContainsHtml: method(
+      { md: t.string },
+      t.bool,
+      "Whether Markdown contains authored HTML requiring a sandboxed HTML reader. Includes inline tags; ignores comments, code and escaped markup.",
+    ),
     page: method(
       { bodyHtml: t.string, extraCss: t.optional(t.string) },
       t.string,

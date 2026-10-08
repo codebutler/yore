@@ -4,9 +4,12 @@ import { closeSessionDatabases } from "../sdk/system/database.ts";
 import { retireBrowserServiceStorage } from "../sdk/platform/browser-service-storage.ts";
 import { closeDiskJournalDatabases } from "../sdk/system/files/internal/disk-journal-store.ts";
 import { releaseBrowserStorage, releaseBrowserServiceStorage } from "./bootstrap-storage.ts";
+// Importing it binds the browser worker host (workers.md: the worker capability).
+import { releaseBrowserWorkers } from "./bootstrap-workers.ts";
 
-/** The browser's storage, identity and file bindings, in release order. Every
- * browser desktop (DOM or canvas renderer) releases them after its own owners. */
+/** The browser's storage, identity, file and worker bindings, in release
+ * order. Every browser desktop (DOM or canvas renderer) releases them after
+ * its own owners. */
 export const BROWSER_HOST_RELEASES: ReadonlyArray<() => void | Promise<void>> = [
   retireBrowserServiceStorage,
   closeSessionDatabases,
@@ -15,6 +18,7 @@ export const BROWSER_HOST_RELEASES: ReadonlyArray<() => void | Promise<void>> = 
   releaseBrowserFiles,
   releaseBrowserServiceStorage,
   releaseBrowserStorage,
+  releaseBrowserWorkers,
 ];
 
 /** Run every step; one failure never skips the rest. */

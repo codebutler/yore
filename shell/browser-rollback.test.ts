@@ -145,7 +145,7 @@ const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
 for (const path of ["shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
-  "shell/bsod.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
+  "shell/bootstrap-pdf.ts", "shell/bsod.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});
 let finishDispose;

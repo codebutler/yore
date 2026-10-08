@@ -2,7 +2,7 @@
 // (available in the browser and under bun), so this module imports cleanly
 // headless.
 
-import { canUseBackgroundWorker } from "../../../platform/lifecycle.ts";
+import { workerHost } from "../../../platform/worker-host.ts";
 
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
 export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {
@@ -164,10 +164,9 @@ export async function sha256HexOfBlob(
 
 /**
  * Streaming sha256 of a Blob, run in a Worker so the tens-of-seconds of pure-JS
- * hashing for a multi-GB disc don't jank the desktop (#397). Falls back to the
- * in-thread path on any environment without a usable module Worker (bun test /
- * non-DOM callers) or if the worker fails — the fallback recomputes the same
- * digest, so correctness is never at stake, only smoothness.
+ * hashing for a multi-GB disc don't jank the desktop (#397). Each desktop host
+ * supplies module workers. Failures reject instead of silently moving expensive
+ * computation back onto the calling thread.
  * @param {Blob} blob
  * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} [opts]
  * @returns {Promise<string>}
@@ -176,16 +175,7 @@ export async function sha256HexOfBlobOffThread(
   blob: Blob,
   opts: { onProgress?: (done: number, total: number) => void; sliceBytes?: number } = {},
 ): Promise<string> {
-  // Only reach for a Worker on the browser main thread; bun test and other
-  // non-DOM hosts take the synchronous in-module path.
-  if (canUseBackgroundWorker()) {
-    try {
-      return await sha256HexInWorker(blob, opts);
-    } catch {
-      // fall through to the in-thread hash on any worker failure
-    }
-  }
-  return sha256HexOfBlob(blob, opts);
+  return sha256HexInWorker(blob, opts);
 }
 
 /**
@@ -193,32 +183,36 @@ export async function sha256HexOfBlobOffThread(
  * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} opts
  * @returns {Promise<string>}
  */
-function sha256HexInWorker(
+async function sha256HexInWorker(
   blob: Blob,
   {
     onProgress,
     sliceBytes,
   }: { onProgress?: (done: number, total: number) => void; sliceBytes?: number } = {},
 ): Promise<string> {
-  const worker = new Worker(new URL("./sha256-worker.ts", import.meta.url), { type: "module" });
-  return new Promise((resolve, reject) => {
-    worker.onmessage = (e) => {
-      const msg = e.data || {};
-      if (msg.type === "progress") onProgress?.(msg.done, msg.total);
-      else if (msg.type === "done") {
-        worker.terminate();
-        resolve(msg.hex);
-      } else if (msg.type === "error") {
-        worker.terminate();
-        reject(new Error(msg.message));
-      }
-    };
-    worker.onerror = (e) => {
-      worker.terminate();
-      reject(new Error(e.message || "sha256 worker error"));
-    };
-    worker.postMessage({ blob, sliceBytes });
-  });
+  const owned = workerHost().createModuleWorker(new URL("./sha256-worker.ts", import.meta.url));
+  const { worker, signal } = owned;
+  try {
+    return await new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      worker.onmessage = (e) => {
+        const msg = e.data || {};
+        if (msg.type === "progress") onProgress?.(msg.done, msg.total);
+        else if (msg.type === "done") {
+          resolve(msg.hex);
+        } else if (msg.type === "error") {
+          reject(new Error(msg.message));
+        }
+      };
+      worker.onerror = (e) => {
+        reject(new Error(e.message || "sha256 worker error"));
+      };
+      worker.postMessage({ blob, sliceBytes });
+    });
+  } finally {
+    await owned.dispose();
+  }
 }
 
 /**

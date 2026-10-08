@@ -24,7 +24,6 @@ import { desktopEffects } from "../platform/renderer/desktop-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
 import { computed, effect, signal, type Signal } from "../std/signal.ts";
 import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
-import { semanticWindowHandle } from "./windows/internal/semantic-window.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export const NUM_DESKTOPS = 4;
@@ -35,15 +34,14 @@ let workspaces = new WeakMap<Window, number>();
 let sessionRevision = 0;
 
 function workspaceOf(win: Window) {
-  return workspaces.get(win) ?? semanticWindowHandle(win)?.workspace() ?? current;
+  return workspaces.get(win) ?? current;
 }
 
 // Windows with no explicit workspace stick to whatever desktop is current —
 // stamp them so a later switch leaves them behind correctly.
 function stampUnassigned() {
   for (const win of listSemanticWindows()) {
-    if (!workspaces.has(win))
-      workspaces.set(win, semanticWindowHandle(win)?.workspace() ?? current);
+    if (!workspaces.has(win)) workspaces.set(win, current);
   }
 }
 
@@ -71,7 +69,6 @@ export function isDesktopSwitching() {
 // Move a window to another desktop (used by the window context menu / drag).
 export function moveWindowToDesktop(win: Window, index: number) {
   workspaces.set(win, index);
-  semanticWindowHandle(win)?.setWorkspace(index);
   windowSystem(win).applyFrameState({ offDesktop: index !== current });
   busEmit(TOPIC_WINDOWS_CHANGED);
 }

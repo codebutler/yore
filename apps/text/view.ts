@@ -17,6 +17,8 @@ import {
   SplitView,
   CodeEditor,
   WebView,
+  MarkdownView,
+  markdownDocument,
   ShareStatus,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -38,6 +40,7 @@ import {
   wordsLabel,
   charsLabel,
   type StatusCounts,
+  type TextPreview,
 } from "./text-model.ts";
 
 export interface TextViewOpts {
@@ -59,8 +62,8 @@ export interface TextViewHandle {
   editor: CodeEditor;
   /** Update the three statusbar counters. */
   setStatus(counts: StatusCounts): void;
-  /** Set the preview iframe's rendered HTML. */
-  setPreviewHtml(html: string): void;
+  /** Set the semantic Markdown document or sandboxed HTML preview. */
+  setPreview(preview: TextPreview): void;
   /** Show/hide the preview pane (and its divider). */
   setPreviewVisible(visible: boolean): void;
   /** Show/hide the preview-toggle eye (only previewable files show it). */
@@ -103,20 +106,28 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .onUserEdit(opts.onUserEdit)
     .onSelectionChange(opts.onSelectionChange);
 
-  // Sandboxed preview: the empty sandbox neutralizes an .html file's <script>
-  // so it can't run against the app; srcdoc is driven by setPreviewHtml.
-  const previewPane = new Box().flexCol().grow().minW(0);
-  let previewFrame: WebView | null = null;
-  let previewHtml = "";
+  const previewPane = new Box().flexCol().grow().minW(0).minH(0);
+  let preview: TextPreview | null = null;
+  let markdown: MarkdownView | null = null;
+  let frame: WebView | null = null;
   const realizePreview = () => {
-    if (!previewFrame) {
-      previewFrame = new WebView()
-        .sandbox("")
-        .grow()
-        .minW(0)
-        .background(bgWindow())
-        .document(previewHtml);
-      previewPane.child(previewFrame);
+    if (!preview) return;
+    if (preview.kind === "md") {
+      if (!markdown) {
+        for (const child of previewPane.childNodes.slice()) child.dispose();
+        frame = null;
+        markdown = new MarkdownView();
+        previewPane.replaceChildren([new Box().grow().minH(0).scrollY().child(markdown)]);
+      }
+      markdown.document(markdownDocument(preview.source));
+    } else {
+      if (!frame) {
+        for (const child of previewPane.childNodes.slice()) child.dispose();
+        markdown = null;
+        frame = new WebView().sandbox("").grow().minW(0).background(bgWindow());
+        previewPane.replaceChildren([frame]);
+      }
+      frame.document(preview.html);
     }
   };
 
@@ -167,9 +178,9 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       words.text(wordsLabel(c));
       chars.text(charsLabel(c));
     },
-    setPreviewHtml: (html) => {
-      previewHtml = html;
-      previewFrame?.document(html);
+    setPreview: (value) => {
+      preview = value;
+      if (previewVisible.get()) realizePreview();
     },
     setPreviewVisible: (v) => {
       if (v) realizePreview();

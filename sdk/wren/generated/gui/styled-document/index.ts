@@ -2,17 +2,25 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { bindShape, type AnyDesc } from "../../../bindings/define.ts";
+import { DocumentInline } from "./DocumentInline.ts";
 import { Block } from "./Block.ts";
 import { StyledDocument } from "./StyledDocument.ts";
 import { BlockSpacing } from "./BlockSpacing.ts";
 import { ListItem, shape_Block } from "./ListItem.ts";
 import { BlockFloat } from "./BlockFloat.ts";
 bindShape(shape_Block, Block);
-export { Block, StyledDocument, BlockSpacing, ListItem, BlockFloat };
+export { DocumentInline, Block, StyledDocument, BlockSpacing, ListItem, BlockFloat };
 
-/** `import "gui/styled-document" for Block, StyledDocument, BlockSpacing, ListItem, BlockFloat` */
+/** `import "gui/styled-document" for DocumentInline, Block, StyledDocument, BlockSpacing, ListItem, BlockFloat` */
 export const MODULE = {
   path: "gui/styled-document",
   file: "sdk/gui/styled-document.ts",
-  descriptors: [Block, StyledDocument, BlockSpacing, ListItem, BlockFloat] as readonly AnyDesc[],
+  descriptors: [
+    DocumentInline,
+    Block,
+    StyledDocument,
+    BlockSpacing,
+    ListItem,
+    BlockFloat,
+  ] as readonly AnyDesc[],
 } as const;

@@ -9,7 +9,6 @@ import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
-import { semanticWindowHandle } from "./semantic-window.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 interface DockState {
@@ -37,7 +36,6 @@ function dock(win: Window): DockState {
 }
 function setDock(win: Window, target: string, side: string, align?: string): void {
   Object.assign(dock(win), { target, side }, align ? { align } : {});
-  semanticWindowHandle(win)?.setDock(target, side, align);
 }
 function setDetached(win: Window, detached: boolean): void {
   win.appearance({ detached });
@@ -242,7 +240,10 @@ function coverEdge(win: Window, side: string | null): void {
     widgetKernel(frame).paint({ [old.key]: old.prior });
     coveredEdges.delete(win);
   }
-  if (key && !widgetKernel(frame).state.content.windowFrame?.mobile) {
+  // The one realization of a covered edge for every renderer: the frame's own
+  // retained border paint. (A mobile cluster's separator still draws its top
+  // rule over this — the DOM keeps that one as a mobile style.)
+  if (key) {
     coveredEdges.set(win, { key, prior: widgetKernel(frame).state.paint[key] });
     // Retained paint takes a ThemeColor, not a Color.
     widgetKernel(frame).paint({
@@ -289,7 +290,6 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
     cursor = Math.max(cursor, b);
   }
   coverEdge(child, cursor >= end - 2 ? side : null);
-  semanticWindowHandle(child)?.setEdgeCovered(cursor >= end - 2);
 }
 function fitColumnHeight(child: Window, all: Window[]): void {
   if (!dock(child).fitHeight) return;
@@ -376,8 +376,7 @@ export function bindClusterDrag(frame: Window): void {
           frame,
           starts.map((s) => s.frame),
         );
-        for (const s of starts)
-          if (s.frame !== frame) semanticWindowHandle(s.frame)?.setDragVisual("dragging");
+        for (const s of starts) if (s.frame !== frame) windowSystem(s.frame).setCarried("carried");
       }
       if (event.type === "drag-move" && starts)
         for (const s of starts)
@@ -398,10 +397,10 @@ export function bindClusterDrag(frame: Window): void {
         for (const s of captured) {
           if (s.frame !== frame) {
             s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
-            semanticWindowHandle(s.frame)?.setDragVisual("settling");
+            windowSystem(s.frame).setCarried("settling");
             s.frame.own(
               widgetKernel(s.frame).environment!.services.scheduler.delay(200, () =>
-                semanticWindowHandle(s.frame)?.clearSettlingVisual(),
+                windowSystem(s.frame).setCarried(null),
               ),
             );
           }
@@ -419,8 +418,7 @@ export function bindClusterDrag(frame: Window): void {
         for (const s of captured)
           if (s.frame !== frame) {
             windowAnimationState(s.frame).snapRegion = null;
-            semanticWindowHandle(s.frame)?.setFlags({ snapped: false });
-            semanticWindowHandle(s.frame)?.emitGeomSettled();
+            windowSystem(s.frame).settleGeometry();
           }
       }
     }),

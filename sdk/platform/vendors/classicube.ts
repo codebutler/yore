@@ -3,7 +3,7 @@
 // wiring, texture-pack URLs, and engine teardown stay here.
 
 import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-factories.ts";
 
 const VENDOR = new URL("../../../vendor/classicube/", import.meta.url).href;
 

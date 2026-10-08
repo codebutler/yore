@@ -5,10 +5,7 @@ import { stat, write } from "../../system/files.ts";
 import { mimeForName } from "../../system/files/internal/mime.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
-import type {
-  GeckoSaveRequest,
-  GeckoSaveTarget,
-} from "../../platform/renderer/engine-surface-contract.ts";
+import type { GeckoSaveRequest, GeckoSaveTarget } from "../../platform/vendors/gecko-contract.ts";
 
 export async function chooseSave(
   request: GeckoSaveRequest,

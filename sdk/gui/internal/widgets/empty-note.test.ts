@@ -2,6 +2,7 @@
 // text, then a note that shows exactly while the widget has nothing.
 
 import { describe, expect, test } from "bun:test";
+import { bindPdfEngine } from "../../../platform/pdf.ts";
 import { CardTable } from "../../card-table.ts";
 import { DataTable } from "./data-table.ts";
 import { makeDesignSurface } from "./design-surface.ts";
@@ -111,6 +112,8 @@ describe("a record-driven widget's empty note", () => {
   });
 
   test("PdfThumbnails follows its PdfPages: shown until a document is open", () => {
+    // An engine whose documents never finish opening: the note follows `open`.
+    const release = bindPdfEngine({ open: () => new Promise(() => {}) });
     const pdf = new PdfPages();
     const thumbs = new PdfThumbnails().empty("No document").pages(pdf);
     expect(shown(thumbs)).toBe("No document");
@@ -119,5 +122,6 @@ describe("a record-driven widget's empty note", () => {
     expect(shown(pdf.empty("No document"))).toBeNull();
     pdf.close();
     expect(shown(thumbs)).toBe("No document");
+    release();
   });
 });

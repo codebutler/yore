@@ -129,9 +129,19 @@ export class RichEditingWorker {
                   throw new Error("Invalid rich worker font state");
                 if (
                   !value.paragraphFormat ||
-                  ![null, "P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(
-                    value.paragraphFormat.tag,
-                  ) ||
+                  ![
+                    null,
+                    "P",
+                    "DIV",
+                    "PRE",
+                    "BLOCKQUOTE",
+                    "H1",
+                    "H2",
+                    "H3",
+                    "H4",
+                    "H5",
+                    "H6",
+                  ].includes(value.paragraphFormat.tag) ||
                   ![null, "left", "right", "center", "justify"].includes(
                     value.paragraphFormat.alignment,
                   )

@@ -334,6 +334,9 @@ export interface WindowFrameProjectionState {
   readonly offDesktop: boolean;
   readonly taskButtonHidden: boolean;
   readonly pinned: boolean;
+  /** The window holds changes saved nowhere yet (an edited draft): its close
+   *  control carries the unsaved mark and closing it asks first. */
+  readonly unsaved: boolean;
 }
 
 export type WindowFramePresentationPart = Extract<
@@ -469,12 +472,19 @@ export type WindowFramePositionClamp = (
 /** A live policy source, sampled for each gesture step. */
 export type WindowFrameBooleanSource = () => boolean;
 
+/** How a group member moved by another window's drag presents its motion. */
+export type WindowCarriedPhase = "carried" | "settling";
+
 /** Commands a renderer can execute for the frame host. */
 export type WindowFrameCommand =
   | { readonly type: "configure"; readonly identity: WindowFrameIdentity }
   | { readonly type: "set-appearance"; readonly appearance: WindowFrameAppearance }
   | { readonly type: "set-owner"; readonly ownerId: number | null }
   | { readonly type: "detach" }
+  /** A group member moved by another window's drag: "carried" while that drag
+   *  runs (it follows with no transition), "settling" for the glide into its
+   *  final place, null once settled. */
+  | { readonly type: "set-carried"; readonly phase: WindowCarriedPhase | null }
   | { readonly type: "set-geometry"; readonly geometry: WindowFrameGeometry }
   | {
       readonly type: "move-to";

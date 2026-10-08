@@ -1,12 +1,10 @@
-// Markdown → HTML rendering, shared by Surf (file viewer) and Text (live
-// preview panel). Backed by the vendored `marked` (GFM: tables, fenced
+// Standalone Markdown → HTML documents for export and served web pages. Backed by the vendored `marked` (GFM: tables, fenced
 // code, task lists, autolinks). Pure string in, string out — no DOM, no
 // storage — so it imports cleanly under `bun test`. Output is rendered
 // into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
 // execute and no separate sanitizer is needed.
 
-import { marked } from "../../../../vendor/marked/marked.mjs";
-import { SCROLLBAR_CSS } from "./base-styles.ts";
+import { marked } from "../../../vendor/marked/marked.mjs";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -25,9 +23,19 @@ export function mdToHtml(md: string) {
   return marked.parse(md ?? "") as string;
 }
 
+/** HTML tokens require an HTML reader, including inline tags and nested blocks.
+ * Code, escaped tags and autolinks are not HTML tokens. */
+export function markdownContainsHtml(md: string): boolean {
+  let found = false;
+  marked.walkTokens(marked.lexer(md ?? ""), (token: { type: string; raw: string }) => {
+    if (token.type === "html" && token.raw.replace(/<!--[\s\S]*?-->/g, "").trim()) found = true;
+  });
+  return found;
+}
+
 // The markdown content stylesheet for the sandboxed-iframe document
-// (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): Text preview,
-// Surf, Spin and Beacon, which render user/remote content. In-process
+// (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): HTML readers,
+// Surf, Spin and HTML articles, which render user/remote content. In-process
 // documents (Help) use the toolkit's MarkdownView instead, whose default
 // `DOCUMENT_LOOK` (sdk/gui/internal/widgets/markdown-view.ts) carries these
 // same metrics as typed values — keep the two in step.
@@ -169,7 +177,6 @@ ${
     : `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/fonts.css">
 <link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">`
 }
-<style>${SCROLLBAR_CSS}</style>
 <style>
   html, body { margin: 0; padding: 0; }
 ${MARKDOWN_CSS}
@@ -194,4 +201,12 @@ export function isHtmlPath(path: string) {
 // already run server-side by the time we get here, so this is pure display.
 export function wrapPageDoc(body: string, { html = false } = {}) {
   return wrapMarkdownHtml(html ? body : mdToHtml(body));
+}
+
+export function renderWebDocument(body: string, path: string, title = ""): string {
+  if (isHtmlPath(path) && /^\s*<(!doctype\b|html\b)/i.test(body)) return body;
+  return wrapMarkdownHtml(isHtmlPath(path) ? body : mdToHtml(body), "", {
+    fonts: `/.yore/fonts.css`,
+    title,
+  });
 }

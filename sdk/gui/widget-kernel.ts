@@ -315,6 +315,7 @@ const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze(
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,
+  unsaved: false,
 });
 
 function leftoverWindowStateTransition(): MountedWindowStateTransition {
@@ -406,6 +407,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
+  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -449,12 +451,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "flash-open-file") return "flashOpenFile";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
-  if (type === "pdf-load") return "pdfLoad";
-  if (type === "pdf-load-error") return "pdfLoadError";
-  if (type === "pdf-password") return "pdfPassword";
-  if (type === "pdf-page") return "pdfPage";
-  if (type === "pdf-zoom") return "pdfZoom";
-  if (type === "pdf-find") return "pdfFind";
+  if (type === "pdf-page-highlight") return "pdfPageHighlight";
   if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
@@ -907,6 +904,13 @@ export class WidgetNode {
     return this.#on("web-view-message", handler, phase);
   }
 
+  protected onEngineSurfaceOverlayEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-overlay", handler, phase);
+  }
+
   protected onEngineSurfaceStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1103,46 +1107,11 @@ export class WidgetNode {
     return this.#on("flash-state", handler, phase);
   }
 
-  protected onPdfLoadEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load" }>>,
+  protected onPdfPageHighlightEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page-highlight" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("pdf-load", handler, phase);
-  }
-
-  protected onPdfLoadErrorEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load-error" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-load-error", handler, phase);
-  }
-
-  protected onPdfPasswordEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-password" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-password", handler, phase);
-  }
-
-  protected onPdfPageEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-page", handler, phase);
-  }
-
-  protected onPdfZoomEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-zoom" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-zoom", handler, phase);
-  }
-
-  protected onPdfFindEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-find" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-find", handler, phase);
+    return this.#on("pdf-page-highlight", handler, phase);
   }
 
   protected onCanvasWorkerFrameEvent(
@@ -1699,6 +1668,15 @@ export class WidgetNode {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to", id: this.id, left, top });
+    return this;
+  }
+
+  /** Scrolls the widget's content to left, top, animated where the renderer
+   *  can animate it. */
+  protected scrollSmoothlyTo(left: number, top: number): this {
+    if (!live(this)) return this;
+    if (!this._root) throw new Error("widget is not mounted");
+    this._root.command({ type: "scroll-to", id: this.id, left, top, smooth: true });
     return this;
   }
 
@@ -2438,6 +2416,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       offDesktop: false,
       taskButtonHidden: frame.noTaskButton ?? false,
       pinned: frame.sticky ?? false,
+      unsaved: false,
     });
   }
 
@@ -3676,6 +3655,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#focusRelease = null;
   }
 
+  restoreFocus = (id: WidgetId): boolean => this.#requestFocus(id, false);
+
   ownsFocus = (id: WidgetId): boolean => {
     const target = this.#find(id);
     return Boolean(target && target._root === this && target.lifecycle === "mounted");
@@ -4749,12 +4730,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           : response;
       if (stopsPropagation(response)) return response;
     }
-    // A styled-text link nobody handled opens through the desktop's URL
-    // handler (sdk/gui/styled-text.ts `Run.link`).
+    // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&
       response.type === "ignored" &&
-      widgetKernel(target).state.content.styledText?.links.some((link) => link.href === event.href)
+      (widgetKernel(target).state.content.styledText?.links.some(
+        (link) => link.href === event.href,
+      ) ||
+        widgetKernel(target).state.content.externalHref === event.href)
     ) {
       widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };

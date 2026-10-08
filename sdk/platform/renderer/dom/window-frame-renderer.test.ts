@@ -1,4 +1,5 @@
-import { FRAME_CONTROL_PATHS } from "../frame-defaults.ts";
+import { FRAME_CONTROL_PATHS, FRAME_UNSAVED_CLOSE } from "../frame-defaults.ts";
+import { cssColor } from "./css-color.ts";
 import { FRAME_RESIZE_GRIP } from "./frame-grip.ts";
 import { WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 import { expect, test } from "bun:test";
@@ -21,8 +22,11 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.maximize));
   expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
   expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] .yore-close");
-  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 28%, var(--bg-button)) !important");
-  expect(WINDOW_FRAME_CSS).toContain("rgb(200, 60, 60) 38%, var(--bg-button)) !important");
+  // The unsaved mark is the shared value Skia paints too.
+  expect(WINDOW_FRAME_CSS).toContain(`${cssColor(FRAME_UNSAVED_CLOSE.background)} !important`);
+  expect(WINDOW_FRAME_CSS).toContain(
+    `${cssColor(FRAME_UNSAVED_CLOSE.pressedBackground)} !important`,
+  );
   expect(WINDOW_FRAME_CSS).toContain("[data-yore-frame-projected-hidden]");
   expect(WINDOW_FRAME_CSS).toContain("opacity: 0 !important");
   expect(WINDOW_FRAME_CSS).toContain("pointer-events: none !important");

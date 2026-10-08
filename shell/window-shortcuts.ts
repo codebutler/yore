@@ -17,7 +17,7 @@ import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function activeWindow() {
   // Read the active presentation flag, matching the old `.active` query.
-  // `activeWindowHandle()` intentionally follows focus history and may still
+  // `activeSemanticWindow()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
   return listSemanticWindows().find((w) => windowSystem(w).frameState().active) ?? null;
 }

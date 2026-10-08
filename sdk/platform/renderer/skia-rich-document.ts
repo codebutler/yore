@@ -4,7 +4,7 @@ import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -31,6 +31,63 @@ export interface RichParagraphPlan {
   readonly collapseEmpty?: boolean;
   readonly insetLeft: number;
   readonly insetRight: number;
+  /** Inline highlights, painted behind their runs' glyphs only (the font's
+   * ascent to descent, as the browser paints an inline box's background). */
+  readonly backgrounds?: readonly RichParagraphBackground[];
+}
+export interface RichParagraphBackground {
+  readonly start: number;
+  readonly end: number;
+  readonly color: InputColor;
+}
+
+/** Box paint a document layout adds around its paragraphs: block
+ * backgrounds and borders behind the text, list markers in front of it. */
+export type RichBoxPaint =
+  | {
+      readonly kind: "rect";
+      readonly layer: "background" | "foreground";
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+      readonly color: InputColor;
+    }
+  | {
+      readonly kind: "oval";
+      readonly layer: "foreground";
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+      readonly color: InputColor;
+      /** A stroke width draws a ring centred on the rect's edge. */
+      readonly stroke?: number;
+    }
+  | {
+      readonly kind: "text";
+      readonly layer: "foreground";
+      readonly paragraph: SkiaRichParagraph;
+      readonly left: number;
+      readonly top: number;
+    };
+
+/** One shaped paragraph as a layout sees it before placing it. */
+export interface RichShapedParagraph {
+  readonly paragraph: SkiaRichParagraph;
+  readonly plan: RichParagraphPlan;
+}
+
+/** Where a layout put the shaped paragraphs (in plan order), the document's
+ * height, and the box paint it adds. Text paints pass to the document, which
+ * disposes them with itself. */
+export interface RichArrangement {
+  readonly tops: readonly number[];
+  /** Per paragraph: false for an empty block with no line box (it keeps a
+   * structural caret but takes no height). */
+  readonly lineBoxes: readonly boolean[];
+  readonly height: number;
+  readonly paints: readonly RichBoxPaint[];
 }
 
 interface Block {
@@ -82,6 +139,7 @@ export class SkiaRichDocument {
     private readonly blocks: readonly Block[],
     private readonly source?: RichDocumentSource,
     readonly missingFamilies: readonly string[] = Object.freeze([]),
+    private readonly paints: readonly RichBoxPaint[] = Object.freeze([]),
   ) {}
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
@@ -144,6 +202,10 @@ export class SkiaRichDocument {
     signal: AbortSignal,
     source?: RichDocumentSource,
     missingFamilies: readonly string[] = [],
+    arrange?: (
+      shaped: readonly RichShapedParagraph[],
+      signal: AbortSignal,
+    ) => Promise<RichArrangement>,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
@@ -190,9 +252,8 @@ export class SkiaRichDocument {
       )
         throw new RangeError("Invalid rich paragraph placement");
     }
-    const blocks: Block[] = [];
-    let top = 0;
-    let contentWidth = width;
+    const shaped: RichShapedParagraph[] = [];
+    let paints: readonly RichBoxPaint[] = [];
     try {
       for (const plan of captured) {
         const paragraph = await SkiaRichParagraph.prepare(
@@ -206,17 +267,74 @@ export class SkiaRichDocument {
           signal,
           plan.whitespace,
           plan.hardBreaks,
+          plan.backgrounds,
         );
-        top += plan.gapBefore;
-        const height = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
-        blocks.push({ paragraph, left: plan.insetLeft, top, end: plan.source.length, height });
-        top += height + (plan.gapAfter ?? 0);
-        contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
+        shaped.push({ paragraph, plan });
       }
       if (signal.aborted) throw signal.reason;
-      return new SkiaRichDocument(contentWidth, top, blocks, source, capturedMissing);
+      let tops: number[];
+      let heights: number[];
+      let height: number;
+      if (arrange) {
+        const arrangement = await arrange(Object.freeze([...shaped]), signal);
+        paints = arrangement.paints;
+        if (signal.aborted) throw signal.reason;
+        if (
+          arrangement.tops.length !== shaped.length ||
+          arrangement.lineBoxes.length !== shaped.length ||
+          ![...arrangement.tops, arrangement.height].every(Number.isFinite)
+        )
+          throw new RangeError("Invalid rich document arrangement");
+        tops = [...arrangement.tops];
+        heights = shaped.map(({ paragraph }, index) =>
+          arrangement.lineBoxes[index] ? paragraph.height : 0,
+        );
+        height = arrangement.height;
+      } else {
+        tops = [];
+        heights = [];
+        let top = 0;
+        for (const { paragraph, plan } of shaped) {
+          top += plan.gapBefore;
+          const value = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
+          tops.push(top);
+          heights.push(value);
+          top += value + (plan.gapAfter ?? 0);
+        }
+        height = top;
+      }
+      let contentWidth = width;
+      const blocks = shaped.map(({ paragraph, plan }, index) => {
+        contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
+        return {
+          paragraph,
+          left: plan.insetLeft,
+          top: tops[index],
+          end: plan.source.length,
+          height: heights[index],
+        };
+      });
+      return new SkiaRichDocument(
+        contentWidth,
+        height,
+        blocks,
+        source,
+        capturedMissing,
+        Object.freeze([...paints]),
+      );
     } catch (error) {
-      release(blocks, [error]);
+      const errors: unknown[] = [error];
+      for (const item of paints)
+        if (item.kind === "text")
+          try {
+            item.paragraph.dispose();
+          } catch (failure) {
+            errors.push(failure);
+          }
+      release(
+        shaped.map(({ paragraph }) => ({ paragraph, left: 0, top: 0, end: 0, height: 0 })),
+        errors,
+      );
       throw error;
     }
   }
@@ -429,18 +547,97 @@ export class SkiaRichDocument {
     return { point: source.point({ block, offset }, direction), affinity: direction };
   }
 
-  draw(canvas: SkiaCanvas, x: number, y: number, viewport: { top: number; bottom: number }): void {
+  #drawPaints(
+    kit: SkiaApi,
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+    layer: "background" | "foreground",
+  ): void {
+    const paint = new kit.Paint();
+    try {
+      for (const item of this.paints) {
+        if (item.layer !== layer) continue;
+        if (item.kind === "text") {
+          if (item.top <= viewport.bottom && item.top + item.paragraph.height >= viewport.top)
+            item.paragraph.draw(canvas, x + item.left, y + item.top);
+          continue;
+        }
+        if (item.top > viewport.bottom || item.top + item.height < viewport.top) continue;
+        paint.setColor(item.color);
+        const rect = kit.LTRBRect(
+          x + item.left,
+          y + item.top,
+          x + item.left + item.width,
+          y + item.top + item.height,
+        );
+        if (item.kind === "rect") {
+          paint.setStyle(kit.PaintStyle.Fill);
+          canvas.drawRect(rect, paint);
+        } else {
+          paint.setAntiAlias(true);
+          if (item.stroke) {
+            paint.setStyle(kit.PaintStyle.Stroke);
+            paint.setStrokeWidth(item.stroke);
+          } else paint.setStyle(kit.PaintStyle.Fill);
+          canvas.drawOval(rect, paint);
+          paint.setAntiAlias(false);
+        }
+      }
+    } finally {
+      paint.delete();
+    }
+  }
+
+  /** Everything behind the selection: block backgrounds and borders, and the
+   * inline highlights behind runs. */
+  drawBackground(
+    kit: SkiaApi,
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+  ): void {
+    this.#check();
+    this.#drawPaints(kit, canvas, x, y, viewport, "background");
+    for (const block of this.blocks) {
+      if (block.top > viewport.bottom) break;
+      if (block.height > 0 && block.top + block.height >= viewport.top)
+        block.paragraph.drawBackground(kit, canvas, x + block.left, y + block.top);
+    }
+  }
+
+  draw(
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+    kit?: SkiaApi,
+  ): void {
     this.#check();
     for (const block of this.blocks) {
       if (block.top > viewport.bottom) break;
       if (block.height > 0 && block.top + block.height >= viewport.top)
         block.paragraph.draw(canvas, x + block.left, y + block.top);
     }
+    if (this.paints.length) {
+      if (!kit) throw new Error("Rich document box paint requires the Skia API");
+      this.#drawPaints(kit, canvas, x, y, viewport, "foreground");
+    }
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    release(this.blocks);
+    const errors: unknown[] = [];
+    for (const item of this.paints)
+      if (item.kind === "text")
+        try {
+          item.paragraph.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+    release(this.blocks, errors);
   }
 }

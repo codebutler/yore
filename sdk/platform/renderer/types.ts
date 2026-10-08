@@ -45,16 +45,7 @@ import type {
 } from "./slider-control-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
-import type {
-  PdfDocumentInfo,
-  PdfFindResults,
-  PdfLoadError,
-  PdfPagesAction,
-  PdfPagesState,
-  PdfPasswordRequest,
-  PdfThumbnailsState,
-  PdfZoom,
-} from "./pdf-viewer-contract.ts";
+import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
 import {
@@ -129,22 +120,11 @@ import type {
 } from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
-  DoomBootPolicy,
-  DoomWad,
-  EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
-  GeckoPromptReply,
-  GeckoPromptRequest,
-  GeckoContextMenuActions,
-  GeckoContextMenuFlags,
-  GeckoContextMenuInfo,
-  GeckoContextMenuRequest,
-  GeckoSocket,
-  GeckoSurfaceController,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -405,8 +385,7 @@ export type WidgetKind =
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
-  | "pdf-pages"
-  | "pdf-thumbnails"
+  | "pdf-page"
   | "wasm4-console"
   | "vector-canvas";
 
@@ -1161,8 +1140,7 @@ export interface ContentState {
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
-  readonly pdfPages?: PdfPagesState;
-  readonly pdfThumbnails?: PdfThumbnailsState;
+  readonly pdfPage?: PdfPageState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
@@ -1400,6 +1378,7 @@ export interface InteractionState {
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
+  readonly engineSurfaceOverlay?: boolean;
   readonly engineSurfaceStatus?: boolean;
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
@@ -1428,12 +1407,7 @@ export interface InteractionState {
   readonly flashOpenFile?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
-  readonly pdfLoad?: boolean;
-  readonly pdfLoadError?: boolean;
-  readonly pdfPassword?: boolean;
-  readonly pdfPage?: boolean;
-  readonly pdfZoom?: boolean;
-  readonly pdfFind?: boolean;
+  readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
@@ -1556,6 +1530,8 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly left: number;
       readonly top: number;
+      /** Animate the scroll where the renderer can (otherwise it jumps). */
+      readonly smooth?: boolean;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
   | {
@@ -1641,11 +1617,6 @@ export type RenderCommand =
       readonly type: "flash-console";
       readonly id: WidgetId;
       readonly action: FlashConsoleAction;
-    }
-  | {
-      readonly type: "pdf-pages";
-      readonly id: WidgetId;
-      readonly action: PdfPagesAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -1970,6 +1941,11 @@ export type WidgetEvent =
       readonly message: WebViewMessage;
     }
   | {
+      readonly type: "engine-surface-overlay";
+      readonly id: WidgetId;
+      readonly message: string | null;
+    }
+  | {
       readonly type: "engine-surface-status";
       readonly id: WidgetId;
       readonly message: string;
@@ -1992,7 +1968,7 @@ export type WidgetEvent =
     }
   | {
       /** The engine could not start: another engine holds the emscripten
-       *  slot. `engine` and `holder` are display names ("DOOM"). */
+       *  slot. `engine` and `holder` are display names. */
       readonly type: "engine-surface-busy";
       readonly id: WidgetId;
       readonly engine: string;
@@ -2103,12 +2079,11 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly state: FlashConsoleState;
     }
-  | { readonly type: "pdf-load"; readonly id: WidgetId; readonly document: PdfDocumentInfo }
-  | { readonly type: "pdf-load-error"; readonly id: WidgetId; readonly error: PdfLoadError }
-  | { readonly type: "pdf-password"; readonly id: WidgetId; readonly request: PdfPasswordRequest }
-  | { readonly type: "pdf-page"; readonly id: WidgetId; readonly page: number }
-  | { readonly type: "pdf-zoom"; readonly id: WidgetId; readonly zoom: PdfZoom }
-  | { readonly type: "pdf-find"; readonly id: WidgetId; readonly results: PdfFindResults }
+  | {
+      readonly type: "pdf-page-highlight";
+      readonly id: WidgetId;
+      readonly placement: PdfHighlightPlacement;
+    }
   | {
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;

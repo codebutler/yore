@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   absolutizeItemHtml,
-  entryMetaHtml,
+  entryMetaMarkdown,
   fetchRssFeed,
   looksLikeFeedUrl,
   parseRssFeed,
@@ -113,9 +113,9 @@ describe("parseRssFeed Atom", () => {
   });
 });
 
-describe("entryMetaHtml", () => {
-  test("carries date, author, links, and tag pills as SEMANTIC markup", () => {
-    const html = entryMetaHtml({
+describe("entryMetaMarkdown", () => {
+  test("carries date, author, links and tags as Markdown", () => {
+    const html = entryMetaMarkdown({
       id: "rss:blog/feed.xml#2026-08-01-example",
       author: "blog/feed.xml",
       ts: Date.parse("2026-08-01T12:34:56Z"),
@@ -127,17 +127,17 @@ describe("entryMetaHtml", () => {
       categories: ["wasm"],
       related: [{ href: "https://github.com/codebutler/pc/pull/1", title: "Pull request" }],
     });
-    expect(html).toContain(`<time datetime="2026-08-01T12:34:56Z">2026-08-01</time>`);
+    expect(html).toContain("2026-08-01");
     expect(html).toContain("Claude with Eric");
     expect(html).toContain("Pull request");
-    expect(html).toContain(`<p class="blog-meta">`);
-    expect(html).toContain(`<span class="blog-tag">wasm</span>`);
+    expect(html).toContain("[Pull request](<https://github.com/codebutler/pc/pull/1>)");
+    expect(html).toContain("\n\nwasm");
     expect(html).not.toContain("style=");
   });
 });
 
 describe("fetchRssFeed", () => {
-  test("dereferences Atom content@src markdown and renders HTML", async () => {
+  test("dereferences Atom content@src as Markdown with its resource base", async () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const u = String(input);
@@ -150,9 +150,11 @@ describe("fetchRssFeed", () => {
     try {
       const feed = await fetchRssFeed("blog/feed.xml");
       const item = feed.items[0];
-      expect(item.body).toContain("Hello <strong>world</strong>");
+      expect(item.body).toContain("Hello **world**");
+      expect(item.format).toBe("md");
+      expect(item.baseUrl).toBe("http://localhost/blog/2026-08-01-example.md");
       expect(item.body).toContain("Pull request");
-      expect(item.body).toContain("<h1>Example &amp; sons</h1>");
+      expect(item.body).toContain("# Example & sons");
     } finally {
       globalThis.fetch = origFetch;
     }

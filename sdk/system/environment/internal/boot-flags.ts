@@ -92,3 +92,11 @@ export function saverIdleSuppressed(env?: BootFlagEnv): boolean {
     return false;
   }
 }
+
+/** Which renderer the browser desktop boots on. `?renderer=skia` draws the
+ *  whole desktop into one CanvasKit canvas, the same Skia realization the
+ *  native host uses; anything else is the DOM renderer. A development and
+ *  parity tool, not a user setting, so it is read from the URL only. */
+export function desktopRendererChoice(env?: BootFlagEnv): "dom" | "skia" {
+  return new URLSearchParams(searchOf(env)).get("renderer") === "skia" ? "skia" : "dom";
+}

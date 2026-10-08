@@ -1,4 +1,10 @@
 import { AUDIO_ANALYSIS } from "./audio-analysis.ts";
+import {
+  renderTone,
+  toneDuration,
+  type SystemToneOptions,
+  type ToneRenderOptions,
+} from "./tone-renderer.ts";
 import { audioHost } from "./audio-host.ts";
 import type { LegacyAudioWindow } from "./types/browser.ts";
 
@@ -59,146 +65,39 @@ export function bindWebAudioGraph(context: AudioContext, gain: GainNode): () => 
   };
 }
 
-export interface SystemToneOptions {
-  readonly frequency: number;
-  readonly duration: number;
-  readonly volume: number;
-  /** An oscillator shape, or "noise": white noise high-passed at `frequency`. */
-  readonly waveform: "sine" | "square" | "sawtooth" | "triangle" | "noise";
-  readonly decay: number;
-  /** Seconds from now before the tone starts. */
-  readonly delay?: number;
-  /** When to start, on the audio clock (`audioNow()`); wins over `delay`. A
-   *  time already past starts it now. */
-  readonly at?: number;
-  /** Glide exponentially to this frequency over the tone's length. */
-  readonly endFrequency?: number;
-  /** A noise tone's colour: white (flat) or pink (softer highs). */
-  readonly noise?: NoiseColor;
-  /** A filter the tone plays through; for noise it replaces the high-pass
-   *  at `frequency`. */
-  readonly filter?: SystemToneFilter;
-}
+export type { SystemToneOptions, SystemToneFilter, NoiseColor } from "./tone-renderer.ts";
 
-/** White noise is flat; pink noise loses power toward the highs (rain, paper). */
-export type NoiseColor = "white" | "pink";
-
-/** A biquad filter a tone plays through, gliding when given an end. */
-export interface SystemToneFilter {
-  readonly type: "lowpass" | "highpass" | "bandpass";
-  readonly frequency: number;
-  readonly endFrequency?: number;
-  /** Its resonance (1 when none): narrower and peakier as it grows. */
-  readonly q?: number;
-}
-
-/** Realize a short tone on the shared desktop audio graph. */
+/** All hosts consume the same bounded PCM synthesis. */
 export function playSystemTone(options: SystemToneOptions): void {
-  const host = audioHost();
-  if (host) {
-    host.setGain(masterGainValue);
-    host.tone(options);
-    return;
-  }
+  playSynthTone(options);
+}
+
+/** Platform effects can supply their authored envelope without owning a graph. */
+export function playSynthTone(
+  options: ToneRenderOptions,
+  outputGain: () => number = () => 1,
+): void {
   try {
     ensureAudio();
-    const ctx = audioCtx;
-    const master = masterGain;
-    if (!ctx || !master) return;
-    const gain = ctx.createGain();
-    const t0 = Math.max(
-      ctx.currentTime,
-      options.at ?? ctx.currentTime + Math.max(0, options.delay ?? 0),
-    );
-    let oscillator: OscillatorNode | AudioBufferSourceNode;
-    let pitch: AudioParam | null;
-    // An explicit filter between the source and the envelope.
-    const filter = options.filter ? ctx.createBiquadFilter() : null;
-    if (filter && options.filter) {
-      filter.type = options.filter.type;
-      filter.Q.value = options.filter.q ?? 1;
-    }
-    const into = (node: AudioNode) =>
-      (filter ? node.connect(filter) : node).connect(gain).connect(master);
-    if (options.waveform === "noise") {
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuffer(ctx, options.noise ?? "white");
-      noise.loop = true;
-      if (filter) {
-        into(noise);
-        pitch = null;
-      } else {
-        // No filter given: high-passed at the tone's frequency (a hi-hat).
-        const highpass = ctx.createBiquadFilter();
-        highpass.type = "highpass";
-        noise.connect(highpass).connect(gain).connect(master);
-        pitch = highpass.frequency;
-      }
-      oscillator = noise;
-    } else {
-      const osc = ctx.createOscillator();
-      osc.type = options.waveform;
-      into(osc);
-      oscillator = osc;
-      pitch = osc.frequency;
-    }
-    pitch?.setValueAtTime(options.frequency, t0);
-    if (filter && options.filter) filter.frequency.setValueAtTime(options.filter.frequency, t0);
-    const glide = (length: number) => {
-      const end = options.endFrequency ?? 0;
-      if (end > 0) pitch?.exponentialRampToValueAtTime(end, t0 + length);
-      const filterEnd = options.filter?.endFrequency ?? 0;
-      if (filter && filterEnd > 0)
-        filter.frequency.exponentialRampToValueAtTime(filterEnd, t0 + length);
-    };
-    if (options.decay > 0) {
-      const attack = 0.004;
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(options.volume, t0 + attack);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + options.decay);
-      glide(attack + options.decay);
-      oscillator.start(t0);
-      oscillator.stop(t0 + attack + options.decay + 0.02);
-      return;
-    }
-    gain.gain.setValueAtTime(options.volume, t0);
-    glide(options.duration);
-    oscillator.start(t0);
-    oscillator.stop(t0 + options.duration);
+    const now = audioNow();
+    const at = Math.max(now, options.at ?? now + Math.max(0, options.delay ?? 0));
+    if (!Number.isFinite(at) || toneDuration(options) + at - now > 30)
+      throw new RangeError("System tone exceeds thirty seconds");
+    const sampleRate = audioSampleRate();
+    // Scheduling belongs to the output. Do not synthesize leading silence in
+    // the browser, or move the requested start by the time spent rendering.
+    const data = renderTone({ ...options, at: undefined, delay: undefined }, sampleRate);
+    const gain = outputGain();
+    if (!Number.isFinite(gain) || gain < 0 || gain > 1) throw new RangeError("Invalid effect gain");
+    // Normalize before either host sees the clip: resonant filters can exceed
+    // full scale, and native PCM clamps before its consumption-time master gain.
+    for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+    if (!data.length) return;
+    const host = audioHost();
+    if (host) host.playPcm({ sampleRate, data, at });
+    else createBrowserPcmPlayer(at).play(sampleRate, [data]);
   } catch {
-    // Audio may be unavailable or blocked until a future user gesture.
-  }
-}
-
-// One second of each colour of noise per context, looped by every noise tone.
-const noiseBuffers = new WeakMap<BaseAudioContext, Map<NoiseColor, AudioBuffer>>();
-function noiseBuffer(ctx: BaseAudioContext, color: NoiseColor): AudioBuffer {
-  let byColor = noiseBuffers.get(ctx);
-  if (!byColor) noiseBuffers.set(ctx, (byColor = new Map()));
-  let buf = byColor.get(color);
-  if (buf) return buf;
-  buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-  fillNoise(buf.getChannelData(0), color, Math.random);
-  byColor.set(color, buf);
-  return buf;
-}
-
-/** Fills `data` with noise of `color`, from -1 to 1. Pink is Paul Kellet's
- *  economy filter over white: three one-pole stages, -3 dB an octave. */
-export function fillNoise(data: Float32Array, color: NoiseColor, random: () => number): void {
-  if (color === "white") {
-    for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
-    return;
-  }
-  let b0 = 0;
-  let b1 = 0;
-  let b2 = 0;
-  for (let i = 0; i < data.length; i++) {
-    const white = random() * 2 - 1;
-    b0 = 0.99765 * b0 + white * 0.099046;
-    b1 = 0.963 * b1 + white * 0.2965164;
-    b2 = 0.57 * b2 + white * 1.0526913;
-    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.25));
+    // One-shot effects are best effort, including unavailable native devices.
   }
 }
 
@@ -407,8 +306,11 @@ export function ensureAudio() {
 // AudioContext/GainNode type ever needs to be named OUTSIDE this module.
 export function createPcmPlayer() {
   const host = audioHost();
-  if (host) return host.createPlayer();
-  let nextTime = 0;
+  return host ? host.createPlayer() : createBrowserPcmPlayer();
+}
+
+function createBrowserPcmPlayer(at?: number) {
+  let nextTime = at ?? 0;
   let closed = false;
   const sources = new Set<AudioBufferSourceNode>();
   return {
@@ -426,8 +328,8 @@ export function createPcmPlayer() {
       src.buffer = buf;
       src.connect(masterGain ?? ctx.destination);
       const now = ctx.currentTime;
-      if (nextTime < now + 0.02) nextTime = now + 0.06; // prime lookahead
-      if (nextTime > now + 0.5) return; // dropped if we ran far ahead
+      if (at === undefined && nextTime < now + 0.02) nextTime = now + 0.06; // prime lookahead
+      if (at === undefined && nextTime > now + 0.5) return; // dropped if we ran far ahead
       sources.add(src);
       src.onended = () => {
         sources.delete(src);

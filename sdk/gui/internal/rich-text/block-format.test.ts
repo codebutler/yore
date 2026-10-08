@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { RichEditingSession, type RichEditingCommand } from "./session.ts";
+import { richParagraphFormatState } from "./paragraph-state.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 const options = { policy: wordProcessorPolicy(() => false) };
 const apply = (owner: RichEditingSession, command: RichEditingCommand) => {
@@ -231,4 +232,20 @@ test("a cell container boundary formats its own paragraph", () => {
     "<table><tbody><tr><td><p>one</p></td><td><h2>two</h2></td></tr></tbody></table>",
   );
   expect(formatted.document.current.treeSelection).toEqual({ anchor: point, focus: point });
+});
+
+test("Quote is a paragraph style: a paragraph becomes a quote and back, and reports it", () => {
+  const owner = new RichEditingSession("<p>one</p><p>two</p>", options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  const quoted = owner.input({ type: "format-block", tag: "BLOCKQUOTE" });
+  expect(quoted.document.current.html).toBe("<blockquote>one</blockquote><p>two</p>");
+  expect(richParagraphFormatState(quoted.document.current).tag).toBe("BLOCKQUOTE");
+  const plain = owner.input({ type: "format-block", tag: "P" });
+  expect(plain.document.current.html).toBe("<p>one</p><p>two</p>");
+  // A quote holding paragraphs keeps them: its paragraphs are what is styled.
+  const nested = new RichEditingSession("<blockquote><p>a</p><p>b</p></blockquote>", options);
+  apply(nested, { type: "select", selection: { anchor: 0, focus: 0 } });
+  expect(nested.input({ type: "format-block", tag: "H2" }).document.current.html).toBe(
+    "<blockquote><h2>a</h2><p>b</p></blockquote>",
+  );
 });

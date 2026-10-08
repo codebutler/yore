@@ -4,6 +4,7 @@ import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
+import "./bootstrap-pdf.ts";
 import { startDesktop } from "./boot.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.
 

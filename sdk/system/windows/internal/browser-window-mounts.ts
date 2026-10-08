@@ -7,7 +7,7 @@ import {
 } from "./window-placement.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { maximizeWindow, playRevealEffect } from "../../windows.ts";
-import { bindWindowFrame, bindWindowGestures } from "./index.ts";
+import { bindWindowGestures } from "./index.ts";
 import { installDocumentWindow } from "../../documents.ts";
 import type { Menu, Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -15,8 +15,14 @@ import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { desktopFontsLoaded } from "../../../platform/renderer/dom/desktop-bootstrap.ts";
 import { viewport } from "../../../platform/viewport.ts";
-import { semanticWindowHandle, registerSemanticWindow } from "./semantic-window.ts";
+import {
+  bindWindowFrame,
+  browserDesktopPolicy,
+  registerSemanticWindow,
+  semanticWindowHandle,
+} from "./semantic-window.ts";
 import { drainPendingWindowReveals } from "./deferred-window-reveals.ts";
+import { windowAnimationState } from "./window-state.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
 import type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
@@ -39,6 +45,7 @@ export function browserWindowRoot(
 ): DesktopRootHost {
   return createDomWindowRoot(environment, {
     ...presentation,
+    policy: browserDesktopPolicy,
     register: registerSemanticWindow,
     genieEnabled: () => fxEnabled("genie"),
     mount: (win, renderer, root, env) => widgetKernel(win).mount(renderer, root, env),
@@ -184,7 +191,7 @@ async function completeBrowserNormalWindow(
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
-    isSnapped: () => frame?.flag("snapped") ?? false,
+    isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
     onGeometrySettled: (listener) =>
       frame
         ? frame.onGeomSettled(listener)

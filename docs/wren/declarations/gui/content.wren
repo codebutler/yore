@@ -1429,7 +1429,7 @@ class PdfDocumentInfo(of T as PdfPages) {
 }
 
 // Why a document did not open: it wanted a password nobody gave, or it could
-// not be read (`message` says what pdf.js found wrong).
+// not be read (`message` says what the engine found wrong).
 class PdfLoadError(of T as PdfPages) {
   // "password": no password was given; "invalid": the file is not a PDF it
   // can read.

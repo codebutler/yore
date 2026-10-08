@@ -51,7 +51,7 @@ const WORD_PROCESSOR_CSS = `
 .write-editor a { color: rgb(var(--c-accent)); text-decoration: underline; cursor: var(--cursor-pointer); }
 .write-editor span.yore-rt-hit { background: rgb(var(--c-accent) / 0.25); border-radius: 1px; }
 .write-editor span.yore-rt-hit.active { background: rgb(var(--c-accent) / 0.5); color: rgb(var(--c-fg)); }
-svg.fancytext { margin: 0 2px; max-width: 100%; }
+svg.fancytext { display: inline-block; vertical-align: middle; cursor: var(--cursor-pointer); user-select: none; margin: 0 2px; max-width: 100%; }
 svg.fancytext.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
 img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; max-height: 120px; margin: 0 2px; }
 img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }

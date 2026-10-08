@@ -4,6 +4,8 @@
 import { bindShape, defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Block } from "./Block.ts";
+import { DocumentInline } from "./DocumentInline.ts";
+import { Run } from "../styled-text/Run.ts";
 
 const self = defineValue("StyledDocument", {
   module: "gui/styled-document",
@@ -21,6 +23,29 @@ export const StyledDocument = defineValue("StyledDocument", {
   fields: { blocks: t.list(t.value(Block)) },
   fieldDocs: { blocks: "Its blocks, in reading order." },
   statics: {
+    documentRun: method(
+      {
+        inlines: t.list(
+          t.record(
+            {
+              kind: t.enum(["text", "image"]),
+              text: t.optional(t.handle(Run)),
+              source: t.optional(t.string),
+              alt: t.optional(t.string),
+              href: t.optional(t.string),
+            },
+            "DocumentInline",
+          ),
+        ),
+      },
+      t.handle(Run),
+      "Compose styled text and images for a paragraph, heading or table cell.",
+    ),
+    documentInlines: method(
+      { text: t.handle(Run) },
+      t.list(t.value(DocumentInline)),
+      "A document run's inline content; ordinary runs contain only styled text.",
+    ),
     styledDocument: method(
       { blocks: t.list(t.value(Block)) },
       t.value(self),
@@ -32,9 +57,9 @@ export const StyledDocument = defineValue("StyledDocument", {
       "Every run-bearing block's text, in order — for search, a11y, tests.",
     ),
     markdown: method(
-      { source: t.string },
+      { source: t.string, baseUrl: t.optional(t.string) },
       t.value(self),
-      "A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.",
+      "A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.",
     ),
   },
 });

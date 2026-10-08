@@ -25,6 +25,8 @@ export class Link extends Widget {
   constructor(href = "https://yore.computer/", text = "Link", options: LinkOptions = {}) {
     super("link", "link");
     this.content({ text, externalHref: href }).semantics({ role: "link" });
+    // Route activation through retained link bubbling and the desktop URL service.
+    this.onLinkEvent(() => ({ type: "ignored" }));
     if (options.accented) this.paintForeground(accentColor());
   }
 }

@@ -17,6 +17,7 @@ const initial = (): WindowFrameProjectionState => ({
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,
+  unsaved: false,
 });
 
 function fixture() {

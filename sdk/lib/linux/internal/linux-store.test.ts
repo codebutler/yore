@@ -36,6 +36,8 @@ import {
   type LinuxStoreVfs,
 } from "./linux-store.ts";
 import { packDiskOverlay } from "../../emulator/disk-overlay.ts";
+import { bindWorkerHost } from "../../../platform/worker-host.ts";
+import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
 
 /** In-memory VFS fake for linux-store I/O tests. */
 function memVfs(): LinuxStoreVfs {
@@ -467,16 +469,21 @@ describe("linux-store", () => {
       minEngine: 14,
       nixCacheBaseUrl: "https://example/cache",
     };
-    const image = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu", {
-      source,
-      overlay: compressed,
-      diskBytes: STATE_SECTOR * 4,
-      systemPath: "/nix/store/system",
-      generation: 1,
-      mode: "nommu",
-    });
-    expect(image[STATE_SECTOR]).toBe(0x41);
-    expect(image[STATE_SECTOR * 2]).toBe(0x72);
+    const release = bindWorkerHost(nativeWorkerHost);
+    try {
+      const image = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu", {
+        source,
+        overlay: compressed,
+        diskBytes: STATE_SECTOR * 4,
+        systemPath: "/nix/store/system",
+        generation: 1,
+        mode: "nommu",
+      });
+      expect(image[STATE_SECTOR]).toBe(0x41);
+      expect(image[STATE_SECTOR * 2]).toBe(0x72);
+    } finally {
+      await release();
+    }
   });
 
   it("keeps production disk chunks out of the shared VFS and drops them on reset", async () => {

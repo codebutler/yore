@@ -36,6 +36,7 @@ const route = (
   focusGained: () => {},
   ownsFocus: () => true,
   focusEligible: () => true,
+  restoreFocus: () => true,
   publicKey: () => {
     calls.push(`${name}:public`);
     return response;

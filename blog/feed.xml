@@ -18,7 +18,7 @@
     <category term="toolkit"/>
     <category term="skia"/>
     <category term="architecture"/>
-    <summary>Yore&#39;s PDF viewer lived entirely inside the DOM renderer, so a second renderer would have had to rewrite it. Now pdf.js is two narrow seams (an engine and a one-page surface) and the viewer is shared toolkit code that renders pixel-identically to the old one.</summary>
+    <summary>Yore&#39;s PDF viewer lived entirely inside the DOM renderer, so a second renderer would have had to rewrite it. Now pdf.js is two narrow seams (an engine and a one-page surface), the viewer is shared toolkit code that renders pixel-identically to the old one, and the same viewer runs on Skia.</summary>
     <link rel="related" href="https://github.com/codebutler/pc/pull/1542" title="Pull request"/>
     <link rel="related" href="cdd7a8db-47ad-4399-9f8a-e1ac30f496ad" title="Session"/>
     <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>

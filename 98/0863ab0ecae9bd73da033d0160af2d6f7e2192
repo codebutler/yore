@@ -1,0 +1,103 @@
+apps/flash/store.test.ts
+  s_e44117de2462f0::t_104fe765611c5c 166-170,172-173,175-181
+  s_e44117de2462f0::t_540b255e27b7a8 25,28-29,32-33
+  s_e44117de2462f0::t_656dadb7528934 100-165
+  s_e44117de2462f0::t_cb5fcfd7fcda66 171,174
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 3181,3649-3650
+sdk/platform/renderer/flash-console-contract.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1,5,9-10,15
+apps/flash/store.ts
+  s_e44117de2462f0::t_bf6bc538069929 1-8,10-45,47-140,142-148,150-154,156-161,164-167,170-171,179,182-226,228-261
+  s_e44117de2462f0::t_0a0973f7a60bd6 9,46,149,155,162,168,173-178,180
+  s_e44117de2462f0::t_87a4e5d3d08a42 141,227
+  s_e44117de2462f0::t_2ac98b167fb8cd 163,169,172,181
+apps/wasm4/store.test.ts
+  s_e44117de2462f0::t_656dadb7528934 1-45
+apps/wasm4/store.ts
+  s_e44117de2462f0::t_bf6bc538069929 1-119
+sdk/wren/runtime/form-model.test.ts
+  s_e44117de2462f0::t_2d03fbee1f02ea 728,733
+apps/flash/flash-window.ts
+  s_e44117de2462f0::t_80cf906be266e0 1-2,25,126
+sdk/gui/widget-kernel.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 450,1081-1082,1085
+sdk/platform/vendors/wasm4.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1,50,55,64-65,67-72,96-98,102,120-121,125,131,133-134,138-140,146,150,157-160,164-165,169-170
+  s_e44117de2462f0::t_7a5129d6e6c07e 151,155-156,161
+  s_e44117de2462f0::t_80cf906be266e0 3-4
+sdk/gui/internal/widgets/flash-console.ts
+  s_e44117de2462f0::t_80cf906be266e0 1-2
+  s_e44117de2462f0::t_ef389f167fddad 76
+  s_e44117de2462f0::t_406aa200ec4ac6 13-14,23,27,48-50,73
+  s_e44117de2462f0::t_fb4f8adbf2e245 74-75
+apps/flash/view.ts
+  s_e44117de2462f0::t_f5fa4eb92eeb9e 49-186,189-199
+  s_e44117de2462f0::t_2f31f119fd8c38 1-2,5-7,9-12,14-15,17-22,24-34,43-44,48,200-202,204,206-207
+apps/wasm4/view.ts
+  s_e44117de2462f0::t_f5fa4eb92eeb9e 18,20-30,34-35,38-56,58-169
+  s_e44117de2462f0::t_890b3169f884f7 1-17,170-171
+sdk/platform/renderer/wasm4-console-contract.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1-6,8-9
+sdk/platform/vendors/flash.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1,17-19,21-22,24,26,29-31,54-58,70-75
+  s_9d547eca3cfabe::t_ebb5fbe29c3a85 77
+sdk/gui/internal/widgets/wasm4-console.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1,3-7,10,16,19,23,28-33,37-39,41-46,49-50
+sdk/gui/engines.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 53
+sdk/platform/renderer/types.ts
+  s_e44117de2462f0::t_406aa200ec4ac6 1,1407,2070
+apps/flash/index.ts
+  s_e44117de2462f0::t_80cf906be266e0 4-5,30,34
+apps/wasm4/wasm4-window.ts
+  s_e44117de2462f0::t_80cf906be266e0 1-2,4-5,18,26,30,34,37
+blog/2026-10-08-engines-without-app-names.md
+  s_e44117de2462f0::t_c3b3ceb08a9266 1-78
+apps/wasm4/index.ts
+  s_e44117de2462f0::t_63b22bf5c25791 40
+docs/wren/SIGNATURES.md
+  s_9d547eca3cfabe::t_f869eb8cb929c9 1470,1472-1475,1479,1481,1483,1488,1568-1575,1580,1582
+docs/wren/declarations/gui/engines.wren
+  s_9d547eca3cfabe::t_32fef852148462 225-226,228,231,234-235,237-238,241-242,244,250-251,265,409-418,421,427-429
+sdk/wren/generated/designer/FlashConsole.ts
+  s_9d547eca3cfabe::t_1936e9350c31b7 139-141
+sdk/wren/generated/designer/Wasm4Console.ts
+  s_9d547eca3cfabe::t_5736a44658609c 139-141
+sdk/wren/generated/gui/engines/FlashConsole.ts
+  s_9d547eca3cfabe::t_5d9aacd77c3944 14,17,25,32
+sdk/wren/generated/gui/engines/FlashConsoleState.ts
+  s_9d547eca3cfabe::t_95641b7c76205f 16,20,22
+sdk/wren/generated/gui/engines/Wasm4Console.ts
+  s_9d547eca3cfabe::t_8df4ade15ab923 6,12-13,15,20,23,27
+sdk/wren/generated/gui/engines/Wasm4ConsoleState.ts
+  s_9d547eca3cfabe::t_0d487e52a2a057 1,7-16,18-19
+sdk/wren/generated/gui/engines/host.ts
+  s_9d547eca3cfabe::t_201b92c491f589 245-246,251-253,269-270,291
+sdk/wren/generated/gui/engines/index.ts
+  s_9d547eca3cfabe::t_57f727856a857d 18,46,62,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "980863ab0ecae9bd73da033d0160af2d6f7e2192",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

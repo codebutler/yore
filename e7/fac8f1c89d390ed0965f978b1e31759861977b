@@ -1,0 +1,19 @@
+shell/bsod.ts
+  s_317d94c4bb886e::t_ac1cbb19697175 68,82-84,89,93,101-102,135-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7fac8f1c89d390ed0965f978b1e31759861977b",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -42,6 +42,10 @@ export interface PdfTextRun {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** Where each character boundary falls, from the run's left (text.length
+   *  + 1 values, 0 to `width`). Absent: the characters share the width
+   *  equally. */
+  readonly edges?: readonly number[];
 }
 
 /** An open document. Close it when it is no longer shown. */

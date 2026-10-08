@@ -33,3 +33,17 @@ test("a point finds the nearest character boundary on its line", () => {
   expect(offsetAt(runs, 20, 200, 1)).toBe(6); // below everything: the last line
   expect(offsetAt([], 0, 0, 1)).toBe(0);
 });
+
+test("a run's measured character edges place ranges and points exactly", () => {
+  // "iW": a narrow i and a wide W.
+  const measured: PdfTextRun[] = [
+    { text: "iW", left: 0, top: 0, width: 40, height: 10, edges: [0, 8, 40] },
+  ];
+  expect(rangeBoxes(measured, { start: 1, end: 2 }, 1)).toEqual([
+    { left: 8, top: 0, width: 32, height: 10 },
+  ]);
+  expect(offsetAt(measured, 10, 5, 1)).toBe(1);
+  expect(offsetAt(measured, 30, 5, 1)).toBe(2);
+  // Edges that do not fit the text are ignored.
+  expect(rangeBoxes([{ ...measured[0]!, edges: [0] }], { start: 1, end: 2 }, 1)[0]!.left).toBe(20);
+});

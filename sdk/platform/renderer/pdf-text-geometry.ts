@@ -1,8 +1,8 @@
 // Where a PDF page's text is, from its runs (PdfEngine.textRuns): the boxes a
 // range of the page's text covers and the text offset nearest a point. Pure;
 // a renderer that does not lay pdf.js's text out itself (Skia) marks Find's
-// ranges and selects text with it. Within a run, characters are taken as
-// equally wide — the run's box is exact, a character's share of it is not.
+// ranges and selects text with it. A run's character edges come from the
+// engine; without them its characters share its width equally.
 
 import type { PdfTextRun } from "../pdf.ts";
 import type { PdfTextRange } from "./pdf-page-contract.ts";
@@ -46,11 +46,12 @@ export function rangeBoxes(
     const from = Math.max(range.start, starts[i]!) - starts[i]!;
     const to = Math.min(range.end, starts[i]! + length) - starts[i]!;
     if (to <= from) continue;
-    const per = run.width / length;
+    const x0 = edge(run, from),
+      x1 = edge(run, to);
     boxes.push({
-      left: (run.left + from * per) * scale,
+      left: (run.left + x0) * scale,
       top: run.top * scale,
-      width: (to - from) * per * scale,
+      width: (x1 - x0) * scale,
       height: run.height * scale,
     });
   }
@@ -81,8 +82,16 @@ export function offsetAt(runs: readonly PdfTextRun[], x: number, y: number, scal
   }
   if (best < 0) return 0;
   const run = runs[best]!;
-  const length = run.text.length;
-  const fraction = run.width > 0 ? (px - run.left) / run.width : 0;
-  const index = Math.max(0, Math.min(length, Math.round(fraction * length)));
+  const along = px - run.left;
+  let index = 0;
+  for (let i = 1; i <= run.text.length; i++)
+    if (Math.abs(edge(run, i) - along) < Math.abs(edge(run, index) - along)) index = i;
   return starts[best]! + index;
+}
+
+/** Where character boundary `i` of a run falls, from its left. */
+function edge(run: PdfTextRun, i: number): number {
+  const edges = run.edges;
+  if (edges && edges.length === run.text.length + 1) return edges[i]!;
+  return run.text.length ? (run.width * i) / run.text.length : 0;
 }

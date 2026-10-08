@@ -119,7 +119,10 @@ interface PdfTextContent {
     height?: number;
     fontName?: string;
   }>;
-  styles: Record<string, { ascent?: number; descent?: number; vertical?: boolean }>;
+  styles: Record<
+    string,
+    { ascent?: number; descent?: number; vertical?: boolean; fontFamily?: string }
+  >;
 }
 interface PdfPage {
   getViewport(o: { scale: number }): PdfViewport;
@@ -376,15 +379,39 @@ async function textRuns(id: PdfDocumentId, page: number): Promise<readonly PdfTe
     const style = item.fontName ? content.styles[item.fontName] : undefined;
     const ascent = style?.ascent || (style?.descent ? 1 + style.descent : DEFAULT_ASCENT);
     const vertical = style?.vertical === true;
+    const width = Math.abs((vertical ? item.height : item.width) ?? 0) * Math.hypot(va, vb);
     runs.push({
       text: item.str,
       left,
       top: baseline - fontHeight * ascent,
-      width: Math.abs((vertical ? item.height : item.width) ?? 0) * Math.hypot(va, vb),
+      width,
       height: fontHeight,
+      edges: characterEdges(item.str, style?.fontFamily ?? "sans-serif", width),
     });
   }
   return runs;
+}
+
+let measuring: OffscreenCanvasRenderingContext2D | null = null;
+
+/** A run's character boundaries: each character measured in the font family
+ *  pdf.js lays its text layer out in, scaled to the run's width (as the text
+ *  layer scales its spans). */
+function characterEdges(text: string, fontFamily: string, width: number): number[] {
+  const edges = [0];
+  if (!text) return edges;
+  measuring ??= new OffscreenCanvas(1, 1).getContext("2d");
+  if (!measuring) return [];
+  measuring.font = `100px ${fontFamily}`;
+  let at = 0;
+  for (const character of text) {
+    at += measuring.measureText(character).width;
+    // A surrogate pair is one character and two offsets of the page's text.
+    if (character.length === 2) edges.push(at);
+    edges.push(at);
+  }
+  const scale = at > 0 ? width / at : 0;
+  return scale ? edges.map((edge) => edge * scale) : [];
 }
 
 // ── the raster worker (vendors/pdfjs-raster-worker.ts) ──

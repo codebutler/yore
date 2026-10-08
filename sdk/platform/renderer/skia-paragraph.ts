@@ -178,10 +178,20 @@ const MEASURE_CACHE_LIMIT = 4096;
 // transient. Styled paragraphs keep their live range-color/placeholder path.
 const DRAW_CACHE_LIMIT = 256;
 const DRAW_CACHE_CODE_UNITS = 65_536;
+// Once frames are counted (`beginFrame`), what the current and the previous
+// frame drew is the working set: it is kept past the soft bounds above, so a
+// window that shows more distinct texts than they allow (a spreadsheet's
+// visible cells) does not reshape every one of them on every frame. LRU
+// eviction at the soft bounds made a 377-cell grid cost ~300 ms a frame
+// instead of ~10. The hard bounds still hold whatever a frame draws.
+const DRAW_CACHE_HARD_LIMIT = 8192;
+const DRAW_CACHE_HARD_CODE_UNITS = 1_048_576;
 interface DrawEntry {
   readonly paragraph: Paragraph;
   readonly metrics: ParagraphMetrics;
   readonly cost: number;
+  /** The frame that last drew it (`beginFrame`). */
+  frame: number;
 }
 
 function throwFailures(errors: readonly unknown[], message: string): void {
@@ -225,6 +235,7 @@ export class SkiaParagraphText {
   #drawnCodeUnits = 0;
   readonly #missingGlyphs: MissingGlyphSink;
   readonly #reportedMissing = new Set<number>();
+  #frame = 0;
 
   constructor(
     kit: CanvasKit,
@@ -283,6 +294,11 @@ export class SkiaParagraphText {
       builder.pop();
     }
     if (run) builder.addText(run);
+  }
+
+  /** A frame starts: what this frame and the previous one draw stays cached. */
+  beginFrame(): void {
+    this.#frame++;
   }
 
   /** Explicit native handles owned by this service, including transient layouts. */
@@ -725,11 +741,20 @@ export class SkiaParagraphText {
     // was borrowed. Only entries in the map may be deleted or evicted.
     const replaced = this.#drawn.get(key);
     if (replaced) this.#evictDraw(key, replaced);
+    entry.frame = this.#frame;
     while (
       this.#drawn.size >= DRAW_CACHE_LIMIT ||
       this.#drawnCodeUnits + entry.cost > DRAW_CACHE_CODE_UNITS
     ) {
       const [oldKey, oldEntry] = this.#drawn.entries().next().value!;
+      // The least recently drawn entry is in the working set, so all are.
+      const working = this.#frame > 0 && oldEntry.frame >= this.#frame - 1;
+      if (
+        working &&
+        this.#drawn.size < DRAW_CACHE_HARD_LIMIT &&
+        this.#drawnCodeUnits + entry.cost <= DRAW_CACHE_HARD_CODE_UNITS
+      )
+        break;
       this.#evictDraw(oldKey, oldEntry);
     }
     this.#drawn.set(key, entry);
@@ -974,6 +999,7 @@ export class SkiaParagraphText {
               paragraph,
               metrics: Object.freeze(metrics),
               cost,
+              frame: this.#frame,
             }),
       false,
       range,

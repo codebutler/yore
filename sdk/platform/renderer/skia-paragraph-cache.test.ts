@@ -203,6 +203,50 @@ test("paint cache evicts the least recently borrowed paragraph at its handle bou
   expect(f.counts.deleted).toBe(258);
 });
 
+test("a counted frame keeps the working set of the current and previous frame", () => {
+  const f = fixture();
+  try {
+    // More distinct texts than the soft bound, drawn every frame (a
+    // spreadsheet's visible cells): none is reshaped after the first frame.
+    const frame = (prefix: string) => {
+      f.text.beginFrame();
+      for (let i = 0; i < 400; i++) f.draw(prefix + i);
+    };
+    frame("a");
+    expect(f.counts.builds).toBe(400);
+    frame("a");
+    frame("a");
+    expect(f.counts.builds).toBe(400);
+    expect(f.counts.deleted).toBe(0);
+    // A new working set may evict only what the previous frames drew.
+    frame("b");
+    expect(f.counts.builds).toBe(800);
+    expect(f.counts.deleted).toBe(0);
+    frame("c");
+    expect(f.counts.builds).toBe(1200);
+    expect(f.counts.deleted).toBe(400);
+    expect(f.text.resourceCount).toBe(801);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a counted frame still evicts past the hard retained text bound", () => {
+  const f = fixture();
+  try {
+    const ellipsis = { ...style, ellipsis: true };
+    f.text.beginFrame();
+    // Each entry costs about 60k code units (text plus key): the hard bound
+    // of 1M holds seventeen, even when all are in the frame's working set.
+    for (let i = 0; i < 20; i++) f.draw("a".repeat(30_000) + i, ellipsis);
+    expect(f.counts.builds).toBe(20);
+    expect(f.counts.deleted).toBe(3);
+    expect(f.text.resourceCount).toBe(18);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("retained text/key budget evicts large entries and leaves oversized input transient", () => {
   const f = fixture();
   try {

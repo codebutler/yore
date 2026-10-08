@@ -21,6 +21,8 @@ function scroller(
     x: axes.x ?? false,
     y: axes.y ?? false,
     metrics: () => ({
+      overflowX: "auto",
+      overflowY: "auto",
       scrollLeft: 0,
       scrollTop: 0,
       clientWidth: 100,

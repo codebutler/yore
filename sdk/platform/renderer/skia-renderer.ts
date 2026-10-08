@@ -2037,11 +2037,28 @@ export class SkiaWidgetRenderer
       }
       case "scroll-metrics": {
         tree.flush();
+        const { overflowX = "visible", overflowY = "visible" } = tree.layout.get(command.id).layout;
+        if (overflowX === "visible" && overflowY === "visible")
+          return {
+            type: "scroll-metrics",
+            metrics: {
+              overflowX,
+              overflowY,
+              scrollLeft: 0,
+              scrollTop: 0,
+              clientWidth: 0,
+              clientHeight: 0,
+              scrollWidth: 0,
+              scrollHeight: 0,
+            },
+          };
         const metrics = tree.scrollMetrics(command.id),
           offset = tree.scrollOffsets.get(command.id) ?? { left: 0, top: 0 };
         return {
           type: "scroll-metrics",
           metrics: {
+            overflowX,
+            overflowY,
             scrollLeft: offset.left,
             scrollTop: offset.top,
             clientWidth: metrics.width,

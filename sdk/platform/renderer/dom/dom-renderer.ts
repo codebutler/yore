@@ -5887,9 +5887,18 @@ export class DomWidgetRenderer
       }
       case "scroll-metrics": {
         const owner = scrollOwner(current);
+        const style = getComputedStyle(owner);
+        const overflow = (value: string) =>
+          value === "auto" || value === "scroll" || value === "hidden"
+            ? value
+            : value === "clip"
+              ? "hidden"
+              : "visible";
         return {
           type: "scroll-metrics",
           metrics: {
+            overflowX: overflow(style.overflowX),
+            overflowY: overflow(style.overflowY),
             scrollLeft: owner.scrollLeft,
             scrollTop: owner.scrollTop,
             clientWidth: owner.clientWidth,

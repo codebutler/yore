@@ -1661,8 +1661,14 @@ export type RenderCommand =
       readonly action: VectorCanvasAction;
     };
 
-/** A scroller's offsets and extents, in pixels. */
+/** A widget's realized overflow and, when it scrolls, its offsets and
+ *  extents in pixels. */
 export interface ScrollMetrics {
+  /** The overflow it is realized with across: recipe defaults applied, and a
+   *  visible axis computed to auto when the other axis scrolls or clips. */
+  readonly overflowX: "visible" | "hidden" | "auto" | "scroll";
+  /** The same, down. */
+  readonly overflowY: "visible" | "hidden" | "auto" | "scroll";
   /** How far it is scrolled across. */
   readonly scrollLeft: number;
   /** How far it is scrolled down. */

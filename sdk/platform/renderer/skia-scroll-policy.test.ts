@@ -147,6 +147,13 @@ test("a text field keeps the scrolling keys", () => {
     field.focus();
     for (const key of [" ", "PageDown", "ArrowDown", "End"]) app.renderer.key(app.tree, key);
     expect(app.top(root.id)).toBe(0);
+    // Nor does a press inside one when nothing is focused: a terminal or an
+    // engine owns its keys through its own focus, never the kernel's.
+    field.blur();
+    app.tree.inputs.observePointerPress(field.id);
+    for (const key of [" ", "PageDown", "ArrowDown", "End"])
+      expect(app.renderer.key(app.tree, key)).toBe(false);
+    expect(app.top(root.id)).toBe(0);
   } finally {
     app.dispose();
   }
@@ -204,6 +211,20 @@ test("Tab reveals the next control at the nearest edge; focus() centres it; prev
     first.focus(true);
     last.focus();
     expect(app.top(root.id)).toBe(centred);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a scroll view's unauthored axis scrolls too, as the renderer realizes it", () => {
+  // ScrollView authors only overflowY; overflowX computes to auto beside it
+  // (CSS Overflow 3), so a sideways wheel over wide content scrolls it.
+  const root = new ScrollView().w(100).h(100).hideScrollbar();
+  root.children([new Box().w(300).h(300).flexNone()]);
+  const app = mount(root);
+  try {
+    expect(app.renderer.wheel(app.tree, { x: 50, y: 50, deltaX: 30, deltaY: 0 })).toBe(true);
+    expect(app.tree.scrollOffsets.get(root.id)?.left).toBe(30);
   } finally {
     app.dispose();
   }

@@ -3885,7 +3885,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     journal: KeyOperationJournal,
   ): KeyRoutingResult => {
     const result = this.#controlKeyDefault(id, input, response, shortcutConsumed, journal);
-    if (!this.ownsFocus(id) || KEY_OWNING_KINDS.has(this.#find(id)?.kind ?? "box")) return result;
+    if (!this.ownsFocus(id) || this.#withinKeyOwner(id)) return result;
     return this.#keyScrollDefault(this.#pressAnchor ?? id, input, result, shortcutConsumed);
   };
 
@@ -4137,6 +4137,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   ): KeyRoutingResult {
     if (
       this.renderer.inputConfig.scrollExecutor.key !== "shared" ||
+      this.#withinKeyOwner(start) ||
       result.handled ||
       result.nativeDefault === "suppress" ||
       result.response.type !== "ignored" ||
@@ -4151,6 +4152,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     return this.#scroll(start, intent)
       ? this.#keyResult(true, "suppress", result.response)
       : result;
+  }
+
+  /** Whether `id` is, or sits inside, a control that takes the scrolling
+   *  keys itself — including one whose focus is its capability's own (a
+   *  terminal, an engine) and so was only pressed, never kernel-focused. */
+  #withinKeyOwner(id: WidgetId): boolean {
+    for (let node = this.#find(id); node && node._root === this; node = node.parent)
+      if (KEY_OWNING_KINDS.has(node.kind)) return true;
+    return false;
   }
 
   /** A wheel turn its target left alone: the shared scroll policy (#1505). */
@@ -4180,12 +4190,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   /** The widgets from `start` out to this root that the user can scroll. */
   *#scrollCandidates(start: WidgetId): Generator<ScrollCandidate> {
     for (let node = this.#find(start); node && node._root === this; node = node.parent) {
-      const { overflowX, overflowY } = widgetKernel(node).state.layout;
-      const x = overflowX === "auto" || overflowX === "scroll";
-      const y = overflowY === "auto" || overflowY === "scroll";
-      if ((!x && !y) || !this.#eligible(node)) continue;
-      const id = node.id;
-      yield { id, x, y, metrics: () => this.#scrollMetrics(id) };
+      if (!this.#eligible(node)) continue;
+      // The overflow the renderer realized: recipe defaults applied, and a
+      // visible axis computed to auto beside one that scrolls.
+      const metrics = this.#scrollMetrics(node.id);
+      const x = metrics.overflowX === "auto" || metrics.overflowX === "scroll";
+      const y = metrics.overflowY === "auto" || metrics.overflowY === "scroll";
+      if (x || y) yield { id: node.id, x, y, metrics: () => metrics };
     }
   }
 
@@ -4212,9 +4223,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       node && node._root === this;
       node = node.parent
     ) {
-      const { overflowX, overflowY } = widgetKernel(node).state.layout;
-      if ((overflowX ?? "visible") === "visible" && (overflowY ?? "visible") === "visible")
-        continue;
+      const { overflowX, overflowY } = this.#scrollMetrics(node.id);
+      if (overflowX === "visible" && overflowY === "visible") continue;
       const viewport = this.command({ type: "measure", id: node.id });
       if (viewport.type === "rect") viewports.push(viewport.rect);
     }

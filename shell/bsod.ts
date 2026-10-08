@@ -65,7 +65,7 @@ function showBlueScreen(
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
   const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
-  const prompt = new Text("Press ESC to continue _").mT(8);
+  const prompt = new Text("Press ESC to continue _").mT(8).selectable();
   let promptResetTimer: ReturnType<typeof setTimeout> | null = null;
   const copy = async (): Promise<void> => {
     if (hasSelectedText() || !(await writeClipboardText(fullText))) return;
@@ -79,14 +79,18 @@ function showBlueScreen(
     dim = !dim;
     prompt.opacity(dim ? 0.55 : 1);
   }, 550);
-  const paragraph = (text: string) => new Text(text).preWrap().mB(18);
+  // Selection is per widget (the desktop's base face turns it off below
+  // every root), so each piece of the report opts in.
+  const paragraph = (text: string) => new Text(text).preWrap().mB(18).selectable();
   const copyable = (text: string) => paragraph(text).cursor("pointer").onClick(copy);
 
   const inner = new Box()
     .flexCol()
+    .flexNone()
     .w("100%")
     .maxW(920)
     .alignSelf("center")
+    .selectable()
     .child(
       new Text("Yore")
         .alignSelf("center")
@@ -94,7 +98,8 @@ function showBlueScreen(
         .foreground(BSOD_BLUE)
         .weight("bold")
         .padX(10)
-        .mB(25),
+        .mB(25)
+        .selectable(),
     )
     .child(
       paragraph(
@@ -123,12 +128,15 @@ function showBlueScreen(
       .size(18)
       .lineHeight(1.3)
       .flexCol()
-      .justify("center")
       .padX(64)
       .padY(48)
       .scrollY()
       .selectable()
-      .child(inner),
+      // Centred while it fits; a report taller than the screen starts at the
+      // top (the spacers shrink to nothing) so its first lines stay reachable.
+      .child(new Box().grow())
+      .child(inner)
+      .child(new Box().grow()),
   )
     .onKeyEvent((event) => {
       if (event.kind !== "down" || event.key !== "Escape") return;

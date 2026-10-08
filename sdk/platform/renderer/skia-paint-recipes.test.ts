@@ -1,0 +1,140 @@
+// The typed paint recipes (widget-defaults.ts) on real CanvasKit: each one
+// paints its look, not a plain box. The same fixture renders in the browser
+// for the DOM comparison. YORE_RECIPE_PNG=<path> writes the frame out.
+
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import {
+  PAINT_RECIPES_SIZE,
+  paintRecipesFixture,
+} from "../../gui/internal/fixtures/paint-recipes.ts";
+import { themePalette } from "../theme-palette.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { spinMatrix } from "./skia-painter.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+).buffer;
+
+function render(scheme: "light" | "dark") {
+  const { width, height } = PAINT_RECIPES_SIZE;
+  const root = paintRecipesFixture();
+  const surface = kit.MakeSurface(width, height)!;
+  const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette(scheme),
+    colorScheme: scheme,
+    scale: 1,
+    clock: { now: () => 0 },
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  renderer.draw(renderer.tree(root.id));
+  const image = surface.makeImageSnapshot();
+  const pixel = (x: number, y: number) =>
+    Array.from(
+      image.readPixels(x, y, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!,
+    ).slice(0, 3);
+  const png = process.env.YORE_RECIPE_PNG;
+  if (png) writeFileSync(png.replace(/\.png$/, `-${scheme}.png`), image.encodeToBytes()!);
+  return {
+    pixel,
+    dispose() {
+      image.delete();
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+const near = (actual: number[], expected: readonly number[], tolerance = 3) =>
+  actual.every((value, i) => Math.abs(value - expected[i]) <= tolerance);
+
+test("the typed recipes paint their looks on Skia", () => {
+  const frame = render("light");
+  try {
+    const palette = themePalette("light");
+    // Select and Input draw the field's input-coloured face, not the window.
+    expect(near(frame.pixel(60, 30), palette.input.rgb)).toBe(true);
+    expect(near(frame.pixel(60, 60), palette.input.rgb)).toBe(true);
+    // Taskbar Start: its own wash.
+    expect(near(frame.pixel(143, 13), palette.start.rgb)).toBe(true);
+    // The LCD's glow lights the screen green.
+    const [r, g, b] = frame.pixel(378, 100);
+    expect(g > r && g > b).toBe(true);
+    // A card back's hatch alternates two accent strengths.
+    const back = [frame.pixel(105, 200), frame.pixel(108, 200), frame.pixel(111, 200)];
+    expect(new Set(back.map((value) => value.join())).size).toBeGreaterThan(1);
+    // The felt is tinted, unlike the window around it.
+    expect(near(frame.pixel(15, 275), palette.window.rgb, 0)).toBe(false);
+  } finally {
+    frame.dispose();
+  }
+});
+
+test("adaptive recipe colours follow dark mode", () => {
+  const light = render("light"),
+    dark = render("dark");
+  try {
+    // The LCD glow is a light/dark pair.
+    const glow = { x: 378, y: 100 };
+    expect(light.pixel(glow.x, glow.y).join()).not.toBe(dark.pixel(glow.x, glow.y).join());
+  } finally {
+    light.dispose();
+    dark.dispose();
+  }
+});
+
+test("a y spin projects the box in perspective about its centre", () => {
+  const rect = { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 };
+  const spin = {
+    kind: "spin",
+    axis: "y",
+    durationMs: 1000,
+    perspective: 80,
+    tiltXDegrees: 0,
+  } as const;
+  const at = (matrix: number[], x: number, y: number) => {
+    const w = matrix[6] * x + matrix[7] * y + matrix[8];
+    return [
+      (matrix[0] * x + matrix[1] * y + matrix[2]) / w,
+      (matrix[3] * x + matrix[4] * y + matrix[5]) / w,
+    ];
+  };
+  // At rest it is the identity; a quarter turn folds it onto its axis.
+  expect(at(spinMatrix(spin, rect, 0), 18, 18).map((v) => Math.round(v))).toEqual([18, 18]);
+  expect(at(spinMatrix(spin, rect, 0.25), 18, 9)[0]).toBeCloseTo(9, 5);
+  // A flat spin's half turn swaps opposite corners.
+  const flat = { kind: "spin", axis: "z", durationMs: 1000 } as const;
+  expect(at(spinMatrix(flat, rect, 0.5), 0, 0).map((v) => Math.round(v))).toEqual([18, 18]);
+});

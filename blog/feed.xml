@@ -73,6 +73,21 @@
     <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
   </entry>
   <entry>
+    <title>Terminal policy before pixels</title>
+    <id>2026-10-07-terminal-policy-before-pixels</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-terminal-policy-before-pixels.md"/>
+    <published>2026-10-07T21:45:07Z</published>
+    <updated>2026-10-07T21:45:07Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="terminal"/>
+    <category term="architecture"/>
+    <category term="renderer"/>
+    <category term="ghostty"/>
+    <summary>The first slice of Terminal&#39;s renderer boundary removes vendor choice from the app contract and gives both existing adapters one home for host OSC effects, prompt state, and scrollback search. Moving prompt state also exposes a transport-chunk assumption in the Ghostty adapter.</summary>
+    <link rel="related" href="01a11847-98c1-71c2-abe9-b68c42aaf3ca" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-terminal-policy-before-pixels.md"/>
+  </entry>
+  <entry>
     <title>One drawing, two renderers: taking VectorCanvas out of the DOM</title>
     <id>2026-10-07-vector-canvas-two-renderers</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-vector-canvas-two-renderers.md"/>

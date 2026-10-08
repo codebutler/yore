@@ -53,6 +53,7 @@ export class TabStripOverflow {
   /** The first tab the last reflow showed: the strip's kept scroll position. */
   #first = 0;
   #measuring = false;
+  #disposed = false;
 
   constructor(opts: TabStripOverflowOptions) {
     this.#opts = opts;
@@ -60,6 +61,14 @@ export class TabStripOverflow {
     opts.strip.onResize(() => {
       if (!this.#measuring) this.reflow("resize");
     });
+  }
+
+  /** Stops reflowing and removes the » button: the strip no longer lays
+   *  these tabs out (a Segmented that changed its look). */
+  dispose(): void {
+    this.#disposed = true;
+    this.#button?.dispose();
+    this.#button = null;
   }
 
   /** The » menu button, once the strip has overflowed. */
@@ -77,7 +86,7 @@ export class TabStripOverflow {
    *  that selects a tab and then focuses it finds it on screen. */
   reflow(why = "reflow"): void {
     const { strip } = this.#opts;
-    if (this.#measuring || strip.lifecycle !== "mounted") return;
+    if (this.#disposed || this.#measuring || strip.lifecycle !== "mounted") return;
     const tabs = this.#opts.tabs();
     this.#measuring = true;
     try {

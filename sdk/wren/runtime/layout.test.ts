@@ -114,7 +114,7 @@ describe("sizing", () => {
       height: { mode: "hug" },
     });
   });
-  test("a GroupBox's Hug is laid out as the size the model gives it", () => {
+  test("a Frame's Hug is laid out as the size the model gives it", () => {
     expect(realizedModes({ width: "hug", height: "fill" }, true)).toEqual({
       width: "fixed",
       height: "fill",

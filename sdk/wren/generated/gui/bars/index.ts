@@ -6,8 +6,6 @@ import { StatusToggle } from "./StatusToggle.ts";
 import { NavGroup } from "./NavGroup.ts";
 import { ToolbarSeparator } from "./ToolbarSeparator.ts";
 import { Segmented } from "./Segmented.ts";
-import { Tabs } from "./Tabs.ts";
-import { ViewToggle } from "./ViewToggle.ts";
 import { Toolbar } from "./Toolbar.ts";
 import { StatusBar } from "./StatusBar.ts";
 import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
@@ -15,15 +13,11 @@ import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
 import { NavGroupForwardEvent } from "./NavGroupForwardEvent.ts";
 import { NavGroupHomeEvent } from "./NavGroupHomeEvent.ts";
 import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
-import { TabsChangeEvent } from "./TabsChangeEvent.ts";
-import { ViewToggleChangeEvent } from "./ViewToggleChangeEvent.ts";
 export {
   StatusToggle,
   NavGroup,
   ToolbarSeparator,
   Segmented,
-  Tabs,
-  ViewToggle,
   Toolbar,
   StatusBar,
   StatusToggleToggleEvent,
@@ -31,11 +25,9 @@ export {
   NavGroupForwardEvent,
   NavGroupHomeEvent,
   SegmentedChangeEvent,
-  TabsChangeEvent,
-  ViewToggleChangeEvent,
 };
 
-/** `import "gui/bars" for StatusToggle, NavGroup, ToolbarSeparator, Segmented, Tabs, ViewToggle, Toolbar, StatusBar, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SegmentedChangeEvent, TabsChangeEvent, ViewToggleChangeEvent` */
+/** `import "gui/bars" for StatusToggle, NavGroup, ToolbarSeparator, Segmented, Toolbar, StatusBar, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SegmentedChangeEvent` */
 export const MODULE = {
   path: "gui/bars",
   file: "sdk/gui/bars.ts",
@@ -44,8 +36,6 @@ export const MODULE = {
     NavGroup,
     ToolbarSeparator,
     Segmented,
-    Tabs,
-    ViewToggle,
     Toolbar,
     StatusBar,
     StatusToggleToggleEvent,
@@ -53,7 +43,5 @@ export const MODULE = {
     NavGroupForwardEvent,
     NavGroupHomeEvent,
     SegmentedChangeEvent,
-    TabsChangeEvent,
-    ViewToggleChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

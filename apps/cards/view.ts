@@ -12,7 +12,6 @@ import {
   Toolbar,
   Icon,
   SplitView,
-  Dot,
   signal,
   computed,
   effect,
@@ -29,6 +28,7 @@ import {
   Style,
   Text,
   ListView,
+  Badge,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -57,8 +57,9 @@ export interface CardsView {
   dispose(): void;
 }
 
-function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
-  return new Dot(10)
+function onlineDot(tracked: () => boolean, online: () => boolean): Badge {
+  return new Badge()
+    .dot(10)
     .bindHidden(computed(() => !tracked()))
     .bindLight(computed(() => (online() ? success(0.95) : fg(0.25))))
     .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
@@ -85,9 +86,9 @@ function cardsView(cx: ViewCx): {
       id: c.id,
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
-        ? new Dot(7).bindLight(
-            computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
-          )
+        ? new Badge()
+            .dot(7)
+            .bindLight(computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))))
         : undefined,
     })),
   );

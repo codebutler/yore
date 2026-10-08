@@ -737,9 +737,6 @@ export async function startNativeDesktop(options: {
   const lifetime = createNativeDesktopLifetime(cleanups, suspendListeners);
   const { closed } = lifetime;
   const bootAbort = new AbortController();
-  const bootStopped = new Promise<void>((resolve) =>
-    bootAbort.signal.addEventListener("abort", () => resolve(), { once: true }),
-  );
   const dispose = () => {
     bootAbort.abort();
     return lifetime.dispose();
@@ -766,14 +763,12 @@ export async function startNativeDesktop(options: {
         import("../../sdk/system/files/internal/vfs-instance.ts"),
         import("../../sdk/system/files/internal/files-binding.ts"),
       ]);
-    const { currentIdentity } = await import("../../sdk/system/identity.ts");
+    const { identityParticipants } =
+      await import("../../sdk/system/files/internal/session-participants.ts");
     const files = createNativeVfs({
       rootDirectory: options.profile,
       catalog: APP_TABLE,
-      participants: () => {
-        const me = currentIdentity();
-        return me ? [{ name: me.screenName || "You", pubkey: me.pubkey }] : [];
-      },
+      participants: identityParticipants,
     });
     cleanups.push(() => files.dispose());
     await files.init();
@@ -991,10 +986,48 @@ export async function startNativeDesktop(options: {
       for (const off of resizeSubscriptions) off();
       unbindDisplay();
     });
-    const { createDesktopRuntime } = await import("../../shell/desktop-runtime.ts");
+    const [{ createDesktopRuntime }, { endSession }, { faultFromError, errorFromRejection }] =
+      await Promise.all([
+        import("../../shell/desktop-runtime.ts"),
+        import("../../sdk/platform/session.ts"),
+        import("../../sdk/platform/lifecycle.ts"),
+      ]);
     const owner = await createDesktopRuntime({
       environment: renderer.host.environment,
       vfs,
+      platform: {
+        isApple: process.platform === "darwin",
+        faults: {
+          // Listening replaces Bun's own report, so print the fault too.
+          onFault(fn) {
+            const listener = (error: unknown) => {
+              console.error("[native] uncaught exception:", error);
+              fn(faultFromError(error));
+            };
+            process.on("uncaughtException", listener);
+            return () => {
+              process.off("uncaughtException", listener);
+            };
+          },
+          onUnhandled(fn) {
+            const listener = (reason: unknown) => {
+              console.error("[native] unhandled rejection:", reason);
+              fn(errorFromRejection(reason));
+            };
+            process.on("unhandledRejection", listener);
+            return () => {
+              process.off("unhandledRejection", listener);
+            };
+          },
+          restart() {
+            endSession("restart").catch((error: unknown) =>
+              console.error("[native] restart after a crash failed:", error),
+            );
+          },
+        },
+        // A native launch carries no invite link.
+        launchLink: () => null,
+      },
       onSuspend(callback) {
         suspendListeners.add(callback);
         return () => {
@@ -1009,18 +1042,23 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => bootPresentation.dispose());
     cleanups.push(bindBootPresentation(bootPresentation));
     let transition: Promise<void> | null = null;
-    const { bindSessionHost } = await import("../../sdk/platform/session.ts");
+    const { bindSessionHost, createSessionHost } = await import("../../sdk/platform/session.ts");
+    const onSessionEnd = options.onSessionEnd;
+    // Profile reset is the launcher's: it erases the profile after this
+    // process has closed it, then launches the next session.
+    const session = onSessionEnd
+      ? createSessionHost({ stop: dispose, reset: async () => {}, restart: onSessionEnd })
+      : null;
     cleanups.push(
       bindSessionHost({
         endSession(action) {
-          if (!options.onSessionEnd)
+          // Refuse before stopping anything: without a launcher there is no
+          // next session to hand the desktop to.
+          if (!session)
             return Promise.reject(
               new Error("Session restart requires the native desktop launcher"),
             );
-          return (transition ??= Promise.resolve().then(async () => {
-            await dispose();
-            await options.onSessionEnd!(action);
-          }));
+          return (transition = session.endSession(action));
         },
       }),
     );
@@ -1274,8 +1312,7 @@ export async function startNativeDesktop(options: {
         lastTick = now;
       }
     };
-    const { runBootSession, revealDesktop } = await import("../../shell/boot-session.ts");
-    const { startDesktop } = await import("../../shell/boot.ts");
+    const { runDesktop } = await import("../../shell/run-desktop.ts");
     lifetime.startPump(pump);
     const signal = () => {
       void dispose().catch(console.error);
@@ -1286,27 +1323,19 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    let startingShell: Promise<void> | null = null;
-    cleanups.push(async () => {
-      await startingShell;
+    const ready = runDesktop(owner, {
+      user: options.bootUser,
+      loggedOut: options.loggedOut,
+      signal: bootAbort.signal,
     });
-    const ready = (async () => {
-      await Promise.race([
-        runBootSession({
-          user: options.bootUser,
-          loggedOut: options.loggedOut,
-          signal: bootAbort.signal,
-        }),
-        bootStopped,
-        closed,
-      ]);
-      if (!lifetime.active) return;
-      startingShell = startDesktop(owner).then((desktop) => {
-        owner.ownShell(desktop.dispose);
-      });
-      await startingShell;
-      if (lifetime.active) await revealDesktop();
-    })();
+    // Startup in flight stops (Log On) or settles (desktop start) before the
+    // owners it uses are released. A pump failure closes the desktop without
+    // going through `dispose`, so abort here too. Its failure is reported
+    // through `ready`.
+    cleanups.push(() => {
+      bootAbort.abort();
+      return ready.catch(() => {});
+    });
     void ready.catch(async (error) => {
       await lifetime.fail(error).catch(() => {});
     });

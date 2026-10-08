@@ -55,7 +55,14 @@ export function richStyleFlow(
     return Object.freeze({
       ...resolveRichElementTypography(parent, node, host),
       foreground,
-      paragraph: resolveRichParagraphAttributes(parent.paragraph, node.attributes),
+      // A header cell is centred by the user agent (`th { text-align:
+      // -internal-center }`) unless it says otherwise.
+      paragraph: resolveRichParagraphAttributes(
+        node.tagName === "TH" && node.namespace === "http://www.w3.org/1999/xhtml"
+          ? { ...parent.paragraph, alignment: "center" }
+          : parent.paragraph,
+        node.attributes,
+      ),
       text: resolveRichTextPaint(parent.text, node, {
         foreground,
         parentSize: parent.size,

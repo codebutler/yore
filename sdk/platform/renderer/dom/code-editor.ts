@@ -1,3 +1,4 @@
+import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
 import { EditingNavigationCancelled } from "../editing-contract.ts";
@@ -27,6 +28,8 @@ import { cssColor } from "./css-color.ts";
 import { textareaEdit } from "./textarea-edit.ts";
 
 export interface CodeEditorCallbacks {
+  readonly onHoverPosition: (offset: number | null) => void;
+  readonly onChrome: (chrome: EditorChrome) => void;
   readonly onChange: (document: string, userEdit: boolean) => void;
   readonly onSelectionChange: (selection: CodeEditorSelection) => void;
   readonly onFocus: () => void;
@@ -68,20 +71,6 @@ export class CodeEditorSurface {
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
   readonly #frame = document.createElement("div");
-  readonly #linePanel = document.createElement("div");
-  readonly #lineInput = document.createElement("input");
-  #lineVisible = false;
-  #lineRevision = 0;
-  #lineComposing = false;
-  #lineCommittedComposition: string | null = null;
-  #lineCompositionSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
-  readonly #searchPanel = document.createElement("div");
-  readonly #query = document.createElement("input");
-  readonly #replacement = document.createElement("input");
-  readonly #searchStatus = document.createElement("span");
-  readonly #searchOptions = new Map<"caseSensitive" | "wholeWord" | "regexp", HTMLInputElement>();
-  readonly #replaceButtons: HTMLButtonElement[] = [];
-  #searchVisible = false;
   readonly #viewport = document.createElement("div");
   readonly #text = document.createElement("div");
   readonly #planePoints = [
@@ -100,10 +89,6 @@ export class CodeEditorSurface {
   readonly #marks = document.createElement("div");
   readonly #gutterControls = document.createElement("div");
   readonly #input = document.createElement("textarea");
-  readonly #tooltip = document.createElement("div");
-  readonly #dataTip = document.createElement("div");
-  #hoverTimer: ReturnType<typeof setTimeout> | null = null;
-  readonly #completion = document.createElement("div");
   readonly #abort = new AbortController();
   readonly #observer: ResizeObserver;
   #runs: TextRun[] = [];
@@ -217,312 +202,20 @@ export class CodeEditorSurface {
     this.#input.spellcheck = false;
     this.#input.autocomplete = "off";
     this.#input.wrap = "off";
-    this.#tooltip.id = `yore-signature-${crypto.randomUUID()}`;
-    this.#tooltip.setAttribute("role", "tooltip");
-    Object.assign(this.#tooltip.style, {
-      position: "absolute",
-      background: "var(--bg-window)",
-      border: "1px solid rgb(var(--c-accent))",
-      padding: "6px",
-      whiteSpace: "pre-wrap",
-      boxSizing: "border-box",
-      maxWidth: "420px",
-      zIndex: "2",
-      display: "none",
-    });
-    this.#completion.id = `yore-completions-${crypto.randomUUID()}`;
-    this.#completion.setAttribute("role", "listbox");
-    this.#dataTip.style.cssText = this.#tooltip.style.cssText;
-    this.#dataTip.setAttribute("role", "tooltip");
-    this.#dataTip.setAttribute("aria-label", "Expression information");
-    this.#completion.setAttribute("aria-label", "Completions");
-    Object.assign(this.#completion.style, {
-      position: "absolute",
-      background: "var(--bg-window)",
-      border: "1px solid rgb(var(--c-accent))",
-      padding: "3px",
-      maxHeight: "180px",
-      overflow: "auto",
-      zIndex: "3",
-      display: "none",
-    });
-    this.#completion.addEventListener(
-      "pointerdown",
-      (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      },
-      { signal: this.#abort.signal },
-    );
     this.#viewport.append(
       this.#marks,
       this.#text,
       this.#gutterControls,
       this.#input,
-      this.#tooltip,
-      this.#dataTip,
-      this.#completion,
       ...this.#planeProbes,
     );
-    this.#frame.append(this.#viewport, this.#searchPanel, this.#linePanel);
+    this.#frame.append(this.#viewport);
     host.append(this.#frame);
     const options = { signal: this.#abort.signal };
-    Object.assign(this.#searchPanel.style, {
-      display: "none",
-      flex: "none",
-      padding: "6px",
-      gap: "4px",
-      background: "var(--bg-window)",
-      borderTop: "1px solid rgb(var(--c-accent) / .3)",
-    });
-    Object.assign(this.#linePanel.style, {
-      display: "none",
-      flex: "none",
-      padding: "6px",
-      gap: "4px",
-      alignItems: "center",
-      background: "var(--bg-window)",
-      borderTop: "1px solid rgb(var(--c-accent) / .3)",
-    });
-    this.#linePanel.setAttribute("role", "group");
-    this.#linePanel.setAttribute("aria-label", "Go to line");
-    const lineLabel = document.createElement("label");
-    lineLabel.textContent = "Go to line ";
-    this.#lineInput.type = "text";
-    this.#lineInput.setAttribute("aria-label", "Go to line");
-    this.#lineInput.autocomplete = "off";
-    this.#lineInput.spellcheck = false;
-    Object.assign(this.#lineInput.style, { width: "120px", minWidth: "40px", font: "inherit" });
-    lineLabel.append(this.#lineInput);
-    this.#linePanel.append(lineLabel);
-    for (const [title, action] of [
-      ["Go", "submit"],
-      ["Close", "close"],
-    ] as const) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = title;
-      button.addEventListener("click", () => this.#apply({ type: "go-to-line", action }), options);
-      this.#linePanel.append(button);
-    }
-    const lineSelection = () => {
-      if (this.#lineComposing || !this.#view?.goToLine) return;
-      const start = this.#lineInput.selectionStart ?? 0,
-        end = this.#lineInput.selectionEnd ?? 0;
-      const backward = this.#lineInput.selectionDirection === "backward";
-      const anchor = backward ? end : start,
-        focus = backward ? start : end;
-      const current = this.#view.goToLine.state.selection;
-      if (current.anchor !== anchor || current.focus !== focus)
-        this.#apply({ type: "line-field", input: { type: "select", anchor, focus } });
-    };
-    this.#lineInput.addEventListener("select", lineSelection, options);
-    this.#lineInput.addEventListener(
-      "beforeinput",
-      (event) => this.#beforeinput(event, true),
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "input",
-      () => {
-        if (this.#lineComposing || !this.#view?.goToLine) return;
-        const base = this.#view.goToLine.document;
-        const start = this.#lineInput.selectionStart ?? 0,
-          end = this.#lineInput.selectionEnd ?? 0;
-        const backward = this.#lineInput.selectionDirection === "backward";
-        const change = textareaEdit(
-          base,
-          this.#lineInput.value,
-          backward ? end : start,
-          backward ? start : end,
-        );
-        if (change)
-          this.#apply({ type: "line-field", input: { type: "reconcile", base, ...change } });
-      },
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "keydown",
-      (event) => {
-        event.stopPropagation();
-        if (event.isComposing || this.#lineComposing || event.key === "Tab") return;
-        lineSelection();
-        const view = this.#apply({
-          type: "key",
-          key: event.key,
-          platform: this.#keyboardPlatform,
-          modifiers: {
-            meta: event.metaKey,
-            ctrl: event.ctrlKey,
-            alt: event.altKey,
-            shift: event.shiftKey,
-          },
-        });
-        if (view.handled) event.preventDefault();
-      },
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "compositionstart",
-      () => {
-        lineSelection();
-        this.#lineCompositionSession = this.#view?.goToLine?.session;
-        this.#lineComposing = true;
-      },
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "compositionupdate",
-      (event) => {
-        this.#apply({
-          type: "line-field",
-          session: this.#lineCompositionSession,
-          input: { type: "preedit", text: event.data, start: event.data.length, length: 0 },
-        });
-      },
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "compositionend",
-      (event) => {
-        this.#lineComposing = false;
-        this.#lineCommittedComposition = event.data;
-        this.#apply({
-          type: "line-field",
-          session: this.#lineCompositionSession,
-          input: event.data ? { type: "text", text: event.data } : { type: "cancel-composition" },
-        });
-        queueMicrotask(() => {
-          this.#lineCommittedComposition = null;
-        });
-      },
-      options,
-    );
-    this.#lineInput.addEventListener(
-      "blur",
-      () => {
-        this.#lineComposing = false;
-        if (this.#view?.goToLine)
-          this.#apply({ type: "line-field", input: { type: "focus", focused: false } });
-      },
-      options,
-    );
-    this.#searchPanel.setAttribute("role", "search");
-    this.#searchPanel.setAttribute("aria-label", "Find and replace");
-    this.#query.type = "search";
-    this.#query.setAttribute("aria-label", "Find");
-    this.#replacement.type = "text";
-    this.#replacement.setAttribute("aria-label", "Replace with");
-    const first = document.createElement("div"),
-      second = document.createElement("div"),
-      third = document.createElement("div");
-    for (const row of [first, second, third])
-      Object.assign(row.style, {
-        display: "flex",
-        gap: "4px",
-        alignItems: "center",
-        flexWrap: "wrap",
-      });
-    for (const input of [this.#query, this.#replacement])
-      Object.assign(input.style, {
-        flex: "1",
-        minWidth: "80px",
-        width: "80px",
-      });
-    first.append(this.#query);
-    second.append(this.#replacement);
-    const button = (
-      row: HTMLElement,
-      label: string,
-      action: "next" | "previous" | "replace" | "replace-all" | "close",
-    ) => {
-      const element = document.createElement("button");
-      element.type = "button";
-      element.textContent = label;
-      element.addEventListener(
-        "click",
-        () => {
-          this.#apply({ type: "search", input: { action } });
-          if (action === "close") this.#input.focus({ preventScroll: true });
-        },
-        options,
-      );
-      row.append(element);
-      if (action === "replace" || action === "replace-all") this.#replaceButtons.push(element);
-    };
-    button(first, "Previous", "previous");
-    button(first, "Next", "next");
-    button(first, "Close", "close");
-    button(second, "Replace", "replace");
-    button(second, "Replace all", "replace-all");
-    for (const [name, title] of [
-      ["caseSensitive", "Match case"],
-      ["wholeWord", "Whole word"],
-      ["regexp", "Regular expression"],
-    ] as const) {
-      const label = document.createElement("label"),
-        checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.addEventListener(
-        "change",
-        () =>
-          this.#apply({
-            type: "search",
-            input: { action: "update", query: { [name]: checkbox.checked } },
-          }),
-        options,
-      );
-      label.append(checkbox, title);
-      third.append(label);
-      this.#searchOptions.set(name, checkbox);
-    }
-    third.append(this.#searchStatus);
-    this.#searchPanel.append(first, second, third);
-    this.#query.addEventListener(
-      "input",
-      () =>
-        this.#apply({
-          type: "search",
-          input: { action: "update", query: { text: this.#query.value } },
-        }),
-      options,
-    );
-    this.#replacement.addEventListener(
-      "input",
-      () =>
-        this.#apply({
-          type: "search",
-          input: {
-            action: "update",
-            query: { replacement: this.#replacement.value },
-          },
-        }),
-      options,
-    );
-    this.#searchPanel.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          this.#apply({
-            type: "search",
-            input: { action: event.shiftKey ? "previous" : "next" },
-          });
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          this.#apply({ type: "search", input: { action: "close" } });
-          this.#input.focus({ preventScroll: true });
-        }
-        event.stopPropagation();
-      },
-      options,
-    );
     this.#input.addEventListener(
       "focus",
       () => {
         this.#focused = true;
-        if (this.#view?.goToLine) this.#apply({ type: "go-to-line", action: "close" });
         this.#apply({ type: "focus", focused: true });
         this.callbacks.onFocus();
       },
@@ -658,7 +351,6 @@ export class CodeEditorSurface {
       "pointermove",
       (event) => {
         if (this.#drag !== event.pointerId) {
-          if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
           const diagnostic = [
             ...this.#marks.querySelectorAll<HTMLElement>("[data-editor-diagnostic]"),
           ].find((marker) => {
@@ -673,10 +365,7 @@ export class CodeEditorSurface {
           const offset = diagnostic
             ? Number(diagnostic.dataset.editorDiagnostic)
             : this.#hit(event.clientX, event.clientY);
-          this.#hoverTimer = setTimeout(() => {
-            this.#hoverTimer = null;
-            if (!this.#disposed) this.#apply({ type: "hover", offset });
-          }, 200);
+          this.callbacks.onHoverPosition(offset);
           return;
         }
         this.#extendDrag(event.clientX, event.clientY);
@@ -684,16 +373,11 @@ export class CodeEditorSurface {
       },
       options,
     );
-    const leaveHover = (event: PointerEvent) => {
-      const next = event.relatedTarget;
-      if (next instanceof Node && (this.#dataTip.contains(next) || this.#text.contains(next)))
-        return;
-      if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-      this.#hoverTimer = null;
-      this.#apply({ type: "hover", offset: null });
-    };
-    this.#text.addEventListener("pointerleave", leaveHover, options);
-    this.#dataTip.addEventListener("pointerleave", leaveHover, options);
+    this.#text.addEventListener(
+      "pointerleave",
+      () => this.callbacks.onHoverPosition(null),
+      options,
+    );
     for (const type of ["pointerup", "pointercancel"] as const)
       this.#text.addEventListener(
         type,
@@ -922,18 +606,21 @@ export class CodeEditorSurface {
   #applyNow(input: EditingInput): EditingPresentation {
     if (input.type === "pointer" && input.phase === "cancel") this.#clicks.reset();
     if (input.type === "preedit") this.#stopInputDrag();
-    if (!["read", "copy", "hover", "data-tip-link"].includes(input.type)) {
-      if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-      this.#hoverTimer = null;
-      this.#blink.reset();
-    }
     if (this.#disposed) throw new Error("DOM editing surface is disposed");
     if (input.type !== "read")
       editingDebug("apply", {
         input: input.type,
+        key: input.type === "key" ? input.key : undefined,
         length: this.#view?.document.length,
       });
     const view = this.execute({ session: this.#view?.session, input });
+    if (
+      !["read", "copy", "hover", "data-tip-link"].includes(input.type) &&
+      (input.type !== "key" || view.handled)
+    ) {
+      this.callbacks.onHoverPosition(null);
+      this.#blink.reset();
+    }
     if (view.revealRevision !== this.#view?.revealRevision && view.revealRevision)
       this.#revealCaret = true;
     if (
@@ -953,12 +640,12 @@ export class CodeEditorSurface {
     )
       this.#stopInputDrag();
     if (this.#view && view.document !== this.#view.document) {
-      if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-      this.#hoverTimer = null;
+      this.callbacks.onHoverPosition(null);
     }
     if (input.type !== "read")
       editingDebug("applied", {
         input: input.type,
+        key: input.type === "key" ? input.key : undefined,
         length: view.document.length,
         changed: view.changed,
       });
@@ -974,21 +661,20 @@ export class CodeEditorSurface {
       this.#stopDrag();
   }
 
-  #beforeinput(event: InputEvent, line = false): void {
-    if (line && !this.#view?.goToLine) return;
+  #beforeinput(event: InputEvent): void {
     editingDebug("beforeinput", {
       type: event.inputType,
       data: event.data,
       trusted: event.isTrusted,
       composing: event.isComposing,
     });
-    if ((line ? this.#lineComposing : this.#composing) || event.isComposing) return;
+    if (this.#composing || event.isComposing) return;
     // An uncancelable event must finish in the browser before reconciliation;
     // applying it here would also let the browser insert it a second time.
     if (!event.cancelable) return;
     let input: EditingInput | null = null;
     if (event.inputType.startsWith("insert")) {
-      const committed = line ? this.#lineCommittedComposition : this.#committedComposition;
+      const committed = this.#committedComposition;
       if (event.data === committed && committed !== null) {
         event.preventDefault();
         return;
@@ -1018,9 +704,7 @@ export class CodeEditorSurface {
       };
     if (input) {
       event.preventDefault();
-      this.#apply(
-        line ? { type: "line-field", session: this.#view?.goToLine?.session, input } : input,
-      );
+      this.#apply(input);
     }
   }
 
@@ -1060,8 +744,6 @@ export class CodeEditorSurface {
         this.inputServices.prepareNavigation &&
         preparedRevision !== view.state.revision &&
         !view.state.composing &&
-        !view.search.field &&
-        !view.goToLine &&
         ["ArrowLeft", "ArrowRight"].includes(shortcut.key) &&
         !m.meta &&
         !m.ctrl &&
@@ -1423,52 +1105,6 @@ export class CodeEditorSurface {
           !view.state.composing &&
           !matchMedia("(prefers-reduced-motion: reduce)").matches,
       );
-      const lineOpened = !!view.goToLine && view.goToLine.revision !== this.#lineRevision;
-      const lineClosed = this.#lineVisible && !view.goToLine;
-      const restoreLineFocus = lineClosed && this.#linePanel.matches(":focus-within");
-      this.#lineVisible = !!view.goToLine;
-      this.#linePanel.style.display = view.goToLine ? "flex" : "none";
-      if (view.goToLine && !this.#lineComposing) {
-        const state = view.goToLine.state;
-        if (this.#lineInput.value !== state.text) this.#lineInput.value = state.text;
-        const start = Math.min(state.selection.anchor, state.selection.focus),
-          end = Math.max(state.selection.anchor, state.selection.focus);
-        const direction = state.selection.anchor > state.selection.focus ? "backward" : "forward";
-        if (
-          this.#lineInput.selectionStart !== start ||
-          this.#lineInput.selectionEnd !== end ||
-          this.#lineInput.selectionDirection !== direction
-        )
-          this.#lineInput.setSelectionRange(start, end, direction);
-        this.#lineRevision = view.goToLine.revision;
-      }
-      if (lineOpened || lineClosed)
-        queueMicrotask(() => {
-          if (this.#disposed) return;
-          if (lineOpened && this.#lineVisible) this.#lineInput.focus();
-          else if (restoreLineFocus && !this.#lineVisible)
-            this.#input.focus({ preventScroll: true });
-        });
-      const opened = view.search.open && !this.#searchVisible;
-      this.#searchVisible = view.search.open;
-      this.#searchPanel.style.display = view.search.open ? "grid" : "none";
-      if (this.#query.value !== view.search.query.text) this.#query.value = view.search.query.text;
-      if (this.#replacement.value !== view.search.query.replacement)
-        this.#replacement.value = view.search.query.replacement;
-      for (const [name, checkbox] of this.#searchOptions)
-        checkbox.checked = view.search.query[name];
-      for (const button of this.#replaceButtons)
-        button.disabled = this.#state.readOnly || !!view.search.error || view.search.pending;
-      this.#searchStatus.textContent = view.search.pending
-        ? "Searching…"
-        : (view.search.error ?? `${view.search.matches.length} matches`);
-      if (opened)
-        queueMicrotask(() => {
-          if (!this.#disposed && this.#searchVisible) {
-            this.#query.focus();
-            this.#query.select();
-          }
-        });
       const gutter =
         (view.diagnostics.length ? 16 : 0) +
         (this.#state.breakpoints !== null ? 16 : 0) +
@@ -1938,155 +1574,49 @@ export class CodeEditorSurface {
           );
       }
       const caret = caretAt(view.state.selection.focus, view.state.selection.bidi?.association);
-      const signature = this.#focused ? view.signatureHelp : null;
-      this.#tooltip.style.display = signature ? "block" : "none";
-      if (signature) this.#input.setAttribute("aria-describedby", this.#tooltip.id);
-      else this.#input.removeAttribute("aria-describedby");
-      if (signature) {
-        this.#tooltip.replaceChildren();
-        let at = 0;
-        for (const range of signature.ranges) {
-          this.#tooltip.append(signature.text.slice(at, range.start));
-          const span = document.createElement("span");
-          span.textContent = signature.text.slice(range.start, range.end);
-          this.#format(span, range.format);
-          this.#tooltip.append(span);
-          at = range.end;
-        }
-        this.#tooltip.append(signature.text.slice(at));
-        this.#tooltip.style.maxWidth = `${Math.max(1, Math.min(420, this.#viewport.clientWidth - 12))}px`;
-        const anchor = caretAt(signature.offset);
-        const tip = local(this.#tooltip.getBoundingClientRect());
-        const left = Math.max(
-          0,
-          Math.min(this.#viewport.clientWidth - tip.width, anchor.left - box.left),
-        );
-        const above = anchor.top - box.top - tip.height;
-        const top = Math.max(
-          0,
-          Math.min(
-            this.#viewport.clientHeight - tip.height,
-            above >= 0 ? above : anchor.bottom - box.top,
-          ),
-        );
-        this.#tooltip.style.left = `${left + this.#viewport.scrollLeft}px`;
-        this.#tooltip.style.top = `${top + this.#viewport.scrollTop}px`;
-      }
       Object.assign(this.#input.style, {
         left: `${caret.left - box.left + this.#viewport.scrollLeft}px`,
         top: `${caret.top - box.top + this.#viewport.scrollTop}px`,
       });
       this.#input.readOnly = this.#state.readOnly;
-      const dataTip = view.dataTip;
-      this.#dataTip.style.display = dataTip ? "block" : "none";
-      this.#dataTip.replaceChildren();
-      if (dataTip) {
-        this.#dataTip.append(document.createTextNode(dataTip.text));
-        if (dataTip.detail) {
-          const detail = document.createElement("div");
-          detail.textContent = dataTip.detail;
-          detail.style.marginTop = "6px";
-          this.#dataTip.append(detail);
+      const bounds = (rect: { left: number; top: number; right: number; bottom: number }) => ({
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      });
+      let space = this.#viewport.getBoundingClientRect();
+      if (this.#state.commandLine) {
+        for (let pane = this.host.parentElement; pane; pane = pane.parentElement) {
+          const overflow = getComputedStyle(pane).overflowY;
+          if (overflow !== "visible") {
+            space = pane.getBoundingClientRect();
+            break;
+          }
         }
-        if (dataTip.link) {
-          const link = document.createElement("button");
-          link.type = "button";
-          link.textContent = dataTip.link;
-          link.addEventListener("pointerdown", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          });
-          link.addEventListener("click", () => {
-            this.#apply({ type: "data-tip-link" });
-            this.#apply({ type: "hover", offset: null });
-          });
-          this.#dataTip.append(link);
-        }
-        const anchor = caretAt(dataTip.offset);
-        this.#dataTip.style.maxWidth = `${Math.max(1, Math.min(420, this.#viewport.clientWidth - 12))}px`;
-        const tip = local(this.#dataTip.getBoundingClientRect());
-        const left = Math.max(
-          0,
-          Math.min(this.#viewport.clientWidth - tip.width, anchor.left - box.left),
-        );
-        const below = anchor.bottom - box.top + 2;
-        const top = Math.max(
-          0,
-          below + tip.height <= this.#viewport.clientHeight
-            ? below
-            : anchor.top - box.top - tip.height,
-        );
-        this.#dataTip.style.left = `${left + this.#viewport.scrollLeft}px`;
-        this.#dataTip.style.top = `${top + this.#viewport.scrollTop}px`;
       }
-      const completion = view.completion;
-      this.#completion.style.display = completion && this.#focused ? "block" : "none";
-      this.#completion.replaceChildren();
-      this.#input.setAttribute("aria-autocomplete", this.#state.completions ? "list" : "none");
-      if (completion && this.#focused) {
-        this.#input.setAttribute("aria-controls", this.#completion.id);
-        this.#input.setAttribute(
-          "aria-activedescendant",
-          `${this.#completion.id}-${completion.selected}`,
-        );
-      } else {
-        this.#input.removeAttribute("aria-controls");
-        this.#input.removeAttribute("aria-activedescendant");
-      }
-      if (completion && this.#focused) {
-        completion.options.forEach((option, index) => {
-          const row = document.createElement("div");
-          row.id = `${this.#completion.id}-${index}`;
-          row.setAttribute("role", "option");
-          row.setAttribute("aria-selected", String(index === completion.selected));
-          row.textContent = option.name + (option.detail ? `  ${option.detail}` : "");
-          Object.assign(row.style, {
-            padding: "3px 6px",
-            cursor: "default",
-            whiteSpace: "pre",
-            background:
-              index === completion.selected ? "rgb(var(--c-accent) / .25)" : "transparent",
-          });
-          row.addEventListener("click", () =>
-            this.#apply({ type: "completion", action: "accept", index }),
-          );
-          this.#completion.append(row);
-        });
-        const info = completion.options[completion.selected].info;
-        if (info) {
-          const documentation = document.createElement("div");
-          documentation.textContent = info;
-          Object.assign(documentation.style, {
-            padding: "6px",
-            whiteSpace: "pre-wrap",
-            borderTop: "1px solid currentColor",
-          });
-          this.#completion.append(documentation);
-        }
-        this.#completion.style.maxWidth = `${Math.max(1, this.#viewport.clientWidth - 12)}px`;
-        const popup = local(this.#completion.getBoundingClientRect());
-        const left = Math.max(
-          0,
-          Math.min(this.#viewport.clientWidth - popup.width, caret.left - box.left),
-        );
-        const below = caret.bottom - box.top;
-        const top = Math.max(
-          0,
-          below + popup.height <= this.#viewport.clientHeight
-            ? below
-            : caret.top - box.top - popup.height,
-        );
-        this.#completion.style.left = `${left + this.#viewport.scrollLeft}px`;
-        this.#completion.style.top = `${top + this.#viewport.scrollTop}px`;
-        const row = this.#completion.children[completion.selected] as HTMLElement;
-        if (row.offsetTop < this.#completion.scrollTop) this.#completion.scrollTop = row.offsetTop;
-        else if (
-          row.offsetTop + row.offsetHeight >
-          this.#completion.scrollTop + this.#completion.clientHeight
-        )
-          this.#completion.scrollTop =
-            row.offsetTop + row.offsetHeight - this.#completion.clientHeight;
-      }
+      this.callbacks.onChrome({
+        session: view.session,
+        search: {
+          open: view.search.open,
+          focusRevision: view.search.focusRevision,
+          query: view.search.query,
+          matchCount: view.search.matches.length,
+          error: view.search.error,
+          pending: view.search.pending,
+        },
+        goToLine: view.goToLine,
+        completion: view.completion,
+        signatureHelp: view.signatureHelp,
+        dataTip: view.dataTip,
+        focused: this.#focused,
+        space: bounds(space),
+        caret: bounds(
+          this.#caret(view.state.selection.focus, view.state.selection.bidi?.association),
+        ),
+        signature: view.signatureHelp ? bounds(this.#caret(view.signatureHelp.offset)) : null,
+        tip: view.dataTip ? bounds(this.#caret(view.dataTip.offset)) : null,
+      });
       if (!this.#composing) {
         this.#input.value = view.document;
         const normalized = (offset: number) =>
@@ -2113,8 +1643,7 @@ export class CodeEditorSurface {
     this.#pointerSegments = null;
     this.#inputQueue.dispose();
     if (this.inputServices.retire) this.inputServices.retire(this.inputSettled());
-    if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-    this.#hoverTimer = null;
+
     this.#abort.abort();
     this.#observer.disconnect();
     this.#frame.remove();

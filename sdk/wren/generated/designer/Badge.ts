@@ -14,8 +14,8 @@ export const BadgeDesign: DesignerControl = {
     height: 16,
   },
   min: {
-    width: 12,
-    height: 12,
+    width: 4,
+    height: 4,
   },
   container: null,
   flow: null,

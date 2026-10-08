@@ -5,7 +5,6 @@ import {
   isProvider,
   parseTabDefaults,
   tabGlyph,
-  rendererLabel,
 } from "./terminal-model.ts";
 
 test("PROVIDER_META taxonomy", () => {
@@ -26,26 +25,22 @@ test("isProvider", () => {
 });
 
 test("parseTabDefaults clamps to known values", () => {
-  expect(parseTabDefaults(null)).toEqual({ renderer: "ghostty", shell: "ash" });
-  expect(parseTabDefaults("{}")).toEqual({ renderer: "ghostty", shell: "ash" });
+  expect(parseTabDefaults(null)).toEqual({ shell: "ash" });
+  expect(parseTabDefaults("{}")).toEqual({ shell: "ash" });
   expect(parseTabDefaults('{"renderer":"xterm","shell":"linux"}')).toEqual({
-    renderer: "xterm",
     shell: "linux",
   });
   // unknown values fall back
   expect(parseTabDefaults('{"renderer":"wat","shell":"wat"}')).toEqual({
-    renderer: "ghostty",
     shell: "ash",
   });
   // malformed JSON → defaults
-  expect(parseTabDefaults("not json")).toEqual({ renderer: "ghostty", shell: "ash" });
+  expect(parseTabDefaults("not json")).toEqual({ shell: "ash" });
 });
 
-test("tabGlyph + rendererLabel", () => {
+test("tabGlyph", () => {
   expect(tabGlyph("linux")).toBe("linux");
   expect(tabGlyph("ash")).toBe("terminal");
   expect(tabGlyph("js")).toBe("terminal");
   expect(tabGlyph("remote")).toBe("modem");
-  expect(rendererLabel("ghostty")).toBe("Ghostty");
-  expect(rendererLabel("xterm")).toBe("xterm.js");
 });

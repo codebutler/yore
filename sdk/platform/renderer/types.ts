@@ -1,4 +1,5 @@
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
+import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
@@ -61,6 +62,7 @@ import type {
   TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
@@ -145,6 +147,7 @@ export type {
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
@@ -1349,6 +1352,10 @@ export interface SemanticsState {
   readonly accessKey?: string;
   /** A label's control: its access key moves the focus there. */
   readonly accessTarget?: WidgetId;
+  /** Related mounted widgets; each renderer resolves its own accessibility peers. */
+  readonly controls?: WidgetId;
+  readonly activeDescendant?: WidgetId;
+  readonly describedBy?: WidgetId;
 }
 
 export interface InteractionState {
@@ -1394,6 +1401,8 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorChrome?: boolean;
+  readonly codeEditorHoverPosition?: boolean;
   readonly codeEditorCodeAction?: boolean;
   readonly codeEditorSubmit?: boolean;
   readonly codeEditorHistory?: boolean;
@@ -1894,6 +1903,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly selection: CodeEditorSelection;
     }
+  | {
+      readonly type: "code-editor-hover-position";
+      readonly id: WidgetId;
+      readonly offset: number | null;
+    }
+  | { readonly type: "code-editor-chrome"; readonly id: WidgetId; readonly chrome: EditorChrome }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
   | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
   /** An edit moved breakpoint lines (they follow the text): the new set. */
@@ -2006,7 +2021,7 @@ export type WidgetEvent =
   | {
       readonly type: "terminal-ready";
       readonly id: WidgetId;
-      readonly size: TerminalSurfaceSize;
+      readonly state: TerminalSurfaceReady;
     }
   | {
       readonly type: "terminal-error";
@@ -2490,8 +2505,6 @@ export interface WidgetRenderer<TTarget, TTree>
   requestButtonActivation?(tree: TTree, id: WidgetId, operation: number): void;
   projectButtonPressed?(tree: TTree, id: WidgetId, pressed: boolean): void;
   requestFocus?(tree: TTree, request: HostFocusRequest): HostFocusRequestResult;
-  /** Temporary non-Button stops retained until those controls migrate. */
-  legacyTabStops?(tree: TTree): readonly WidgetId[];
   /** Mechanical realization facts only; `displayed` means participation in
    * the presented tree, including legacy collapsed/hidden frame state. It
    * excludes viewport intersection, clipping, occlusion, pointer-events,

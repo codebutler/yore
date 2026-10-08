@@ -13,12 +13,12 @@ export interface TerminalConsoleState {
 }
 
 export interface InteractiveTerminalState {
-  /** An interactive terminal's emulator: "xterm" or "ghostty". */
-  readonly renderer: "xterm" | "ghostty";
+  /** Shell integration, scrollback search, and desktop protocol events. */
+  readonly mode: "interactive";
 }
 
 /** How a terminal draws: a console (`fontSize`, `cursorBlink`, `convertEol`,
- *  `scrollback`) or an interactive terminal (`renderer`). */
+ *  `scrollback`) or an interactive terminal (`mode`). */
 export type TerminalSurfaceOptions = TerminalConsoleState | InteractiveTerminalState;
 export type TerminalSurfaceState = TerminalSurfaceOptions;
 
@@ -28,6 +28,13 @@ export interface TerminalSurfaceSize {
   readonly cols: number;
   /** The number of rows. */
   readonly rows: number;
+}
+
+/** A ready terminal's geometry and supported image transport. These describe
+ * the byte protocol a program can use, not the engine that implements it. */
+export interface TerminalSurfaceReady extends TerminalSurfaceSize {
+  /** Direct Kitty graphics transfers, or text-only output. */
+  readonly imageProtocol: "kitty" | "none";
 }
 
 /** A shell prompt the terminal marked (OSC 133): where a command started and how it ended. */

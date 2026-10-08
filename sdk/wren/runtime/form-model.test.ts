@@ -435,16 +435,15 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES)
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
-      "pictureBox1",
       "canvas1",
       "text1",
       "input1",
       "textArea1",
-      "groupBox1",
+      "frame1",
       "button1",
       "checkbox1",
       "radio1",
-      "comboBox1",
+      "select1",
       "listView1",
       "slider1",
       "image1",
@@ -452,7 +451,6 @@ describe("F3 controls", () => {
       "folderList1",
       "fileList1",
       "shape1",
-      "line1",
       "box1",
       "cardTableBar1",
       "cardTableButton1",
@@ -461,11 +459,9 @@ describe("F3 controls", () => {
       "segmented1",
       "statusBar1",
       "statusToggle1",
-      "tabs1",
       "toolbar1",
       "toolbarSeparator1",
       "toolPalette1",
-      "viewToggle1",
       "printHost1",
       "searchField1",
       "audioPlayer1",
@@ -488,10 +484,8 @@ describe("F3 controls", () => {
       "dockLayout1",
       "documentLayout1",
       "fieldGroup1",
-      "fieldset1",
       "formRow1",
       "listDetail1",
-      "panel1",
       "spacer1",
       "splitView1",
       "tabbedPane1",
@@ -502,18 +496,15 @@ describe("F3 controls", () => {
       "iconGridLabel1",
       "propertyGrid1",
       "repeater1",
-      "select1",
       "sidebar1",
       "tree1",
       "assistantCharacter1",
       "cardTable1",
       "glyph1",
       "icon1",
-      "img1",
       "lcdDevice1",
       "vectorCanvas1",
       "badge1",
-      "dot1",
       "emptyState1",
       "notice1",
       "shareStatus1",
@@ -521,11 +512,6 @@ describe("F3 controls", () => {
       "throbber1",
       "sheet1",
       "table1",
-      "tableBody1",
-      "tableCell1",
-      "tableHead1",
-      "tableHeaderCell1",
-      "tableRow1",
       "link1",
       "colorPicker1",
       "colorPickerPanel1",
@@ -574,16 +560,15 @@ describe("presentation", () => {
 
   test("the registry ships the Toolbox's controls in its order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
-      "PictureBox",
       "Canvas",
       "Text",
       "Input",
       "TextArea",
-      "GroupBox",
+      "Frame",
       "Button",
       "Checkbox",
       "Radio",
-      "ComboBox",
+      "Select",
       "ListView",
       "Slider",
       "Image",
@@ -591,7 +576,6 @@ describe("presentation", () => {
       "FolderList",
       "FileList",
       "Shape",
-      "Line",
       "Box",
       "CardTableBar",
       "CardTableButton",
@@ -600,11 +584,9 @@ describe("presentation", () => {
       "Segmented",
       "StatusBar",
       "StatusToggle",
-      "Tabs",
       "Toolbar",
       "ToolbarSeparator",
       "ToolPalette",
-      "ViewToggle",
       "PrintHost",
       "SearchField",
       "AudioPlayer",
@@ -627,10 +609,8 @@ describe("presentation", () => {
       "DockLayout",
       "DocumentLayout",
       "FieldGroup",
-      "Fieldset",
       "FormRow",
       "ListDetail",
-      "Panel",
       "Spacer",
       "SplitView",
       "TabbedPane",
@@ -641,18 +621,15 @@ describe("presentation", () => {
       "IconGridLabel",
       "PropertyGrid",
       "Repeater",
-      "Select",
       "Sidebar",
       "Tree",
       "AssistantCharacter",
       "CardTable",
       "Glyph",
       "Icon",
-      "Img",
       "LcdDevice",
       "VectorCanvas",
       "Badge",
-      "Dot",
       "EmptyState",
       "Notice",
       "ShareStatus",
@@ -660,11 +637,6 @@ describe("presentation", () => {
       "Throbber",
       "Sheet",
       "Table",
-      "TableBody",
-      "TableCell",
-      "TableHead",
-      "TableHeaderCell",
-      "TableRow",
       "Link",
       "ColorPicker",
       "ColorPickerPanel",
@@ -674,19 +646,15 @@ describe("presentation", () => {
       Canvas: "Paint",
       Input: "Input",
       TextArea: "Input",
-      ComboBox: "Change",
       ListView: "Change",
       Slider: "Input",
       FolderList: "Change",
       FileList: "Change",
       Shape: "DragStart",
-      Line: "DragStart",
       NavGroup: "Back",
       Segmented: "Change",
       StatusToggle: "Toggle",
-      Tabs: "Change",
       ToolbarSeparator: "DragStart",
-      ViewToggle: "Change",
       PrintHost: "DragStart",
       FieldGroup: "Submit",
       ListDetail: "DragStart",
@@ -851,7 +819,7 @@ describe("outline, stack placement, design-time flags", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    let doc = addControl(blankForm(), "GroupBox", {
+    let doc = addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "c_f",
     }).doc;
@@ -943,7 +911,7 @@ describe("containers (F8)", () => {
 });
 
 test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
-  let doc = addControl(blankForm(), "GroupBox", {
+  let doc = addControl(blankForm(), "Frame", {
     rect: { x: 0, y: 0, width: 200, height: 150 },
     id: "g",
   }).doc;
@@ -965,7 +933,7 @@ describe("layout containers and anchors (F8)", () => {
       id: "ok",
     }).doc;
     doc = setProp(doc, "ok", "anchor", "bottom right");
-    doc = addControl(doc, "GroupBox", {
+    doc = addControl(doc, "Frame", {
       rect: { x: 10, y: 10, width: 200, height: 100 },
       id: "g",
     }).doc;
@@ -981,7 +949,7 @@ describe("layout containers and anchors (F8)", () => {
     expect(controlById(wider, "ok")).toMatchObject({ x: 480, y: 380 });
     expect(controlById(wider, "g")).toMatchObject({ x: 10, width: 300 });
     expect(controlById(wider, "l")).toMatchObject({ x: 250, y: 20 });
-    // Resizing the GroupBox itself carries its anchored label too.
+    // Resizing the Frame itself carries its anchored label too.
     const narrower = resizeControl(wider, "g", { x: 10, y: 10, width: 250, height: 100 });
     expect(controlById(narrower, "l")!.x).toBe(200);
   });
@@ -1006,7 +974,7 @@ describe("shared handlers", () => {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     doc = addControl(doc, "Text", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
-    return addControl(doc, "Line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+    return addControl(doc, "Shape", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
   test("controls of different types share one handler; an unwired event has none", () => {

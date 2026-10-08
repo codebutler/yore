@@ -20,11 +20,6 @@ import {
   Notice,
   Widget,
   Table,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableHeaderCell,
-  TableCell,
   StatTile,
   EmptyState,
   accentColor as accent,
@@ -334,8 +329,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   function kvTable(rows: { k: string; val: string; deleted: boolean }[]): Widget {
     const table = new Table().wFull().borderCollapse().size(13);
     for (const row of rows) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
-      const tdKey = td()
+      const tr = table.body().row();
+      const td = () => tr.cell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
+      td()
         .weight("bold")
         .nowrap()
         .foreground(row.deleted ? fg(0.45) : accent())
@@ -366,7 +362,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             // TOPIC_KV_CHANGED fires from kvSet — re-render is wired via subscribe.
           });
       }
-      const tdHist = td()
+      td()
         .align("right")
         .child(
           cellBtn("clock")
@@ -381,7 +377,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             .onClick(() => void kvDelete(row.k)),
         );
       }
-      table.child(new TableRow().child(tdKey).child(tdVal).child(tdHist).child(tdDel));
     }
     return table;
   }
@@ -447,8 +442,11 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   // ── Request log panel ───────────────────────────────────────────────
   function logTable(rows: LogEntry[]): Widget {
-    const th = (text: string) =>
-      new TableHeaderCell()
+    const table = new Table().wFull().borderCollapse().size(12).codeFont();
+    const head = table.head().row();
+    for (const text of ["Time", "Peer", "Kind", "Path", "Status", "ms"])
+      head
+        .headerCell(text)
         .sticky(0)
         .background(bgWindow())
         .weight("bold")
@@ -460,56 +458,42 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .padX(6)
         .align("left")
         .borderBottom(fg(0.08))
-        .nowrap()
-        .text(text);
-    const td = (text: string) =>
-      new TableCell().padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
-    const table = new Table().wFull().borderCollapse().size(12).codeFont();
-    const thead = new TableHead().child(
-      new TableRow().children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
-    );
-    const tbody = new TableBody();
+        .nowrap();
+    const body = table.body();
     // Newest first — easier to scan after a flurry of activity.
     for (let i = rows.length - 1; i >= 0; i--) {
       const e = rows[i];
-      const tr = new TableRow();
+      const tr = body.row();
       if (!e.ok) tr.foreground(danger());
-      tr.child(td(fmtTime(e.time)))
+      const td = (text: string) =>
+        tr.cell(text).padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap();
+      td(fmtTime(e.time));
+      td(shortPeer(e.peer))
+        .codeFont()
+        .foreground(e.ok ? fg(0.7) : danger());
+      td(KIND_LABEL[e.kind] || String(e.kind));
+      td(e.path || "—")
+        .codeFont()
+        .clip()
+        .ellipsis()
+        .maxW(240);
+      tr.cell()
+        .padY(3)
+        .padX(6)
+        .borderBottom(fg(0.08))
+        .nowrap()
         .child(
-          td(shortPeer(e.peer))
-            .codeFont()
-            .foreground(e.ok ? fg(0.7) : danger()),
-        )
-        .child(td(KIND_LABEL[e.kind] || String(e.kind)))
-        .child(
-          td(e.path || "—")
-            .codeFont()
-            .clip()
-            .ellipsis()
-            .maxW(240),
-        )
-        .child(
-          new TableCell()
-            .padY(3)
-            .padX(6)
-            .borderBottom(fg(0.08))
-            .nowrap()
-            .child(
-              new Text()
-                .style("inline")
-                .foreground(e.ok ? success() : danger())
-                .text(e.ok ? "ok" : e.error || "err"),
-            ),
-        )
-        .child(
-          td(String(e.ms))
-            .align("right")
-            .tabularNums()
-            .foreground(e.ok ? fg(0.55) : danger()),
+          new Text()
+            .style("inline")
+            .foreground(e.ok ? success() : danger())
+            .text(e.ok ? "ok" : e.error || "err"),
         );
-      tbody.child(tr);
+      td(String(e.ms))
+        .align("right")
+        .tabularNums()
+        .foreground(e.ok ? fg(0.55) : danger());
     }
-    return table.child(thead).child(tbody);
+    return table;
   }
 
   function logPanel(): Widget {

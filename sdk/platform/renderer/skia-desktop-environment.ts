@@ -408,7 +408,9 @@ export async function createSkiaDesktopEnvironment(
       };
       record.receipt = Object.freeze({
         rootId: tree.scene.rootId,
-        role: tree.scene.get(tree.scene.rootId).kind === "surface" ? "surface" : "window",
+        role: ["surface", "popover"].includes(tree.scene.get(tree.scene.rootId).kind)
+          ? "surface"
+          : "window",
         current: () => !disposed && record.state === "live" && !tree.stopped,
         measure: () => {
           if (disposed || record.state !== "live" || tree.stopped)

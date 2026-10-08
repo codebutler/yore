@@ -8,7 +8,6 @@ import {
   Box,
   StatusBar,
   EmptyState,
-  Tabs,
   ListDetail,
   signal,
   computed,
@@ -22,6 +21,7 @@ import {
   type Signal,
   type Widget,
   Text,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { onAny, snapshotProperties, debug as busDebug } from "../../sdk/system/bus.ts";
 import {
@@ -52,7 +52,7 @@ const LOG_CAP = 500;
 
 export function buildBusTab(): Box {
   const sub = signal("events");
-  const subTabs = new Tabs(
+  const subTabs = new Segmented(
     [
       { value: "events", label: "Events" },
       { value: "properties", label: "Properties" },

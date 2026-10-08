@@ -22,6 +22,10 @@ export const Popover = defineClass("Popover", {
               { left: t.num, top: t.num, right: t.num, bottom: t.num },
               "ScreenBounds",
             ),
+            boundary: t.optional(
+              t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+            ),
+            dismissOnEscape: t.optional(t.bool),
             content: t.handle(Widget),
             placement: t.optional(
               t.enum([
@@ -63,7 +67,22 @@ export const Popover = defineClass("Popover", {
       "Opens the popover on the desktop's floating layer (it must not be in a tree).",
       { fluent: true },
     ),
-    close: method({}, t.void, "Closes the popover."),
+    anchor: method(
+      {
+        anchor: t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+        boundary: t.optional(
+          t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+        ),
+      },
+      t.void,
+      "Follow a moving anchor, constrained to a containing pane when supplied.",
+      { fluent: true },
+    ),
+    close: method(
+      { reason: t.optional(t.enum(["escape", "outside", "close"])) },
+      t.void,
+      "Closes the popover.",
+    ),
   },
   events: {
     Dismiss: event(

@@ -5,7 +5,8 @@
 
 import type { CornerRadii, PaintSpec, PictureCommand } from "../../platform/drawing/surfaces.ts";
 
-export type ShapeFigure =
+/** A figure with an inside: what `shapePicture` draws. */
+export type AreaFigure =
   | "rectangle"
   | "square"
   | "oval"
@@ -13,11 +14,38 @@ export type ShapeFigure =
   | "roundedRectangle"
   | "roundedSquare";
 
+/** A line across the box: what `linePicture` draws. */
+export type LineFigure = "horizontalLine" | "verticalLine" | "diagonalDown" | "diagonalUp";
+
+/** Every figure a Shape draws. */
+export type ShapeFigure = AreaFigure | LineFigure;
+
+/** Whether a figure is a line (it has no inside to fill). */
+export function isLineFigure(figure: ShapeFigure): figure is LineFigure {
+  return (
+    figure === "horizontalLine" ||
+    figure === "verticalLine" ||
+    figure === "diagonalDown" ||
+    figure === "diagonalUp"
+  );
+}
+
+/** The direction a line figure crosses its box. */
+export function lineDirection(figure: LineFigure): LineDirection {
+  return figure === "horizontalLine"
+    ? "horizontal"
+    : figure === "verticalLine"
+      ? "vertical"
+      : figure === "diagonalDown"
+        ? "down"
+        : "up";
+}
+
 export type LineDirection = "horizontal" | "vertical" | "down" | "up";
 
 /** The box a shape occupies: the whole rectangle, or its centred square. */
 export function shapeBox(
-  shape: ShapeFigure,
+  shape: AreaFigure,
   width: number,
   height: number,
 ): { x: number; y: number; width: number; height: number } {
@@ -31,7 +59,7 @@ export function shapeBox(
 /** `shapeBox`, inset by half a border's width so a stroke of that width sits
  *  entirely inside the original box (0 with no border). */
 export function shapeStrokeBox(
-  shape: ShapeFigure,
+  shape: AreaFigure,
   width: number,
   height: number,
   borderWidth: number,
@@ -112,7 +140,7 @@ function paintSpec(color: string, stroke: number | null): PaintSpec {
 }
 
 export interface ShapePictureLook {
-  readonly shape: ShapeFigure;
+  readonly shape: AreaFigure;
   /** null = transparent inside. The `Color` text form (`Color.toString()`). */
   readonly fill: string | null;
   /** null = no outline. */

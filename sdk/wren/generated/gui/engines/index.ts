@@ -13,6 +13,7 @@ import { TerminalSurfaceSize } from "./TerminalSurfaceSize.ts";
 import { TerminalMark } from "./TerminalMark.ts";
 import { TerminalViewport } from "./TerminalViewport.ts";
 import { TerminalSearchResult } from "./TerminalSearchResult.ts";
+import { TerminalSurfaceReady } from "./TerminalSurfaceReady.ts";
 import { TerminalNotification } from "./TerminalNotification.ts";
 import { TerminalKeySample } from "./TerminalKeySample.ts";
 import { Wasm4ConsoleState } from "./Wasm4ConsoleState.ts";
@@ -41,6 +42,7 @@ export {
   TerminalMark,
   TerminalViewport,
   TerminalSearchResult,
+  TerminalSurfaceReady,
   TerminalNotification,
   TerminalKeySample,
   Wasm4ConsoleState,
@@ -59,7 +61,7 @@ export {
   FlashConsoleStatusEvent,
 };
 
-/** `import "gui/engines" for EngineSurface, TerminalSurface, CameraSource, Wasm4Console, FlashConsole, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalNotification, TerminalKeySample, Wasm4ConsoleState, FlashConsoleState, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent, FlashConsoleStatusEvent` */
+/** `import "gui/engines" for EngineSurface, TerminalSurface, CameraSource, Wasm4Console, FlashConsole, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalSurfaceReady, TerminalNotification, TerminalKeySample, Wasm4ConsoleState, FlashConsoleState, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent, FlashConsoleStatusEvent` */
 export const MODULE = {
   path: "gui/engines",
   file: "sdk/gui/engines.ts",
@@ -75,6 +77,7 @@ export const MODULE = {
     TerminalMark,
     TerminalViewport,
     TerminalSearchResult,
+    TerminalSurfaceReady,
     TerminalNotification,
     TerminalKeySample,
     Wasm4ConsoleState,

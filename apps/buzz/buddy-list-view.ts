@@ -7,7 +7,6 @@
 import {
   Box,
   Button,
-  Dot,
   Icon,
   Image,
   Select,
@@ -17,6 +16,7 @@ import {
   foregroundColor as fg,
   Style,
   Text,
+  Badge,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -234,7 +234,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .bindSelected(isSel)
       .selectedStyle(new Style().background(accent(0.22)).foreground(fg(1)))
       .child(avatar(target.pubkey, 16))
-      .child(new Dot(7).background(DOT_BG[dotBucket]))
+      .child(new Badge().dot(7).background(DOT_BG[dotBucket]))
       .child(textCol);
     if (greyed) row.opacity(0.65);
 

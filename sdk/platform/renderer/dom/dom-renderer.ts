@@ -5124,6 +5124,7 @@ export class DomWidgetRenderer
       },
       sliderExecutor: { pointer: "native-peer", key: "native-peer" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
       tabExecutor: "shared",
     };
   }
@@ -5882,6 +5883,20 @@ export class DomWidgetRenderer
         return {
           type: "scrolled",
           moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
+        };
+      }
+      case "scroll-metrics": {
+        const owner = scrollOwner(current);
+        return {
+          type: "scroll-metrics",
+          metrics: {
+            scrollLeft: owner.scrollLeft,
+            scrollTop: owner.scrollTop,
+            clientWidth: owner.clientWidth,
+            clientHeight: owner.clientHeight,
+            scrollWidth: owner.scrollWidth,
+            scrollHeight: owner.scrollHeight,
+          },
         };
       }
       case "scroll-to-end": {

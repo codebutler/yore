@@ -1554,6 +1554,8 @@ export type RenderCommand =
       readonly smooth?: boolean;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  /** Read a scroller's offsets and extents (for the shared scroll policy). */
+  | { readonly type: "scroll-metrics"; readonly id: WidgetId }
   | {
       readonly type: "print";
       readonly id: WidgetId;
@@ -1659,10 +1661,27 @@ export type RenderCommand =
       readonly action: VectorCanvasAction;
     };
 
+/** A scroller's offsets and extents, in pixels. */
+export interface ScrollMetrics {
+  /** How far it is scrolled across. */
+  readonly scrollLeft: number;
+  /** How far it is scrolled down. */
+  readonly scrollTop: number;
+  /** The width of what shows (inside borders and scrollbars). */
+  readonly clientWidth: number;
+  /** The height of what shows (inside borders and scrollbars). */
+  readonly clientHeight: number;
+  /** The width of everything it scrolls. */
+  readonly scrollWidth: number;
+  /** The height of everything it scrolls. */
+  readonly scrollHeight: number;
+}
+
 export type RenderResult =
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }
+  | { readonly type: "scroll-metrics"; readonly metrics: ScrollMetrics }
   | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | {
@@ -2372,6 +2391,19 @@ export interface RendererInputConfig {
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
   readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
+   *  control out of view. `"shared"` runs the toolkit's scroll policy
+   *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`
+   *  and issues `scroll-to` / `scroll-into-view`. `"native-peer"` lets the
+   *  platform do it: a browser's own wheel scrolling keeps trackpad momentum,
+   *  gesture latching and smooth animation, its keyboard scrolling follows
+   *  the last pressed node, and `focus()` reveals unless `preventScroll` —
+   *  with the same line, page and edge steps the shared policy uses. */
+  readonly scrollExecutor: {
+    readonly wheel: "shared" | "native-peer";
+    readonly key: "shared" | "native-peer";
+    readonly reveal: "shared" | "native-peer";
+  };
 }
 
 export interface FocusObservation {
@@ -2454,6 +2486,15 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** A wheel turn its target's handlers left alone (renderers whose
+   *  `scrollExecutor.wheel` is shared). The host reports the deltas and, for
+   *  line units, its own line step; the shared policy picks the scrollers and
+   *  scrolls them. True when anything moved. */
+  wheel(sample: WheelScrollReport): boolean;
+  /** The deepest widget a primary pointer press landed on. Keyboard scrolling
+   *  starts there when the press came after the last focus change, as a
+   *  browser scrolls from the node last pressed. */
+  observePointerPress(id: WidgetId): void;
   /** @internal Pure snapshot of the mounted coordinator's live ownership. */
   heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
@@ -2461,6 +2502,16 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
     id: WidgetId,
     route: "pointer" | "keyboard" | "programmatic" | "native-observation",
   ): number;
+}
+
+export interface WheelScrollReport {
+  readonly id: WidgetId;
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly unit: "pixel" | "line" | "page";
+  /** Pixels per line on this host; required for line units. */
+  readonly lineStep?: number;
+  readonly modifiers: EventModifiers;
 }
 
 export type WidgetEventSink = (event: WidgetEvent) => WidgetEventResponse;

@@ -1,0 +1,37 @@
+sdk/gui/internal/widgets/icon-grid.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 160
+sdk/gui/internal/widgets/data-table.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 188
+sdk/gui/internal/widgets/select.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 43
+sdk/gui/internal/widgets/widget.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 495-504,533-535
+sdk/platform/renderer/skia-capability-admission.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 240
+sdk/gui/internal/widgets/tree.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 474
+sdk/gui/internal/widgets/scroll-view.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 8
+sdk/gui/internal/widgets/lcd-device.ts
+  s_a0a50e54287eb5::t_303ad07db5fde1 29
+blog/2026-10-08-page-on-skia-embeds.md
+  s_a0a50e54287eb5::t_d0707c08727eaa 90-92
+docs/native-rich-text-editing.md
+  s_a0a50e54287eb5::t_c5958a01dc2dff 4068-4074
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f810ed63ecc172fd77f982607f7305ec40470bd3",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

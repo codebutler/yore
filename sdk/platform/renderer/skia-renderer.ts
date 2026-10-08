@@ -53,7 +53,14 @@ import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
 } from "./renderer-admission.ts";
-import { requireSkiaSnapshots } from "./skia-capability-admission.ts";
+import {
+  consoleSkiaDegradationSink,
+  diagnoseSkiaPatches,
+  diagnoseSkiaSnapshots,
+  requireSkiaSnapshots,
+  SkiaDegradationReporter,
+  type SkiaDegradationSink,
+} from "./skia-capability-admission.ts";
 import type {
   CheckProjectionValue,
   CheckRendererContract,
@@ -1121,6 +1128,7 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  readonly #degradations: SkiaDegradationReporter;
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
   exportFile?: (file: FileDragSnapshot) => boolean;
@@ -1223,7 +1231,11 @@ export class SkiaWidgetRenderer
     keyboardDelivery: "direct" | "broker" = "direct",
     /** Existing presentation order, topmost first; no independent root routing state. */
     readonly fileDragRoots?: () => readonly SkiaTree[],
+    /** Where a capability Skia admits but only partly realizes is reported,
+     *  once per gap (a recipe painted plain, a link, a form submit). */
+    degradations: SkiaDegradationSink = consoleSkiaDegradationSink,
   ) {
+    this.#degradations = new SkiaDegradationReporter(degradations);
     this.inputConfig = {
       keyboardDelivery,
       tabExecutor: "shared",
@@ -1268,6 +1280,7 @@ export class SkiaWidgetRenderer
     validateGridAutoFillSnapshot(admittedRoot);
     if (this.#trees.has(root.id)) throw new Error("Root is already mounted");
     const progressStart = admitProgress(target, [admittedRoot]);
+    this.#degradations.report(diagnoseSkiaSnapshots([admittedRoot], "initial-snapshot"));
     const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
     tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
     this.#trees.set(admittedRoot.id, tree);
@@ -1347,6 +1360,10 @@ export class SkiaWidgetRenderer
       }
     }
     for (const snapshot of inserted) validateWindowFrameSnapshotGeometry(snapshot);
+    this.#degradations.report([
+      ...diagnoseSkiaSnapshots(inserted, "inserted-subtree"),
+      ...diagnoseSkiaPatches(patches, (id) => futureKinds.get(id)),
+    ]);
     const insertedStart = admitProgress(tree.target, inserted);
     const insertedReducedMotion =
       insertedStart === undefined ? undefined : tree.target.reducedMotion;

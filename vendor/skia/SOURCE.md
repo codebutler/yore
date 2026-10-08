@@ -44,13 +44,17 @@ licenses of linked dependencies. No native binaries are committed.
 
 ## Current build scope
 
-The GN configuration builds Metal, SkParagraph, ICU, FreeType/WOFF2 and image
-codecs. It excludes SVG document rendering, Skottie and libgrapheme. SVG path
-strings still use Skia's core path parser. No separate Unicode data checkout is
-needed: text uses the pinned ICU dependency.
+The GN configuration builds Metal, SkParagraph, ICU, FreeType/WOFF2, image
+codecs and Skia's SVG module (`skia_enable_svg`, the `svg` target: rich text's
+embedded art, FancyText and Clipart, is SVG drawn with `SkSVGDOM`, its text
+shaped with HarfBuzz from the same font provider as paragraphs). It excludes
+Skottie and libgrapheme. No separate Unicode data checkout is needed: text uses
+the pinned ICU dependency.
 
-The artifact manifest follows the five requested GN targets' transitive static
-library closure (21 archives for this configuration). It does not collect every
+The artifact manifest follows the six requested GN targets' transitive static
+library closure (23 archives for this configuration). Enabling SVG changed the
+arguments hash, so an existing cache rebuilds once (`--build`); the cached
+sources are reused. It does not collect every
 `.a` in the output directory, so stale archives from earlier configurations
 cannot enter the FFI link.
 

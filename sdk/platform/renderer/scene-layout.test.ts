@@ -958,3 +958,31 @@ test("mobile group layout opts into stacked panels without app identities", () =
     }
   }
 });
+
+test("an absolute box is placed against its nearest positioned ancestor, as in CSS", () => {
+  const strip = () =>
+    new Box().layout({
+      position: "absolute",
+      right: { unit: "px", value: 0 },
+      top: { unit: "px", value: 0 },
+      width: { unit: "px", value: 4 },
+      height: { unit: "px", value: 4 },
+    });
+  // A static box is not a containing block; a relative or sticky one is.
+  const loose = strip();
+  const inStatic = new Box().w(50).h(20).child(loose);
+  const held = strip();
+  const sticky = new Box().w(50).h(20).sticky().child(held);
+  const root = new Box().relative().w(200).h(100).flexRow().children([inStatic, sticky]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(loose.id).rect).toMatchObject({ left: 196, top: 0 });
+    // The row centres the sticky box (top 40); the strip sits at its corner.
+    expect(layout.get(held.id).rect).toMatchObject({ left: 96, top: 40 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

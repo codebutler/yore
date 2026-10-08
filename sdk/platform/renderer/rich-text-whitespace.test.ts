@@ -41,3 +41,16 @@ test("empty and entirely collapsed paragraphs retain both source edges", () => {
     expect(() => map.toDisplay(-1)).toThrow(RangeError);
   }
 });
+
+test("white space collapses across a floated box's anchor, not an inline one's", () => {
+  // "Text [float] after": one space, before the anchor (Chromium's layout).
+  const floated = new RichTextWhitespace("Text ￼ after", "normal", [], [5]);
+  expect(floated.text).toBe("Text ￼after");
+  expect(floated.toDisplay(7)).toBe(6);
+  expect(floated.toSource(6, 1)).toBe(7);
+  const inline = new RichTextWhitespace("Text ￼ after");
+  expect(inline.text).toBe("Text ￼ after");
+  // At a line's edges a float does not keep a space alive.
+  expect(new RichTextWhitespace("￼ a ￼", "normal", [], [0, 4]).text).toBe("￼a￼");
+  expect(new RichTextWhitespace("a ￼￼ b", "normal", [], [2, 3]).text).toBe("a ￼￼b");
+});

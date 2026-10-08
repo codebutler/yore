@@ -1,0 +1,26 @@
+sdk/wren/generated/designer/MediaControls.ts
+  s_9d547eca3cfabe::t_2861cfe142b5d7 11
+  s_9d547eca3cfabe::t_c6d5e3199e4b4d 147-151
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_2fe96a4ab9ca5f 23
+sdk/wren/gen/designer.test.ts
+  s_9d547eca3cfabe::t_3b9af895c6d540 77
+sdk/wren/runtime/form-model.test.ts
+  s_9d547eca3cfabe::t_70a1aaddab734f 475,615
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9c57c294db0852e5e8bd9348915be146891c059",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

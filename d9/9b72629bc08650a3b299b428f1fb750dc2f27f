@@ -1,0 +1,33 @@
+scripts/renderer/native-desktop-inventory.test.ts
+  s_0c4d17d070ea8a::t_73b0fe625ac2db 443-444,453
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_a0a50e54287eb5::t_4a7c74a6a82f8a 255-332
+sdk/platform/renderer/skia-rich-document.ts
+  s_0c4d17d070ea8a::t_4ded3d4586fe87 34-37,97-99,248-249,271-277,289,305,318,336,338-341,348,694-695,697-701,714-715,717-721
+sdk/platform/renderer/skia-rich-profile.ts
+  s_0c4d17d070ea8a::t_88e8a18282f2c9 412-416,418-422,425-426,428-440,443,448-451,453-457,564-568,580,584-598,614,706,724,915,917-933
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d99b72629bc08650a3b299b428f1fb750dc2f27f",
+  "prompts": {},
+  "sessions": {
+    "s_0c4d17d070ea8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1822b54-5cc1-4c7a-8472-790dc200497b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

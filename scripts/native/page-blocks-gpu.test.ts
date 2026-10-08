@@ -217,6 +217,34 @@ gpu(
       expect(rect.width).toBeCloseTo(160, 3);
       expect(rect.height).toBeCloseTo(90, 3);
       await capture(shots, "page-objects-selected");
+
+      // A resize that moves the scroll without a new presentation keeps the
+      // float bar on the object: scroll a short window down, then grow it
+      // back so the scroll clamps to the top.
+      const barRect = () => {
+        let found: { top: number } | null = null;
+        for (const t of j.trees())
+          t.scene.walk((node) => {
+            const label = (node.state as { semantics?: { label?: string } }).semantics?.label;
+            if (label === "Image layout") found = t.rect(node.id) ?? found;
+          });
+        return found as { top: number } | null;
+      };
+      page.win.move(120, 40, 720, 260);
+      await settle();
+      for (let step = 0; step < 6; step++) j.wheel(box.left + 200, box.top + 60, -3);
+      await settle();
+      const scrolled = command({ type: "read-selected-embed" });
+      if (scrolled?.type !== "embed" || !scrolled.value)
+        throw new Error("Selection lost on scroll");
+      expect(scrolled.value.rect.top).toBeLessThan(box.top + 31);
+      page.win.move(120, 40, 720, 600);
+      await settle();
+      const restored = command({ type: "read-selected-embed" });
+      if (restored?.type !== "embed" || !restored.value)
+        throw new Error("Selection lost on resize");
+      expect(restored.value.rect.top).toBeCloseTo(box.top + 31, 3);
+      await j.until("the float bar to follow", () => barRect()?.top === 248);
       // Page's float bar (an absolute box in the editor's positioned
       // host) floats the selection: its right button is Float right.
       let bar: { left: number; top: number; width: number; height: number } | null = null;

@@ -15,8 +15,14 @@ const vt = read("gf-22.woff2"),
   symbols = read("NotoSansSymbols-Regular.ttf");
 
 test("ordered native stacks resolve real horizontal arrows without substitutions", () => {
-  const primaryOnly = new SkiaText(kit, { faces: { vt }, stacks: { ui: ["vt"] } });
-  expect(() => primaryOnly.measure("←→gyp", { family: "ui", size: 13 })).toThrow("Missing glyph");
+  const missing: number[] = [];
+  const primaryOnly = new SkiaText(
+    kit,
+    { faces: { vt }, stacks: { ui: ["vt"] } },
+    { missingGlyphs: ({ codePoint }) => missing.push(codePoint) },
+  );
+  primaryOnly.measure("←→gyp", { family: "ui", size: 13 });
+  expect(missing).toEqual([0x2190, 0x2192]);
   primaryOnly.dispose();
 
   const text = new SkiaText(kit, {

@@ -4693,12 +4693,26 @@ export class SkiaWidgetRenderer
     return null;
   }
 
-  editingTarget(): { composing: boolean; caret: Rect | null } | null {
+  /** The focused editor, if any. `multiline` is whether a plain Enter types
+   * a new line there (a text area, a code editor's document, rich text) —
+   * what the DOM derives from a focused textarea or contenteditable. */
+  editingTarget(): { composing: boolean; caret: Rect | null; multiline: boolean } | null {
     const target = this.#focusedEditor();
-    if (target)
-      return { composing: target.editor.composing, caret: target.tree.editorCaret(target.id) };
+    if (target) {
+      const view = target.editor.apply({ type: "read" });
+      return {
+        composing: target.editor.composing,
+        caret: target.tree.editorCaret(target.id),
+        multiline:
+          target.tree.scene.get(target.id).kind !== "text-field" &&
+          !view.search.field &&
+          !view.goToLine,
+      };
+    }
     const rich = this.#focusedRichText();
-    return rich ? { composing: rich.port.composing, caret: rich.tree.richCaret(rich.id) } : null;
+    return rich
+      ? { composing: rich.port.composing, caret: rich.tree.richCaret(rich.id), multiline: true }
+      : null;
   }
 
   /** Focused text service only; this does not claim a complete accessibility tree. */

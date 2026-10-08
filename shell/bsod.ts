@@ -89,8 +89,38 @@ function showBlueScreen({
   surface.focus();
 }
 
+/** A renderer that cannot draw a widget refused one window; the desktop is
+ * fine. Say which widget and what it needs instead of shutting down. Matched
+ * by the rejection's stable code and issue, not its class, and one dialog per
+ * missing capability is up at a time (a double launch refuses twice). */
+const capabilityNotices = new Set<string>();
+function reportCapabilityGap(error: unknown): boolean {
+  const refusal = error as {
+    code?: unknown;
+    message?: unknown;
+    issue?: { widget?: { kind?: unknown }; required?: unknown };
+  } | null;
+  if (refusal?.code !== "ERR_SKIA_CAPABILITY_UNSUPPORTED") return false;
+  const kind = String(refusal.issue?.widget?.kind ?? "widget");
+  const required = String(refusal.issue?.required ?? "an unsupported capability");
+  console.warn("[renderer] a window was refused:", refusal.message);
+  if (capabilityNotices.has(required)) return true;
+  capabilityNotices.add(required);
+  void import("../sdk/system/dialog.ts")
+    .then(({ alertDialog }) =>
+      alertDialog(
+        `This program uses a ${kind} widget, which the Skia renderer cannot draw ` +
+          `yet (it needs ${required}). Its window was not shown.`,
+        { title: "Can't show this window", parent: null },
+      ),
+    )
+    .finally(() => capabilityNotices.delete(required));
+  return true;
+}
+
 onBrowserFault((fault) => {
   if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
+  if (reportCapabilityGap(fault.error)) return;
   try {
     const at = fileLine(fault.filename, fault.line, fault.column);
     const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
@@ -112,6 +142,7 @@ onBrowserFault((fault) => {
 });
 
 onUnhandledError((error) => {
+  if (reportCapabilityGap(error)) return;
   try {
     showBlueScreen(format(error, "unhandled promise rejection"));
   } catch {

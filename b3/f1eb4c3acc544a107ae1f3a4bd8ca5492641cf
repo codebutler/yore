@@ -1,0 +1,20 @@
+sdk/system/dialog/internal/open-dialog.ts
+  s_317d94c4bb886e::t_84992fe1a41d79 20
+  s_317d94c4bb886e::t_1ddadf2e7a0551 104,107,119-120,212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3f1eb4c3acc544a107ae1f3a4bd8ca5492641cf",
+  "prompts": {},
+  "sessions": {
+    "s_317d94c4bb886e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

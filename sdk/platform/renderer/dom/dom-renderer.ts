@@ -138,7 +138,6 @@ import {
   validateGridAutoFillSnapshot,
 } from "../layout-contract.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
-import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
@@ -162,7 +161,6 @@ import type {
 } from "../slider-control-contract.ts";
 
 installDomStyles();
-installDomTooltips();
 
 interface Attachment {
   readonly id: WidgetId;
@@ -203,8 +201,6 @@ interface Attachment {
   children: WidgetId[];
   iconClass: string | null;
   glyphSpec: GlyphSpec | null;
-  tooltipText: string | null;
-  tooltipDispose: (() => void) | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
@@ -2353,13 +2349,7 @@ function applyContent(
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
   }
-  if ("tooltip" in changes) {
-    const text = changes.tooltip ?? null;
-    attachment.tooltipText = text;
-    setAttribute(element, "title", changes.tooltip);
-    attachment.tooltipDispose?.();
-    attachment.tooltipDispose = attachDomTooltip(element, text);
-  }
+
   // Surface backing is CSS pixels. A device-resolution scene then sizes the
   // bitmap to CSS×dpr and paints. Applying surface after the scene resets
   // canvas.width to CSS pixels and clears the bitmap — Disk Usage's sunburst
@@ -2831,8 +2821,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     children: [],
     iconClass: null,
     glyphSpec: null,
-    tooltipText: null,
-    tooltipDispose: null,
     interactions: {},
     visibilityObserver: null,
     fileDragDisposer: null,
@@ -2997,6 +2985,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       (edit) => {
         tree.events({ type: "slide-text-edit", id: attachment.id, edit });
       },
+      (hint) => tree.inputs.tooltip({ id: attachment.id, hint }),
     );
     attachment.slideObjectView = view;
     attachment.capabilityDisposers.push(() => view.dispose());
@@ -3502,8 +3491,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   if (!attachment) return;
   if (preserve) preserveTerminalSurface(attachment);
   for (const child of attachment.children) forget(tree, child, preserve);
-  attachment.tooltipDispose?.();
-  attachment.tooltipDispose = null;
   attachment.fileDragDisposer?.();
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);

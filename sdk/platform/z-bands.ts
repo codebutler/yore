@@ -44,6 +44,8 @@ export const Z_LAYERS = Object.freeze({
   // Above every dialog host; shared by menus, standalone listboxes, and the
   // retained popover portal.
   menu: 110000,
+  /** Passive hover hints above ordinary floating UI. */
+  tooltip: 110100,
 });
 
 export type ZLayer = keyof typeof Z_LAYERS;

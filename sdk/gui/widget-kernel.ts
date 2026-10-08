@@ -1,3 +1,4 @@
+import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import type {
   PrepareRichEditingHost,
@@ -234,6 +235,7 @@ function emptyState(): WidgetState {
 }
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  if (node._root !== root) invalidateTooltip(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -244,6 +246,7 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  invalidateTooltip(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -1859,6 +1862,7 @@ export class WidgetNode {
    */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
+    invalidateTooltip(this);
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragGeneration++;
@@ -1893,6 +1897,7 @@ export class WidgetNode {
     }
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
+    invalidateTooltip(this);
     merge(this.state[area], changes);
     if (area === "semantics" && "selected" in changes)
       flagLog(
@@ -2252,6 +2257,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return this.#dispatch(event);
     };
     const inputs: WidgetHostInputSink = {
+      tooltip: (observation) => {
+        const target = this.#find(observation.id);
+        if (!target || !this.environment || this.#stopped) return;
+        const current = this.#captureRoute(target.id).isCurrent;
+        observeTooltipHint(
+          this.environment,
+          observation,
+          target,
+          () => current() && this.#eligible(target) && this.#realizedAvailable(target.id),
+        );
+      },
       event: eventSink,
       attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
       editing: (id, request) => this.#editing(id, request),
@@ -4676,6 +4692,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    if (this.environment) {
+      const current = this.#captureRoute(event.id).isCurrent;
+      observeTooltip(
+        this.environment,
+        event,
+        target,
+        () => current() && this.#eligible(target) && this.#realizedAvailable(target.id),
+      );
+    }
     // A press is a new intent: it closes any Escape-armed traversal window,
     // even when it lands inside the control that armed it and so never
     // changes focus.

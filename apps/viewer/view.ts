@@ -38,6 +38,9 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
+/** How much of the text before a Find match its row shows. */
+const LEAD_CHARS = 14;
+
 export interface SearchMatchItem {
   k: number;
   page: number;
@@ -213,14 +216,14 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .flexNone()
         .opacity(0.6)
         .size(13);
-      // One line of runs: the match marked in place, cut with an ellipsis.
-      const snippet = new Text(
-        item.before,
-        run(item.match).background(Color.accent, 0.35),
-        item.after,
-      )
+      // One line of runs: a little of what comes before, the match marked
+      // in place, then what follows, cut with an ellipsis.
+      const lead =
+        item.before.length > LEAD_CHARS ? `…${item.before.slice(-LEAD_CHARS)}` : item.before;
+      const snippet = new Text(lead, run(item.match).background(Color.accent, 0.35), item.after)
         .grow()
         .minW(0)
+        .textAlign("left")
         .nowrap()
         .ellipsis();
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows

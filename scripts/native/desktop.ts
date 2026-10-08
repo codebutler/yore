@@ -576,6 +576,9 @@ export async function createNativeRenderer(options: {
       workerSurfaces = surfaces;
       cleanups.push(() => surfaces.dispose());
     }
+    // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
+    // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
+    (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,

@@ -16,6 +16,10 @@ import {
   desktopWindowSystem,
 } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { testHostPlatform } from "./test-host-platform.ts";
+import { shortcutPlatform } from "../sdk/gui/shortcuts.ts";
+import { openLink } from "../sdk/platform/link-opener.ts";
+import { faultFromError } from "../sdk/platform/lifecycle.ts";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "yore-desktop-owner-"));
@@ -24,7 +28,12 @@ async function fixture() {
   const host = recordingEnvironment();
   return {
     host,
-    options: { environment: host.environment, vfs: applicationVfs(vfs), onSuspend: () => () => {} },
+    options: {
+      environment: host.environment,
+      vfs: applicationVfs(vfs),
+      onSuspend: () => () => {},
+      platform: testHostPlatform().platform,
+    },
     async dispose() {
       host.environment.dispose();
       await vfs.dispose();
@@ -158,6 +167,41 @@ test("async shell cleanup settles before public bindings retire and does not ski
   } finally {
     release();
     await owner.dispose().catch(() => {});
+    await f.dispose();
+  }
+});
+
+test("every host's runtime installs the boot policy from its platform values, and releases it", async () => {
+  const f = await fixture();
+  const host = testHostPlatform({ isApple: true });
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    const owner = await createDesktopRuntime({ ...f.options, platform: host.platform });
+    try {
+      // Shortcut hints spell the host's keyboard.
+      expect(shortcutPlatform()).toBe("mac");
+      // A styled-text link has a handler (it is not dropped).
+      openLink("not-a-url");
+      expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(false);
+      // An injected fault shows the crash screen; Escape asks the host to restart.
+      expect(host.listeners).toBe(2);
+      const before = f.host.renderer.mounts.length;
+      host.fault(faultFromError(new Error("injected fault")));
+      const screen = f.host.renderer.mounts
+        .slice(before)
+        .find((tree) => tree.root.state.content.elementId === "bsod");
+      expect(screen).toBeDefined();
+    } finally {
+      await owner.dispose();
+    }
+    expect(shortcutPlatform()).toBe("other");
+    expect(host.listeners).toBe(0);
+    openLink("not-a-url");
+    expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(true);
+  } finally {
+    console.warn = warn;
     await f.dispose();
   }
 });

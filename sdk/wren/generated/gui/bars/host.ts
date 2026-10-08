@@ -84,6 +84,10 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      variant: (a, _c) => {
+        o.variant(a.value);
+      },
+      getVariant: (_a, _c) => o.getVariant(),
       segmentLabels: (a, _c) => {
         o.segmentLabels([...a.labels]);
       },
@@ -111,61 +115,6 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
   };
 };
 export const wrapSegmented = handleClass(D.Segmented, M.Segmented, membersSegmented);
-export const membersTabs = (o: M.Tabs): ClassImpl<typeof D.Tabs> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      tabLabels: (a, _c) => {
-        o.tabLabels([...a.labels]);
-      },
-      getTabLabels: (_a, _c) => {
-        const r = o.getTabLabels();
-        return [...r];
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapTabs = handleClass(D.Tabs, M.Tabs, membersTabs);
-export const membersViewToggle = (o: M.ViewToggle): ClassImpl<typeof D.ViewToggle> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapViewToggle = handleClass(D.ViewToggle, M.ViewToggle, membersViewToggle);
 export const membersToolbar = (o: M.Toolbar): ClassImpl<typeof D.Toolbar> => {
   const base = membersBox(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -208,15 +157,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapSegmented.wrap(
         new M.Segmented(
-          opt(a.options),
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
-        ),
-      ),
-  }),
-  constructorsOf(D.Tabs, {
-    new: (a, _c) =>
-      wrapTabs.wrap(
-        new M.Tabs(
           a.options == null
             ? undefined
             : a.options.map((x) =>
@@ -228,9 +168,6 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ),
       ),
-  }),
-  constructorsOf(D.ViewToggle, {
-    new: (a, _c) => wrapViewToggle.wrap(new M.ViewToggle(opt(a.options))),
   }),
   constructorsOf(D.Toolbar, { new: (_a, _c) => wrapToolbar.wrap(new M.Toolbar()) }),
   constructorsOf(D.StatusBar, { new: (_a, _c) => wrapStatusBar.wrap(new M.StatusBar()) }),

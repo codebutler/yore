@@ -13,6 +13,7 @@ import type {
   CreatableFile,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { appsInCategory } from "./app-categories.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
 
@@ -1631,20 +1632,7 @@ export function createAppRuntime({
   // /Apps/Games mounts use this so entries can opt into the Games
   // folder without changing their launch kind.
   function appsByCategory(category: string) {
-    const out = [];
-    for (const [id, entry] of Object.entries(APPS)) {
-      const cat = entry.category || entry.kind;
-      if (cat !== category) continue;
-      out.push({
-        id,
-        label: entry.label,
-        kind: entry.kind,
-        category: cat,
-        icon: entry.icon,
-        formerLabels: entry.formerLabels,
-      });
-    }
-    return out;
+    return appsInCategory(APPS, category);
   }
 
   // Disc packages (issue #288) an app declares via its `packages` manifest

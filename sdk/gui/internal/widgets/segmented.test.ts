@@ -1,0 +1,49 @@
+// Segmented's look is a setting a designer changes after the control exists
+// (Wrench builds it with no arguments, then applies its Properties rows).
+
+import { expect, test } from "bun:test";
+import { Segmented } from "./segmented.ts";
+import type { Widget } from "./widget.ts";
+
+const roles = (w: Widget) => w.childNodes.map((c) => (c as Widget).state.semantics.role ?? "");
+const twin = (variant: "tabs" | "strip" | "icons") =>
+  new Segmented(
+    [
+      { value: "list", label: "List", icon: "bulletlist" },
+      { value: "icons", label: "Icons", icon: "grid-2x2" },
+    ],
+    { variant },
+  );
+
+test("variant() rebuilds the look over the same segments and value", () => {
+  const seg = twin("tabs");
+  seg.value("icons");
+  seg.variant("strip");
+  expect(seg.getVariant()).toBe("strip");
+  expect(seg.state.semantics.role).toBe("tablist");
+  expect(roles(seg).filter((r) => r === "tab")).toHaveLength(2);
+  expect(seg.getValue()).toBe("icons");
+  seg.variant("pill");
+  expect(seg.state.semantics.role).toBeUndefined();
+  expect(roles(seg)).not.toContain("tab");
+  expect(seg.childNodes).toHaveLength(2);
+  expect(seg.state.paint.recipe).toBe("segmented-pill-bar");
+});
+
+test("each look switched to matches the same look made directly", () => {
+  for (const variant of ["tabs", "strip", "icons"] as const) {
+    for (const from of ["tabs", "strip", "icons"] as const) {
+      const switched = twin(from).variant(variant);
+      const made = twin(variant);
+      expect(switched.state.layout).toEqual(made.state.layout);
+      expect(switched.state.paint).toEqual(made.state.paint);
+      expect(switched.childNodes.length).toBe(made.childNodes.length);
+    }
+  }
+});
+
+test("an icons control with no segments gets List and Icons", () => {
+  const seg = new Segmented().variant("icons");
+  expect(seg.getValue()).toBe("list");
+  expect(seg.childNodes.filter((c) => !(c as Widget).isHidden())).toHaveLength(2);
+});

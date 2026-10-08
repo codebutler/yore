@@ -1,5 +1,5 @@
 // Where a clicked link in styled text goes by default. The desktop session
-// installs the system URL handler at boot (`shell/main.ts` → `dispatchUrl`);
+// installs the system URL handler at boot (`shell/link-opener.ts` → `dispatchUrl`);
 // the platform never imports upward to reach it. A widget with its own
 // `onLink` handler never gets here.
 

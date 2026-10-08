@@ -45,3 +45,13 @@ test("range text is a DOM Range's toString: text nodes only, no separators", () 
     richRangeText(tree, { anchor: { path: [1], offset: 1 }, focus: { path: [0], offset: 1 } }),
   ).toBe("Skialast");
 });
+
+test("rendered text of tables matches Chromium's innerText: tabs between cells, lines between rows", async () => {
+  const { PAGE_TABLES_FIXTURE } = await import("../../../docs/repros/page-blocks-fixture.ts");
+  // Chromium 153's innerText of the fixture in browser Page.
+  expect(rendered(PAGE_TABLES_FIXTURE)).toBe(
+    "Before\n\nHead\tTwo\na\tb cell\nShort\tA much longer cell whose text has to wrap because " +
+      "the table cannot fit every column at its widest in the editor, so the columns share the " +
+      "room out by their content.\t\n\nPara one\n\nPara two\n\n\n\tx\tLast\n\nAfter",
+  );
+});

@@ -10,6 +10,12 @@ export const PopoverDismissEvent = defineValue("PopoverDismissEvent", {
   description: "What a Popover's Dismiss event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Popover" }],
-  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Popover")))) },
-  fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
+  fields: {
+    reason: t.enum(["escape", "outside", "close"]),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Popover")))),
+  },
+  fieldDocs: {
+    reason: "The popover closed: Escape, a press outside it, or `close()`.",
+    source: "The object the event happened to: the one whose handler or block it is.",
+  },
 });

@@ -2503,6 +2503,26 @@ function applySemantics(
   changes: Partial<SemanticsState>,
   subtree: HTMLElement,
 ): void {
+  const peer = (id: WidgetId | undefined): HTMLElement | null => {
+    if (id === undefined) return null;
+    for (const tree of mountedTrees) {
+      const attachment = tree.attachments.get(id);
+      if (attachment) return semanticsControl(attachment);
+    }
+    return null;
+  };
+  // Element reflection also works from an editor's shadow root to an overlay
+  // in the containing document; IDREF strings cannot cross that boundary.
+  if ("controls" in changes) {
+    const target = peer(changes.controls);
+    element.ariaControlsElements = target ? [target] : [];
+  }
+  if ("activeDescendant" in changes)
+    element.ariaActiveDescendantElement = peer(changes.activeDescendant);
+  if ("describedBy" in changes) {
+    const target = peer(changes.describedBy);
+    element.ariaDescribedByElements = target ? [target] : [];
+  }
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
   if ("inert" in changes)
@@ -2862,6 +2882,16 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       attachment.element,
       state,
       {
+        onHoverPosition: (offset) => {
+          tree
+            .ownerOf(attachment.id)
+            .events({ type: "code-editor-hover-position", id: attachment.id, offset });
+        },
+        onChrome: (chrome) => {
+          tree
+            .ownerOf(attachment.id)
+            .events({ type: "code-editor-chrome", id: attachment.id, chrome });
+        },
         onChange: (document, userEdit) => {
           tree.events({
             type: "code-editor-change",
@@ -3093,8 +3123,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onResize: (size) => {
         tree.events({ type: "terminal-resize", id: attachment.id, size });
       },
-      onReady: (size) => {
-        tree.events({ type: "terminal-ready", id: attachment.id, size });
+      onReady: (state) => {
+        tree.events({ type: "terminal-ready", id: attachment.id, state });
       },
       onError: (message) => {
         tree.events({ type: "terminal-error", id: attachment.id, message });
@@ -3736,6 +3766,11 @@ function richTextCommand(
     case "format":
       surface.format(action.command, action.value);
       return { type: "none" };
+    case "tab":
+      return {
+        type: "rich-text",
+        result: { type: "boolean", value: surface.tab(action.backward) },
+      };
     case "read-format-state": {
       const state = surface.formatState(action.commands);
       return {
@@ -5612,26 +5647,6 @@ export class DomWidgetRenderer
     const after =
       root instanceof ShadowRoot ? root.activeElement : active.ownerDocument.activeElement;
     return after === active ? "rejected" : "confirmed";
-  }
-
-  legacyTabStops(tree: DomTree): readonly WidgetId[] {
-    const stops: WidgetId[] = [];
-    for (const current of tree.attachments.values()) {
-      if (
-        current.kind === "button" ||
-        current.kind === "checkbox" ||
-        current.kind === "radio" ||
-        current.kind === "slider"
-      )
-        continue;
-      const control = nativeControl(current);
-      if (control.tabIndex < 0) continue;
-      stops.push(current.id);
-    }
-    // The transitional contract represents at most one native tab stop per
-    // semantic widget. Multi-stop editor internals remain native-owned and are
-    // outside the Button/Calculator Step 2 acceptance scope.
-    return stops;
   }
 
   readInputAvailability(tree: DomTree, id: WidgetId): { attached: boolean; displayed: boolean } {

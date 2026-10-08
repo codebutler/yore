@@ -270,7 +270,7 @@ export function drawingBackend(surface: number, frame: number): DrawingBackend {
 }
 
 /** One step of a retained picture a page hands a thread to draw whole (a
- *  PictureBox's pen drawing): the backend's own calls, as values. */
+ *  Shape's figure): the backend's own calls, as values. */
 export type PictureCommand =
   | {
       readonly op: "line";

@@ -197,7 +197,7 @@ export interface ControlSpec {
   /** Design time only: not drawn on the designer and not selectable there
    *  (the Outline's eye). The run-time `visible` property is separate. */
   readonly hidden?: boolean;
-  /** The container control (GroupBox, PictureBox) this one sits in, on the
+  /** The container control (a Frame, a Box) this one sits in, on the
    *  same form. x/y are then relative to that control's top-left, and it
    *  moves, hides and disables with it. Absent = the form itself. */
   readonly parent?: string;
@@ -728,7 +728,7 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
   });
 }
 
-/** A GroupBox or PictureBox that Hugs an axis is as big as the controls
+/** A Frame or Box that Hugs an axis is as big as the controls
  *  placed in it, plus the margin its first control keeps from its left edge
  *  (at least 8) — its children sit at Left/Top, so the box is sized from
  *  their rectangles, innermost boxes first. (A Row or Box hugs in the

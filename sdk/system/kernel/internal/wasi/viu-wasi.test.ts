@@ -41,7 +41,7 @@ function run(
   const code = runWasi({
     module: pkg.module,
     argv: ["viu", ...args],
-    env: { TERM_PROGRAM: "ghostty", COLUMNS: "80", LINES: "24", ...env },
+    env: { TERM_PROGRAM: "Yore", TERM: "xterm-kitty", COLUMNS: "80", LINES: "24", ...env },
     cwd: "/Home",
     syncVfs: mem,
     stdin,
@@ -109,7 +109,7 @@ describe("real viu WASI image viewer", () => {
   test("uses blocks explicitly and on terminals without Kitty", () => {
     for (const r of [
       run(["-b", "-w", "4", "image.bmp"]),
-      run(["-w", "4", "image.bmp"], bmp(), { TERM_PROGRAM: "xterm.js" }),
+      run(["-w", "4", "image.bmp"], bmp(), { TERM: "xterm-256color" }),
     ]) {
       expect(r.code).toBe(0);
       expect(r.out).not.toContain("\x1b_G");

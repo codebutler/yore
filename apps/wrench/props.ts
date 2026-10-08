@@ -211,7 +211,7 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
     label: "Slots",
     kind: "list",
     description:
-      "Where a form that places it can put its own controls, one per line: name = container (body = panel1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
+      "Where a form that places it can put its own controls, one per line: name = container (body = frame1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
   },
   {
     key: "raises",
@@ -255,7 +255,7 @@ const ANCHOR_SPEC: PropSpec = {
   label: "Anchor",
   kind: "enum",
   description:
-    "The edge of its container (the form, a GroupBox, a PictureBox) this control keeps its distance to on each axis when the container is resized. To stretch with the container, set Width or Height to Fill instead.",
+    "The edge of its container (the form, a Frame, a Box) this control keeps its distance to on each axis when the container is resized. To stretch with the container, set Width or Height to Fill instead.",
   options: ANCHOR_OPTIONS,
 };
 
@@ -525,7 +525,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
         fixedMode: "fixed",
         min: spec.min,
         max: spec.max,
-        description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or GroupBox to the controls in it); Fill takes its container's space.`,
+        description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or Frame to the controls in it); Fill takes its container's space.`,
       };
   }
   const icons = ALIGN_ICONS[spec.key];
@@ -897,7 +897,7 @@ export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null)
   const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
   // The control's text is what typing means (never the Name): its Text,
-  // a field's Value, a GroupBox's Title.
+  // a field's Value, a Frame's Title.
   for (const key of ["text", "value", "title"])
     if (specs.some((p) => p.key === key && textual(p))) return key;
   return specs.find(textual)?.key ?? null;

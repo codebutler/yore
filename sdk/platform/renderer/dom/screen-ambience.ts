@@ -7,14 +7,11 @@
 // browser composites its CSS animation itself. Never captured by window,
 // cube, or saver snapshots. Visuals live in sdk/platform/renderer/dom/styles/yore-ambience.css.
 
-export interface ScreenAmbience {
-  readonly scanlines: boolean;
-  readonly sweep: boolean;
-}
+import type { ScreenAmbience } from "../../screen-ambience.ts";
 
 let overlay: HTMLDivElement | null = null;
 
-export function setScreenAmbience(a: ScreenAmbience): void {
+export function setDomScreenAmbience(a: ScreenAmbience): void {
   if (!a.scanlines && !a.sweep) {
     overlay?.remove();
     overlay = null;

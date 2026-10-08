@@ -132,6 +132,10 @@ export const Toolkit = defineService("Toolkit", {
               { left: t.num, top: t.num, right: t.num, bottom: t.num },
               "ScreenBounds",
             ),
+            boundary: t.optional(
+              t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+            ),
+            dismissOnEscape: t.optional(t.bool),
             content: t.handle(Widget),
             placement: t.optional(
               t.enum([

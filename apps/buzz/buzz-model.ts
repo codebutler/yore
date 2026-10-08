@@ -139,7 +139,7 @@ export function containsMentionOf(text: string, screenName: string): boolean {
 // ── message tokenisation ────────────────────────────────────────────────
 // A message renders as a run of tokens. Text runs may still contain smileys;
 // mention runs are whole `@name` chips. The toolkit view maps each token to a
-// Span / Img / mention-Span widget.
+// Span / Image / mention-Span widget.
 export type MsgToken =
   | { kind: "text"; text: string }
   | { kind: "smiley"; code: string; src: string }

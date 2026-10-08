@@ -13,7 +13,6 @@ import {
   Button,
   Checkbox,
   Icon,
-  Dot,
   EmptyState,
   each,
   accentColor as accent,
@@ -22,6 +21,7 @@ import {
   transparentColor as transparent,
   Style,
   Text,
+  Badge,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -70,8 +70,9 @@ function iconTile(name: string, size: number, iconSize: number): Box {
 
 // An LED that lights green (with a soft glow) when its signal is on and
 // rests as a hollow dim ring when off.
-function led(on: ReadSignal<boolean>): Dot {
-  return new Dot(8)
+function led(on: ReadSignal<boolean>): Badge {
+  return new Badge()
+    .dot(8)
     .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>

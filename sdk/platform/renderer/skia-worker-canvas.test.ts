@@ -214,3 +214,91 @@ test("the Skia renderer reports a watched widget's size when it first lays out a
   ]);
   current.dispose();
 });
+
+test("command streams commit once and get a callback only after their tree is presented", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const current = fixture();
+  const mode = canvasModes(current.canvas);
+  const frameSurface = current.tree.target.surface;
+  let painting = false;
+  Object.defineProperty(current.tree.target, "surface", {
+    get() {
+      if (!painting) throw new Error("surface is only available during painting");
+      return frameSurface;
+    },
+  });
+  try {
+    expect(mode.beginDrawing(4, 3)).toEqual({ type: "drawing-command-stream", displayPaced: true });
+    mode.drawingPicture({
+      frame: 1,
+      size: { width: 4, height: 3, density: 1 },
+      appearance: { colorScheme: "light", palette: themePalette("light") },
+      picture: [{ op: "clear", args: ["#ff3300"] }],
+    });
+    mode.workerFrameCommitted();
+    expect(current.due).toHaveLength(0);
+    painting = true;
+    expect(current.pixel()).toEqual([255, 51, 0, 255]);
+    await Promise.resolve();
+    expect(current.due).toHaveLength(1);
+    current.pixel();
+    await Promise.resolve();
+    expect(current.due).toHaveLength(1);
+    current.tree.visible = false;
+    mode.workerFrameCommitted();
+    current.pixel();
+    await Promise.resolve();
+    expect(current.due).toHaveLength(1);
+    current.tree.visible = true;
+    current.pixel();
+    await Promise.resolve();
+    expect(current.due).toHaveLength(2);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("RGBA blits retain untouched pixels, replace transparent pixels and scale nearest", async () => {
+  const { canvasBlitTarget } = await import("../../gui/canvas-surface.ts");
+  const current = fixture();
+  current.canvas.backing(4, 3).pixelated();
+  const target = canvasBlitTarget(current.canvas);
+  const imagePixel = (x: number, y: number) => {
+    const image = current.tree.canvasSurfaces.get(current.canvas.id)!.image() as ReturnType<
+      typeof kit.MakeImage
+    >;
+    return Array.from(
+      image!.readPixels(x, y, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!,
+    );
+  };
+  try {
+    const data = new Uint8ClampedArray(4 * 3 * 4);
+    for (let i = 0; i < data.length; i += 4) data.set([255, 0, 0, 255], i);
+    target.blitPixels({ width: 4, height: 3, data }, 0, 0);
+    const update = new Uint8ClampedArray(data.length);
+    update.set([0, 255, 0, 255], 4);
+    target.blitPixels({ width: 4, height: 3, data: update }, 0, 0, [1, 0, 1, 2]);
+    expect(imagePixel(0, 0)).toEqual([255, 0, 0, 255]);
+    expect(imagePixel(1, 0)).toEqual([0, 255, 0, 255]);
+    expect(imagePixel(1, 1)[3]).toBe(0);
+    target.blitPixels({ width: 4, height: 3, data }, 0, 0, [2, 2, -1, -2]);
+    expect(imagePixel(1, 0)).toEqual([255, 0, 0, 255]);
+    expect(imagePixel(1, 1)).toEqual([255, 0, 0, 255]);
+    target.blitPixels(
+      { width: 1, height: 1, data: new Uint8ClampedArray([0, 0, 255, 255]) },
+      0,
+      0,
+      undefined,
+      { width: 4, height: 3 },
+    );
+    expect(current.pixel()).toEqual([0, 0, 255, 255]);
+  } finally {
+    current.dispose();
+  }
+});

@@ -1,3 +1,5 @@
+#include "include/pathops/SkPathOps.h"
+#include "include/effects/SkCornerPathEffect.h"
 #include "abi.h"
 #include "include/utils/SkParse.h"
 #include <cstring>
@@ -1215,5 +1217,127 @@ YORE_EXPORT int ys_color_named(const char *name, uint8_t *rgba, size_t n) noexce
     rgba[0] = SkColorGetR(color); rgba[1] = SkColorGetG(color);
     rgba[2] = SkColorGetB(color); rgba[3] = SkColorGetA(color);
     return 1;
+  });
+}
+
+// Painter command streams use the same Skia primitives as transferred canvases.
+YORE_EXPORT int ys_paint_blend(uint32_t h, int mode) noexcept {
+  return boundary<int>(-1, [&] {
+    require(mode >= 0 && mode <= 28, "invalid blend mode");
+    get<Paint>(h)->paint.setBlendMode(SkBlendMode(mode));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_paint(uint32_t h, uint32_t p) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawPaint(get<Paint>(p)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_arc(uint32_t h, const float *p, size_t n, float start,
+                              float sweep, int center,
+                              uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawArc(rect(p, n), start, sweep, center,
+                       get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_points(uint32_t h, int mode, const float *p, size_t n,
+                                 uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    require(mode >= 0 && mode <= 2 && n % 8 == 0, "invalid points");
+    floats(p, n, n / 4);
+    canvas(h)->drawPoints(SkCanvas::PointMode(mode),
+                          SkSpan(reinterpret_cast<const SkPoint *>(p), n / 8),
+                          get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_restore_count(uint32_t h, int count) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->restoreToCount(count);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_conic(uint32_t h, float x1, float y1, float x, float y,
+                              float w) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.conicTo(x1, y1, x, y, w);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_tangent(uint32_t h, float x1, float y1, float x,
+                                float y, float r) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.arcTo({x1, y1}, {x, y}, r);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_add_rect(uint32_t h, const float *p, size_t n,
+                                 int kind) noexcept {
+  return boundary<int>(-1, [&] {
+    auto &b = get<PathBuilder>(h)->builder;
+    if (kind == 0)
+      b.addRect(rect(p, n));
+    else if (kind == 1)
+      b.addOval(rect(p, n));
+    else {
+      require(kind == 2, "invalid path rect");
+      b.addRRect(rrect(p, n));
+    }
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_add_circle(uint32_t h, float x, float y,
+                                   float r) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.addCircle(x, y, r);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_path_op(uint32_t a, uint32_t b, int op) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(op >= 0 && op <= 3, "invalid path operation");
+    auto result = Op(get<Path>(a)->path, get<Path>(b)->path, SkPathOp(op));
+    require(result.has_value(), "path operation failed");
+    auto out = std::make_shared<Path>();
+    out->path = *result;
+    return put(out);
+  });
+}
+YORE_EXPORT uint32_t ys_corner(float radius) noexcept {
+  return boundary<uint32_t>(
+      0, [&] { return reference(SkCornerPathEffect::Make(radius)); });
+}
+YORE_EXPORT uint32_t ys_filter_shadow_only(float x, float y, float sx, float sy,
+                                           const float *p, size_t n,
+                                           uint32_t input) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    return reference(SkImageFilters::DropShadowOnly(x, y, sx, sy, color(p, n),
+                                                    SkColorSpace::MakeSRGB(),
+                                                    ref<SkImageFilter>(input)));
+  });
+}
+YORE_EXPORT uint32_t ys_gradient_conical(const float *xy, size_t xyn,
+                                         const float *colors, size_t cn,
+                                         const float *positions, size_t pn,
+                                         int mode) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    floats(xy, xyn, 6);
+    require(cn >= 32 && cn % 16 == 0, "invalid gradient colors");
+    floats(colors, cn, cn / 4);
+    int count = int(cn / 16);
+    require(pn == 0 || pn == size_t(count) * 4, "gradient stop mismatch");
+    if (pn)
+      floats(positions, pn, count);
+    return reference(SkShaders::TwoPointConicalGradient(
+        {xy[0], xy[1]}, xy[2], {xy[3], xy[4]}, xy[5],
+        SkGradient(
+            SkGradient::Colors(
+                SkSpan(reinterpret_cast<const SkColor4f *>(colors), count),
+                SkSpan(positions, pn / 4), SkTileMode(mode),
+                SkColorSpace::MakeSRGB()),
+            SkGradient::Interpolation::FromFlags(0))));
   });
 }

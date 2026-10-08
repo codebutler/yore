@@ -42,7 +42,12 @@ const PROFILE_ACTIONS = {
     "blit-image",
   ]),
   skia: new Set<CanvasSurfaceAction["type"]>(["set-backing", "borrow-skia-surface"]),
-  worker: new Set<CanvasSurfaceAction["type"]>(["transfer-to-worker", "worker-frame-committed"]),
+  worker: new Set<CanvasSurfaceAction["type"]>([
+    "begin-drawing",
+    "drawing-picture",
+    "transfer-to-worker",
+    "worker-frame-committed",
+  ]),
   mirror: new Set<CanvasSurfaceAction["type"]>(["mirror-window", "stop-mirror"]),
   camera: new Set<CanvasSurfaceAction["type"]>([
     "camera-sample",

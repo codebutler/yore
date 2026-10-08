@@ -1,3 +1,4 @@
+import type { CanvasSurfaceAction } from "./types.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaImage as Image,
@@ -78,6 +79,67 @@ export class SkiaCanvasSurface {
     } finally {
       this.invalidate();
     }
+  }
+
+  blitPixels(
+    action: Extract<CanvasSurfaceAction, { type: "blit-pixels" }>,
+    pixelated: boolean,
+  ): void {
+    this.#assertLive();
+    const { kit } = this;
+    const { data, x, y, dirty } = action;
+    const image = kit.MakeImage(
+      {
+        width: data.width,
+        height: data.height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      data.data,
+      data.width * 4,
+    );
+    if (!image) throw new Error("Canvas: RGBA image allocation failed");
+    const canvas = this.#surface.getCanvas();
+    const paint = new kit.Paint();
+    // putImageData replaces RGBA, including transparent pixels. A scaled blit
+    // clears its destination first in DOM and has the same replacement result.
+    paint.setBlendMode(kit.BlendMode.Src);
+    canvas.save();
+    try {
+      if (dirty) {
+        let [dx, dy, dw, dh] = dirty;
+        if (dw < 0) {
+          dx += dw;
+          dw = -dw;
+        }
+        if (dh < 0) {
+          dy += dh;
+          dh = -dh;
+        }
+        canvas.clipRect(kit.XYWHRect(x + dx, y + dy, dw, dh), kit.ClipOp.Intersect, false);
+      }
+      const requestedWidth = action.destWidth ?? data.width;
+      const requestedHeight = action.destHeight ?? data.height;
+      const scaled = !dirty && requestedWidth > 0 && requestedHeight > 0;
+      const width = scaled ? requestedWidth : data.width;
+      const height = scaled ? requestedHeight : data.height;
+      canvas.drawImageRectOptions(
+        image,
+        kit.XYWHRect(0, 0, data.width, data.height),
+        kit.XYWHRect(x, y, width, height),
+        pixelated || dirty || (width === data.width && height === data.height)
+          ? kit.FilterMode.Nearest
+          : kit.FilterMode.Linear,
+        kit.MipmapMode.None,
+        paint,
+      );
+    } finally {
+      canvas.restore();
+      paint.delete();
+      image.delete();
+    }
+    this.receipt().present();
   }
 
   image(): Image | null {

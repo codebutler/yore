@@ -278,3 +278,61 @@ test("a shaded paint's alpha applies once, as a plain colour's does", async () =
   unregisterSurface(1);
   s.dispose();
 });
+
+test("a cloned command frame replays exactly like direct Painter drawing", async () => {
+  const { CommandSurface } = await import("./command-surface.ts");
+  const { replayPicture } = await import("./surfaces.ts");
+  const direct = surface();
+  const replay = new KitSurface(
+    kit,
+    (w, h) => kit.MakeSurface(w, h),
+    { width: 20, height: 10, density: 1 },
+    { colorScheme: "light", palette: themePalette("light") },
+    new Map(),
+  );
+  let frames = 0;
+  const stream = new CommandSurface(
+    { width: 20, height: 10, density: 1 },
+    { colorScheme: "light", palette: themePalette("light") },
+    new KitSurface(
+      kit,
+      (w, h) => kit.MakeSurface(w, h),
+      { width: 1, height: 1, density: 1 },
+      { colorScheme: "light", palette: themePalette("light") },
+      new Map(),
+    ),
+    (value) => {
+      const cloned = structuredClone(value);
+      replayPicture(replay.begin(cloned.frame), cloned.picture);
+      replay.flush();
+      frames++;
+    },
+  );
+  registerSurface(2, stream);
+  try {
+    for (const id of [1, 2]) {
+      const p = makePainter(id, 1, 20, 10, 1);
+      p.clear(Color.hex("#123456"));
+      p.save();
+      p.translate(3, 2);
+      p.scale(1.5, 1);
+      p.drawRect(0, 0, 6, 6, new Paint().color(Color.accent).alpha(0.5));
+      p.drawCircle(4, 3, 2, new Paint().color(Color.hex("#ff5500")));
+      p.restore();
+      p.drawLine(0, 5, 20, 5, new Paint().stroke(2).color(Color.foreground));
+    }
+    direct.flush();
+    expect(stream.flush()).toBe(true);
+    expect(stream.flush()).toBe(false);
+    expect(frames).toBe(1);
+    expect(replay.snapshot()).toEqual(direct.snapshot());
+    expect(() => stream.begin(1)).toThrow("frame has ended");
+    expect(stream.begin(2).measureText("ABC", null)).toBe(direct.measureText("ABC", null));
+  } finally {
+    unregisterSurface(1);
+    unregisterSurface(2);
+    stream.dispose();
+    direct.dispose();
+    replay.dispose();
+  }
+});

@@ -228,11 +228,14 @@ export class DomCanvasSurface {
   command(action: CanvasSurfaceAction): RenderResult {
     validateCanvasSurfaceAction(this.profile, action);
     switch (action.type) {
+      case "drawing-picture":
+        throw new Error("Canvas: this surface draws in its transferred worker");
       case "set-backing":
         this.#setBacking(action.width, action.height);
         return { type: "none" };
       case "borrow-skia-surface":
         return { type: "canvas-skia-surface", receipt: this.#borrowSkiaSurface() };
+      case "begin-drawing":
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
@@ -249,7 +252,9 @@ export class DomCanvasSurface {
           displayPaced: hostsEnabled(),
         };
         registerCanvasWorkerTransfer(transfer, canvas);
-        return { type: "canvas-transfer", transfer };
+        return action.type === "begin-drawing"
+          ? { type: "canvas-drawing", target: transfer }
+          : { type: "canvas-transfer", transfer };
       }
       case "worker-frame-committed":
         // The worker's draws never touch the main thread, so under permanent

@@ -23,6 +23,29 @@ const {
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
 const symbols = {
+  ys_paint_blend: { args: ["u32", "i32"], returns: "i32" },
+  ys_canvas_paint: { args: ["u32", "u32"], returns: "i32" },
+  ys_canvas_arc: {
+    args: ["u32", "buffer", "buffer_length", "f32", "f32", "i32", "u32"],
+    returns: "i32",
+  },
+  ys_canvas_points: { args: ["u32", "i32", "buffer", "buffer_length", "u32"], returns: "i32" },
+  ys_canvas_restore_count: { args: ["u32", "i32"], returns: "i32" },
+  ys_path_conic: { args: ["u32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_tangent: { args: ["u32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_add_rect: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
+  ys_path_add_circle: { args: ["u32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_op: { args: ["u32", "u32", "i32"], returns: "u32" },
+  ys_corner: { args: ["f32"], returns: "u32" },
+  ys_filter_shadow_only: {
+    args: ["f32", "f32", "f32", "f32", "buffer", "buffer_length", "u32"],
+    returns: "u32",
+  },
+  ys_gradient_conical: {
+    args: ["buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length", "i32"],
+    returns: "u32",
+  },
+
   ys_builder_async_prepare: { args: ["u32"], returns: "i32" },
   ys_builder_layout_job: { args: ["u32", "f32", "i32"], returns: "u32" },
   ys_paragraph_job_ready: { args: ["u32"], returns: "i32" },
@@ -531,6 +554,9 @@ export function createNativeSkia(
     setStyle(value: API.PaintStyle) {
       status(s.ys_paint_style(this.handle, value.value));
     }
+    setBlendMode(value: API.SkiaEnum) {
+      status(s.ys_paint_blend(this.handle, value.value));
+    }
     setStrokeWidth(value: number) {
       status(s.ys_paint_stroke_width(this.handle, value));
     }
@@ -591,6 +617,39 @@ export function createNativeSkia(
       const r = floats(oval, 4);
       status(s.ys_path_arc(this.handle, r, r, start, sweep, +move));
       return this;
+    }
+    conicTo(x1: number, y1: number, x: number, y: number, weight: number) {
+      status(s.ys_path_conic(this.handle, x1, y1, x, y, weight));
+      return this;
+    }
+    arcToTangent(x1: number, y1: number, x: number, y: number, radius: number) {
+      status(s.ys_path_tangent(this.handle, x1, y1, x, y, radius));
+      return this;
+    }
+    addRect(value: API.InputRect) {
+      const r = floats(value, 4);
+      status(s.ys_path_add_rect(this.handle, r, r, 0));
+      return this;
+    }
+    addOval(value: API.InputRect) {
+      const r = floats(value, 4);
+      status(s.ys_path_add_rect(this.handle, r, r, 1));
+      return this;
+    }
+    addRRect(value: API.InputRRect) {
+      const r = floats(value, 12);
+      status(s.ys_path_add_rect(this.handle, r, r, 2));
+      return this;
+    }
+    addCircle(x: number, y: number, radius: number) {
+      status(s.ys_path_add_circle(this.handle, x, y, radius));
+      return this;
+    }
+    addArc(value: API.InputRect, start: number, sweep: number) {
+      return this.arcToOval(value, start, sweep, true);
+    }
+    detach() {
+      return new Path(s.ys_path_detach(this.handle));
     }
     detachAndDelete() {
       const result = new Path(s.ys_path_detach(this.handle));
@@ -692,6 +751,28 @@ export function createNativeSkia(
     }
     clipPath(path: API.SkiaPath, op: API.ClipOp, aa: boolean) {
       status(s.ys_clip_path(this.handle, handle(path), op.value, +aa));
+    }
+    drawPaint(paint: API.SkiaPaint) {
+      status(s.ys_canvas_paint(this.handle, handle(paint)));
+    }
+    drawArc(
+      value: API.InputRect,
+      start: number,
+      sweep: number,
+      center: boolean,
+      paint: API.SkiaPaint,
+    ) {
+      const r = floats(value, 4);
+      status(s.ys_canvas_arc(this.handle, r, r, start, sweep, +center, handle(paint)));
+    }
+    drawPoints(mode: API.SkiaEnum, xy: Float32Array, paint: API.SkiaPaint) {
+      status(s.ys_canvas_points(this.handle, mode.value, xy, xy, handle(paint)));
+    }
+    restoreToCount(count: number) {
+      status(s.ys_canvas_restore_count(this.handle, count));
+    }
+    skew(sx: number, sy: number) {
+      this.concat([1, sx, 0, sy, 1, 0, 0, 0, 1]);
     }
     drawRect(value: API.InputRect, paint: API.SkiaPaint) {
       const r = floats(value, 4);
@@ -1078,10 +1159,52 @@ export function createNativeSkia(
     TextStyle,
     ParagraphStyle,
     PaintStyle: { Fill: enumeration(0), Stroke: enumeration(1) },
-    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1), Decal: enumeration(3) },
+    TileMode: {
+      Mirror: enumeration(2),
+      Clamp: enumeration(0),
+      Repeat: enumeration(1),
+      Decal: enumeration(3),
+    },
     FilterMode: { Nearest: enumeration(0), Linear: enumeration(1) },
     MipmapMode: { None: enumeration(0) },
-    BlendMode: { SrcIn: enumeration(5) },
+    BlendMode: {
+      Clear: enumeration(0),
+      Src: enumeration(1),
+      Dst: enumeration(2),
+      SrcOver: enumeration(3),
+      DstOver: enumeration(4),
+      SrcIn: enumeration(5),
+      DstIn: enumeration(6),
+      SrcOut: enumeration(7),
+      DstOut: enumeration(8),
+      SrcATop: enumeration(9),
+      DstATop: enumeration(10),
+      Xor: enumeration(11),
+      Plus: enumeration(12),
+      Modulate: enumeration(13),
+      Screen: enumeration(14),
+      Overlay: enumeration(15),
+      Darken: enumeration(16),
+      Lighten: enumeration(17),
+      ColorDodge: enumeration(18),
+      ColorBurn: enumeration(19),
+      HardLight: enumeration(20),
+      SoftLight: enumeration(21),
+      Difference: enumeration(22),
+      Exclusion: enumeration(23),
+      Multiply: enumeration(24),
+      Hue: enumeration(25),
+      Saturation: enumeration(26),
+      Color: enumeration(27),
+      Luminosity: enumeration(28),
+    },
+    PointMode: { Points: enumeration(0), Lines: enumeration(1), Polygon: enumeration(2) },
+    PathOp: {
+      Difference: enumeration(0),
+      Intersect: enumeration(1),
+      Union: enumeration(2),
+      XOR: enumeration(3),
+    },
     ClipOp: { Difference: enumeration(0), Intersect: enumeration(1) },
     BlurStyle: { Normal: enumeration(0) },
     ColorType: { RGBA_8888: enumeration(4) },
@@ -1177,6 +1300,10 @@ export function createNativeSkia(
       return h ? new Image(h) : null;
     },
     Path: {
+      MakeFromOp: (a, b, op) => {
+        const h = s.ys_path_op(handle(a), handle(b), op.value);
+        return h ? new Path(h) : null;
+      },
       MakeFromSVGString(text) {
         const h = s.ys_path_svg(text);
         return h ? new Path(h) : null;
@@ -1197,6 +1324,10 @@ export function createNativeSkia(
       },
     },
     ImageFilter: {
+      MakeDropShadowOnly(x, y, sx, sy, value, input) {
+        const c = floats(value, 4);
+        return new Resource(s.ys_filter_shadow_only(x, y, sx, sy, c, c, handle(input)));
+      },
       MakeBlur(sx, sy, mode, input) {
         return new Resource(s.ys_filter_blur(sx, sy, mode.value, handle(input)));
       },
@@ -1210,12 +1341,22 @@ export function createNativeSkia(
         new Resource(s.ys_mask_blur(style.value, sigma, +respect)),
     },
     PathEffect: {
+      MakeCorner: (radius) => {
+        const h = s.ys_corner(radius);
+        return h ? new Resource(h) : null;
+      },
       MakeDash(value, phase = 0) {
         const p = floats(value);
         return new Resource(s.ys_dash(p, p, phase));
       },
     },
     Shader: {
+      MakeTwoPointConicalGradient(start, r0, end, r1, value, positions, mode) {
+        const xy = Float32Array.of(...floats(start, 2), r0, ...floats(end, 2), r1);
+        const c = colors(value),
+          p = positions ? floats(positions) : emptyFloats;
+        return new Resource(s.ys_gradient_conical(xy, xy, c, c, p, p, mode.value));
+      },
       MakeLinearGradient(start, end, value, positions, mode, local, flags = 0, space) {
         colorSpace(space);
         const points = Float32Array.of(...floats(start, 2), ...floats(end, 2)),

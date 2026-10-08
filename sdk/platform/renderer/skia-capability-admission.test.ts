@@ -60,7 +60,7 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
   }
 });
 
-test("Skia admits unclaimed canvases and fixed Skia surfaces, while rejecting other profiles", () => {
+test("Skia admits unclaimed, blit and fixed Skia canvases", () => {
   const pixels = claimCanvasSkia(new Canvas().backing(8, 6));
   expect(admitSkiaSnapshots([pixels.snapshot()], "initial-snapshot")).toEqual({
     type: "admitted-for-current-checks",
@@ -73,8 +73,10 @@ test("Skia admits unclaimed canvases and fixed Skia surfaces, while rejecting ot
   expect(admitSkiaSnapshots([unclaimed.snapshot()], "initial-snapshot").type).toBe(
     "admitted-for-current-checks",
   );
-  for (const canvas of [blit, unfixedPixels])
-    expect(admitSkiaSnapshots([canvas.snapshot()], "initial-snapshot").type).toBe("rejected");
+  expect(admitSkiaSnapshots([blit.snapshot()], "initial-snapshot").type).toBe(
+    "admitted-for-current-checks",
+  );
+  expect(admitSkiaSnapshots([unfixedPixels.snapshot()], "initial-snapshot").type).toBe("rejected");
 });
 
 test("Skia admits a word-processor rich-text editor; its layout refuses documents itself", () => {

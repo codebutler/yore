@@ -1,0 +1,461 @@
+sdk/platform/renderer/rich-list-numbering.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-29
+sdk/system/dialog.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 48,467,476,493,543-545,548-552
+sdk/system/environment/internal/boot-flags.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2-7,150-162
+  s_14381e875138e7::t_5b4add73dbe6ee 163
+sdk/wren/generated/gui/content/PdfLoadError.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1,11
+shell/bootstrap-ui.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 8,10,31-34,38-44,48-52
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 357,640-654
+  s_14381e875138e7::t_a0800ad1aac505 655-659
+sdk/platform/renderer/pdf-text-geometry.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-136
+sdk/platform/renderer/pdf-page-contract.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-51
+sdk/gui/styled-document.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2-3,5,47-63,200-273
+apps/beacon/view.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 27-28,91,94-99,123-146,221,414-416,795,815-816,854-855,884,890-892
+sdk/gui/internal/focus-restore.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-97
+apps/text/text-model.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 6,55-59
+scripts/native/page-blocks-gpu.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-108
+sdk/lib/fancytext.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2,6-7,29,39-46,55,57-59,66-67,77,81,87,89
+sdk/gui/internal/rich-text/list-conversion.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+blog/2026-10-07-window-state-on-the-semantic-window.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-178
+sdk/platform/native/audio/output.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,18,23,66,100-101,129,136,139-142,144-152,155-156,159-163,170-181,184,201-202,228
+sdk/lib/linux/internal/linux-store.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 39-40,472-486
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,115-116,125
+sdk/gui/internal/rich-text/format-command.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 36-38
+sdk/platform/renderer/frame-defaults.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1,60-68
+  s_14381e875138e7::t_a95917aa24a94d 69
+apps/beacon/service/rss.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 13,28,32-35,157-165,167-168,281-283,306
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_e431dde6d3ccd1 717,2678-2687,2718-2719,2722-2723,5550,5556
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-134
+scripts/check-renderer-dom-imports.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 1-59
+blog/2026-10-07-page-on-skia-blocks.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-152
+shell/bsod.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 92-120,123,145
+sdk/gui/internal/input-routing-scope.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 39
+shell/screensaver-runner.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 23-27,207
+sdk/platform/renderer/dom/dom-fonts.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 6,14
+sdk/platform/renderer/canvas-bootstrap.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-12
+sdk/gui/widget-kernel.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 318,453,1102-1103,1106,1666-1674,2411,3650-3651,4725,4729-4732
+sdk/platform/native/worker-host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-6
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 214-215,221
+sdk/platform/renderer/pdf-text-geometry.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-84
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 25-34
+sdk/platform/vendors/pdfjs-raster-worker.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-166
+scripts/check-renderer-dom-imports.ledger.json
+  s_14381e875138e7::t_e431dde6d3ccd1 1-28
+sdk/gui/internal/pdf-layout.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-108
+sdk/platform/renderer/skia-capability-admission.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1,17-18,27,43,74-80,100-103,171-175,182-183,185,218-430
+sdk/platform/renderer/rich-text-paint.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-122
+sdk/gui/internal/mounted-window-state.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 83
+docs/wren/declarations/gui/content.wren
+  s_14381e875138e7::t_e431dde6d3ccd1 1432
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,21-26,40-44,71-76,132-168
+  s_14381e875138e7::t_df1a6ff4780ed0 169
+sdk/lib/internal/fancy-text.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-42
+sdk/wren/generated/gui/content/PdfPasswordRequest.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+sdk/system/environment/internal/boot-flags.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 95-102
+sdk/platform/renderer/dom/styles/fonts.css
+  s_14381e875138e7::t_e431dde6d3ccd1 212-219
+apps/text/view.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 82,93-104
+  s_14381e875138e7::t_1d3d49ede823e2 105
+sdk/gui/internal/rich-text/block-format.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 14-16
+sdk/gui/internal/widgets/pdf-pages.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-18,20-28,30-32,34-67,69-116,145-147,149-153,160-199,203,205-208,210-222,224-230,236-238,240-265,270-271,273,304-305,311-327,337-340,345,350-354,359,369,379,385-386,391-392,401-402,407-408,414-415,424-425,431-432,437-647
+sdk/lib/markdown.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-2,5,21-22,56-61,63-64
+sdk/gui/internal/widgets/window.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 306
+docs/wren/declarations/lib/markdown.wren
+  s_14381e875138e7::t_e431dde6d3ccd1 10,27-29
+  s_14381e875138e7::t_b43b8c93362cd1 30
+blog/2026-10-07-making-skia-say-no.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-173
+sdk/platform/audio-noise.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 4
+sdk/platform/browser-worker-host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-5
+sdk/platform/renderer/skia-markdown.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-86
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 90-91,100-183
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 16
+sdk/platform/renderer/skia-rich-text.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 66,173-174,729,750-755,772-802,810-811
+sdk/platform/renderer/skia-text.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 117-123,127-144,414-417,419,559-560
+sdk/platform/audio.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2-7,68,70-72,75-79,82-98,100,309-313,331-332
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-540
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 48,399,1154,1420,1543-1544,2087-2090
+  s_14381e875138e7::t_92e41aabcf963a 2091
+shell/browser-rollback.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 35,84,148
+sdk/wren/generated/lib/markdown/Markdown.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 10,34-38
+sdk/platform/worker-host.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-23
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 9-10,13-17,27-39,63,66-70,110-117
+sdk/platform/vendors/pdfjs.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1,3-16,19-36,38-43,52-53,70-75,94,109,116-127,181,189-201,204-205,207-212,215-223,225-242,244-253,255-268,270-314,316-322,324-377,379-380,382-402,404-426,428-461,463-491,493-494,496,498-499,501-510,512-513,515-518,520-536,538-547,550-555,558,562-564,571,576,578,581,583-584,586-588,598-599,601-602,604-608,610,612-616,619-639,642-651,655-656,661,663-671,673,675,687,690,692-693,695,697-698,704,707-708,716,718-726,729-734,743
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 37,196,279,376
+sdk/gui/internal/widgets/markdown-view.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 31-32,41,174,375-388,565-567,573,584-595
+  s_14381e875138e7::t_1a42d6bdc97c3d 636
+sdk/gui/styled-document.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 33-34,37-85,254,269-318,338-342,344,403,407-420
+sdk/lib/markdown.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3-9,88-106
+  s_14381e875138e7::t_ec341c15c6f07c 107
+sdk/system/windows/internal/state.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,10,15
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 6-7,23-24,91-125
+sdk/platform/pdf.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-120
+sdk/platform/vendors/wayland/compositor.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 675,690,1054,1212
+scripts/native/desktop.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 14-18,36-37,536-542,719,750,960,1029-1033
+sdk/system/desktops.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 37,44
+apps/beacon/service/rss.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 4,116-118,130,133-134,140,153-155,157
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-2,25-29
+sdk/system/windows/internal/cluster.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 243-246,379,400,403,421
+sdk/platform/renderer/skia-font-fallback.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 18-25
+sdk/wren/generated/gui/styled-document/host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,8,90-93,119-134,141
+shell/screensaver-runner-ownership.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 101
+docs/repros/page-blocks.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 1-52
+sdk/gui/internal/focus-restore.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-32
+sdk/gui/internal/pdf-layout.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-48
+sdk/gui/internal/widgets/window.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 27,222-226,298-299,1318-1326
+  s_14381e875138e7::t_7fc3a38fce1cc8 1327
+sdk/platform/font-assets.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 45,56
+sdk/platform/renderer/dom/window.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 127-131
+sdk/platform/vendors/pdfjs-shims.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-26
+apps/beacon/service/feed-store.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 38-39
+blog/2026-10-07-workers-do-not-need-a-document.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-104
+sdk/gui/internal/rich-text/worker-client.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 132-144
+sdk/platform/renderer/rich-text-paint.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-50
+sdk/platform/native/audio/output.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2,38,83,85-94,97,100-110,112-113,117-120,170-280
+sdk/std/internal/markdown-source.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-212
+sdk/system/packages/internal/verify.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3-4,31-37
+sdk/system/windows/internal/index.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 117-118,132,145-146,154-155,158,188,193
+sdk/system/windows.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 4,21,27,30-33,37,40,49-50,61-63,66-76,80-81,92,101,104,109,112-115,117-129,135-138,140-141,144-146,148,150,155,161-169,171,173,177-181,183,185-186,189-190,194-195,197,199-205,211-222,224,229,233,235,237,243-245,251-256,261,267,269-277,283-286,288,295-297,302,306,308-310,317-319,325-331,338
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_e431dde6d3ccd1 892-904,1391-1394
+scripts/check-dom-css-boundary.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 16
+sdk/platform/renderer/native-font-collection.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,79-83
+  s_14381e875138e7::t_b91938c534497c 84-85
+scripts/check-window-policy-dom.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 42-57,104-111
+scripts/native/background-workers.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-216
+sdk/platform/audio-host.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 8
+sdk/gui/shortcut-glyphs.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-40
+sdk/system/windows/internal/window-state.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,7-14,16-17
+sdk/wren/generated/gui/styled-document/index.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,12,14,18-25
+scripts/native/native-desktop-value-adapter.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 165
+sdk/platform/renderer/skia-paragraph.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 29-34,189-208,218-219,221-225,228-277,316,318,334,341-342,492,495-499,505-530,596,614,632-637,1046,1050-1051,1053-1056,1066-1069,1072-1093,1102,1132,1134-1139,1442,1448,1452-1458,1505,1535
+sdk/wren/generated/gui/content/PdfFindResults.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-303
+docs/wren/declarations/gui/styled-document.wren
+  s_14381e875138e7::t_e431dde6d3ccd1 6-23,98-103,112-113,116-120
+  s_14381e875138e7::t_468ab5c33ffe81 121
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 104-105,195,1276,2408,2832,3186,3188,3190-3191,3193-3194,5881-5885
+apps/calc/skia-renderer.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 643,737
+scripts/native/desktop-window-presentation.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 356-358,360
+sdk/platform/audio-playback.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-95
+sdk/lib/internal/fancy-text.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-421
+sdk/wren/generated/gui/content/PdfFindMatch.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+shell/main.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 7
+blog/2026-10-07-the-desktop-in-one-canvas.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-227
+scripts/typecheck.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 89-91
+sdk/platform/renderer/skia-api.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 49-53,140,159-160
+sdk/lib/linux/internal/xwayland-client-lifetime.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 17
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-83
+apps/beacon/service/store.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 31-32
+sdk/platform/renderer/skia-rich-document.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 7,34-90,142,205-208,255-256,270,272,275-324,326-337,550-617,624-627,633-641
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5-8,12-16,45
+sdk/wren/generated/gui/styled-document/DocumentInline.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-26
+shell/bootstrap-canvas-ui.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-91
+blog/2026-10-07-markdown-without-a-browser.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-114
+.claude/rules/platform-layering.md
+  s_14381e875138e7::t_e431dde6d3ccd1 187-265,279-281,302-303
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 200
+sdk/gui/internal/rich-text/list-outdent.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3
+sdk/gui/internal/mounted-window-state.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 20
+sdk/platform/renderer/scene-layout.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 10,69-70,101,407-413,543
+sdk/platform/renderer/skia-degradation.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-207
+sdk/platform/renderer/skia-desktop-queries.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-124
+sdk/platform/font-assets.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 27-32,35-38,40-43,46-51,62,87-101
+  s_14381e875138e7::t_48c5e948936ce3 102-103
+CLAUDE.md
+  s_14381e875138e7::t_e431dde6d3ccd1 205
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 54
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 10,18-23,25,48,194
+fonts/CORE-RENDERER-SOURCE.md
+  s_14381e875138e7::t_e431dde6d3ccd1 16,34-48
+  s_14381e875138e7::t_bf13f7731e1714 49
+sdk/platform/renderer/skia-rich-surface.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 115-121,228-235,359-360,376,392
+sdk/system/windows/internal/semantic-window.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-9,12,17-20,45-75,78-80,83-92,95-107,109-144
+sdk/platform/vendors/wayland/contract.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 59-61
+sdk/platform/native/audio/analysis.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 19-25
+package.json
+  s_14381e875138e7::t_e431dde6d3ccd1 24
+blog/feed.xml
+  s_14381e875138e7::t_e431dde6d3ccd1 8-90,108-170
+sdk/platform/audio-synth.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,5-6,32-40,43-47,53,55-65,67-77
+sdk/platform/native/skia/bindings.cc
+  s_14381e875138e7::t_e431dde6d3ccd1 735-736,746-747,749-750,752-754,784,786
+sdk/platform/tone-renderer.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-287
+docs/repros/page-blocks-fixture.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-35
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 56-63,111-112,148-153,333-344,554,591,593,599-605,628,713,1155,1258-1260,1262,1307,1387-1390,2356-2360,2731-2737,3093-3139,4176,4785-4788,4790-4800,4802-4804,4960-4972,5330,5574
+sdk/platform/tone-renderer.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-141
+shell/browser-host-release.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-40
+sdk/system/web/document.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3
+sdk/wren/generated/gui/content/PdfOutlineEntry.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+sdk/system/windows/internal/window-actions.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 28-29,63-68,136,140,198-199,202,207-209,244-246,326-327,330,349
+sdk/platform/renderer/rich-rendered-text.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 16-17,19,26,28-29,34-38,45
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 11,15,17,119-120,123,126,129-132
+shell/bootstrap-pdf.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-6
+sdk/platform/audio-host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 8-13,18
+sdk/platform/renderer/skia-text.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 4,31-32,39
+sdk/gui/internal/widgets/link.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 28-29
+apps/text/index.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 75,505-509
+sdk/platform/renderer/rich-editing-contract.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 18-28
+shell/desktop-runtime.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 168
+sdk/system/windows/internal/activation.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 50
+docs/renderer-boundary-audit.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-664
+shell/bootstrap-workers.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-4
+sdk/gui/internal/rich-text/block-format.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,236-250
+  s_14381e875138e7::t_ddc196d66fa7b4 251
+sdk/platform/native/skia/ffi.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 816,1071,1077
+docs/native-rich-text-editing.md
+  s_14381e875138e7::t_e431dde6d3ccd1 3912-3982,3988-3991,3995-3997,3999-4008,4010-4011
+apps/text/view.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 20-21,43,65-66,109-112,114-130,181-183
+sdk/platform/native/skia/ffi.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 356-362
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 41,44,169-171,173,176,179,1327-1332,1432,1486-1487,1537
+sdk/platform/renderer/skia-rich-plan.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 6,14-35,63,68-76,87-93,111
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 26-28
+sdk/wren/generated/gui/styled-document/StyledDocument.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 7-8,26-48,60,62
+sdk/wren/generated/lib/markdown/host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 14
+shell/screensaver-runner.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5-7,58,63-65
+sdk/lib/linux/internal/state-baseline.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 2,36,38,48-51,54-55,71
+sdk/gui/internal/widgets/pdf-thumbnails.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-4,6,8-36,66-75,79-101,106,108-121,149-245
+sdk/platform/renderer/rich-css-color.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 29-76,81
+scripts/measure-tone-renderer.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-78
+sdk/gui/internal/input-routing-scope.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 27-29
+sdk/platform/worker-host.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-84
+shell/window-shortcuts.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 20
+apps/viewer/view.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 36-37,41-43,219-228,249
+sdk/platform/renderer/skia-painter.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 29,43,90-91,266-296,838,887,1267-1269
+blog/2026-10-07-one-tone-renderer.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-113
+fonts/core-renderer-metadata.json
+  s_14381e875138e7::t_e431dde6d3ccd1 57-67
+sdk/gui/internal/widgets/pdf-page-view.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-71
+sdk/platform/renderer/rich-style-flow.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 6,17-18,47,51-66,73,89,126,128
+sdk/platform/renderer/skia-pdf-page.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-223
+sdk/platform/renderer/skia-progress.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 250
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 13
+sdk/platform/renderer/window-frame-contract.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 337-339,475-477,484-487
+docs/native-audio-output.md
+  s_14381e875138e7::t_e431dde6d3ccd1 8,23-25,30-129
+sdk/wren/generated/gui/content/PdfDocumentInfo.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1
+sdk/platform/renderer/skia-pdf-pages.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-261
+scripts/check-renderer-dom-imports.test.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 1-29
+sdk/gui/internal/rich-text/inline-lines.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 87-89,98-100
+sdk/gui/internal/widgets/pdf-pages.test.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 1-175
+sdk/platform/renderer/skia-rich-profile.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 3,5,8-18,21-22,39-44,51-56,69-77,86-89,94-98,120-304,334,367,375-450,452-464,466-627,629
+sdk/system/packages/internal/verify.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 5,167-169,178,186,193-215
+blog/2026-10-07-the-pdf-viewer-leaves-the-renderer.md
+  s_14381e875138e7::t_e431dde6d3ccd1 1-232
+sdk/gui/internal/rich-text/paragraph-normalization.ts
+  s_14381e875138e7::t_e431dde6d3ccd1 37-39
+scripts/native/native-desktop-package-record.test.mjs
+  s_14381e875138e7::t_e431dde6d3ccd1 26,60-61
+  s_14381e875138e7::t_49932591951bff 62
+apps/help/sdk-index.json
+  s_14381e875138e7::t_9d1b78d2761ceb 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "341da1261987cf409a16ca148eccd390be6abf6b",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

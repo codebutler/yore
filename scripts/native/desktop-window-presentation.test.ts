@@ -353,9 +353,11 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
 
       lead.dispose();
       member.dispose();
-      await assert.rejects(desktop.owner.runtime.openApp("text"), /code-editor-surface/);
+      // A window Skia cannot draw is refused and leaves nothing behind. Text
+      // used to be the example; its code editor draws on Skia since #1400.
+      await assert.rejects(desktop.owner.runtime.openApp("sheet"), /sheet-surface/);
       assert.equal(
-        desktop.owner.windows.windows().some((w) => w.app() === "text"),
+        desktop.owner.windows.windows().some((w) => w.app() === "sheet"),
         false,
       );
       if (process.env.YORE_WINDOW_SCREENSHOT)

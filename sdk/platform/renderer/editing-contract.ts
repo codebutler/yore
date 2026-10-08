@@ -42,13 +42,9 @@ export type EditingInput =
   | { readonly type: "accept-inlay"; readonly document: string; readonly hint: EditorInlineHint }
   | {
       readonly type: "go-to-line";
-      readonly session?: EditingSessionId;
+      readonly revision?: number;
+      readonly text?: string;
       readonly action: "open" | "submit" | "close";
-    }
-  | {
-      readonly type: "line-field";
-      readonly session?: EditingSessionId;
-      readonly input: EditingInput;
     }
   | { readonly type: "search-ready" }
   | { readonly type: "syntax-ready" }
@@ -66,11 +62,6 @@ export type EditingInput =
       readonly type: "completion";
       readonly action: "accept" | "select" | "close";
       readonly index?: number;
-    }
-  | {
-      readonly type: "search-field";
-      readonly field: "text" | "replacement";
-      readonly input: EditingInput;
     }
   | { readonly type: "search"; readonly input: EditorSearchInput }
   | { readonly type: "read" }
@@ -153,19 +144,8 @@ export interface EditingPresentation {
     | { readonly type: "action"; readonly line: number; readonly bounds: CodeEditorBounds }
     | { readonly type: "data-tip-link"; readonly line: number; readonly col: number }
     | null;
-  readonly goToLine: {
-    readonly session: EditingSessionId;
-    readonly state: EditingState;
-    readonly document: string;
-    readonly revision: number;
-  } | null;
-  readonly search: EditorSearchState & {
-    readonly field: {
-      readonly name: "text" | "replacement";
-      readonly session: EditingSessionId;
-      readonly state: EditingState;
-    } | null;
-  };
+  readonly goToLine: { readonly revision: number; readonly text: string } | null;
+  readonly search: EditorSearchState & { readonly focusRevision: number };
   readonly session: EditingSessionId;
   readonly state: EditingState;
   readonly selections: readonly EditingSelection[];

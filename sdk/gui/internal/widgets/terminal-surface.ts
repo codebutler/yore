@@ -10,6 +10,7 @@ import type {
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalViewport,
 } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
@@ -20,6 +21,7 @@ export type {
   TerminalMark,
   TerminalNotification,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalViewport,
   TerminalSearchResult,
 };
@@ -49,7 +51,7 @@ export interface TerminalKeySample extends TerminalKey {
  * @example
  * ```ts
  * import { TerminalSurface } from "../../sdk/gui/toolkit.ts";
- * const term = new TerminalSurface({ renderer: "xterm" });
+ * const term = new TerminalSurface({ mode: "interactive" });
  * term.onData((bytes) => term.write(bytes)); // a local echo
  * ```
  *
@@ -57,8 +59,8 @@ export interface TerminalKeySample extends TerminalKey {
  * @wren-category Engines
  */
 export class TerminalSurface extends Widget {
-  /** A terminal; an interactive xterm one if no options are given. */
-  constructor(options: TerminalSurfaceOptions = { renderer: "xterm" }) {
+  /** A terminal; an interactive one if no options are given. */
+  constructor(options: TerminalSurfaceOptions = { mode: "interactive" }) {
     super("terminal-surface");
     this.content({ terminalSurface: options });
     this.grow().minW(0).minH(0).relative().clip();
@@ -157,8 +159,8 @@ export class TerminalSurface extends Widget {
   }
 
   /** The terminal is ready, at this size. */
-  onReady(handler: (size: TerminalSurfaceSize) => void): this {
-    return this.onTerminalReadyEvent((event) => handler(event.size));
+  onReady(handler: (state: TerminalSurfaceReady) => void): this {
+    return this.onTerminalReadyEvent((event) => handler(event.state));
   }
 
   /** The terminal could not start. */

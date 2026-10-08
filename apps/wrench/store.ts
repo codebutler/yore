@@ -1006,7 +1006,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         proposed.tray !== current.tray)
     )
       return;
-    // A hugging GroupBox/PictureBox follows the controls placed in it.
+    // A hugging Frame or Box follows the controls placed in it.
     const next = fitHuggingBoxes(followNames(doc.get(), proposed));
     if (next === doc.get()) return;
     publish(next, info);

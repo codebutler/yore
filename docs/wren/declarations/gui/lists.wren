@@ -58,13 +58,6 @@ record ListVirtualOptions {
   measureRows as Bool or Null
 }
 
-record SelectEntry {
-  value as String or Null
-  label as String or Null
-  trailingIcon as String or Null
-  header as String or Null
-}
-
 record SidebarGroup {
   header as String or Null
   items as List(of SidebarItemSpec)
@@ -113,8 +106,8 @@ record TreeSortOptions {
   topLevel as Bool or Null
 }
 
-// Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`,
-// `FileList`… — the Toolbox's Lists group.
+// Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… —
+// the Toolbox's Lists group.
 class Lists {
   // Above this many rows a list of default rows windows itself.
   static AUTO_VIRTUAL_ROWS = 400
@@ -243,101 +236,6 @@ class FileTile is Text {
   // Edits the name in place (see `IconGridLabel.beginRename`): the new name,
   // or null when the edit was cancelled or changed nothing.
   beginRename() as String or Null
-}
-
-// A drop-down list of one-line texts the user picks one of: the same options,
-// sorting and selection as a ListBox, shown in a drop-down.
-class ComboBox is Widget {
-  // Makes a drop-down of those options.
-  construct new()
-
-  // Makes a drop-down of those options.
-  construct new(options as List(of String))
-
-  // Replaces the options (the selection is cleared).
-  options as List(of String)
-
-  // Replaces the options (the selection is cleared).
-  options=(value as List(of String))
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted as Bool
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted=(value as Bool)
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex as Num or Null
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex=(value as Num)
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption as String or Null
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption=(value as String)
-
-  // Replaces the options (the selection is cleared).
-  options(options as List(of String)) as ComboBox
-
-  // The options, in the order shown.
-  getOptions() as List(of String)
-
-  // How many options there are.
-  getOptionCount() as Num
-
-  // The option at an index.
-  getOption(index as Num) as String
-
-  // Where an option is, or -1.
-  indexOfOption(option as String) as Num
-
-  // Adds an option at the end (where sorting puts it, when sorted).
-  addOption(option as String) as ComboBox
-
-  // Inserts an option at an index.
-  insertOption(index as Num, option as String) as ComboBox
-
-  // Replaces the option at an index.
-  setOption(index as Num, option as String) as ComboBox
-
-  // Removes the option at an index (the selection stays on its option, or
-  // clears).
-  removeOptionAt(index as Num) as ComboBox
-
-  // Removes every option.
-  clearOptions() as ComboBox
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted() as ComboBox
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted(value as Bool) as ComboBox
-
-  // Whether the options are shown in alphabetical order.
-  isSorted() as Bool
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex() as ComboBox
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex(index as Num) as ComboBox
-
-  // Which option is selected, counting from 0; null when none is.
-  getSelectedIndex() as Num or Null
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption() as ComboBox
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption(option as String) as ComboBox
-
-  // The selected option's text, or null.
-  getSelectedOption() as String or Null
-
-  // The user picked an option: its index (null when the pick cleared it).
-  onChange(fn as Fn(ComboBoxChangeEvent))
 }
 
 // The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*`
@@ -741,7 +639,10 @@ class ListViewRow is Box {
   rule(on as Bool) as ListViewRow
 }
 
-// A drop-down list: the user picks one of its options.
+// A drop-down list: the user picks one of its entries. Its entries are values
+// with labels (`entries`), or one-line texts through the classic options face
+// (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are
+// their indexes.
 class Select is Box {
   // Makes a drop-down list of options.
   construct new()
@@ -759,11 +660,45 @@ class Select is Box {
   // else.
   caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries as List(of SelectEntry)
+
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries=(value as List(of SelectEntry) or Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))
+
   // Picks the option with this value.
   value as String
 
   // Picks the option with this value.
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options as List(of String)
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options=(value as List(of String))
+
+  // Shows the options in alphabetical order.
+  sorted as Bool
+
+  // Shows the options in alphabetical order.
+  sorted=(value as Bool)
+
+  // Selects the option at an index (null for none).
+  selectedIndex as Num or Null
+
+  // Selects the option at an index (null for none).
+  selectedIndex=(value as Num)
+
+  // Selects an option by its text (null for none).
+  selectedOption as String or Null
+
+  // Selects an option by its text (null for none).
+  selectedOption=(value as String)
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
@@ -783,11 +718,15 @@ class Select is Box {
   // presentation.
   popupStyle(value as "select" or "context") as Select
 
-  // Sets the options the list offers.
-  options(entries as List(of SelectEntry)) as Select
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries(entries as List(of SelectEntry)) as Select
 
-  // Follows a signal with the options the list offers.
-  bindOptions(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry))) as Select
+  // The entries the list offers.
+  getEntries() as List(of SelectEntry)
+
+  // Follows a signal with the entries the list offers.
+  bindEntries(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry))) as Select
 
   // Picks the option with this value.
   value(value as String) as Select
@@ -797,6 +736,64 @@ class Select is Box {
 
   // The picked option's value.
   getValue() as String
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options(options as List(of String)) as Select
+
+  // The options, in the order shown.
+  getOptions() as List(of String)
+
+  // How many options there are.
+  getOptionCount() as Num
+
+  // The option at an index.
+  getOption(index as Num) as String
+
+  // The index of an option, or -1.
+  indexOfOption(option as String) as Num
+
+  // Adds an option at the end (in order, when sorted).
+  addOption(option as String) as Select
+
+  // Adds an option at an index.
+  insertOption(index as Num, option as String) as Select
+
+  // Changes the option at an index.
+  setOption(index as Num, option as String) as Select
+
+  // Removes the option at an index.
+  removeOptionAt(index as Num) as Select
+
+  // Removes every option.
+  clearOptions() as Select
+
+  // Shows the options in alphabetical order.
+  sorted() as Select
+
+  // Shows the options in alphabetical order.
+  sorted(value as Bool) as Select
+
+  // Whether the options are shown sorted.
+  isSorted() as Bool
+
+  // Selects the option at an index (null for none).
+  selectedIndex() as Select
+
+  // Selects the option at an index (null for none).
+  selectedIndex(index as Num) as Select
+
+  // The selected option's index, or null.
+  getSelectedIndex() as Num or Null
+
+  // Selects an option by its text (null for none).
+  selectedOption() as Select
+
+  // Selects an option by its text (null for none).
+  selectedOption(option as String) as Select
+
+  // The selected option's text, or null.
+  getSelectedOption() as String or Null
 
   // Links value both ways to a cell (a Signal): the cell drives it, and its
   // Change writes the cell.
@@ -1342,15 +1339,6 @@ class DataTableRowBuiltEvent(of T as DataTable) {
   // columns or sorting change): style it, or make it a drag source, through
   // `rowWidget(id)`.
   id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ComboBox's Change event carries.
-class ComboBoxChangeEvent(of T as ComboBox) {
-  // The user picked an option: its index (null when the pick cleared it).
-  selectedIndex as Num or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

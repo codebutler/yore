@@ -70,7 +70,7 @@ type QlDetection = Detection;
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type QlBodyWidget =
   | InstanceType<Engine["Box"]>
-  | InstanceType<Engine["Img"]>
+  | InstanceType<Engine["Image"]>
   | InstanceType<Engine["WebView"]>;
 type Shell = {
   surface: InstanceType<Engine["Overlay"]>;
@@ -179,7 +179,7 @@ function buildEnginePromise() {
     import("../../sdk/system/windows/toolkit-app.ts"),
   ]).then(([tk]) => ({
     Box: tk.Box,
-    Img: tk.Img,
+    Image: tk.Image,
     Glyph: tk.Glyph,
     WebView: tk.WebView,
     accent: tk.accentColor,
@@ -388,10 +388,10 @@ function buildMetaLine(tk: Engine, text: string) {
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
-  const { Img, autoLength, percent, viewportHeight } = tk;
-  const img = new Img().src(url);
-  // Img defaults to fill() (width/height 100%) — override back to the
-  // classic "natural size, capped" shape (no forced stretch).
+  const { Image, autoLength, percent, viewportHeight } = tk;
+  // Lazy and pixel-crisp like every preview picture, at its natural size,
+  // capped (no forced stretch).
+  const img = new Image().lazy().pixelated().source(url);
   img.w(autoLength());
   img.h(autoLength());
   img.maxW(percent(100));

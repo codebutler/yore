@@ -12,13 +12,13 @@ import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Dot,
   TabbedPane,
   StatusBar,
   successColor as success,
   foregroundColor as fg,
   transparentColor as transparent,
   Text,
+  Badge,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
@@ -38,8 +38,9 @@ interface Hooks {
 // An LED that lights green when its signal is on, and rests as a hollow dim
 // ring when off — the per-tab on/off indicator shared by every service tab
 // label (mirrors settings-sharing's `led()` recipe).
-function tabLed(on: ReadSignal<boolean>): Dot {
-  return new Dot(8)
+function tabLed(on: ReadSignal<boolean>): Badge {
+  return new Badge()
+    .dot(8)
     .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>

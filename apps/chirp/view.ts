@@ -14,10 +14,8 @@ import {
   Button,
   EmptyState,
   Icon,
-  Img,
   Input,
   StatusBar,
-  Tabs,
   TextArea,
   VideoPlayer,
   AudioPlayer,
@@ -33,6 +31,8 @@ import {
   type MediaPlayer,
   Style,
   Text,
+  Image,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -219,7 +219,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   // ---- Small builders -------------------------------------------------------
-  function avatar(pk: string, size: number, onClick?: () => void): Img {
+  function avatar(pk: string, size: number, onClick?: () => void): Image {
     // The default is a deterministic identicon (instant, offline), upgraded to
     // the author's uploaded avatar once their profile carries one. Both async
     // resolutions land in a signal the widget binds — NOT a re-typed
@@ -227,14 +227,17 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     // because the old handout was `unknown`; `Host` rejects it, correctly —
     // see `.claude/rules/platform-layering.md`).
     const srcSig = signal<string | null>(null);
-    const img = new Img()
+    const img = new Image()
+      .lazy()
+      .fill()
+      .pixelated()
       .w(size)
       .h(size)
       .flexNone()
       .rounded(999)
       .background(fg(0.08))
       .bindFit(coverSig)
-      .bindSrc(srcSig);
+      .bindSource(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
       if (!custom) srcSig.set(uri);
@@ -314,7 +317,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         slot.child(mediaSlot(new AudioPlayer().source(url)));
         mediaUrls.add(url);
       } else {
-        const img = new Img().src(url).maxW(percent(100)).maxH(320).rounded(4).cursor("zoom-in");
+        const img = new Image()
+          .lazy()
+          .fill()
+          .pixelated()
+          .source(url)
+          .maxW(percent(100))
+          .maxH(320)
+          .rounded(4)
+          .cursor("zoom-in");
         // Reclaim this object URL as soon as the bitmap is decoded (or fails).
         // `onLoad`/`onError` fire for the widget's whole lifetime, not once, so
         // the reclaim is guarded: exactly one revoke per URL this closure owns,
@@ -589,7 +600,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (kind === "video")
       return mediaSlot(new VideoPlayer().source(url).maxW(120).maxH(120).border(fg(0.2)));
     if (kind === "audio") return mediaSlot(new AudioPlayer().source(url));
-    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
+    return new Box().child(
+      new Image().lazy().fill().pixelated().source(url).maxW(120).maxH(120).border(fg(0.2)),
+    );
   }
 
   function mediaSlot(media: MediaPlayer): Box {
@@ -1542,7 +1555,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const root = cx.window;
   root.flexCol().fill().background(bgWindow());
   root
-    .child(new Tabs(TABS).bindValue(tabSel).onChange((value) => tabSel.set(value)))
+    .child(
+      new Segmented(TABS, { variant: "strip" })
+        .bindValue(tabSel)
+        .onChange((value) => tabSel.set(value)),
+    )
     .child(body)
     .child(new StatusBar().selectable().child(new Text().bindText(statusText)));
 

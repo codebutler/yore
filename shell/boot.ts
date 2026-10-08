@@ -15,11 +15,8 @@ import { runSaver, isSaverActive, disposeScreensaverRunner } from "./screensaver
 import { pushHandler } from "../sdk/system/keyboard.ts";
 import { providePainterWorkers } from "../sdk/gui/internal/painter-workers.ts";
 import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.ts";
-import {
-  provideEngineBusyNotice,
-  provideGeckoServices,
-} from "../sdk/gui/internal/engine-services.ts";
-import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
+import { provideEngineBusyNotice } from "../sdk/gui/internal/engine-services.ts";
+import { installEngines } from "./engines.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
 import {
   installScriptingBridges,
@@ -106,8 +103,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     own(() => providePainterWorkers(null));
     // A Gecko EngineSurface's disc, network and prompts (a program supplies
     // none of them). Each loads the first time a surface asks.
-    provideGeckoServices(createGeckoController);
-    own(() => provideGeckoServices(null));
+    own(installEngines());
     // An EngineSurface that cannot start because another classic-glue engine
     // holds the emscripten slot: a centred alert, gone with the surface.
     provideEngineBusyNotice(({ engine, holder, signal }) => {
@@ -143,7 +139,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     reportBootPhase("taskbar");
     const desktopSession = createDesktopShell(options);
     own(desktopSession.dispose);
-    installCyberFx();
+    own(installCyberFx());
 
     // Permanent html-in-canvas hosts (desktop + nested window canvases + the
     // taskbar) when the flag is on and the browser supports nesting. The bar

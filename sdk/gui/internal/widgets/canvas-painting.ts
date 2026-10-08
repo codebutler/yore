@@ -90,7 +90,7 @@ export class CanvasPainting {
   #cleanups: (() => void)[] = [];
   #warned = false;
   /** A retained picture drawn whole in the thread instead of Paint events
-   *  (a PictureBox's pen drawing), when set. */
+   *  (a Shape's figure), when set. */
   #picture: readonly PictureCommand[] | null = null;
   /** The thread runs the Update and Paint handlers itself (a TypeScript
    *  app's painter worker): frames are asked of it, not fired here. */

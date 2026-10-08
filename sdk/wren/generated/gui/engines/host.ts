@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, literal, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
@@ -23,18 +23,12 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
         o.load(
           ((r) => ({
             ...compact(r),
-            doom:
-              r?.doom == null
+            files:
+              r?.files == null
                 ? undefined
-                : ((r) => ({
-                    ...compact(r),
-                    userWads:
-                      r?.userWads == null
-                        ? undefined
-                        : r.userWads.map((x) =>
-                            ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
-                          ),
-                  }))(r.doom),
+                : r.files.map((x) =>
+                    ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
+                  ),
           }))(a.options),
         );
       },
@@ -147,7 +141,7 @@ export const membersTerminalSurface = (
       },
       Ready: (fire) => {
         o.onReady((p0) => {
-          fire({ e: { cols: p0.cols, rows: p0.rows } });
+          fire({ e: { imageProtocol: p0.imageProtocol, cols: p0.cols, rows: p0.rows } });
         });
       },
       Error: (fire) => {
@@ -324,9 +318,13 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapTerminalSurface.wrap(
         new M.TerminalSurface(
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options) as
-            | S_TerminalSurfaceOptions
-            | undefined,
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  mode: r.mode == null ? undefined : literal(r.mode, ["interactive"] as const),
+                })(a.options) as S_TerminalSurfaceOptions | undefined,
         ),
       ),
   }),

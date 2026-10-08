@@ -386,6 +386,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
+  if (type === "code-editor-hover-position") return "codeEditorHoverPosition";
+  if (type === "code-editor-chrome") return "codeEditorChrome";
   if (type === "code-editor-change") return "codeEditorChange";
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
@@ -407,6 +409,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
+  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -440,7 +443,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-play-stop") return "slidePlayStop";
   if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
   if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
-  if (type === "vector-canvas-text-edit") return "vectorCanvasTextEdit";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -805,6 +807,25 @@ export class WidgetNode {
     return this.#on("rich-text-url-policy", handler, phase);
   }
 
+  protected onCodeEditorHoverPositionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover-position" }>>,
+  ): this {
+    return this.#on("code-editor-hover-position", handler, "bubble");
+  }
+
+  protected onCodeEditorChromeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-chrome" }>>,
+  ): this {
+    return this.#on("code-editor-chrome", handler, "bubble");
+  }
+
+  protected applyEditing(request: EditingRequest): EditingPresentation {
+    if (!this._root) throw new Error("widget is not mounted");
+    const view = this._root.editing(this.id, request);
+    this._root.queue({ type: "content", id: this.id, changes: {} });
+    return view;
+  }
+
   protected onCodeEditorChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-change" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -901,6 +922,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
+  }
+
+  protected onEngineSurfaceOverlayEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-overlay", handler, phase);
   }
 
   protected onEngineSurfaceStatusEvent(
@@ -1265,13 +1293,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-double-click", handler, phase);
-  }
-
-  protected onVectorCanvasTextEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
   protected fileDragSource(source: FileDragSource | null): this {
@@ -2201,8 +2222,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         throw new Error("Shared Button execution requires projectButtonPressed");
       if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
         throw new Error("Renderer key defaults require keyDefault");
-      if (inputConfig.tabExecutor === "shared" && !this.renderer.legacyTabStops)
-        throw new Error("Shared Tab execution requires legacyTabStops");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -2254,9 +2273,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const inputs: WidgetHostInputSink = {
       event: eventSink,
       attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
-      editing: (id, request) => this.#editing(id, request),
+      editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         await this.#editors.get(id)!.session.prepareNavigation(right, extend);
       },
       retireEditingWork: (work) => {
@@ -2264,7 +2283,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         this.environment.retirement.own(work);
       },
       prepareEditingPointer: async (id, session, offset) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         return this.#editors.get(id)!.session.pointerRuns(offset);
       },
       editingFocused: (id) => {
@@ -2610,10 +2629,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         });
       },
       tabCandidates: () => {
-        const legacy = new Set(this.renderer.legacyTabStops?.(this.#tree) ?? []);
-        for (const id of legacy)
-          if (isMigratedInputKind(this.#find(id)?.kind))
-            throw new Error("legacyTabStops must not include migrated controls");
         const candidates: Array<{
           id: WidgetId;
           kind: "ordinary" | "checkbox" | "radio";
@@ -2630,12 +2645,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             widgetKernel(node).state.semantics.hidden !== true &&
             widgetKernel(node).state.semantics.focusable !== false &&
             tabIndex >= 0 &&
-            (node.kind === "button" ||
-              node.kind === "checkbox" ||
-              node.kind === "radio" ||
-              node.kind === "slider" ||
-              widgetKernel(node).state.control.focusStop === true ||
-              legacy.has(node.id))
+            declaresTabStop(node)
           )
             candidates.push({
               id: node.id,
@@ -4534,7 +4544,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     } satisfies RichEditingHost);
   }
 
-  #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation {
     const node = this.#find(id);
     if (!node || this.#stopped || node._root !== this)
       throw new Error("Editing input targets an inactive widget");
@@ -4560,7 +4570,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           authored,
           (input) => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
-              this.#editing(id, { input });
+              this.editing(id, { input });
           },
           () => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
@@ -4860,6 +4870,34 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
+/** Widget kinds the user reaches with Tab by nature: controls that take input
+ *  or act when activated. Shared policy for every renderer — semantics can
+ *  still opt one out (`focusable: false`, a negative `tabIndex`). */
+const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "button",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+  "select",
+  "link",
+  "web-view",
+]);
+
+/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
+ *  semantics, or as a capability with a private focusable peer. The caller
+ *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+function declaresTabStop(node: WidgetNode): boolean {
+  const { semantics, control } = widgetKernel(node).state;
+  return (
+    NATURAL_TAB_STOP_KINDS.has(node.kind) ||
+    semantics.focusable === true ||
+    semantics.tabIndex !== undefined ||
+    control.focusStop === true
+  );
+}
+
 export class MountedWidgetTree<TTarget, TTree> {
   constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
 
@@ -5060,10 +5098,6 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
           },
     );
     return this.focusOutcome;
-  }
-
-  legacyTabStops(): readonly WidgetId[] {
-    return [];
   }
 
   readInputAvailability(): { attached: true; displayed: true } {

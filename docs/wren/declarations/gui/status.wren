@@ -82,40 +82,40 @@ class Notice is Box {
   construct new(tone as "info" or "error")
 }
 
-// A small rounded pill for a count or a status ("3", "new").
+// A small rounded pill for a count or a status ("3", "new"), or — with
+// `dot(size)` — a round status light with no text (online, busy, off).
 class Badge is Widget {
   // Makes a badge, with its text if one is given.
   construct new()
 
   // Makes a badge, with its text if one is given.
   construct new(text as String)
-}
 
-// A round status light — online, busy, off.
-class Dot is Box {
-  // Makes a dot `size` pixels across.
-  construct new()
+  // Makes the badge a round light `size` pixels across, with no text and no
+  // colour until it is lit (`light`).
+  dot() as Badge
 
-  // Makes a dot `size` pixels across.
-  construct new(size as Num)
+  // Makes the badge a round light `size` pixels across, with no text and no
+  // colour until it is lit (`light`).
+  dot(size as Num) as Badge
 
-  // Lights the dot in a colour.
-  light(color as Color) as Dot
+  // Fills the badge with a colour (a dot's light).
+  light(color as Color) as Badge
 
   // `light()` that follows a signal.
-  bindLight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Dot
+  bindLight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Badge
 
-  // Draws a 1px ring inside the dot's edge.
-  ring(color as Color) as Dot
+  // Draws a 1px ring inside the badge's edge.
+  ring(color as Color) as Badge
 
   // `ring()` that follows a signal.
-  bindRing(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Dot
+  bindRing(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Badge
 
-  // Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
-  glow(blurColor as Color) as Dot
+  // Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
+  glow(blurColor as Color) as Badge
 
-  // Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
-  glow(blurColor as Color, ringColor as Color) as Dot
+  // Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
+  glow(blurColor as Color, ringColor as Color) as Badge
 }
 
 // The YoreLink chip: while a document is shared, who hosts it and how many

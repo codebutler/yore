@@ -8,6 +8,7 @@ import {
 } from "../rich-text-input-type.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { isRichEmbed } from "../rich-text-embeds.ts";
+import { richTabTarget } from "../rich-tab-target.ts";
 import { EditorClicks } from "../editor-clicks.ts";
 import {
   richGestureSelection,
@@ -1160,6 +1161,28 @@ export class RichTextSurface {
     this.assertBrowserOwner();
     this.editor.focus();
     document.execCommand(cmd, false, value);
+  }
+
+  /** Tab in the document (`rich-tab-target.ts`): a list item indents, a
+   * table cell moves on to the next. False leaves Tab to focus traversal. */
+  tab(backward: boolean): boolean {
+    if (!this.sharedOwned) return false;
+    const snapshot = this.sharedSnapshot();
+    const target = richTabTarget(snapshot.presentation.root, snapshot.selection, backward);
+    if (!target) return false;
+    if (target.kind === "list") {
+      if (!this.editable) return false;
+      this.format(backward ? "outdent" : "indent");
+      return true;
+    }
+    const html = snapshot.presentation.html;
+    this.sharedInput!.observeCommand(
+      this.sharedOwner!.selectFromHost(async (value) => {
+        if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
+        return target.selection;
+      }),
+    );
+    return true;
   }
 
   /** Colour the selection. A fixed colour is plain `foreColor`. A theme

@@ -2,6 +2,8 @@ import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
 import { adoptStartMenuRendererStyles, adoptTaskbarRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
+import { setDomScreenAmbience } from "./dom/screen-ambience.ts";
+import { bindScreenAmbience } from "../screen-ambience.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
 
@@ -15,6 +17,7 @@ export function bootstrapDomUi(): {
   adoptTaskbarRendererStyles();
   adoptStartMenuRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();
+  const unbindAmbience = bindScreenAmbience({ set: setDomScreenAmbience });
   let keyboard: BrowserKeyboardComposition | null = null;
   let environment: UiEnvironment;
   try {
@@ -34,6 +37,7 @@ export function bootstrapDomUi(): {
     } catch (cleanupError) {
       failures.push(cleanupError);
     }
+    unbindAmbience();
     if (failures.length === 1) throw error;
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
@@ -60,6 +64,8 @@ export function bootstrapDomUi(): {
       } catch (error) {
         failures.push(error);
       }
+      setDomScreenAmbience({ scanlines: false, sweep: false });
+      unbindAmbience();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "DOM UI bootstrap disposal failed");

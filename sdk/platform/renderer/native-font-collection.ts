@@ -2,7 +2,7 @@ import type {
   SkiaApi as CanvasKit,
   SkiaTypefaceFontProvider as TypefaceFontProvider,
 } from "./skia-api.ts";
-import type { NativeFontAssets } from "../font-assets.ts";
+import { MISSING_GLYPH_FACE, type NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
 
 type FontFamily = NonNullable<TypographyState["family"]>;
@@ -74,6 +74,13 @@ export class NativeFontCollection {
     const stack = this.#stacks.get(role);
     if (!stack) throw new Error(`Native font stack ${role} is not registered`);
     return stack;
+  }
+
+  /** The family that draws an uncovered character as a visible box, when
+   * this collection loaded it. */
+  missingGlyphFamilies(): readonly string[] | null {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    return this.#registered.has(MISSING_GLYPH_FACE.id) ? [MISSING_GLYPH_FACE.id] : null;
   }
 
   /** Resolve an installed document family without changing semantic toolkit roles. */

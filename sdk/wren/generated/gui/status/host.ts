@@ -49,15 +49,13 @@ export const membersNotice = (o: M.Notice): ClassImpl<typeof D.Notice> => {
 export const wrapNotice = handleClass(D.Notice, M.Notice, membersNotice);
 export const membersBadge = (o: M.Badge): ClassImpl<typeof D.Badge> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapBadge = handleClass(D.Badge, M.Badge, membersBadge);
-export const membersDot = (o: M.Dot): ClassImpl<typeof D.Dot> => {
-  const base = membersBox(o);
   return {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      dot: (a, _c) => {
+        o.dot(opt(a.size));
+      },
       light: (a, _c) => {
         o.light(revive(T_Color, a.color));
       },
@@ -74,7 +72,7 @@ export const membersDot = (o: M.Dot): ClassImpl<typeof D.Dot> => {
     events: { ...base.events },
   };
 };
-export const wrapDot = handleClass(D.Dot, M.Dot, membersDot);
+export const wrapBadge = handleClass(D.Badge, M.Badge, membersBadge);
 export const membersShareStatus = (o: M.ShareStatus): ClassImpl<typeof D.ShareStatus> => {
   const base = membersBox(o);
   return {
@@ -109,7 +107,6 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Notice, { new: (a, _c) => wrapNotice.wrap(new M.Notice(opt(a.tone))) }),
   constructorsOf(D.Badge, { new: (a, _c) => wrapBadge.wrap(new M.Badge(opt(a.text))) }),
-  constructorsOf(D.Dot, { new: (a, _c) => wrapDot.wrap(new M.Dot(opt(a.size))) }),
   constructorsOf(D.ShareStatus, { new: (_a, _c) => wrapShareStatus.wrap(new M.ShareStatus()) }),
   constructorsOf(D.EmptyState, {
     new: (a, _c) =>

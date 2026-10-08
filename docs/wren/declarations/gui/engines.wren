@@ -222,36 +222,33 @@ class CameraSource is Box {
   bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
 }
 
-// A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a
-// cart's bytes with `openCart`; its launcher's Open button asks with
-// `onOpenFileRequested`.
+// A WASM-4 cartridge player. File picking, catalogs and errors are the
+// program's UI.
 class Wasm4Console is Widget {
-  // The console, showing its launcher.
+  // An empty player.
   construct new()
 
-  // Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's
-  // name.
+  // Runs cartridge bytes; diskName selects the cartridge's save disk.
   openCart(bytes as Bytes, diskName as String) as Wasm4Console
 
-  // Shows an error in the launcher.
-  showError(message as String) as Wasm4Console
+  // Stops the cartridge and releases its input listeners.
+  stop() as Wasm4Console
 
-  // The launcher's Open button was pressed: pick a cart and `openCart` it.
-  onOpenFileRequested(fn as Fn(Wasm4ConsoleOpenFileRequestedEvent))
+  // Reports the player lifecycle.
+  onState(fn as Fn(Wasm4ConsoleState))
 }
 
-// A Flash player: its catalog of movies, then the movie. Give it a `.swf`
-// file's bytes with `loadMovie`; its Open button asks with
-// `onOpenFileRequested`.
+// A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`.
+// Catalogs, file picking and navigation are composed by the program.
 class FlashConsole is Widget {
-  // The player, showing its catalog.
+  // An empty player.
   construct new()
 
   // Plays a movie (a `.swf` file's bytes) called `name`.
   loadMovie(bytes as Bytes, name as String) as FlashConsole
 
-  // Stops the movie and shows the catalog.
-  backToCatalog() as FlashConsole
+  // Stops the movie and releases its player.
+  stop() as FlashConsole
 
   // Starts the movie over.
   rewind() as FlashConsole
@@ -262,13 +259,10 @@ class FlashConsole is Widget {
   // Pauses the movie.
   pause() as FlashConsole
 
-  // The Open button was pressed: pick a movie and `loadMovie` it.
-  onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))
-
   // The player reports what it is doing.
   onStatus(fn as Fn(FlashConsoleStatusEvent))
 
-  // The player opened a movie, started it, or went back to the catalog.
+  // Reports the player lifecycle.
   onState(fn as Fn(FlashConsoleState))
 }
 
@@ -428,13 +422,28 @@ class TerminalKeySample(of T as TerminalSurface) {
   consume()
 }
 
+// The player lifecycle, including errors reported by the adapter.
+class Wasm4ConsoleState(of T as Wasm4Console) {
+  // Current lifecycle: "idle", "loading", "playing", or "error".
+  phase as "idle" or "loading" or "playing" or "error"
+
+  // Explanation of the player state, or null when none is provided.
+  message as String or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a Flash player is showing.
 class FlashConsoleState(of T as FlashConsole) {
-  // The movie's name; null while the catalog shows.
+  // The movie's name; null while stopped.
   name as String or Null
 
   // The movie has started playing.
   started as Bool
+
+  // The player failed to load the movie.
+  error as String or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -543,18 +552,6 @@ class TerminalSurfaceMarksChangeEvent(of T as TerminalSurface) {
   // The marked prompts changed.
   marks as List(of TerminalMark)
 
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Wasm4Console's OpenFileRequested event carries.
-class Wasm4ConsoleOpenFileRequestedEvent(of T as Wasm4Console) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a FlashConsole's OpenFileRequested event carries.
-class FlashConsoleOpenFileRequestedEvent(of T as FlashConsole) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

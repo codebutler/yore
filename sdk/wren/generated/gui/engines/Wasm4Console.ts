@@ -3,32 +3,26 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Wasm4ConsoleOpenFileRequestedEvent } from "./Wasm4ConsoleOpenFileRequestedEvent.ts";
+import { Wasm4ConsoleState } from "./Wasm4ConsoleState.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const Wasm4Console = defineClass("Wasm4Console", {
   module: "gui/engines",
   wire: "gui/engines.Wasm4Console",
-  description:
-    "A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a cart's bytes with `openCart`; its launcher's Open button asks with `onOpenFileRequested`.",
-  docs: '```wren\nimport "gui/engines" for Wasm4Console\nvar console = Wasm4Console.new()\nconsole.onOpenFileRequested {|e| System.print("pick a .wasm cart") }\n```',
+  description: "A WASM-4 cartridge player. File picking, catalogs and errors are the program's UI.",
+  docs: '```wren\nimport "gui/engines" for Wasm4Console\nvar console = Wasm4Console.new()\nconsole.onState {|e| System.print(e.phase) }\n```',
   extends: Widget,
-  constructors: { new: ctor({}, "The console, showing its launcher.", { host: true }) },
+  constructors: { new: ctor({}, "An empty player.", { host: true }) },
   methods: {
     openCart: method(
       { bytes: t.bytes, diskName: t.string },
       t.void,
-      "Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's name.",
+      "Runs cartridge bytes; diskName selects the cartridge's save disk.",
       { fluent: true },
     ),
-    showError: method({ message: t.string }, t.void, "Shows an error in the launcher.", {
+    stop: method({}, t.void, "Stops the cartridge and releases its input listeners.", {
       fluent: true,
     }),
   },
-  events: {
-    OpenFileRequested: event(
-      { e: t.value(Wasm4ConsoleOpenFileRequestedEvent) },
-      "The launcher's Open button was pressed: pick a cart and `openCart` it.",
-    ),
-  },
+  events: { State: event({ e: t.value(Wasm4ConsoleState) }, "Reports the player lifecycle.") },
 });

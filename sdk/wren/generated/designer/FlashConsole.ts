@@ -136,9 +136,9 @@ export const FlashConsoleDesign: DesignerControl = {
   ],
   events: [
     {
-      name: "OpenFileRequested",
-      description: "The Open button was pressed: pick a movie and `loadMovie` it.",
-      sample: "FlashConsoleOpenFileRequestedEvent",
+      name: "State",
+      description: "Reports the player lifecycle.",
+      sample: "FlashConsoleState",
     },
     {
       name: "DragStart",

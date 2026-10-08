@@ -1,3 +1,4 @@
+import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
@@ -1405,8 +1406,7 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4OpenFile?: boolean;
-  readonly flashOpenFile?: boolean;
+  readonly wasm4State?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
@@ -2086,8 +2086,7 @@ export type WidgetEvent =
         readonly message: string;
       } | null;
     }
-  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
-  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
   | {
       readonly type: "flash-status";
       readonly id: WidgetId;

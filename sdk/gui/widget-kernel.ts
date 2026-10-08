@@ -476,8 +476,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
   if (type === "camera-start-result") return "cameraStartResult";
-  if (type === "wasm4-open-file") return "wasm4OpenFile";
-  if (type === "flash-open-file") return "flashOpenFile";
+  if (type === "wasm4-state") return "wasm4State";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
   if (type === "pdf-page-highlight") return "pdfPageHighlight";
@@ -1174,18 +1173,11 @@ export class WidgetNode {
     return this.#on("camera-start-result", handler, phase);
   }
 
-  protected onWasm4OpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
+  protected onWasm4StateEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-state" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("wasm4-open-file", handler, phase);
-  }
-
-  protected onFlashOpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("flash-open-file", handler, phase);
+    return this.#on("wasm4-state", handler, phase);
   }
 
   protected onFlashStatusEvent(

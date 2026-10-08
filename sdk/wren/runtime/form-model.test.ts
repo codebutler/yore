@@ -693,12 +693,12 @@ describe("presentation", () => {
       Sheet: "CellCommit",
       CameraSource: "DragStart",
       EngineSurface: "Status",
-      FlashConsole: "OpenFileRequested",
+      FlashConsole: "State",
       PdfPages: "Load",
       PdfThumbnails: "DragStart",
       Slide: "PlayLink",
       TerminalSurface: "Data",
-      Wasm4Console: "OpenFileRequested",
+      Wasm4Console: "State",
       Repeater: "SelectionChange",
     };
     for (const kind of CONTROL_TYPES) {

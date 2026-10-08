@@ -53,6 +53,12 @@ export class SkiaText {
     return this.#fonts.resolveSystemFamily(name);
   }
 
+  /** Whether this host has a face for a typeface role. */
+  hasFontFamily(role: NonNullable<TypographyState["family"]>): boolean {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#fonts.has(role);
+  }
+
   /** Explicit bundled fallback policy for a document's host font resolver. */
   fontFamilies(role: NonNullable<TypographyState["family"]>): readonly string[] {
     if (this.#disposed) throw new Error("Text renderer is disposed");
@@ -112,6 +118,34 @@ export class SkiaText {
       styled,
       styledPaint,
       wrap,
+    );
+    return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+  }
+
+  /** Draw text's glyphs with a paint (a gradient, an outline, a blur):
+   *  `SkiaParagraphText.drawPainted`. */
+  drawPainted(
+    canvas: Canvas,
+    text: string,
+    style: TypographyState,
+    x: number,
+    top: number,
+    width: number,
+    foreground: { readonly paint: Paint; readonly everyRun: boolean },
+    styled: StyledParagraph | null = null,
+    styledPaint: StyledParagraphPaint | null = null,
+  ): TextMetrics {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    const metrics = this.#paragraph.drawPainted(
+      canvas,
+      text,
+      style,
+      x,
+      top,
+      width,
+      foreground,
+      styled,
+      styledPaint,
     );
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }

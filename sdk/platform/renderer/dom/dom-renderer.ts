@@ -3055,12 +3055,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           id: attachment.id,
           click,
         }),
-      onTextEdit: (edit) =>
-        tree.events({
-          type: "vector-canvas-text-edit",
-          id: attachment.id,
-          edit,
-        }),
     });
     attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -3761,6 +3755,11 @@ function richTextCommand(
     case "format":
       surface.format(action.command, action.value);
       return { type: "none" };
+    case "tab":
+      return {
+        type: "rich-text",
+        result: { type: "boolean", value: surface.tab(action.backward) },
+      };
     case "read-format-state": {
       const state = surface.formatState(action.commands);
       return {

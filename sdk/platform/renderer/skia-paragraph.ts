@@ -1,6 +1,7 @@
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
+  SkiaPaint as Paint,
   SkiaParagraph as Paragraph,
   InputColor,
   SkiaParagraphBuilder as ParagraphBuilder,
@@ -45,6 +46,13 @@ export interface StyledParagraph {
   readonly state: ParagraphTextState;
   /** The link the pointer is over; its hover style applies. */
   readonly hoverLink?: number | null;
+}
+
+/** A paint a paragraph's glyphs are drawn with (`drawPainted`). */
+interface PaintedForeground {
+  readonly paint: Paint;
+  readonly background: Paint;
+  readonly everyRun: boolean;
 }
 
 /** Paint-time services for a styled paragraph: range colours and icons. */
@@ -465,6 +473,7 @@ export class SkiaParagraphText {
     retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
     editing = false,
     range: IndexRange | null = null,
+    foreground: PaintedForeground | null = null,
   ): ParagraphMetrics {
     const {
       builder,
@@ -493,7 +502,14 @@ export class SkiaParagraphText {
     const errors: unknown[] = [];
     try {
       const fill = (into: ParagraphBuilder, missing: ReadonlySet<number> | null) => {
-        if (pieces) this.#addPieces(into, pieces, baseTextStyle, style, styled, paint, missing);
+        if (foreground)
+          into.pushPaintStyle(
+            new this.kit.TextStyle({ ...baseTextStyle, shadows: [] }),
+            foreground.paint,
+            foreground.background,
+          );
+        if (pieces)
+          this.#addPieces(into, pieces, baseTextStyle, style, styled, paint, missing, foreground);
         else this.#addText(into, content, baseTextStyle, missing);
       };
       fill(builder, null);
@@ -964,6 +980,56 @@ export class SkiaParagraphText {
     );
   }
 
+  /**
+   * Draw a paragraph's glyphs with a paint rather than a colour — a
+   * gradient's shader, an outline's stroke, a blur — for a drawing's text.
+   * `everyRun`: a run with its own colour takes the paint too (an outline);
+   * otherwise it keeps its colour, as an SVG tspan's fill does. Never cached:
+   * the paint is the caller's. Faux bold is drawn as a second pass a pixel
+   * to the right, since a shadow cannot carry a shader.
+   */
+  drawPainted(
+    canvas: Canvas,
+    value: string,
+    style: ParagraphTypography,
+    x: number,
+    y: number,
+    width: number,
+    foreground: { readonly paint: Paint; readonly everyRun: boolean },
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+  ): ParagraphMetrics {
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    const background = new this.kit.Paint();
+    try {
+      background.setColor(this.kit.TRANSPARENT);
+      const faux = this.#isFauxBold(
+        style.fontFamilies ? null : (style.family ?? "ui"),
+        style.weight,
+      );
+      return this.#layout(
+        value,
+        style,
+        width,
+        this.kit.BLACK,
+        (paragraph) => {
+          canvas.drawParagraph(paragraph, x, y);
+          if (faux) canvas.drawParagraph(paragraph, x + 1, y);
+        },
+        false,
+        styled,
+        paint,
+        false,
+        undefined,
+        false,
+        null,
+        { ...foreground, background },
+      );
+    } finally {
+      background.delete();
+    }
+  }
+
   /** A surface-owned shaped paragraph. Caret moves and hit tests reuse it;
    * the owner must dispose it before replacing the text or unmounting. */
   editingLayout(
@@ -1147,6 +1213,12 @@ export class SkiaParagraphText {
     return {
       width: metrics.width,
       height: metrics.height,
+      /** CSS min-content and max-content widths (a table sizes its columns
+       * from them). */
+      intrinsic: () => ({
+        min: current().getMinIntrinsicWidth(),
+        max: current().getMaxIntrinsicWidth(),
+      }),
       getLineMetrics: () =>
         current()
           .getLineMetrics()
@@ -1503,6 +1575,7 @@ export class SkiaParagraphText {
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint | null,
     missing: ReadonlySet<number> | null = null,
+    foreground: PaintedForeground | null = null,
   ): void {
     for (const piece of pieces) {
       const effective = this.#effective(piece, styled);
@@ -1531,7 +1604,13 @@ export class SkiaParagraphText {
         );
         continue;
       }
-      builder.pushStyle(new this.kit.TextStyle(text));
+      if (foreground && (foreground.everyRun || !effective.foreground))
+        builder.pushPaintStyle(
+          new this.kit.TextStyle({ ...text, shadows: [] }),
+          foreground.paint,
+          foreground.background,
+        );
+      else builder.pushStyle(new this.kit.TextStyle(text));
       this.#addText(builder, piece.text, text, missing);
       builder.pop();
     }

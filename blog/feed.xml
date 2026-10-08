@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T22:16:13Z</updated>
+  <updated>2026-10-07T22:30:00Z</updated>
+  <entry>
+    <title>Tables, and the Tab key nobody had wired</title>
+    <id>2026-10-07-page-on-skia-tables</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-tables.md"/>
+    <published>2026-10-07T22:30:00Z</published>
+    <updated>2026-10-07T22:30:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="layout"/>
+    <category term="tables"/>
+    <summary>Page on the Skia renderer now lays tables out as Chromium&#39;s automatic table layout does, finds its way around them with the mouse and arrow keys, and — in both renderers — Tab moves between cells and indents list items.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-page-on-skia-tables.md"/>
+  </entry>
   <entry>
     <title>The PDF viewer leaves the renderer</title>
     <id>2026-10-07-the-pdf-viewer-leaves-the-renderer</id>
@@ -22,6 +39,23 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/1542" title="Pull request"/>
     <link rel="related" href="cdd7a8db-47ad-4399-9f8a-e1ac30f496ad" title="Session"/>
     <content type="text/markdown" src="2026-10-07-the-pdf-viewer-leaves-the-renderer.md"/>
+  </entry>
+  <entry>
+    <title>One drawing, two renderers: taking VectorCanvas out of the DOM</title>
+    <id>2026-10-07-vector-canvas-two-renderers</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-vector-canvas-two-renderers.md"/>
+    <published>2026-10-07T21:38:17Z</published>
+    <updated>2026-10-07T21:38:17Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="svg"/>
+    <category term="burst"/>
+    <category term="toolkit"/>
+    <summary>Burst&#39;s drawing surface only existed as SVG inside the DOM renderer. Moving its policy into shared code — one SVG encoder, a toolkit text field, a pure hit test — let Skia draw the same scene, and proved it pixel for pixel against the browser.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1539" title="Pull request"/>
+    <link rel="related" href="e416918b-e42e-4c5c-93b8-11dbd8fc7270" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-vector-canvas-two-renderers.md"/>
   </entry>
   <entry>
     <title>The window that remembered itself in the wrong place</title>

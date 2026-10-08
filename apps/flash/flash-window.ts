@@ -1,6 +1,5 @@
-// DOM-free Flash application driver. The retained FlashConsole owns the
-// native catalog and Ruffle player; this file owns VFS loading, recents,
-// dialogs, and menu actions.
+// Flash file loading, recents, dialogs and menu actions. The app view owns
+// catalog navigation; the retained FlashConsole owns only the Ruffle player.
 
 import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
@@ -23,6 +22,7 @@ export interface FlashMenus {
 
 export interface FlashSink {
   setStatus(text: string): void;
+  backToCatalog(): void;
 }
 
 export interface FlashDriver {
@@ -123,7 +123,7 @@ export function createFlashDriver(
   }
 
   function backToCatalog(): void {
-    player.backToCatalog();
+    sink.backToCatalog();
   }
 
   // File lists the recent movies as it opens.
@@ -167,7 +167,6 @@ export function createFlashDriver(
   );
 
   player
-    .onOpenFileRequested(() => void openMoviePicker())
     .onStatus((message) => sink.setStatus(message))
     .onState((next) => {
       state = next;

@@ -22,14 +22,15 @@ test("buildSearchUrl: a query is ANDed within the collection", () => {
   expect(url.searchParams.get("q")).toBe("collection:softwarelibrary_flash_games AND (mario)");
 });
 
-test("buildSearchUrl: rows and start are configurable (pagination)", () => {
+test("buildSearchUrl: converts row offsets to Archive.org page numbers", () => {
   const url = new URL(buildSearchUrl("", 12, 24));
   expect(url.searchParams.get("rows")).toBe("12");
-  expect(url.searchParams.get("start")).toBe("24");
+  expect(url.searchParams.get("page")).toBe("3");
+  expect(url.searchParams.has("start")).toBe(false);
 });
 
-test("buildSearchUrl: start defaults to 0", () => {
-  expect(new URL(buildSearchUrl("")).searchParams.get("start")).toBe("0");
+test("buildSearchUrl: defaults to the first page", () => {
+  expect(new URL(buildSearchUrl("")).searchParams.get("page")).toBe("1");
 });
 
 test("parseNumFound: reads response.numFound, 0 when absent", () => {
@@ -95,4 +96,86 @@ test("thumbUrl / downloadUrl: hit the proxy and encode segments", () => {
   expect(downloadUrl("swords", "Swords and Sandals 2 (v 2.1.0).swf")).toBe(
     "https://pc-previews.eric-c6b.workers.dev/archive/download/swords/Swords%20and%20Sandals%202%20(v%202.1.0).swf",
   );
+});
+
+import { createFlashStore, type SearchPage } from "./store.ts";
+
+test("a superseded catalog search cannot append stale results", async () => {
+  let resolveOld!: (page: SearchPage) => void;
+  const requests: string[] = [];
+  const store = createFlashStore({
+    search: async (query) => {
+      requests.push(query);
+      if (!query)
+        return new Promise((resolve) => {
+          resolveOld = resolve;
+        });
+      return { games: [{ id: "new", title: "New" }], total: 1 };
+    },
+    resolve: async () => ({ url: "movie", name: "Movie" }),
+    fetch: globalThis.fetch,
+  });
+  const pending = store.start();
+  store.search("new");
+  resolveOld({ games: [{ id: "old", title: "Old" }], total: 99 });
+  await pending;
+  expect(store.games.get()).toEqual([]);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(requests).toEqual(["", "new"]);
+  expect(store.games.get().map((game) => game.id)).toEqual(["new"]);
+  store.dispose();
+});
+
+test("Back cancels a movie download even when the server completes it late", async () => {
+  let finish!: (value: { url: string; name: string }) => void;
+  const store = createFlashStore({
+    search: async () => ({ games: [], total: 0 }),
+    resolve: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    fetch: (async () => new Response(new Uint8Array([1]))) as typeof fetch,
+  });
+  const pending = store.launch({ id: "game", title: "Game" });
+  expect(store.mode.get()).toBe("loading");
+  store.back();
+  finish({ url: "late.swf", name: "Late" });
+  expect(await pending).toBeNull();
+  expect(store.mode.get()).toBe("catalog");
+  store.dispose();
+});
+
+test("pagination appends stable items and stops after an empty page", async () => {
+  const starts: number[] = [];
+  const game = { id: "first", title: "First" };
+  const store = createFlashStore({
+    search: async (_query, options) => {
+      starts.push(options?.start ?? 0);
+      return { games: starts.length === 1 ? [game] : [], total: 100 };
+    },
+    resolve: async () => ({ url: "movie", name: "Movie" }),
+    fetch: globalThis.fetch,
+  });
+  await store.start();
+  await store.loadMore();
+  await store.loadMore();
+  expect(starts).toEqual([0, 1]);
+  expect(store.games.get()[0]).toBe(game);
+  store.dispose();
+});
+
+test("movie fetch does not receive the dependency object as its receiver", async () => {
+  const store = createFlashStore({
+    search: async () => ({ games: [], total: 0 }),
+    resolve: async () => ({ url: "movie.swf", name: "Movie" }),
+    fetch: async function (this: unknown) {
+      if (this !== undefined) throw new TypeError("Illegal invocation");
+      return new Response(new Uint8Array([1, 2, 3]));
+    } as typeof fetch,
+  });
+  expect(await store.launch({ id: "movie", title: "Movie" })).toEqual({
+    bytes: new Uint8Array([1, 2, 3]),
+    name: "Movie",
+  });
+  store.dispose();
 });

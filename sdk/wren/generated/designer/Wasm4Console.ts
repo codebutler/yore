@@ -136,9 +136,9 @@ export const Wasm4ConsoleDesign: DesignerControl = {
   ],
   events: [
     {
-      name: "OpenFileRequested",
-      description: "The launcher's Open button was pressed: pick a cart and `openCart` it.",
-      sample: "Wasm4ConsoleOpenFileRequestedEvent",
+      name: "State",
+      description: "Reports the player lifecycle.",
+      sample: "Wasm4ConsoleState",
     },
     {
       name: "DragStart",

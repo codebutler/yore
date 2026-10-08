@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { FlashConsoleOpenFileRequestedEvent } from "./FlashConsoleOpenFileRequestedEvent.ts";
 import { FlashConsoleState } from "./FlashConsoleState.ts";
 import { FlashConsoleStatusEvent } from "./FlashConsoleStatusEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -12,10 +11,10 @@ export const FlashConsole = defineClass("FlashConsole", {
   module: "gui/engines",
   wire: "gui/engines.FlashConsole",
   description:
-    "A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's bytes with `loadMovie`; its Open button asks with `onOpenFileRequested`.",
+    "A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`. Catalogs, file picking and navigation are composed by the program.",
   docs: '```wren\nimport "gui/engines" for FlashConsole\nvar flash = FlashConsole.new()\nflash.onState {|e| System.print(e.name) }\n```',
   extends: Widget,
-  constructors: { new: ctor({}, "The player, showing its catalog.", { host: true }) },
+  constructors: { new: ctor({}, "An empty player.", { host: true }) },
   methods: {
     loadMovie: method(
       { bytes: t.bytes, name: t.string },
@@ -23,20 +22,13 @@ export const FlashConsole = defineClass("FlashConsole", {
       "Plays a movie (a `.swf` file's bytes) called `name`.",
       { fluent: true },
     ),
-    backToCatalog: method({}, t.void, "Stops the movie and shows the catalog.", { fluent: true }),
+    stop: method({}, t.void, "Stops the movie and releases its player.", { fluent: true }),
     rewind: method({}, t.void, "Starts the movie over.", { fluent: true }),
     play: method({}, t.void, "Plays the movie.", { fluent: true }),
     pause: method({}, t.void, "Pauses the movie.", { fluent: true }),
   },
   events: {
-    OpenFileRequested: event(
-      { e: t.value(FlashConsoleOpenFileRequestedEvent) },
-      "The Open button was pressed: pick a movie and `loadMovie` it.",
-    ),
     Status: event({ e: t.value(FlashConsoleStatusEvent) }, "The player reports what it is doing."),
-    State: event(
-      { e: t.value(FlashConsoleState) },
-      "The player opened a movie, started it, or went back to the catalog.",
-    ),
+    State: event({ e: t.value(FlashConsoleState) }, "Reports the player lifecycle."),
   },
 });

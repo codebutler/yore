@@ -1467,26 +1467,25 @@ The computer's camera, live. `start()` asks the user for the camera and shows wh
 
 ## Wasm4Console (class is Widget, import "gui/engines")
 
-A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a cart's bytes with `openCart`; its launcher's Open button asks with `onOpenFileRequested`.
+A WASM-4 cartridge player. File picking, catalogs and errors are the program's UI.
 
-- `static new()` (Wren) — `new()`. The console, showing its launcher.
-- `openCart(_,_)` → `gui/engines.Wasm4Console.openCart` — `openCart(bytes as Bytes, diskName as String)`. Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's name.
-- `showError(_)` → `gui/engines.Wasm4Console.showError` — `showError(message as String)`. Shows an error in the launcher.
-- `onOpenFileRequested(_)` → `gui/engines.Wasm4Console.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(Wasm4ConsoleOpenFileRequestedEvent))`. The launcher's Open button was pressed: pick a cart and `openCart` it.
+- `static new()` (Wren) — `new()`. An empty player.
+- `openCart(_,_)` → `gui/engines.Wasm4Console.openCart` — `openCart(bytes as Bytes, diskName as String)`. Runs cartridge bytes; diskName selects the cartridge's save disk.
+- `stop()` → `gui/engines.Wasm4Console.stop` — `stop()`. Stops the cartridge and releases its input listeners.
+- `onState(_)` → `gui/engines.Wasm4Console.onState` — `onState(fn as Fn(Wasm4ConsoleState))`. Reports the player lifecycle.
 
 ## FlashConsole (class is Widget, import "gui/engines")
 
-A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's bytes with `loadMovie`; its Open button asks with `onOpenFileRequested`.
+A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`. Catalogs, file picking and navigation are composed by the program.
 
-- `static new()` (Wren) — `new()`. The player, showing its catalog.
+- `static new()` (Wren) — `new()`. An empty player.
 - `loadMovie(_,_)` → `gui/engines.FlashConsole.loadMovie` — `loadMovie(bytes as Bytes, name as String)`. Plays a movie (a `.swf` file's bytes) called `name`.
-- `backToCatalog()` → `gui/engines.FlashConsole.backToCatalog` — `backToCatalog()`. Stops the movie and shows the catalog.
+- `stop()` → `gui/engines.FlashConsole.stop` — `stop()`. Stops the movie and releases its player.
 - `rewind()` → `gui/engines.FlashConsole.rewind` — `rewind()`. Starts the movie over.
 - `play()` → `gui/engines.FlashConsole.play` — `play()`. Plays the movie.
 - `pause()` → `gui/engines.FlashConsole.pause` — `pause()`. Pauses the movie.
-- `onOpenFileRequested(_)` → `gui/engines.FlashConsole.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))`. The Open button was pressed: pick a movie and `loadMovie` it.
 - `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
-- `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. The player opened a movie, started it, or went back to the catalog.
+- `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. Reports the player lifecycle.
 
 ## EngineSurfaceBusySample (value, import "gui/engines")
 
@@ -1566,12 +1565,21 @@ A key pressed or released in a terminal.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `consume()` (Wren) — `consume()`. Takes the key: the terminal does not send it to its program.
 
+## Wasm4ConsoleState (value, import "gui/engines")
+
+The player lifecycle, including errors reported by the adapter.
+
+- `phase` — `phase as "idle" or "loading" or "playing" or "error"`.
+- `message` — `message as String or Null`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## FlashConsoleState (value, import "gui/engines")
 
 What a Flash player is showing.
 
-- `name` — `name as String or Null`. The movie's name; null while the catalog shows.
+- `name` — `name as String or Null`. The movie's name; null while stopped.
 - `started` — `started as Bool`. The movie has started playing.
+- `error` — `error as String or Null`. The player failed to load the movie.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
@@ -1651,18 +1659,6 @@ What a TerminalSurface's ClipboardRequest event carries.
 What a TerminalSurface's MarksChange event carries.
 
 - `marks` — `marks as List(of TerminalMark)`. The marked prompts changed.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## Wasm4ConsoleOpenFileRequestedEvent (value, import "gui/engines")
-
-What a Wasm4Console's OpenFileRequested event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FlashConsoleOpenFileRequestedEvent (value, import "gui/engines")
-
-What a FlashConsole's OpenFileRequested event carries.
-
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## FlashConsoleStatusEvent (value, import "gui/engines")

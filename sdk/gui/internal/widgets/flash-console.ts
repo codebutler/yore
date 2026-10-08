@@ -1,5 +1,5 @@
-// Retained Flash catalog and movie console. The renderer privately owns the
-// native launcher, iframe, and Ruffle runtime.
+// Retained Flash movie player. The renderer privately owns its iframe
+// and Ruffle runtime; programs compose their own catalog and controls.
 
 import type {
   FlashConsoleAction,
@@ -10,9 +10,8 @@ import { Widget } from "./widget.ts";
 export type { FlashConsoleState } from "../../../platform/renderer/flash-console-contract.ts";
 
 /**
- * A Flash player: its catalog of movies, then the movie. Give it a `.swf`
- * file's bytes with `loadMovie`; its Open button asks with
- * `onOpenFileRequested`.
+ * A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`.
+ * Catalogs, file picking and navigation are composed by the program.
  *
  * @example
  * ```wren
@@ -21,11 +20,11 @@ export type { FlashConsoleState } from "../../../platform/renderer/flash-console
  * flash.onState {|e| System.print(e.name) }
  * ```
  *
- * @wren-control icon=zap size=400x300 min=160x120 event=OpenFileRequested
+ * @wren-control icon=zap size=400x300 min=160x120 event=State
  * @wren-category Engines
  */
 export class FlashConsole extends Widget {
-  /** The player, showing its catalog. */
+  /** An empty player. */
   constructor() {
     super("flash-console");
     this.grow().minW(0).minH(0).relative().clip();
@@ -46,9 +45,9 @@ export class FlashConsole extends Widget {
     return this.#command({ type: "load-movie", bytes, name });
   }
 
-  /** Stops the movie and shows the catalog. */
-  backToCatalog(): this {
-    return this.#command({ type: "back-to-catalog" });
+  /** Stops the movie and releases its player. */
+  stop(): this {
+    return this.#command({ type: "stop" });
   }
 
   /** Starts the movie over. */
@@ -66,21 +65,15 @@ export class FlashConsole extends Widget {
     return this.#command({ type: "pause" });
   }
 
-  /**
-   * The Open button was pressed: pick a movie and `loadMovie` it.
-   *
-   * @wren-design
-   */
-  onOpenFileRequested(handler: () => void): this {
-    return this.onFlashOpenFileEvent(() => handler());
-  }
-
   /** The player reports what it is doing. */
   onStatus(handler: (message: string) => void): this {
     return this.onFlashStatusEvent((event) => handler(event.message));
   }
 
-  /** The player opened a movie, started it, or went back to the catalog. */
+  /** The player opened a movie, started it, or stopped. */
+  /** Reports the player lifecycle.
+   * @wren-design
+   */
   onState(handler: (state: FlashConsoleState) => void): this {
     return this.onFlashStateEvent((event) => handler(event.state));
   }

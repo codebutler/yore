@@ -248,15 +248,15 @@ export const membersWasm4Console = (o: M.Wasm4Console): ClassImpl<typeof D.Wasm4
       openCart: (a, _c) => {
         o.openCart(new Uint8Array(a.bytes), a.diskName);
       },
-      showError: (a, _c) => {
-        o.showError(a.message);
+      stop: (_a, _c) => {
+        o.stop();
       },
     },
     events: {
       ...base.events,
-      OpenFileRequested: (fire) => {
-        o.onOpenFileRequested(() => {
-          fire({ e: {} });
+      State: (fire) => {
+        o.onState((p0) => {
+          fire({ e: { phase: p0.phase, message: nul(p0.message) } });
         });
       },
     },
@@ -272,8 +272,8 @@ export const membersFlashConsole = (o: M.FlashConsole): ClassImpl<typeof D.Flash
       loadMovie: (a, _c) => {
         o.loadMovie(new Uint8Array(a.bytes), a.name);
       },
-      backToCatalog: (_a, _c) => {
-        o.backToCatalog();
+      stop: (_a, _c) => {
+        o.stop();
       },
       rewind: (_a, _c) => {
         o.rewind();
@@ -287,11 +287,6 @@ export const membersFlashConsole = (o: M.FlashConsole): ClassImpl<typeof D.Flash
     },
     events: {
       ...base.events,
-      OpenFileRequested: (fire) => {
-        o.onOpenFileRequested(() => {
-          fire({ e: {} });
-        });
-      },
       Status: (fire) => {
         o.onStatus((p0) => {
           fire({ e: { message: p0 } });
@@ -299,7 +294,7 @@ export const membersFlashConsole = (o: M.FlashConsole): ClassImpl<typeof D.Flash
       },
       State: (fire) => {
         o.onState((p0) => {
-          fire({ e: { name: nul(p0.name), started: p0.started } });
+          fire({ e: { name: nul(p0.name), started: p0.started, error: nul(p0.error) } });
         });
       },
     },

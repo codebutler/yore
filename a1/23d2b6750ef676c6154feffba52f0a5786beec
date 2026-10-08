@@ -1,0 +1,20 @@
+blog/2026-10-08-workers-send-pictures.md
+  s_36282c3290b7d9::t_26b3808fbfa527 1-73,79-86,90-104
+  s_36282c3290b7d9::t_c3e05c7252e5ab 74-78,87-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a123d2b6750ef676c6154feffba52f0a5786beec",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { recordingEnvironment } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { MediaControls } from "./media-controls.ts";
@@ -88,3 +89,86 @@ test("volume is retained, clamped, and independently muted; source changes reset
   expect(volume.state.control.value).toBe("0");
   root.dispose();
 });
+
+test("fullscreen adopts the same player and Escape restores layout and releases the overlay", () => {
+  const host = recordingEnvironment(800);
+  const player = new VideoPlayer().source("test.mp4").maxW(120).maxH(120);
+  const controls = new MediaControls(player);
+  const root = new Box().children([player, controls]);
+  host.environment.mount(root);
+  const before = { ...player.state.layout };
+  const button = controls.childNodes[0].childNodes.at(-1)!;
+  press(host.renderer, button.id);
+  expect(host.environment.mountedRoots).toBe(2);
+  expect(player.parent).not.toBe(root);
+  expect(player.state.layout.maxWidth).toBeUndefined();
+  expect(player.state.layout.maxHeight).toBeUndefined();
+  const overlay = player.parent!.parent!;
+  const fullControls = overlay.childNodes[1];
+  expect(fullControls.childNodes[0].childNodes.at(-1)!.state.semantics.label).toBe(
+    "Exit fullscreen",
+  );
+  host.renderer.emit({ type: "media-time", id: player.id, currentTime: 8, duration: 12 });
+  expect(player.currentTime()).toBe(8);
+  host.keyboard.dispatch({
+    kind: "down",
+    key: "Escape",
+    code: "Escape",
+    keyCode: 27,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+  expect(player.parent).toBe(root);
+  expect(player.state.layout).toEqual(before);
+  expect(root.childNodes).toEqual([player, controls]);
+  expect(player.currentTime()).toBe(8);
+  expect(host.environment.mountedRoots).toBe(1);
+  expect(overlay.lifecycle).toBe("disposed");
+  // A second presentation exits with its own toggle, rather than nesting.
+  press(host.renderer, button.id, 0);
+  const second = player.parent!.parent!;
+  press(host.renderer, second.childNodes[1].childNodes[0].childNodes.at(-1)!.id);
+  expect(host.environment.mountedRoots).toBe(1);
+  host.environment.dispose();
+});
+
+test("disposing the inline owner while fullscreen releases player, controls, and overlay", () => {
+  const host = recordingEnvironment();
+  const player = new VideoPlayer();
+  const controls = new MediaControls(player);
+  const root = new Box().children([player, controls]);
+  host.environment.mount(root);
+  press(host.renderer, controls.childNodes[0].childNodes.at(-1)!.id);
+  root.dispose();
+  expect(player.lifecycle).toBe("disposed");
+  expect(host.environment.mountedRoots).toBe(0);
+  host.environment.dispose();
+});
+
+function press(
+  renderer: RecordingRenderer,
+  id: WidgetId,
+  treeIndex = renderer.mounts.length - 1,
+): void {
+  renderer.emit(
+    {
+      type: "press",
+      id,
+      button: 0,
+      clientX: 0,
+      clientY: 0,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    },
+    renderer.mounts[treeIndex],
+  );
+}

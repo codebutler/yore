@@ -2330,10 +2330,16 @@ function applyContent(
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {
+      // Cross-root adoption reprojects the complete snapshot. Reassigning an
+      // unchanged src restarts native playback even though the peer survived.
       if (changes.mediaSource === undefined) {
-        element.removeAttribute("src");
-        element.load();
-      } else element.src = changes.mediaSource;
+        if (element.hasAttribute("src")) {
+          element.removeAttribute("src");
+          element.load();
+        }
+      } else if (element.getAttribute("src") !== changes.mediaSource) {
+        element.src = changes.mediaSource;
+      }
     }
     if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
     if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;

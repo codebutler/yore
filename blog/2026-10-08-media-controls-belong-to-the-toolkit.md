@@ -71,11 +71,27 @@ one showed toolkit controls. Cam still mirrored its picture, applied the
 chroma mask, and saved a file with a JPEG signature. Flick still played both
 kinds of movie with its existing transport.
 
-This does not implement native-host video decoding or a general fullscreen
-presentation capability. The browser's old fullscreen and overflow controls
-leave with its native chrome. A shared fullscreen presentation should be a
-separate capability, rather than another browser-only escape hatch in this
-widget.
+Review caught a regression: removing native chrome also removed video
+fullscreen. The toolkit already had the necessary presentation surface:
+`Overlay`, with viewport sizing and Escape dismissal. MediaControls now moves
+the live player into that surface with another set of shared controls, then
+restores its inline position and layout on exit. Closing the owning app also
+releases the presentation.
+
+Preserving the widget was not enough to preserve playback. Moving between
+renderer roots reprojects its retained content, and assigning the same media
+source again made Chromium restart the movie. Source projection is now
+idempotent. Browser checks verify the same media peer keeps its clock and
+playing state across both transitions. Pending layout patches are flushed
+before the peer changes renderer roots.
+
+The reference browser's video overflow menu also offered Download, playback
+speeds from 0.25× to 2×, and Picture in Picture. Audio offered Download and
+playback speed. Those actions are not yet in MediaControls. Archiver still
+has its Extract action; Chirp has no equivalent attachment download control.
+Restoring those conveniences needs shared export, rate, and detached-video
+contracts. Fullscreen here fills the Yore viewport; it does not request
+browser or operating-system fullscreen.
 
 The useful boundary is small: decoding yields playback state and frames;
 controls compose widgets; the application supplies its visual and export

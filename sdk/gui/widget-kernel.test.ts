@@ -1797,9 +1797,6 @@ describe("widget kernel", () => {
       requestFocus(): "rejected" {
         return "rejected";
       }
-      legacyTabStops(): readonly WidgetId[] {
-        return [];
-      }
       readInputAvailability(): { attached: true; displayed: true } {
         return { attached: true, displayed: true };
       }
@@ -2568,7 +2565,7 @@ describe("widget kernel", () => {
 
   // A capability widget whose focusable native peer is private to the
   // renderer (a code editor's content element) declares itself a focus stop
-  // in shared policy; the renderer does not report it as a legacy stop.
+  // in shared policy.
   const focusStopFixture = () => {
     const renderer = new RecordingRenderer();
     const before = new WidgetNode("button");
@@ -2584,7 +2581,6 @@ describe("widget kernel", () => {
 
   test("a declared focus stop is reached by Tab and Shift+Tab in document order", () => {
     const { renderer, before, editor, after, mounted, press } = focusStopFixture();
-    expect(renderer.legacyTabStops()).not.toContain(editor.id);
     renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
     expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
     expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
@@ -2602,6 +2598,57 @@ describe("widget kernel", () => {
     press("Escape");
     press("Tab");
     expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
+  });
+
+  test("Tab stops come from widget kinds and semantics, not the renderer", () => {
+    // #1504: the kernel derives every stop itself, so a renderer with no
+    // native focus model (Skia) reaches the same widgets as the DOM.
+    const renderer = new RecordingRenderer();
+    const first = new WidgetNode("button");
+    const field = new WidgetNode("text-field");
+    const area = new WidgetNode("text-area");
+    const select = new WidgetNode("box").semantics({
+      role: "button",
+      focusable: true,
+      tabIndex: 0,
+    });
+    const link = new WidgetNode("link").content({
+      text: "Yore",
+      externalHref: "https://yore.computer/",
+    });
+    const list = new WidgetNode("list").semantics({ role: "listbox", focusable: true });
+    const indexed = new WidgetNode("box").semantics({ tabIndex: 0 });
+    const player = new WidgetNode("media-player").content({
+      mediaType: "video",
+      mediaControls: true,
+    });
+    const skipped = [
+      new WidgetNode("box"),
+      new WidgetNode("text").content({ text: "Label" }),
+      new WidgetNode("box").semantics({ tabIndex: -1, focusable: false }),
+      new WidgetNode("tree").semantics({ role: "tree", focusable: true, tabIndex: -1 }),
+      new WidgetNode("text-field").semantics({ disabled: true }),
+      new WidgetNode("text-field").semantics({ focusable: false }),
+      new WidgetNode("media-player").content({ mediaType: "video", mediaControls: false }),
+    ];
+    const last = new WidgetNode("button");
+    const stops = [first, field, area, select, link, list, indexed, player, last];
+    const root = new WidgetNode("column");
+    for (const node of [...stops.slice(0, -1), ...skipped, last]) root.append(node);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: first.id, focused: true });
+    const reached: WidgetId[] = [first.id];
+    for (let step = 1; step < stops.length; step++) {
+      inputs.key(physicalKey("Tab"));
+      const command = renderer.commands.at(-1);
+      if (command?.type !== "focus" || command.id === null) throw new Error("Tab did not focus");
+      reached.push(command.id);
+      inputs.observeFocus({ id: command.id, focused: true });
+    }
+    expect(reached).toEqual(stops.map((node) => node.id));
     mounted.dispose();
   });
 

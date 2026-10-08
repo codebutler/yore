@@ -2222,8 +2222,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         throw new Error("Shared Button execution requires projectButtonPressed");
       if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
         throw new Error("Renderer key defaults require keyDefault");
-      if (inputConfig.tabExecutor === "shared" && !this.renderer.legacyTabStops)
-        throw new Error("Shared Tab execution requires legacyTabStops");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -2631,10 +2629,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         });
       },
       tabCandidates: () => {
-        const legacy = new Set(this.renderer.legacyTabStops?.(this.#tree) ?? []);
-        for (const id of legacy)
-          if (isMigratedInputKind(this.#find(id)?.kind))
-            throw new Error("legacyTabStops must not include migrated controls");
         const candidates: Array<{
           id: WidgetId;
           kind: "ordinary" | "checkbox" | "radio";
@@ -2651,12 +2645,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             widgetKernel(node).state.semantics.hidden !== true &&
             widgetKernel(node).state.semantics.focusable !== false &&
             tabIndex >= 0 &&
-            (node.kind === "button" ||
-              node.kind === "checkbox" ||
-              node.kind === "radio" ||
-              node.kind === "slider" ||
-              widgetKernel(node).state.control.focusStop === true ||
-              legacy.has(node.id))
+            declaresTabStop(node)
           )
             candidates.push({
               id: node.id,
@@ -4881,6 +4870,36 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
+/** Widget kinds the user reaches with Tab by nature: controls that take input
+ *  or act when activated. Shared policy for every renderer — semantics can
+ *  still opt one out (`focusable: false`, a negative `tabIndex`). */
+const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "button",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+  "select",
+  "link",
+  "web-view",
+]);
+
+/** Whether a widget declares itself a Tab stop: by its kind (a media player
+ *  only while it shows its own controls), by focusable or tab-index
+ *  semantics, or as a capability with a private focusable peer. The caller
+ *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+function declaresTabStop(node: WidgetNode): boolean {
+  const { semantics, control, content } = widgetKernel(node).state;
+  return (
+    NATURAL_TAB_STOP_KINDS.has(node.kind) ||
+    (node.kind === "media-player" && content.mediaControls === true) ||
+    semantics.focusable === true ||
+    semantics.tabIndex !== undefined ||
+    control.focusStop === true
+  );
+}
+
 export class MountedWidgetTree<TTarget, TTree> {
   constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
 
@@ -5081,10 +5100,6 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
           },
     );
     return this.focusOutcome;
-  }
-
-  legacyTabStops(): readonly WidgetId[] {
-    return [];
   }
 
   readInputAvailability(): { attached: true; displayed: true } {

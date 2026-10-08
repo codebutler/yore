@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-08T01:32:00Z</updated>
+  <updated>2026-10-08T01:58:50Z</updated>
+  <entry>
+    <title>One scroll policy, measured not remembered</title>
+    <id>2026-10-08-one-scroll-policy</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-one-scroll-policy.md"/>
+    <published>2026-10-08T01:58:50Z</published>
+    <updated>2026-10-08T01:58:50Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="architecture"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="input"/>
+    <category term="scrolling"/>
+    <summary>Scrolling lived in two places: the browser&#39;s own defaults for the DOM renderer, and a hand-written wheel walk inside the Skia renderer, which had no keyboard scrolling and never revealed a focused control. A shared policy in sdk/gui now decides what a wheel, a key or a focus change scrolls, using step sizes measured from Chromium.</summary>
+    <link rel="related" href="https://claude.ai/code/session_e1822b54-5cc1-4c7a-8472-790dc200497b" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-one-scroll-policy.md"/>
+  </entry>
   <entry>
     <title>The editor&#39;s buttons belong to the toolkit</title>
     <id>2026-10-08-editor-controls-belong-to-the-toolkit</id>

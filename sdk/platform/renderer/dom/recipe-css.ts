@@ -51,7 +51,51 @@ const MOTION_PROPERTY: Partial<Record<string, string>> = {
   foreground: "color",
 };
 
+// The keys the generator lowers. A recipe value it would silently drop is
+// an error: the DOM and Skia would disagree about the recipe.
+const LAYOUT_KEYS = new Set([
+  "boxSizing",
+  "mode",
+  "inline",
+  "align",
+  "position",
+  "inset",
+  "width",
+  "height",
+  "minWidth",
+  "maxHeight",
+  "gap",
+  "padding",
+  "margin",
+  "overflowX",
+  "overflowY",
+]);
+const PAINT_KEYS = new Set([
+  "border",
+  "radius",
+  "backgroundLayers",
+  "background",
+  "shadows",
+  "outline",
+  "foreground",
+  "typography",
+  "transform",
+  "motion",
+  "cursor",
+  "pointerEvents",
+  "touchAction",
+  "userSelect",
+  "states",
+]);
+const TYPE_KEYS = new Set(["family", "size", "letterSpacing", "lineHeight", "uppercase"]);
+
+function lowered(what: string, value: object, keys: ReadonlySet<string>): void {
+  for (const key of Object.keys(value))
+    if (!keys.has(key)) throw new Error(`recipe CSS cannot lower ${what}.${key}`);
+}
+
 function layoutDeclarations(layout: LayoutState): Declarations {
+  lowered("layout", layout, LAYOUT_KEYS);
   const out: Declarations = [];
   if (layout.boxSizing) out.push(["box-sizing", layout.boxSizing]);
   if (layout.mode === "row" || layout.mode === "column") {
@@ -84,6 +128,8 @@ function layoutDeclarations(layout: LayoutState): Declarations {
 type RecipeValues = Omit<PaintState, "states">;
 
 function paintDeclarations(paint: RecipeValues): Declarations {
+  lowered("paint", paint, PAINT_KEYS);
+  if (paint.typography) lowered("typography", paint.typography, TYPE_KEYS);
   const out: Declarations = [];
   const rule = (border: NonNullable<PaintState["border"]>) =>
     `${border.width}px ${border.pattern} ${color(border.color)}`;

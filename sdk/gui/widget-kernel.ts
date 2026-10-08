@@ -407,6 +407,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
+  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -901,6 +902,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
+  }
+
+  protected onEngineSurfaceOverlayEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-overlay", handler, phase);
   }
 
   protected onEngineSurfaceStatusEvent(

@@ -31,8 +31,7 @@ export {
   type EngineSurfaceLocationSample,
 } from "./internal/widgets/engine-surface.ts";
 export type {
-  DoomBootPolicy,
-  DoomWad,
+  EngineFile,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,

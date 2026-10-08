@@ -23,18 +23,12 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
         o.load(
           ((r) => ({
             ...compact(r),
-            doom:
-              r?.doom == null
+            files:
+              r?.files == null
                 ? undefined
-                : ((r) => ({
-                    ...compact(r),
-                    userWads:
-                      r?.userWads == null
-                        ? undefined
-                        : r.userWads.map((x) =>
-                            ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
-                          ),
-                  }))(r.doom),
+                : r.files.map((x) =>
+                    ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
+                  ),
           }))(a.options),
         );
       },

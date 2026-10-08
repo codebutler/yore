@@ -11,8 +11,10 @@ import type {
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "../../../platform/renderer/types.ts";
-import { geckoServices, noticeEngineBusy } from "../engine-services.ts";
+import { registerEngineOwner, noticeEngineBusy } from "../engine-services.ts";
 import { Widget } from "./widget.ts";
+import { EmptyState } from "./empty-state.ts";
+import { windowColor } from "./widget.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Window } from "./window.ts";
@@ -34,12 +36,10 @@ export interface EngineSurfaceBusySample {
 }
 
 /**
- * A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
- * the Gecko web browser. Choose it with `engine`, then `load` an
- * address; the engine starts on the first load and runs until the surface is
- * disposed. DOOM and ClassiCube cannot run beside another such engine (theirs
- * share the browser's globals): a load while one runs tells the user to quit
- * it first and reports `onBusy`.
+ * A registered game or browser engine running in a box. Choose its identity
+ * with `engine`, then `load` an address. The desktop supplies factories and
+ * services; the renderer owns native canvas lifetime. Exclusive engines
+ * report `onBusy` when another engine holds their shared runtime slot.
  *
  * @example
  * ```wren
@@ -68,24 +68,27 @@ export class EngineSurface extends Widget {
     (note) => this.child(note),
   );
 
-  /** A surface for an engine (Tux Racer if none is given). */
-  constructor(kind: EngineSurfaceKind = "tuxracer") {
+  /** A surface for a registered engine; an unselected surface cannot load. */
+  constructor(kind: EngineSurfaceKind = "") {
     super("engine-surface");
-    this.#state = this.#withKind({ kind, parked: false });
+    this.#state = { kind, parked: false };
     this.content({ engineSurface: this.#state });
     this.grow().minW(0).minH(0).relative().clip();
+    this.own(registerEngineOwner(this.id, () => this.#ownerWindow()));
+    const overlay = new EmptyState("", { variant: "overlay" })
+      .background(windowColor())
+      .p(16)
+      .size(14)
+      .hidden();
+    this.child(overlay);
+    this.onEngineSurfaceOverlayEvent(({ message }) => {
+      overlay.text(message ?? "").hidden(message === null);
+    });
     const gone = new AbortController();
     this.own(() => gone.abort());
     this.onEngineSurfaceBusyEvent((event) =>
       noticeEngineBusy({ engine: event.engine, holder: event.holder, signal: gone.signal }),
     );
-  }
-
-  #withKind(state: EngineSurfaceState): EngineSurfaceState {
-    const { controller: _, ...rest } = state;
-    if (state.kind !== "gecko") return rest;
-    const gecko = geckoServices(() => this.#ownerWindow());
-    return gecko ? { ...rest, controller: { gecko } } : rest;
   }
 
   #ownerWindow(): Window | null {
@@ -112,14 +115,14 @@ export class EngineSurface extends Widget {
   }
 
   /**
-   * Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
+   * The registered engine identity. It can
    * change only until the first `load`.
    *
    * @wren-design
    */
   engine(value: EngineSurfaceKind): this {
     if (value === this.#state.kind) return this;
-    this.#state = this.#withKind({ ...this.#state, kind: value });
+    this.#state = { ...this.#state, kind: value };
     return this.content({ engineSurface: this.#state });
   }
 
@@ -136,7 +139,7 @@ export class EngineSurface extends Widget {
    * @example
    * ```ts
    * import { EngineSurface } from "../../sdk/gui/toolkit.ts";
-   * new EngineSurface("doom").load({ url: "doom://sp", doom: { extraArgs: ["-skill", "2"] } });
+   * new EngineSurface("doom").load({ url: "doom://sp", arguments: ["-skill", "2"] });
    * ```
    */
   load(options: EngineSurfaceLoad): this {

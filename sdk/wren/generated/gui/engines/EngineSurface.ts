@@ -14,20 +14,20 @@ export const EngineSurface = defineClass("EngineSurface", {
   module: "gui/engines",
   wire: "gui/engines.EngineSurface",
   description:
-    "A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.",
+    "A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.",
   docs: '```wren\nimport "gui/engines" for EngineSurface\nvar game = EngineSurface.new("tuxracer")\ngame.onStatus {|e| System.print(e.message) }\n```',
   extends: Widget,
   constructors: {
     new: ctor(
-      { kind: t.optional(t.enum(["doom", "classicube", "tuxracer", "gecko"])) },
-      "A surface for an engine (Tux Racer if none is given).",
+      { kind: t.optional(t.string) },
+      "A surface for a registered engine; an unselected surface cannot load.",
       { host: true },
     ),
   },
   props: {
     engine: prop(
-      t.enum(["doom", "classicube", "tuxracer", "gecko"]),
-      'Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.',
+      t.string,
+      "The registered engine identity. It can change only until the first `load`.",
       { wren: { get: "return this.getEngine()", set: "this.engine(value)" } },
     ),
     empty: prop(t.string, 'The note shown while it has no program ("" shows none).', {
@@ -37,16 +37,12 @@ export const EngineSurface = defineClass("EngineSurface", {
   },
   methods: {
     engine: method(
-      { value: t.enum(["doom", "classicube", "tuxracer", "gecko"]) },
+      { value: t.string },
       t.void,
-      'Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.',
+      "The registered engine identity. It can change only until the first `load`.",
       { fluent: true, nowait: true },
     ),
-    getEngine: method(
-      {},
-      t.enum(["doom", "classicube", "tuxracer", "gecko"]),
-      "Which engine runs.",
-    ),
+    getEngine: method({}, t.string, "Which engine runs."),
     load: method(
       {
         options: t.record(
@@ -54,18 +50,8 @@ export const EngineSurface = defineClass("EngineSurface", {
             url: t.string,
             pubkey: t.optional(t.string),
             zone: t.optional(t.string),
-            doom: t.optional(
-              t.record(
-                {
-                  extraArgs: t.optional(t.list(t.string)),
-                  useUserWads: t.optional(t.bool),
-                  userWads: t.optional(
-                    t.list(t.record({ path: t.string, bytes: t.bytes }, "DoomWad")),
-                  ),
-                },
-                "DoomBootPolicy",
-              ),
-            ),
+            arguments: t.optional(t.list(t.string)),
+            files: t.optional(t.list(t.record({ path: t.string, bytes: t.bytes }, "EngineFile"))),
           },
           "EngineSurfaceLoad",
         ),

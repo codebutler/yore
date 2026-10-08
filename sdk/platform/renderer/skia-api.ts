@@ -223,6 +223,7 @@ export interface SkiaApi {
 }
 
 export interface SkiaCanvas {
+  quickReject(rect: InputRect): boolean;
   drawPaint(paint: SkiaPaint): void;
   drawArc(oval: InputRect, start: number, sweep: number, center: boolean, paint: SkiaPaint): void;
   drawPoints(mode: SkiaEnum, xy: Float32Array, paint: SkiaPaint): void;

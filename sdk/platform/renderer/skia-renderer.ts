@@ -319,6 +319,8 @@ export class SkiaTree {
   readonly images: SkiaImages;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
+  /** Canvases sampled by the painter during this composition, including mirrors. */
+  readonly presentedCanvases = new Set<WidgetId>();
   /** Renderer-owned replay surfaces; their callbacks follow presentation. */
   readonly drawingCanvases = new Map<
     WidgetId,
@@ -619,11 +621,15 @@ export class SkiaTree {
       target.clock ? () => target.clock!.now() : undefined,
       () => target.reducedMotion,
       () => target.scale,
-      (id) =>
-        this.drawingImage(id) ??
-        this.canvasSurfaces.get(id)?.image() ??
-        this.workerCanvases.get(id)?.image ??
-        null,
+      (id) => {
+        const image =
+          this.drawingImage(id) ??
+          this.canvasSurfaces.get(id)?.image() ??
+          this.workerCanvases.get(id)?.image ??
+          null;
+        if (image) this.presentedCanvases.add(id);
+        return image;
+      },
       (source, signal) => {
         if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
         return target.assets.read(source, signal);
@@ -1853,6 +1859,7 @@ export class SkiaWidgetRenderer
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     const presented = new Set<SkiaTree>();
+    for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
     const paint = (tree: SkiaTree, canvas: ReturnType<typeof surface.getCanvas>) => {
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
@@ -1893,9 +1900,9 @@ export class SkiaWidgetRenderer
   /** Mirror sources painted during the current frame (null outside a frame). */
   #presented: Set<SkiaTree> | null = null;
 
-  /** Frame callbacks for worker canvases whose tree this frame presented.
-   *  One per display frame however many commits landed in it; a tree nobody
-   *  presented keeps its callbacks owed until it is shown again. Delivered
+  /** Frame callbacks for worker canvases this frame actually sampled.
+   *  One per display frame however many commits landed in it; hidden or
+   *  clipped canvases keep callbacks owed until shown again. Delivered
    *  after the frame, so a handler cannot reenter the composition. */
   #deliverWorkerFrames(presented: ReadonlySet<SkiaTree>, composed: readonly SkiaTree[]): void {
     // A shown tree this frame did not draw (its pixels came from a window
@@ -1911,7 +1918,7 @@ export class SkiaWidgetRenderer
     const due: Array<{ tree: SkiaTree; id: WidgetId }> = [];
     for (const tree of presented)
       for (const [id, worker] of [...tree.workerCanvases, ...tree.drawingCanvases])
-        if (worker.due) {
+        if (worker.due && tree.presentedCanvases.has(id)) {
           worker.due = false;
           due.push({ tree, id });
         }

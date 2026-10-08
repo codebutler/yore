@@ -483,6 +483,11 @@ YORE_EXPORT int ys_clip_rect(uint32_t h, const float *p, size_t n, int op,
     return 1;
   });
 }
+YORE_EXPORT int ys_canvas_quick_reject(uint32_t h, const float *p,
+                                       size_t n) noexcept {
+  return boundary<int>(
+      -1, [&] { return canvas(h)->quickReject(rect(p, n)) ? 1 : 0; });
+}
 YORE_EXPORT int ys_clip_rrect(uint32_t h, const float *p, size_t n, int op,
                               int aa) noexcept {
   return boundary<int>(-1, [&] {

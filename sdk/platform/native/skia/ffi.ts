@@ -23,6 +23,7 @@ const {
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
 const symbols = {
+  ys_canvas_quick_reject: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paint_blend: { args: ["u32", "i32"], returns: "i32" },
   ys_canvas_paint: { args: ["u32", "u32"], returns: "i32" },
   ys_canvas_arc: {
@@ -692,6 +693,12 @@ export function createNativeSkia(
     }
   }
   class Canvas extends Resource implements API.SkiaCanvas {
+    quickReject(value: API.InputRect): boolean {
+      const r = floats(value, 4);
+      const result = s.ys_canvas_quick_reject(this.handle, r, r);
+      status(result);
+      return result === 1;
+    }
     makeSurface(info: API.SkiaImageInfo) {
       colorSpace(info.colorSpace);
       if (info.colorType.value !== 4) throw new Error("Expected RGBA surface");

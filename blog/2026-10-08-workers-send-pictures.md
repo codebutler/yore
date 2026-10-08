@@ -65,9 +65,12 @@ pixels behind. The Skia blit uses source replacement, clips dirty rectangles,
 and selects nearest or linear sampling for scaled destinations. Tests cover
 transparent replacement and negative dirty-rectangle dimensions.
 
-Some callers were manufacturing those bytes from rectangles. Egg, Tama, and
-Internals now send rectangle pictures through the shared drawing thread. The
-pure raster utility remains available; these callers no longer need it.
+Some callers manufacture those bytes from rectangles. I tried sending their
+rectangles directly through the shared drawing thread, but that optional
+migration changed frozen dependency evidence for Egg, Tama, and Internals.
+It would need new inventory review entries. I removed that migration: these
+apps keep their existing raster utility and exercise the now-supported RGBA
+blit path. Rectangle operations themselves are already in the picture vocabulary.
 
 The native backend also needed the remaining Painter primitives. Boolean
 paths exposed a build detail: the minimal Skia archive omitted pathops when
@@ -103,3 +106,10 @@ should remain visible rather than disappear behind an admission exception.
 The lesson I want to keep is practical: moving values across a renderer
 boundary is only half the job. Ownership includes when a surface exists,
 when a frame becomes visible, and when its producer may start again.
+
+Review caught one last version of that distinction. I had tracked whether a
+window tree was presented, which still released callbacks for hidden canvases
+inside that window. The fix records individual sampled images and uses Skia's
+clip rejection before requesting them. Both command streams and WebGL workers
+now keep their callback owed through hiding or clipping; tests uncover the
+same canvas again and verify that it resumes once.

@@ -258,6 +258,63 @@ test("command streams commit once and get a callback only after their tree is pr
   }
 });
 
+for (const transport of ["stream", "webgl"] as const) {
+  test(`${transport} callbacks wait for the individual canvas to escape hiding and clipping`, async () => {
+    const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+    const { host, frames } = fakeHost();
+    const current = fixture(transport === "webgl" ? host : undefined);
+    const mode = canvasModes(current.canvas);
+    try {
+      if (transport === "stream") {
+        mode.beginDrawing(4, 3);
+        mode.drawingPicture({
+          frame: 1,
+          size: { width: 4, height: 3, density: 1 },
+          appearance: { colorScheme: "light", palette: themePalette("light") },
+          picture: [{ op: "clear", args: ["#ff3300"] }],
+        });
+      } else {
+        transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" });
+        frames.push(solid([255, 51, 0, 255]));
+      }
+      current.canvas.hidden();
+      mode.workerFrameCommitted();
+      for (let i = 0; i < 3; i++) {
+        current.pixel();
+        await Promise.resolve();
+        expect(current.due).toHaveLength(0);
+      }
+      current.canvas.hidden(false);
+      current.pixel();
+      await Promise.resolve();
+      expect(current.due).toHaveLength(1);
+
+      current.root.w(2).clip();
+      current.canvas.absolute().left(3).top(0);
+      mode.workerFrameCommitted();
+      current.pixel();
+      await Promise.resolve();
+      expect(current.due).toHaveLength(1);
+      current.canvas.left(0);
+      current.pixel();
+      await Promise.resolve();
+      expect(current.due).toHaveLength(2);
+
+      current.canvas.visibility("hidden");
+      mode.workerFrameCommitted();
+      current.pixel();
+      await Promise.resolve();
+      expect(current.due).toHaveLength(2);
+      current.canvas.visibility("visible");
+      current.pixel();
+      await Promise.resolve();
+      expect(current.due).toHaveLength(3);
+    } finally {
+      current.dispose();
+    }
+  });
+}
+
 test("RGBA blits retain untouched pixels, replace transparent pixels and scale nearest", async () => {
   const { canvasBlitTarget } = await import("../../gui/canvas-surface.ts");
   const current = fixture();

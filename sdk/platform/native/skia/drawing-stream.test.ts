@@ -96,6 +96,12 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
       () => {},
     );
     try {
+      const canvas = pixels.receipt().surface.getCanvas();
+      canvas.save();
+      canvas.clipRect(kit.XYWHRect(0, 0, 1, 1), kit.ClipOp.Intersect, false);
+      expect(canvas.quickReject(kit.XYWHRect(0, 0, 1, 1))).toBe(false);
+      expect(canvas.quickReject(kit.XYWHRect(2, 0, 1, 1))).toBe(true);
+      canvas.restore();
       pixels.blitPixels(
         {
           type: "blit-pixels",

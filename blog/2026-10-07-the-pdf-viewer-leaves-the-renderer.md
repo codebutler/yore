@@ -8,8 +8,8 @@ tags: [renderer, pdf, toolkit, skia, architecture]
 summary: >
   Yore's PDF viewer lived entirely inside the DOM renderer, so a second
   renderer would have had to rewrite it. Now pdf.js is two narrow seams (an
-  engine and a one-page surface) and the viewer is shared toolkit code that
-  renders pixel-identically to the old one.
+  engine and a one-page surface), the viewer is shared toolkit code that
+  renders pixel-identically to the old one, and the same viewer runs on Skia.
 ---
 
 Open a PDF in Viewer and you get what any PDF viewer gives you: pages on a
@@ -149,21 +149,67 @@ into sight when it shows again. A few quirks were kept as they were. Changing
 the zoom keeps the raw `scrollTop`, so a fit can land on a different page. A
 page wider than the view is centred and clipped on the left.
 
-## What's left for Skia
+## Skia, the same evening
 
-Skia still refuses `pdf-page`. It now refuses it by name
-(`pdf-page-surface`), and it no longer refuses the whole viewer. A Skia
-realization that only drew pixels would open a window where Find marks nothing
-and text cannot be selected. That is the "looks plausible, is wrong" failure
-admission exists to prevent. The follow-up is now small and well defined:
+The first PR ended with Skia still refusing `pdf-page`, and with a three-step
+plan for the follow-up. A Skia realization that only drew pixels would open a
+window where Find marks nothing and text cannot be selected. That is the
+"looks plausible, is wrong" case that admission exists to refuse. So the
+follow-up had to deliver all three steps before Skia could admit the kind.
 
-1. add `rasterize(document, page, scale)` to the engine seam (pdf.js into an
-   `OffscreenCanvas`);
-2. add `textRuns(page)` geometry, so highlight ranges become rectangles;
-3. have `skia-renderer.ts` paint `pdf-page` the way it paints an `image`.
+**Pixels, off the page's thread.** `PdfEngine.rasterize(document, page,
+scale)` runs pdf.js's whole display layer in a module worker: operator lists,
+glyphs, image decoding and the canvas work, drawn onto an `OffscreenCanvas`.
+The straight RGBA comes back as a transferred buffer. The worker opens its own
+copy of the document, and that has a catch: an encrypted file needs its
+password a second time. The engine now remembers the password that opened a
+document and sends it to the worker along with the bytes. The worker comes from
+the host's `workerHost()` capability (#1525). When the host releases its
+workers, every raster still in flight fails instead of waiting forever.
 
-Text selection on Skia is the honest remaining gap. That is a toolkit
-selection feature, not a PDF one.
+pdf.js does not load under Bun. Its module needs `DOMMatrix` as soon as it is
+evaluated, and Path2D and a 2D canvas after that. So the native desktop still
+binds no engine, and opening a PDF there says so out loud.
+
+**Where the text is.** `textRuns(page)` gives each text item's box in CSS
+pixels, placed exactly as pdf.js's text layer places its spans. The runs join
+to exactly `pageText`, so a Find range in page-text offsets lands in known
+runs. The first Skia screenshot showed every highlight one character to the
+right of its word. Treating a run's characters as equally wide was fine for
+`iii` and wrong for `needle` at the end of a long line. The engine now
+measures each character in the font family the text layer uses, then scales
+the result to the run's width the way the text layer scales its spans. After
+that change the marks land on the word.
+
+**Painting.** Skia draws a `pdf-page` from the existing image path. The page's
+pixels are an image source, and the last raster stays on screen while a new
+zoom draws. Highlights are accent rectangles over the image (0.35, and 0.65 for
+the current match), drawn from the runs. The current match's position goes
+back to the shared viewer as the same `pdf-page-highlight` event the DOM sends,
+so centring the current match needed no viewer code at all.
+
+**Selection, which turned out to be missing everywhere.** Before building drag
+selection for Skia, I checked how the DOM did it. It didn't. The desktop sets
+`user-select: none` on every element, and the text layer inherited it. On main,
+a Viewer page's text could not be selected at all, even though the layer's CSS
+styled `::selection`. Both renderers now select:
+
+- In the DOM, the layer opts back in to selection.
+- On Skia, a drag maps the pointer to the nearest character boundary and
+  paints the selection from the runs.
+
+Copying exposed a quieter gap. The kernel asks the renderer for a key's default
+action only on behalf of the focused widget, and an unfocusable page never
+became focused. So a page with a text layer now declares itself focusable at
+`tabIndex: -1`. A browser focuses such an element on mousedown, Skia now does
+the same on press, and Ctrl+C reaches the renderer that holds the selection.
+
+![Viewer on the Skia renderer: Find's matches marked on page 2, the current one centred, a drag selection across four lines, and one-line result rows on the left](assets/pdf-on-skia/skia-find-and-select.png)
+
+The Find result rows were broken on both renderers. Each row was three flex
+items (before, match, after). In the DOM they wrapped into narrow columns, and
+on Skia they overlapped. Each row is now one `Text` of styled runs, with the
+match marked in place and a single ellipsis at the end.
 
 ## Lessons
 
@@ -177,6 +223,10 @@ selection feature, not a PDF one.
 - **Comments that guard a race are a sign of the design.** The ordering
   contract existed because an observer and a paint could interleave. The fix
   was to remove the observer, not to preserve the contract more carefully.
+- **Check how the reference does it before building the copy.** Skia's text
+  selection was meant to match the DOM's, but the DOM had none. A
+  `getComputedStyle` up the span's ancestors settled the question in a
+  minute.
 - **Get the reference's numbers before tuning yours.** The 43 pixels came from
   a 2px border and a 4px line height. One measurement on main settled what an
   afternoon of nudging might not have.

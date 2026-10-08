@@ -40,6 +40,7 @@ import type {
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
+import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
 
 import type { ThemePalette } from "../theme-palette.ts";
@@ -86,6 +87,8 @@ export class SkiaPainter {
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
+  /** The boxes drawn over a PDF page: Find's highlights and the selection. */
+  pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
@@ -258,6 +261,37 @@ export class SkiaPainter {
   /** A theme colour as it paints now, over the window's foreground. */
   themeColor(value: ThemeColor): Float32Array {
     return this.#color(value, this.#themePalette().foreground);
+  }
+
+  /** Find's highlights and the text selection over a PDF page, in the
+   *  accent (as the DOM's text layer marks them: 0.35, 0.65 current, 0.3). */
+  #pdfOverlay(canvas: Canvas, id: WidgetId, content: Rect, foreground: RgbColor): void {
+    const boxes = this.pdfOverlay(id);
+    if (!boxes.length) return;
+    const paint = new this.kit.Paint();
+    paint.setAntiAlias(true);
+    canvas.save();
+    try {
+      canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, true);
+      for (const { box, kind } of boxes) {
+        const opacity = kind === "current" ? 0.65 : kind === "highlight" ? 0.35 : 0.3;
+        paint.setColor(this.#color({ token: "accent", opacity }, foreground));
+        const left = content.left + box.left,
+          top = content.top + box.top;
+        const rect = this.kit.LTRBRect(left, top, left + box.width, top + box.height);
+        // Text set at an angle (a turned page, a rotated line) marks at it.
+        if (box.angle) {
+          canvas.save();
+          canvas.rotate((box.angle * 180) / Math.PI, left, top);
+        }
+        if (kind === "selection") canvas.drawRect(rect, paint);
+        else canvas.drawRRect(this.kit.RRectXY(rect, 2, 2), paint);
+        if (box.angle) canvas.restore();
+      }
+    } finally {
+      canvas.restore();
+      paint.delete();
+    }
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -801,7 +835,7 @@ export class SkiaPainter {
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
-              : node.kind === "image" || rasterGlyph
+              : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
           if (raster && content.width > 0 && content.height > 0) {
@@ -850,6 +884,7 @@ export class SkiaPainter {
               filter?.delete();
             }
           }
+          if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
           if (node.kind === "glyph" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {

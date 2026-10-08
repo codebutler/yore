@@ -67,7 +67,7 @@ module("sdk/system/files/internal/host-mount.ts", {
 });
 module("sdk/platform/renderer/dom/compositor.ts", { installDesktopHost: () => {} });
 module("shell/boot-session.ts", { reportBootPhase: () => {} });
-module("shell/cyber-fx/index.ts", { installCyberFx: () => {} });
+module("shell/cyber-fx/index.ts", { installCyberFx: () => () => {} });
 module("sdk/platform/renderer/dom/desktop-bootstrap.ts", {
   prepareGridHighlightTitles: () => {}, notifyDesktopHostLayoutChanged: () => {},
 });

@@ -17,6 +17,7 @@ import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
 import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { browserHostPlatform } from "./browser-host-platform.ts";
 import { createRetainedBootPresentation } from "./boot-curtain.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 
@@ -50,6 +51,7 @@ export async function bootstrapCanvasUi() {
       environment: host.environment,
       vfs,
       onSuspend: onPageHide,
+      platform: browserHostPlatform,
     });
     cleanups.push(() => owner.dispose());
     const bootPresentation = createRetainedBootPresentation(host.environment);

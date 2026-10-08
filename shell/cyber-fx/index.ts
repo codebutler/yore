@@ -15,29 +15,24 @@ export function applyCyberFx(): void {
 
 /** Overlay on as early as the taskbar exists; it follows the Cyber FX
  *  setting from then on, whoever changes it (the panel or a program). */
-export function installCyberFx(): void {
+export function installCyberFx(): () => void {
   applyCyberFx();
-  busOn<{ name: string }>(TOPIC_FX_CHANGED, ({ name }) => {
+  return busOn<{ name: string }>(TOPIC_FX_CHANGED, ({ name }) => {
     if (name === "cyber") applyCyberFx();
   });
 }
 
-let soundsInstalled = false;
-// Open cues stay off until the font-ready batch has revealed. That batch
-// runs up to 500 ms after fonts load, which can be after the curtain lifts,
-// and those arrivals are boot mounts, not a gesture.
-let bootOpenCues = false;
-
-/** The deferred boot reveals have played. Later window arrivals may tick. */
-export function releaseBootOpenCues(): void {
-  bootOpenCues = true;
-}
-
 /** Sounds arm only after the desktop is revealed, so boot-time mounts
  *  (startup items, restored windows) never tick. Open cues wait one step
- *  longer, for `releaseBootOpenCues`. */
-export function armCyberSounds(): void {
-  if (soundsInstalled) return;
-  soundsInstalled = true;
-  installCyberSounds(() => bootOpenCues);
+ *  longer, until `bootRevealed` settles: the host's deferred boot reveal
+ *  (the browser's font-ready batch runs up to 500 ms after fonts load,
+ *  which can be after the curtain lifts, and those arrivals are boot mounts,
+ *  not a gesture). */
+export function armCyberSounds(bootRevealed: Promise<void>): () => void {
+  let openCues = false;
+  const release = () => {
+    openCues = true;
+  };
+  void bootRevealed.then(release, release);
+  return installCyberSounds(() => openCues);
 }

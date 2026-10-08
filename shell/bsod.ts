@@ -1,20 +1,34 @@
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
-// Blue Screen of Death for uncaught exceptions. First fault wins; ESC reloads.
+// Blue Screen of Death for uncaught exceptions. First fault wins; ESC starts
+// the desktop over. Every host installs it (shell/desktop-runtime.ts) with its
+// own fault source: the browser's error events, the native process's
+// uncaught exceptions and rejections.
 
-import { Box, Surface, Text } from "../sdk/gui/toolkit.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+
+import { Box, Color, Surface, Text } from "../sdk/gui/toolkit.ts";
+import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
 import { writeClipboardText } from "../sdk/platform/clipboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";
 import { hasSelectedText } from "../sdk/platform/input.ts";
-import {
-  onBrowserFault,
-  onUnhandledError,
-  pageOrigin,
-  reloadPage,
-} from "../sdk/platform/lifecycle.ts";
+import { pageOrigin, type BrowserFault, type Dispose } from "../sdk/platform/lifecycle.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+
+/** Where a host's uncaught faults come from, and how it starts over. */
+export interface FaultHost {
+  /** Uncaught exceptions. */
+  onFault(fn: (fault: BrowserFault) => void): Dispose;
+  /** Promise rejections nobody handled. */
+  onUnhandled(fn: (error: Error) => void): Dispose;
+  /** Leave the crash screen: start the desktop over. */
+  restart(): void;
+}
 
 let shown = false;
 let activeSurface: Surface | null = null;
+
+// NT's blue screen: solid #0000AA whatever the theme, white technical text.
+const BSOD_BLUE = Color.hex("#0000AA");
+const BSOD_WHITE = Color.hex("#FFFFFF");
 
 function fileLine(filename: string, line: number, column: number): string {
   if (!filename) return "";
@@ -31,24 +45,27 @@ function format(error: Error, source: string) {
   return { name, message, stack: cleanStack, source };
 }
 
-function showBlueScreen({
-  name,
-  message,
-  stack,
-  source,
-}: {
-  name: string;
-  message: string;
-  stack: string;
-  source: string;
-}): void {
+function showBlueScreen(
+  restart: () => void,
+  {
+    name,
+    message,
+    stack,
+    source,
+  }: {
+    name: string;
+    message: string;
+    stack: string;
+    source: string;
+  },
+): void {
   if (shown) return;
   shown = true;
 
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
   const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
-  const prompt = new Text("Press ESC to continue _");
+  const prompt = new Text("Press ESC to continue _").mT(8);
   let promptResetTimer: ReturnType<typeof setTimeout> | null = null;
   const copy = async (): Promise<void> => {
     if (hasSelectedText() || !(await writeClipboardText(fullText))) return;
@@ -56,35 +73,75 @@ function showBlueScreen({
     if (promptResetTimer) clearTimeout(promptResetTimer);
     promptResetTimer = setTimeout(() => prompt.text("Press ESC to continue _"), 1200);
   };
+  // The prompt dims once a beat, like a blinking cursor.
+  let dim = false;
+  const blink = setInterval(() => {
+    dim = !dim;
+    prompt.opacity(dim ? 0.55 : 1);
+  }, 550);
+  const paragraph = (text: string) => new Text(text).preWrap().mB(18);
+  const copyable = (text: string) => paragraph(text).cursor("pointer").onClick(copy);
 
   const inner = new Box()
-    .child(new Box().text("Yore"))
+    .flexCol()
+    .w("100%")
+    .maxW(920)
+    .alignSelf("center")
     .child(
-      new Text(
+      new Text("Yore")
+        .alignSelf("center")
+        .background(BSOD_WHITE)
+        .foreground(BSOD_BLUE)
+        .weight("bold")
+        .padX(10)
+        .mB(25),
+    )
+    .child(
+      paragraph(
         "A problem has been detected and the desktop has been shut down to " +
           "prevent damage to your computer.",
       ),
     )
-    .child(new Text(name.toUpperCase()).onClick(copy))
-    .child(new Text(stopLines.join("\n")).onClick(copy));
+    .child(copyable(name.toUpperCase()).mT(4))
+    .child(copyable(stopLines.join("\n")).mT(4));
   if (stack) {
-    inner.child(new Text(stack).style("codeBlock").uiFont().onClick(copy));
+    inner.child(copyable(stack).opacity(0.9).mT(4));
   }
   inner.child(prompt);
 
   const surface = widgetKernel(
-    new Surface({ shadow: false }).controlId("bsod").tabIndex(-1).child(inner),
+    new Surface({ shadow: false })
+      .controlId("bsod")
+      .tabIndex(-1)
+      .noOutline()
+      .fixed()
+      .inset(0)
+      .z(Z_LAYERS.crash)
+      .background(BSOD_BLUE)
+      .foreground(BSOD_WHITE)
+      .technicalFont()
+      .size(18)
+      .lineHeight(1.3)
+      .flexCol()
+      .justify("center")
+      .padX(64)
+      .padY(48)
+      .scrollY()
+      .selectable()
+      .child(inner),
   )
     .onKeyEvent((event) => {
       if (event.kind !== "down" || event.key !== "Escape") return;
       if (promptResetTimer) clearTimeout(promptResetTimer);
+      clearInterval(blink);
       activeSurface?.close();
       activeSurface = null;
       shown = false;
-      reloadPage();
+      restart();
       return { type: "consume" };
     })
     .open(desktopEnvironment());
+  surface.own(() => clearInterval(blink));
   activeSurface = surface;
   surface.focus();
 }
@@ -118,38 +175,48 @@ function reportCapabilityGap(error: unknown): boolean {
   return true;
 }
 
-onBrowserFault((fault) => {
-  if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
-  if (reportCapabilityGap(fault.error)) return;
-  try {
-    const at = fileLine(fault.filename, fault.line, fault.column);
-    const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
-    if (fault.error) {
-      showBlueScreen(format(fault.error, source));
-    } else {
-      // No Error object crossed over (a worker fault, a cross-origin script):
-      // a stack synthesized here would only point at this handler.
-      showBlueScreen({
-        name: "Error",
-        message: fault.message || "Script error",
-        stack: "",
-        source,
-      });
+/** Show the crash screen on the host's first uncaught fault. */
+export function installCrashScreen(faults: FaultHost): Dispose {
+  const offFault = faults.onFault((fault) => {
+    if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
+    if (reportCapabilityGap(fault.error)) return;
+    try {
+      const at = fileLine(fault.filename, fault.line, fault.column);
+      const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
+      if (fault.error) {
+        showBlueScreen(faults.restart, format(fault.error, source));
+      } else {
+        // No Error object crossed over (a worker fault, a cross-origin script):
+        // a stack synthesized here would only point at this handler.
+        showBlueScreen(faults.restart, {
+          name: "Error",
+          message: fault.message || "Script error",
+          stack: "",
+          source,
+        });
+      }
+    } catch {
+      // Never let the screen-of-death itself trigger another fault.
     }
-  } catch {
-    // Never let the screen-of-death itself trigger another fault.
-  }
-});
+  });
 
-onUnhandledError((error) => {
-  if (reportCapabilityGap(error)) return;
-  try {
-    showBlueScreen(format(error, "unhandled promise rejection"));
-  } catch {
-    // Never let the screen-of-death itself trigger another fault.
-  }
-});
+  const offUnhandled = faults.onUnhandled((error) => {
+    if (reportCapabilityGap(error)) return;
+    try {
+      showBlueScreen(faults.restart, format(error, "unhandled promise rejection"));
+    } catch {
+      // Never let the screen-of-death itself trigger another fault.
+    }
+  });
 
-setDevHook("__bsod", (message = "Manually triggered BSOD") => {
-  showBlueScreen(format(new Error(message), "console.__bsod()"));
-});
+  setDevHook("__bsod", (message = "Manually triggered BSOD") => {
+    showBlueScreen(faults.restart, format(new Error(message), "console.__bsod()"));
+  });
+  return () => {
+    offFault();
+    offUnhandled();
+    activeSurface?.close();
+    activeSurface = null;
+    shown = false;
+  };
+}

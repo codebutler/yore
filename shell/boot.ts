@@ -143,7 +143,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     reportBootPhase("taskbar");
     const desktopSession = createDesktopShell(options);
     own(desktopSession.dispose);
-    installCyberFx();
+    own(installCyberFx());
 
     // Permanent html-in-canvas hosts (desktop + nested window canvases + the
     // taskbar) when the flag is on and the browser supports nesting. The bar

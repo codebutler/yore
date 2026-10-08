@@ -33,6 +33,7 @@ import type {
 } from "../pdf.ts";
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
 import { workerHost, type OwnedWorker } from "../worker-host.ts";
+import { installPdfjsShims } from "./pdfjs-shims.ts";
 import {
   PDF_PAGE_DEFAULT,
   type PdfHighlightPlacement,
@@ -114,6 +115,7 @@ interface PdfRenderTask {
 interface PdfTextContent {
   items: Array<{
     str?: string;
+    hasEOL?: boolean;
     transform?: number[];
     width?: number;
     height?: number;
@@ -161,13 +163,6 @@ interface PdfjsModule {
   }) => { render(): Promise<void> };
 }
 
-// The TC39 "upsert" proposal method isn't in our configured lib target yet.
-declare global {
-  interface Map<K, V> {
-    getOrInsertComputed(key: K, callback: (key: K) => V): V;
-  }
-}
-
 // The worker + lazily fetched decoders/fonts/ICC profiles sit alongside the
 // bundle (copied verbatim by vendor/build.sh), resolved off this module's URL
 // so it works wherever the site is served from.
@@ -183,22 +178,7 @@ let pdfjsModule: Promise<PdfjsModule> | null = null;
  *  loads on the first document: the renderer stays importable headless. */
 function pdfjs(): Promise<PdfjsModule> {
   pdfjsModule ??= (async () => {
-    // pdf.js 5.x calls Map.prototype.getOrInsertComputed (the TC39 "upsert"
-    // proposal) on its render-intent cache, with no fallback; only very
-    // recent engines ship it, so a spec-minimal shim keeps older ones
-    // rendering.
-    if (typeof Map.prototype.getOrInsertComputed !== "function") {
-      Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-        value(key: unknown, callback: (key: unknown) => unknown) {
-          if (this.has(key)) return this.get(key);
-          const value = callback(key);
-          this.set(key, value);
-          return value;
-        },
-        writable: true,
-        configurable: true,
-      });
-    }
+    installPdfjsShims();
     const module = (await import("../../../vendor/pdfjs/pdfjs.mjs")) as unknown as PdfjsModule;
     module.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
     return module;
@@ -361,8 +341,7 @@ async function textRuns(id: PdfDocumentId, page: number): Promise<readonly PdfTe
   const runs: PdfTextRun[] = [];
   for (const item of content.items) {
     if (item.str === undefined) continue; // marked content: no text
-    // Only the vertical axis (c, d) and the origin (e, f) place the box.
-    const [, , c, d, e, f] = (item.transform ?? [1, 0, 0, 1, 0, 0]) as [
+    const [a, b, c, d, e, f] = (item.transform ?? [1, 0, 0, 1, 0, 0]) as [
       number,
       number,
       number,
@@ -370,22 +349,30 @@ async function textRuns(id: PdfDocumentId, page: number): Promise<readonly PdfTe
       number,
       number,
     ];
-    // The item's text matrix in page (CSS) space, as pdf.js's TextLayer places it.
+    // The item's text matrix in page (CSS) space, placed as pdf.js's
+    // TextLayer places its span: turned by the baseline's angle about the
+    // corner an ascent above the origin.
+    const ta = va * a + vc * b;
+    const tb = vb * a + vd * b;
     const tc = va * c + vc * d;
     const td = vb * c + vd * d;
-    const left = va * e + vc * f + ve;
-    const baseline = vb * e + vd * f + vf;
+    const x = va * e + vc * f + ve;
+    const y = vb * e + vd * f + vf;
     const fontHeight = Math.hypot(tc, td);
     const style = item.fontName ? content.styles[item.fontName] : undefined;
     const ascent = style?.ascent || (style?.descent ? 1 + style.descent : DEFAULT_ASCENT);
     const vertical = style?.vertical === true;
+    const angle = Math.atan2(tb, ta) + (vertical ? Math.PI / 2 : 0);
+    const rise = fontHeight * ascent;
     const width = Math.abs((vertical ? item.height : item.width) ?? 0) * Math.hypot(va, vb);
     runs.push({
       text: item.str,
-      left,
-      top: baseline - fontHeight * ascent,
+      left: x + rise * Math.sin(angle),
+      top: y - rise * Math.cos(angle),
       width,
       height: fontHeight,
+      ...(angle ? { angle } : {}),
+      ...(item.hasEOL ? { eol: true } : {}),
       edges: characterEdges(item.str, style?.fontFamily ?? "sans-serif", width),
     });
   }

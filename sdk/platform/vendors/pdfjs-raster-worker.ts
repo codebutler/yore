@@ -8,6 +8,8 @@
 // { id, width, height, data } (data transferred) or { id, error };
 // { type: "close", doc } releases a document.
 
+import { installPdfjsShims } from "./pdfjs-shims.ts";
+
 interface PdfViewport {
   readonly width: number;
   readonly height: number;
@@ -96,6 +98,7 @@ class NoFilterFactory {
 let module: Promise<PdfjsModule> | null = null;
 function pdfjs(): Promise<PdfjsModule> {
   module ??= (async () => {
+    installPdfjsShims();
     const loaded = (await import("../../../vendor/pdfjs/pdfjs.mjs")) as unknown as PdfjsModule;
     loaded.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
     return loaded;

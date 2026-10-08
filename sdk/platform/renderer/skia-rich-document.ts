@@ -4,7 +4,8 @@ import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
+import type { WrapBand } from "./float-wrap.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -24,6 +25,9 @@ export interface RichParagraphPlan {
   readonly ranges: readonly ParagraphRangeState[];
   readonly whitespace: "normal" | "pre-wrap";
   readonly hardBreaks?: readonly number[];
+  /** Source offsets of floated boxes' anchors, which white space collapses
+   * across (rich-text-whitespace.ts). */
+  readonly outOfFlow?: readonly number[];
   readonly gapBefore: number;
   readonly gapAfter?: number;
   /** Empty authored block boxes can have zero flow height while retaining a
@@ -74,7 +78,27 @@ export type RichBoxPaint =
       readonly paragraph: SkiaRichParagraph;
       readonly left: number;
       readonly top: number;
+    }
+  | {
+      /** Embedded art: an SVG document drawn into its box. The document
+       * belongs to the editor's art cache, not to this layout. */
+      readonly kind: "art";
+      readonly layer: "foreground";
+      readonly document: SkiaSvgDocument;
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
     };
+
+/** An embedded object as laid out: its tree path and its art's box. */
+export interface RichObjectBox {
+  readonly path: readonly number[];
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /** One shaped paragraph as a layout sees it before placing it. */
 export interface RichShapedParagraph {
@@ -94,6 +118,8 @@ export interface RichArrangement {
   readonly paints: readonly RichBoxPaint[];
   /** Per paragraph, the box that reaches it (a table cell), or null. */
   readonly areas?: readonly (AreaRect | null)[];
+  /** The embedded objects, in document order. */
+  readonly objects?: readonly RichObjectBox[];
   /** How far right the arranged content reaches (a table wider than the
    * document), for the scrollable width. */
   readonly width?: number;
@@ -160,6 +186,8 @@ export class SkiaRichDocument {
     private readonly source?: RichDocumentSource,
     readonly missingFamilies: readonly string[] = Object.freeze([]),
     private readonly paints: readonly RichBoxPaint[] = Object.freeze([]),
+    /** The embedded objects' art boxes, in document order. */
+    readonly objects: readonly RichObjectBox[] = Object.freeze([]),
   ) {}
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
@@ -225,6 +253,9 @@ export class SkiaRichDocument {
     arrange?: (
       shaped: readonly RichShapedParagraph[],
       signal: AbortSignal,
+      /** Shape a paragraph again wrapped beside floats (its old shape is
+       * released); `shaped` then holds the new one. */
+      reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
     ) => Promise<RichArrangement>,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
@@ -254,6 +285,7 @@ export class SkiaRichDocument {
         fontFamilies: plan.style.fontFamilies && [...plan.style.fontFamilies],
       },
       hardBreaks: [...(plan.hardBreaks ?? [])],
+      outOfFlow: [...(plan.outOfFlow ?? [])],
       ranges: plan.ranges.map((range) => ({
         ...range,
         format: {
@@ -294,6 +326,8 @@ export class SkiaRichDocument {
           plan.whitespace,
           plan.hardBreaks,
           plan.backgrounds,
+          [],
+          plan.outOfFlow,
         );
         shaped.push({ paragraph, plan });
       }
@@ -302,9 +336,31 @@ export class SkiaRichDocument {
       let heights: number[];
       let height: number;
       let areas: readonly (AreaRect | null)[] = [];
+      let objects: readonly RichObjectBox[] = [];
       let arranged = 0;
       if (arrange) {
-        const arrangement = await arrange(Object.freeze([...shaped]), signal);
+        const reshape = async (index: number, bands: readonly WrapBand[]) => {
+          const { plan, paragraph: old } = shaped[index];
+          const paragraph = await SkiaRichParagraph.prepare(
+            text,
+            plan.source,
+            plan.style,
+            boxWidth(plan),
+            plan.color,
+            plan.ranges,
+            paint,
+            signal,
+            plan.whitespace,
+            plan.hardBreaks,
+            plan.backgrounds,
+            bands,
+            plan.outOfFlow,
+          );
+          shaped[index] = { paragraph, plan };
+          old.dispose();
+          return paragraph;
+        };
+        const arrangement = await arrange(shaped, signal, reshape);
         paints = arrangement.paints;
         if (signal.aborted) throw signal.reason;
         if (
@@ -315,6 +371,7 @@ export class SkiaRichDocument {
           throw new RangeError("Invalid rich document arrangement");
         tops = [...arrangement.tops];
         areas = arrangement.areas ?? [];
+        objects = arrangement.objects ?? [];
         arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
         heights = shaped.map(({ paragraph }, index) =>
           arrangement.lineBoxes[index] ? paragraph.height : 0,
@@ -356,6 +413,7 @@ export class SkiaRichDocument {
         source,
         capturedMissing,
         Object.freeze([...paints]),
+        Object.freeze([...objects]),
       );
     } catch (error) {
       const errors: unknown[] = [error];
@@ -652,6 +710,11 @@ export class SkiaRichDocument {
         if (item.kind === "text") {
           if (item.top <= viewport.bottom && item.top + item.paragraph.height >= viewport.top)
             item.paragraph.draw(canvas, x + item.left, y + item.top);
+          continue;
+        }
+        if (item.kind === "art") {
+          if (item.top <= viewport.bottom && item.top + item.height >= viewport.top)
+            item.document.render(canvas, x + item.left, y + item.top, item.width, item.height);
           continue;
         }
         if (item.top > viewport.bottom || item.top + item.height < viewport.top) continue;

@@ -4,6 +4,11 @@ import { Style } from "../style.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
+import { type FileTile, type FileTileBadges, makeFileTile } from "./file-tile.ts";
+import type { GlyphSpec } from "./glyph.ts";
+import { Icon } from "./icon.ts";
+import { IconGridLabel } from "./icon-grid-label.ts";
+import { Text } from "./text.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import {
   type ContextPressSample,
@@ -24,6 +29,21 @@ export interface IconGridTileOptions {
   readonly selectable?: boolean;
   /** Drawn faded; by default, a tile that cannot be selected is. */
   readonly dimmed?: boolean;
+}
+
+/** A tile of an icon over its name (`IconGrid.iconTile`). */
+export interface IconGridIconTileOptions extends IconGridTileOptions {
+  /** The icon's name (a `px-` glyph without the prefix). */
+  readonly icon: string;
+  /** The name under it. */
+  readonly label: string;
+}
+
+/** A file's tile (`IconGrid.fileTile`): its glyph over its name, with its
+ *  badges. */
+export interface IconGridFileTileOptions extends IconGridTileOptions, FileTileBadges {
+  /** The file's name. */
+  readonly title: string;
 }
 
 /** A right-click on a tile, and where. */
@@ -119,17 +139,18 @@ const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "d
 
 /**
  * A grid of icon tiles: selection (click, marquee, arrow keys), open and
- * right-click. Each tile's content is a widget of the caller's — a
- * `FileTile`, or an icon over an `IconGridLabel`.
+ * right-click. A tile shows a file (`fileTile`), an icon over its name
+ * (`iconTile`), or any widget of the caller's (`tile`).
  *
  * File drag and drop and inline rename are the tile content's, not the
  * grid's.
  *
  * @example
  * ```wren
- * import "gui/lists" for IconGrid, FileTile
+ * import "gui/lists" for IconGrid
  * var grid = IconGrid.new()
- * grid.tile(FileTile.new("Notes.txt"), {"id": "notes"})
+ * grid.fileTile({"id": "notes", "title": "Notes.txt"})
+ * grid.iconTile({"id": "blank", "icon": "file", "label": "Blank"})
  * grid.onOpen {|id| System.print("open %(id)") }
  * ```
  *
@@ -144,6 +165,8 @@ export class IconGrid extends Widget {
   readonly #emptyContextCallbacks: Array<(point: IconGridPoint) => void> = [];
   #selection = new Set<string>();
   #tileWidth = 80;
+  /** The names `iconTile` made, so they follow `tileWidth`. */
+  #iconLabels: IconGridLabel[] = [];
   #marquee: IconGridMarquee | null = null;
   #ownRing: boolean | null = null;
 
@@ -190,6 +213,8 @@ export class IconGrid extends Widget {
     this.#tileWidth = px;
     this.gridAutoFill(px);
     for (const record of this.#records.values()) record.tile.w(px);
+    this.#iconLabels = this.#iconLabels.filter((label) => label.lifecycle !== "disposed");
+    for (const label of this.#iconLabels) label.maxW(px - 8);
     return this;
   }
 
@@ -209,6 +234,34 @@ export class IconGrid extends Widget {
     this.append(tile);
     this.#count.set(this.#records.size);
     return this;
+  }
+
+  /** Adds a tile of an icon over its name. */
+  iconTile(opts: IconGridIconTileOptions): this {
+    const label = new IconGridLabel(opts.label)
+      .maxW(this.#tileWidth - 8)
+      .lineHeight(1.1)
+      .textAlign("center")
+      .wordBreak("break-word");
+    const content = new Text()
+      .style("inline")
+      .flexCol()
+      .items("center")
+      .gap(4)
+      .size(15)
+      .child(new Icon(opts.icon).w(32).h(32))
+      .child(label);
+    this.#iconLabels.push(label);
+    return this.tile(content, opts);
+  }
+
+  /** Adds a file's tile — its `glyph` (a plain file's when null) over its
+   *  name, with the alias, shared and syncing badges — and returns it (to
+   *  update its badges, give it a better glyph, or rename it). */
+  fileTile(opts: IconGridFileTileOptions, glyph: GlyphSpec | null = null): FileTile {
+    const tile = makeFileTile(opts.title, glyph, opts);
+    this.tile(tile, opts);
+    return tile;
   }
 
   /** The tile (the box around its content) with this id, if there is one. */
@@ -292,6 +345,7 @@ export class IconGrid extends Widget {
     this.#finishMarquee();
     for (const record of this.#records.values()) record.tile.dispose();
     this.#records.clear();
+    this.#iconLabels = [];
     this.#selection.clear();
     this.#syncFocusRing();
     this.#count.set(0);

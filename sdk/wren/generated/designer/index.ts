@@ -11,15 +11,12 @@ import { ButtonDesign } from "./Button.ts";
 import { CameraSourceDesign } from "./CameraSource.ts";
 import { CanvasDesign } from "./Canvas.ts";
 import { CardTableDesign } from "./CardTable.ts";
-import { CardTableBarDesign } from "./CardTableBar.ts";
-import { CardTableButtonDesign } from "./CardTableButton.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
 import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
-import { DesignSurfaceDesign } from "./DesignSurface.ts";
 import { DockLayoutDesign } from "./DockLayout.ts";
 import { DocumentLayoutDesign } from "./DocumentLayout.ts";
 import { DocumentTabsDesign } from "./DocumentTabs.ts";
@@ -27,7 +24,6 @@ import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
 import { FileListDesign } from "./FileList.ts";
-import { FileTileDesign } from "./FileTile.ts";
 import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
@@ -35,7 +31,6 @@ import { FrameDesign } from "./Frame.ts";
 import { GlyphDesign } from "./Glyph.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconGridDesign } from "./IconGrid.ts";
-import { IconGridLabelDesign } from "./IconGridLabel.ts";
 import { ImageDesign } from "./Image.ts";
 import { InputDesign } from "./Input.ts";
 import { LcdDeviceDesign } from "./LcdDevice.ts";
@@ -47,7 +42,6 @@ import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
 import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
-import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
@@ -82,7 +76,6 @@ import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { Wasm4ConsoleDesign } from "./Wasm4Console.ts";
 import { WebViewDesign } from "./WebView.ts";
-import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
@@ -95,15 +88,12 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CameraSourceDesign,
   CanvasDesign,
   CardTableDesign,
-  CardTableBarDesign,
-  CardTableButtonDesign,
   CheckboxDesign,
   CodeEditorDesign,
   ColorPickerDesign,
   ColorPickerPanelDesign,
   ConsoleDesign,
   DataTableDesign,
-  DesignSurfaceDesign,
   DockLayoutDesign,
   DocumentLayoutDesign,
   DocumentTabsDesign,
@@ -111,7 +101,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   EngineSurfaceDesign,
   FieldGroupDesign,
   FileListDesign,
-  FileTileDesign,
   FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
@@ -119,7 +108,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   GlyphDesign,
   IconDesign,
   IconGridDesign,
-  IconGridLabelDesign,
   ImageDesign,
   InputDesign,
   LcdDeviceDesign,
@@ -131,7 +119,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NoticeDesign,
   PdfPagesDesign,
   PdfThumbnailsDesign,
-  PrintHostDesign,
   ProgressDesign,
   PropertyGridDesign,
   RadioDesign,
@@ -166,5 +153,4 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   VideoPlayerDesign,
   Wasm4ConsoleDesign,
   WebViewDesign,
-  WindowFramePreviewDesign,
 ];

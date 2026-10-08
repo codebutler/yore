@@ -195,6 +195,13 @@ const symbols = {
     returns: "u32",
   },
   ys_color_named: { args: ["cstring", "buffer", "buffer_length"], returns: "i32" },
+  ys_svg_make: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_svg_size: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_svg_render: { args: ["u32", "u32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_font_metrics: {
+    args: ["u32", "cstring", "f64", "f64", "f64", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_fonts_create: { args: [], returns: "u32" },
   ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
@@ -493,6 +500,13 @@ export function createNativeSkia(
     if (value == null) return 0;
     if (!(value instanceof Resource)) throw new Error("Foreign Skia resource");
     return value.handle;
+  }
+  class SvgDocument extends Resource implements API.SkiaSvgDocument {
+    width: number | null = null;
+    height: number | null = null;
+    render(canvas: API.SkiaCanvas, x: number, y: number, width: number, height: number) {
+      status(s.ys_svg_render(handle(canvas), this.handle, x, y, width, height));
+    }
   }
   class Paint extends Resource implements API.SkiaPaint {
     constructor() {
@@ -1139,6 +1153,23 @@ export function createNativeSkia(
       const bytes = byteView(input);
       const h = s.ys_image_pixels(info.width, info.height, bytes, bytes, stride);
       return h ? new Image(h) : null;
+    },
+    MakeSVG(fonts, input) {
+      const bytes = byteView(input);
+      const h = s.ys_svg_make(handle(fonts), bytes, bytes);
+      if (!h) throw new Error(`Native SVG document refused: ${error()}`);
+      const document = new SvgDocument(h);
+      const size = new Float32Array(2);
+      status(s.ys_svg_size(h, size, size));
+      document.width = size[0] >= 0 ? size[0] : null;
+      document.height = size[1] >= 0 ? size[1] : null;
+      return document;
+    },
+    fontMetrics(fonts, family, size, weight, slant) {
+      if (family.includes("\0")) throw new Error("Invalid font family");
+      const out = new Float32Array(3);
+      status(s.ys_font_metrics(handle(fonts), family, size, weight, slant.value, out, out));
+      return { ascent: out[0], descent: out[1], xHeight: out[2] };
     },
     MakeImageFromEncoded(input) {
       const bytes = byteView(input);

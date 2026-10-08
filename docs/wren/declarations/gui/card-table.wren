@@ -56,10 +56,27 @@ class Cards {
   // How long a card's move takes, in milliseconds.
   static MOVE_MS = 200
 
+  // Makes the strip that goes across the top of a card game, over its table
+  // (place it above the table in the window).
+  static cardTableBar() as CardTableBar
+
   // Where the card at (row, col) sits in a centered card pyramid — row r
   // holds r + 1 cards, each straddling the two it covers, so consecutive rows
   // are offset by half a step.
   static pyramidSlotPos(layout as PyramidLayout, row as Num, col as Num) as CardSlotPos
+}
+
+// The strip across the top of a card game, over its table: the game's title
+// or game buttons, a Spacer, then its commands. `cardTableBar()` makes one;
+// `button(label)` adds a command to it.
+class CardTableBar is Box {
+  // Adds a command button reading `label` (or nothing yet: give it an icon or
+  // bind its text) at the end of the bar, and returns it.
+  button() as CardTableButton
+
+  // Adds a command button reading `label` (or nothing yet: give it an icon or
+  // bind its text) at the end of the bar, and returns it.
+  button(label as String) as CardTableButton
 }
 
 // Where a card sits on the board, in pixels.
@@ -71,22 +88,10 @@ class CardSlotPos {
   y as Num
 }
 
-// The strip across the top of a card game, over its table: the game's title
-// or game buttons, a Spacer, then its commands (CardTableButton).
-class CardTableBar is Box {
-  // An empty bar: give it children.
-  construct new()
-}
-
-// A command on a card game's CardTableBar (New, Undo, Mute): a compact button
-// with an accent border, larger text than a dialog's, the standard hover and
-// press washes.
+// A command on a card game's bar (New, Undo, Mute): a compact button with an
+// accent border, larger text than a dialog's, the standard hover and press
+// washes. `CardTableBar.button` makes one.
 class CardTableButton is Button {
-  // A command button reading `label`.
-  construct new()
-
-  // A command button reading `label`.
-  construct new(label as String)
 }
 
 // A card game's table: piles, cards on them, and the gestures and motion of a

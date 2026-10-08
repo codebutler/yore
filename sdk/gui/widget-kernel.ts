@@ -4590,7 +4590,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               button: 0,
               clientX: input.type === "button-pointer" ? input.sample.clientX : 0,
               clientY: input.type === "button-pointer" ? input.sample.clientY : 0,
-              clickCount: 1,
+              // A pointer's click count (a double-click is the second).
+              clickCount:
+                input.type === "button-pointer" ? Math.max(1, input.sample.detail ?? 1) : 1,
               bounds:
                 input.type === "button-pointer"
                   ? input.sample.bounds

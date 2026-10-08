@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { bindPdfEngine } from "../../../platform/pdf.ts";
 import { CardTable } from "../../card-table.ts";
 import { DataTable } from "./data-table.ts";
-import { DesignSurface } from "./design-surface.ts";
+import { makeDesignSurface } from "./design-surface.ts";
 import { DockLayout } from "./dock-layout.ts";
 import { DocumentTabs } from "./document-tabs.ts";
 import { EmptyState } from "./empty-state.ts";
@@ -53,7 +53,7 @@ describe("a record-driven widget's empty note", () => {
       new DockLayout(),
       new IconGrid(),
       new ListView(),
-      new DesignSurface(),
+      makeDesignSurface(),
       new CardTable(),
       new Segmented([], { variant: "strip" }),
       new TabbedPane(),

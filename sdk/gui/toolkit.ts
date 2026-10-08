@@ -75,7 +75,6 @@ export {
   type TextControlKeySample,
   type TextRange,
 } from "./internal/widgets/text-control.ts";
-export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export {

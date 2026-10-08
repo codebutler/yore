@@ -535,6 +535,16 @@ class Artboard is Box {
   // resolves against it.
   surface(widget as Widget) as Artboard
 
+  // Makes a designer's surface (an artboard of real widgets the user selects,
+  // moves and resizes) and shows it as this artboard's surface.
+  designSurface() as DesignSurface
+
+  // Draws an application window's frame around the surface — the chrome real
+  // windows wear, as a form designer shows the window a form runs in — and
+  // returns the frame to set its look and client size. The artboard makes
+  // room for the frame as its look changes; sizes stay the client's.
+  windowFrame() as WindowFramePreview
+
   // The surface's size: its inner box, without a `surfaceInsets` decoration.
   surfaceSize(size as ArtboardSize) as Artboard
 
@@ -575,14 +585,8 @@ class Artboard is Box {
 // A picture of an application window's frame around one client widget, for a
 // designer: the chrome real windows wear, drawn around the designer's
 // surface. It is not a window; a press on its titlebar is reported, and
-// nothing acts.
+// nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 class WindowFramePreview is Box {
-  // A frame around `client`.
-  construct new()
-
-  // A frame around `client`.
-  construct new(client as Widget)
-
   // The chrome to draw. A title-only change retitles in place.
   look(look as WindowFrameLook) as WindowFramePreview
 
@@ -598,8 +602,8 @@ class WindowFramePreview is Box {
   // The frame's metrics for the current look (see `windowFrameInsets`).
   getInsets() as WindowFrameInsets
 
-  // The frame's metrics changed with its look: an artboard hosting the
-  // picture makes room for them (`Artboard.surfaceInsets`).
+  // The frame's metrics changed with its look (an artboard hosting the
+  // picture follows them itself).
   onInsetsChange(fn as Fn(WindowFrameInsets))
 
   // A press on the titlebar (its buttons included — they do not act).
@@ -863,11 +867,9 @@ class DockTree {
 // surface. The app owns the items: every gesture is reported as an `onChange`
 // proposal, and the app commits it by giving new `designItems`. Each item's
 // widget is asked for when the item first appears (`onItemNeeded` →
-// `itemContent`) and kept while the item's id and `contentKey` stay.
+// `itemContent`) and kept while the item's id and `contentKey` stay. An
+// `Artboard` makes one (`designSurface`) and shows it as its surface.
 class DesignSurface is Box {
-  // An empty 640×400 surface: give it `designItems`.
-  construct new()
-
   // The artboard's size, in pixels.
   surfaceSize as DesignSize
 

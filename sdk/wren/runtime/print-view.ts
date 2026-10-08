@@ -1,5 +1,5 @@
 // Wrench's printouts — widgets only. Each builder returns a fresh subtree for
-// a `PrintHost` to print (it never shows on screen); what goes on the pages is
+// its window's `printContent` (it never shows on screen); what goes on the pages is
 // decided in print-model.ts and by the caller.
 //
 //   printJob       Print…: the chosen sections, each after the first on a new
@@ -14,13 +14,13 @@
 
 import {
   Box,
-  WindowFramePreview,
   foregroundColor as fg,
   signal,
   windowColor as bgWindow,
   type Widget,
   Text,
 } from "../../gui/toolkit.ts";
+import { makeWindowFramePreview } from "../../gui/internal/widgets/window-frame-preview.ts";
 import { colorOf } from "./controls/appearance.ts";
 import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
@@ -40,7 +40,7 @@ function formImage(types: ControlRegistry, doc: FormDoc): Widget {
   const form = surfaceImage(types, doc)
     .background(colorOf(doc.form.backColor) ?? bgWindow())
     .foreground(fg());
-  const frame = new WindowFramePreview(form)
+  const frame = makeWindowFramePreview(form)
     .bindLook(signal(formFrameLook(doc.form)))
     .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
   return new Box().flexRow().items("start").child(frame);

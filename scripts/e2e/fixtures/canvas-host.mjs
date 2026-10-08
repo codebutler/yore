@@ -9,7 +9,7 @@ import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts"
 import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
 import { Window } from "/sdk/gui/internal/widgets/window.ts";
 import { Box } from "/sdk/gui/internal/widgets/box.ts";
-import { WindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
+import { makeWindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
 import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
 import { signal } from "/sdk/std/signal.ts";
 import { Engine } from "/apps/calc/engine.ts";
@@ -408,7 +408,7 @@ export async function mountCanvasWindowFrameFixture(owner) {
   live.environment.mount(frame);
   new SingleWindowPolicy(window).restore();
   const designer = host(260, 220, 160);
-  const preview = new WindowFramePreview(new Box())
+  const preview = makeWindowFramePreview(new Box())
     .bindLook(signal({ title: "Form1" }))
     .bindClientSize(signal({ width: 160, height: 90 }));
   designer.environment.mount(new Box().p(12).child(preview));

@@ -10,7 +10,7 @@ import {
 import { buildApplicationWindow } from "../window-frame/application-window.ts";
 import { Box } from "./box.ts";
 import {
-  WindowFramePreview,
+  makeWindowFramePreview,
   windowFrameFlags,
   windowFrameInsets,
   type WindowFrameLook,
@@ -20,7 +20,7 @@ function setup(initial: WindowFrameLook = { title: "Form1" }) {
   const look = signal<WindowFrameLook>(initial);
   const size = signal({ width: 480, height: 320 });
   const client = new Box();
-  const frame = new WindowFramePreview(client).bindLook(look).bindClientSize(size);
+  const frame = makeWindowFramePreview(client).bindLook(look).bindClientSize(size);
   const renderer = new RecordingRenderer();
   frame.mount(renderer, "root");
   return { look, size, client, frame, renderer };

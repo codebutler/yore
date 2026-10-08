@@ -7,10 +7,8 @@
 import {
   Box,
   Checkbox,
-  FileTile,
   Icon,
   IconGrid,
-  IconGridLabel,
   TabbedPane,
   computed,
   dangerColor,
@@ -90,22 +88,6 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   const current = computed(() => choices[tab.get()].get());
 
   // ── New / Examples: icon grids with a description under them ──────────
-  function tileContent(icon: string, title: string): Widget {
-    return new Text()
-      .style("inline")
-      .flexCol()
-      .items("center")
-      .gap(4)
-      .size(15)
-      .child(new Icon(icon).w(32).h(32))
-      .child(
-        new IconGridLabel(title)
-          .maxW(TILE_WIDTH - 8)
-          .lineHeight(1.1)
-          .textAlign("center")
-          .wordBreak("break-word"),
-      );
-  }
   function iconGrid<T>(
     items: readonly T[],
     idOf: (item: T) => string,
@@ -118,7 +100,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     const grid = new IconGrid().tileWidth(TILE_WIDTH).ariaLabel(`${target} projects`);
     for (const item of items) {
       const id = idOf(item);
-      grid.tile(tileContent(iconOf(item), titleOf(item)), { id, selected: id === selected });
+      grid.iconTile({ id, icon: iconOf(item), label: titleOf(item), selected: id === selected });
     }
     grid.onOpen(() => opts.onOpen());
     grid.onSelectionChange((ids) => {
@@ -225,11 +207,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     for (const tile of existingTiles(entries)) {
       const { entry } = tile;
       byPath.set(entry.path, entry);
-      grid.tile(folderTile(entry, tile.title), {
-        id: entry.path,
-        selectable: tile.selectable,
-        dimmed: tile.dimmed,
-      });
+      folderTile(grid, entry, tile);
     }
     grid.onOpen((path) => {
       const entry = byPath.get(path);
@@ -256,21 +234,31 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   }
   // The file manager's icon-view tile, badges and content-type upgrade
   // included.
-  function folderTile(entry: ExistingListEntry, title: string): Widget {
+  function folderTile(
+    grid: IconGrid,
+    entry: ExistingListEntry,
+    at: { title: string; selectable: boolean; dimmed: boolean },
+  ): void {
     const sync = (state: string): FileTileSync =>
       state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
-    const tile = new FileTile(title, glyphForEntry(entry), {
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
-      isShared: entry.shared === true,
-      syncing: sync(getSyncStatus(entry.path)),
-    });
+    const tile = grid.fileTile(
+      {
+        id: entry.path,
+        selectable: at.selectable,
+        dimmed: at.dimmed,
+        title: at.title,
+        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isShared: entry.shared === true,
+        syncing: sync(getSyncStatus(entry.path)),
+      },
+      glyphForEntry(entry),
+    );
     tile.own(
       subscribeSyncStatus((path, state) => {
         if (path === entry.path) tile.syncing(sync(state));
       }),
     );
     upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
-    return tile;
   }
   void browse(folder.get());
   const up = new Button()

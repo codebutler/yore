@@ -29,7 +29,7 @@ import {
   Console,
   Notice,
   ShareStatus,
-  DesignSurface,
+  type DesignSurface,
   DockLayout,
   EmptyState,
   FormRow,
@@ -44,11 +44,9 @@ import {
   Canvas,
   StatusBar,
   Toolbar,
-  PrintHost,
   ToolPalette,
   ToolbarSeparator,
   Tree,
-  WindowFramePreview,
   closePanel,
   dockCenter,
   dockLayout,
@@ -1701,7 +1699,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     // A UserControl's surface is designed as it is placed: no window frame.
     const isSurface = untrack(() => form.doc.get().form.userControl === true);
-    const surface = new DesignSurface<WrenchDesignItem>()
+    // The form on Brush's sunken client area (set up below, once its
+    // frame is drawn).
+    const stage = new Artboard();
+    const surface = stage
+      .designSurface<WrenchDesignItem>()
       .minItemSize(10)
       .bindSurfaceSize(formSize)
       .bindSelection(form.selection)
@@ -1867,37 +1869,34 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // A form with menu items shows the titlebar menu's chevron; pressing the
     // title opens a picture of that menu, and picking an item opens its
     // Click handler (as double-clicking a control does).
-    const frame = isSurface
-      ? null
-      : new WindowFramePreview(surface)
-          .bindLook(
-            computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)),
-          )
-          .bindClientSize(formSize)
-          .bindColorScheme(designScheme)
-          .onTitlebarPress(() => form.selectObject(""))
-          .onTitlePress((sample) =>
-            openMenu(
-              {
-                x: sample.left,
-                y: sample.bottom,
-                menu: new Menu().replaceItems(
-                  designMenuRows(menuTree(form.doc.get().menus), (id) =>
-                    showMenuHandler(formId, id),
-                  ),
-                ),
-              },
-              environment(),
-            ),
-          );
+    if (!isSurface)
+      stage
+        .windowFrame()
+        .bindLook(
+          computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)),
+        )
+        .bindClientSize(formSize)
+        .bindColorScheme(designScheme)
+        .onTitlebarPress(() => form.selectObject(""))
+        .onTitlePress((sample) =>
+          openMenu(
+            {
+              x: sample.left,
+              y: sample.bottom,
+              menu: new Menu().replaceItems(
+                designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
+              ),
+            },
+            environment(),
+          ),
+        );
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
     // handles sit on the frame's outer edge and resize the client area. A form
     // paints the window colour, so the backdrop gets a workspace tint.
-    const stage = new Artboard()
+    stage
       .surfaceMargin(GRID)
-      .surface(frame ?? surface)
       .bindSurfaceSize(formSize)
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
@@ -1911,11 +1910,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (phase === "commit") form.resizeForm(width, height);
       })
       .background(fg(0.16));
-    // The frame's metrics follow its look (a border style, a toolbar window).
-    if (frame) {
-      stage.surfaceInsets(frame.getInsets());
-      frame.onInsetsChange((insets) => stage.surfaceInsets(insets));
-    }
     // Options ▸ grid size / show grid / snap reach both the surface and the
     // form's own resize handles.
     effect(() => {
@@ -4603,9 +4597,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindText(computed(() => bannerText.get() ?? ""))
     .bindHidden(computed(() => bannerText.get() === null));
   window.flexCol().fill().background(bgWindow()).foreground(fg());
-  // Print…'s pages are composed here and never show.
-  const printHost = new PrintHost();
-  const root = window.children([toolbar, banner, dock, statusbar, printHost]);
+  const root = window.children([toolbar, banner, dock, statusbar]);
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }
@@ -4654,7 +4646,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           : mod
             ? printJob(types.get(), [], what, projectName, [mod])
             : printJob(types.get(), store.doc.get(), what, projectName);
-      printHost.printContent(job, options);
+      // Print…'s pages are composed for paper only and never show.
+      window.printContent(job, options);
     },
     debugMenuItems,
     selectedFrame: () => selectedFrame.get(),

@@ -36,12 +36,13 @@ export { FileList } from "./internal/widgets/file-list.ts";
 export { FolderList } from "./internal/widgets/folder-list.ts";
 export {
   IconGrid,
+  type IconGridFileTileOptions,
+  type IconGridIconTileOptions,
   type IconGridKeyInput,
   type IconGridPoint,
   type IconGridTileContext,
   type IconGridTileOptions,
 } from "./internal/widgets/icon-grid.ts";
-export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
 export {
   ListView,
   AUTO_VIRTUAL_ROWS,

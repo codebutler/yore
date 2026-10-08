@@ -1,0 +1,24 @@
+sdk/gui/internal/widgets/editor-chrome-widgets.ts
+  s_c05c3fcff01a51::t_7fd40cc9b8c0e6 3,14,17-23,205-207,253-269,325,327
+  s_c05c3fcff01a51::t_bd7c89636d0a54 15-16
+blog/2026-10-08-editor-controls-belong-to-the-toolkit.md
+  s_c05c3fcff01a51::t_2b5c29b480f345 86-93
+sdk/gui/internal/widgets/editor-chrome.test.ts
+  s_c05c3fcff01a51::t_202a8b57a2bdea 97-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc9daa0ccf8d22ed85a7cae1a257221d9aab2754",
+  "prompts": {},
+  "sessions": {
+    "s_c05c3fcff01a51": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118f7-8eb6-7f92-a9ff-a6903959cf86",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

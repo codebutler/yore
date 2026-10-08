@@ -1,0 +1,19 @@
+blog/2026-10-08-typed-paint-recipes.md
+  s_e44117de2462f0::t_e4f30e17018cfb 1-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "268442febefbb64b7c297517e623a700fb00066e",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

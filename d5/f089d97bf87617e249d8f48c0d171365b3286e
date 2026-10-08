@@ -1,0 +1,89 @@
+sdk/gui/seek-bar.ts
+  s_9d547eca3cfabe::t_afa0a0e21ad3f7 25-26
+sdk/gui/internal/widgets/camera-source.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 27
+sdk/gui/content.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 46
+apps/flick/video-backend.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 19
+sdk/gui/internal/widgets/media-player.test.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 7
+sdk/gui/internal/widgets/audio-player.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 6
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_420e1e5633cd0f 34-38,46-48,50-58,60-65,74-78,80-83,91-94,106-125
+  s_9d547eca3cfabe::t_42199fa6a2947b 2-18,22,26,28-29,32-33,39-40,45,49,66-73,79,84-87,90,95-105,132-133
+  s_9d547eca3cfabe::t_88d65b8db83b8e 1,19-21,23-25,27,30-31,41-44,59,88-89,126-131
+apps/chirp/view.ts
+  s_9d547eca3cfabe::t_420e1e5633cd0f 309-311
+  s_9d547eca3cfabe::t_e680ddf11da81b 24,314,591,596-598
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_9d547eca3cfabe::t_f541a89c8de4ff 1-7,25-56,63-90
+  s_9d547eca3cfabe::t_420e1e5633cd0f 8-24,57-62
+sdk/gui/internal/widgets/video-player.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 6
+sdk/gui/internal/widgets/media-player.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 3,12-16,25,27-28,31,50,52-54,63-70,74-81,142,147,152
+  s_9d547eca3cfabe::t_420e1e5633cd0f 51,71-73,82-83
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_9d547eca3cfabe::t_50d236f01e8d17 2333-2335,2338-2339,3260-3261,3268-3269
+  s_9d547eca3cfabe::t_420e1e5633cd0f 2336
+.claude/rules/gui-apps.md
+  s_9d547eca3cfabe::t_afa0a0e21ad3f7 869-870
+apps/archiver/view.ts
+  s_9d547eca3cfabe::t_e680ddf11da81b 14,292-300,341,343
+docs/wren/SIGNATURES.md
+  s_1cf87322f18567::t_c296225a4dc05d 477-484,489-492,496-499,513,519
+docs/wren/declarations/gui/content.wren
+  s_1cf87322f18567::t_3c60d768a60ea7 834-849,853-864,874-881,883-884,918-919,925-926
+sdk/platform/renderer/types.ts
+  s_9d547eca3cfabe::t_2647db4dd274ec 1136-1137
+sdk/wren/generated/designer/MediaControls.ts
+  s_1cf87322f18567::t_4f6eddcdbcbf1e 1-254
+sdk/wren/generated/designer/index.ts
+  s_1cf87322f18567::t_dafc65258b33cb 51,150
+sdk/wren/generated/gui/content/AudioPlayer.ts
+  s_e44117de2462f0::t_2b8bf4c834c87c 10
+sdk/wren/generated/gui/content/MediaControls.ts
+  s_e44117de2462f0::t_f740ee3edd8aa4 1-31
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_e44117de2462f0::t_9c28279e5733d3 4,18-25,39-48
+sdk/wren/generated/gui/content/VideoPlayer.ts
+  s_e44117de2462f0::t_9f9a232462fac4 11-12
+sdk/wren/generated/gui/content/host.ts
+  s_e44117de2462f0::t_a934904aba80ba 602-619,629-634,636,1121-1126
+sdk/wren/generated/gui/content/index.ts
+  s_e44117de2462f0::t_3dfa4dda0c58ab 10,77,140,150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5f089d97bf87617e249d8f48c0d171365b3286e",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

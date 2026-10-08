@@ -33,6 +33,8 @@ import {
   SplitView,
   Style,
   Text,
+  Color,
+  run,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
@@ -211,9 +213,16 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .flexNone()
         .opacity(0.6)
         .size(13);
-      const textEl = new Text(item.before).style("inline").grow();
-      const markEl = new Text(item.match).style("inline").background(accent(0.35)).rounded(2);
-      const afterEl = new Text(item.after).style("inline");
+      // One line of runs: the match marked in place, cut with an ellipsis.
+      const snippet = new Text(
+        item.before,
+        run(item.match).background(Color.accent, 0.35),
+        item.after,
+      )
+        .grow()
+        .minW(0)
+        .nowrap()
+        .ellipsis();
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
       // is a plain div with no focus/tabindex support in the toolkit.
@@ -234,7 +243,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .bindSelected(computed(() => searchCurrent.get() === item.k))
         .selectedStyle(new Style().background(accent(0.18)))
         .child(pageTag)
-        .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
+        .child(snippet)
         .onClick(() => h.onMatchClick(item.k));
       return row;
     },

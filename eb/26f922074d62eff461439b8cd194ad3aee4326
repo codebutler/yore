@@ -1,0 +1,167 @@
+docs/renderer-capability-matrix.md
+  s_14381e875138e7::t_b6345d64c68c4b 124,156,187
+sdk/platform/renderer/skia-rich-text.ts
+  s_14381e875138e7::t_b6345d64c68c4b 34,916-917,1042-1061
+  s_14381e875138e7::t_29d9e82a209ace 1062-1063
+sdk/wren/generated/gui/vector/index.ts
+  s_14381e875138e7::t_b6345d64c68c4b 5,7,26,28,48,53,55
+sdk/wren/generated/gui/styled-text/TextLinkState.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-19
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1,6,11,13-25,60-106,146-153,159-163,168,170-174,184-185,197-203,209,236-344
+sdk/wren/generated/gui/styled-text/TextRangeFormat.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-58
+scripts/renderer/native-desktop-inventory.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 443-444,453
+sdk/gui/styled-text.ts
+  s_14381e875138e7::t_b6345d64c68c4b 49-57
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_b6345d64c68c4b 95,258,1052,1054,1058,1060,1062,1064,1066,1070,1072,1074,1076,1083,1085,1093,1095,1097,1099,1101,1108,1110,1112,1169
+sdk/platform/renderer/vector-canvas-geometry.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-111
+sdk/platform/renderer/skia-painter.ts
+  s_14381e875138e7::t_b6345d64c68c4b 45,47,56,64-67,124-125,239-246,873-883
+docs/wren/declarations/gui/styled-text.wren
+  s_14381e875138e7::t_b6345d64c68c4b 109-196
+scripts/native/page-blocks-gpu.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 2-7,113-171
+  s_14381e875138e7::t_72c726acd0e36b 172-177
+sdk/wren/generated/gui/vector/VectorCanvasTextContent.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-18
+sdk/platform/renderer/skia-rich-document.ts
+  s_14381e875138e7::t_b6345d64c68c4b 34-37,95-99,108-118,248-249,271-277,289,304-305,317-318,336,338-341,348-349,370-378,403-461,466,524-526,694-695,697-701,714-715,717-721
+sdk/platform/native/skia/abi.h
+  s_14381e875138e7::t_b6345d64c68c4b 268-269,323-324
+sdk/platform/renderer/skia-rich-profile.ts
+  s_14381e875138e7::t_b6345d64c68c4b 45-51,153,155-168,394,396-458,466,488-493,510,557-626,628-685,695-696,706,717,723-789,915,917-933
+blog/feed.xml
+  s_14381e875138e7::t_b6345d64c68c4b 8-25,43-59
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-614
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_14381e875138e7::t_b6345d64c68c4b 3758-3762
+sdk/platform/renderer/skia-text.ts
+  s_14381e875138e7::t_b6345d64c68c4b 56-61,125-148,151
+  s_14381e875138e7::t_62273d66f0309e 149-150,152
+sdk/wren/generated/gui/styled-text/TextRangeState.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-28
+sdk/platform/renderer/rich-style-flow.ts
+  s_14381e875138e7::t_b6345d64c68c4b 58-65
+sdk/platform/native/skia/bindings.cc
+  s_14381e875138e7::t_b6345d64c68c4b 571-580,895-904,906-907
+  s_14381e875138e7::t_a6470cc0e8bbef 905
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 3-6,89,91-101,103-141,143-176,181,183-188,191-211
+sdk/platform/native/skia/vector-canvas.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-173
+sdk/platform/renderer/skia-capability-admission.ts
+  s_14381e875138e7::t_b6345d64c68c4b 18,33,48,295-297,299,389,398-400,408-414
+  s_14381e875138e7::t_8c113afd0e9382 415-416
+sdk/platform/renderer/fixtures/vector-canvas-scene.json
+  s_14381e875138e7::t_b6345d64c68c4b 1-196
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 214-215,221
+sdk/platform/native/skia/ffi.ts
+  s_14381e875138e7::t_b6345d64c68c4b 143,217,1026-1041,1067,1169-1171
+sdk/wren/generated/gui/styled-text/StyledTextState.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-25
+sdk/wren/generated/gui/vector/Vector.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-22
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-757
+docs/native-rich-text-editing.md
+  s_14381e875138e7::t_b6345d64c68c4b 3983-4024,4032-4033,4038-4039,4044
+docs/repros/page-blocks-fixture.ts
+  s_14381e875138e7::t_b6345d64c68c4b 36-60
+docs/wren/declarations/gui/vector.wren
+  s_14381e875138e7::t_b6345d64c68c4b 11-21,76-84,188-200
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 90-91,184-340
+sdk/platform/renderer/fixtures/vector-canvas-export.svg
+  s_14381e875138e7::t_b6345d64c68c4b 1-2
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-241
+sdk/platform/renderer/vector-canvas-svg.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-235
+sdk/wren/generated/gui/vector/VectorCanvasNode.ts
+  s_14381e875138e7::t_b6345d64c68c4b 6,60-61,97-100
+sdk/platform/renderer/vector-canvas-fonts.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-47
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_14381e875138e7::t_b6345d64c68c4b 83-87,89-96
+sdk/platform/renderer/skia-paragraph.ts
+  s_14381e875138e7::t_b6345d64c68c4b 4,51-57,476,505-512,983-1032,1216-1221,1578,1607-1613
+sdk/platform/theme-palette.ts
+  s_14381e875138e7::t_b6345d64c68c4b 227-259
+sdk/platform/renderer/dom/rich-text.ts
+  s_14381e875138e7::t_b6345d64c68c4b 11,1166-1185
+  s_14381e875138e7::t_23da55a5992613 1186-1187
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 48-57
+sdk/platform/renderer/rich-tab-target.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-81
+docs/repros/page-blocks.mjs
+  s_14381e875138e7::t_b6345d64c68c4b 9-14,26-31,38
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_b6345d64c68c4b 2776-2818,5274-5279,5298-5304,5342-5343
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 8,126-131
+  s_14381e875138e7::t_9e424a79c1eb62 132
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_b6345d64c68c4b 62,111,332-336,1317-1318,1863-1864,2211-2237,3178-3267,4383-4390
+sdk/platform/renderer/skia-api.ts
+  s_14381e875138e7::t_b6345d64c68c4b 123,369-371,395-400
+sdk/platform/renderer/rich-text-contract.ts
+  s_14381e875138e7::t_b6345d64c68c4b 320-323,336
+sdk/platform/renderer/rich-tab-target.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-54
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 25
+apps/burst/render.ts
+  s_14381e875138e7::t_b6345d64c68c4b 189-192,196,198
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_14381e875138e7::t_b6345d64c68c4b 9,239-248,383-386,407-409,414
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-666
+sdk/platform/renderer/rich-rendered-text.ts
+  s_14381e875138e7::t_b6345d64c68c4b 16-22,27-45,47-54,57-69,72-84
+sdk/platform/renderer/vector-canvas-fonts.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 1-16
+sdk/wren/generated/gui/vector/host.ts
+  s_14381e875138e7::t_b6345d64c68c4b 4-9,16,96-105
+apps/burst/render.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 2,4,49-68
+  s_14381e875138e7::t_725c01654c474e 69
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_14381e875138e7::t_b6345d64c68c4b 6-7,14,17-23,44-60,73,78,88,110,117-118,142-143,157,205-207,209-213,217-221,223-228
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_14381e875138e7::t_b6345d64c68c4b 132-172
+sdk/gui/vector.ts
+  s_14381e875138e7::t_b6345d64c68c4b 25-26
+blog/2026-10-07-vector-canvas-two-renderers.md
+  s_14381e875138e7::t_b6345d64c68c4b 1-176
+sdk/platform/renderer/skia-painter.test.ts
+  s_14381e875138e7::t_b6345d64c68c4b 12-13
+blog/2026-10-07-page-on-skia-tables.md
+  s_14381e875138e7::t_b6345d64c68c4b 1-86
+sdk/wren/generated/gui/styled-text/index.ts
+  s_14381e875138e7::t_b6345d64c68c4b 7-11,13,17-24
+apps/help/sdk-index.json
+  s_14381e875138e7::t_3dcd7d2e68db66 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb26f922074d62eff461439b8cd194ad3aee4326",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

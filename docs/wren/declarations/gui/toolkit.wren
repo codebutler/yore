@@ -3554,7 +3554,7 @@ class ScreenBounds {
 // opacity), a mix of two, a light/dark pair, or a fixed RGB.
 class ThemeColor {
   // The theme colour's name ("accent", "foreground", "window"…).
-  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "inherit" or Null
+  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "inherit" or Null
 
   // How opaque, from 0 to 1.
   opacity as Num or Null

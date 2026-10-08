@@ -13,9 +13,9 @@ import { Icon } from "./icon.ts";
  * @wren-category Status
  */
 export class Throbber extends Box {
-  /** Makes a throbber showing the glyph `icon`. */
   readonly #busy = signal(false);
 
+  /** Makes a throbber showing the glyph `icon`. */
   constructor(icon = "loader") {
     super("throbber");
     this.inlineFlex().justify("center");

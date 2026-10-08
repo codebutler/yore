@@ -1,0 +1,19 @@
+blog/2026-10-08-ordinary-behavior-without-a-browser.md
+  s_974468ca64f82c::t_6c17df22ec1e57 1-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1748881d17ac9ae0c810a97791426f69408ef963",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

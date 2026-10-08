@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/sheet.test.ts
+  s_c65124f72d8ac7::t_39dc65d93ecc47 234-259
+sdk/gui/internal/widgets/sheet.ts
+  s_c65124f72d8ac7::t_a47f5bd57e9ea5 311,1256,1266-1269
+  s_c65124f72d8ac7::t_79f3a17823d87a 1259-1265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "731b62dd21713ce2cb3756dd2f2c10f4cf5ab208",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

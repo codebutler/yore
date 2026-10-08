@@ -10,7 +10,7 @@ export function createBrowserUiServices(
   target: HTMLElement,
   bindings: {
     readonly fonts: UiEnvironmentServices["fonts"];
-    readonly keyboard: BrowserKeyboardBinding;
+    readonly keyboard: Pick<BrowserKeyboardBinding, "registrations" | "dispose">;
   },
 ): { services: UiEnvironmentServices; dispose(): void } {
   const document = target.ownerDocument;

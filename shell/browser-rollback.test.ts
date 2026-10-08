@@ -32,6 +32,7 @@ module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => { throw original; } });
 module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => {
   calls.push("identity");
@@ -80,6 +81,7 @@ module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (mode === "acquisition-error") throw failures[0];
   return { runtime: {}, dispose: async () => {

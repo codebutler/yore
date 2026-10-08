@@ -42,6 +42,7 @@ test("core roles expose explicit ordered fallback stacks", () => {
     "core-vt323",
     "core-noto-symbols",
     "core-monaspace-krypton",
+    "core-noto-symbols-2",
   ]);
   expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual([
     "core-monaspace-krypton",
@@ -52,6 +53,7 @@ test("core roles expose explicit ordered fallback stacks", () => {
     "core-vt323",
     "core-noto-symbols",
     "core-monaspace-krypton",
+    "core-noto-symbols-2",
   ]);
 });
 

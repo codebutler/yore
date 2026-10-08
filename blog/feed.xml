@@ -55,6 +55,24 @@
     <content type="text/markdown" src="2026-10-07-markdown-without-a-browser.md"/>
   </entry>
   <entry>
+    <title>The whole desktop in one canvas</title>
+    <id>2026-10-07-the-desktop-in-one-canvas</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-the-desktop-in-one-canvas.md"/>
+    <published>2026-10-07T20:47:35Z</published>
+    <updated>2026-10-07T20:47:35Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="canvaskit"/>
+    <category term="renderer"/>
+    <category term="native"/>
+    <category term="input"/>
+    <category term="fonts"/>
+    <category term="tooling"/>
+    <summary>`?renderer=skia` draws the browser desktop into a single CanvasKit canvas with the same Skia environment the native host uses. It painted on the first try; the interesting parts were a missing ⌘, a text field that lost track of its editor, and a crash screen for something that was never a crash.</summary>
+    <link rel="related" href="38eccec6-d98f-475c-8756-7485c54be1d1" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-the-desktop-in-one-canvas.md"/>
+  </entry>
+  <entry>
     <title>Lists, quotes and a superscript that counted twice</title>
     <id>2026-10-07-page-on-skia-blocks</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-blocks.md"/>

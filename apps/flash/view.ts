@@ -49,8 +49,10 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
   const hovered = signal(false);
   const store = createFlashStore();
   cx.window.own(() => store.dispose());
-  const status = signal("Browsing catalog");
-  effect(() => status.set(store.status.get()));
+  const playerStatus = signal("No movie loaded");
+  const status = computed(() =>
+    store.mode.get() === "catalog" ? store.status.get() : playerStatus.get(),
+  );
   const menubar = new Toolbar().children([
     new Button("File").look("tool").menu(opts.file),
     new Button("Movie").look("tool").menu(opts.movie),
@@ -205,7 +207,7 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
     console: player,
     openFiles,
     backToCatalog,
-    setStatus: (text) => status.set(text),
+    setStatus: (text) => playerStatus.set(text),
   };
 }
 export function buildFlashView(window: Window, opts: FlashViewOpts): FlashView {

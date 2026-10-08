@@ -4085,6 +4085,47 @@ offset so it fails once the patch lands.
   own height; the native toolbar's Selects still lack their frame and caret
   padding (box 6).
 
+## Exports, counts and the document window (step 3d)
+
+- **Node tree and styled blocks are renderer-neutral.** `rich-html-nodes.ts`
+  builds `getNodes`'s plain data from the admitted tree (per-node HTML from
+  the shared codec), and `rich-text-blocks-read.ts` reads styled blocks from
+  those nodes. The DOM renderer's `read-document` now goes through the same
+  reader. Its old CSSOM reader dropped colours (it never read
+  `data-yore-text-color`, and `parseColor` knew no colour names), so a
+  document's colours and highlights now survive `getDocument` in both.
+  Native nodes carry the saved markup; the browser's carry its display
+  projection's `style="color: …"` too, a difference nothing reads (Markdown
+  uses only `href`/`alt`/`src` and SVG `outerHTML`).
+- **Standalone HTML** (`rich-standalone-html.ts`): every
+  `data-yore-text-color` is written as the colour it paints now, in CSS's
+  computed form, and the attribute dropped, as the browser's export does.
+- **PDF**: the laid-out document drawn at 2x on white, cut into letter
+  pages with the browser export's geometry (`pdf-image-pages.ts`: 36pt
+  margins, page-wide slices), each page a native JPEG (`ys_image_jpeg`, new
+  in the binding) written by a small PDF writer; one page is drawn per task.
+  The browser's own PDF is wrong (see box 6): html2canvas loses the
+  shadow-root styles (a sans face, no padding, doubled spacing).
+- **Parity**: on `PAGE_EXPORT_FIXTURE`, Markdown, styled blocks and
+  standalone HTML match browser Page byte for byte (light scheme;
+  `docs/repros/page-exports.browser.json`, `runExports`).
+- **Counts** (box 6): the browser counted a document before its window had
+  rendered, where `innerText` is `textContent` and drops every block break —
+  14 words for the 29-word blocks fixture. Both renderers now read a shared
+  document's rendered text from its presented tree with the HTML standard's
+  innerText algorithm (`rich-rendered-text.ts`), which now reads embedded art
+  as Chromium does (an image adds nothing; each SVG `text` is a block). It
+  equals Chromium's `innerText` on every fixture and all 30 FancyText styles.
+- **Document window natively** (`page-document-gpu.test.ts`): autosave, a
+  named version and Revert, the titlebar document menu, a rename the window
+  follows, an edited draft's close prompt (Cancel keeps it, Delete closes it
+  and tears its editor down). Native menus spelled `Ctrl+Z` on a Mac: the
+  native desktop now sets the shortcut platform as the browser shell does.
+- **Print is not available natively**: the native desktop has no print host
+  (`printWidget`), so Page's Print… throws "Skia print requires a
+  presentation host". Where a native Print should go — the macOS print
+  dialog, a PDF, or a Yore printer — is Eric's call.
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4101,11 +4142,11 @@ branches from main (or stacked on the open step), one PR per step.
 |---|---|
 | 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
 | 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Left: drag and drop of text/files (new for both renderers). |
-| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf (embed commands done in 3c). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
+| 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label — the Select recipe's frame and padding are DOM CSS only; Skia find-bar Input fields without frames; native caret beside a tall object spans the line box). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
-| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
+| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Left: Skia Select caret over label — the Select recipe's frame and padding are DOM CSS only; Skia find-bar Input fields without frames; native caret beside a tall object spans the line box. Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
 | 8 Shipped | #1488, #1489, #1524, #1530, #1535 merged. |
 
 **How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`

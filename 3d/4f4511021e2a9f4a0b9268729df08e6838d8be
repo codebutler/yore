@@ -1,0 +1,22 @@
+docs/native-desktop-inventory-review.json
+  s_9d547eca3cfabe::t_c81dbb0f105a45 15-16,39-45,231-262
+  s_9d547eca3cfabe::t_f49fa3cb232259 263-265
+blog/2026-10-08-media-controls-belong-to-the-toolkit.md
+  s_9d547eca3cfabe::t_c4b13b283c7a63 50-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d4f4511021e2a9f4a0b9268729df08e6838d8be",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { richRenderedText } from "../rich-rendered-text.ts";
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
@@ -1030,6 +1031,12 @@ export class RichTextSurface {
   /** The RENDERED text (`innerText`) — what word/character counts and the
    *  awareness payload are computed from. NOT the offset space. */
   plainText(): string {
+    // A shared document is read from its presented tree with the HTML
+    // standard's innerText algorithm, which `innerText` itself only follows
+    // while the editor is rendered: Page counts while its window is still
+    // hidden, where `innerText` is `textContent` and drops every block break.
+    if (this.sharedOwned)
+      return richRenderedText(this.sharedSnapshot().presentation.root, isRichEmbed);
     return this.editor.innerText || "";
   }
 

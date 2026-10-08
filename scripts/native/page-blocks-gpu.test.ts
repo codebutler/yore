@@ -361,6 +361,15 @@ gpu(
         JSON.parse(JSON.stringify(toRichTextBlocks(page.surface.getDocument().blocks))),
       ).toEqual(browser.blocks);
       expect(await page.surface.checkpointStandaloneHtml()).toBe(browser.standalone);
+      // The status bar counts the rendered text as browser Page now does:
+      // 22 words, 97 chars (an image adds nothing, FancyText its words).
+      const status: string[] = [];
+      for (const tree of j.trees())
+        tree.scene.walk((node) => {
+          const text = (node.state.content as { text?: unknown }).text;
+          if (typeof text === "string" && /^\d+ (words?|chars?)$/.test(text)) status.push(text);
+        });
+      expect(status).toEqual(["22 words", "97 chars"]);
 
       // PDF: the document as the editor lays it out, at 2x, cut into letter
       // pages the way the browser export cuts its picture.

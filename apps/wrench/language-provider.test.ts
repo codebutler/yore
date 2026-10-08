@@ -119,7 +119,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       formId: "f_book",
       controlId: "c_names",
     });
-    expect(names.hover?.text).toBe("Book.names: ListBox");
+    expect(names.hover?.text).toBe("Book.names: ListView");
     expect(names.members).toEqual(
       expect.arrayContaining(["options", "selectedIndex", "selectedOption"]),
     );

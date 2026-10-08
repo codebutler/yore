@@ -155,12 +155,12 @@ describe("Wrench collaboration — sync", () => {
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
     const { host, peer } = session();
-    const list = place(form(host), "ListBox");
+    const list = place(form(host), "ListView");
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "listBox1").props.draggable).toBe(true);
-    expect(control(form(peer), "listBox1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "listView1").props.draggable).toBe(true);
+    expect(control(form(peer), "listView1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);
@@ -169,12 +169,12 @@ describe("Wrench collaboration — sync", () => {
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
     const { host, peer } = session();
-    const list = place(form(host), "ListBox");
+    const list = place(form(host), "ListView");
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "listBox1").props.draggable).toBe(true);
-    expect(control(form(peer), "listBox1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "listView1").props.draggable).toBe(true);
+    expect(control(form(peer), "listView1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);

@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_inbox
-        type: ListBox
+        type: ListView
         name: inbox
         x: 10
         y: 10

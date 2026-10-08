@@ -34,7 +34,7 @@ const CONTROLS = [
   { id: "c_btn", name: "button1", type: "Button" },
   { id: "c_txt", name: "input1", type: "Input" },
   { id: "c_lbl", name: "text1", type: "Text" },
-  { id: "c_lst", name: "listBox1", type: "ListBox" },
+  { id: "c_lst", name: "listView1", type: "ListView" },
 ];
 const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
 
@@ -43,7 +43,7 @@ function boot1(userConstructor = false, handlers: BootHandler[] = []): string {
   return bootSource([{ id: "f_1", name: "Form1", userConstructor, handlers, objects: CONTROLS }]);
 }
 
-/** Form1 with button1, input1, text1 and listBox1, running `code` — booted
+/** Form1 with button1, input1, text1 and listView1, running `code` — booted
  *  the way runtime.ts boots it, over test-run's host (the real controls). */
 function project(code: string): ProjectDoc {
   let p = blankProject();
@@ -71,7 +71,7 @@ describe("prelude source", () => {
       ["button1", "c_btn"],
       ["input1", "c_txt"],
       ["text1", "c_lbl"],
-      ["listBox1", "c_lst"],
+      ["listView1", "c_lst"],
     ])
       expect(src).toContain(`  ${name} { WrenchForms_.own_(this, "${id}") }`);
     // It wraps Wrench's lifecycle around the toolkit Form it adopts.
@@ -118,11 +118,11 @@ describe("prelude source", () => {
       { type: "Click" },
     ]);
     // F17: a drop is its widget's DropSample, built from its fields.
-    const list: ObjectRef = { __ref: ["ListBox", "h_2"] };
+    const list: ObjectRef = { __ref: ["ListView", "h_2"] };
     expect(
       eventSource(
         "f_1",
-        { method: "listBox1_Drop", arity: 1 },
+        { method: "listView1_Drop", arity: 1 },
         {
           type: "Drop",
           sample_: "DropSample",
@@ -130,7 +130,7 @@ describe("prelude source", () => {
         },
       ),
     ).toBe(
-      'WrenchHost_.run_("f_1", "listBox1_Drop", 1, {"type": "Drop", "sample_": "DropSample", "fields_": {"x": 3, "y": 4, "dragSource": {"__ref": ["Button", "h_1"]}, "data": null, "paths": ["/a"], "source": {"__ref": ["ListBox", "h_2"]}}})',
+      'WrenchHost_.run_("f_1", "listView1_Drop", 1, {"type": "Drop", "sample_": "DropSample", "fields_": {"x": 3, "y": 4, "dragSource": {"__ref": ["Button", "h_1"]}, "data": null, "paths": ["/a"], "source": {"__ref": ["ListView", "h_2"]}}})',
     );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
@@ -225,9 +225,9 @@ class Form1 is Form {
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
     );
-    run.type("listBox1", "tag", "start");
+    run.type("listView1", "tag", "start");
     expect(
-      await run.vm.interpret(`var list = Forms.Form1.listBox1
+      await run.vm.interpret(`var list = Forms.Form1.listView1
 System.print([list.getOptionCount(), list.selectedIndex, list.selectedOption])
 list.options = ["pear", "fig"]
 list.addOption("apple")
@@ -256,7 +256,7 @@ System.print(list.tag["row"])`),
         "",
       ].join("\n"),
     );
-    expect(run.get("listBox1", "options")).toBe("pear\nfig\napple");
+    expect(run.get("listView1", "options")).toBe("pear\nfig\napple");
     run.vm.dispose();
   });
 

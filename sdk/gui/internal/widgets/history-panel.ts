@@ -33,7 +33,7 @@ import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Notice } from "./notice.ts";
-import { SelectList, type SelectListItem } from "./select-list.ts";
+import { type ListViewItem, ListView } from "./list-view.ts";
 import { foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -130,7 +130,7 @@ function note(text: string): Text {
   return new Text(text).size(13).padX(10).padY(4).foreground(foregroundColor(0.6));
 }
 
-type SavedRow = SelectListItem<string> & { readonly version?: number; readonly session?: string };
+type SavedRow = ListViewItem<string> & { readonly version?: number; readonly session?: string };
 
 export class HistoryPanel extends Box {
   readonly #preview = new Box().flexCol().minH(0).maxH(160).scrollY();
@@ -144,7 +144,7 @@ export class HistoryPanel extends Box {
     const pickedRow = signal<string | null>(null);
 
     // ── Now ──
-    const steps = computed<readonly SelectListItem<string>[]>(() => {
+    const steps = computed<readonly ListViewItem<string>[]>(() => {
       const t = timeline.get();
       const start: HistoryTimelineStep = t.reset ?? { id: 0, label: HISTORY_START_LABEL };
       return [
@@ -167,7 +167,7 @@ export class HistoryPanel extends Box {
       return step ? stepRow(step.id) : BASE_ROW;
     });
     const stepList = widgetKernel(
-      new SelectList<string>()
+      new ListView<string>()
         .bindRows(steps)
         .bindValue(currentStep)
         .onChange((id) => {
@@ -235,7 +235,7 @@ export class HistoryPanel extends Box {
       return rows.find((r) => r.version === vid)?.id ?? NONE;
     });
     const savedList = widgetKernel(
-      new SelectList<string>()
+      new ListView<string>()
         .bindRows(savedRows)
         .bindValue(currentSaved)
         .onChange((id) => {

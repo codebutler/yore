@@ -2767,9 +2767,8 @@ try {
     identities: true,
     updatedLabel: "Item 0 updated",
     scrollPreserved: true,
-    clickSelection: ["item-199", "item-198", "item-197"],
-    ariaSelected: 3,
-    keyboardSelection: ["item-199"],
+    clickSelection: ["item-199", "item-197"],
+    ariaSelected: 1,
     focused: true,
   });
   assert.deepEqual(result.tooltip, {
@@ -3102,29 +3101,31 @@ try {
   const virtualInitial = await page.evaluate(() => window.__retainedVirtualListContract());
   assert.equal(virtualInitial.spacerHeight, 24_000);
   const virtualHost = page.locator("#retained-virtual-list-contract-host");
-  const virtualList = virtualHost.getByRole("list");
+  const virtualList = virtualHost.getByRole("listbox");
   await page.waitForFunction(() => {
     const list = window.__retainedVirtualList;
     const range = list?.visibleRange();
     return range && range.start === 0 && range.end <= 12;
   });
-  const initialVirtualCount = await virtualHost.getByRole("listitem").count();
+  const initialVirtualCount = await virtualHost.getByRole("option").count();
   assert.ok(initialVirtualCount >= 9 && initialVirtualCount <= 12);
   await page.evaluate(() => window.__retainedVirtualCapture("Library row 2"));
   await virtualList.hover();
   await page.mouse.wheel(0, 72);
   await page.waitForFunction(
     () =>
-      document.querySelector('#retained-virtual-list-contract-host [role="list"]')?.scrollTop > 0,
+      document.querySelector('#retained-virtual-list-contract-host [role="listbox"]')?.scrollTop >
+      0,
   );
   assert.equal(await page.evaluate(() => window.__retainedVirtualIdentity("Library row 2")), true);
-  await virtualHost.getByRole("listitem").filter({ hasText: "Library row 4" }).click();
+  await page.evaluate(() => window.__retainedVirtualPress("Library row 4"));
   await page.evaluate(() => window.__retainedVirtualList.scrollToIndex(500));
   await virtualHost.getByText("501. Library row 500", { exact: true }).waitFor();
-  const jumpedCount = await virtualHost.getByRole("listitem").count();
+  const jumpedCount = await virtualHost.getByRole("option").count();
   assert.ok(jumpedCount >= 9 && jumpedCount <= 14);
   assert.ok((await virtualList.evaluate((element) => element.scrollTop)) >= 11_900);
-  await page.evaluate(() => window.__retainedVirtualCapture("Library row 500"));
+  // A changed item is a new row; its neighbour keeps its row.
+  await page.evaluate(() => window.__retainedVirtualCapture("Library row 501"));
   await page.evaluate(() => {
     const next = window.__retainedVirtualItems.get().slice();
     next[500] = { ...next[500], label: "Updated library row 500" };
@@ -3132,7 +3133,7 @@ try {
   });
   await virtualHost.getByText("501. Updated library row 500", { exact: true }).waitFor();
   assert.equal(
-    await page.evaluate(() => window.__retainedVirtualIdentity("Updated library row 500")),
+    await page.evaluate(() => window.__retainedVirtualIdentity("Library row 501")),
     true,
   );
   const virtualState = await page.evaluate(() => ({

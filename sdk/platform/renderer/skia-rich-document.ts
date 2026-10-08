@@ -35,6 +35,10 @@ export interface RichParagraphPlan {
   readonly collapseEmpty?: boolean;
   readonly insetLeft: number;
   readonly insetRight: number;
+  /** The paragraph's box width, when it is not the document's less the
+   * insets: a table cell past the editor's right edge (a table whose columns'
+   * min-content widths do not fit overflows, as in the browser). */
+  readonly boxWidth?: number;
   /** Inline highlights, painted behind their runs' glyphs only (the font's
    * ascent to descent, as the browser paints an inline box's background). */
   readonly backgrounds?: readonly RichParagraphBackground[];
@@ -116,6 +120,9 @@ export interface RichArrangement {
   readonly areas?: readonly (AreaRect | null)[];
   /** The embedded objects, in document order. */
   readonly objects?: readonly RichObjectBox[];
+  /** How far right the arranged content reaches (a table wider than the
+   * document), for the scrollable width. */
+  readonly width?: number;
 }
 
 interface Block {
@@ -269,6 +276,8 @@ export class SkiaRichDocument {
     )
       throw new Error("Rich layout plans do not match the document source");
     const capturedMissing = Object.freeze([...missingFamilies]);
+    const boxWidth = (plan: RichParagraphPlan) =>
+      plan.boxWidth ?? Math.max(0, width - plan.insetLeft - plan.insetRight);
     const captured = plans.map((plan) => ({
       ...plan,
       style: {
@@ -291,9 +300,13 @@ export class SkiaRichDocument {
     }));
     for (const plan of captured) {
       if (
-        [plan.gapBefore, plan.gapAfter ?? 0, plan.insetLeft, plan.insetRight].some(
-          (value) => !Number.isFinite(value) || value < 0,
-        )
+        [
+          plan.gapBefore,
+          plan.gapAfter ?? 0,
+          plan.insetLeft,
+          plan.insetRight,
+          plan.boxWidth ?? 0,
+        ].some((value) => !Number.isFinite(value) || value < 0)
       )
         throw new RangeError("Invalid rich paragraph placement");
     }
@@ -305,7 +318,7 @@ export class SkiaRichDocument {
           text,
           plan.source,
           plan.style,
-          Math.max(0, width - plan.insetLeft - plan.insetRight),
+          boxWidth(plan),
           plan.color,
           plan.ranges,
           paint,
@@ -324,6 +337,7 @@ export class SkiaRichDocument {
       let height: number;
       let areas: readonly (AreaRect | null)[] = [];
       let objects: readonly RichObjectBox[] = [];
+      let arranged = 0;
       if (arrange) {
         const reshape = async (index: number, bands: readonly WrapBand[]) => {
           const { plan, paragraph: old } = shaped[index];
@@ -331,7 +345,7 @@ export class SkiaRichDocument {
             text,
             plan.source,
             plan.style,
-            Math.max(0, width - plan.insetLeft - plan.insetRight),
+            boxWidth(plan),
             plan.color,
             plan.ranges,
             paint,
@@ -358,6 +372,7 @@ export class SkiaRichDocument {
         tops = [...arrangement.tops];
         areas = arrangement.areas ?? [];
         objects = arrangement.objects ?? [];
+        arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
         heights = shaped.map(({ paragraph }, index) =>
           arrangement.lineBoxes[index] ? paragraph.height : 0,
         );
@@ -375,16 +390,19 @@ export class SkiaRichDocument {
         }
         height = top;
       }
-      let contentWidth = width;
+      let contentWidth = Math.max(width, arranged);
       const blocks = shaped.map(({ paragraph, plan }, index) => {
-        contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
+        contentWidth = Math.max(
+          contentWidth,
+          plan.insetLeft + Math.max(paragraph.width, boxWidth(plan)) + plan.insetRight,
+        );
         return {
           paragraph,
           left: plan.insetLeft,
           top: tops[index],
           end: plan.source.length,
           height: heights[index],
-          width: Math.max(0, width - plan.insetLeft - plan.insetRight),
+          width: boxWidth(plan),
           area: areas[index] ?? null,
         };
       });
@@ -736,9 +754,14 @@ export class SkiaRichDocument {
   ): void {
     this.#check();
     this.#drawPaints(kit, canvas, x, y, viewport, "background");
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
     for (const block of this.blocks) {
-      if (block.top > viewport.bottom) break;
-      if (block.height > 0 && block.top + block.height >= viewport.top)
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
         block.paragraph.drawBackground(kit, canvas, x + block.left, y + block.top);
     }
   }
@@ -751,9 +774,14 @@ export class SkiaRichDocument {
     kit?: SkiaApi,
   ): void {
     this.#check();
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
     for (const block of this.blocks) {
-      if (block.top > viewport.bottom) break;
-      if (block.height > 0 && block.top + block.height >= viewport.top)
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
         block.paragraph.draw(canvas, x + block.left, y + block.top);
     }
     if (this.paints.length) {

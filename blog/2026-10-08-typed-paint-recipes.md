@@ -3,6 +3,7 @@ title: "Plain boxes, one shade off: moving paint recipes out of CSS"
 date: 2026-10-08T00:40:14Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1553
 tags: [renderer, skia, css, toolkit, refactor]
 summary: >
   Forty recipes (Select, Input, the Start button, the card table, the LCD toy) were

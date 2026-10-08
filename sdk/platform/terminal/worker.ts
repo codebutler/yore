@@ -60,6 +60,10 @@ scope.onmessage = ({ data: message }) => {
   } else if (model) {
     try {
       model.input(data);
+      // A grid frame acknowledges all preceding inputs. Operations that do
+      // not redraw still need an acknowledgement before a local key may pass
+      // them (for example, Enter following a committed text or paste event).
+      if (!scheduled) emit({ type: "processed", serial });
     } catch (error) {
       emit({ type: "error", message: String(error) });
     }

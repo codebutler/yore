@@ -9,6 +9,7 @@ afterEach(async () => {
 });
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { acquireTerminalSession } from "./session.ts";
+import { loadTerminalKeyEncoder } from "./key-encoder.ts";
 import type { TerminalSurfaceEvents } from "./events.ts";
 const colors = { foreground: 0, background: 0xffffff, cursor: 0, palette: [] };
 const until = async (ready: () => boolean) => {
@@ -110,4 +111,61 @@ test("host shutdown retires the terminal worker and reports its loss once", asyn
     await Promise.resolve();
   }
   expect(lease.session.grid).toBeNull();
+});
+
+test("local key encoding cannot overtake queued committed text or paste", async () => {
+  const encoder = await loadTerminalKeyEncoder();
+  encoder.dispose();
+  const data: string[] = [];
+  const lease = acquireTerminalSession(
+    Symbol(),
+    { mode: "interactive" },
+    events(data),
+    () => {},
+    colors,
+  );
+  const enter = {
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    keyCode: 13,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: true,
+    composing: false,
+  } as const;
+  try {
+    await until(() => !!lease.session.grid);
+    // Prove the fast path is active before exercising its ordering barrier.
+    lease.session.send({ type: "key", key: enter });
+    expect(data).toEqual(["\r"]);
+    data.length = 0;
+    lease.session.send({ type: "text", text: "committed", paste: false });
+    lease.session.send({ type: "key", key: enter });
+    lease.session.send({ type: "text", text: "pasted", paste: true });
+    lease.session.send({ type: "key", key: enter });
+    await until(() => data.length === 4);
+    expect(data).toEqual(["committed", "\r", "pasted", "\r"]);
+    // A nonpainting operation must acknowledge completion too, or the fast
+    // path would stay disabled indefinitely in a terminal with echo disabled.
+    lease.session.send({ type: "focus", focused: true });
+    await new Promise<void>((resolve) => {
+      const processed = ({ data: event }: MessageEvent) => {
+        if (event.type !== "processed") return;
+        lease.session.worker.removeEventListener("message", processed);
+        resolve();
+      };
+      lease.session.worker.addEventListener("message", processed);
+    });
+    data.length = 0;
+    lease.session.send({ type: "key", key: enter });
+    expect(data).toEqual(["\r"]);
+  } finally {
+    lease.release();
+    await Promise.resolve();
+  }
 });

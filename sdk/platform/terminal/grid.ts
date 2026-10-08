@@ -119,6 +119,7 @@ export type TerminalInput =
       readonly ctrl: boolean;
     };
 export type TerminalOutput =
+  | { readonly type: "processed"; readonly serial: number }
   | {
       readonly type: "grid";
       readonly serial: number;

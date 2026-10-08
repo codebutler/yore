@@ -36,6 +36,7 @@ export class TerminalSession {
   #serial = 0;
   #written = 0;
   #observed = 0;
+  #processed = 0;
   #ready = false;
   #disposed = false;
   #failed = false;
@@ -70,7 +71,13 @@ export class TerminalSession {
   }
   send(input: TerminalInput) {
     if (this.#disposed || this.#failed) return;
-    if (input.type === "key" && this.#encoder && this.grid && this.#observed >= this.#written) {
+    if (
+      input.type === "key" &&
+      this.#encoder &&
+      this.grid &&
+      this.#observed >= this.#written &&
+      this.#processed >= this.#serial
+    ) {
       const bytes = this.#encoder.encode(input.key, this.grid.keyModes);
       if (bytes.length) {
         if (this.grid.selection || this.grid.top !== this.grid.scrollback)
@@ -104,6 +111,7 @@ export class TerminalSession {
       case "grid": {
         // Resize commands may already be queued. Do not publish geometry from an older frame.
         this.#observed = event.serial;
+        this.#processed = event.serial;
         for (const line of event.lines) this.#lines[line.row] = line.cells;
         this.#lines.length = event.grid.rows;
         for (const image of event.images) this.#images.set(image.id, image);
@@ -140,6 +148,9 @@ export class TerminalSession {
         }
         break;
       }
+      case "processed":
+        this.#processed = event.serial;
+        break;
       case "data":
         e.onData(event.bytes);
         break;

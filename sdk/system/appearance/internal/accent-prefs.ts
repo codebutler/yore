@@ -27,10 +27,10 @@ import {
 } from "../../../platform/storage.ts";
 import { applyShellAccent } from "../../../platform/renderer/dom/theme.ts";
 
-import type { AccentId } from "../../../platform/theme-palette.ts";
+import { ACCENT_IDS, themeAccent, type AccentId } from "../../../platform/theme-palette.ts";
 export type { AccentId } from "../../../platform/theme-palette.ts";
 
-export const DEFAULT_ACCENT: AccentId = "blue";
+export const DEFAULT_ACCENT: AccentId = themeAccent(null);
 
 /** localStorage key — MUST match the string boot.js reads. */
 export const ACCENT_KEY = "yore.accent";
@@ -43,26 +43,30 @@ export interface AccentSwatch {
 }
 
 // Swatch fills are the picker UI, not the live tokens — theme-palette.ts owns
-// --c-accent / --c-fg / --c-bg and the --bg-* surfaces per id. Keep this id
-// list in sync with that file.
-export const ACCENT_SWATCHES: readonly AccentSwatch[] = [
-  { id: "blue", label: "Blue", rgb: [50, 105, 195] },
-  { id: "purple", label: "Purple", rgb: [140, 75, 195] },
-  { id: "pink", label: "Pink", rgb: [220, 75, 140] },
-  { id: "red", label: "Red", rgb: [200, 55, 55] },
-  { id: "orange", label: "Orange", rgb: [220, 125, 40] },
-  { id: "yellow", label: "Yellow", rgb: [220, 185, 40] },
-  { id: "green", label: "Green", rgb: [45, 155, 80] },
-  { id: "gray", label: "Gray", rgb: [125, 130, 140] },
-];
+// the accent ids and --c-accent / --c-fg / --c-bg and the --bg-* surfaces per
+// id. Keyed by AccentId, so a palette id without a swatch fails to compile.
+const SWATCHES: Readonly<Record<AccentId, Omit<AccentSwatch, "id">>> = {
+  blue: { label: "Blue", rgb: [50, 105, 195] },
+  purple: { label: "Purple", rgb: [140, 75, 195] },
+  pink: { label: "Pink", rgb: [220, 75, 140] },
+  red: { label: "Red", rgb: [200, 55, 55] },
+  orange: { label: "Orange", rgb: [220, 125, 40] },
+  yellow: { label: "Yellow", rgb: [220, 185, 40] },
+  green: { label: "Green", rgb: [45, 155, 80] },
+  gray: { label: "Gray", rgb: [125, 130, 140] },
+};
 
-const IDS = new Set<string>(ACCENT_SWATCHES.map((s) => s.id));
+/** The picker's swatches, in the palette's order. */
+export const ACCENT_SWATCHES: readonly AccentSwatch[] = ACCENT_IDS.map((id) => ({
+  id,
+  ...SWATCHES[id],
+}));
 
 let cached: AccentId | undefined;
 
+/** A stored or requested id as an accent; anything unknown is the default. */
 export function parseAccentId(value: string | null | undefined): AccentId {
-  if (value && IDS.has(value)) return value as AccentId;
-  return DEFAULT_ACCENT;
+  return themeAccent(value ?? null);
 }
 
 function load(): AccentId {

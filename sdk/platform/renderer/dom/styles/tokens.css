@@ -25,7 +25,7 @@
   --z-game:        10000;
   /* Boot curtain (css/boot-session.css).
      Dialogs sit above the curtain (distinct band, no DOM-order reliance);
-     the screensaver + BSOD deliberately paint above an open dialog (a
+     the screensaver deliberately paints above an open dialog (a
      full-screen takeover always wins), so --z-saver jumps well past
      --z-dialog rather than sitting near --z-vignette. */
   --z-curtain:    100000;
@@ -33,4 +33,5 @@
   --z-saver:      100600;
   --z-lock:       100700;
   --z-menu:       110000;
+  --z-crash:      120000;
 }

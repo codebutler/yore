@@ -1,0 +1,19 @@
+blog/2026-10-08-typed-paint-recipes.md
+  s_1cf87322f18567::t_559758b34b1571 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "366183d879822e246b38a97110dd8f81f9aa94b5",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

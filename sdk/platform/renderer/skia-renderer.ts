@@ -1,3 +1,4 @@
+import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -455,6 +456,49 @@ export class SkiaTree {
           ? (session, offset) => this.inputs.prepareEditingPointer!(id, session, offset)
           : undefined,
       );
+      if (this.scene.get(id).kind === "code-editor") {
+        surface.onChrome = (chrome) => {
+          const project = (bounds: CodeEditorBounds) =>
+            this.editorFrame(id, {
+              ...bounds,
+              width: bounds.right - bounds.left,
+              height: bounds.bottom - bounds.top,
+            });
+          let space: CodeEditorBounds = project(chrome.space);
+          if (this.scene.get(id).state.content.codeEditor?.commandLine) {
+            for (
+              let parent = this.scene.get(id).parent;
+              parent !== null;
+              parent = this.scene.get(parent).parent
+            ) {
+              const pane = this.scene.get(parent);
+              if (pane.state.layout.overflowY && pane.state.layout.overflowY !== "visible") {
+                const rect = this.layout.get(parent).rect;
+                space = {
+                  left: rect.left + this.left,
+                  right: rect.right + this.left,
+                  top: rect.top + this.top,
+                  bottom: rect.bottom + this.top,
+                };
+                break;
+              }
+            }
+          }
+          this.events({
+            type: "code-editor-chrome",
+            id,
+            chrome: {
+              ...chrome,
+              space,
+              caret: project(chrome.caret),
+              signature: chrome.signature ? project(chrome.signature) : null,
+              tip: chrome.tip ? project(chrome.tip) : null,
+            },
+          });
+        };
+        surface.onHoverPosition = (offset) =>
+          this.events({ type: "code-editor-hover-position", id, offset });
+      }
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);
     }
@@ -4925,14 +4969,10 @@ export class SkiaWidgetRenderer
   editingTarget(): { composing: boolean; caret: Rect | null; multiline: boolean } | null {
     const target = this.#focusedEditor();
     if (target) {
-      const view = target.editor.apply({ type: "read" });
       return {
         composing: target.editor.composing,
         caret: target.tree.editorCaret(target.id),
-        multiline:
-          target.tree.scene.get(target.id).kind !== "text-field" &&
-          !view.search.field &&
-          !view.goToLine,
+        multiline: target.tree.scene.get(target.id).kind !== "text-field",
       };
     }
     const rich = this.#focusedRichText();
@@ -5139,9 +5179,7 @@ export class SkiaWidgetRenderer
         const host = tree.target.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
         editor.dispatchInput(() => {
-          const view = editor.apply({ type: "read" });
-          // Search/line fields remain editable in a read-only document.
-          if (key !== "c" && editor.readOnly && !view.search.field && !view.goToLine) return;
+          if (key !== "c" && editor.readOnly) return;
           if (key === "v") {
             const text = host.readClipboard();
             if (text !== null) editor.apply({ type: "text", text, label: "Paste" });

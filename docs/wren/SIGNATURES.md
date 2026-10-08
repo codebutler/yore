@@ -3857,7 +3857,10 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 
 - `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
 - `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `anchor(_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
+- `anchor(_,_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds, boundary as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
 - `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
+- `close(_)` → `gui/toolkit.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
 ## SplitView (class is Box, import "gui/toolkit")
@@ -4497,6 +4500,7 @@ What a Listbox's Dismiss event carries.
 
 What a Popover's Dismiss event carries.
 
+- `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Tools (service, import "gui/tools")

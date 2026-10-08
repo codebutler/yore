@@ -1,0 +1,27 @@
+sdk/platform/terminal/session.test.ts
+  s_be2b5b85501504::t_7172ef39912d10 12,115-127,140-170
+  s_be2b5b85501504::t_7b4d6f690e8080 128-139
+  s_be2b5b85501504::t_7305fd057e5019 171
+sdk/platform/terminal/session.ts
+  s_be2b5b85501504::t_5ca0bb94c58292 39,74-80,114,151-153
+sdk/platform/terminal/grid.ts
+  s_be2b5b85501504::t_5a2e8deb224808 122
+sdk/platform/terminal/worker.ts
+  s_be2b5b85501504::t_3626acdcce1405 63-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a95ee03820f2e6f0d30a7fe209e1f0d8e094200",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

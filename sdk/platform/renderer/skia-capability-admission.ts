@@ -234,10 +234,10 @@ export type SkiaRecipeDisposition = "realized" | "structural" | "unrealized";
 
 export const SKIA_RECIPE_DISPOSITION = {
   plain: "structural",
-  link: "structural", // color: inherit
-  window: "structural", // box-sizing: border-box
-  "list-row": "structural", // box-sizing: border-box
-  "scroll-region": "structural", // position: relative
+  link: "realized", // typed defaults: color: inherit
+  window: "realized", // typed defaults: box-sizing: border-box
+  "list-row": "realized", // typed defaults: box-sizing: border-box
+  "scroll-region": "realized", // typed defaults: position: relative
   "bare-input": "structural", // no rules
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
   toolbar: "realized",
@@ -261,28 +261,28 @@ export const SKIA_RECIPE_DISPOSITION = {
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
-  input: "unrealized",
-  select: "unrealized",
-  listbox: "unrealized",
-  "taskbar-start": "unrealized",
-  throbber: "unrealized",
+  input: "realized",
+  select: "realized",
+  listbox: "realized",
+  "taskbar-start": "realized",
+  throbber: "realized",
   "paper-window": "unrealized",
   "ruled-note": "unrealized",
   "empty-state": "unrealized",
-  "card-table-scene": "unrealized",
-  "card-table-felt": "unrealized",
-  "card-pile": "unrealized",
-  "card-pile-clear": "unrealized",
+  "card-table-scene": "realized",
+  "card-table-felt": "realized",
+  "card-pile": "realized",
+  "card-pile-clear": "realized",
   "icon-grid": "unrealized",
   "icon-grid-tile": "unrealized",
-  "playing-card": "unrealized",
-  "playing-card-back": "unrealized",
-  "card-status": "unrealized",
-  "lcd-device-shell": "unrealized",
-  "lcd-bezel": "unrealized",
-  "lcd-glow": "unrealized",
-  "lcd-button": "unrealized",
-  "lcd-brand": "unrealized",
+  "playing-card": "realized",
+  "playing-card-back": "realized",
+  "card-status": "realized",
+  "lcd-device-shell": "realized",
+  "lcd-bezel": "realized",
+  "lcd-glow": "realized",
+  "lcd-button": "realized",
+  "lcd-brand": "realized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */

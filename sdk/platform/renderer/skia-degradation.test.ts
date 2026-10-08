@@ -104,17 +104,17 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
   ] as const);
   const found = diagnoseSkiaPatches(
     [
-      { type: "paint", id: 1, changes: { recipe: "lcd-bezel" } },
+      { type: "paint", id: 1, changes: { recipe: "empty-state" } },
       { type: "paint", id: 1, changes: { recipe: "button" } },
       { type: "content", id: 2, changes: { externalHref: "yore:help" } },
       { type: "interactions", id: 3, changes: { submit: true } },
       { type: "interactions", id: 3, changes: { submit: false } },
-      { type: "paint", id: 99, changes: { recipe: "lcd-bezel" } },
+      { type: "paint", id: 99, changes: { recipe: "empty-state" } },
     ],
     (id) => kinds.get(id as 1 | 2 | 3),
   );
   expect(found.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
-    [1, "recipe-paint", "lcd-bezel"],
+    [1, "recipe-paint", "empty-state"],
     [2, "link-activation", undefined],
     [3, "form-submit", undefined],
   ]);
@@ -124,17 +124,17 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
 test("the reporter names each gap once, with the first widget that showed it", () => {
   const seen: SkiaDegradation[] = [];
   const reporter = new SkiaDegradationReporter((value) => seen.push(value));
-  const first = new Box("card-pile");
-  const second = new Box("card-pile");
-  const other = new Box("lcd-bezel");
+  const first = new Box("icon-grid");
+  const second = new Box("icon-grid");
+  const other = new Box("empty-state");
   reporter.report(diagnoseSkiaSnapshots([snapshot(first), snapshot(second)], "initial-snapshot"));
   reporter.report(diagnoseSkiaSnapshots([snapshot(other), snapshot(first)], "inserted-subtree"));
   expect(seen.map((value) => [value.widget.id, value.recipe])).toEqual([
-    [first.id, "card-pile"],
-    [other.id, "lcd-bezel"],
+    [first.id, "icon-grid"],
+    [other.id, "empty-state"],
   ]);
   expect(formatSkiaDegradation(seen[0]!)).toBe(
-    `[skia-admission] widget ${first.id} (box) uses paint recipe "card-pile": Skia has no ` +
+    `[skia-admission] widget ${first.id} (box) uses paint recipe "icon-grid": Skia has no ` +
       `paint for this recipe and draws a plain box (missing recipe-paint). Reported once per ` +
       `renderer; later widgets with this gap are not.`,
   );
@@ -154,8 +154,8 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
   const root = new Window({
     frame: { name: "degraded", noTitlebar: true, noResize: true, width: 80, height: 80 },
   });
-  const pileA = new Box("card-pile").w(10).h(10);
-  const pileB = new Box("card-pile").w(10).h(10);
+  const pileA = new Box("icon-grid").w(10).h(10);
+  const pileB = new Box("icon-grid").w(10).h(10);
   const link = new Link("https://yore.computer/", "Yore");
   root.children([pileA, pileB, link]);
   const target: SkiaTarget = {
@@ -185,14 +185,14 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
     const tree = renderer.tree(windowSystem(root).frameId());
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
-      [pileA.id, "recipe-paint", "card-pile"],
+      [pileA.id, "recipe-paint", "icon-grid"],
       [link.id, "link-activation", undefined],
     ]);
 
     // A gap that arrives later (a submit listener on an inserted group) is
     // reported when it arrives; a repeated one is not.
     const form = new FieldGroup().onSubmit(() => {});
-    root.children([pileA, pileB, link, form, new Box("card-pile")]).flush();
+    root.children([pileA, pileB, link, form, new Box("icon-grid")]).flush();
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing])).toEqual([
       [pileA.id, "recipe-paint"],

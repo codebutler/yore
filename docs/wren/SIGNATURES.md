@@ -2932,6 +2932,49 @@ A piece of styled text: immutable, composed like a widget.
 - `link(_)` → `gui/styled-text.Run.link` — `link(href as String) as Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style as Run) as Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
 
+## StyledTextState (value, import "gui/styled-text")
+
+A widget's text as plain text plus sorted, non-overlapping styled ranges. Text outside every range is drawn in the widget's own style.
+
+- `text` — `text as String`. The plain text.
+- `ranges` — `ranges as List(of TextRangeState)`. The styled ranges, sorted and non-overlapping.
+- `links` — `links as List(of TextLinkState)`. The links the ranges refer to.
+
+## TextRangeState (value, import "gui/styled-text")
+
+One range of styled text. `start`/`end` are UTF-16 offsets into `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws the named pixel icon in its place, sized to the text.
+
+- `start` — `start as Num`. Where the range starts: a UTF-16 offset into the text.
+- `end` — `end as Num`. Where the range ends (exclusive).
+- `format` — `format as TextRangeFormat`. How the range differs from the widget's own typography.
+- `link` — `link as Num or Null`. The link the range belongs to: an index into `links`.
+- `icon` — `icon as String or Null`. The pixel icon the range draws in place of its one U+FFFC.
+
+## TextLinkState (value, import "gui/styled-text")
+
+A link inside styled text: where it goes and how it looks while the pointer is over it. Ranges refer to it by index.
+
+- `href` — `href as String`. The address the link opens.
+- `hover` — `hover as TextRangeFormat or Null`. How the link's ranges look while the pointer is over them.
+
+## TextRangeFormat (value, import "gui/styled-text")
+
+How one range of a widget's styled text differs from the widget's own typography. Every field is optional: an absent field inherits the widget's. `scale` multiplies the widget's font size; mixed sizes on one line share a baseline and the line is as tall as its tallest range.
+
+- `weight` — `weight as "normal" or "bold" or Num or Null`. The range's weight: "normal", "bold", or a number (400 normal, 700 bold).
+- `italic` — `italic as Bool or Null`. The range is italic.
+- `fontStyle` — `fontStyle as "normal" or "italic" or "oblique" or Null`. Explicit slant takes precedence over the legacy italic flag.
+- `underline` — `underline as Bool or Null`. The range is underlined.
+- `underlineStyle` — `underlineStyle as String or Null`. How the underline is drawn: "dotted" (solid when absent).
+- `strike` — `strike as Bool or Null`. The range is struck through.
+- `foreground` — `foreground as ThemeColor or Null`. The range's text colour.
+- `background` — `background as ThemeColor or Null`. The colour behind the range.
+- `chip` — `chip as Bool or Null`. Pad and round the background into a chip (inline code).
+- `scale` — `scale as Num or Null`. The range's size, as a multiple of the widget's font size.
+- `family` — `family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null`. The range's typeface role.
+- `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
+- `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
+
 ## Toolkit (service, import "gui/toolkit")
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
@@ -5391,6 +5434,12 @@ What a ColorPicker's Open event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Vector (service, import "gui/vector")
+
+Vector drawing: `VectorCanvas`, a scene of shapes given as values — drawn crisp at any size, with an overlay of handles, hit-tested presses and SVG/PNG export.
+
+- `static text(_)` → `gui/vector.Vector.text` — `text(content as String or Run or List(of String or Run)) as VectorCanvasTextContent`. A text shape's `value` and `styled` parts from runs (sdk/gui/styled-text.ts): bold, italic, underline, strike-through, colour, opacity and size. A run's link, inline icon, background, font or baseline shift is refused — a drawing has no place for them.
+
 ## VectorCanvas (class is Widget, import "gui/vector")
 
 A vector drawing: rectangles, ellipses, lines, paths, images and text, given as a scene of values and drawn crisp at any size. An overlay of outlines and handles sits above the artwork, presses report the shape or handle under the pointer, and the artwork exports as SVG or PNG. Burst is built on it.
@@ -5408,6 +5457,13 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
+
+## VectorCanvasTextContent (value, import "gui/vector")
+
+A text shape's words and their styling, from styled runs.
+
+- `value` — `value as String`. The words, plain (a newline starts a line).
+- `styled` — `styled as StyledTextState or Null`. Their bold, italic, underlined, struck, coloured or sized parts.
 
 ## VectorCanvasNode (value, import "gui/vector")
 
@@ -5446,6 +5502,8 @@ One shape of a vector scene.
 - `fontWeight` — `fontWeight as Num or Null`. A text's weight (400 normal, 700 bold).
 - `alignment` — `alignment as "left" or "right" or "center" or Null`. How a text sits on its anchor: "left" (default), "center" or "right".
 - `lineHeight` — `lineHeight as Num or Null`. A text's line height, as a multiple of its size.
+- `verticalOrigin` — `verticalOrigin as "em-top" or "line-top" or Null`. Where a text's `y` is: "em-top" (default) — the first baseline is one font size below it, SVG's convention; "line-top" — the top of the first line, its baseline the font's ascent below. A box read back with `measureNode` is a "line-top" text's own `x`/`y`, so storing it and drawing from it keeps the text in place.
+- `styled` — `styled as StyledTextState or Null`. Bold, italic, underlined, struck-through, coloured or sized parts of the text: runs (sdk/gui/styled-text.ts) lowered by `vectorText` (`Vector.text` in Wren). A run's link, icon, background, font or baseline shift is refused.
 
 ## VectorCanvasState (value, import "gui/vector")
 

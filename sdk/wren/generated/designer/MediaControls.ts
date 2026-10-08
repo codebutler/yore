@@ -8,7 +8,7 @@ export const MediaControlsDesign: DesignerControl = {
   module: "gui/content",
   file: "sdk/gui/internal/widgets/media-controls.ts",
   category: "Content",
-  icon: "video",
+  icon: "play",
   size: {
     width: 360,
     height: 32,
@@ -96,33 +96,6 @@ export const MediaControlsDesign: DesignerControl = {
       default: true,
     },
     {
-      key: "flow",
-      label: "Flow",
-      description: 'Sets how the children are laid out: "free", "row", "column" or "grid".',
-      kind: "enum",
-      options: [
-        {
-          value: "free",
-          label: "Free",
-        },
-        {
-          value: "row",
-          label: "Row",
-        },
-        {
-          value: "column",
-          label: "Column",
-        },
-        {
-          value: "grid",
-          label: "Grid",
-        },
-      ],
-      setter: "flow",
-      reader: "getFlow",
-      default: "free",
-    },
-    {
       key: "font",
       label: "Font",
       description:
@@ -141,16 +114,6 @@ export const MediaControlsDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
-    },
-    {
-      key: "gridColumns",
-      label: "Grid Columns",
-      description: "The number of equal columns a grid box has (1 by default).",
-      kind: "number",
-      min: 1,
-      setter: "gridColumns",
-      reader: "getGridColumns",
-      default: 1,
     },
     {
       key: "tag",
@@ -182,6 +145,11 @@ export const MediaControlsDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Click",
+      description: "The user clicked the widget (or pressed Enter or Space on it).",
+      sample: "PressSample",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",
@@ -204,11 +172,6 @@ export const MediaControlsDesign: DesignerControl = {
       description:
         "A drag of the widget ended: e.dropped says whether something took it, e.target what.",
       sample: "DragEndSample",
-    },
-    {
-      name: "Click",
-      description: "The user clicked the widget (or pressed Enter or Space on it).",
-      sample: "PressSample",
     },
     {
       name: "DoubleClick",

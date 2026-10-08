@@ -20,7 +20,7 @@ function time(seconds: number): string {
  * Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume.
  * The volume slider keeps its own standard slider keyboard behavior.
  *
- * @wren-control icon=video size=360x32 min=280x28
+ * @wren-control icon=play size=360x32 min=280x28 omit=flow,gridColumns event=Click
  * @wren-category Content
  */
 export class MediaControls extends Box {

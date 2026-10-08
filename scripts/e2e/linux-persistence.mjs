@@ -42,7 +42,8 @@ page.on("console", (message) => {
 
 await page.addInitScript(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "linux" }));
+  localStorage.setItem("yore.term.defaults", JSON.stringify({ shell: "linux" }));
+  localStorage.setItem("yore.terminal.backend", "xterm");
 });
 
 let failures = 0;

@@ -61,6 +61,7 @@ import type {
   TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
@@ -145,6 +146,7 @@ export type {
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
@@ -2019,7 +2021,7 @@ export type WidgetEvent =
   | {
       readonly type: "terminal-ready";
       readonly id: WidgetId;
-      readonly size: TerminalSurfaceSize;
+      readonly state: TerminalSurfaceReady;
     }
   | {
       readonly type: "terminal-error";

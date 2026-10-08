@@ -157,8 +157,7 @@ export class IconGrid extends Widget {
   /** An empty grid. */
   constructor() {
     super("grid", "icon-grid");
-    this.relative()
-      .gridAutoFill(80)
+    this.gridAutoFill(80)
       .gap(8)
       .p(10)
       .grow()

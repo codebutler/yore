@@ -237,7 +237,7 @@ export const SKIA_RECIPE_DISPOSITION = {
   link: "structural", // color: inherit
   window: "structural", // box-sizing: border-box
   "list-row": "structural", // box-sizing: border-box
-  "scroll-region": "structural", // position: relative
+  "scroll-region": "structural", // positioned as layout state (Widget)
   "bare-input": "structural", // no rules
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
   toolbar: "realized",

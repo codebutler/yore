@@ -4065,11 +4065,13 @@ offset so it fails once the patch lands.
   - Yoga placed every box `Relative`, so every box was a containing block:
     Page's float bar (absolute in a static layer inside the editor's
     positioned host) landed against the wrong box. Boxes are now `Static`
-    unless they say otherwise, as in CSS; the widgets whose DOM recipe CSS
-    carried `position: relative` (Select, Tree, DataTable, ScrollView,
-    IconGrid, the LCD device, Tasks' list) declare `.relative()` themselves and
-    the recipe CSS no longer does. A native sweep of 14 apps before/after
-    showed no difference beyond clocks, carets and random data.
+    unless they say otherwise (a sticky box is positioned), as in CSS. The
+    recipes whose DOM CSS carried `position: relative` (`scroll-region`,
+    `icon-grid`, `select`, `lcd-device-shell`, `lcd-bezel`) are positioned as
+    layout state by the toolkit (`CONTAINING_RECIPES` in `widget.ts`), which
+    both renderers read, and the recipe CSS no longer says so. A native sweep
+    of 14 apps before/after showed no difference beyond clocks, carets and
+    random data.
   - A Skia Button press always reported a click count of 1, so no toolkit
     Button could be double-clicked natively (the Clipart picker's tiles). It
     now counts presses like other widgets.

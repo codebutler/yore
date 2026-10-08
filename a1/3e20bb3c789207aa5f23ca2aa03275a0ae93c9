@@ -1,0 +1,253 @@
+apps/wrench/props.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 223
+apps/settings-packages/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 23-24,129,150-170,172-183,201-220
+  s_a0a50e54287eb5::t_8a4618c9947ed6 221
+sdk/wren/generated/system/scripting/apps/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,99
+apps/wrench/problems.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 43,77,97
+sdk/gui/internal/widgets/list-view.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-113
+sdk/wren/generated/system/notify/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,83-84
+sdk/platform/renderer/skia-rich-profile.ts
+  s_a0a50e54287eb5::t_87e0605a3aaa4d 1115
+  s_a0a50e54287eb5::t_9d5f5129e7103e 484-488,490-494,497-498,500-512,515,520-523,525-529,671-675,687,691-705,721,819,837,1117-1133
+apps/wrench/samples/resizable-notes.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 119
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,59
+sdk/gui/internal/widgets/listbox.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 46-47,58,60,66-68,83,204-206,258
+sdk/wren/generated/net/socket/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,103-105
+docs/wren/declarations/gui/lists.wren
+  s_a0a50e54287eb5::t_9d5f5129e7103e 55-58,116-117,119-121,519-531,534-536,538-544,547,550,553,556-557,559-560,562-563,565-566,568-601,604-610,612-614,616-623,626-648,650-651,653-654,656-675,677-741,1192-1242,1414-1416,1423-1425,1432-1435,1437-1439
+  s_a0a50e54287eb5::t_c679738ac98bcc 1436,1440
+scripts/renderer/native-desktop-inventory.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 443-444,453
+sdk/wren/generated/gui/toolkit/Listbox.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,16
+sdk/wren/generated/gui/lists/Lists.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,11-15
+sdk/wren/generated/net/yorelink/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,177-180
+sdk/wren/generated/system/dialog/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,186-187
+sdk/wren/generated/system/mail/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,102
+shell/file-manager/path-bar.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 6,23,189-192
+apps/wrench/samples/chat-room.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 19
+apps/help/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 47,340-353,355-361,419-437
+sdk/wren/gen/designer.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 75
+sdk/wren/generated/designer/ListView.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-245
+apps/help/wren-examples.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 44-45,157-158,162-167
+apps/wrench/new-project-view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 25,310
+apps/wrench/language-provider.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 122
+apps/wrench/store.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 819,826
+sdk/wren/generated/gui/lists/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 346,362-370,378-383,388-425,427-438,442-446,457-461,465-488,712-715,771,773-775,777,786
+apps/terminal/remote-picker.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 29,31,97,104
+apps/wrench/samples/flashcards.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 76,137,189
+sdk/gui/internal/widgets/file-list.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 8,28,36
+sdk/wren/runtime/drag-drop.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 20,24-25,32,34-35,37,39,42,46,56,58-62,65,67-68,75,77,81,84,89,97-98,103,114,129,136,140-141,149-150,158,165,178,180,196-198,201
+sdk/wren/generated/gui/lists/ListViewChangeEvent.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-21
+sdk/wren/generated/net/http/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,59
+sdk/wren/generated/gui/lists/index.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 13-14,24-26,41-43,63-64,74-76,91-93,106,119-120,130-132,147-149
+apps/omnia/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 35,229-239,241-244
+scripts/migrate-list-widgets.test.js
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-44
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 255-332
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,95
+package.json
+  s_a0a50e54287eb5::t_9d5f5129e7103e 24
+scripts/migrate-widgets-lib.mjs
+  s_a0a50e54287eb5::t_9d5f5129e7103e 24,140,142,234-237,496-504,517-518
+apps/wrench/samples/phone-book.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 62
+sdk/wren/runtime/prelude.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 37,46,74,121,125,133,228,230,259
+blog/2026-10-07-one-list-that-a-script-can-fill.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-145
+sdk/wren/generated/gui/content/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1098,1148
+sdk/wren/generated/system/audio/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,148-150
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 16,80,84,93
+apps/wrench/samples/note-to-self.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 19
+apps/wrench/help.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1390,1392,1396,1399
+apps/wrench/references.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 96,123,186
+apps/wrench/samples/sticky-notes.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 34,72,107
+sdk/gui/internal/widgets/list-scheduling.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 3,7,23
+sdk/gui/internal/widgets/history-panel.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 36,133,147,170,238
+sdk/wren/generated/gui/lists/ListViewItem.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-31
+scripts/migrate-list-widgets.mjs
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-70
+apps/wrench/samples/drag-and-drop.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 28,63,91,143,152-153,163-164,180-181,202-203,219
+sdk/gui/internal/widgets/console.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,9,86,385,461-465,467-469
+apps/wrench/samples/glyph-finder.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 40,67,101
+apps/executor/hub-view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 17,31,211-224
+apps/wrench/samples/shelf.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 28,72
+apps/cards/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 3,27,31,83,186
+apps/settings-screensaver/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 21-22,95,97-106,108,134-142
+apps/wrench/samples/hashtag-wall.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 19
+sdk/gui/internal/widgets/quick-open.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 26,160,180
+sdk/wren/generated/gui/lists/ListViewRow.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-39
+sdk/gui/internal/widgets/folder-list.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 9,30,38
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 83,87,133
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 396,401,424,435
+apps/tasks/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 23-24,200-219,259,261
+apps/wrench/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 84,3772-3799,3801,3803
+sdk/wren/generated/system/speech/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,106
+docs/wren/SIGNATURES.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1707,1709,1859-1932,2091-2118,2228,2230,2232,2235,2237,2239-2246
+.claude/rules/gui-apps.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 141-149,160-163,447,913,1034,1070-1082,1088,1110,1392,1456
+sdk/wren/generated/gui/lists/ListViewContentHeightChangeEvent.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-18
+sdk/gui/internal/widgets/history-panel.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 9,105-106
+docs/native-desktop-inventory-review.json
+  s_a0a50e54287eb5::t_9d5f5129e7103e 15-16,22-24,29-38,189-220
+  s_a0a50e54287eb5::t_3e8e980fb628c7 221-223
+sdk/wren/generated/gui/lists/ListViewItemDoubleClickEvent.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-21
+apps/installer/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 22,226-255
+scripts/e2e/retained-dom-renderer.mjs
+  s_a0a50e54287eb5::t_9d5f5129e7103e 2770-2771,3104,3110,3117-3118,3121,3124,3127-3128,3136
+sdk/wren/generated/system/files/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 5-9,304-305
+  s_a0a50e54287eb5::t_64fd1e9da3278a 4
+sdk/wren/generated/net/rooms/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,127-130
+sdk/wren/generated/system/nostr/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,124
+apps/wrench/debug-view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 22,128
+sdk/wren/generated/gui/lists/ListView.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-279
+apps/wrench/samples/buzz-lounge.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 29
+CLAUDE.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 131
+sdk/gui/internal/widgets/list-view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-1056
+sdk/wren/runtime/form-model.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 448,587,678,754
+sdk/wren/language/actions.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 174,180,189,198,204
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 23,54
+sdk/platform/renderer/skia-rich-document.ts
+  s_a0a50e54287eb5::t_0560360e7e8b8f 348
+  s_a0a50e54287eb5::t_9d5f5129e7103e 38-41,123-125,279-280,303-309,321,340,375,393,395-398,405,757-758,760-764,777-778,780-784
+sdk/wren/generated/lib/archive/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,52
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1,5,484,578-581,858-859,861,1584-1585,1608-1611,1614,1616,1619-1624,1630-1639,1641,1646-1647,1654-1655
+apps/wrench/samples/bill-splitter.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 121,155
+sdk/wren/generated/designer/index.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 49,147
+sdk/gui/internal/widgets/list-view-row.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-83
+sdk/wren/generated/gui/document/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,78
+shell/file-manager/folder-view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 72-73,1055-1071,1076,1099-1101
+sdk/wren/generated/gui/lists/ListViewRowRequest.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1-25
+apps/wrench/samples/card-file.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 63,131,151
+apps/wrench/samples/address-book.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 19,82,110
+sdk/wren/generated/net/chat/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4-9,141
+apps/beacon/view.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 49-50,683,717,743-751
+sdk/gui/internal/widgets/console.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 4,201,461,530-531
+apps/wrench/samples/front-porch.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 62
+blog/feed.xml
+  s_a0a50e54287eb5::t_9d5f5129e7103e 8-24,42-58
+docs/superpowers/plans/2026-10-07-toolkit-consolidation.md
+  s_a0a50e54287eb5::t_9d5f5129e7103e 23,175-217
+sdk/gui/lists.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 6,13-14,19-20,46-55
+sdk/wren/generated/gui/lists/IndexRange.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1,10,13
+apps/wrench/collab-sync.test.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 158,162-163,172,176-177
+sdk/wren/generated/gui/toolkit/host.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 2461,2479-2480,2621-2622
+apps/wrench/samples/contacts-library.wrench
+  s_a0a50e54287eb5::t_9d5f5129e7103e 17
+sdk/wren/gen/emit-ts.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 1062,1068-1073
+sdk/wren/runtime/controls/registry.ts
+  s_a0a50e54287eb5::t_9d5f5129e7103e 41
+apps/help/sdk-index.json
+  s_a0a50e54287eb5::t_1fbc5676f60077 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a13e20bb3c789207aa5f23ca2aa03275a0ae93c9",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

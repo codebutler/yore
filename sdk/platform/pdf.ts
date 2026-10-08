@@ -34,14 +34,20 @@ export interface PdfOutlineEntry {
 }
 
 /** One run of a page's text and the box it occupies, in CSS pixels at 100%
- *  from the page's top left. A page's runs, joined in order, spell exactly
- *  its `pageText`, so a character offset there is a place in one run. */
+ *  from the page's top left: `width` along its baseline, `height` across it,
+ *  turned `angle` radians (clockwise on screen) about its corner at (`left`,
+ *  `top`) — 0 for text that reads left to right. A page's runs, joined in
+ *  order, spell exactly its `pageText`, so a character offset there is a
+ *  place in one run. */
 export interface PdfTextRun {
   readonly text: string;
   readonly left: number;
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  readonly angle?: number;
+  /** A line ends after this run (copied text breaks the line there). */
+  readonly eol?: boolean;
   /** Where each character boundary falls, from the run's left (text.length
    *  + 1 values, 0 to `width`). Absent: the characters share the width
    *  equally. */

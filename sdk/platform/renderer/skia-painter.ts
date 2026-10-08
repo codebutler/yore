@@ -279,8 +279,14 @@ export class SkiaPainter {
         const left = content.left + box.left,
           top = content.top + box.top;
         const rect = this.kit.LTRBRect(left, top, left + box.width, top + box.height);
+        // Text set at an angle (a turned page, a rotated line) marks at it.
+        if (box.angle) {
+          canvas.save();
+          canvas.rotate((box.angle * 180) / Math.PI, left, top);
+        }
         if (kind === "selection") canvas.drawRect(rect, paint);
         else canvas.drawRRect(this.kit.RRectXY(rect, 2, 2), paint);
+        if (box.angle) canvas.restore();
       }
     } finally {
       canvas.restore();

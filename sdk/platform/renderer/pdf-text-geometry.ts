@@ -7,11 +7,14 @@
 import type { PdfTextRun } from "../pdf.ts";
 import type { PdfTextRange } from "./pdf-page-contract.ts";
 
+/** A box `width` × `height` turned `angle` radians (clockwise on screen)
+ *  about its corner at (`left`, `top`). */
 export interface TextBox {
   readonly left: number;
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  readonly angle: number;
 }
 
 /** Each run's first character, as an offset into the page's text. */
@@ -28,6 +31,30 @@ export function runStarts(runs: readonly PdfTextRun[]): number[] {
 /** The page's text: its runs joined. */
 export function runsText(runs: readonly PdfTextRun[]): string {
   return runs.map((run) => run.text).join("");
+}
+
+/** The text of `range`, as it copies: a line break after each run that ends
+ *  a line inside the range. */
+export function rangeText(runs: readonly PdfTextRun[], range: PdfTextRange): string {
+  const starts = runStarts(runs);
+  let text = "";
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i]!;
+    const start = starts[i]!;
+    const end = start + run.text.length;
+    if (end < range.start || start >= range.end) continue;
+    text += run.text.slice(Math.max(0, range.start - start), range.end - start);
+    if (run.eol && end < range.end) text += "\n";
+  }
+  return text;
+}
+
+/** The axis-aligned bounds of a box (where a turned one reaches). */
+export function boxBounds(box: TextBox): { top: number; bottom: number } {
+  const cos = Math.cos(box.angle),
+    sin = Math.sin(box.angle);
+  const ys = [0, box.width * sin, box.height * cos, box.width * sin + box.height * cos];
+  return { top: box.top + Math.min(...ys), bottom: box.top + Math.max(...ys) };
 }
 
 /** The boxes `range` covers, one per run it touches, at `scale` CSS pixels
@@ -48,11 +75,13 @@ export function rangeBoxes(
     if (to <= from) continue;
     const x0 = edge(run, from),
       x1 = edge(run, to);
+    const angle = run.angle ?? 0;
     boxes.push({
-      left: (run.left + x0) * scale,
-      top: run.top * scale,
+      left: (run.left + x0 * Math.cos(angle)) * scale,
+      top: (run.top + x0 * Math.sin(angle)) * scale,
       width: (x1 - x0) * scale,
       height: run.height * scale,
+      angle,
     });
   }
   return boxes;
@@ -69,10 +98,9 @@ export function offsetAt(runs: readonly PdfTextRun[], x: number, y: number, scal
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i]!;
     if (!run.text.length) continue;
-    const dy =
-      py < run.top ? run.top - py : py > run.top + run.height ? py - run.top - run.height : 0;
-    const dx =
-      px < run.left ? run.left - px : px > run.left + run.width ? px - run.left - run.width : 0;
+    const [lx, ly] = local(run, px, py);
+    const dy = ly < 0 ? -ly : ly > run.height ? ly - run.height : 0;
+    const dx = lx < 0 ? -lx : lx > run.width ? lx - run.width : 0;
     // A run on the pointer's line wins over a nearer one above or below it.
     const score = dy * 1000 + dx;
     if (score < bestScore) {
@@ -82,11 +110,22 @@ export function offsetAt(runs: readonly PdfTextRun[], x: number, y: number, scal
   }
   if (best < 0) return 0;
   const run = runs[best]!;
-  const along = px - run.left;
+  const [along] = local(run, px, py);
   let index = 0;
   for (let i = 1; i <= run.text.length; i++)
     if (Math.abs(edge(run, i) - along) < Math.abs(edge(run, index) - along)) index = i;
   return starts[best]! + index;
+}
+
+/** A point in a run's own frame: along its baseline from its corner, and
+ *  down across it. */
+function local(run: PdfTextRun, x: number, y: number): [number, number] {
+  const angle = run.angle ?? 0;
+  const dx = x - run.left,
+    dy = y - run.top;
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  return [dx * cos + dy * sin, -dx * sin + dy * cos];
 }
 
 /** Where character boundary `i` of a run falls, from its left. */

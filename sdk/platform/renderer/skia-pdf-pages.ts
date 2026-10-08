@@ -8,7 +8,7 @@
 import { pdfEngine, type PdfTextRun } from "../pdf.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
-import { offsetAt, rangeBoxes, runsText, type TextBox } from "./pdf-text-geometry.ts";
+import { boxBounds, offsetAt, rangeBoxes, rangeText, type TextBox } from "./pdf-text-geometry.ts";
 import type { WidgetId } from "./types.ts";
 
 /** One box the painter draws over a page, and what it marks. */
@@ -129,8 +129,9 @@ export class SkiaPdfPages {
     if (!range) return;
     const boxes = rangeBoxes(entry.runs, range, state.scale);
     if (!boxes.length) return;
-    const top = Math.min(...boxes.map((b) => b.top));
-    const bottom = Math.max(...boxes.map((b) => b.top + b.height));
+    const bounds = boxes.map(boxBounds);
+    const top = Math.min(...bounds.map((b) => b.top));
+    const bottom = Math.max(...bounds.map((b) => b.bottom));
     // Reported after the patch that asked for it has been applied.
     queueMicrotask(() => {
       if (!this.#disposed && this.#pages.get(id) === entry)
@@ -208,11 +209,10 @@ export class SkiaPdfPages {
     const selection = this.#selection;
     const runs = selection ? this.#pages.get(selection.id)?.runs : null;
     if (!selection || !runs) return "";
-    const text = runsText(runs);
-    return text.slice(
-      Math.min(selection.anchor, selection.focus),
-      Math.max(selection.anchor, selection.focus),
-    );
+    return rangeText(runs, {
+      start: Math.min(selection.anchor, selection.focus),
+      end: Math.max(selection.anchor, selection.focus),
+    });
   }
 
   #offset(id: WidgetId, x: number, y: number): number | null {

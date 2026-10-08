@@ -23,6 +23,7 @@ const files = new Map([
   [`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`, Buffer.from("krypton")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`, Buffer.from("mono")],
   [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`, Buffer.from("display")],
+  [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols2-Regular.ttf`, Buffer.from("mac")],
 ]);
 
 function packageRecord(overrides = {}) {
@@ -55,6 +56,9 @@ function packageRecord(overrides = {}) {
         "gf-02.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`)),
         "NotoSansSymbols-Regular.ttf": digest(
           files.get(`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`),
+        ),
+        "NotoSansSymbols2-Regular.ttf": digest(
+          files.get(`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols2-Regular.ttf`),
         ),
       },
     },

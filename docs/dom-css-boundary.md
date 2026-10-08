@@ -55,7 +55,6 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `apps/omnia/content.ts` | Encyclopedia document styling passed to isolated HtmlView content |
 | `apps/surf/store.ts` | About/error documents inside WebView |
 | `apps/page/export.ts` | Serialized HTML export files |
-| `sdk/platform/renderer/fancy-text.ts` | FancyText SVG document markup: its inline style is part of the saved document |
 | `sdk/lib/markdown.ts` | Standalone rendered Markdown documents, used in isolated reader views |
 | `sdk/system/web/internal/directory-page.ts` | HTTP directory listing response document |
 | `shell/system-defaults.ts` | Seeded user website document, not shell chrome |
@@ -71,7 +70,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/wren/generated/` | Generated bindings; generated from checked public toolkit sources, not a desktop CSS source |
 | Hidden directories and `node_modules/` | Git metadata, other worktrees, local tooling and installed dependencies |
 
-The eleven content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
+The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
 
 ## Enforcement
 

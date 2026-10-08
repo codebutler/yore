@@ -247,6 +247,7 @@ test("window visibility projection restarts Progress and rollback restores its e
     offDesktop: false,
     taskButtonHidden: false,
     pinned: false,
+    unsaved: false,
   } as const;
   try {
     const accepted = tree.frameProjectionAcceptedRevision;

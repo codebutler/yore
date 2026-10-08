@@ -42,9 +42,9 @@ module("sdk/system/keyboard.ts", { pushHandler: () => () => {} });
 module("sdk/gui/internal/painter-workers.ts", { providePainterWorkers: () => {} });
 module("sdk/platform/drawing/painter-worker-host.ts", { spawnPainterWorker: () => {} });
 module("sdk/gui/internal/engine-services.ts", {
-  provideEngineBusyNotice: () => {}, provideGeckoServices: () => {},
+  provideEngineBusyNotice: () => {},
 });
-module("sdk/lib/gecko/controller.ts", { createGeckoController: () => {} });
+module("shell/engines.ts", { installEngines: install("engines") });
 module("sdk/system/clipboard/internal/clipboard.ts", { initClipboard: install("clipboard") });
 module("sdk/system/scripting/internal/system-events.ts", {
   installScriptingBridges: () => {}, _uninstallScriptingBridges: install("scripting")(),

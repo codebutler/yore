@@ -41,8 +41,9 @@ at a time:
 Anything else outside FancyText's own vocabulary is refused by name, as the
 rest of the native editor refuses what it cannot yet draw. The FancyText
 builder used to call `document.createElementNS`, which does not exist without
-a browser. It now builds a small node tree, and a fixture of Chromium's own
-`outerHTML` for every style pins its output.
+a browser. This branch rewrote it without the DOM, then found main had done
+the same thing in parallel (#1532), so the merge kept main's version and
+dropped this one.
 
 ## Floats, and a space that wouldn't collapse
 

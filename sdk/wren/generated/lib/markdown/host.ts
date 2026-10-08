@@ -11,6 +11,7 @@ export const bindings: readonly ServiceBinding[] = [
   implement(D.Markdown, {
     escapeHtml: (a, _c) => M.escapeHtml(a.s),
     toHtml: (a, _c) => M.mdToHtml(a.md),
+    markdownContainsHtml: (a, _c) => M.markdownContainsHtml(a.md),
     page: (a, _c) => M.wrapMarkdownHtml(a.bodyHtml, opt(a.extraCss)),
     isHtmlPath: (a, _c) => M.isHtmlPath(a.path),
     pageDocument: (a, _c) =>

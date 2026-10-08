@@ -13,6 +13,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
+| UI and display last fallback (Mac shortcut glyphs ⌘ ⌥ ⌫ ⌦) | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2, Version 2.008 | `licenses/Noto-Sans-Symbols-OFL.txt` (byte-identical notice) |
 
 `core-renderer-metadata.json` records SHA-256 and the embedded OpenType name
 records read from the actual checked-in font bytes. The two original WOFF2
@@ -29,6 +30,22 @@ Noto Sans Symbols comes from the primary `notofonts/symbols`
 - archive SHA-256: `0c113cdcf6c31d050b80dac39fba2d804a6985281012e76e9220c0a00da007f3`
 - unhinted Regular TTF SHA-256: `6eea9cb4cd39269ea9f95ba5c2735f80ae74049dfc9e1a7c932a5cfc8f0c3030`
 - archive OFL SHA-256: `b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0`
+
+Noto Sans Symbols 2 comes from the same repository's
+`NotoSansSymbols2-v2.008` release archive, unhinted Regular TTF copied
+byte-for-byte (not subset). A Skia host draws only bundled faces; the native
+host borrowed the OS's fonts for the Mac shortcut glyphs, and the browser's
+canvas mode (`?renderer=skia`) has no OS font to borrow, so no face drew ⌘ or ⌥:
+
+- release: https://github.com/notofonts/symbols/releases/tag/NotoSansSymbols2-v2.008
+- archive SHA-256: `346c930bbe8eb946701a05c54e9c11a2094dee1d93c387bf1771c0a3e335688f`
+- member `NotoSansSymbols2/unhinted/ttf/NotoSansSymbols2-Regular.ttf`
+  SHA-256: `c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d`
+  (671,568 bytes)
+- archive OFL SHA-256: `b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0`,
+  the same bytes as `licenses/Noto-Sans-Symbols-OFL.txt`
+
+No bundled face has U+21E5 (the Tab hint, ⇥); a Skia host cannot draw it.
 
 Monaspace Krypton (GitHub Next, SIL OFL 1.1 with Reserved Font Name
 "Monaspace") comes from the primary `githubnext/monaspace` v1.400 release's

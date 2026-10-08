@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { saverIdleSuppressed, saverOptedOut, welcomeSuppressed } from "./boot-flags.ts";
+import {
+  desktopRendererChoice,
+  saverIdleSuppressed,
+  saverOptedOut,
+  welcomeSuppressed,
+} from "./boot-flags.ts";
 
 const empty = { search: "", storage: { getItem: () => null }, webdriver: false };
 
@@ -140,5 +145,19 @@ describe("saverIdleSuppressed", () => {
         },
       }),
     ).toBe(true);
+  });
+});
+
+describe("desktopRendererChoice", () => {
+  test("the DOM renderer by default", () => {
+    expect(desktopRendererChoice(empty)).toBe("dom");
+  });
+
+  test("?renderer=skia selects the canvas desktop", () => {
+    expect(desktopRendererChoice({ ...empty, search: "?user=Eric&renderer=skia" })).toBe("skia");
+  });
+
+  test("any other value stays on the DOM renderer", () => {
+    expect(desktopRendererChoice({ ...empty, search: "?renderer=webgl" })).toBe("dom");
   });
 });

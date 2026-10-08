@@ -43,11 +43,9 @@
  */
 
 import { calculatedLength, environmentLength, px } from "../gui/toolkit.ts";
-import { semanticWindowHandle, requireSemanticWindow } from "./windows/internal/semantic-window.ts";
 
 import { Color } from "../std/color.ts";
-import type { WindowHandle } from "../platform/renderer/dom/window.ts";
-import type { ColorChange } from "../gui/toolkit.ts";
+import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
 import { Font } from "../std/font.ts";
 
@@ -466,7 +464,7 @@ export function progressDialog(
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
-  let win: WindowHandle | null = null;
+  let win: AppWindow | null = null;
   let labelRef: { text: (s: string) => void } | null = null;
   let barRef: { value: (v: number | null) => unknown } | null = null;
   // Buffer a setProgress() call that lands before the async mount resolves,
@@ -475,7 +473,7 @@ export function progressDialog(
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
   // removes the floating window WITHOUT re-entering its close-action policy.
-  let destroyFn: ((w: WindowHandle) => void) | null = null;
+  let destroyFn: ((w: AppWindow) => void) | null = null;
 
   function teardown() {
     if (settled) return;
@@ -492,7 +490,7 @@ export function progressDialog(
 
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
-      destroyFn = (frame) => destroyWindowGroup(requireSemanticWindow(frame));
+      destroyFn = destroyWindowGroup;
       const { Box, Text, Button, Progress } = tk;
       const mobile = isMobile();
 
@@ -541,19 +539,17 @@ export function progressDialog(
         noResize: true,
         noTaskButton: true,
         body: [bodyBox, btnsBox],
-      }).then((w) => {
-        win = semanticWindowHandle(w);
-        if (!win) throw new Error("Dialog mount has no browser frame");
-        if (settled) {
-          // Cancelled/closed before the mount resolved — tear the window down.
-          destroyFn?.(win);
-          return;
-        }
         // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
-        // closeWindow recursion). No global Esc handler: this
+        // closeWindow recursion). A mount option, so the action is on the
+        // window from the moment the desktop lists it: a × pressed while the
+        // mount is still finishing cancels too. No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        win.setCloseAction(() => doCancel());
+        onClose: () => doCancel(),
+      }).then((w) => {
+        win = w;
+        // Cancelled/closed before the mount resolved — tear the window down.
+        if (settled) destroyFn?.(win);
       });
     },
   );

@@ -1,4 +1,4 @@
-import type { LayoutState, PaintState, ShadowState } from "./types.ts";
+import type { LayoutState, PaintState, ShadowState, ThemeColor } from "./types.ts";
 
 /** Shared frame metrics; the bottom rule is an overlay inside the body. */
 export const FRAME_EDGE = {
@@ -56,6 +56,16 @@ export const FRAME_INACTIVE_PAINT = {
   linearGradient: undefined,
   repeatingLinearGradient: undefined,
 } as const satisfies PaintState;
+
+/** The close control of a window with unsaved changes (`unsaved` frame
+ *  state): a red wash under the button, deeper while it is pressed, and a red
+ *  close mark. Both renderers paint it from these values. */
+const UNSAVED_RED = { rgb: [200, 60, 60], opacity: 1 } as const;
+export const FRAME_UNSAVED_CLOSE = {
+  mark: UNSAVED_RED,
+  background: { mix: [UNSAVED_RED, { token: "button" }], ratio: 0.28 },
+  pressedBackground: { mix: [UNSAVED_RED, { token: "button" }], ratio: 0.38 },
+} as const satisfies Record<string, ThemeColor>;
 
 // Geometry from the checked-in pixelarticons/close.svg and hackernoon/regular/expand.svg.
 // Both renderers use these paths for the hover marks.

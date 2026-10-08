@@ -6,6 +6,7 @@ import type {
 } from "./skia-api.ts";
 import {
   SkiaParagraphText,
+  type MissingGlyphSink,
   type StyledParagraph,
   type StyledParagraphPaint,
 } from "./skia-paragraph.ts";
@@ -32,13 +33,15 @@ export class SkiaText {
     faces:
       | NativeFontAssets<NonNullable<TypographyState["family"]>>
       | Readonly<Partial<Record<NonNullable<TypographyState["family"]>, ArrayBuffer>>>,
+    /** Where a character no bundled face draws is reported (once each). */
+    options: { readonly missingGlyphs?: MissingGlyphSink } = {},
   ) {
     this.#fonts = new NativeFontCollection(
       kit,
       "stacks" in faces ? faces : singleFaceFontAssets(faces),
     );
     try {
-      this.#paragraph = new SkiaParagraphText(kit, this.#fonts);
+      this.#paragraph = new SkiaParagraphText(kit, this.#fonts, options);
     } catch (error) {
       this.#fonts.dispose();
       throw error;
@@ -80,6 +83,12 @@ export class SkiaText {
       weight,
       italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
     );
+  }
+
+  /** Whether this host has a face for a typeface role. */
+  hasFontFamily(role: NonNullable<TypographyState["family"]>): boolean {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#fonts.has(role);
   }
 
   /** Explicit bundled fallback policy for a document's host font resolver. */
@@ -141,6 +150,34 @@ export class SkiaText {
       styled,
       styledPaint,
       wrap,
+    );
+    return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+  }
+
+  /** Draw text's glyphs with a paint (a gradient, an outline, a blur):
+   *  `SkiaParagraphText.drawPainted`. */
+  drawPainted(
+    canvas: Canvas,
+    text: string,
+    style: TypographyState,
+    x: number,
+    top: number,
+    width: number,
+    foreground: { readonly paint: Paint; readonly everyRun: boolean },
+    styled: StyledParagraph | null = null,
+    styledPaint: StyledParagraphPaint | null = null,
+  ): TextMetrics {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    const metrics = this.#paragraph.drawPainted(
+      canvas,
+      text,
+      style,
+      x,
+      top,
+      width,
+      foreground,
+      styled,
+      styledPaint,
     );
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }

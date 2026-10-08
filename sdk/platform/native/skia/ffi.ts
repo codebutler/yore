@@ -140,6 +140,7 @@ const symbols = {
     args: ["f32", "f32", "f32", "f32", "buffer", "buffer_length", "u32"],
     returns: "u32",
   },
+  ys_filter_blur: { args: ["f32", "f32", "i32", "u32"], returns: "u32" },
   ys_mask_blur: { args: ["i32", "f32", "i32"], returns: "u32" },
   ys_dash: { args: ["buffer", "buffer_length", "f32"], returns: "u32" },
   ys_gradient_linear: {
@@ -220,6 +221,7 @@ const symbols = {
     returns: "u32",
   },
   ys_builder_push: { args: ["u32", "u32"], returns: "i32" },
+  ys_builder_push_paint: { args: ["u32", "u32", "u32", "u32"], returns: "i32" },
   ys_builder_pop: { args: ["u32"], returns: "i32" },
   ys_builder_placeholder: { args: ["u32", "f32", "f32", "i32", "i32", "f32"], returns: "i32" },
   ys_paragraph_lines: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -1035,6 +1037,22 @@ export function createNativeSkia(
         style.delete();
       }
     }
+    pushPaintStyle(value: object, foreground: API.SkiaPaint, background: API.SkiaPaint) {
+      if (!(value instanceof TextStyle)) throw new Error("Foreign text style");
+      const style = textStyle(value.value);
+      try {
+        status(
+          s.ys_builder_push_paint(
+            this.handle,
+            style.handle,
+            handle(foreground),
+            handle(background),
+          ),
+        );
+      } finally {
+        style.delete();
+      }
+    }
     addPlaceholder(
       width = 0,
       height = 0,
@@ -1060,7 +1078,7 @@ export function createNativeSkia(
     TextStyle,
     ParagraphStyle,
     PaintStyle: { Fill: enumeration(0), Stroke: enumeration(1) },
-    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1) },
+    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1), Decal: enumeration(3) },
     FilterMode: { Nearest: enumeration(0), Linear: enumeration(1) },
     MipmapMode: { None: enumeration(0) },
     BlendMode: { SrcIn: enumeration(5) },
@@ -1179,6 +1197,9 @@ export function createNativeSkia(
       },
     },
     ImageFilter: {
+      MakeBlur(sx, sy, mode, input) {
+        return new Resource(s.ys_filter_blur(sx, sy, mode.value, handle(input)));
+      },
       MakeDropShadow(x, y, sx, sy, value, input) {
         const c = floats(value, 4);
         return new Resource(s.ys_filter_shadow(x, y, sx, sy, c, c, handle(input)));

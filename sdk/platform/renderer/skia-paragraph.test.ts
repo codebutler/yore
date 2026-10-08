@@ -354,7 +354,7 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
 test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {
-    expect(() => text.measure("🙂", { family: "ui", size: 20 })).toThrow("Missing glyph");
+    expect(text.measure("🙂", { family: "ui", size: 20 }).lines).toBe(1);
     expect(text.resourceCount).toBe(0);
     expect(() => text.measure("text", { family: "display", size: 20 })).toThrow("not registered");
     expect(() => text.measure("text", { size: 20 }, -1)).toThrow("width");
@@ -632,6 +632,26 @@ test("a word wider than the room beside a float overflows into it, never throws"
     expect(text.resourceCount).toBe(0);
   } finally {
     surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("plain preformatted code preserves spaces and hard lines without wrapping", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1, pre: true } as const;
+  try {
+    expect(text.measure("alpha  beta\n  gamma", style, 20).lines).toBe(2);
+    expect(text.measure("alpha\r\nbeta", style)).toEqual(text.measure("alpha\nbeta", style));
+    expect(text.measure("alpha  beta", style).maxContentWidth).toBeGreaterThan(
+      text.measure("alpha beta", style).maxContentWidth,
+    );
+    const metrics = text.measure("alpha beta", style, 20);
+    expect(metrics.minContentWidth).toBe(metrics.maxContentWidth);
+    expect(metrics.lines).toBe(1);
+    expect(text.measure("alpha\n", style).lines).toBe(2);
+    expect(() => text.measure("alpha\tbeta", style)).toThrow("tab-stop");
+  } finally {
     text.dispose();
     fonts.dispose();
   }

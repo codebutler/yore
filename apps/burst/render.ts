@@ -186,11 +186,16 @@ function geometry(obj: BurstObj): VectorCanvasNode | null {
     );
   }
   if (obj.kind === "text") {
+    // A text object is its box (x, y, w, h — what the canvas measured when
+    // it was last edited): it is drawn from the box's top, anchored at the
+    // edge or centre its alignment names, so measuring it gives the box back.
+    const anchor = obj.align === "center" ? obj.w / 2 : obj.align === "right" ? obj.w : 0;
     return base(
       {
         kind: "text",
-        x: obj.x,
+        x: obj.x + anchor,
         y: obj.y,
+        verticalOrigin: "line-top",
         value: String(obj.text ?? ""),
         fontFamily: obj.font ?? "sans-serif",
         fontSize: obj.size ?? 16,

@@ -209,6 +209,14 @@
   font-display: swap;
   src: url(../../../../../fonts/NotoSansSymbols-Regular.ttf) format('truetype');
 }
+/* core renderer Mac shortcut glyphs (⌘ ⌥ ⌫ ⌦), last in the ui and display stacks */
+@font-face {
+  font-family: 'Noto Sans Symbols 2';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../../../../fonts/NotoSansSymbols2-Regular.ttf) format('truetype');
+}
 
 /* Monaspace Krypton — the system monospace face (code editors, Terminal,
    consoles, data tables, InlineCode). Not a Google mirror: the upstream

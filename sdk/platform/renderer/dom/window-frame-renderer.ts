@@ -38,8 +38,10 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_INACTIVE_PAINT,
   FRAME_INACTIVE_OPACITY,
+  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
+import { cssColor } from "./css-color.ts";
 import {
   WINDOW_BODY_HOST_CLASS,
   WINDOW_BODY_HOST_SELECTOR,
@@ -164,16 +166,17 @@ export const WINDOW_FRAME_CSS = `
   --yore-hover-background: var(--bg-button) !important;
   --yore-pressed-background: var(--bg-button) !important;
 }
+/* The accepted "unsaved" frame state (FRAME_UNSAVED_CLOSE, which Skia paints
+ * too). WinButton supplies the neutral fill inline, so the state must win
+ * that declaration while leaving clean close buttons untouched. */
 .yore-window[data-dirty] .yore-close:active {
-  background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button)) !important;
+  background: ${cssColor(FRAME_UNSAVED_CLOSE.pressedBackground)} !important;
 }
 .yore-window[data-dirty] .yore-close {
-  /* WinButton supplies the neutral fill inline, so the semantic dirty state
-   * must win that declaration while leaving clean close buttons untouched. */
-  background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button)) !important;
+  background: ${cssColor(FRAME_UNSAVED_CLOSE.background)} !important;
 }
 .yore-window[data-dirty] .yore-close::after {
-  background-color: rgb(200, 60, 60);
+  background-color: ${cssColor(FRAME_UNSAVED_CLOSE.mark)};
 }
 :is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::after,
 :is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::before {
@@ -355,36 +358,6 @@ html.mobile .yore-window[mobile-cluster-separator="strong"] {
   border-top: 1px solid rgb(var(--c-accent) / 0.55) !important;
   border-bottom-width: 0;
 }
-/* ---- Group-clustered windows (classic yore-window.css parity — this block
- * was lost when sdk/platform/renderer/dom/styles/yore-window.css was deleted in #528, leaving
- * data-edge-covered stamped by cluster.js's markEdgeCoverage with no CSS
- * consuming it). Subordinates drop their window buttons — the cluster
- * minimizes/closes as a unit through the lead (an app that wants a panel's
- * × back re-shows it in its own chrome sheet, as Amp does). Docked shared
- * edges collapse to a single line: placeDocked butts the boxes flush and
- * these rules hide the child's facing border wherever the neighbour fully
- * spans it, so adjacent members don't draw a double border. !important
- * because the frame border is committed INLINE at construction (same
- * posture as the mobile border-width overrides above); the mobile amp
- * separator rule above still wins on specificity (0-4-2 vs 0-4-0). The
- * last rule is the pre-first-reflow fallback for a legacy bottom-chain
- * cluster that hasn't been laid out yet. */
-.yore-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
-  border-top-width: 0 !important;
-}
-.yore-window[data-dock-side="top"][data-edge-covered]:not([data-detached]) {
-  border-bottom-width: 0 !important;
-}
-.yore-window[data-dock-side="right"][data-edge-covered]:not([data-detached]) {
-  border-left-width: 0 !important;
-}
-.yore-window[data-dock-side="left"][data-edge-covered]:not([data-detached]) {
-  border-right-width: 0 !important;
-}
-.yore-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
-  border-top-width: 0 !important;
-}
-
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -551,7 +524,6 @@ function setIdentity(element: HTMLElement, identity: WindowFrameIdentity): void 
   element.setAttribute("app", identity.app);
   if (identity.instanceKey != null) element.dataset.instanceKey = String(identity.instanceKey);
   if (identity.trayId) element.dataset.trayId = identity.trayId;
-  if (identity.userClosed) element.dataset.userClosed = "1";
 }
 
 function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance): void {
@@ -1352,6 +1324,12 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "detach":
         return { type: "none" };
+      case "set-carried":
+        // The frame's own drag uses the same two classes (see drag-end).
+        this.element.style.transition = command.phase === "carried" ? "none" : "";
+        this.element.classList.toggle("dragging", command.phase === "carried");
+        this.element.classList.toggle("settling", command.phase === "settling");
+        return { type: "none" };
       case "set-geometry": {
         const geometry = normalizeDomGeometry(this.element, command.geometry);
         this.cancelMotion();
@@ -1451,6 +1429,7 @@ export class DomWindowFrameAttachment {
       attention: this.element.getAttribute("attention"),
       noTaskButton: this.element.getAttribute("no-task-button"),
       sticky: this.element.getAttribute("sticky"),
+      unsaved: this.element.getAttribute("data-dirty"),
       appearancePending: this.appearancePending,
       rootInert: this.element.inert,
       bodyInert: body.inert,
@@ -1504,6 +1483,8 @@ export class DomWindowFrameAttachment {
         this.element.toggleAttribute("attention", state.attention);
         this.element.toggleAttribute("sticky", state.pinned);
         this.element.toggleAttribute("no-task-button", state.taskButtonHidden || state.pinned);
+        if (state.unsaved) this.element.setAttribute("data-dirty", "1");
+        else this.element.removeAttribute("data-dirty");
         const titlebarPresentation = windowFramePartPresentation(
           this.options,
           state,
@@ -1553,6 +1534,7 @@ export class DomWindowFrameAttachment {
         restoreAttribute("attention", snapshot.attention);
         restoreAttribute("no-task-button", snapshot.noTaskButton);
         restoreAttribute("sticky", snapshot.sticky);
+        restoreAttribute("data-dirty", snapshot.unsaved);
         if (capturedTitlebar) {
           if (snapshot.titlebarProjectedHidden === null)
             capturedTitlebar.removeAttribute("data-yore-frame-projected-hidden");

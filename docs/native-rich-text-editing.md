@@ -4038,8 +4038,10 @@ offset so it fails once the patch lands.
   vocabulary is refused by name. Clipart is a `data:image/svg+xml` URL or a
   bundled `img/clipart/*.svg` file; its box is the SVG's own size, or 300 wide
   at its viewBox ratio, capped at the word processor's 160 × 120 keeping the
-  ratio. The FancyText builder (`fancy-text.ts`) is now DOM-free so it runs
-  natively; a fixture of Chromium's `outerHTML` for every style pins it.
+  ratio. FancyText's markup is written by the renderer-neutral
+  `sdk/lib/internal/fancy-text.ts` (#1532), so inserting one works natively;
+  its display, alignment and margin come from the word processor's recipe
+  (`svg.fancytext`), which the native placement follows.
 - **Inline objects** take `margin: 0 2px` and `vertical-align: middle`: the
   box's middle sits on the baseline raised by half the x-height.
 - **Floats** (Page's Float left / right, with `margin: 0 0 8px 12px` or

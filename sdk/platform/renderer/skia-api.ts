@@ -120,7 +120,7 @@ export type InputFlexibleColorArray = Float32Array | Uint32Array | Float32Array[
 
 export interface SkiaApi {
   PaintStyle: { Stroke: SkiaEnum; Fill: SkiaEnum };
-  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum };
+  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum; Decal: SkiaEnum };
   FilterMode: { Linear: SkiaEnum; Nearest: SkiaEnum };
   MipmapMode: { None: SkiaEnum };
   BlendMode: { SrcIn: SkiaEnum };
@@ -385,6 +385,9 @@ export interface SkiaParagraphBuilder {
   build(): SkiaParagraph;
   pop(): void;
   pushStyle(text: object): void;
+  /** Push a text style whose glyphs are drawn with `foreground` (a shader,
+   *  a stroke, a filter) and whose runs are backed by `background`. */
+  pushPaintStyle(text: object, foreground: SkiaPaint, background: SkiaPaint): void;
   delete(): void;
 }
 
@@ -408,6 +411,12 @@ export interface SkiaColorFilterFactory {
 }
 
 export interface SkiaImageFilterFactory {
+  MakeBlur(
+    sigmaX: number,
+    sigmaY: number,
+    mode: TileMode,
+    input: SkiaImageFilter | null,
+  ): SkiaImageFilter;
   MakeDropShadow(
     dx: number,
     dy: number,

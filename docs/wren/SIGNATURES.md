@@ -762,7 +762,7 @@ A document that opened.
 
 ## PdfLoadError (value, import "gui/content")
 
-Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what the engine found wrong).
 
 - `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
 - `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).
@@ -1398,16 +1398,16 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.
+A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.
 
-- `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
-- `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
-- `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `static new()` (Wren) — `new()`. A surface for a registered engine; an unselected surface cannot load.
+- `static new(_)` (Wren) — `new(kind as String)`. A surface for a registered engine; an unselected surface cannot load.
+- `engine` (Wren) — `engine as String`. The registered engine identity. It can change only until the first `load`.
+- `engine=(_)` (Wren) — `engine=(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no program ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
-- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
+- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
+- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
 - `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
@@ -2825,6 +2825,16 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new(_)` (Wren) — `new(text as String)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text as String, opts as EmptyStateOptions)`. Makes a note with its text; with no text it centres itself over its parent.
 
+## DocumentInline (value, import "gui/styled-document")
+
+One piece of a document's inline content.
+
+- `kind` — `kind as String`. What this inline piece contains: text or image.
+- `text` — `text as Run or Null`. The styled text of a text piece.
+- `source` — `source as String or Null`. The image address, or a key resolved by MarkdownView.resources.
+- `alt` — `alt as String or Null`. The image description, retained in the text-only projection.
+- `href` — `href as String or Null`. An enclosing link's address, when the image is clickable.
+
 ## Block (value, import "gui/styled-document")
 
 One block of a styled document; `kind` says which, and which fields it has.
@@ -2855,9 +2865,12 @@ One block of a styled document; `kind` says which, and which fields it has.
 
 Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
 
+- `static documentRun(_)` → `gui/styled-document.StyledDocument.documentRun` — `documentRun(inlines as List(of DocumentInline)) as Run`. Compose styled text and images for a paragraph, heading or table cell.
+- `static documentInlines(_)` → `gui/styled-document.StyledDocument.documentInlines` — `documentInlines(text as Run) as List(of DocumentInline)`. A document run's inline content; ordinary runs contain only styled text.
 - `static styledDocument(_)` → `gui/styled-document.StyledDocument.styledDocument` — `styledDocument(blocks as List(of Block)) as StyledDocument`. A document from blocks.
 - `static documentText(_)` → `gui/styled-document.StyledDocument.documentText` — `documentText(document as StyledDocument) as String`. Every run-bearing block's text, in order — for search, a11y, tests.
-- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.
+- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.
+- `static markdown(_,_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String, baseUrl as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.
 - `blocks` — `blocks as List(of Block)`. Its blocks, in reading order.
 
 ## BlockSpacing (value, import "gui/styled-document")
@@ -2918,6 +2931,49 @@ A piece of styled text: immutable, composed like a widget.
 - `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position as "super" or "sub") as Run`. Raise the text above the baseline ("super") or lower it below ("sub").
 - `link(_)` → `gui/styled-text.Run.link` — `link(href as String) as Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style as Run) as Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
+
+## StyledTextState (value, import "gui/styled-text")
+
+A widget's text as plain text plus sorted, non-overlapping styled ranges. Text outside every range is drawn in the widget's own style.
+
+- `text` — `text as String`. The plain text.
+- `ranges` — `ranges as List(of TextRangeState)`. The styled ranges, sorted and non-overlapping.
+- `links` — `links as List(of TextLinkState)`. The links the ranges refer to.
+
+## TextRangeState (value, import "gui/styled-text")
+
+One range of styled text. `start`/`end` are UTF-16 offsets into `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws the named pixel icon in its place, sized to the text.
+
+- `start` — `start as Num`. Where the range starts: a UTF-16 offset into the text.
+- `end` — `end as Num`. Where the range ends (exclusive).
+- `format` — `format as TextRangeFormat`. How the range differs from the widget's own typography.
+- `link` — `link as Num or Null`. The link the range belongs to: an index into `links`.
+- `icon` — `icon as String or Null`. The pixel icon the range draws in place of its one U+FFFC.
+
+## TextLinkState (value, import "gui/styled-text")
+
+A link inside styled text: where it goes and how it looks while the pointer is over it. Ranges refer to it by index.
+
+- `href` — `href as String`. The address the link opens.
+- `hover` — `hover as TextRangeFormat or Null`. How the link's ranges look while the pointer is over them.
+
+## TextRangeFormat (value, import "gui/styled-text")
+
+How one range of a widget's styled text differs from the widget's own typography. Every field is optional: an absent field inherits the widget's. `scale` multiplies the widget's font size; mixed sizes on one line share a baseline and the line is as tall as its tallest range.
+
+- `weight` — `weight as "normal" or "bold" or Num or Null`. The range's weight: "normal", "bold", or a number (400 normal, 700 bold).
+- `italic` — `italic as Bool or Null`. The range is italic.
+- `fontStyle` — `fontStyle as "normal" or "italic" or "oblique" or Null`. Explicit slant takes precedence over the legacy italic flag.
+- `underline` — `underline as Bool or Null`. The range is underlined.
+- `underlineStyle` — `underlineStyle as String or Null`. How the underline is drawn: "dotted" (solid when absent).
+- `strike` — `strike as Bool or Null`. The range is struck through.
+- `foreground` — `foreground as ThemeColor or Null`. The range's text colour.
+- `background` — `background as ThemeColor or Null`. The colour behind the range.
+- `chip` — `chip as Bool or Null`. Pad and round the background into a chip (inline code).
+- `scale` — `scale as Num or Null`. The range's size, as a multiple of the widget's font size.
+- `family` — `family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null`. The range's typeface role.
+- `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
+- `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
 
 ## Toolkit (service, import "gui/toolkit")
 
@@ -5378,6 +5434,12 @@ What a ColorPicker's Open event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Vector (service, import "gui/vector")
+
+Vector drawing: `VectorCanvas`, a scene of shapes given as values — drawn crisp at any size, with an overlay of handles, hit-tested presses and SVG/PNG export.
+
+- `static text(_)` → `gui/vector.Vector.text` — `text(content as String or Run or List(of String or Run)) as VectorCanvasTextContent`. A text shape's `value` and `styled` parts from runs (sdk/gui/styled-text.ts): bold, italic, underline, strike-through, colour, opacity and size. A run's link, inline icon, background, font or baseline shift is refused — a drawing has no place for them.
+
 ## VectorCanvas (class is Widget, import "gui/vector")
 
 A vector drawing: rectangles, ellipses, lines, paths, images and text, given as a scene of values and drawn crisp at any size. An overlay of outlines and handles sits above the artwork, presses report the shape or handle under the pointer, and the artwork exports as SVG or PNG. Burst is built on it.
@@ -5395,6 +5457,13 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
+
+## VectorCanvasTextContent (value, import "gui/vector")
+
+A text shape's words and their styling, from styled runs.
+
+- `value` — `value as String`. The words, plain (a newline starts a line).
+- `styled` — `styled as StyledTextState or Null`. Their bold, italic, underlined, struck, coloured or sized parts.
 
 ## VectorCanvasNode (value, import "gui/vector")
 
@@ -5433,6 +5502,8 @@ One shape of a vector scene.
 - `fontWeight` — `fontWeight as Num or Null`. A text's weight (400 normal, 700 bold).
 - `alignment` — `alignment as "left" or "right" or "center" or Null`. How a text sits on its anchor: "left" (default), "center" or "right".
 - `lineHeight` — `lineHeight as Num or Null`. A text's line height, as a multiple of its size.
+- `verticalOrigin` — `verticalOrigin as "em-top" or "line-top" or Null`. Where a text's `y` is: "em-top" (default) — the first baseline is one font size below it, SVG's convention; "line-top" — the top of the first line, its baseline the font's ascent below. A box read back with `measureNode` is a "line-top" text's own `x`/`y`, so storing it and drawing from it keeps the text in place.
+- `styled` — `styled as StyledTextState or Null`. Bold, italic, underlined, struck-through, coloured or sized parts of the text: runs (sdk/gui/styled-text.ts) lowered by `vectorText` (`Vector.text` in Wren). A run's link, icon, background, font or baseline shift is refused.
 
 ## VectorCanvasState (value, import "gui/vector")
 
@@ -5678,12 +5749,13 @@ Classic Mac Finder information a StuffIt file carries.
 
 ## Markdown (service, import "lib/markdown")
 
-Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+Markdown to HTML for exported documents, served pages and HTML readers.
 
 - `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
 - `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
 - `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s as String) as String`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
 - `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md as String) as String`. Markdown text as HTML.
+- `static markdownContainsHtml(_)` → `lib/markdown.Markdown.markdownContainsHtml` — `markdownContainsHtml(md as String) as Bool`. Whether Markdown contains authored HTML requiring a sandboxed HTML reader. Includes inline tags; ignores comments, code and escaped markup.
 - `static page(_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static page(_,_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String, extraCss as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static isHtmlPath(_)` → `lib/markdown.Markdown.isHtmlPath` — `isHtmlPath(path as String) as Bool`. Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.

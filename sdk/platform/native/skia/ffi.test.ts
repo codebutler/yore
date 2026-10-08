@@ -353,7 +353,13 @@ nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and o
           }
         }
       } else {
-        expect(() => text.editingLayout("😀仮", style, 360)).toThrow("Missing glyph");
+        // Without OS fallback the characters still lay out (as boxes).
+        const shape = text.editingLayout("😀仮", style, 360);
+        try {
+          expect(shape.width).toBeGreaterThan(0);
+        } finally {
+          shape.dispose();
+        }
       }
       return supplied;
     } finally {

@@ -1,5 +1,7 @@
 import { test, expect } from "bun:test";
 import { sha256Hex, verifyBytes, sha256HexOfBlob, verifyBlob } from "./verify.ts";
+import { bindWorkerHost } from "../../../platform/worker-host.ts";
+import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
 
 // echo -n "abc" | sha256sum
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -26,8 +28,13 @@ test("streaming sha256 agrees with crypto.subtle across many slice boundaries", 
   const expected = await sha256Hex(data);
   const viaBlob = await sha256HexOfBlob(new Blob([data]), { sliceBytes: 1024 * 1024 });
   expect(viaBlob).toBe(expected);
-  expect(await verifyBlob(new Blob([data]), expected.toUpperCase())).toBe(true);
-  expect(await verifyBlob(new Blob([data]), "deadbeef")).toBe(false);
+  const release = bindWorkerHost(nativeWorkerHost);
+  try {
+    expect(await verifyBlob(new Blob([data]), expected.toUpperCase())).toBe(true);
+    expect(await verifyBlob(new Blob([data]), "deadbeef")).toBe(false);
+  } finally {
+    await release();
+  }
 });
 
 test("verifyBytes is case-insensitive on the expected digest", async () => {

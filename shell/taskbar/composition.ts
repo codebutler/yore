@@ -1,5 +1,6 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // Shared taskbar composition: one widget tree and docking behavior for every host.
+import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import {
   Box,
   Icon,
@@ -77,6 +78,8 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
 
   const root = createTaskbarSurface();
   try {
+    // Wallpapers and desktop games keep clear of the bar.
+    root.own(publishDesktopObstacle("taskbar", root));
     // A taskbar in a renderer-owned frame fills that frame.
     if (taskbarOwnsFrame()) root.absolute();
     else root.fixed();

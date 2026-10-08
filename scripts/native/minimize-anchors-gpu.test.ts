@@ -1,5 +1,5 @@
-// Native minimize targets come from the taskbar's and tray's published
-// anchors (#1502, D5): a window minimizes to its task button, and a
+// Native desktop obstacles and minimize targets come from what the window
+// system, taskbar and tray publish (#1502, D5). Minimize anchors: a window minimizes to its task button, and a
 // tray-resident window (mounted with a `trayId`, no task button) to its tray
 // icon. Before, Skia refused a `trayId` window outright, and both renderers
 // found the task button by an id string.
@@ -33,6 +33,21 @@ if (import.meta.main && process.argv[2] === "child") {
     await settle(25);
     // Skia draws the effects once it has painted.
     assert.equal(effectsAvailable(), true);
+
+    // Desktop obstacles are the same published widgets on every renderer.
+    const { getObstacleRects, punchObstacle } =
+      await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
+    const calcWindow = appWindows("calc")[0]!;
+    assert.equal(getObstacleRects(["taskbar"]).length, 1);
+    assert.ok(getObstacleRects(["icon"]).length > 0);
+    const obstacle = getObstacleRects(["window"]).find((r) => r.frame === calcWindow.frameId());
+    assert.ok(obstacle);
+    const before = calcWindow.rect();
+    punchObstacle(obstacle.id, 20, 10);
+    await settle(10);
+    assert.equal(calcWindow.rect().left, before.left + 20);
+    punchObstacle(obstacle.id, -20, -10); // and back down again
+    await settle(10);
 
     const targets: Array<{ left: number; top: number; width: number; height: number }> = [];
     const host = fx.windowEffects();

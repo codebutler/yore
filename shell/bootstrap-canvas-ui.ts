@@ -1,17 +1,15 @@
 // Canvas mode (`?renderer=skia`): the browser desktop drawn by the Skia
 // renderer into one CanvasKit canvas, composed like the native host
-// (scripts/native/desktop.ts) — the Skia environment, the display and
-// obstacle reads over its retained trees, the retained boot curtain, the
+// (scripts/native/desktop.ts) — the Skia environment, the display reads
+// over its retained trees, the retained boot curtain, the
 // shared desktop runtime with no DOM window root, and the shared input
 // router. Storage, identity and files are the browser's own bootstraps.
 import { bootstrapCanvasDesktop } from "../sdk/platform/renderer/canvas-bootstrap.ts";
 import {
-  readSkiaDesktopObstacles,
   skiaControlBounds,
   skiaKeyboardIngress,
 } from "../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindDisplayHost } from "../sdk/platform/display.ts";
-import { bindDesktopObstacleHost } from "../sdk/platform/desktop-obstacles.ts";
 import { bindBootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
@@ -33,14 +31,6 @@ export async function bootstrapCanvasUi() {
     const desktop = await bootstrapCanvasDesktop();
     cleanups.push(() => desktop.dispose());
     const { host } = desktop;
-    cleanups.push(
-      bindDesktopObstacleHost({
-        read: (kinds) => readSkiaDesktopObstacles(host, kinds),
-        punch() {
-          throw new Error("Canvas desktop obstacle punching is not implemented");
-        },
-      }),
-    );
     cleanups.push(
       bindDisplayHost({
         onWindowResize: (callback) => host.environment.services.geometry.subscribe(callback),

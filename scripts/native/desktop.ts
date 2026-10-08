@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
-  readSkiaDesktopObstacles,
   skiaControlBounds,
   skiaKeyboardIngress,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
@@ -947,15 +946,6 @@ export async function startNativeDesktop(options: {
         },
         // Native has no admitted pointer-lock/exclusive-input surface yet.
         isAppInputCaptured: () => false,
-      }),
-    );
-    const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
-    cleanups.push(
-      bindDesktopObstacleHost({
-        read: (kinds) => readSkiaDesktopObstacles(renderer.host, kinds),
-        punch() {
-          throw new Error("Native obstacle punching is not implemented");
-        },
       }),
     );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");

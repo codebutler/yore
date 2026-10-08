@@ -74,14 +74,20 @@ export class EngineSurface extends Widget {
     this.content({ engineSurface: this.#state });
     this.grow().minW(0).minH(0).relative().clip();
     this.own(registerEngineOwner(this.id, () => this.#ownerWindow()));
-    const overlay = new EmptyState("", { variant: "overlay" })
-      .background(windowColor())
-      .p(16)
-      .size(14)
-      .hidden();
-    this.child(overlay);
+    let overlay: EmptyState | null = null;
     this.onEngineSurfaceOverlayEvent(({ message }) => {
-      overlay.text(message ?? "").hidden(message === null);
+      if (!message) {
+        overlay?.text("").hidden();
+        return;
+      }
+      if (!overlay) {
+        overlay = new EmptyState(message, { variant: "overlay" })
+          .background(windowColor())
+          .p(16)
+          .size(14);
+        this.child(overlay);
+      }
+      overlay.text(message).hidden(false);
     });
     const gone = new AbortController();
     this.own(() => gone.abort());

@@ -78,14 +78,24 @@ test("the composition root resolves only a live surface's semantic owner", () =>
   expect(engineOwner(surface.id)).toBeNull();
 });
 
-test("boot status is a composed toolkit overlay", () => {
+test("boot status composes its overlay only after receiving text", () => {
   const renderer = new RecordingRenderer();
   const surface = new EngineSurface("test-engine");
   surface.mount(renderer, "test");
+  expect(surface.childNodes).toHaveLength(0);
+  for (const message of [null, ""]) {
+    renderer.emit({ type: "engine-surface-overlay", id: surface.id, message });
+    expect(surface.childNodes).toHaveLength(0);
+  }
   renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Starting…" });
+  expect(surface.childNodes).toHaveLength(1);
   expect(JSON.stringify(surface.snapshot())).toContain("Starting…");
   renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: null });
   expect(JSON.stringify(surface.snapshot())).not.toContain("Starting…");
+  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Retrying…" });
+  expect(surface.childNodes).toHaveLength(1);
+  expect(JSON.stringify(surface.snapshot())).toContain("Retrying…");
+  surface.dispose();
 });
 
 test("a busy engine reports onBusy and has the desktop tell the user, until the surface goes", () => {

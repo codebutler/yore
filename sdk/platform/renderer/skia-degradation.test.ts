@@ -36,7 +36,9 @@ test("the recipe table matches what Skia's style resolution actually draws", () 
       expect(SKIA_RECIPE_DISPOSITION[recipe]).toBe("realized");
       continue;
     }
-    const resolved = resolveWidgetStyle({}, { recipe });
+    // The text-field recipes look like form controls on a text field.
+    const kind = recipe === "input" || recipe === "bare-input" ? "text-field" : undefined;
+    const resolved = resolveWidgetStyle({}, { recipe }, { kind });
     const { recipe: _recipe, ...paint } = resolved.paint;
     const { recipe: _plain, ...plainPaint } = plain.paint;
     const drawsSomething =

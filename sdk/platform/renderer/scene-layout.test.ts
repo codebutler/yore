@@ -986,3 +986,32 @@ test("an absolute box is placed against its nearest positioned ancestor, as in C
     scene.dispose();
   }
 });
+
+test("an absolute box's percentage offset resolves against the padding box, as in CSS", () => {
+  // A Select: border 1, padding 4 22 4 6, 34 tall; its caret at top 50%,
+  // margin-top -7, 14 tall sits centred: 1 + 32 / 2 - 7 = 10.
+  const caret = new Box()
+    .absolute()
+    .layout({ top: { unit: "percent", value: 50 } })
+    .right(3)
+    .mT(-7)
+    .w(14)
+    .h(14);
+  const select = new Box("select")
+    .layout({ boxSizing: "border-box", padding: { top: 4, right: 22, bottom: 4, left: 6 } })
+    .paint({ border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 1 } } })
+    .w(100)
+    .h(34)
+    .child(caret);
+  const scene = new RetainedScene(new Box().w(200).h(100).child(select).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const box = layout.get(select.id).rect;
+    expect(layout.get(caret.id).rect.top - box.top).toBe(10);
+    expect(box.right - layout.get(caret.id).rect.right).toBe(4);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

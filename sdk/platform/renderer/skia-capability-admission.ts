@@ -238,7 +238,7 @@ export const SKIA_RECIPE_DISPOSITION = {
   window: "structural", // box-sizing: border-box
   "list-row": "structural", // box-sizing: border-box
   "scroll-region": "structural", // positioned as layout state (Widget)
-  "bare-input": "structural", // no rules
+  "bare-input": "realized", // the base sheet's form-control look
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
   toolbar: "realized",
   "tool-button": "realized",
@@ -261,8 +261,8 @@ export const SKIA_RECIPE_DISPOSITION = {
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
-  input: "unrealized",
-  select: "unrealized",
+  input: "realized",
+  select: "realized",
   listbox: "unrealized",
   "taskbar-start": "unrealized",
   throbber: "unrealized",

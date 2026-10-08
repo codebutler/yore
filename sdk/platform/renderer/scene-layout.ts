@@ -333,6 +333,7 @@ export class SceneLayout {
           node.state.paint,
           {
             ...interaction,
+            kind: node.kind,
             enabled: node.state.control.enabled,
             selected: node.state.semantics.selected || held,
             semanticPressed: held,

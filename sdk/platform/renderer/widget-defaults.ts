@@ -177,6 +177,85 @@ export const TINT_BUTTON_DEFAULTS = {
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
 } as const satisfies WidgetRecipeDefaults;
 
+/** A text field or text area as the browser paints one: the base sheet's
+ *  form-control rule (`input[type=text]`, `textarea`) outranks the `input`
+ *  recipe's own declarations, and applies to a bare field too (SearchField
+ *  clears it explicitly). Focus draws a ring inside the border. */
+export const TEXT_FIELD_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    padding: { top: 4, right: 6, bottom: 4, left: 6 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    background: { token: "input" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: { family: "ui", size: 14, letterSpacing: 0.03 },
+    states: {
+      focusWithin: {
+        outline: {
+          width: 1,
+          color: { token: "accent", opacity: 0.6 },
+          offset: -1,
+          pattern: "solid",
+        },
+      },
+    },
+  },
+  disabled: { opacity: 0.55, cursor: "not-allowed" },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The `input` recipe on a one-line field: the base look, and its border
+ *  darkens while it has focus (`input[data-yore-recipe="input"]:focus`). */
+export const INPUT_DEFAULTS = {
+  ...TEXT_FIELD_DEFAULTS,
+  layout: { ...TEXT_FIELD_DEFAULTS.layout, minWidth: { unit: "px", value: 0 } },
+  paint: {
+    ...TEXT_FIELD_DEFAULTS.paint,
+    states: {
+      focusWithin: {
+        ...TEXT_FIELD_DEFAULTS.paint.states.focusWithin,
+        border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
+      },
+    },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The drop-down list (`Select`): the DOM recipe's frame, its right padding
+ *  kept clear for the caret the widget places there, its hover wash and its
+ *  focus ring. */
+export const SELECT_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 4, right: 22, bottom: 4, left: 6 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    radius: 0,
+    background: { token: "input" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      family: "ui",
+      size: 14,
+      letterSpacing: 0.03,
+      lineHeight: { unit: "px", value: 18 },
+    },
+    cursor: "pointer",
+    states: {
+      hover: { background: { token: "accent", opacity: 0.05 } },
+      focusWithin: {
+        outline: {
+          width: 1,
+          color: { token: "accent", opacity: 0.6 },
+          offset: -1,
+          pattern: "solid",
+        },
+      },
+    },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
 export const GHOST_BUTTON_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
@@ -503,6 +582,9 @@ export const TAB_PANEL_DEFAULTS = {
 } as const satisfies WidgetRecipeDefaults;
 
 export interface WidgetPaintContext {
+  /** The widget's kind, where its look depends on it as the DOM's element
+   *  selectors make it (a text field or text area is a form control). */
+  readonly kind?: string;
   readonly enabled?: boolean;
   readonly hovered?: boolean;
   readonly parentHovered?: boolean;
@@ -541,35 +623,42 @@ export function resolveWidgetStyle(
             ? TINT_BUTTON_DEFAULTS
             : paint.recipe === "ghost-button"
               ? GHOST_BUTTON_DEFAULTS
-              : paint.recipe === "status-bar"
-                ? STATUS_BAR_DEFAULTS
-                : paint.recipe === "data-table-header"
-                  ? DATA_TABLE_HEADER_DEFAULTS
-                  : paint.recipe === "data-table-header-sortable"
-                    ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
-                    : paint.recipe === "segmented-bar"
-                      ? SEGMENTED_BAR_DEFAULTS
-                      : paint.recipe === "segmented-item"
-                        ? SEGMENTED_ITEM_DEFAULTS
-                        : paint.recipe === "segmented-pill-bar"
-                          ? SEGMENTED_PILL_BAR_DEFAULTS
-                          : paint.recipe === "segmented-pill-item"
-                            ? SEGMENTED_PILL_ITEM_DEFAULTS
-                            : paint.recipe === "tabs"
-                              ? TABS_DEFAULTS
-                              : paint.recipe === "tab"
-                                ? TAB_DEFAULTS
-                                : paint.recipe === "tabs-subtle"
-                                  ? TABS_SUBTLE_DEFAULTS
-                                  : paint.recipe === "tab-subtle"
-                                    ? TAB_SUBTLE_DEFAULTS
-                                    : paint.recipe === "tabs-connected"
-                                      ? TABS_CONNECTED_DEFAULTS
-                                      : paint.recipe === "tab-connected"
-                                        ? TAB_CONNECTED_DEFAULTS
-                                        : paint.recipe === "tab-panel"
-                                          ? TAB_PANEL_DEFAULTS
-                                          : undefined;
+              : paint.recipe === "select"
+                ? SELECT_DEFAULTS
+                : (paint.recipe === "input" || paint.recipe === "bare-input") &&
+                    (context.kind === "text-field" || context.kind === "text-area")
+                  ? paint.recipe === "input" && context.kind === "text-field"
+                    ? INPUT_DEFAULTS
+                    : TEXT_FIELD_DEFAULTS
+                  : paint.recipe === "status-bar"
+                    ? STATUS_BAR_DEFAULTS
+                    : paint.recipe === "data-table-header"
+                      ? DATA_TABLE_HEADER_DEFAULTS
+                      : paint.recipe === "data-table-header-sortable"
+                        ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
+                        : paint.recipe === "segmented-bar"
+                          ? SEGMENTED_BAR_DEFAULTS
+                          : paint.recipe === "segmented-item"
+                            ? SEGMENTED_ITEM_DEFAULTS
+                            : paint.recipe === "segmented-pill-bar"
+                              ? SEGMENTED_PILL_BAR_DEFAULTS
+                              : paint.recipe === "segmented-pill-item"
+                                ? SEGMENTED_PILL_ITEM_DEFAULTS
+                                : paint.recipe === "tabs"
+                                  ? TABS_DEFAULTS
+                                  : paint.recipe === "tab"
+                                    ? TAB_DEFAULTS
+                                    : paint.recipe === "tabs-subtle"
+                                      ? TABS_SUBTLE_DEFAULTS
+                                      : paint.recipe === "tab-subtle"
+                                        ? TAB_SUBTLE_DEFAULTS
+                                        : paint.recipe === "tabs-connected"
+                                          ? TABS_CONNECTED_DEFAULTS
+                                          : paint.recipe === "tab-connected"
+                                            ? TAB_CONNECTED_DEFAULTS
+                                            : paint.recipe === "tab-panel"
+                                              ? TAB_PANEL_DEFAULTS
+                                              : undefined;
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,
@@ -601,6 +690,7 @@ export function resolveWidgetStyle(
   if (context.semanticPressed) apply(defaults?.semanticPressed);
   if (context.semanticSelected) apply(defaults?.semanticSelected);
   if (context.focusVisible) apply(defaults?.paint.states?.focus);
+  if (context.focusWithin) apply(defaults?.paint.states?.focusWithin);
   if (context.firstSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.firstSibling };
   if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
   if (context.firstSibling === false)

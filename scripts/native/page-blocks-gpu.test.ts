@@ -245,7 +245,8 @@ gpu(
       if (restored?.type !== "embed" || !restored.value)
         throw new Error("Selection lost on resize");
       expect(restored.value.rect.top).toBeCloseTo(box.top + 31, 3);
-      await j.until("the float bar to follow", () => barRect()?.top === 248);
+      // Under the object: its bottom (31 + 90) and Page's 4px gap.
+      await j.until("the float bar to follow", () => barRect()?.top === box.top + 125);
       // Page's float bar (an absolute box in the editor's positioned
       // host) floats the selection: its right button is Float right.
       let bar: { left: number; top: number; width: number; height: number } | null = null;

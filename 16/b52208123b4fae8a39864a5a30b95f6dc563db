@@ -1,0 +1,31 @@
+blog/2026-10-08-media-controls-belong-to-the-toolkit.md
+  s_9d547eca3cfabe::t_6b8bc0a1f6e51e 74-86
+  s_9d547eca3cfabe::t_6be20277d4e253 87-94
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_9d547eca3cfabe::t_955631307d4cde 108-173
+  s_9d547eca3cfabe::t_39f29e3be29eff 2,92-107,174
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_4180e942113647 7-9,28-29,86-90,96,126-128,150,154-157,160-162,169-175,179-207,214-223
+  s_9d547eca3cfabe::t_955631307d4cde 10,80-85,158-159,163-168,176-178,208-213
+  s_9d547eca3cfabe::t_5e7d53d4480833 224
+.claude/rules/gui-apps.md
+  s_9d547eca3cfabe::t_6b8bc0a1f6e51e 870
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_9d547eca3cfabe::t_c619b441ebc57a 2333-2334,2336-2342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16b52208123b4fae8a39864a5a30b95f6dc563db",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

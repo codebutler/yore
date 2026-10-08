@@ -1638,6 +1638,7 @@ export class SkiaWidgetRenderer
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia composition changed during frame observation");
     const { kit, surface, scale, palette } = target;
+    for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     const presented = new Set<SkiaTree>();

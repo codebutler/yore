@@ -47,6 +47,14 @@ was to allow an unpaired, disabled control and provide a `player(...)` method.
 Applications can still pass their player to the constructor. That makes the
 same widget usable by the designer without a special case.
 
+CI caught the rest of the Toolbox contract: every placeable widget needs a
+unique glyph, and the designer and form-model tests pin the complete control
+list. MediaControls now uses the play glyph and appears in those expectations.
+Its generated Properties omit the inherited flow and grid settings so they
+cannot rearrange its internal transport. Cam's new image-encoding import also
+needed an exact dependency-review record against the frozen native inventory;
+that records the intentional change without claiming native camera support.
+
 Flick already has its own transport, shared between ASCII movies and decoded
 video. Replacing that with a widget bound specifically to MediaPlayer would
 have made its abstraction worse. Its transport stays intact; the obsolete

@@ -12,8 +12,8 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows",
-    "exactAppDeltas": 3,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows; Cam shared pixel encoding",
+    "exactAppDeltas": 4,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -35,6 +35,13 @@
         "count": 1,
         "apps": [
           "tasks"
+        ]
+      },
+      {
+        "type": "shared-pixel-encoding",
+        "count": 1,
+        "apps": [
+          "cam"
         ]
       }
     ],
@@ -218,6 +225,41 @@
           "typeOnlyEdges": {
             "before": 4,
             "after": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "cam-shared-pixel-encoding",
+      "status": "reviewed",
+      "owner": "cam:source-review",
+      "reason": "Cam encodes captured RGBA pixels through the shared image worker with app-selected JPEG quality instead of encoding in the renderer; this dependency review does not assert native Cam support.",
+      "apps": [
+        {
+          "id": "cam",
+          "migrationType": "shared-pixel-encoding",
+          "sources": [
+            {
+              "path": "apps/cam/cam-window.ts",
+              "beforeSha256": "3adb70a3ffcac519aafb1531ca820ac1d956084e4c4563ecfac21a91af6cd49c",
+              "afterSha256": "1c56caf31a0e35226c0b67c979c24a7cfc7bb34e8e6ace2fce6e0eef501da8aa"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/cam/cam-window.ts",
+                "target": "sdk/lib/images.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 3
           }
         }
       ]

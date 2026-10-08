@@ -5,7 +5,7 @@ import {
   EmptyState,
   Icon,
   IconGrid,
-  Img,
+  Image,
   SearchField,
   Text,
   Throbber,
@@ -62,7 +62,14 @@ function wasm4View(cx: ViewCx): Wasm4View {
   effect(() => {
     grid.clear();
     for (const game of store.visible.get()) {
-      const image = new Img().widthSizing("fill").heightSizing("hug").aspectRatio(1).fit("cover");
+      const image = new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .widthSizing("fill")
+        .heightSizing("hug")
+        .aspectRatio(1)
+        .fit("cover");
       const tile = new Box()
         .flexCol()
         .clip()
@@ -89,12 +96,12 @@ function wasm4View(cx: ViewCx): Wasm4View {
         () => {
           visible = true;
           void store.thumbnail(game).then((url) => {
-            if (visible && tile.lifecycle !== "disposed") image.src(url);
+            if (visible && tile.lifecycle !== "disposed") image.source(url);
           });
         },
         () => {
           visible = false;
-          image.src(null);
+          image.source(null);
         },
       );
       grid.tile(tile, { id: game.slug });

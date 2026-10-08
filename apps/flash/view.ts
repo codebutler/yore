@@ -8,7 +8,7 @@ import {
   FlashConsole,
   Icon,
   IconGrid,
-  Img,
+  Image,
   SearchField,
   StatusBar,
   Text,
@@ -89,12 +89,15 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
     }
     for (let i = rendered.length; i < games.length; i++) {
       const game = games[i];
-      const image = new Img()
+      const image = new Image()
+        .lazy()
+        .fill()
+        .pixelated()
         .widthSizing("fill")
         .heightSizing("hug")
         .aspectRatio(4 / 3)
         .fit("cover")
-        .onError(() => image.src(null));
+        .onError(() => image.source(null));
       const label = game.year ? `${game.title} (${game.year})` : game.title;
       const tile = new Box()
         .flexCol()
@@ -119,10 +122,10 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> 
         grid,
         200,
         () => {
-          image.src(thumbUrl(game.id));
+          image.source(thumbUrl(game.id));
           if (store.games.get().at(-1) === game) void store.loadMore();
         },
-        () => image.src(null),
+        () => image.source(null),
       );
       grid.tile(tile, { id: game.id });
       grid.tileWidget(game.id)?.p(0).w("100%").maxW(200).items("stretch");

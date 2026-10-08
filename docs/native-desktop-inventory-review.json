@@ -249,7 +249,8 @@
             {
               "path": "apps/flash/view.ts",
               "beforeSha256": "c247ed2b8f8ce41ffa6de545f351d69682ebff2c8c5a56955148dac9c2d791e7",
-              "afterSha256": "1bc76d87e28d053487167b146a92431e2924ec86297639a9bd023a6fb3c529ac"
+              "afterSha256": "a99c3cd8d1ad8a88e1b145583b381cf030d20d9c6ba47a49cd01f6a64f8c76c7",
+              "reason": "Use the consolidated Image/source API from main while preserving lazy loading, pixelated rendering and tile sizing; dependency evidence is unchanged."
             },
             {
               "path": "apps/flash/flash-window.ts",
@@ -297,7 +298,8 @@
             {
               "path": "apps/wasm4/view.ts",
               "beforeSha256": "577763c371cf30e06ef12be37c9c3fe6502db70cfcaae7ec96966067bfb4b1e2",
-              "afterSha256": "204b205abbee5960640caa0f943167d08c63d4c637ca2294022459398c0435a7"
+              "afterSha256": "305049f0b21cf480d6de18540ee95b7d1c385190ba33c9fd39841d97f4f05934",
+              "reason": "Use the consolidated Image/source API from main while preserving lazy loading, pixelated rendering and tile sizing; dependency evidence is unchanged."
             },
             {
               "path": "apps/wasm4/wasm4-window.ts",

@@ -39,6 +39,21 @@ import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopRootHost } from "../sdk/system/windows/internal/semantic-window-mounts.ts";
 import type { AppUrlIntentResult } from "../sdk/system/apps/internal/app-registry-types.ts";
+import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
+import { installLinkOpener } from "./link-opener.ts";
+import { installCrashScreen, type FaultHost } from "./bsod.ts";
+
+/** What only the host knows. The desktop's boot policy is the same on every
+ * host; these are its inputs. */
+export interface DesktopHostPlatform {
+  /** Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac). */
+  readonly isApple: boolean;
+  /** Uncaught faults the crash screen reports, and how it starts over. */
+  readonly faults: FaultHost;
+  /** The internal URL the desktop was opened with (an invite link), taken
+   * once after the desktop is revealed; null when there is none. */
+  launchLink(): string | null;
+}
 
 export interface DesktopRuntimeOptions {
   readonly environment: UiEnvironment;
@@ -46,6 +61,7 @@ export interface DesktopRuntimeOptions {
   readonly scrollY?: () => number;
   readonly onSuspend: (callback: () => void) => () => void;
   readonly root?: DesktopRootHost;
+  readonly platform: DesktopHostPlatform;
 }
 
 /** The original application/window construction, shared by every desktop host.
@@ -82,6 +98,12 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   try {
     const uninstall = installDesktopEnvironment(options.environment);
     cleanup.push(uninstall);
+    // The crash screen draws through the environment just installed.
+    cleanup.unshift(installCrashScreen(options.platform.faults));
+    setShortcutPlatform(options.platform.isApple ? "mac" : "other");
+    cleanup.unshift(() => setShortcutPlatform("other"));
+    // A clicked link in styled text opens through the URL registry.
+    cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
       subscribe: (listener) => options.environment.services.geometry.subscribe(listener),
@@ -244,6 +266,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     return {
       environment: options.environment,
+      platform: options.platform,
       vfs: options.vfs,
       runtime,
       windows: desktopWindows,

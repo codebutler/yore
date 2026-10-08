@@ -1,0 +1,88 @@
+CLAUDE.md
+  s_c65124f72d8ac7::t_d15afbb031a6f1 205
+sdk/system/environment/internal/boot-flags.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 2-7,150-162
+  s_c65124f72d8ac7::t_deb347a80f3120 163
+scripts/native/desktop.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 14-18,536-542,719,960,1029-1033
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 357
+sdk/platform/font-assets.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 27-32,35-38,40-43,46-51,62,87-101
+  s_c65124f72d8ac7::t_3ee12df57b1df5 102-103
+sdk/platform/renderer/skia-renderer.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 4697-4700,4702-4712,4714-4716
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-540
+sdk/platform/native/skia/ffi.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 356-362
+shell/bootstrap-canvas-ui.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-91
+sdk/platform/renderer/dom/dom-fonts.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 6,14
+shell/bootstrap-ui.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 8,10,31-34,38-44,48-52
+sdk/gui/shortcut-glyphs.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-40
+sdk/platform/renderer/dom/styles/fonts.css
+  s_c65124f72d8ac7::t_d15afbb031a6f1 212-219
+fonts/core-renderer-metadata.json
+  s_c65124f72d8ac7::t_d15afbb031a6f1 57-67
+sdk/platform/font-assets.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 45,56
+sdk/platform/renderer/skia-text.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 4,31-32,39
+scripts/native/native-desktop-package-record.test.mjs
+  s_c65124f72d8ac7::t_d15afbb031a6f1 26,60-61
+  s_c65124f72d8ac7::t_5dcb5cf3f35bc5 62
+sdk/platform/renderer/canvas-bootstrap.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-12
+sdk/system/environment/internal/boot-flags.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 95-102
+fonts/CORE-RENDERER-SOURCE.md
+  s_c65124f72d8ac7::t_d15afbb031a6f1 16,34-48
+  s_c65124f72d8ac7::t_d1339126d0e5f6 49
+blog/2026-10-07-the-desktop-in-one-canvas.md
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-227
+scripts/native/desktop-window-presentation.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 356-358,360
+sdk/platform/renderer/skia-desktop-queries.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-124
+sdk/platform/renderer/skia-font-fallback.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 18-25
+sdk/platform/renderer/skia-text.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 117-123,127-129,414-417,419,559-560
+shell/browser-rollback.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 35,84
+shell/browser-host-release.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-40
+shell/bsod.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 92-120,123,145
+sdk/platform/renderer/skia-paragraph.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 199-218,228-229,232-236,239-288,508,511-515,521-546,612,1072,1076-1077,1079-1082,1092-1095,1098-1119,1128,1531,1561
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 13
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-83
+sdk/platform/renderer/native-font-collection.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 5,79-83
+  s_c65124f72d8ac7::t_a785ebae149632 84-85
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_c65124f72d8ac7::t_d15afbb031a6f1 1-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ccfe598ad4109659018570c0a2485150496442a",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

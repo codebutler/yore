@@ -1,0 +1,35 @@
+sdk/platform/native/skia/vector-canvas.test.ts
+  s_d975d04dbe3eb6::t_2957641d128711 63-74
+sdk/platform/renderer/skia-capability-admission.ts
+  s_d975d04dbe3eb6::t_57f1e19d745e5c 295-297,299,389,398-400,408-414
+  s_d975d04dbe3eb6::t_58ba701ebd4599 415-416
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_d975d04dbe3eb6::t_2957641d128711 12,70-73,82,132,179-182,186-187,476-483,561,563-564,584-587,592,596,606,608,615-628,638-657,660-665
+  s_d975d04dbe3eb6::t_767e19f1e96b55 629-637,658-659
+  s_d975d04dbe3eb6::t_5dfba97e8327e2 666
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_d975d04dbe3eb6::t_767e19f1e96b55 177-184
+  s_d975d04dbe3eb6::t_57f1e19d745e5c 66-67,92-93,96,118-123,125,586-587,592-594
+sdk/platform/renderer/skia-painter.ts
+  s_d975d04dbe3eb6::t_57f1e19d745e5c 882
+  s_d975d04dbe3eb6::t_2151aa1afd8411 64-67
+sdk/platform/renderer/skia-renderer.ts
+  s_d975d04dbe3eb6::t_57f1e19d745e5c 1317-1318,2229-2231
+  s_d975d04dbe3eb6::t_2151aa1afd8411 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "127f49b61d4c4f333c77c7e2d9b7ce55e8c24a4e",
+  "prompts": {},
+  "sessions": {
+    "s_d975d04dbe3eb6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e416918b-e42e-4c5c-93b8-11dbd8fc7270",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import type {
   PrepareRichEditingHost,
@@ -234,6 +235,7 @@ function emptyState(): WidgetState {
 }
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  if (node._root !== root) invalidateTooltip(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -244,6 +246,7 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  invalidateTooltip(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -573,16 +576,55 @@ export class WidgetNode {
         paint: { ...this.state.paint },
         content: { ...this.state.content },
         control: { ...this.state.control },
-        semantics: { ...this.state.semantics },
+        semantics: this.#tooltipSemantics(),
         interactions: { ...this.state.interactions },
       },
       children: this.childNodes.map((child) => child.snapshot()),
     };
   }
 
+  // Tooltip text remains accessible even before its floating surface opens.
+  // Keep authored semantics separate so changing a hint never overwrites an
+  // explicit name, and adding a caption restores the name from content.
+  #hasCaption(): boolean {
+    return (
+      Boolean(this.state.content.text?.trim()) ||
+      this.childNodes.some(
+        (child) =>
+          !child.state.layout.hidden &&
+          !child.state.semantics.hidden &&
+          !child.state.semantics.inert &&
+          child.state.paint.visibility !== "hidden" &&
+          (Boolean(child.state.semantics.label) || child.#hasCaption()),
+      )
+    );
+  }
+
+  #tooltipSemantics(): SemanticsState {
+    const semantics = this.state.semantics;
+    const tooltip = this.state.content.tooltip;
+    if (!tooltip) return { ...semantics };
+    return {
+      ...semantics,
+      label: semantics.label ?? (this.#hasCaption() ? undefined : tooltip),
+      description: semantics.description ?? tooltip,
+    };
+  }
+
+  #queueTooltipSemantics(clearOwn = false): void {
+    const queue = (node: WidgetNode, clear = false): void => {
+      if (!node.state.content.tooltip && !clear) return;
+      const { label, description } = node.#tooltipSemantics();
+      node._root?.queue({ type: "semantics", id: node.id, changes: { label, description } });
+    };
+    queue(this, clearOwn);
+    for (let node = this.parent; node; node = node.parent) queue(node);
+  }
+
   protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
     this.#update("layout", changes);
+    if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
     if ("position" in changes) this.#resolveSizing();
@@ -624,14 +666,19 @@ export class WidgetNode {
   }
 
   protected paint(changes: Partial<PaintState>): this {
-    return this.#update("paint", changes);
+    this.#update("paint", changes);
+    if ("visibility" in changes) this.#queueTooltipSemantics();
+    return this;
   }
 
   protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
-    return this.#update("content", changes);
+    this.#update("content", changes);
+    if ("tooltip" in changes || "text" in changes)
+      this.#queueTooltipSemantics("tooltip" in changes);
+    return this;
   }
 
   protected control(changes: Partial<ControlState>): this {
@@ -639,7 +686,10 @@ export class WidgetNode {
   }
 
   protected semantics(changes: Partial<SemanticsState>): this {
-    return this.#update("semantics", changes);
+    this.#update("semantics", changes);
+    if ("label" in changes || "description" in changes || "hidden" in changes || "inert" in changes)
+      this.#queueTooltipSemantics();
+    return this;
   }
 
   protected interactions(changes: Partial<InteractionState>): this {
@@ -1548,6 +1598,7 @@ export class WidgetNode {
       if (Object.keys(changes).length)
         this.#update(area, changes as Partial<WidgetState[typeof area]>);
     }
+    this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
   }
 
@@ -1880,6 +1931,7 @@ export class WidgetNode {
    */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
+    invalidateTooltip(this);
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragGeneration++;
@@ -1914,6 +1966,7 @@ export class WidgetNode {
     }
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
+    invalidateTooltip(this);
     merge(this.state[area], changes);
     if (area === "semantics" && "selected" in changes)
       flagLog(
@@ -2108,6 +2161,7 @@ export class WidgetNode {
       return;
     }
     this._root?.queueChildren(this);
+    this.#queueTooltipSemantics();
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
       this._root?.updateSliderMembership();
@@ -2271,6 +2325,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return this.#dispatch(event);
     };
     const inputs: WidgetHostInputSink = {
+      tooltip: (observation) => {
+        const target = this.#find(observation.id);
+        if (!target || !this.environment || this.#stopped) return;
+        const current = this.#captureRoute(target.id).isCurrent;
+        observeTooltipHint(
+          this.environment,
+          observation,
+          target,
+          () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
+        );
+      },
       event: eventSink,
       attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
       editing: (id, request) => this.editing(id, request),
@@ -3676,7 +3741,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     );
   };
 
-  #eligible(target: WidgetNode): boolean {
+  #eligible(target: WidgetNode, presentation = false): boolean {
     const windowOptions =
       this.node.kind === "application-window"
         ? widgetKernel(this.node).state.content.windowFrame
@@ -3707,7 +3772,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         current._root !== this ||
         current.lifecycle !== "mounted" ||
-        widgetKernel(current).state.control.enabled === false ||
+        (!presentation && widgetKernel(current).state.control.enabled === false) ||
         widgetKernel(current).state.layout.hidden === true ||
         widgetKernel(current).state.semantics.inert === true ||
         widgetKernel(current).state.paint.visibility === "hidden" ||
@@ -4030,6 +4095,38 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (response.type === "consume" || response.type === "prevent-default")
       return this.#keyResult(true, "suppress", response);
+    // Link activation and single-line submission are toolkit defaults. Run
+    // after public handlers and shortcuts, before a renderer's editing default.
+    if (
+      target &&
+      input.kind === "down" &&
+      input.key === "Enter" &&
+      !input.composing &&
+      !input.repeat &&
+      !input.alt &&
+      !input.ctrl &&
+      !input.meta &&
+      !shortcutConsumed &&
+      this.#userInteractionEligible(
+        id,
+        this.#captureRoute(id).path.map((node) => node.id),
+      )
+    ) {
+      if (target.kind === "link") {
+        const href = widgetKernel(target).state.content.linkHref;
+        if (href) {
+          this.#dispatch({ type: "link", id, href });
+          return this.#keyResult(true, "suppress", response);
+        }
+      }
+      if (target.kind === "text-field") {
+        for (let group = target.parent; group; group = group.parent) {
+          if (group.kind !== "form") continue;
+          this.#dispatch({ type: "submit", id: group.id });
+          return this.#keyResult(true, "suppress", response);
+        }
+      }
+    }
     const defaultResult = this.renderer.keyDefault?.(this.#tree, id, {
       kind: input.kind,
       key: input.key,
@@ -4654,6 +4751,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    if (this.environment) {
+      const current = this.#captureRoute(event.id).isCurrent;
+      observeTooltip(
+        this.environment,
+        event,
+        target,
+        () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
+      );
+    }
     // A press is a new intent: it closes any Escape-armed traversal window,
     // even when it lands inside the control that armed it and so never
     // changes focus.
@@ -4694,6 +4800,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       pathIsCurrent() && (!genericPress || this.#userInteractionEligible(event.id, pathIds));
     if (!routeIsCurrent()) return genericPress ? { type: "prevent-default" } : { type: "ignored" };
     let response: WidgetEventResponse = { type: "ignored" };
+    // Stopping propagation and cancelling a default are distinct. A press
+    // that stops bubbling still activates its link unless it was prevented.
+    const pressDefault = (): WidgetEventResponse => {
+      if (
+        event.type === "press" &&
+        (response.type === "ignored" || response.type === "stop-propagation")
+      ) {
+        const link = path.find((node) => node.kind === "link");
+        const href = link && widgetKernel(link).state.content.linkHref;
+        if (link && href && event.button === 0) {
+          this.#dispatch({ type: "link", id: link.id, href });
+          return { type: "consume" };
+        }
+      }
+      return response;
+    };
     for (let index = path.length - 1; index >= 0; index--) {
       if (!routeIsCurrent())
         return genericPress
@@ -4707,7 +4829,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
     // distinct event for each entered/left element, but they do not bubble.
@@ -4730,8 +4852,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
+    if (event.type === "press") return pressDefault();
     // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&
@@ -4739,7 +4862,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       (widgetKernel(target).state.content.styledText?.links.some(
         (link) => link.href === event.href,
       ) ||
-        widgetKernel(target).state.content.externalHref === event.href)
+        widgetKernel(target).state.content.linkHref === event.href)
     ) {
       widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };

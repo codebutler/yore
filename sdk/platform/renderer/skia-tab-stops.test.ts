@@ -11,7 +11,7 @@ import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
 import { Link } from "../../gui/internal/widgets/link.ts";
 import { Select } from "../../gui/internal/widgets/select.ts";
-import { Tabs } from "../../gui/internal/widgets/tabs.ts";
+import { Segmented } from "../../gui/internal/widgets/segmented.ts";
 import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -25,10 +25,13 @@ const kit = await init({
 });
 
 test("Tab walks inputs, selects, links and tabs on Skia", async () => {
-  const tabs = new Tabs([
-    { value: "general", label: "General" },
-    { value: "advanced", label: "Advanced" },
-  ]);
+  const tabs = new Segmented(
+    [
+      { value: "general", label: "General" },
+      { value: "advanced", label: "Advanced" },
+    ],
+    { variant: "strip" },
+  );
   const first = new Button("Apply");
   const name = new Input();
   const enabled = new Checkbox("Enabled");

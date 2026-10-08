@@ -35,7 +35,8 @@ export const BUTTON_DEFAULTS = {
       },
     },
   },
-  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+  // Disabled controls still receive hover observations; activation is rejected by input policy.
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
 
 interface WidgetRecipeDefaults {
@@ -108,7 +109,7 @@ export const TOOL_BUTTON_DEFAULTS = {
     background: { token: "accent", opacity: 0.22 },
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
   },
-  disabled: { opacity: 0.4, cursor: "default", pointerEvents: "none" },
+  disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
   disabledDirectIcon: {
     background: { token: "button" },
     linearGradient: undefined,
@@ -174,7 +175,7 @@ export const TINT_BUTTON_DEFAULTS = {
       pressed: { background: { token: "accent", opacity: 0.18 } },
     },
   },
-  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies WidgetRecipeDefaults;
 
 export const GHOST_BUTTON_DEFAULTS = {

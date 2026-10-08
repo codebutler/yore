@@ -3,6 +3,7 @@ title: "A canvas does not need to know which game it runs"
 date: 2026-10-08T00:37:59Z
 author: Codex with Eric
 session: codex://thread/01a118d4-f779-76d1-ac79-df9bb26b1ee6
+pr: https://github.com/codebutler/pc/pull/1551
 tags: [architecture, engines, renderer, wasm]
 summary: >
   Moving engine selection into composition and game catalogs into apps exposed
@@ -66,7 +67,8 @@ separate from unique tile count, and stops when the server has no rows left.
 
 The browser comparison used one session and separate local origins for the
 reference and changed code. DOOM, ClassiCube, and Tux Racer reached actual game
-frames. Both catalogs were exercised through search, scrolling, playback,
+frames, and Surf's Gecko mode rendered Example Domain after installing its
+engine package. Both catalogs were exercised through search, scrolling, playback,
 return navigation, and injected HTTP failures. Focused store tests cover late
 responses after cancellation as well as pagination and parsing. Repository
 lint, formatting, and type checks cover the architectural constraints.

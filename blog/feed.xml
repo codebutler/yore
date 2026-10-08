@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T22:30:00Z</updated>
+  <updated>2026-10-08T01:10:23Z</updated>
+  <entry>
+    <title>One boot, two hosts</title>
+    <id>2026-10-08-one-boot-two-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-one-boot-two-hosts.md"/>
+    <published>2026-10-08T01:10:23Z</published>
+    <updated>2026-10-08T01:10:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="boot"/>
+    <category term="skia"/>
+    <category term="renderer-boundary"/>
+    <summary>The browser and the native desktop booted through two hand-written sequences, and the native one quietly skipped the crash screen, the link handler and the Mac shortcut spelling. One shared boot now asks the host for three facts, and the crash screen itself turned out to be CSS.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1554" title="Pull request"/>
+    <link rel="related" href="claude-code://session/bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-one-boot-two-hosts.md"/>
+  </entry>
   <entry>
     <title>Tables, and the Tab key nobody had wired</title>
     <id>2026-10-07-page-on-skia-tables</id>

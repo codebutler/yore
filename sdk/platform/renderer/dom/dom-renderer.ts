@@ -2519,6 +2519,26 @@ function applySemantics(
   changes: Partial<SemanticsState>,
   subtree: HTMLElement,
 ): void {
+  const peer = (id: WidgetId | undefined): HTMLElement | null => {
+    if (id === undefined) return null;
+    for (const tree of mountedTrees) {
+      const attachment = tree.attachments.get(id);
+      if (attachment) return semanticsControl(attachment);
+    }
+    return null;
+  };
+  // Element reflection also works from an editor's shadow root to an overlay
+  // in the containing document; IDREF strings cannot cross that boundary.
+  if ("controls" in changes) {
+    const target = peer(changes.controls);
+    element.ariaControlsElements = target ? [target] : [];
+  }
+  if ("activeDescendant" in changes)
+    element.ariaActiveDescendantElement = peer(changes.activeDescendant);
+  if ("describedBy" in changes) {
+    const target = peer(changes.describedBy);
+    element.ariaDescribedByElements = target ? [target] : [];
+  }
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
   if ("inert" in changes)
@@ -2880,6 +2900,16 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       attachment.element,
       state,
       {
+        onHoverPosition: (offset) => {
+          tree
+            .ownerOf(attachment.id)
+            .events({ type: "code-editor-hover-position", id: attachment.id, offset });
+        },
+        onChrome: (chrome) => {
+          tree
+            .ownerOf(attachment.id)
+            .events({ type: "code-editor-chrome", id: attachment.id, chrome });
+        },
         onChange: (document, userEdit) => {
           tree.events({
             type: "code-editor-change",

@@ -101,6 +101,8 @@ record OverlayOptions {
 
 record PopoverOptions {
   anchor as ScreenBounds
+  boundary as ScreenBounds or Null
+  dismissOnEscape as Bool or Null
   content as Widget
   placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
   matchWidth as Bool or Null
@@ -3414,8 +3416,17 @@ class Popover is Widget {
   // tree).
   openOverlay() as Popover
 
+  // Follow a moving anchor, constrained to a containing pane when supplied.
+  anchor(anchor as ScreenBounds) as Popover
+
+  // Follow a moving anchor, constrained to a containing pane when supplied.
+  anchor(anchor as ScreenBounds, boundary as ScreenBounds) as Popover
+
   // Closes the popover.
   close()
+
+  // Closes the popover.
+  close(reason as "escape" or "outside" or "close")
 
   // The popover closed: Escape, a press outside it, or `close()`.
   onDismiss(fn as Fn(PopoverDismissEvent))
@@ -4648,6 +4659,9 @@ class ListboxDismissEvent(of T as Listbox) {
 
 // What a Popover's Dismiss event carries.
 class PopoverDismissEvent(of T as Popover) {
+  // The popover closed: Escape, a press outside it, or `close()`.
+  reason as "escape" or "outside" or "close"
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

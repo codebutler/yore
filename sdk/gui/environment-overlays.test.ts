@@ -329,3 +329,38 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     host.environment.dispose();
   }
 });
+
+test("popover placement follows its anchor inside an offset pane", () => {
+  const host = recordingEnvironment(800);
+  const size = {
+    type: "rect",
+    rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
+  } as const;
+  host.renderer.commandResults.push(size);
+  const popup = new Popover({
+    anchor: { left: 280, right: 285, top: 180, bottom: 190 },
+    boundary: { left: 100, right: 300, top: 80, bottom: 200 },
+    content: new Box().text("Inside the pane"),
+  }).openOverlay(host.environment);
+  try {
+    expect(popup.state.layout.left).toEqual({ unit: "px", value: 236 });
+    expect(popup.state.layout.top).toEqual({ unit: "px", value: 150 });
+    host.renderer.commandResults.push(size);
+    popup.anchor(
+      { left: 120, right: 121, top: 90, bottom: 100 },
+      { left: 100, right: 300, top: 80, bottom: 200 },
+    );
+    expect(popup.state.layout.left).toEqual({ unit: "px", value: 120 });
+    expect(popup.state.layout.top).toEqual({ unit: "px", value: 100 });
+    host.renderer.commandResults.push(size);
+    popup.anchor(
+      { left: 780, right: 900, top: 280, bottom: 300 },
+      { left: 600, right: 1000, top: 80, bottom: 400 },
+    );
+    expect(popup.state.layout.left).toEqual({ unit: "px", value: 736 });
+    expect(popup.state.layout.top).toEqual({ unit: "px", value: 206 });
+    expect(host.environment.mountedRoots).toBe(1);
+  } finally {
+    host.environment.dispose();
+  }
+});

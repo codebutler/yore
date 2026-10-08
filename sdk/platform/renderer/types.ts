@@ -1,3 +1,4 @@
+import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
@@ -1338,6 +1339,10 @@ export interface SemanticsState {
   readonly accessKey?: string;
   /** A label's control: its access key moves the focus there. */
   readonly accessTarget?: WidgetId;
+  /** Related mounted widgets; each renderer resolves its own accessibility peers. */
+  readonly controls?: WidgetId;
+  readonly activeDescendant?: WidgetId;
+  readonly describedBy?: WidgetId;
 }
 
 export interface InteractionState {
@@ -1383,6 +1388,8 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorChrome?: boolean;
+  readonly codeEditorHoverPosition?: boolean;
   readonly codeEditorCodeAction?: boolean;
   readonly codeEditorSubmit?: boolean;
   readonly codeEditorHistory?: boolean;
@@ -1885,6 +1892,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly selection: CodeEditorSelection;
     }
+  | {
+      readonly type: "code-editor-hover-position";
+      readonly id: WidgetId;
+      readonly offset: number | null;
+    }
+  | { readonly type: "code-editor-chrome"; readonly id: WidgetId; readonly chrome: EditorChrome }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
   | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
   /** An edit moved breakpoint lines (they follow the text): the new set. */

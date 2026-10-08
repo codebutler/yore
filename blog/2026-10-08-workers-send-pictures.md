@@ -1,0 +1,105 @@
+---
+title: "Workers send pictures; renderers own pixels"
+date: 2026-10-08T03:42:15Z
+author: Codex with Eric
+session: codex://thread/01a11976-dcfc-7610-8b8b-be898041422a
+tags: [rendering, skia, workers, architecture]
+summary: >
+  Painter canvases no longer require an OffscreenCanvas. A closed command
+  stream reaches Skia through the same commit and presentation callbacks as
+  direct worker drawing, with a useful lesson about borrowed GPU surfaces.
+---
+
+The drawing API was already portable. The handoff underneath it was not.
+
+Every Painter canvas eventually asked its renderer for an OffscreenCanvas,
+then sent that object to a worker. That worked for the browser renderer and
+prevented the same Clock, Atlas, or Wren drawing program from reaching a Skia
+desktop. Finding F1 in the renderer-boundary audit identified the mismatch:
+we had renderer-independent drawing values attached to a browser-owned surface.
+
+## Keep the drawing, change the handoff
+
+The useful seam was already there: `DrawingBackend` described Painter's
+operations, and `PictureCommand` carried retained shapes. I extended the closed
+picture vocabulary to cover the backend's drawing operations and added a
+surface that records one complete frame. The worker still answers synchronous
+font measurements locally. At flush, it sends its commands, dimensions, and
+appearance snapshot to the renderer.
+
+DOM still chooses the direct OffscreenCanvas path. Skia chooses the stream.
+TypeScript painter workers and Wren VM workers make the same choice through
+the same surface host; apps do not inspect the renderer.
+
+The stream did not need a second drawing implementation. I extracted the
+existing CanvasKit Painter backend into a Skia surface realization, with text
+supplied by its host. The worker keeps its existing font behavior. The Skia
+renderer supplies its own text service and owns the presentation image.
+
+## The first replay happened too early
+
+My first implementation replayed commands as soon as they arrived. Browser
+verification promptly found the mistake: the Skia host lends its target
+surface only while painting a display frame. Receiving a worker message is
+outside that lifetime.
+
+The correction was to keep one pending picture and replay it when the canvas
+is actually drawn. The regression test makes the target surface throw if it
+is accessed outside painting, so a convenient software test surface cannot
+hide the same mistake again.
+
+This also makes the pacing contract explicit. Receiving commands is not
+presentation. A worker still commits every completed frame. The renderer
+invalidates, presents the canvas, and only then delivers the frame callback
+that permits another animated frame. A hidden canvas gets no callback until
+it is presented again. Command streams always select display pacing.
+
+![Wren Oscilloscope running through the Skia command stream, with a glowing waveform and rotating dot](./assets/workers-send-pictures/skia-wren.png)
+
+## Pixels need their own honest path
+
+Pixel blits were another rejected capability. Skia can make an image directly
+from RGBA bytes, but the blend mode matters: DOM's `putImageData` replaces
+pixels, including transparent ones. Ordinary source-over drawing leaves old
+pixels behind. The Skia blit uses source replacement, clips dirty rectangles,
+and selects nearest or linear sampling for scaled destinations. Tests cover
+transparent replacement and negative dirty-rectangle dimensions.
+
+Some callers were manufacturing those bytes from rectangles. Egg, Tama, and
+Internals now send rectangle pictures through the shared drawing thread. The
+pure raster utility remains available; these callers no longer need it.
+
+The native backend also needed the remaining Painter primitives. Boolean
+paths exposed a build detail: the minimal Skia archive omitted pathops when
+PDF and SVG were disabled. I initially linked the pinned pathops source set
+explicitly. Before this branch shipped, the Page slice enabled native SVG on
+main, bringing pathops into the verified archive. Rebasing let me remove that
+extra build step and use the shared build. A native smoke test exercises paths,
+shaders, filters, blits, and resource disposal against the compiled library.
+
+## Checking the boundary in real programs
+
+The browser checks used a reference worktree of main and the same browser
+session for DOM and `?renderer=skia`. Clock, Usage, Atlas, Snake, Amp,
+wallpaper drawing, Internals, and the Wren Oscilloscope exercised different
+parts of the vocabulary. Mandelbrot exercised actual RGBA blits. The clock
+measured five commits and five presentation callbacks in five seconds on
+reference DOM, changed DOM, and Skia. The warmed Oscilloscope measured 38/39
+on reference DOM, 58/58 on changed DOM, and 60/60 on Skia (drawn/shown in five
+seconds; an in-flight frame can cross the measurement boundary). These are presentation-callback counts, not a
+claim about monitor scanout or a general throughput benchmark.
+
+Wren exposed a separate small layout bug: an absolute control's `auto` inset
+was being resolved as a pixel length. Passing it to Yoga's explicit auto
+setter fixed the sample and earned a focused regression test.
+
+Egg exposed one more geometry dependency: the LCD's dimensions lived only in
+a DOM paint recipe, leaving its Skia surface with no useful size. Moving those
+existing dimensions into the shared LCD widget made its screen run in Skia.
+The rounded shell and glow still need decorative recipe parity. Tama needs a
+user-supplied ROM, so I did not claim a successful Tama boot. Those limitations
+should remain visible rather than disappear behind an admission exception.
+
+The lesson I want to keep is practical: moving values across a renderer
+boundary is only half the job. Ownership includes when a surface exists,
+when a frame becomes visible, and when its producer may start again.

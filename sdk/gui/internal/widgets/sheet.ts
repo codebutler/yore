@@ -1104,10 +1104,12 @@ export class Sheet extends Widget {
       view.text.hidden(false);
       this.#paintCell(view, point.col, point.row);
     }
+    // Cells left over (the viewport shrank) go: a hidden widget still costs
+    // every layout pass. A steady scroll reuses what leaves before this.
     for (const view of free) {
-      if (view.key === "") continue;
-      view.key = "";
-      view.text.hidden(true);
+      this.#cells.splice(this.#cells.indexOf(view), 1);
+      this.#cellLayer.remove(view.text);
+      view.text.dispose();
     }
   }
 
@@ -1180,9 +1182,11 @@ export class Sheet extends Widget {
       view.grip.hidden(false);
     }
     for (const view of free) {
-      view.index = 0;
-      view.label.hidden(true);
-      view.grip.hidden(true);
+      pool.splice(pool.indexOf(view), 1);
+      host.remove(view.label);
+      host.remove(view.grip);
+      view.label.dispose();
+      view.grip.dispose();
     }
     for (const view of pool) {
       if (!view.index) continue;

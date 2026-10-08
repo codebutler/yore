@@ -409,30 +409,52 @@ export async function prepareSkiaRichProfile(
     }
   >();
 
+  /** A table's rows, each a list of its cells and the white space between
+   * them, in document order (the plans must follow it). */
+  type TableItem =
+    | { readonly kind: "cell"; readonly cell: Extract<RichStyleFlow, { kind: "block" }> }
+    | { readonly kind: "stray"; readonly paragraph: Extract<RichStyleFlow, { kind: "paragraph" }> };
   const tableRows = (item: Extract<RichStyleFlow, { kind: "block" }>) => {
-    const rows: Extract<RichStyleFlow, { kind: "block" }>[] = [];
-    const strays: Extract<RichStyleFlow, { kind: "paragraph" }>[] = [];
-    const stray = (child: RichStyleFlow) => {
+    const rows: TableItem[][] = [];
+    // Strays before the first row, or between rows, ride with the next row
+    // (or the last one): only their order matters, they take no space.
+    let pending: TableItem[] = [];
+    const stray = (child: RichStyleFlow, what: string): TableItem => {
       if (child.kind === "block")
         throw new Error(`Native rich table layout is not implemented for ${child.node.tagName}`);
-      // The parser keeps white space between a table's parts; anything else
-      // there is fostered out of the table by the browser, not laid out.
+      // The parser keeps white space between a table's parts and cells;
+      // anything else there is fostered out of the table by the browser.
       if (!/^[ \t\n\r\f]*$/.test(child.source.text))
-        throw new Error("Native rich table content outside a cell is not implemented");
-      strays.push(child);
+        throw new Error(`Native rich table content outside a ${what} is not implemented`);
+      return { kind: "stray", paragraph: child };
+    };
+    const row = (tr: Extract<RichStyleFlow, { kind: "block" }>) => {
+      const items = [...pending];
+      pending = [];
+      for (const child of tr.children)
+        items.push(
+          child.kind === "block" && ["TD", "TH"].includes(child.node.tagName ?? "")
+            ? { kind: "cell", cell: child }
+            : stray(child, "cell"),
+        );
+      rows.push(items);
     };
     for (const child of item.children) {
-      if (child.kind === "block" && child.node.tagName === "TR") rows.push(child);
+      if (child.kind === "block" && child.node.tagName === "TR") row(child);
       else if (
         child.kind === "block" &&
         ["TBODY", "THEAD", "TFOOT"].includes(child.node.tagName ?? "")
       )
-        for (const row of child.children)
-          if (row.kind === "block" && row.node.tagName === "TR") rows.push(row);
-          else stray(row);
-      else stray(child);
+        for (const part of child.children)
+          if (part.kind === "block" && part.node.tagName === "TR") row(part);
+          else pending.push(stray(part, "row"));
+      else pending.push(stray(child, "row"));
     }
-    return { rows, strays };
+    if (pending.length) {
+      if (!rows.length) rows.push([]);
+      rows[rows.length - 1].push(...pending);
+    }
+    return rows;
   };
 
   // ── boxes (horizontal geometry and paint; vertical waits for shaping) ──
@@ -539,8 +561,11 @@ export async function prepareSkiaRichProfile(
     const margin = authoredMargins(item.node.attributes, item.computed.size, none);
     const left = parent.left + margin.left;
     const right = parent.right + margin.right;
-    const { rows, strays } = tableRows(item);
-    const count = Math.max(0, ...rows.map((row) => row.children.length));
+    const rows = tableRows(item);
+    const count = Math.max(
+      0,
+      ...rows.map((row) => row.filter((entry) => entry.kind === "cell").length),
+    );
     const widths = columns?.get(item.node);
     // Measuring, every cell is as wide as the table could be.
     const available = Math.max(0, width - left - right - spacing * (count + 1));
@@ -552,13 +577,25 @@ export async function prepareSkiaRichProfile(
           }
         : { left: left + spacing, width: available };
     const record: { plans: { index: number; inset: number }[] }[][] = [];
+    const strayParas: Para[] = [];
     const built = rows.map((row) => {
       const cells: { box: Box; left: number; width: number }[] = [];
       const measures: { plans: { index: number; inset: number }[] }[] = [];
-      row.children.forEach((cell, index) => {
-        if (cell.kind !== "block" || !["TD", "TH"].includes(cell.node.tagName ?? ""))
-          throw new Error("Native rich table row content outside a cell is not implemented");
-        const at = place(index);
+      let index = 0;
+      for (const entry of row) {
+        if (entry.kind === "stray") {
+          const result = skiaRichParagraphPlan(
+            entry.paragraph,
+            { gapBefore: 0, insetLeft: left, insetRight: Math.max(0, right), whitespace: "normal" },
+            fonts,
+            paint,
+          );
+          plans.push(result.plan);
+          strayParas.push({ kind: "para", index: plans.length - 1, collapsible: true });
+          continue;
+        }
+        const cell = entry.cell;
+        const at = place(index++);
         const first = plans.length;
         const box = build(
           cell,
@@ -574,7 +611,7 @@ export async function prepareSkiaRichProfile(
             inset: plan.insetLeft - at.left + plan.insetRight - (width - at.left - at.width),
           })),
         });
-      });
+      }
       record.push(measures);
       return { cells };
     });
@@ -582,16 +619,6 @@ export async function prepareSkiaRichProfile(
       measured.set(item.node, { count, rows: record });
       tableAvailable.set(item.node, Math.max(0, width - left - right));
     }
-    const strayParas = strays.map((paragraph): Para => {
-      const result = skiaRichParagraphPlan(
-        paragraph,
-        { gapBefore: 0, insetLeft: left, insetRight: right, whitespace: "normal" },
-        fonts,
-        paint,
-      );
-      plans.push(result.plan);
-      return { kind: "para", index: plans.length - 1, collapsible: true };
-    });
     const total = widths
       ? widths.reduce((a, b) => a + b, 0) + spacing * (count + 1)
       : width - left - right;
@@ -676,6 +703,7 @@ export async function prepareSkiaRichProfile(
     // box resolve.
     let y = 0;
     let pending = 0;
+    let reach = 0;
     let waiting: { top: number }[] = [];
     const resolve = () => {
       y += pending;
@@ -693,6 +721,7 @@ export async function prepareSkiaRichProfile(
       return null;
     };
     const placeTable = (table: Table): void => {
+      reach = Math.max(reach, table.left + table.width);
       // A table's margins do not collapse with border-spacing in the way;
       // its own (authored) margins are zero in Page's documents.
       resolve();
@@ -883,7 +912,23 @@ export async function prepareSkiaRichProfile(
       for (const item of paints) if (item.kind === "text") item.paragraph.dispose();
       throw error;
     }
-    return { tops, lineBoxes, height: y, paints, areas };
+    return { tops, lineBoxes, height: y, paints, areas, width: reach };
   };
-  return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing], arrange);
+  // A cell past the editor's right edge (an overflowing table) states its box
+  // width instead of a negative right inset.
+  const placed = plans.map((plan) =>
+    plan.insetRight < 0
+      ? { ...plan, insetRight: 0, boxWidth: Math.max(0, width - plan.insetLeft - plan.insetRight) }
+      : plan,
+  );
+  return SkiaRichDocument.prepare(
+    text,
+    placed,
+    width,
+    paint,
+    signal,
+    source,
+    [...missing],
+    arrange,
+  );
 }

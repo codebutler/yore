@@ -252,6 +252,84 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     expect(JSON.stringify(down.point.path)).toBe(
       JSON.stringify(point(map.text.indexOf("a\n")).path),
     );
+    // A pretty-printed table (white space between its parts and its cells)
+    // lays out as the compact one does.
+    const tidy = "<table><tbody><tr><td>one</td><td>two</td></tr></tbody></table>";
+    const pretty =
+      "<table>\n  <tbody>\n    <tr>\n      <td>one</td>\n      <td>two</td>\n    </tr>\n  </tbody>\n</table>";
+    const place = async (html: string) => {
+      const tree = parseRichHtml(
+        html,
+        wordProcessorPolicy(() => false),
+      ).root;
+      const offsets = buildOffsetMap(tree);
+      const prepared = await prepareSkiaRichProfile(
+        text,
+        tree,
+        720,
+        paint,
+        new AbortController().signal,
+      );
+      try {
+        const at = offsets.pointAt(offsets.text.indexOf("two"), "start");
+        const caret = prepared.treeCaret({
+          path: richTreePath(tree, at.node as typeof tree)!,
+          offset: at.offset,
+        });
+        return [caret.left, caret.top, prepared.height];
+      } finally {
+        prepared.dispose();
+      }
+    };
+    expect(await place(pretty)).toEqual(await place(tidy));
+    // A viewport ending between a centred short cell's top and the wrapped
+    // cell's beside it still draws the wrapped one (blocks are in document
+    // order, not vertical order).
+    const uneven = parseRichHtml(
+      "<table><tbody><tr><td>a</td><td>one two three four five six seven eight</td></tr></tbody></table>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    const cells = await prepareSkiaRichProfile(
+      text,
+      uneven,
+      140,
+      paint,
+      new AbortController().signal,
+    );
+    try {
+      const short = cells.treeCaret({ path: [0, 0, 0, 0, 0], offset: 0 }).top;
+      const tall = cells.treeCaret({ path: [0, 0, 0, 1, 0], offset: 0 }).top;
+      expect(tall).toBeLessThan(short);
+      let drawn = 0;
+      const canvas = new Proxy(
+        {},
+        {
+          get: (_target, name) => (name === "drawParagraph" ? () => drawn++ : () => undefined),
+        },
+      ) as never;
+      cells.draw(canvas, 0, 0, { top: 0, bottom: (short + tall) / 2 }, native.kit);
+      expect(drawn).toBeGreaterThan(0);
+    } finally {
+      cells.dispose();
+    }
+    // A table wider than the editor overflows it (Chromium keeps each column
+    // at least its min-content width) instead of refusing the document.
+    const wide = parseRichHtml(
+      "<table><tbody><tr><td>Supercalifragilistic</td><td>Antidisestablishment</td></tr></tbody></table>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    const overflow = await prepareSkiaRichProfile(
+      text,
+      wide,
+      120,
+      paint,
+      new AbortController().signal,
+    );
+    try {
+      expect(overflow.width).toBeGreaterThan(120);
+    } finally {
+      overflow.dispose();
+    }
   } finally {
     layout.dispose();
     await text.layoutsSettled();

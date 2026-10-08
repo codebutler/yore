@@ -7,7 +7,7 @@
 
 import { adoptElementWhenRooted } from "../renderer/dom/dom.ts";
 import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-factories.ts";
 
 const STAGE_CSS = `
 .tuxracer-game-canvas {

@@ -1350,16 +1350,16 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.
+A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.
 
-- `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
-- `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
-- `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `static new()` (Wren) — `new()`. A surface for a registered engine; an unselected surface cannot load.
+- `static new(_)` (Wren) — `new(kind as String)`. A surface for a registered engine; an unselected surface cannot load.
+- `engine` (Wren) — `engine as String`. The registered engine identity. It can change only until the first `load`.
+- `engine=(_)` (Wren) — `engine=(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no program ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
-- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
+- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
+- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
 - `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.

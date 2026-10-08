@@ -1,11 +1,17 @@
 // The PDF engine a host binds: it opens a document and answers its shape (page
-// sizes, table of contents) and its text, as values. It knows nothing of how
-// pages are shown: the viewer (PdfPages, PdfThumbnails) is shared toolkit code
-// over this seam, and a renderer draws one page at a time from a document's
-// id (renderer/pdf-page-contract.ts).
+// sizes, table of contents), its text and the text's place on each page, and
+// draws a page into pixels — all as values. It knows nothing of how pages are
+// shown: the viewer (PdfPages, PdfThumbnails) is shared toolkit code over this
+// seam, and a renderer draws one page at a time from a document's id
+// (renderer/pdf-page-contract.ts) — the DOM renderer with pdf.js's own canvas
+// and text layer, Skia from `rasterize` and `textRuns`.
 //
 // The browser host binds pdf.js (vendors/pdfjs.ts) at boot. A host that binds
 // none gets an error naming the missing binding, never a silent fallback.
+// (pdf.js does not load under Bun: its module needs DOMMatrix, Path2D and a 2D
+// canvas, which only a browser supplies, so the native desktop binds none yet.)
+
+import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 
 /** A document an engine opened, as a value: it names the document to a
  *  renderer's page surface and resolves nothing outside the engine. */
@@ -25,6 +31,27 @@ export interface PdfOutlineEntry {
   readonly page: number | null;
   /** The entries under it. */
   readonly children: readonly PdfOutlineEntry[];
+}
+
+/** One run of a page's text and the box it occupies, in CSS pixels at 100%
+ *  from the page's top left: `width` along its baseline, `height` across it,
+ *  turned `angle` radians (clockwise on screen) about its corner at (`left`,
+ *  `top`) — 0 for text that reads left to right. A page's runs, joined in
+ *  order, spell exactly its `pageText`, so a character offset there is a
+ *  place in one run. */
+export interface PdfTextRun {
+  readonly text: string;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly angle?: number;
+  /** A line ends after this run (copied text breaks the line there). */
+  readonly eol?: boolean;
+  /** Where each character boundary falls, from the run's left (text.length
+   *  + 1 values, 0 to `width`). Absent: the characters share the width
+   *  equally. */
+  readonly edges?: readonly number[];
 }
 
 /** An open document. Close it when it is no longer shown. */
@@ -64,6 +91,12 @@ export interface PdfEngine {
   /** Opens a document from a file's bytes (the caller keeps them). Fails
    *  with a `PdfOpenError`. */
   open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument>;
+  /** A page (0-based) of an open document drawn at `scale` device pixels per
+   *  CSS pixel, as straight RGBA. The drawing happens off the caller's thread.
+   *  Fails when the document is closed or the page does not exist. */
+  rasterize(document: PdfDocumentId, page: number, scale: number): Promise<CanvasPixels>;
+  /** Where a page's text sits (see `PdfTextRun`). */
+  textRuns(document: PdfDocumentId, page: number): Promise<readonly PdfTextRun[]>;
 }
 
 let bound: PdfEngine | null = null;

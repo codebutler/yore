@@ -29,7 +29,11 @@ import type {
   PdfOpenOptions,
   PdfOutlineEntry,
   PdfPageSize,
+  PdfTextRun,
 } from "../pdf.ts";
+import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
+import { workerHost, type OwnedWorker } from "../worker-host.ts";
+import { installPdfjsShims } from "./pdfjs-shims.ts";
 import {
   PDF_PAGE_DEFAULT,
   type PdfHighlightPlacement,
@@ -63,6 +67,12 @@ const TEXT_LAYER_CSS = `
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
 }
+/* The desktop's elements are unselectable; a page's text is not. */
+.textLayer,
+.textLayer * {
+  user-select: text;
+  -webkit-user-select: text;
+}
 .textLayer :is(span, br) {
   color: transparent;
   position: absolute;
@@ -81,6 +91,7 @@ const TEXT_LAYER_CSS = `
 }
 .textLayer .markedContent { display: contents; }
 .textLayer ::selection { background: rgb(var(--c-accent) / 0.3); }
+.textLayer br::selection { background: transparent; }
 .textLayer mark.viewer-hit {
   background-color: rgb(var(--c-accent) / 0.35);
   color: transparent;
@@ -95,13 +106,25 @@ const TEXT_LAYER_CSS = `
 interface PdfViewport {
   readonly width: number;
   readonly height: number;
+  readonly transform: readonly number[];
 }
 interface PdfRenderTask {
   promise: Promise<void>;
   cancel(): void;
 }
 interface PdfTextContent {
-  items: Array<{ str?: string }>;
+  items: Array<{
+    str?: string;
+    hasEOL?: boolean;
+    transform?: number[];
+    width?: number;
+    height?: number;
+    fontName?: string;
+  }>;
+  styles: Record<
+    string,
+    { ascent?: number; descent?: number; vertical?: boolean; fontFamily?: string }
+  >;
 }
 interface PdfPage {
   getViewport(o: { scale: number }): PdfViewport;
@@ -140,13 +163,6 @@ interface PdfjsModule {
   }) => { render(): Promise<void> };
 }
 
-// The TC39 "upsert" proposal method isn't in our configured lib target yet.
-declare global {
-  interface Map<K, V> {
-    getOrInsertComputed(key: K, callback: (key: K) => V): V;
-  }
-}
-
 // The worker + lazily fetched decoders/fonts/ICC profiles sit alongside the
 // bundle (copied verbatim by vendor/build.sh), resolved off this module's URL
 // so it works wherever the site is served from.
@@ -162,22 +178,7 @@ let pdfjsModule: Promise<PdfjsModule> | null = null;
  *  loads on the first document: the renderer stays importable headless. */
 function pdfjs(): Promise<PdfjsModule> {
   pdfjsModule ??= (async () => {
-    // pdf.js 5.x calls Map.prototype.getOrInsertComputed (the TC39 "upsert"
-    // proposal) on its render-intent cache, with no fallback; only very
-    // recent engines ship it, so a spec-minimal shim keeps older ones
-    // rendering.
-    if (typeof Map.prototype.getOrInsertComputed !== "function") {
-      Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-        value(key: unknown, callback: (key: unknown) => unknown) {
-          if (this.has(key)) return this.get(key);
-          const value = callback(key);
-          this.set(key, value);
-          return value;
-        },
-        writable: true,
-        configurable: true,
-      });
-    }
+    installPdfjsShims();
     const module = (await import("../../../vendor/pdfjs/pdfjs.mjs")) as unknown as PdfjsModule;
     module.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
     return module;
@@ -192,6 +193,12 @@ interface OpenDocument {
   readonly doc: PdfDoc;
   /** Each page's text content, fetched once (Find and the text layer share it). */
   readonly textContent: Map<number, Promise<PdfTextContent>>;
+  /** The file and the password that opened it: the raster worker opens its
+   *  own copy the first time it draws one of its pages. */
+  readonly bytes: Uint8Array;
+  readonly password: string | null;
+  /** Whether the raster worker has the document. */
+  rasterOpen: boolean;
 }
 
 const documents = new Map<PdfDocumentId, OpenDocument>();
@@ -250,12 +257,16 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
   // pdf.js transfers what it is given to its worker; the caller keeps its bytes.
   const task = getDocument({ data: bytes.slice(), ...ASSET_URLS });
   let refused = false;
+  let given: string | null = null;
   task.onPassword = (update, reason) => {
     void options.password(reason === 2).then((password) => {
       if (password == null) {
         refused = true;
         destroyQuietly(task);
-      } else update(password);
+      } else {
+        given = password;
+        update(password);
+      }
     });
   };
   let doc: PdfDoc;
@@ -276,7 +287,13 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
     throw new PdfOpenError("invalid", (err as { message?: string } | null)?.message ?? "");
   }
   const id = nextDocumentId++ as PdfDocumentId;
-  const record: OpenDocument = { doc, textContent: new Map() };
+  const record: OpenDocument = {
+    doc,
+    textContent: new Map(),
+    bytes: bytes.slice(),
+    password: given,
+    rasterOpen: false,
+  };
   documents.set(id, record);
   let outline: Promise<PdfOutlineEntry[]> | null = null;
   return {
@@ -291,12 +308,190 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
       if (documents.get(id) !== record) return;
       documents.delete(id);
       destroyQuietly(doc);
+      if (record.rasterOpen) rasterWorker?.worker.postMessage({ type: "close", doc: id });
     },
   };
 }
 
+function openDocument(id: PdfDocumentId, page: number): OpenDocument {
+  const record = documents.get(id);
+  if (!record) throw new Error(`PDF document ${id} is not open`);
+  if (!Number.isInteger(page) || page < 0 || page >= record.doc.numPages)
+    throw new Error(`PDF document ${id} has no page ${page}`);
+  return record;
+}
+
+/** pdf.js's default font ascent when a font says nothing. */
+const DEFAULT_ASCENT = 0.8;
+
+async function textRuns(id: PdfDocumentId, page: number): Promise<readonly PdfTextRun[]> {
+  const record = openDocument(id, page);
+  const [content, viewport] = await Promise.all([
+    textContentOf(record, page),
+    record.doc.getPage(page + 1).then((p) => p.getViewport({ scale: 1 })),
+  ]);
+  const [va, vb, vc, vd, ve, vf] = viewport.transform as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const runs: PdfTextRun[] = [];
+  for (const item of content.items) {
+    if (item.str === undefined) continue; // marked content: no text
+    const [a, b, c, d, e, f] = (item.transform ?? [1, 0, 0, 1, 0, 0]) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    // The item's text matrix in page (CSS) space, placed as pdf.js's
+    // TextLayer places its span: turned by the baseline's angle about the
+    // corner an ascent above the origin.
+    const ta = va * a + vc * b;
+    const tb = vb * a + vd * b;
+    const tc = va * c + vc * d;
+    const td = vb * c + vd * d;
+    const x = va * e + vc * f + ve;
+    const y = vb * e + vd * f + vf;
+    const fontHeight = Math.hypot(tc, td);
+    const style = item.fontName ? content.styles[item.fontName] : undefined;
+    const ascent = style?.ascent || (style?.descent ? 1 + style.descent : DEFAULT_ASCENT);
+    const vertical = style?.vertical === true;
+    const angle = Math.atan2(tb, ta) + (vertical ? Math.PI / 2 : 0);
+    const rise = fontHeight * ascent;
+    const width = Math.abs((vertical ? item.height : item.width) ?? 0) * Math.hypot(va, vb);
+    runs.push({
+      text: item.str,
+      left: x + rise * Math.sin(angle),
+      top: y - rise * Math.cos(angle),
+      width,
+      height: fontHeight,
+      ...(angle ? { angle } : {}),
+      ...(item.hasEOL ? { eol: true } : {}),
+      edges: characterEdges(item.str, style?.fontFamily ?? "sans-serif", width),
+    });
+  }
+  return runs;
+}
+
+let measuring: OffscreenCanvasRenderingContext2D | null = null;
+
+/** A run's character boundaries: each character measured in the font family
+ *  pdf.js lays its text layer out in, scaled to the run's width (as the text
+ *  layer scales its spans). */
+function characterEdges(text: string, fontFamily: string, width: number): number[] {
+  const edges = [0];
+  if (!text) return edges;
+  measuring ??= new OffscreenCanvas(1, 1).getContext("2d");
+  if (!measuring) return [];
+  measuring.font = `100px ${fontFamily}`;
+  let at = 0;
+  for (const character of text) {
+    at += measuring.measureText(character).width;
+    // A surrogate pair is one character and two offsets of the page's text.
+    if (character.length === 2) edges.push(at);
+    edges.push(at);
+  }
+  const scale = at > 0 ? width / at : 0;
+  return scale ? edges.map((edge) => edge * scale) : [];
+}
+
+// ── the raster worker (vendors/pdfjs-raster-worker.ts) ──
+
+/** The most pixels one page is drawn with (64 MB of RGBA); past it the page
+ *  is drawn coarser rather than not at all. */
+const MAX_RASTER_PIXELS = 16_000_000;
+
+let rasterWorker: OwnedWorker | null = null;
+let rasterRequest = 0;
+const rasterPending = new Map<
+  number,
+  { resolve(pixels: CanvasPixels): void; reject(error: Error): void }
+>();
+
+/** The worker failed or the host released it: every request in flight fails,
+ *  and the next one starts a fresh worker, which has none of the documents. */
+function retireRaster(owned: OwnedWorker, failure: Error): void {
+  if (rasterWorker !== owned) return;
+  rasterWorker = null;
+  for (const pending of rasterPending.values()) pending.reject(failure);
+  rasterPending.clear();
+  for (const record of documents.values()) record.rasterOpen = false;
+  void owned.dispose();
+}
+
+function raster(): Worker {
+  if (rasterWorker) return rasterWorker.worker;
+  // The host's worker capability: a browser module worker, Bun's on native.
+  const owned = workerHost().createModuleWorker(
+    new URL("./pdfjs-raster-worker.ts", import.meta.url),
+  );
+  const { worker, signal } = owned;
+  worker.onmessage = (event: MessageEvent) => {
+    const reply = event.data as
+      | { id: number; width: number; height: number; data: ArrayBuffer }
+      | { id: number; error: string };
+    const pending = rasterPending.get(reply.id);
+    if (!pending) return;
+    rasterPending.delete(reply.id);
+    if ("error" in reply) pending.reject(new Error(reply.error));
+    else
+      pending.resolve({
+        width: reply.width,
+        height: reply.height,
+        data: new Uint8ClampedArray(reply.data),
+      });
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    retireRaster(owned, new Error(`PDF raster worker failed: ${event.message || "unknown error"}`));
+  };
+  signal.addEventListener(
+    "abort",
+    () => retireRaster(owned, new Error("PDF raster worker stopped")),
+    { once: true },
+  );
+  rasterWorker = owned;
+  return worker;
+}
+
+function rasterize(id: PdfDocumentId, page: number, scale: number): Promise<CanvasPixels> {
+  let record: OpenDocument;
+  try {
+    record = openDocument(id, page);
+  } catch (error) {
+    return Promise.reject(error as Error);
+  }
+  return record.doc.getPage(page + 1).then((p) => {
+    const size = p.getViewport({ scale: 1 });
+    const pixels = size.width * size.height * scale * scale;
+    const fitted =
+      pixels > MAX_RASTER_PIXELS ? scale * Math.sqrt(MAX_RASTER_PIXELS / pixels) : scale;
+    const worker = raster();
+    const requestId = ++rasterRequest;
+    const first = !record.rasterOpen;
+    record.rasterOpen = true;
+    return new Promise<CanvasPixels>((resolve, reject) => {
+      rasterPending.set(requestId, { resolve, reject });
+      worker.postMessage({
+        id: requestId,
+        type: "render",
+        doc: id,
+        page,
+        scale: fitted,
+        ...(first ? { bytes: record.bytes, password: record.password } : {}),
+      });
+    });
+  });
+}
+
 /** pdf.js as the browser host's PDF engine. */
-export const pdfjsEngine: PdfEngine = { open };
+export const pdfjsEngine: PdfEngine = { open, rasterize, textRuns };
 
 // ── the page surface ──
 

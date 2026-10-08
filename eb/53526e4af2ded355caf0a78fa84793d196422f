@@ -1,0 +1,23 @@
+apps/flash/view.ts
+  s_e44117de2462f0::t_e94a01842e3985 11,92-95,100,125,128
+apps/wasm4/view.ts
+  s_e44117de2462f0::t_ace8c05f612225 8,65-72,99,104
+docs/native-desktop-inventory-review.json
+  s_e44117de2462f0::t_8ed2e3f7dd0bf3 252-253,301-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb53526e4af2ded355caf0a78fa84793d196422f",
+  "prompts": {},
+  "sessions": {
+    "s_e44117de2462f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-f779-76d1-ac79-df9bb26b1ee6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

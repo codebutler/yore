@@ -1,0 +1,63 @@
+sdk/platform/renderer/skia-painter.ts
+  s_1cf87322f18567::t_3560915b97637a 529-539,572-582,605,775-776,778-786,788-806
+  s_1cf87322f18567::t_3b370733efdda3 13,956,958,974-984
+  s_1cf87322f18567::t_3b65e36a492f15 644
+  s_1cf87322f18567::t_eafc84a26b81de 18,33-34,36,540-571,583-604
+  s_1cf87322f18567::t_c057f6b6970974 82-131,750-759
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1cf87322f18567::t_3f0debf9069055 53
+  s_1cf87322f18567::t_1f2f5b0d71c3e4 13-21,24-25
+  s_1cf87322f18567::t_4cc1afbd31c1b0 1870
+  s_1cf87322f18567::t_351cce4581289b 22-23,507,1702-1707,1742,1782-1795,1807-1809
+  s_1cf87322f18567::t_aff7559eb1ef91 102,512
+  s_1cf87322f18567::t_22b29b58482c2e 487
+sdk/platform/renderer/scene-layout.ts
+  s_1cf87322f18567::t_749ad4bf1a3ac8 336
+sdk/platform/renderer/dom/paint-css.ts
+  s_1cf87322f18567::t_eafc84a26b81de 51-53
+  s_1cf87322f18567::t_1f2f5b0d71c3e4 1-50,54-116
+  s_1cf87322f18567::t_351cce4581289b 117-126
+apps/calc/skia-renderer.test.ts
+  s_1cf87322f18567::t_0b2b878ef72d2b 46
+sdk/platform/renderer/dom/base-styles.ts
+  s_1cf87322f18567::t_d5b36577025b46 4-11,59-93,800-809
+  s_1cf87322f18567::t_22b29b58482c2e 96
+sdk/platform/renderer/skia-painter.test.ts
+  s_1cf87322f18567::t_0b2b878ef72d2b 36
+sdk/platform/theme-palette.ts
+  s_1cf87322f18567::t_0b2b878ef72d2b 167
+sdk/platform/renderer/widget-defaults.ts
+  s_1cf87322f18567::t_7bc9d75977efc8 3-12,50-66,68,70-73,534-1011,1026-1027,1042,1074-1075
+  s_1cf87322f18567::t_3f0debf9069055 1106-1110
+sdk/platform/renderer/dom/recipe-css.ts
+  s_1cf87322f18567::t_24cedd3b705725 1-34,43-59,62-83,85-113,115-212
+  s_1cf87322f18567::t_aff7559eb1ef91 35-42,60-61
+  s_1cf87322f18567::t_21c23ed2d1b18a 84,114
+sdk/platform/renderer/types.ts
+  s_1cf87322f18567::t_0b2b878ef72d2b 588-590
+  s_1cf87322f18567::t_60f4c7736b6877 812-817,878-893,1018-1020,1040-1043
+sdk/platform/renderer/box-geometry.ts
+  s_1cf87322f18567::t_3b65e36a492f15 61-65,85-89,91-101
+  s_1cf87322f18567::t_c683c4f60a6ee5 84,90
+  s_1cf87322f18567::t_e120c791e598fa 102-103
+sdk/gui/internal/widgets/throbber.ts
+  s_1cf87322f18567::t_15f510c9419d4c 3-5,17-18,22-43,48
+sdk/platform/renderer/glyph-layout.ts
+  s_1cf87322f18567::t_3b370733efdda3 2,82-98,109-110,121,123-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b7deba851dcbbca93d82a0dde05d20b97bcab09",
+  "prompts": {},
+  "sessions": {
+    "s_1cf87322f18567": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8f45b9e-ceda-470c-93ad-40560ffa07ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

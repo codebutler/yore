@@ -1,0 +1,19 @@
+scripts/e2e/retained-sheet-formula.mjs
+  s_c65124f72d8ac7::t_ec8c62c0af06dc 35-36,58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a53c56117064750f0ca9492d8d6477ef0fb2f538",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -8,6 +8,17 @@ record VectorCanvasPngOptions {
   region as VectorCanvasBounds or Null
 }
 
+// Vector drawing: `VectorCanvas`, a scene of shapes given as values — drawn
+// crisp at any size, with an overlay of handles, hit-tested presses and
+// SVG/PNG export.
+class Vector {
+  // A text shape's `value` and `styled` parts from runs
+  // (sdk/gui/styled-text.ts): bold, italic, underline, strike-through,
+  // colour, opacity and size. A run's link, inline icon, background, font or
+  // baseline shift is refused — a drawing has no place for them.
+  static text(content as String or Run or List(of String or Run)) as VectorCanvasTextContent
+}
+
 // A vector drawing: rectangles, ellipses, lines, paths, images and text,
 // given as a scene of values and drawn crisp at any size. An overlay of
 // outlines and handles sits above the artwork, presses report the shape or
@@ -60,6 +71,15 @@ class VectorCanvas is Widget {
   // The open text field closed: the shape's key, its text, and how the edit
   // ended.
   onTextEdit(fn as Fn(VectorCanvasTextEdit))
+}
+
+// A text shape's words and their styling, from styled runs.
+class VectorCanvasTextContent {
+  // The words, plain (a newline starts a line).
+  value as String
+
+  // Their bold, italic, underlined, struck, coloured or sized parts.
+  styled as StyledTextState or Null
 }
 
 // One shape of a vector scene.
@@ -165,6 +185,19 @@ class VectorCanvasNode {
 
   // A text's line height, as a multiple of its size.
   lineHeight as Num or Null
+
+  // Where a text's `y` is: "em-top" (default) — the first baseline is one
+  // font size below it, SVG's convention; "line-top" — the top of the first
+  // line, its baseline the font's ascent below. A box read back with
+  // `measureNode` is a "line-top" text's own `x`/`y`, so storing it and
+  // drawing from it keeps the text in place.
+  verticalOrigin as "em-top" or "line-top" or Null
+
+  // Bold, italic, underlined, struck-through, coloured or sized parts of the
+  // text: runs (sdk/gui/styled-text.ts) lowered by `vectorText`
+  // (`Vector.text` in Wren). A run's link, icon, background, font or baseline
+  // shift is refused.
+  styled as StyledTextState or Null
 }
 
 // A vector scene: its size, its shapes, an overlay of handles, and an open

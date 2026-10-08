@@ -1,13 +1,28 @@
-import type { RenderResult } from "../../../platform/renderer/types.ts";
+import type { RenderResult, StyledTextState } from "../../../platform/renderer/types.ts";
 import type {
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
+  VectorCanvasNode,
   VectorCanvasPngOptions,
   VectorCanvasPointerSample,
   VectorCanvasState,
   VectorCanvasTextEdit,
+  VectorCanvasTextEditor,
 } from "../../../platform/renderer/vector-canvas-contract.ts";
+import {
+  vectorCanvasSvg,
+  vectorTextStyleIssue,
+} from "../../../platform/renderer/vector-canvas-svg.ts";
+import type { StyledContent } from "../../styled-text.ts";
+import { lowerStyledText } from "../styled-text-state.ts";
+import { resolveThemeColor } from "../../../platform/theme-palette.ts";
+import { vectorViewTransform } from "../../../platform/renderer/vector-canvas-geometry.ts";
+import { Color } from "../../../std/color.ts";
+import { Font } from "../../../std/font.ts";
+import { CORE_FONT_ASSETS } from "../../../platform/font-assets.ts";
+import { vectorFontRole } from "../../../platform/renderer/vector-canvas-fonts.ts";
+import { TextArea } from "./text-area.ts";
 import { Widget } from "./widget.ts";
 
 export type {
@@ -41,6 +56,53 @@ export type {
 } from "../../../platform/renderer/vector-canvas-contract.ts";
 
 const EMPTY_STATE: VectorCanvasState = { width: 640, height: 480, content: [], overlay: [] };
+
+/** A text shape's words and their styling, from styled runs. */
+export interface VectorCanvasTextContent {
+  /** The words, plain (a newline starts a line). */
+  readonly value: string;
+  /** Their bold, italic, underlined, struck, coloured or sized parts. */
+  readonly styled?: StyledTextState;
+}
+
+/**
+ * A text shape's `value` and `styled` parts from runs (sdk/gui/styled-text.ts):
+ * bold, italic, underline, strike-through, colour, opacity and size. A run's
+ * link, inline icon, background, font or baseline shift is refused — a
+ * drawing has no place for them.
+ *
+ * @example
+ * ```ts
+ * import { run, vectorText } from "../../sdk/gui/toolkit.ts";
+ * const words = vectorText(["Big ", run("news").bold().underline()]);
+ * const node = { kind: "text" as const, x: 10, y: 10, fontFamily: "Georgia, serif", fontSize: 24, ...words };
+ * ```
+ *
+ * @wren-name text
+ */
+export function vectorText(content: StyledContent): VectorCanvasTextContent {
+  const { text, styled } = lowerStyledText(content);
+  const issue = vectorTextStyleIssue(styled);
+  if (issue) throw new Error(`VectorCanvas text cannot show ${issue}`);
+  return styled ? { value: text, styled } : { value: text };
+}
+
+/** Refuse a text shape whose styling the scene cannot draw. */
+function checkScene(state: VectorCanvasState): void {
+  const visit = (nodes: readonly VectorCanvasNode[]): void => {
+    for (const node of nodes) {
+      if (node.kind === "group") visit(node.children);
+      else if (node.kind === "text" && node.styled) {
+        if (node.styled.text !== node.value)
+          throw new Error("VectorCanvas text's styled parts must style its value");
+        const issue = vectorTextStyleIssue(node.styled);
+        if (issue) throw new Error(`VectorCanvas text cannot show ${issue}`);
+      }
+    }
+  };
+  visit(state.content);
+  visit(state.overlay);
+}
 
 /**
  * A vector drawing: rectangles, ellipses, lines, paths, images and text,
@@ -81,22 +143,35 @@ const EMPTY_STATE: VectorCanvasState = { width: 640, height: 480, content: [], o
  * @wren-category Pictures
  */
 export class VectorCanvas extends Widget {
-  #state: VectorCanvasState;
+  #state: VectorCanvasState = EMPTY_STATE;
+  #editor: { readonly key: string; readonly field: TextArea; focused: boolean } | null = null;
+  #editorBox: {
+    readonly minHeight: number;
+    readonly maxWidth: number;
+    readonly lineHeight: number;
+  } | null = null;
+  readonly #textEditHandlers: ((edit: VectorCanvasTextEdit) => void)[] = [];
 
   /** A canvas showing a scene (an empty 640×480 one if none is given). */
   constructor(state: VectorCanvasState = EMPTY_STATE) {
     super("vector-canvas");
-    this.#state = state;
-    this.content({ vectorCanvas: state });
     // A scene bigger than the box (the empty 640×480 one, in a small box)
-    // is cut at the box's edge rather than drawn over its neighbours.
-    this.grow().flexCol().minW(0).minH(0).clip();
+    // is cut at the box's edge rather than drawn over its neighbours. The
+    // open text field is placed against the box's top-left, where the
+    // scene's origin is drawn.
+    this.grow().flexCol().minW(0).minH(0).clip().relative();
+    this.scene(state);
   }
 
   /** Shows a scene: its size, artwork, overlay, cursor and any open text field. */
   scene(state: VectorCanvasState): this {
+    checkScene(state);
     this.#state = state;
-    return this.content({ vectorCanvas: state });
+    const { textEditor, ...drawing } = state;
+    this.content({ vectorCanvas: drawing });
+    this.cursor(state.cursor ?? "default");
+    this.#syncEditor(textEditor ?? null);
+    return this;
   }
 
   /** The scene showing. */
@@ -106,7 +181,8 @@ export class VectorCanvas extends Widget {
 
   /** Puts the keyboard focus on the canvas (its open text field, if any). */
   override focus(): this {
-    this.#command({ type: "focus" });
+    if (this.#editor) this.#editor.field.focus();
+    else this.#command({ type: "focus" });
     return this;
   }
 
@@ -118,17 +194,19 @@ export class VectorCanvas extends Widget {
 
   /** The artwork as an SVG document (theme colours written as they paint now). */
   exportSvg(): string {
-    const result = this.#command({ type: "export-svg" });
-    if (result?.type !== "vector-canvas-svg") {
-      throw new Error("VectorCanvas must be mounted before it can be exported");
-    }
-    return result.source;
+    const environment = this.lifecycle === "mounted" ? this.environment : null;
+    if (!environment) throw new Error("VectorCanvas must be mounted before it can be exported");
+    const { palette, colorScheme } = environment.services.preferences.read();
+    const foreground = palette.foreground;
+    return vectorCanvasSvg(this.#state, (color) =>
+      resolveThemeColor(color, palette, foreground, colorScheme),
+    );
   }
 
   /** The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it. */
   exportPng(options: VectorCanvasPngOptions = {}): Promise<string> {
     const result = this.#command({
-      type: "export-png",
+      type: "rasterize",
       scale: options.scale ?? 1,
       ...(options.region === undefined ? {} : { region: options.region }),
     });
@@ -155,7 +233,115 @@ export class VectorCanvas extends Widget {
 
   /** The open text field closed: the shape's key, its text, and how the edit ended. */
   onTextEdit(handler: (edit: VectorCanvasTextEdit) => void): this {
-    return this.onVectorCanvasTextEditEvent((event) => handler(event.edit));
+    this.#textEditHandlers.push(handler);
+    return this;
+  }
+
+  /**
+   * The scene's text field is an ordinary TextArea placed over the shape, so
+   * typing, selection, IME, clipboard and undo are the shared editing
+   * session's on every renderer. Enter (unless the field is multiline) or a
+   * click elsewhere commits, Escape cancels; each reports one `onTextEdit`.
+   */
+  #syncEditor(editor: VectorCanvasTextEditor | null): void {
+    const open = this.#editor;
+    if (open && (!editor || open.key !== editor.key)) this.#closeEditor(null);
+    if (!editor) return;
+    const scene = this.#state;
+    const view = vectorViewTransform(scene);
+    const left = view.dx + editor.x * view.scale;
+    const top = view.dy + editor.y * view.scale;
+    const fontSize = (editor.fontSize ?? 14) * view.scale;
+    const lineHeight = editor.lineHeight ?? 1.3;
+    let field = this.#editor?.field;
+    if (!field) {
+      const created = new TextArea().value(editor.value).spellcheck(false);
+      const state = { key: editor.key, field: created, focused: false };
+      // The field usually opens from a press on the scene (a double-click,
+      // the text tool), and the press's own focus change lands after it.
+      // Take the focus a frame later, as the field's first state, so that
+      // change is not read as the user leaving the field.
+      this.afterMount(() =>
+        this.environment?.services.scheduler.frame(() => {
+          if (this.#editor !== state || created.lifecycle !== "mounted") return;
+          created.focus().setTextSelection({ start: 0, end: created.getValue().length });
+        }),
+      );
+      created
+        .onFocusChange((focused) => {
+          if (this.#editor !== state) return;
+          if (focused) state.focused = true;
+          else if (state.focused) this.#closeEditor("blur");
+        })
+        .onKeyStroke((key) => {
+          if (this.#editor !== state || key.kind !== "down" || key.composing) return;
+          if (key.key === "Escape") {
+            this.#closeEditor("escape");
+            return { type: "consume" };
+          }
+          if (key.key === "Enter" && !key.shift && !editor.multiline) {
+            this.#closeEditor("enter");
+            return { type: "consume" };
+          }
+        })
+        .onInput(() => this.#sizeEditor());
+      this.#editor = state;
+      this.child(created);
+      field = created;
+    }
+    // The toolkit's typography is a closed set of roles, so the field edits
+    // in the bundled face the shape's CSS list names (the one a Skia host
+    // draws the shape in). Only roles every host has are chosen; the DOM
+    // draws the shape itself in the exact CSS family.
+    const role = editor.fontFamily
+      ? vectorFontRole(editor.fontFamily, (family) => Object.hasOwn(CORE_FONT_ASSETS, family))
+      : "ui";
+    if (role === "ui") field.uiFont();
+    else if (role === "mono") field.mono();
+    else field.font(new Font(role, fontSize));
+    field
+      .absolute()
+      .z(1)
+      .m(0)
+      .p(0)
+      .left(left)
+      .top(top)
+      .border(Color.accent.withOpacity(0.8), 1, "dashed")
+      .background(Color.hex("#ffffff").withOpacity(0.85))
+      .foreground(editor.color ?? Color.foreground)
+      .size(fontSize)
+      .lineHeight(lineHeight)
+      .pre();
+    this.#editorBox = {
+      minHeight: Math.max(1, editor.height * view.scale),
+      // The field may run to the scene's right edge before it wraps.
+      maxWidth: Math.max(editor.width * view.scale, scene.width - left),
+      lineHeight: fontSize * lineHeight,
+    };
+    this.#sizeEditor();
+  }
+
+  /** As tall as its lines; as wide as the shape, out to the scene's edge. */
+  #sizeEditor(): void {
+    const editor = this.#editor;
+    const box = this.#editorBox;
+    if (!editor || !box) return;
+    const lines = editor.field.getValue().split("\n").length;
+    editor.field
+      .width(Math.max(40, box.maxWidth))
+      .height(Math.ceil(Math.max(box.minHeight, lines * box.lineHeight + 2)));
+  }
+
+  #closeEditor(reason: VectorCanvasTextEdit["reason"] | null): void {
+    const editor = this.#editor;
+    if (!editor) return;
+    this.#editor = null;
+    this.#editorBox = null;
+    const text = editor.field.getValue();
+    editor.field.dispose();
+    if (reason === null) return;
+    const edit = { key: editor.key, text, reason };
+    for (const handler of this.#textEditHandlers) handler(edit);
   }
 
   #command(action: VectorCanvasAction): RenderResult | undefined {

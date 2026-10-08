@@ -117,7 +117,7 @@ existing second root; they do not need a separate native-select policy.
 | `wasm4-console` | `Wasm4Console`; WASM-4 | Renderer-owned console surface with cart/error commands and open-file event | Generic box; commands fail late | DOM/VENDOR. R widget only; missing adapter lifecycle/admission |
 | `sheet` | `Sheet`; Sheet app | Renderer-owned `DomSheetSurface`, semantic grid/image/history events, focus command | Generic box; command fails late and retained sheet state is ignored | DOM/VENDOR. R widget + app model/image tests; missing DOM failure/disposal and Skia admission |
 | `slide` | `Slide`; Slide app | Renderer-owned `DomSlideSurface`, editing/presentation/PDF commands and events | Generic box; all commands fail late | DOM/VENDOR. R widget + app adapter/model tests; missing DOM failure/disposal and Skia admission |
-| `vector-canvas` | `VectorCanvas`; Burst and FancyText | Renderer-owned SVG/vector surface, text editing, measure, SVG/PNG export | Generic box; all commands fail late | DOM/VENDOR. R widget + Burst vector tests; missing DOM disposal/export failure and Skia admission |
+| `vector-canvas` | `VectorCanvas`; Burst and FancyText | SVG realized from the shared encoder (`vector-canvas-svg.ts`); measure; PNG rasterizes the shared SVG. Text editing is a toolkit TextArea, SVG export is shared | Scene drawn natively (`skia-vector-canvas.ts`): paths, gradients, aligned strokes, dash, effects, images, styled text, overlay hit-testing, measure, PNG. Refuses gradient/outline/blur on text | DOM/SK. S/L: `vector-canvas-svg` (byte fixture), `vector-canvas-geometry`, `skia-vector-canvas` (pixel parity with the DOM PNG) |
 
 ## Widget command families
 
@@ -149,7 +149,7 @@ default throw.
 | `canvas-surface` | `Canvas` | All actions listed below via `DomCanvasSurface` | **Late unsupported** | R command shape only; no actual surface lifecycle/admission suite |
 | `sheet` | `Sheet.focus` | Renderer-owned sheet focus | **Late unsupported** | R only; admission needed |
 | `slide` | `Slide` | `focus`, presentation start/navigate/stop, PDF export | **Late unsupported** | R routing/export only; admission needed |
-| `vector-canvas` | `VectorCanvas` | `focus`, key measurement, SVG/PNG export | **Late unsupported** | R routing/export only; admission needed |
+| `vector-canvas` | `VectorCanvas` | `focus`, key measurement, `rasterize` (PNG) | Implemented | R routing; SK command tests in `skia-vector-canvas` |
 
 The nested action inventories are closed and currently all-or-nothing by
 adapter:
@@ -180,7 +180,7 @@ adapter:
   `back-to-catalog`, `rewind`, `play`, `pause`), Sheet (`focus`), Slide
   (`focus`, `start-presentation`, `navigate-presentation`,
   `stop-presentation`, `export-pdf`), and vector canvas (`focus`, `measure`,
-  `export-svg`, `export-png`).
+  `rasterize`; SVG export is the shared encoder, not a renderer action).
 
 ## Window frame command family
 

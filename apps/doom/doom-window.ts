@@ -28,7 +28,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   Style,
-  type DoomBootPolicy,
+  type EngineSurfaceLoad,
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
@@ -280,7 +280,7 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   function startEngine(mode: DoomMode): void {
     void bootEngineWhenReady(mode).then((policy) => {
-      if (policy) engineSurface.unpark().load({ url: `doom://${mode}`, doom: policy });
+      if (policy) engineSurface.unpark().load({ url: `doom://${mode}`, ...policy });
       else engineSurface.park();
     });
   }
@@ -367,7 +367,9 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   renderMatches([]);
 
-  async function bootEngineWhenReady(mode: DoomMode): Promise<DoomBootPolicy | null> {
+  async function bootEngineWhenReady(
+    mode: DoomMode,
+  ): Promise<Omit<EngineSurfaceLoad, "url"> | null> {
     if (bootStarted) return null;
     bootStarted = true;
     bootMode = mode;
@@ -406,7 +408,7 @@ export function createDoomDriver(container: Box): DoomDriver {
               return [];
             })
           : [];
-      return { extraArgs, useUserWads: mode === "sp", userWads };
+      return { arguments: extraArgs, files: mode === "sp" ? userWads : undefined };
     } finally {
       if (!running) {
         bootStarted = false;

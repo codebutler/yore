@@ -65,17 +65,6 @@ import type {
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import type {
-  SheetAction,
-  SheetCellCommit,
-  SheetClear,
-  SheetFill,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetResize,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
-import type {
   SlideObjectViewState,
   SlidePaintLayerState,
   SlidePaintLayerChange,
@@ -216,23 +205,6 @@ export type {
   CodeEditorState,
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
-export type {
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
 export type {
   SlideObjectViewState,
   SlidePaintLayerState,
@@ -382,7 +354,6 @@ export type WidgetKind =
   | "table-cell"
   | "menu"
   | "dialog"
-  | "sheet"
   | "slide-object"
   | "slide-paint-layer"
   | "slide"
@@ -1152,7 +1123,6 @@ export interface ContentState {
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
-  readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
@@ -1420,13 +1390,6 @@ export interface InteractionState {
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly sheetSelectionChange?: boolean;
-  readonly sheetCellCommit?: boolean;
-  readonly sheetResize?: boolean;
-  readonly sheetImageAction?: boolean;
-  readonly sheetClear?: boolean;
-  readonly sheetFill?: boolean;
-  readonly sheetHistory?: boolean;
   readonly slideTextEdit?: boolean;
   readonly slidePaintLayerChange?: boolean;
   readonly slidePlayLink?: boolean;
@@ -1632,11 +1595,6 @@ export type RenderCommand =
       readonly type: "canvas-surface";
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
-    }
-  | {
-      readonly type: "sheet";
-      readonly id: WidgetId;
-      readonly action: SheetAction;
     }
   | {
       readonly type: "slide";
@@ -2100,41 +2058,6 @@ export type WidgetEvent =
        *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
-    }
-  | {
-      readonly type: "sheet-selection-change";
-      readonly id: WidgetId;
-      readonly change: SheetSelectionChange;
-    }
-  | {
-      readonly type: "sheet-cell-commit";
-      readonly id: WidgetId;
-      readonly commit: SheetCellCommit;
-    }
-  | {
-      readonly type: "sheet-resize";
-      readonly id: WidgetId;
-      readonly resize: SheetResize;
-    }
-  | {
-      readonly type: "sheet-image-action";
-      readonly id: WidgetId;
-      readonly action: SheetImageAction;
-    }
-  | {
-      readonly type: "sheet-clear";
-      readonly id: WidgetId;
-      readonly clear: SheetClear;
-    }
-  | {
-      readonly type: "sheet-fill";
-      readonly id: WidgetId;
-      readonly fill: SheetFill;
-    }
-  | {
-      readonly type: "sheet-history";
-      readonly id: WidgetId;
-      readonly action: SheetHistoryAction;
     }
   | {
       readonly type: "slide-text-edit";

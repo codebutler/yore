@@ -13,7 +13,6 @@ export type SkiaUnsupportedDomainKind =
   | "flash-console"
   | "pdf-page"
   | "wasm4-console"
-  | "sheet"
   | "slide"
   | "vector-canvas";
 
@@ -29,7 +28,6 @@ export type SkiaRequiredCapability =
   | "flash-surface"
   | "pdf-page-surface"
   | "wasm4-surface"
-  | "sheet-surface"
   | "slide-surface"
   | "vector-canvas-surface";
 
@@ -45,7 +43,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:flash"
   | "native-runtime:pdf"
   | "native-runtime:wasm4"
-  | "native-editor:sheet"
   | "native-editor:slide"
   | "native-editor:vector-canvas";
 
@@ -88,7 +85,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "pdf-page": { required: "pdf-page-surface", owner: "native-runtime:pdf" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  sheet: { required: "sheet-surface", owner: "native-editor:sheet" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
   "vector-canvas": {
     required: "vector-canvas-surface",

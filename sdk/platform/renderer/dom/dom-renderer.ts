@@ -95,7 +95,6 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
-import { DomSheetSurface } from "./sheet-surface.ts";
 import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
 import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
@@ -182,7 +181,6 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
-  sheetSurface: DomSheetSurface | null;
   slideSurface: DomSlideSurface | null;
   slidePaintLayer: DomSlidePaintLayer | null;
   slideObjectView: DomSlideObjectView | null;
@@ -1304,7 +1302,6 @@ function elementFor(
     case "screensaver-backdrop":
     case "preview-stamp":
     case "dialog":
-    case "sheet":
       return document.createElement("section");
     case "surface":
       return document.createElement("div");
@@ -2387,9 +2384,6 @@ function applyContent(
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
-  if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
-    attachment.sheetSurface.update(changes.sheet);
-  }
   if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
   if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
   if ("slide" in changes && changes.slide && attachment.slideSurface) {
@@ -2819,7 +2813,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
-    sheetSurface: null,
     slideSurface: null,
     slidePaintLayer: null,
     slideObjectView: null,
@@ -2956,44 +2949,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "sheet") {
-    const state = snapshot.state.content.sheet;
-    if (!state) throw new Error("sheet requires initial state");
-    const surface = new DomSheetSurface(attachment.element, state, {
-      onSelectionChange: (change) => {
-        tree.events({
-          type: "sheet-selection-change",
-          id: attachment.id,
-          change,
-        });
-      },
-      onCellCommit: (commit) => {
-        tree.events({ type: "sheet-cell-commit", id: attachment.id, commit });
-      },
-      onResize: (resize) => {
-        tree.events({ type: "sheet-resize", id: attachment.id, resize });
-      },
-      onImageAction: (action) => {
-        tree.events({ type: "sheet-image-action", id: attachment.id, action });
-      },
-      onClear: (clear) => {
-        tree.events({ type: "sheet-clear", id: attachment.id, clear });
-      },
-      onFill: (fill) => {
-        tree.events({ type: "sheet-fill", id: attachment.id, fill });
-      },
-      onHistory: (action) => {
-        const response = tree.events({
-          type: "sheet-history",
-          id: attachment.id,
-          action,
-        });
-        return response.type === "consume" || response.type === "prevent-default";
-      },
-    });
-    attachment.sheetSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
@@ -5995,10 +5950,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
-      case "sheet":
-        if (!current.sheetSurface) throw new Error("sheet command requires a sheet surface");
-        current.sheetSurface.command(command.action);
-        return { type: "none" };
       case "slide":
         if (!current.slideSurface) throw new Error("slide command requires a slide surface");
         return {

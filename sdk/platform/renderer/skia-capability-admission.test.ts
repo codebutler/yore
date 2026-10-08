@@ -17,7 +17,6 @@ const unsupportedKinds = [
   "flash-console",
   "pdf-page",
   "wasm4-console",
-  "sheet",
   "slide",
   "vector-canvas",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];

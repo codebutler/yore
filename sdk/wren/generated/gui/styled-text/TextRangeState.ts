@@ -18,5 +18,11 @@ export const TextRangeState = defineValue("TextRangeState", {
     link: t.optional(t.num),
     icon: t.optional(t.string),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    start: "Where the range starts: a UTF-16 offset into the text.",
+    end: "Where the range ends (exclusive).",
+    format: "How the range differs from the widget's own typography.",
+    link: "The link the range belongs to: an index into `links`.",
+    icon: "The pixel icon the range draws in place of its one U+FFFC.",
+  },
 });

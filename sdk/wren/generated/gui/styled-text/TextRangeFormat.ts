@@ -41,7 +41,18 @@ export const TextRangeFormat = defineValue("TextRangeFormat", {
     baseline: t.optional(t.enum(["super", "sub"])),
   },
   fieldDocs: {
+    weight: 'The range\'s weight: "normal", "bold", or a number (400 normal, 700 bold).',
+    italic: "The range is italic.",
     fontStyle: "Explicit slant takes precedence over the legacy italic flag.",
+    underline: "The range is underlined.",
+    underlineStyle: 'How the underline is drawn: "dotted" (solid when absent).',
+    strike: "The range is struck through.",
+    foreground: "The range's text colour.",
+    background: "The colour behind the range.",
     chip: "Pad and round the background into a chip (inline code).",
+    scale: "The range's size, as a multiple of the widget's font size.",
+    family: "The range's typeface role.",
+    opacity: "How opaque the range is, 0 to 1.",
+    baseline: 'The range is raised ("super") or lowered ("sub").',
   },
 });

@@ -110,10 +110,13 @@ class Run {
 // A widget's text as plain text plus sorted, non-overlapping styled ranges.
 // Text outside every range is drawn in the widget's own style.
 class StyledTextState {
+  // The plain text.
   text as String
 
+  // The styled ranges, sorted and non-overlapping.
   ranges as List(of TextRangeState)
 
+  // The links the ranges refer to.
   links as List(of TextLinkState)
 }
 
@@ -121,22 +124,29 @@ class StyledTextState {
 // `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
 // the named pixel icon in its place, sized to the text.
 class TextRangeState {
+  // Where the range starts: a UTF-16 offset into the text.
   start as Num
 
+  // Where the range ends (exclusive).
   end as Num
 
+  // How the range differs from the widget's own typography.
   format as TextRangeFormat
 
+  // The link the range belongs to: an index into `links`.
   link as Num or Null
 
+  // The pixel icon the range draws in place of its one U+FFFC.
   icon as String or Null
 }
 
 // A link inside styled text: where it goes and how it looks while the pointer
 // is over it. Ranges refer to it by index.
 class TextLinkState {
+  // The address the link opens.
   href as String
 
+  // How the link's ranges look while the pointer is over them.
   hover as TextRangeFormat or Null
 }
 
@@ -145,31 +155,42 @@ class TextLinkState {
 // `scale` multiplies the widget's font size; mixed sizes on one line share a
 // baseline and the line is as tall as its tallest range.
 class TextRangeFormat {
+  // The range's weight: "normal", "bold", or a number (400 normal, 700 bold).
   weight as "normal" or "bold" or Num or Null
 
+  // The range is italic.
   italic as Bool or Null
 
   // Explicit slant takes precedence over the legacy italic flag.
   fontStyle as "normal" or "italic" or "oblique" or Null
 
+  // The range is underlined.
   underline as Bool or Null
 
+  // How the underline is drawn: "dotted" (solid when absent).
   underlineStyle as String or Null
 
+  // The range is struck through.
   strike as Bool or Null
 
+  // The range's text colour.
   foreground as ThemeColor or Null
 
+  // The colour behind the range.
   background as ThemeColor or Null
 
   // Pad and round the background into a chip (inline code).
   chip as Bool or Null
 
+  // The range's size, as a multiple of the widget's font size.
   scale as Num or Null
 
+  // The range's typeface role.
   family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
 
+  // How opaque the range is, 0 to 1.
   opacity as Num or Null
 
+  // The range is raised ("super") or lowered ("sub").
   baseline as "super" or "sub" or Null
 }

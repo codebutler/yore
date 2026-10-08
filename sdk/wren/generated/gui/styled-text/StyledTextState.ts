@@ -17,5 +17,9 @@ export const StyledTextState = defineValue("StyledTextState", {
     ranges: t.list(t.value(TextRangeState)),
     links: t.list(t.value(TextLinkState)),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    text: "The plain text.",
+    ranges: "The styled ranges, sorted and non-overlapping.",
+    links: "The links the ranges refer to.",
+  },
 });

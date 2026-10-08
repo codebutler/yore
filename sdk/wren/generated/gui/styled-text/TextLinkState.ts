@@ -12,5 +12,8 @@ export const TextLinkState = defineValue("TextLinkState", {
     "A link inside styled text: where it goes and how it looks while the pointer is over it. Ranges refer to it by index.",
   docs: "",
   fields: { href: t.string, hover: t.optional(t.value(TextRangeFormat)) },
-  fieldDocs: {},
+  fieldDocs: {
+    href: "The address the link opens.",
+    hover: "How the link's ranges look while the pointer is over them.",
+  },
 });

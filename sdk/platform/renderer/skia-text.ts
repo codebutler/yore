@@ -43,6 +43,11 @@ export class SkiaText {
     }
   }
 
+  /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
+  beginFrame(): void {
+    if (!this.#disposed) this.#paragraph.beginFrame();
+  }
+
   get resourceCount(): number {
     return this.#disposed ? 0 : 1 + this.#paragraph.resourceCount;
   }

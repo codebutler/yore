@@ -3,6 +3,7 @@ title: "A Toolbox with 41 fewer boxes"
 date: 2026-10-07T22:18:49Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: 74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d
+pr: 1562
 tags: [toolkit, consolidation, wren, wrench, bindings]
 summary: >
   Wrench's Toolbox is generated from every public toolkit widget, and it

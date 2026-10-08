@@ -1,0 +1,304 @@
+shell/cyber-fx/index.ts
+  s_14381e875138e7::t_574dec2a00f80e 4,12-14,21,23,30-40
+scripts/check-renderer-dom-imports.ledger.json
+  s_14381e875138e7::t_574dec2a00f80e 16
+apps/terminal/index.ts
+  s_14381e875138e7::t_574dec2a00f80e 87
+sdk/system/apps/internal/app-categories.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-42
+shell/test-host-platform.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-44
+sdk/gui/internal/widgets/editor-chrome-widgets.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-424
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_14381e875138e7::t_574dec2a00f80e 3-4,17,26,82,93-100,107-114,196
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_14381e875138e7::t_574dec2a00f80e 2521-2540,2901-2910,3141-3142
+apps/terminal/terminal-window.ts
+  s_14381e875138e7::t_574dec2a00f80e 20,26,362,378-379,425,441,513
+apps/terminal/store.ts
+  s_14381e875138e7::t_574dec2a00f80e 6,21
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 8,23
+sdk/platform/terminal/scrollback-search.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-184
+sdk/wren/generated/gui/engines/TerminalSurface.ts
+  s_14381e875138e7::t_574dec2a00f80e 16,39,45,91
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_574dec2a00f80e 1154,1201-1207,1258
+sdk/platform/renderer/dom/styles/tokens.css
+  s_14381e875138e7::t_574dec2a00f80e 28,36
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_14381e875138e7::t_574dec2a00f80e 66,70
+sdk/platform/renderer/skia-text.ts
+  s_14381e875138e7::t_574dec2a00f80e 46-50
+blog/2026-10-08-editor-controls-belong-to-the-toolkit.md
+  s_14381e875138e7::t_574dec2a00f80e 1-107
+sdk/platform/renderer/editing-accessibility.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 27,30-39
+sdk/platform/renderer/editing-accessibility.ts
+  s_14381e875138e7::t_574dec2a00f80e 10-12,16,19
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-5,8-9,11-14,16-67,69,102-104,106-117
+shell/main.ts
+  s_14381e875138e7::t_574dec2a00f80e 8,26,74-75,77-78,84
+sdk/platform/renderer/dom/screen-ambience.ts
+  s_14381e875138e7::t_574dec2a00f80e 10,14
+sdk/system/windows/internal/semantic-window.ts
+  s_14381e875138e7::t_574dec2a00f80e 7-9,21-24,149-168
+sdk/platform/renderer/skia-editor.ts
+  s_14381e875138e7::t_574dec2a00f80e 1,29-30,258,260-261,264,271,297,321,522,547,558-563,576,1117,1365-1366,1404,1446-1450,1452-1471
+shell/boot.ts
+  s_14381e875138e7::t_574dec2a00f80e 37,46,139,141-142,144,206-207
+sdk/platform/renderer/dom/code-editor.ts
+  s_14381e875138e7::t_574dec2a00f80e 1,31-32,212,368,376-380,613,617-623,643,648,664,671,677,707,1582-1595,1598-1619,1646
+sdk/gui/internal/widgets/code-editor.ts
+  s_14381e875138e7::t_574dec2a00f80e 4-5,61,89-93,107-115
+sdk/gui/internal/text-editing.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 136-146,500,503-506,516
+sdk/gui/internal/widgets/terminal-surface.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 53,64,69,71,92-99,107
+sdk/wren/generated/gui/toolkit/PopoverDismissEvent.ts
+  s_14381e875138e7::t_574dec2a00f80e 13-20
+sdk/platform/z-bands.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 25
+docs/wren/declarations/gui/engines.wren
+  s_14381e875138e7::t_574dec2a00f80e 30,116,119,160,357-367
+  s_14381e875138e7::t_d2717ffddfe116 368-372
+sdk/gui/internal/text-editing.ts
+  s_14381e875138e7::t_574dec2a00f80e 166-168,1001-1002,1009,1011,1752,1763,1772,1957-1958,2067-2077,2262,2268-2269
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_574dec2a00f80e 1382-1383,1395,1494-1502,3851-3852,3854,4494,6135
+sdk/platform/renderer/skia-paragraph-cache.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 206-249
+sdk/platform/renderer/window-preview.ts
+  s_14381e875138e7::t_574dec2a00f80e 20-21
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_14381e875138e7::t_574dec2a00f80e 58,129,134,152-154,165,172-184
+sdk/platform/terminal/term-colors.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-141
+sdk/system/documents.ts
+  s_14381e875138e7::t_574dec2a00f80e 86,124-125,137
+sdk/wren/generated/gui/engines/TerminalSurfaceReady.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-26
+shell/link-opener.ts
+  s_14381e875138e7::t_574dec2a00f80e 10,18
+sdk/platform/vendors/terminal-theme.ts
+  s_14381e875138e7::t_574dec2a00f80e 7
+shell/taskbar/index.ts
+  s_14381e875138e7::t_574dec2a00f80e 14,31-32
+docs/native-text-editing.md
+  s_14381e875138e7::t_574dec2a00f80e 3722-3753
+sdk/platform/terminal/options.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-12
+shell/browser-rollback.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 23,31,36,76,80,84,148,155,169-170
+blog/2026-10-07-tab-stops-from-the-kernel.md
+  s_14381e875138e7::t_574dec2a00f80e 1-138
+sdk/gui/internal/widgets/popover.ts
+  s_14381e875138e7::t_574dec2a00f80e 17-20,54,57,64,75,97-103,105,111,127,130,134-145,148-155,159-162,164-167,179,181-182
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_14381e875138e7::t_574dec2a00f80e 411-413
+shell/system-defaults.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 14,66
+sdk/system/files/internal/vfs-instance.ts
+  s_14381e875138e7::t_574dec2a00f80e 2,92,164
+shell/bootstrap-ui.ts
+  s_14381e875138e7::t_574dec2a00f80e 4,9,21,23,30
+sdk/wren/generated/gui/engines/index.ts
+  s_14381e875138e7::t_574dec2a00f80e 16,46,66,82
+shell/boot.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 69,82,112
+sdk/system/windows.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 20-21,348-352,368
+shell/taskbar/composition.ts
+  s_14381e875138e7::t_574dec2a00f80e 3,24-27,52-53,81-84,91,94
+.claude/rules/wren.md
+  s_14381e875138e7::t_574dec2a00f80e 306
+sdk/platform/renderer/editor-chrome-contract.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-17
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 7,114
+sdk/platform/terminal/term-protocol.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-174
+sdk/platform/taskbar-placement.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-45
+sdk/system/files/internal/browser-file-operations.ts
+  s_14381e875138e7::t_574dec2a00f80e 7,68
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_14381e875138e7::t_574dec2a00f80e 25-46,72,86-91
+shell/desktop-runtime.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 19-22,31-36,173-204
+  s_14381e875138e7::t_165e050c9f1445 205-207
+sdk/system/apps/internal/app-runtime.ts
+  s_14381e875138e7::t_574dec2a00f80e 16,1635
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_14381e875138e7::t_574dec2a00f80e 135-138
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_14381e875138e7::t_574dec2a00f80e 13,24,54,62-63,162-163
+scripts/native/boot-policy-gpu.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-122
+sdk/platform/screen-ambience.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-35
+docs/wren/declarations/system/appearance.wren
+  s_14381e875138e7::t_574dec2a00f80e 14
+sdk/platform/renderer/skia-paragraph.ts
+  s_14381e875138e7::t_574dec2a00f80e 181-188,193-194,238,299-303,744,750-757,1002
+apps/terminal/terminal-model.ts
+  s_14381e875138e7::t_574dec2a00f80e 3,5-6,45,56
+docs/terminal.md
+  s_14381e875138e7::t_574dec2a00f80e 274,283-289,303-325,331-335,337-339,341-347,358,360-362,368,380,397-398,400,2259-2263,2664-2670
+sdk/platform/terminal/term-marks.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-98
+sdk/platform/terminal/term-colors.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-212
+scripts/linux-demo/disc-boot-cc.mjs
+  s_14381e875138e7::t_574dec2a00f80e 82-83
+sdk/platform/renderer/skia-tab-stops.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-108
+sdk/system/windows/internal/minimize-anchors.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-45
+sdk/platform/terminal/term-protocol.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-289
+shell/bootstrap-canvas-ui.ts
+  s_14381e875138e7::t_574dec2a00f80e 3-4,17-18,44,75-76
+sdk/system/dialog/internal/open-dialog.ts
+  s_14381e875138e7::t_574dec2a00f80e 20,104,107,119-120,212
+sdk/wren/generated/gui/toolkit/host.ts
+  s_14381e875138e7::t_574dec2a00f80e 2341-2345,2351-2352,2440,2646
+shell/taskbar/tray-instance.ts
+  s_14381e875138e7::t_574dec2a00f80e 10,201-202
+blog/2026-10-08-one-boot-two-hosts.md
+  s_14381e875138e7::t_574dec2a00f80e 1-203
+docs/wren/declarations/gui/toolkit.wren
+  s_14381e875138e7::t_574dec2a00f80e 104-105,3435-3440,3444-3446,4694-4696
+scripts/native/screensaver-gpu.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 96-97
+shell/desktop-session-fixture.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 155-156
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_14381e875138e7::t_574dec2a00f80e 2,35-37,40-55,81,129,404-405
+shell/bsod.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-5,8-9,13,16-25,29-32,48-61,68,76-85,88-103,105,110-111,113,118-139,144,148,152,186-207,209,211-218,220-230
+shell/browser-host-platform.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-33
+sdk/platform/vendors/ghostty-terminal.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-5,13-14,17,29,207-217,219-221,311
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_14381e875138e7::t_574dec2a00f80e 1-95
+blog/feed.xml
+  s_14381e875138e7::t_574dec2a00f80e 8-40,75-106
+sdk/platform/lifecycle.ts
+  s_14381e875138e7::t_574dec2a00f80e 114-119,161-164
+  s_14381e875138e7::t_dbf0cb56dbc667 165
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1611-1629
+sdk/platform/renderer/editing-contract.ts
+  s_14381e875138e7::t_574dec2a00f80e 45-46,147-148
+sdk/system/windows/internal/minimize-anchors.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-49
+sdk/system/windows/internal/window-actions.ts
+  s_14381e875138e7::t_574dec2a00f80e 22,285,359
+sdk/platform/terminal/session-protocol.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-119
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_14381e875138e7::t_574dec2a00f80e 28
+sdk/platform/terminal/term-marks.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-66
+sdk/gui/widget-kernel.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1702-1709,1725-1729,2568,2604-2651
+  s_14381e875138e7::t_98240ab27ae1c8 2652-2654
+shell/desktop-runtime.ts
+  s_14381e875138e7::t_574dec2a00f80e 40-43,45-76,84,121-126,147,289
+shell/run-desktop.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-72
+sdk/platform/vendors/xterm-terminal.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-4,10-11,21,35,288-289,293-326,328-351,370-373,398-399,414-418,437-438
+scripts/e2e/linux-persistence.mjs
+  s_14381e875138e7::t_574dec2a00f80e 45-46
+sdk/system/appearance/internal/accent-prefs.ts
+  s_14381e875138e7::t_574dec2a00f80e 30,33,46-57,59-63,67,69
+scripts/native/minimize-anchors-gpu.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-155
+sdk/platform/vendors/term/renderer-types.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-2
+sdk/platform/desktop-obstacles.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-4
+apps/terminal/terminal-model.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 28-29,38,41
+sdk/system/appearance.ts
+  s_14381e875138e7::t_574dec2a00f80e 38,79,81
+sdk/platform/terminal/scrollback-search.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-99
+sdk/platform/terminal/options.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-14
+sdk/platform/link-opener.ts
+  s_14381e875138e7::t_574dec2a00f80e 2
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_574dec2a00f80e 1,64,149,1354-1357,1403-1404,1906-1911,2024
+sdk/system/kernel/internal/wasi/viu-wasi.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 44,112
+scripts/linux-demo/survives-close.mjs
+  s_14381e875138e7::t_574dec2a00f80e 39-40
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_14381e875138e7::t_574dec2a00f80e 594
+sdk/system/files/internal/session-participants.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-10
+sdk/gui/engines.ts
+  s_14381e875138e7::t_574dec2a00f80e 48
+sdk/gui/shortcuts.ts
+  s_14381e875138e7::t_574dec2a00f80e 7-8
+sdk/system/dialog/internal/open-dialog.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 2,32
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_14381e875138e7::t_574dec2a00f80e 16-17,21,33-37
+  s_14381e875138e7::t_282fb61074eb3d 38-39
+scripts/native/desktop.ts
+  s_14381e875138e7::t_574dec2a00f80e 765-766,770,979-987,991-1024,1039-1045,1049-1051,1055,1309,1320-1331
+sdk/gui/internal/widgets/editor-chrome.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 1-126
+sdk/platform/renderer/skia-renderer.ts
+  s_14381e875138e7::t_574dec2a00f80e 1,459-501,1735,2392,4972,5179
+sdk/wren/generated/gui/toolkit/Popover.ts
+  s_14381e875138e7::t_574dec2a00f80e 25-28,70-85
+sdk/wren/generated/gui/engines/host.ts
+  s_14381e875138e7::t_574dec2a00f80e 5,144,321-327
+sdk/gui/internal/editor-navigation.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 27,31,33-36,46,52,55-57,59-62,64-67
+apps/terminal/store.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 6
+sdk/platform/z-bands.ts
+  s_14381e875138e7::t_574dec2a00f80e 13,41,48-49
+sdk/platform/renderer/dom-bootstrap.ts
+  s_14381e875138e7::t_574dec2a00f80e 5-10,13-14,21-26,32-39,59-61,67-68,73-89,107-110
+shell/desktop/surface.ts
+  s_14381e875138e7::t_574dec2a00f80e 2,245-246
+shell/taskbar/window-identity.ts
+  s_14381e875138e7::t_574dec2a00f80e 23-26
+shell/taskbar/task-buttons-instance.ts
+  s_14381e875138e7::t_574dec2a00f80e 3,300-301
+docs/renderer-boundary-audit.md
+  s_14381e875138e7::t_574dec2a00f80e 123-126
+sdk/gui/environment-overlays.test.ts
+  s_14381e875138e7::t_574dec2a00f80e 332-366
+sdk/gui/widget-kernel.ts
+  s_14381e875138e7::t_574dec2a00f80e 389-390,810-828,2276,2278,2286,2648,4547,4573,4873-4902
+apps/help/sdk-index.json
+  s_14381e875138e7::t_b08166c8a6b946 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2695e22ebab1c6c9dfdbbc6a6d8816a2129a8090",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

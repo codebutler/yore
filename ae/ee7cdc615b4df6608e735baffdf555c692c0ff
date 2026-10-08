@@ -1,0 +1,23 @@
+sdk/gui/internal/sheet-grid.ts
+  s_c65124f72d8ac7::t_62cc863a7197d1 1-402
+  s_c65124f72d8ac7::t_1001f61da17509 403-409
+sdk/gui/internal/sheet-grid.test.ts
+  s_c65124f72d8ac7::t_f3eb682d810ed1 1-205,207-208
+  s_c65124f72d8ac7::t_84f1bfea6be20b 206,209-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aeee7cdc615b4df6608e735baffdf555c692c0ff",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

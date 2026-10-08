@@ -32,11 +32,27 @@ import type { DocumentCfg } from "../../documents/model.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
-  /** The sole host responsibility: realize one semantic root. Browser
-   * implementations may be async only because the DOM renderer is loaded
-   * lazily to keep importing this shared transaction headless-safe. */
+  /** Realize one semantic root. Browser implementations may be async only
+   * because the DOM renderer is loaded lazily to keep importing this shared
+   * transaction headless-safe. */
   mountWindow(appWindow: Window, presentation?: WindowManifest): UiMount | Promise<UiMount>;
   presentWindow?(appWindow: Window, request: WindowPresentationRequest): WindowPresentationPeer;
+  /** The window system has registered `appWindow`: the host binds whatever
+   * it keeps beside the window (the DOM frame's observers). */
+  attachWindow(appWindow: Window): void;
+  /** Settles when windows may appear: the browser's font-ready batch, the
+   * desktop's fonts elsewhere. A window mounted earlier waits for it. */
+  revealReady(): Promise<void>;
+}
+
+/** The root every host without a presentation layer of its own uses: the
+ * environment mounts the window, and it may appear once the fonts are ready. */
+export function environmentRootHost(environment: UiEnvironment): DesktopRootHost {
+  return Object.freeze({
+    mountWindow: (appWindow: Window) => environment.mount(appWindow),
+    attachWindow() {},
+    revealReady: () => environment.services.fonts.ready(["ui", "mono", "display"]),
+  });
 }
 
 export interface NormalWindowAdmissionRequest {
@@ -62,7 +78,7 @@ export interface NormalWindowPresentationRequest {
 }
 
 export interface DesktopWindowComposition {
-  readonly host: DesktopRootHost;
+  readonly host: Pick<DesktopRootHost, "mountWindow" | "presentWindow">;
   readonly admission: {
     admitWindow(request: NormalWindowAdmissionRequest): void;
   };

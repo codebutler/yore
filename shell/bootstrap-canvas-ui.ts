@@ -14,7 +14,7 @@ import { bindBootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
 import { vfs } from "../sdk/system/files/internal/browser-files.ts";
-import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION } from "./desktop-runtime.ts";
 import { browserHostPlatform } from "./browser-host-platform.ts";
 import { createRetainedBootPresentation } from "./boot-curtain.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
@@ -41,7 +41,7 @@ export async function bootstrapCanvasUi() {
       environment: host.environment,
       vfs,
       onSuspend: onPageHide,
-      platform: browserHostPlatform,
+      platform: { ...browserHostPlatform, desktop: PLAIN_DESKTOP_PRESENTATION },
     });
     cleanups.push(() => owner.dispose());
     const bootPresentation = createRetainedBootPresentation(host.environment);
@@ -72,6 +72,8 @@ export async function bootstrapCanvasUi() {
     return {
       ...owner,
       apps: owner.runtime,
+      // Windows here wait for the fonts, not the page's font-ready batch.
+      revealWindows: () => {},
       dispose(): Promise<void> {
         return (disposal ??= release());
       },

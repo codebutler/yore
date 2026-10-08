@@ -71,8 +71,3 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
 export function getAllInstanceWindows(appId: string): SemanticWindow[] {
   return mounts().getAllInstanceWindows(appId);
 }
-
-/** Complete deferred launch reveals once desktop typography is ready. */
-export function revealFontReadyWindows(): void {
-  mounts().revealFontReadyWindows();
-}

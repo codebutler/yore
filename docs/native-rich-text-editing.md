@@ -4091,10 +4091,11 @@ Kept current at the end of every step so a fresh agent can resume from this
 file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
-clipboard, context menu, find), #1530 (3a blocks and inline marks) — merged.
-3b (tables and Tab, `feat/page-skia-tables`, #1535) and 3c (embeds and floats,
-`feat/page-skia-embeds`, stacked on 3b) are open. Work continues on branches
-from main (or stacked on the open step), one PR per step.
+clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
+tables and Tab) — merged. 3c (embeds and floats, `feat/page-skia-embeds`,
+#1561) is open. Next, 3d (box 3: node tree, Markdown, standalone HTML and PDF
+natively) stacks on 3c in `feat/page-skia-exports`. Work continues on
+branches from main (or stacked on the open step), one PR per step.
 
 | Box | State |
 |---|---|
@@ -4105,7 +4106,7 @@ from main (or stacked on the open step), one PR per step.
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
 | 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label — the Select recipe's frame and padding are DOM CSS only; Skia find-bar Input fields without frames; native caret beside a tall object spans the line box). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
-| 8 Shipped | #1488, #1489, #1524, #1530 merged. |
+| 8 Shipped | #1488, #1489, #1524, #1530, #1535 merged. |
 
 **How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`
 (`YORE_SKIA_FFI_LIBRARY`; built with SkSVG — rebuild with

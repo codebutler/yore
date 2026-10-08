@@ -4020,6 +4020,38 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (response.type === "consume" || response.type === "prevent-default")
       return this.#keyResult(true, "suppress", response);
+    // Link activation and single-line submission are toolkit defaults. Run
+    // after public handlers and shortcuts, before a renderer's editing default.
+    if (
+      target &&
+      input.kind === "down" &&
+      input.key === "Enter" &&
+      !input.composing &&
+      !input.repeat &&
+      !input.alt &&
+      !input.ctrl &&
+      !input.meta &&
+      !shortcutConsumed &&
+      this.#userInteractionEligible(
+        id,
+        this.#captureRoute(id).path.map((node) => node.id),
+      )
+    ) {
+      if (target.kind === "link") {
+        const href = widgetKernel(target).state.content.linkHref;
+        if (href) {
+          this.#dispatch({ type: "link", id, href });
+          return this.#keyResult(true, "suppress", response);
+        }
+      }
+      if (target.kind === "text-field") {
+        for (let group = target.parent; group; group = group.parent) {
+          if (group.kind !== "form") continue;
+          this.#dispatch({ type: "submit", id: group.id });
+          return this.#keyResult(true, "suppress", response);
+        }
+      }
+    }
     const defaultResult = this.renderer.keyDefault?.(this.#tree, id, {
       kind: input.kind,
       key: input.key,
@@ -4722,6 +4754,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           : response;
       if (stopsPropagation(response)) return response;
     }
+    if (
+      event.type === "press" &&
+      response.type !== "prevent-default" &&
+      response.type !== "consume"
+    ) {
+      const link = path.find((node) => node.kind === "link");
+      const href = link && widgetKernel(link).state.content.linkHref;
+      if (link && href && event.button === 0) {
+        this.#dispatch({ type: "link", id: link.id, href });
+        return { type: "consume" };
+      }
+    }
     // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&
@@ -4729,7 +4773,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       (widgetKernel(target).state.content.styledText?.links.some(
         (link) => link.href === event.href,
       ) ||
-        widgetKernel(target).state.content.externalHref === event.href)
+        widgetKernel(target).state.content.linkHref === event.href)
     ) {
       widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };

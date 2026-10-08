@@ -1245,7 +1245,7 @@ function elementFor(
     case "fieldset":
       return document.createElement("fieldset");
     case "form":
-      return document.createElement("form");
+      return document.createElement("div");
     case "data-table":
       return document.createElement("table");
     case "table-head":
@@ -1260,12 +1260,8 @@ function elementFor(
       return document.createElement("td");
     case "image":
       return document.createElement("img");
-    case "link": {
-      const link = document.createElement("a");
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      return link;
-    }
+    case "link":
+      return document.createElement("a");
     case "separator":
       return document.createElement("hr");
     case "canvas":
@@ -2285,9 +2281,7 @@ function applyContent(
     element.classList.toggle("px-icon", !!name);
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
   }
-  if ("externalHref" in changes && element instanceof HTMLAnchorElement) {
-    setAttribute(element, "href", changes.externalHref);
-  }
+
   if ("glyph" in changes && kind === "glyph") {
     const glyph = changes.glyph;
     attachment.glyphSpec = glyph?.spec ?? null;
@@ -4135,18 +4129,6 @@ function installEventRouting(
       if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
       return;
     }
-    const linkTarget = interactionAttachment(tree, event, "link");
-    if (linkTarget) {
-      const anchor = event
-        .composedPath()
-        .find((value): value is HTMLAnchorElement => value instanceof HTMLAnchorElement);
-      const href = anchor?.getAttribute("href");
-      if (href) {
-        event.preventDefault();
-        respond(event, tree.events({ type: "link", id: linkTarget.id, href }));
-        return;
-      }
-    }
     // Route from the nearest node that actually owns a press interaction. A
     // compound button is commonly clicked through its text/icon child; using
     // that leaf attachment made the parent handler receive the child's bounds
@@ -4994,10 +4976,7 @@ function installEventRouting(
     };
   listen(tree, root, "focusin", focus(true));
   listen(tree, root, "focusout", focus(false));
-  listen(tree, root, "submit", (event) => {
-    const target = interactionAttachment(tree, event, "submit");
-    if (target) respond(event, tree.events({ type: "submit", id: target.id }));
-  });
+
   listen(
     tree,
     root,

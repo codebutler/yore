@@ -221,11 +221,11 @@ export function requireSkiaSnapshots(
 //
 // Admission above refuses what Skia cannot draw at all. The cases below Skia
 // does draw, only incompletely: a recipe whose look exists only as DOM CSS
-// paints as a plain box, a Link opens nothing, a FieldGroup never submits.
+// paints as a plain box. Link activation and form submission are shared policy.
 // Refusing them would refuse whole windows (admission is per window, and the
 // native desktop's own chrome and first-boot sticky use these recipes), so
 // each is reported once, by name, instead of passing silently
-// (renderer-boundary audit C1, C2, B5, B6).
+// (renderer-boundary audit C1, C2).
 
 /** What Skia does with a paint recipe.
  *
@@ -293,13 +293,7 @@ export const SKIA_RECIPE_DISPOSITION = {
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */
-export type SkiaMissingCapability =
-  /** The recipe's look: the widget paints as a plain box. */
-  | "recipe-paint"
-  /** A Link's activation: pressing it opens nothing. */
-  | "link-activation"
-  /** A FieldGroup's submit: Enter in its fields raises no onSubmit. */
-  | "form-submit";
+export type SkiaMissingCapability = "recipe-paint";
 
 export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch";
 
@@ -351,10 +345,6 @@ export function diagnoseSkiaSnapshots(
     const { id, kind, state } = snapshot;
     const recipe = recipeGap(phase, id, kind, state.paint.recipe);
     if (recipe) found.push(recipe);
-    if (kind === "link" && state.content.externalHref !== undefined)
-      found.push(degradation(phase, id, kind, "link-activation"));
-    if (kind === "form" && state.interactions.submit === true)
-      found.push(degradation(phase, id, kind, "form-submit"));
     for (const child of snapshot.children) visit(child);
   };
   for (const snapshot of snapshots) visit(snapshot);
@@ -375,31 +365,17 @@ export function diagnoseSkiaPatches(
     if (patch.type === "paint") {
       const recipe = recipeGap("patch", patch.id, kind, patch.changes.recipe);
       if (recipe) found.push(recipe);
-    } else if (
-      patch.type === "content" &&
-      kind === "link" &&
-      patch.changes.externalHref !== undefined
-    )
-      found.push(degradation("patch", patch.id, kind, "link-activation"));
-    else if (patch.type === "interactions" && kind === "form" && patch.changes.submit === true)
-      found.push(degradation("patch", patch.id, kind, "form-submit"));
+    }
   }
   return found;
 }
 
 const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
-  "link-activation": "Skia has no link activation, so pressing it opens nothing",
-  "form-submit": "Skia has no form submit, so Enter in its fields raises no onSubmit",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
-  const what =
-    value.missing === "recipe-paint"
-      ? `paint recipe "${value.recipe}"`
-      : value.missing === "link-activation"
-        ? "link"
-        : "submit handler";
+  const what = `paint recipe "${value.recipe}"`;
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
@@ -412,7 +388,7 @@ export type SkiaDegradationSink = (value: SkiaDegradation) => void;
 export const consoleSkiaDegradationSink: SkiaDegradationSink = (value) =>
   console.warn(formatSkiaDegradation(value));
 
-/** Reports each gap (a recipe, a link, a form submit) once, naming the first
+/** Reports each recipe gap once, naming the first
  *  widget that showed it, so a gap is loud without flooding the log. */
 export class SkiaDegradationReporter {
   readonly #seen = new Set<string>();

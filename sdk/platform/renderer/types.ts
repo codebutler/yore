@@ -1125,7 +1125,8 @@ export interface ContentState {
   readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
-  readonly externalHref?: string;
+  /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
+  readonly linkHref?: string;
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;

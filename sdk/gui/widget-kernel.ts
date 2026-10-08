@@ -574,16 +574,53 @@ export class WidgetNode {
         paint: { ...this.state.paint },
         content: { ...this.state.content },
         control: { ...this.state.control },
-        semantics: { ...this.state.semantics },
+        semantics: this.#tooltipSemantics(),
         interactions: { ...this.state.interactions },
       },
       children: this.childNodes.map((child) => child.snapshot()),
     };
   }
 
+  // Tooltip text remains accessible even before its floating surface opens.
+  // Keep authored semantics separate so changing a hint never overwrites an
+  // explicit name, and adding a caption restores the name from content.
+  #hasCaption(): boolean {
+    return (
+      Boolean(this.state.content.text?.trim()) ||
+      this.childNodes.some(
+        (child) =>
+          !child.state.layout.hidden &&
+          !child.state.semantics.hidden &&
+          !child.state.semantics.inert &&
+          child.state.paint.visibility !== "hidden" &&
+          (Boolean(child.state.semantics.label) || child.#hasCaption()),
+      )
+    );
+  }
+
+  #tooltipSemantics(): SemanticsState {
+    const semantics = this.state.semantics;
+    const tooltip = this.state.content.tooltip;
+    if (!tooltip) return { ...semantics };
+    return {
+      ...semantics,
+      label: semantics.label ?? (this.#hasCaption() ? undefined : tooltip),
+      description: semantics.description ?? tooltip,
+    };
+  }
+
+  #queueTooltipSemantics(clearOwn = false): void {
+    for (let node: WidgetNode | null = this; node; node = node.parent) {
+      if (!node.state.content.tooltip && !(clearOwn && node === this)) continue;
+      const { label, description } = node.#tooltipSemantics();
+      node._root?.queue({ type: "semantics", id: node.id, changes: { label, description } });
+    }
+  }
+
   protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
     this.#update("layout", changes);
+    if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
     if ("position" in changes) this.#resolveSizing();
@@ -625,14 +662,19 @@ export class WidgetNode {
   }
 
   protected paint(changes: Partial<PaintState>): this {
-    return this.#update("paint", changes);
+    this.#update("paint", changes);
+    if ("visibility" in changes) this.#queueTooltipSemantics();
+    return this;
   }
 
   protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
-    return this.#update("content", changes);
+    this.#update("content", changes);
+    if ("tooltip" in changes || "text" in changes)
+      this.#queueTooltipSemantics("tooltip" in changes);
+    return this;
   }
 
   protected control(changes: Partial<ControlState>): this {
@@ -640,7 +682,10 @@ export class WidgetNode {
   }
 
   protected semantics(changes: Partial<SemanticsState>): this {
-    return this.#update("semantics", changes);
+    this.#update("semantics", changes);
+    if ("label" in changes || "description" in changes || "hidden" in changes || "inert" in changes)
+      this.#queueTooltipSemantics();
+    return this;
   }
 
   protected interactions(changes: Partial<InteractionState>): this {
@@ -1530,6 +1575,7 @@ export class WidgetNode {
       if (Object.keys(changes).length)
         this.#update(area, changes as Partial<WidgetState[typeof area]>);
     }
+    this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
   }
 
@@ -2092,6 +2138,7 @@ export class WidgetNode {
       return;
     }
     this._root?.queueChildren(this);
+    this.#queueTooltipSemantics();
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
       this._root?.updateSliderMembership();
@@ -2265,7 +2312,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           this.environment,
           observation,
           target,
-          () => current() && this.#eligible(target) && this.#realizedAvailable(target.id),
+          () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
         );
       },
       event: eventSink,
@@ -3682,7 +3729,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     );
   };
 
-  #eligible(target: WidgetNode): boolean {
+  #eligible(target: WidgetNode, presentation = false): boolean {
     const windowOptions =
       this.node.kind === "application-window"
         ? widgetKernel(this.node).state.content.windowFrame
@@ -3713,7 +3760,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         current._root !== this ||
         current.lifecycle !== "mounted" ||
-        widgetKernel(current).state.control.enabled === false ||
+        (!presentation && widgetKernel(current).state.control.enabled === false) ||
         widgetKernel(current).state.layout.hidden === true ||
         widgetKernel(current).state.semantics.inert === true ||
         widgetKernel(current).state.paint.visibility === "hidden" ||
@@ -4698,7 +4745,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         this.environment,
         event,
         target,
-        () => current() && this.#eligible(target) && this.#realizedAvailable(target.id),
+        () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
       );
     }
     // A press is a new intent: it closes any Escape-armed traversal window,

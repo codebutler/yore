@@ -66,6 +66,15 @@ after screenshots found both.
 
 ![The shared tooltip flips below a button at the top of the Skia desktop.](./assets/ordinary-behavior-without-a-browser/skia-edge.png)
 
+Review found two more browser defaults worth preserving. Removing `title`
+removed the fallback accessible text of icon-only controls, and my initial
+eligibility check rejected disabled controls before a hint could appear.
+Tooltip text now supplies a shared description and, when there is no caption
+or explicit label, a name. Disabled button recipes retain hover geometry;
+the input kernel still rejects their activation. Testing that change in the
+browser exposed the recipe's old `pointer-events: none` rule, which a timer
+unit test alone could not catch.
+
 ## A boundary can expose the next boundary
 
 The targeted tests and architecture checks passed. Browser checks exercised

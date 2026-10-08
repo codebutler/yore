@@ -31,6 +31,7 @@ import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
+import { richTabTarget } from "./rich-tab-target.ts";
 import { EditorClicks } from "./editor-clicks.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import type { RichEditingInput } from "./rich-editing-contract.ts";
@@ -912,6 +913,8 @@ export class SkiaRichText {
       case "format":
         this.#format(action.command, action.value);
         return null;
+      case "tab":
+        return { type: "boolean", value: this.#tab(action.backward) };
       case "text-color":
         this.#presented();
         this.#observe(
@@ -1034,6 +1037,28 @@ export class SkiaRichText {
         throw new Error(`Rich text "${action.type}" belongs to the renderer`);
     }
     throw new SkiaRichTextUnavailableError(action.type);
+  }
+
+  /** Tab in the document (`rich-tab-target.ts`): a list item indents, a
+   * table cell moves on to the next. False leaves Tab to focus traversal. */
+  #tab(backward: boolean): boolean {
+    const snapshot = this.#presented();
+    if (this.#composing) return false;
+    const target = richTabTarget(snapshot.presentation.root, snapshot.selection, backward);
+    if (!target) return false;
+    if (target.kind === "list") {
+      if (!this.#editable) return false;
+      this.#format(backward ? "outdent" : "indent");
+      return true;
+    }
+    const html = snapshot.presentation.html;
+    this.#observe(
+      this.#owner.selectFromHost(async (value) => {
+        if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
+        return target.selection;
+      }),
+    );
+    return true;
   }
 
   #format(command: RichTextFormatCommand, value?: string): void {

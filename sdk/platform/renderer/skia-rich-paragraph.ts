@@ -129,6 +129,47 @@ export class SkiaRichParagraph {
     return this.shape.ranges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1));
   }
 
+  /** A paragraph's CSS min-content and max-content widths. Shaped as the
+   * editor shapes it, terminator included: its letter spacing makes the
+   * widths 0.42px wider than Chromium's, but SkParagraph needs that much to
+   * fit a word in a column of exactly its width (the half-letter-spacing
+   * line shift, docs/native-rich-text-editing.md), so the cells wrap where
+   * Chromium's do. */
+  static async intrinsic(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    source: string,
+    style: ParagraphTypography,
+    color: InputColor,
+    ranges: readonly ParagraphRangeState[],
+    paint: StyledParagraphPaint | null,
+    signal: AbortSignal,
+    whitespace: "normal" | "pre-wrap" = "normal",
+    hardBreaks: readonly number[] = [],
+  ): Promise<{ readonly min: number; readonly max: number }> {
+    const shape = await SkiaRichParagraph.prepare(
+      text,
+      source,
+      style,
+      1e6,
+      color,
+      ranges,
+      paint,
+      signal,
+      whitespace,
+      hardBreaks,
+    );
+    try {
+      return shape.offsets.text.length ? shape.intrinsic : { min: 0, max: 0 };
+    } finally {
+      shape.dispose();
+    }
+  }
+
+  /** Min-content and max-content widths. */
+  get intrinsic(): { readonly min: number; readonly max: number } {
+    return this.shape.intrinsic();
+  }
+
   /** The first line's baseline, from the paragraph's top. */
   get firstBaseline(): number {
     const line = this.shape.getLineMetrics()[0];

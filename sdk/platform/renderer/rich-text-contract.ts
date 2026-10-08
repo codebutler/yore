@@ -317,6 +317,10 @@ export type RichTextAction =
       readonly layout: "left" | "right" | "inline";
     }
   | { readonly type: "set-editable"; readonly editable: boolean }
+  /** Tab (or Shift+Tab, `backward`) in the document: true when the document
+   * took it (a list item indented, a table cell left for the next), false
+   * when it is the window's (focus traversal). */
+  | { readonly type: "tab"; readonly backward: boolean }
   | { readonly type: "focus" }
   | { readonly type: "read-host-rect" }
   | { readonly type: "export-pdf" };
@@ -329,6 +333,7 @@ export type RichTextResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
+  | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
   | { readonly type: "document"; readonly value: readonly RichTextBlock[] }
   | { readonly type: "selection"; readonly value: RichTextSelection | null }

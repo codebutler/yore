@@ -19,6 +19,7 @@ import {
 } from "./window-policy-state.ts";
 import type { DesktopWindowCloseOperation, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
+import { minimizeAnchorRect } from "./minimize-anchors.ts";
 import type {
   WindowEffectsHost,
   WindowEffectRect,
@@ -78,10 +79,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function revealDbg(...args: unknown[]): void {
     if (readLocalStorage("yore.fx.revealDebug") === "1") console.log("[fx-reveal]", ...args);
-  }
-
-  function finishTarget(host: WindowEffectsHost, win: Window): void {
-    host.clearMinimizeTarget(frameSystem(win).frameId());
   }
 
   function finishPlainMinimize(win: Window): void {
@@ -285,7 +282,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return;
     {
       const host = effects();
-      const target = host.minimizeTarget(frameSystem(win).frameId());
+      const target = minimizeAnchorRect(win);
       if (!target) {
         busEmit(TOPIC_BEFORE_MINIMIZE, win);
         finishPlainMinimize(win);
@@ -294,7 +291,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
       const members = clusterMembers(win).filter((member) => !isWindowUserClosed(member));
       if (!members.length) {
-        finishTarget(host, win);
         windowSystem.focusPrevious();
         return;
       }
@@ -315,7 +311,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (!transition.current()) continue;
           windowSystem.notifyDeactivated(member);
         }
-        finishTarget(host, win);
         windowSystem.focusPrevious();
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
@@ -361,7 +356,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           frameSystem(member).applyFrameState({ closed: false, minimized: false }),
         ]),
       );
-      const target = host.minimizeTarget(frameSystem(win).frameId());
+      const target = minimizeAnchorRect(win);
       if (!target) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
@@ -369,7 +364,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (expected.get(member)?.current())
             frameSystem(member).applyFrameState({ visible: true });
         }
-        finishTarget(host, win);
         return;
       }
       const done = () => {
@@ -379,7 +373,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (expected.get(member)?.current())
             frameSystem(member).applyFrameState({ visible: true });
         }
-        finishTarget(host, win);
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
         void host

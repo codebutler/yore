@@ -1,4 +1,5 @@
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
+import { setWindowTrayAnchor } from "./minimize-anchors.ts";
 import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import type {
   WindowPresentationPeer,
@@ -41,7 +42,6 @@ export interface DesktopRootHost {
 export interface NormalWindowAdmissionRequest {
   readonly center: boolean;
   readonly persistentGeometry: boolean;
-  readonly trayTarget: boolean;
 }
 
 export interface NormalWindowPresentationRequest {
@@ -110,13 +110,7 @@ export function environmentDesktopWindowComposition(
       mountWindow: (appWindow: Window) => environment.mount(appWindow),
     }),
     admission: Object.freeze({
-      admitWindow(request: NormalWindowAdmissionRequest) {
-        const unsupported = [request.trayTarget ? "trayId" : null].filter(
-          (value): value is string => value !== null,
-        );
-        if (unsupported.length)
-          throw new Error(`Desktop window composition does not provide: ${unsupported.join(", ")}`);
-      },
+      admitWindow() {},
     }),
     presentation: Object.freeze({
       mobile,
@@ -162,7 +156,6 @@ function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionReques
   return Object.freeze({
     center: manifest.center !== undefined,
     persistentGeometry: manifest.rememberGeom !== undefined,
-    trayTarget: !!manifest.trayId,
   });
 }
 
@@ -389,10 +382,11 @@ export function createSemanticWindowMounts(
       frameSystem(appWindow).configure({
         app: manifest.app,
         instanceKey: manifest.instanceKey,
-        trayId: manifest.trayId,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
+      // A tray-resident window minimizes into its tray icon.
+      setWindowTrayAnchor(appWindow, manifest.trayId);
       // A document window's own close (onClose) runs after the document
       // chrome has asked about a draft (closeDocumentWindow hands it back).
       setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));

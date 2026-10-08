@@ -2345,14 +2345,11 @@ export class SkiaWidgetRenderer
   }
 
   #configure(tree: SkiaTree, identity: WindowFrameIdentity): void {
-    const keys = new Set(["app", "instanceKey", "trayId", "startClosed", "userClosed"]);
+    const keys = new Set(["app", "instanceKey", "startClosed", "userClosed"]);
     for (const key of Object.keys(identity))
       if (!keys.has(key)) throw new Error(`Unsupported Skia window identity metadata: ${key}`);
     if (typeof identity.app !== "string" || identity.app.trim() === "")
       throw new Error("Skia window identity requires a non-empty app id");
-    if (identity.trayId !== undefined && typeof identity.trayId !== "string")
-      throw new Error("Invalid Skia window tray metadata");
-    if (identity.trayId?.trim()) throw new Error("Skia windows do not project tray targets");
     if (identity.startClosed !== undefined && typeof identity.startClosed !== "boolean")
       throw new Error("Invalid Skia window start-closed state");
     if (identity.userClosed !== undefined && typeof identity.userClosed !== "boolean")

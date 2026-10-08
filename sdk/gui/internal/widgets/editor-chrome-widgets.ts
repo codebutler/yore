@@ -1,5 +1,6 @@
 import type { EditorChrome } from "../../../platform/renderer/editor-chrome-contract.ts";
 import type { EditingInput, EditingRequest } from "../../../platform/renderer/editing-contract.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
@@ -9,6 +10,16 @@ import { ListView } from "./list-view.ts";
 import { Popover } from "./popover.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, inputColor, windowColor } from "./widget.ts";
+
+function selectedOption(node: WidgetNode): WidgetNode | undefined {
+  const semantics = widgetKernel(node).state.semantics;
+  if (semantics.role === "option" && semantics.selected) return node;
+  for (const child of node.childNodes) {
+    const selected = selectedOption(child);
+    if (selected) return selected;
+  }
+  return undefined;
+}
 
 /** The editor owns these ordinary toolkit controls. Renderers supply only state
  * and text geometry; each Input owns its own editing lifetime. */
@@ -191,8 +202,9 @@ export class EditorChromeWidgets {
               ]),
             options,
             this.#status,
-          ])
-          .onKeyStroke((key) => {
+          ]);
+        for (const field of [this.#query, this.#replacement])
+          field.onKeyStroke((key) => {
             if (key.composing || key.key !== "Enter" || key.kind !== "down") return;
             search(key.shift ? "previous" : "next");
             return { type: "consume" };
@@ -238,24 +250,23 @@ export class EditorChromeWidgets {
           this.#send({ type: "go-to-line", action: "close", revision });
           this.owner.focus();
         };
-        const body = this.#body("Go to line")
-          .children([
-            new Box()
-              .flexRow()
-              .gap(4)
-              .children([
-                new Text("Go to line"),
-                input,
-                new Button("Go").onClick(submit),
-                new Button("Close").onClick(close),
-              ]),
-          ])
-          .onKeyStroke((key) => {
-            if (!key.composing && key.kind === "down" && key.key === "Enter") {
-              submit();
-              return { type: "consume" };
-            }
-          });
+        const body = this.#body("Go to line").children([
+          new Box()
+            .flexRow()
+            .gap(4)
+            .children([
+              new Text("Go to line"),
+              input,
+              new Button("Go").onClick(submit),
+              new Button("Close").onClick(close),
+            ]),
+        ]);
+        input.onKeyStroke((key) => {
+          if (!key.composing && key.kind === "down" && key.key === "Enter") {
+            submit();
+            return { type: "consume" };
+          }
+        });
         this.#line = this.#popup(body, bottom, true).onDismiss((reason) => {
           this.#line = null;
           if (reason !== "close") this.#send({ type: "go-to-line", action: "close", revision });
@@ -311,13 +322,13 @@ export class EditorChromeWidgets {
       this.#list!.value(view.completion.selected);
       this.#info!.text(view.completion.options[view.completion.selected]?.info ?? "");
       this.#completion.anchor(view.caret, view.space);
+      this.#list!.scrollToIndex(view.completion.selected);
       this.#list!.flush();
-      const selected = this.#list!.childNodes[view.completion.selected];
+      const selected = selectedOption(this.#list!);
       widgetKernel(this.owner).semantics({
         controls: this.#list!.id,
         activeDescendant: selected?.id,
       });
-      selected?.scrollIntoView();
     } else if (this.#completion) {
       const popup = this.#completion;
       this.#completion = null;

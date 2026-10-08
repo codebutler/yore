@@ -83,6 +83,14 @@ The accessibility relationships are closed widget IDs, too. The DOM adapter
 privately resolves the editor's completion list, selected row, and signature
 help to native accessibility peers, including across its shadow boundary.
 
+Review caught two places where using a toolkit widget was not enough: I had
+indexed ListView's children as though all completion rows always existed, even
+though it virtualizes long lists. The fix asks the list to reveal the index and
+finds the selected semantic option among the realized rows. A 500-option test
+checks selection 450. Review also caught a bubbling Enter handler that submitted
+go-to-line when Close had focus. Enter shortcuts now belong to the input fields;
+buttons retain their own activation behavior.
+
 ## What the browser could prove
 
 Scribe provides the complete editor journey in both DOM and web canvas mode.

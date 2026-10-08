@@ -94,6 +94,29 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
     expect(list).toBeDefined();
     expect(editor.state.semantics.controls).toBe(list.id);
     expect(editor.state.semantics.activeDescendant).toBeDefined();
+    await show(inputs.editing(editor.id, { input: { type: "completion", action: "close" } }));
+    editor.doc("").completions({
+      symbols: Array.from({ length: 500 }, (_, index) => ({
+        name: `Col${String(index).padStart(3, "0")}`,
+        kind: "class" as const,
+        members: [],
+      })),
+    });
+    editor.flush();
+    await show(inputs.editing(editor.id, { input: { type: "text", text: "Col" } }));
+    await show(
+      inputs.editing(editor.id, { input: { type: "completion", action: "select", index: 450 } }),
+    );
+    const active = editor.state.semantics.activeDescendant;
+    const row = host.renderer.batches
+      .flat()
+      .flatMap((patch) => (patch.type === "children" ? patch.children.flatMap(walk) : []))
+      .find((node) => node.id === active);
+    expect(row?.state.semantics.role).toBe("option");
+    expect(row && walk(row).some((node) => node.state.content.text === "Col450")).toBe(true);
+    expect(
+      host.renderer.commands.some((command) => command.type === "scroll-to" && command.top > 0),
+    ).toBe(true);
     mounted.dispose();
     expect(host.environment.mountedRoots).toBe(0);
     editor.dispose();

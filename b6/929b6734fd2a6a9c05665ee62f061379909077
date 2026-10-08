@@ -1,0 +1,27 @@
+docs/renderer-boundary-audit.md
+  s_c05c3fcff01a51::t_5217d93e8efcb1 123-126
+.claude/rules/wren.md
+  s_c05c3fcff01a51::t_5217d93e8efcb1 306
+.claude/rules/gui-apps.md
+  s_c05c3fcff01a51::t_5217d93e8efcb1 1136,1183-1189,1240
+docs/native-text-editing.md
+  s_c05c3fcff01a51::t_5217d93e8efcb1 3722-3753
+blog/2026-10-08-editor-controls-belong-to-the-toolkit.md
+  s_c05c3fcff01a51::t_1964b56978695b 1-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6929b6734fd2a6a9c05665ee62f061379909077",
+  "prompts": {},
+  "sessions": {
+    "s_c05c3fcff01a51": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118f7-8eb6-7f92-a9ff-a6903959cf86",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

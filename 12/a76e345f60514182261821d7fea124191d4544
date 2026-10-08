@@ -1,0 +1,21 @@
+sdk/gui/link-form.test.ts
+  s_974468ca64f82c::t_ad268219d3fe12 94-111
+sdk/gui/widget-kernel.ts
+  s_974468ca64f82c::t_c0a534f123a016 4744-4759,4773,4796,4798
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12a76e345f60514182261821d7fea124191d4544",
+  "prompts": {},
+  "sessions": {
+    "s_974468ca64f82c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118fc-ccef-7622-9f90-9ee9dfc6aab6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

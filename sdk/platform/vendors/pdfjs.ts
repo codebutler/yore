@@ -32,7 +32,7 @@ import type {
   PdfTextRun,
 } from "../pdf.ts";
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
-import { createModuleWorker } from "../make-worker.ts";
+import { workerHost, type OwnedWorker } from "../worker-host.ts";
 import {
   PDF_PAGE_DEFAULT,
   type PdfHighlightPlacement,
@@ -325,7 +325,7 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
       if (documents.get(id) !== record) return;
       documents.delete(id);
       destroyQuietly(doc);
-      if (record.rasterOpen) rasterWorker?.postMessage({ type: "close", doc: id });
+      if (record.rasterOpen) rasterWorker?.worker.postMessage({ type: "close", doc: id });
     },
   };
 }
@@ -393,16 +393,31 @@ async function textRuns(id: PdfDocumentId, page: number): Promise<readonly PdfTe
  *  is drawn coarser rather than not at all. */
 const MAX_RASTER_PIXELS = 16_000_000;
 
-let rasterWorker: Worker | null = null;
+let rasterWorker: OwnedWorker | null = null;
 let rasterRequest = 0;
 const rasterPending = new Map<
   number,
   { resolve(pixels: CanvasPixels): void; reject(error: Error): void }
 >();
 
+/** The worker failed or the host released it: every request in flight fails,
+ *  and the next one starts a fresh worker, which has none of the documents. */
+function retireRaster(owned: OwnedWorker, failure: Error): void {
+  if (rasterWorker !== owned) return;
+  rasterWorker = null;
+  for (const pending of rasterPending.values()) pending.reject(failure);
+  rasterPending.clear();
+  for (const record of documents.values()) record.rasterOpen = false;
+  void owned.dispose();
+}
+
 function raster(): Worker {
-  if (rasterWorker) return rasterWorker;
-  const worker = createModuleWorker(new URL("./pdfjs-raster-worker.ts", import.meta.url));
+  if (rasterWorker) return rasterWorker.worker;
+  // The host's worker capability: a browser module worker, Bun's on native.
+  const owned = workerHost().createModuleWorker(
+    new URL("./pdfjs-raster-worker.ts", import.meta.url),
+  );
+  const { worker, signal } = owned;
   worker.onmessage = (event: MessageEvent) => {
     const reply = event.data as
       | { id: number; width: number; height: number; data: ArrayBuffer }
@@ -420,15 +435,14 @@ function raster(): Worker {
   };
   worker.onerror = (event) => {
     event.preventDefault();
-    const failure = new Error(`PDF raster worker failed: ${event.message || "unknown error"}`);
-    for (const pending of rasterPending.values()) pending.reject(failure);
-    rasterPending.clear();
-    worker.terminate();
-    if (rasterWorker === worker) rasterWorker = null;
-    // A fresh worker has none of the documents.
-    for (const record of documents.values()) record.rasterOpen = false;
+    retireRaster(owned, new Error(`PDF raster worker failed: ${event.message || "unknown error"}`));
   };
-  rasterWorker = worker;
+  signal.addEventListener(
+    "abort",
+    () => retireRaster(owned, new Error("PDF raster worker stopped")),
+    { once: true },
+  );
+  rasterWorker = owned;
   return worker;
 }
 

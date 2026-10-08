@@ -1,0 +1,65 @@
+sdk/wren/generated/gui/sheet/SheetDocument.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetHistoryRequest.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 29-31
+sdk/wren/generated/gui/sheet/SheetCell.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetCellCommit.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetSelection.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+apps/sheet/view.test.ts
+  s_c65124f72d8ac7::t_686eda48d0e801 52-53,55-56
+sdk/wren/generated/gui/sheet/SheetImage.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1,11
+sdk/wren/generated/gui/sheet/SheetClear.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetImageAction.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetPosition.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetFill.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/gui/internal/widgets/sheet.ts
+  s_c65124f72d8ac7::t_7269a2bf774b23 405-411
+  s_c65124f72d8ac7::t_e3aec39c288232 1,3-192,199,214-223,251-335,358-397,401-404,412-477,479-504,506-549,551-567,572-576,581,586-588,593,598-600,605,610-612,617,628-633,638,643,649-650,660-661,666-667,672-673,678-679,684-685,688-691,693-751,753-1285
+  s_c65124f72d8ac7::t_7943162461512d 1286-1301
+sdk/wren/generated/gui/sheet/host.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 8
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 266
+docs/wren/SIGNATURES.md
+  s_c65124f72d8ac7::t_153be99e71ff9c 2646,2731,2746
+sdk/gui/internal/widgets/sheet.test.ts
+  s_c65124f72d8ac7::t_6db5e7eb203f04 150,156,228
+  s_c65124f72d8ac7::t_fca9ecd3811fa3 2-4,8,10-12,14,16-18,30-76,78-95,97-106,108-125,127,129-145,148-149,151-155,157-164,167-170,172-213,215-227,229-230
+  s_c65124f72d8ac7::t_55885bf7917873 126
+  s_c65124f72d8ac7::t_eef48af75717c1 147
+  s_c65124f72d8ac7::t_9678adad246bb9 231-232
+sdk/wren/generated/gui/sheet/SheetResize.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/gui/sheet/SheetSelectionChange.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 1
+sdk/wren/generated/designer/Sheet.ts
+  s_c65124f72d8ac7::t_153be99e71ff9c 43,107
+apps/sheet/sheet-window.ts
+  s_c65124f72d8ac7::t_485ed127c46691 549
+docs/wren/declarations/gui/sheet.wren
+  s_c65124f72d8ac7::t_153be99e71ff9c 102-103,240,265-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc0803b97e614c9df39372f957d9a24b8fc42aae",
+  "prompts": {},
+  "sessions": {
+    "s_c65124f72d8ac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "492cf6c7-4f87-499e-b033-b59266202a7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

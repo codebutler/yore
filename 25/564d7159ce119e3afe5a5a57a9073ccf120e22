@@ -637,6 +637,7 @@ apps/settings-packages/manifest.ts
   s_f806f3a333a570::t_ddcaa813f544bc 2
 apps/settings-packages/view.ts
   s_f806f3a333a570::t_ddcaa813f544bc 1
+  s_f806f3a333a570::t_b9b99d6b356b73 189
 apps/tips/tips.ts
   s_f806f3a333a570::t_ddcaa813f544bc 27
 apps/settings-packages/help.md
@@ -649,6 +650,8 @@ apps/linux/manifest.ts
   s_f806f3a333a570::t_6f87ef8fa76f2b 10
 apps/butler/manifest.ts
   s_f806f3a333a570::t_6f87ef8fa76f2b 15
+sdk/system/packages/internal/manage.ts
+  s_f806f3a333a570::t_b9b99d6b356b73 1
 ---
 {
   "schema_version": "authorship/3.0.0",

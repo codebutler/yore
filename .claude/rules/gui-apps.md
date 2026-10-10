@@ -55,8 +55,9 @@ apps/<name>/
 - NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.background(...))`), not CSS rules.
-- **Every app file is covered automatically.** `tsconfig.nodom.json` includes
-  all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+- **Every app file is covered automatically.** `tsconfig.programs-nodom.json`
+  includes all `apps/**/*.ts(x)` for the no-DOM compile, and
+  `scripts/check-app-nodom.mjs` rejects native canvas names without driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
   implementation, add a typed capability contract and put its realization in
   `sdk/platform/renderer/` or `sdk/platform/vendors/`.

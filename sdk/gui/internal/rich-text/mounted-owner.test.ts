@@ -5,8 +5,7 @@ import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { RichTextEditor } from "../widgets/rich-text-editor.ts";
-function setup() {
-  const renderer = new RecordingRenderer();
+function setup(renderer = new RecordingRenderer()) {
   const keyboard = new UiKeyboard(),
     scheduler = new ManualUiScheduler();
   const environment = new UiEnvironment(
@@ -32,6 +31,45 @@ function setup() {
   const mount = environment.mount(editor);
   return { renderer, environment, editor, mount };
 }
+
+test("a renderer can attach and open rich editing during the initial mount", async () => {
+  class InitialRichRenderer extends RecordingRenderer {
+    fail = false;
+    port!: ReturnType<NonNullable<Parameters<RecordingRenderer["mount"]>[3]["attachRichEditing"]>>;
+    opening!: ReturnType<typeof this.port.open>;
+    override mount(...args: Parameters<RecordingRenderer["mount"]>) {
+      const tree = super.mount(...args);
+      this.port = args[3].attachRichEditing!(args[0].id, async () => () => {});
+      this.opening = this.port.open("Hello");
+      if (this.fail) {
+        void this.opening.catch(() => {});
+        throw new Error("renderer mount failed");
+      }
+      return tree;
+    }
+  }
+  const renderer = new InitialRichRenderer();
+  const { environment, editor, mount } = setup(renderer);
+  try {
+    expect((await renderer.opening).current.html).toBe("Hello");
+    expect((await renderer.port.input({ type: "insert-text", text: "Hi " })).current.html).toBe(
+      "Hi Hello",
+    );
+    mount.unmount();
+    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    renderer.fail = true;
+    expect(() => environment.mount(editor)).toThrow("renderer mount failed");
+    expect(editor.lifecycle).toBe("detached");
+    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    await environment.retirement.settled();
+    renderer.fail = false;
+    environment.mount(editor);
+    expect((await renderer.opening).current.html).toBe("Hello");
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
 
 test("mounted rich ownership enforces shared editability and retires stale host ports", async () => {
   const { renderer, environment, editor, mount } = setup();

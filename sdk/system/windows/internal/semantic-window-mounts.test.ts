@@ -10,6 +10,7 @@ import {
   environmentDesktopWindowComposition,
 } from "./semantic-window-mounts.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -396,6 +397,34 @@ test("a prebuilt window keeps its exact identity and body through presentation",
   }
   expect(win.lifecycle).toBe("disposed");
   expect(host.environment.mountedRoots).toBe(0);
+});
+
+test("prebuilt document forms retain their inode without reading or replacing the mount cache", async () => {
+  const host = fixture();
+  const owner = processScope("probe");
+  const manifest = { app: "probe", title: "Document", instanceKey: "inode" };
+  try {
+    const cached = await host.mounts.mountWindow(manifest, owner.scope);
+    const first = new Window().child(new Box());
+    const second = new Window().child(new Box());
+    const mounted = await Promise.all(
+      [first, second].map((win) => host.mounts.mountWindow(manifest, owner.scope, win)),
+    );
+    expect(mounted).toEqual([first, second]);
+    for (const win of mounted) {
+      expect(windowSystem(win).instanceKey()).toBe("inode");
+      expect(owner.scope.ownsWindow(win)).toBe(true);
+    }
+    expect(host.mounts.get("probe", "inode")).toBe(cached);
+    first.dispose();
+    expect(second.lifecycle).toBe("mounted");
+    expect(cached.lifecycle).toBe("mounted");
+    expect(host.environment.mountedRoots).toBe(2);
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
 });
 
 test("toolkit hide-on-close stays local and retains the hidden instance until quit", async () => {

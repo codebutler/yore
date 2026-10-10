@@ -11,6 +11,10 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A tab control: a strip of tabs over the pages they show, one widget.
  *
+ * Sizes to the visible page in a content-sized parent, or fills the space
+ * a sized parent gives it. The tab strip keeps its height; the page area
+ * can shrink below its content.
+ *
  * `pane(value, widget)` adds a page, shown while tab `value` is selected. A
  * placed TabbedPane in a designer holds the form's controls in its pages:
  * each tab's page is a slot named after the tab (`@wren-slot`, keyed by the
@@ -65,8 +69,11 @@ export class TabbedPane<T extends string = string> extends Box {
   constructor(options: readonly TabOption<NoInfer<T>>[] = [], opts: TabsOptions = {}) {
     const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
     super();
-    this.strip = new Box(tabStripRecipe(variant));
-    this.panes = new Box(variant === "connected" ? "tab-panel" : "plain").flexCol().grow().minH(0);
+    this.strip = new Box(tabStripRecipe(variant)).flexNone();
+    this.panes = new Box(variant === "connected" ? "tab-panel" : "plain")
+      .flexCol()
+      .growAuto()
+      .minH(0);
     const current = signal<T>((options[0]?.value ?? "") as T);
     this.#current = current;
     widgetKernel(this.strip).semantics({ role: "tablist" });
@@ -74,7 +81,10 @@ export class TabbedPane<T extends string = string> extends Box {
       for (const callback of this.#changeCallbacks) callback(value);
     });
     this.#none.set(options.length === 0);
-    this.flexCol().items("stretch").grow().minW(0).minH(0).children([this.strip, this.panes]);
+    // Keep the page's intrinsic size when the parent sizes itself from its
+    // content (dialogs), while still filling/shrinking in a sized window.
+    // A zero flex basis erases this contribution in the browser.
+    this.flexCol().items("stretch").growAuto().minW(0).minH(0).children([this.strip, this.panes]);
   }
 
   /**

@@ -2,9 +2,7 @@
 // the toolkit dialog (`customDialog`) on the IDE window and applies what
 // comes back through the project store.
 //
-// Two tabs: General (name, description, the startup object) and App (G3:
-// what a made app is to the system — the files it opens, its URL scheme,
-// its New ▸ rows and the disc packages it needs). The App tab's fields are
+// General, App, Document and Scripting settings. The App tab's fields are
 // stamped onto the app by Make App.
 
 import {
@@ -626,10 +624,9 @@ export function projectPropertiesBody(
     .pane("app", appTab)
     .pane("document", documentTab)
     .pane("scripting", scriptingTab);
-  // A dialog body has no height of its own to grow into: the panes take
-  // their content's, at least the taller (App) tab's, so switching tabs
-  // does not resize the sheet.
-  tabs.panes.p(10).flexNone().minH(PANES_HEIGHT);
+  // Keep a steady page height when switching tabs, with scrolling for the
+  // longer settings pages. TabbedPane contributes this size to the dialog.
+  tabs.panes.p(10).flexNone().h(PANES_HEIGHT).scrollY();
   const body = new Box().flexCol().minW(600).children([tabs]);
   return { body, value: () => current, problem };
 }

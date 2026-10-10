@@ -2155,6 +2155,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   >();
   #tree!: TTree;
   #started = false;
+  #starting = false;
   #stopped = false;
   #retirementPrepared = false;
   #preparingRetirement = false;
@@ -2398,7 +2399,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       beginSliderOperation: () => this.#sliderInput.begin(),
       slider: (input) => this.#receiveSlider(input),
     };
-    this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    // Renderers attach their rich-editing hosts while building the initial
+    // tree, before WidgetNode.mount publishes this root on its nodes.
+    this.#starting = true;
+    try {
+      this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    } catch (error) {
+      for (const id of this.#richEditors.keys()) this.#retireRichEditor(id);
+      throw error;
+    } finally {
+      this.#starting = false;
+    }
     this.#started = true;
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -4639,7 +4650,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
     const node = this.#find(id);
-    if (!node || this.#stopped || node._root !== this || node.kind !== "rich-text-editor")
+    const ownsNode = () => node && (node._root === this || (this.#starting && node._root === null));
+    if (!node || this.#stopped || !ownsNode() || node.kind !== "rich-text-editor")
       throw new Error("Rich editing requires an active rich-text widget");
     if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
     const generation = node._attachmentGeneration;
@@ -4651,7 +4663,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const assertActive = () => {
       if (
         this.#stopped ||
-        node._root !== this ||
+        !ownsNode() ||
         node._attachmentGeneration !== generation ||
         this.#retiringInput.has(id)
       )

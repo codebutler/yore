@@ -6,6 +6,17 @@ function desktopWindowActions() {
 }
 import type { Window } from "../gui/toolkit.ts";
 import type { WindowEffectRect } from "../platform/renderer/window-effects.ts";
+import { workingArea } from "./windows/internal/index.ts";
+import { onViewportResize } from "../platform/viewport.ts";
+
+/** Screen area available to application windows, excluding the taskbar. */
+export function windowWorkArea() {
+  return workingArea();
+}
+
+export function onWindowViewportResize(listener: () => void): () => void {
+  return onViewportResize(listener);
+}
 export {
   TOPIC_BEFORE_CLOSE,
   TOPIC_BEFORE_MINIMIZE,

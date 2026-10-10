@@ -100,6 +100,13 @@ test("connected TabbedPane is opt-in; its panes carry the frame", () => {
   ]);
   expect(connected.panes.state.paint.recipe).toBe("tab-panel");
 
+  const bottom = new TabbedPane([{ value: "a", label: "A" }], {
+    variant: "connected-bottom",
+  });
+  expect(bottom.strip.state.paint.recipe).toBe("tabs-connected-bottom");
+  expect(bottom.strip.childNodes[0]?.state.paint.recipe).toBe("tab-connected-bottom");
+  expect(bottom.panes.state.paint.recipe).toBe("tab-panel-bottom");
+
   const subtle = new TabbedPane([{ value: "a", label: "A" }], { variant: "subtle" })
     .bindValue(current)
     .onChange((value) => current.set(value));

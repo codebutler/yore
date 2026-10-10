@@ -1,0 +1,21 @@
+README.md
+  s_3c3a93eb6c5128::t_b4a78860a400a2 3-53,57-59,61,63-65,67-105,107-110,112-117,119,121-125,127-132,134,136-138,140,142-146,149-151,155-175
+apps/tips/tips.ts
+  s_3c3a93eb6c5128::t_2582ec41c4db5b 17-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5507ac2e779118c267520e2ada16c3715f6157e6",
+  "prompts": {},
+  "sessions": {
+    "s_3c3a93eb6c5128": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1263e-5816-7d82-81a1-acca70814710",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

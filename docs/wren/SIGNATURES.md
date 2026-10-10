@@ -7376,6 +7376,8 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static TOPIC_NETWORK_MESSAGE` (Wren) — `TOPIC_NETWORK_MESSAGE = "yore.network.message"`. The bus topic each YoreNet message is announced on as it goes (raw, unlike `getMessageLog`).
 - `static networkState` → `system/yorenet.YoreNet.networkState` — `networkState as "offline" or "connecting" or "online" (read-only)`. Whether the desktop is on YoreNet: "offline", "connecting" or "online".
 - `static peerStats` → `system/yorenet.YoreNet.peerStats` — `peerStats as PeerStats (read-only)`. How much of YoreNet the desktop is using: peers, rooms and traffic, kept current.
+- `static getAutoConnect()` → `system/yorenet.YoreNet.getAutoConnect` — `getAutoConnect() as Bool`. Whether desktop boot should connect to YoreNet. Enabled by default.
+- `static setAutoConnect(_)` → `system/yorenet.YoreNet.setAutoConnect` — `setAutoConnect(enabled as Bool)`. Save the next boot's policy without changing the current connection.
 - `static onNetworkStateChange(_)` → `system/yorenet.YoreNet.onNetworkStateChange` — `onNetworkStateChange(fn as Fn(NetworkStateChangeEvent))`. Fires each time networkState changes, for as long as the program runs.
 - `static onPeerStatsChange(_)` → `system/yorenet.YoreNet.onPeerStatsChange` — `onPeerStatsChange(fn as Fn(PeerStatsChangeEvent))`. Fires each time peerStats changes, for as long as the program runs.
 - `static getState()` → `system/yorenet.YoreNet.getState` — `getState() as "offline" or "connecting" or "online"`. Whether the desktop is on YoreNet now: `networkState`'s current value.

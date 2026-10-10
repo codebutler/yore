@@ -406,6 +406,12 @@ export function createFolderView(opts: {
     return mode === "columns" && !entriesOverride;
   }
 
+  async function listFolderEntries(path: string): Promise<FolderEntry[]> {
+    const entries = (await vfsList(path)) as unknown as FolderEntry[];
+    // Neighbors is a sibling of Yore Computer in the places sidebar.
+    return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
+  }
+
   async function doRender(generation: number) {
     // A column strip is re-listed in place only while it still shows this
     // folder. A path change rebuilds it so the previous folder's rows are
@@ -431,7 +437,7 @@ export function createFolderView(opts: {
       entries = entriesOverride;
     } else {
       try {
-        entries = (await vfsList(currentPath)) as unknown as FolderEntry[];
+        entries = await listFolderEntries(currentPath);
       } catch (e) {
         listErr = e as Error;
       }
@@ -948,7 +954,7 @@ export function createFolderView(opts: {
       return { path, entries: cached.entries, err: null, fresh: false };
     }
     try {
-      const entries = (await vfsList(path)) as unknown as FolderEntry[];
+      const entries = await listFolderEntries(path);
       return { path, entries: sortEntries(entries), err: null, fresh: true };
     } catch (e) {
       return { path, entries: [], err: e as Error, fresh: true };

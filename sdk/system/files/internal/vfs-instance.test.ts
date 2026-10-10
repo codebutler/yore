@@ -192,9 +192,6 @@ test("special folders share a container icon and migrate only old defaults", asy
   try {
     await vfs.init();
     for (const path of [
-      "/Home",
-      "/Apps",
-      "/System",
       "/Home/Music",
       "/Home/Movies",
       "/Home/Library",
@@ -205,6 +202,13 @@ test("special folders share a container icon and migrate only old defaults", asy
       const entry = await vfs.stat(path);
       expect(entry?.icon?.base).toBe("px-folder");
       expect(entry?.icon?.inside).toBeTruthy();
+    }
+    for (const [path, base] of [
+      ["/Home", "px-home"],
+      ["/Apps", "px-blocks"],
+      ["/System", "px-toolcase"],
+    ]) {
+      expect((await vfs.stat(path))?.icon).toEqual({ base });
     }
     expect((await vfs.stat("/Home/Trash"))?.icon).toEqual({ base: "px-trash" });
     await vfs.patch("/Home/Library", { icon: "px-library" });

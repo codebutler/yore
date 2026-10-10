@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Minesweeper
   description: A board of Buttons made at run time with Button.new(), each with its own closures; three level buttons share one handler.

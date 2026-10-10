@@ -34,8 +34,8 @@ class Program {
   // Unload handlers (VB's End); a script stops where it is.
   static end()
 
-  // A file that sits beside the program's project, by its name there: its
-  // bytes, as a String of bytes.
+  // A resource embedded in the project, or a file beside it, by name: its
+  // bytes as a String of bytes.
   static resource(name as String) as Bytes
 
   // A resource name as Program.resource takes it, or an error saying why not:

@@ -87,6 +87,7 @@ import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-
 import {
   STARTUP_MAIN,
   projectSource,
+  projectResource,
   selfPlacingUserControl,
   type ProjectDoc,
 } from "./project-model.ts";
@@ -827,10 +828,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
-    ...(opts.resources
+    ...(opts.resources || p.resources?.length
       ? {
           async resource(name: string) {
-            const bytes = opts.resources!.get(name);
+            const embedded = projectResource(p, name);
+            if (embedded) return embedded;
+            const bytes = opts.resources?.get(name);
             if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
             return bytes;
           },

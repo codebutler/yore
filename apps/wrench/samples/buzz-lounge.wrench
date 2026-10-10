@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Buzz Lounge
   description: "A Buzz chat room from Wren: Chat.join, its history, members and topic — the same room Buzz shows."

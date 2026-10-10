@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Jotter
   description: "A document app: one window per .jot file, with drafts, Save…, recents, the close prompt, Undo, Export and YoreLink."

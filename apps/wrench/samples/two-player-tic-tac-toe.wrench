@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Tic-Tac-Toe for Two
   description: "Two desktops, one board: a YoreLink session's shared map holds the moves."

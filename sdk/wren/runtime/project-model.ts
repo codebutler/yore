@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 9
+//   version: 10
 //   project:
 //     name: Tip Calculator
 //     description: ""
@@ -29,6 +29,9 @@
 //       code: |
 //         class Rating is UserControl {
 //         }
+//   resources:               (left out when there are none)
+//     - name: catalogue.json
+//       base64: eyJ...
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the
@@ -79,7 +82,7 @@ import {
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 9 as const;
+export const PROJECT_VERSION = 10 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -549,11 +552,51 @@ export interface ModuleDoc {
   readonly code: string;
 }
 
+/** Bytes carried by the project itself. Base64 makes binary data safe in YAML
+ * and keeps a renamed, moved, or made project self-contained. */
+export interface ProjectResource {
+  readonly name: string;
+  readonly base64: string;
+}
+
+function resourceName(name: string): boolean {
+  const parts = name.split("/");
+  return (
+    !!name && !name.includes("\\") && parts.every((part) => !!part && part !== "." && part !== "..")
+  );
+}
+
+/** Decode one embedded resource for Program.resource. */
+export function projectResource(p: ProjectDoc, name: string): Uint8Array | null {
+  const resource = p.resources?.find((entry) => entry.name === name);
+  if (!resource) return null;
+  return Uint8Array.from(atob(resource.base64), (character) => character.charCodeAt(0));
+}
+
+export function parseProjectResources(raw: unknown): ProjectResource[] {
+  if (!Array.isArray(raw)) throw new FormParseError("resources must be an array.");
+  const resourceNames = new Set<string>();
+  return raw.map((entry: unknown, i) => {
+    const at = `resources[${i}]`;
+    if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
+    const name = str(entry.name, `${at}.name`);
+    const base64 = str(entry.base64, `${at}.base64`);
+    if (!resourceName(name))
+      throw new FormParseError(`${at}.name is not a relative resource path.`);
+    if (resourceNames.has(name)) throw new FormParseError(`Two resources are named "${name}".`);
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+      throw new FormParseError(`${at}.base64 is not valid base64.`);
+    resourceNames.add(name);
+    return { name, base64 };
+  });
+}
+
 export interface ProjectDoc {
   readonly version: typeof PROJECT_VERSION;
   readonly project: ProjectInfo;
   readonly forms: readonly ProjectForm[];
   readonly modules: readonly ModuleDoc[];
+  readonly resources?: readonly ProjectResource[];
   /** Its UserControls (F15): each a form whose surface a host form embeds
    *  as one control. Its `form` spec is the surface: its class name, its
    *  size and its own events; its controls and code are a form's. */
@@ -1031,6 +1074,9 @@ export function serializeProject(p: ProjectDoc): string {
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
+    ...(p.resources?.length
+      ? { resources: p.resources.map((r) => ({ name: r.name, base64: r.base64 })) }
+      : {}),
     ...(p.userControls.length
       ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
       : {}),
@@ -1071,8 +1117,10 @@ export function parseProject(text: string): ProjectDoc {
   const info = isRecord(raw.project) ? raw.project : {};
   const rawForms = raw.forms ?? [];
   const rawModules = raw.modules ?? [];
+  const rawResources = raw.resources ?? [];
   if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
+  const resources = parseProjectResources(rawResources);
   const rawUserControls = raw.userControls ?? [];
   if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
   const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
@@ -1157,7 +1205,15 @@ export function parseProject(text: string): ProjectDoc {
     ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
     ...(info.checkTypes === true ? { checkTypes: true } : {}),
   };
-  return { version: PROJECT_VERSION, project, forms, modules, userControls, records };
+  return {
+    version: PROJECT_VERSION,
+    project,
+    forms,
+    modules,
+    userControls,
+    records,
+    ...(resources.length ? { resources } : {}),
+  };
 }
 
 /**
@@ -1233,13 +1289,23 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     recordList.length === prev.records.length && recordList.every((r, i) => r === prev.records[i])
       ? prev.records
       : recordList;
+  const oldResources = prev.resources ?? [];
+  const newResources = next.resources ?? [];
+  const resources =
+    newResources.length === oldResources.length &&
+    newResources.every(
+      (r, i) => r.name === oldResources[i]?.name && r.base64 === oldResources[i]?.base64,
+    )
+      ? prev.resources
+      : next.resources;
   if (
     project === prev.project &&
     forms === prev.forms &&
     modules === prev.modules &&
     userControls === prev.userControls &&
-    records === prev.records
+    records === prev.records &&
+    resources === prev.resources
   )
     return prev;
-  return { ...next, project, forms, modules, userControls, records };
+  return { ...next, project, forms, modules, userControls, records, resources };
 }

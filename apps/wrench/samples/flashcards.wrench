@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Flashcards
   description: A document app for decks of question cards, played by a Slide in the window or full screen, shared card by card, saved as PDF.

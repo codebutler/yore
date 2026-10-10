@@ -132,6 +132,7 @@ import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
+  projectResource,
   startupLabel,
   userControlsPlacing,
   validateModuleName,
@@ -3462,7 +3463,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
   /** The unit the well is showing (a form or module id), if any. */
-  const activeUnit = () => activeTabInfo.get()?.unit ?? null;
+  const activeUnit = () => {
+    const tab = activeTabInfo.get();
+    return tab?.kind === "resource" ? null : (tab?.unit ?? null);
+  };
 
   // In front of a Code tab or a declaration tab the Outline lists that
   // file's classes and members instead (sdk/wren/code-outline-view.ts): a
@@ -3527,6 +3531,42 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   effect(() => opts.onWindowHistory(history.get()));
 
+  function resourceText(name: string): string | null {
+    const bytes = projectResource(project.project.get(), name);
+    if (!bytes) return null;
+    try {
+      let text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (name.toLowerCase().endsWith(".json")) {
+        try {
+          text = JSON.stringify(JSON.parse(text), null, 2);
+        } catch {
+          // An invalid JSON resource still opens as editable text.
+        }
+      }
+      return text;
+    } catch {
+      return null;
+    }
+  }
+  function buildResource(name: string): Widget {
+    const value = resourceText(name);
+    const bytes = projectResource(project.project.get(), name)?.length ?? 0;
+    if (value === null)
+      return new EmptyState(`${name} · ${bytes.toLocaleString()} bytes · Binary resource`);
+    const editor = new CodeEditor()
+      .language(name.toLowerCase().endsWith(".json") ? "json" : null)
+      .lineNumbers()
+      .doc(value)
+      .grow()
+      .minH(0)
+      .onChange((text) => {
+        const refused = project.setResource(name, new TextEncoder().encode(text));
+        if (refused) opts.onRejected(refused);
+      });
+    effect(() => editor.readOnly(project.running.get() || project.readOnly.get()));
+    return editor;
+  }
+
   // One DocumentLayoutTab object per tab id, so a strip retains its rows — in
   // whichever window the tab is. A record is made while a window's tab list
   // computes, so its title is built in a root of its own: as a child of that
@@ -3547,16 +3587,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           title: computed(() =>
             tab.kind === "decl"
               ? `${tab.unit} [Declaration]`
-              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+              : tab.kind === "resource"
+                ? tab.unit
+                : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
             tab.kind === "design"
               ? "wrench"
               : tab.kind === "decl"
                 ? "book"
-                : isModule
+                : tab.kind === "resource"
                   ? "file-text"
-                  : "script",
+                  : isModule
+                    ? "file-text"
+                    : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -3578,7 +3622,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ? buildDesigner(info.unit, form)
             : info.kind === "decl"
               ? buildDeclaration(info.unit)
-              : buildCode(info.unit).pane;
+              : info.kind === "resource"
+                ? buildResource(info.unit)
+                : buildCode(info.unit).pane;
         pane.own(dispose);
         return pane;
       }),
@@ -3812,6 +3858,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const MODULES_FOLDER = "*modules";
   const USER_CONTROLS_FOLDER = "*usercontrols";
   const RECORDS_FOLDER = "*records";
+  const RESOURCES_FOLDER = "*resources";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -3919,6 +3966,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(p.resources?.length
+            ? [
+                {
+                  id: RESOURCES_FOLDER,
+                  label: "Resources",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.resources.map((resource) => ({
+                    id: `*resource:${resource.name}`,
+                    label: resource.name,
+                    icon: "file-text",
+                    renamable: false,
+                  })),
+                },
+              ]
+            : []),
           ...(libs.length
             ? [
                 {
@@ -3958,6 +4021,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       row.moduleId ? { moduleId: row.moduleId, line: 1, col: 1 } : undefined,
     );
   }
+  function resourceRow(id: string): string | null {
+    return id.startsWith("*resource:") ? id.slice("*resource:".length) : null;
+  }
+  function openResource(name: string): void {
+    project.openResource(name);
+  }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
     const message = form
@@ -3974,6 +4043,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       MODULES_FOLDER,
       USER_CONTROLS_FOLDER,
       RECORDS_FOLDER,
+      RESOURCES_FOLDER,
       LIBRARIES_FOLDER,
     ])
     .grow()
@@ -3983,6 +4053,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onActivate((id) => {
       const lib = libraryRow(id);
       if (lib) openLibraryRow(lib);
+      else if (resourceRow(id) !== null) openResource(resourceRow(id)!);
       else if (isForm(id)) project.openDesign(id);
       else if (isRecord(id)) void editRecord(id);
       else if (isUnit(id)) project.openCode(id);
@@ -4027,6 +4098,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function explorerMenuItems(id: string): Menu[] {
     const lib = libraryRow(id);
     if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
+    const resource = resourceRow(id);
+    if (resource !== null)
+      return [new Menu("View Resource").icon("file-text").onClick(() => openResource(resource))];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
     const record = unit !== null && isRecord(unit);

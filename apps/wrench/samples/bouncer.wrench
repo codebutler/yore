@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Bouncer
   description: "A game that takes the whole desktop: a square bounces off its edges until Escape."

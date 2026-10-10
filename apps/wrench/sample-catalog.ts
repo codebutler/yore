@@ -155,6 +155,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "grid-2x2",
   },
   {
+    file: "20q.wrench",
+    title: "20Q",
+    description: "A computer guesses your thing in 20 questions using an embedded catalogue.",
+    icon: "wrench-question",
+  },
+  {
     file: "resizable-notes.wrench",
     title: "Resizable Notes",
     description: "Anchors, a Row and a Column keep the layout right as the window resizes.",

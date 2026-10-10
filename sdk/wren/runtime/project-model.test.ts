@@ -22,6 +22,7 @@ import {
   locateLine,
   parseProject,
   projectFromRead,
+  projectResource,
   projectNames,
   projectSource,
   removeForm,
@@ -67,6 +68,19 @@ describe("blank project / parse / serialize", () => {
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
     expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
+  });
+
+  test("embedded bytes travel with the project and resource names are checked", () => {
+    const p = { ...blankProject(), resources: [{ name: "data/catalog.json", base64: "AAECAw==" }] };
+    const text = serializeProject(p);
+    const saved = parseProject(text);
+    expect(serializeProject(saved)).toBe(text);
+    expect([...projectResource(saved, "data/catalog.json")!]).toEqual([0, 1, 2, 3]);
+    expect(projectResource(saved, "missing.json")).toBeNull();
+    expect(() => parseProject(text.replace("data/catalog.json", "../catalog.json"))).toThrow(
+      /relative resource path/,
+    );
+    expect(() => parseProject(text.replace("AAECAw==", "not base64"))).toThrow(/valid base64/);
   });
 
   test("a file of any other version is refused, never upgraded", () => {
@@ -180,7 +194,7 @@ describe("blank project / parse / serialize", () => {
   test("an app block that says something impossible is refused", () => {
     const bad = (app: string) =>
       [
-        "version: 9",
+        `version: ${PROJECT_VERSION}`,
         "project:",
         "  name: X",
         "  startup: f_1",

@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Memo
   description: "A document app for formatted letters: a window per .memo file, bold, italic, underline and lists, and Export ▸ Web Page."

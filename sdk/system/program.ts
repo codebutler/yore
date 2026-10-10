@@ -67,12 +67,11 @@ export function end(program: Program): void {
 }
 
 /**
- * A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+ * A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
  *
- * A game keeps its music or pictures in the folder its project is saved
- * in and reads them here, wherever the project is copied or shipped: in
- * Wrench that is the project's folder, and an app that ships with the
- * desktop reads its own folder. `name` is relative (`"music/theme.mid"`);
+ * A Wrench project can carry a resource inside its own file; a file beside
+ * the project is used when that name is not embedded. An app that ships with
+ * the desktop can also read a file in its own folder. `name` is relative (`"music/theme.mid"`);
  * it cannot leave the folder. A file that is not there aborts with
  * `NOT_FOUND`; a program with no project folder (a script, a made app from
  * the Droplets folder) aborts with `NO_RESOURCES`.

@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-10T22:21:03Z</updated>
+  <updated>2026-10-10T23:21:52Z</updated>
+  <entry>
+    <title>A DataTable that Wrench can actually design</title>
+    <id>2026-10-10-wrench-designer-datatable</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-designer-datatable.md"/>
+    <published>2026-10-10T23:21:52Z</published>
+    <updated>2026-10-10T23:21:52Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="designer"/>
+    <category term="data-binding"/>
+    <summary>Wrench gained designer-owned DataTable columns, static rows and record-backed rows, then connected them to the new Record and Store editors.</summary>
+    <link rel="related" href="01a12777-6cf9-7dd0-9d12-b6ade2b689d1" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-wrench-designer-datatable.md"/>
+  </entry>
   <entry>
     <title>One Icon control, two ways to draw</title>
     <id>2026-10-10-one-icon-control</id>

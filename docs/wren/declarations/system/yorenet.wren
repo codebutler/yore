@@ -30,6 +30,12 @@ class YoreNet {
   // current.
   static peerStats as PeerStats // read-only
 
+  // Whether desktop boot should connect to YoreNet. Enabled by default.
+  static getAutoConnect() as Bool
+
+  // Save the next boot's policy without changing the current connection.
+  static setAutoConnect(enabled as Bool)
+
   // Fires each time networkState changes, for as long as the program runs.
   static onNetworkStateChange(fn as Fn(NetworkStateChangeEvent))
 

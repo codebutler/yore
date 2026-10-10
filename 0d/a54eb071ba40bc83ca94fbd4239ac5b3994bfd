@@ -1,0 +1,25 @@
+docs/wren/declarations/gui/tools.wren
+  s_b6f67f0b1bd18b::t_a8abe83b1c1034 155-156,168-169
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_b6f67f0b1bd18b::t_df0be2e571f62f 15
+sdk/wren/generated/gui/tools/Tools.ts
+  s_b6f67f0b1bd18b::t_37435d96b8be00 36-37,57-58
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_b6f67f0b1bd18b::t_bebbdd76361473 31-32,55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0da54eb071ba40bc83ca94fbd4239ac5b3994bfd",
+  "prompts": {},
+  "sessions": {
+    "s_b6f67f0b1bd18b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12622-6df0-7dc3-aae5-c460870ce366",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

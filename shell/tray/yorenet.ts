@@ -31,6 +31,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
+  getAutoConnect,
   disconnect,
   cancelConnect,
   getState,
@@ -210,6 +211,11 @@ export function initNetwork() {
     busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress),
     busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID)),
   ];
+  if (getAutoConnect()) {
+    ensureOnline().catch(() => {
+      /* Connection failures are reported by the tray's state subscriber. */
+    });
+  }
   let active = true;
   return () => {
     if (!active) return;

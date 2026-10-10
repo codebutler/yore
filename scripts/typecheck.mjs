@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 // Parallel runner for `bun run typecheck`.
 //
-// The typecheck gate is four independent `tsc` projects (jsconfig, tsconfig,
-// app nodom, GUI nodom) plus a handful of cheap textual gates. Running the
+// The typecheck gate is five independent `tsc` projects plus a handful of
+// source-policy gates. The program no-DOM project includes every app and Wren
+// runtime source, so their native-canvas scan needs no second `tsc` run. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
 // (bounded by CPU count so a 2-vCPU xs runner doesn't thrash) cuts that to
 // ~16s on 4 cores. The textual gates stay serial afterwards — they are
@@ -46,8 +47,6 @@ const heavy = [
   // Force Bun to run TypeScript 7's ESM launcher; the system Node may be too old.
   () => run("bun", ["--bun", "tsc", "-p", "jsconfig.json"]),
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
-  // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json`.
-  () => run("bun", ["scripts/check-app-nodom.mjs"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
   // Unfiltered transitive graph for the first non-browser application host.
@@ -55,6 +54,7 @@ const heavy = [
 ];
 
 const light = [
+  ["bun", ["scripts/check-app-nodom.mjs"]],
   ["bun", ["scripts/check-dom-css-boundary.mjs"]],
   ["bun", ["scripts/check-calculator-imports.mjs"]],
   ["bun", ["scripts/build-theme-colors.mjs", "--check"]],

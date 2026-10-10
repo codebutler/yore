@@ -58,8 +58,8 @@ long-hold heavy jobs can never block the PR path:
 
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
-| `namespace-profile-xxs` | 1 / 2  | ci.yml's `format` job (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `checks` job (lint+typecheck+test); e2e `changes` gate; rebuild-catalogs.yml |
+| `namespace-profile-xxs` | 1 / 2  | no current CI job |
+| `namespace-profile-xs` | 2 / 4  | e2e `changes` gate; rebuild-catalogs.yml |
 | `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
@@ -67,9 +67,9 @@ long-hold heavy jobs can never block the PR path:
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
-**Correction (measured 2026-09-24, #1098):** `ci.yml`'s two check jobs now
-run on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
-lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
+**Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
+on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
+lima]`), not Namespace. The `xs` in `check (checks, xs)` is only a name.
 They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
 wall time there can be several times its time on an idle 2-CPU box. Size
 test timeouts for that (see the Wren tests' comments). `bun run test`
@@ -79,11 +79,11 @@ reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
 
-The heavy `checks` jobs across PRs and `main` use a job-level concurrency
-group with `queue: max`. This runs one at a time on the shared Lima host
-without canceling other PRs waiting for a check; the separate format job can
-still report quickly. Workflow-level per-PR concurrency continues to cancel
-superseded commits.
+The `checks` jobs across PRs and `main` use a job-level concurrency group
+with `queue: max`. This runs one at a time on the shared Lima host without
+canceling other PRs waiting for a check. Format runs first in the same job,
+sharing checkout and dependency install with the other gates. Workflow-level
+per-PR concurrency continues to cancel superseded commits.
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
@@ -150,7 +150,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `ci.yml` (bun-only jobs: `format` (oxfmt), `checks` (lint+typecheck+test)),
+- `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test),
   `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
   (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),

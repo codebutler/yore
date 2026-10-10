@@ -46,24 +46,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # oxfmt is single-threaded and trivial (xxs = 1 vCPU) and has its own pool,
-  # so it never contends with anything below — kept as its own job.
-  format:
-    name: check (format:check, xxs)
-    runs-on: [self-hosted, linux, ARM64, lima]
-    steps:
-      - uses: actions/checkout@v4.2.2
-        with:
-          # Test the PR's own code: pull_request_target defaults to the base
-          # ref, so pull the PR head explicitly. Falls back to the pushed
-          # commit for push:main (no pull_request payload there).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      - run: bun run format:check
-
+  # Format, lint, typecheck, and test share one checkout and dependency install.
   # lint / typecheck / test used to be three separate matrix jobs sharing the
   # xs pool (2 vCPU). Each individually runs in well under a minute, but under
   # concurrent-PR load the xs pool — also shared with e2e.yml's `changes` gate
@@ -97,6 +80,9 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - name: format
+        if: ${{ !cancelled() }}
+        run: bun run format:check
       - name: lint # oxlint (zero warnings tolerated)
         if: ${{ !cancelled() }}
         run: bun run lint

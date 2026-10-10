@@ -1,0 +1,37 @@
+sdk/platform/renderer/obj-model.test.ts
+  s_5b3f7e31ea324f::t_47e92140b8e741 32-36
+sdk/platform/renderer/obj-model.ts
+  s_5b3f7e31ea324f::t_47e92140b8e741 59
+sdk/gui/mesh.ts
+  s_5b3f7e31ea324f::t_d7bb32da5f9f63 28
+sdk/platform/renderer/icon-assets.ts
+  s_5b3f7e31ea324f::t_a0863fa59a3015 32
+sdk/platform/renderer/icon-vectors.ts
+  s_5b3f7e31ea324f::t_89b4df632604ea 1838-1866
+sdk/wren/generated/designer/MeshView.ts
+  s_55571f8f261d8b::t_2a39ba0fc082e9 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "073658df98976952ba662f425f32197b80337d86",
+  "prompts": {},
+  "sessions": {
+    "s_55571f8f261d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-e57e-7421-b641-4cf3956be7d3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

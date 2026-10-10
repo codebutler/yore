@@ -2,6 +2,7 @@
 title: "A file identity is not a window cache"
 date: 2026-10-10T14:21:42Z
 author: Codex with Eric
+pr: https://github.com/codebutler/pc/pull/1575
 tags: [wrench, documents, toolkit, debugging]
 summary: >
   Wrench's document examples exposed a window identity mix-up, a rich-text

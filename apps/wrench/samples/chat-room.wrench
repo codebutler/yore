@@ -1,47 +1,83 @@
 version: 10
 project:
   name: Chat Room
-  description: "A YoreNet chat room — Rooms.join, a channel, who comes and goes."
+  description: One chat window, using either Buzz chat rooms or a raw YoreNet Rooms channel.
   startup: f_1
 forms:
   - id: f_1
     form:
       name: ChatRoom
       text: Chat Room
-      width: 360
-      height: 320
+      width: 380
+      height: 384
       resizable: false
       maximizable: false
       handlers:
         Load: formLoad
     controls:
+      - id: c_transport
+        type: Select
+        name: transport
+        x: 16
+        y: 10
+        width: 230
+        height: 28
+        tabIndex: 0
+        props:
+          options: |-
+            Buzz chat service
+            YoreNet channel
+          selectedIndex: 0
+      - id: c_connect
+        type: Button
+        name: connectButton
+        x: 256
+        y: 10
+        width: 120
+        height: 28
+        tabIndex: 1
+        handlers:
+          Click: connectClick
+        props:
+          text: Connect
+      - id: c_topic
+        type: Text
+        name: topicLabel
+        x: 10
+        y: 54
+        width: 360
+        height: 24
+        tabIndex: 2
+        props:
+          text: ""
       - id: c_log
         type: ListView
         name: log
         x: 10
-        y: 10
-        width: 340
-        height: 220
-        tabIndex: 0
+        y: 84
+        width: 360
+        height: 200
+        tabIndex: 3
         props:
           font: default 14px
       - id: c_message
         type: Input
         name: message
         x: 10
-        y: 240
-        width: 250
+        y: 294
+        width: 270
         height: 30
-        tabIndex: 1
-        props: {}
+        tabIndex: 4
+        props:
+          placeholder: Say something (/me for an action)
       - id: c_send
         type: Button
         name: sendButton
-        x: 270
-        y: 240
+        x: 290
+        y: 294
         width: 80
         height: 30
-        tabIndex: 2
+        tabIndex: 5
         handlers:
           Click: sendButtonClick
         props:
@@ -51,52 +87,103 @@ forms:
         type: Text
         name: status
         x: 10
-        y: 280
-        width: 340
+        y: 334
+        width: 360
         height: 30
-        tabIndex: 3
+        tabIndex: 6
         props:
-          text: "Joining…"
+          text: ""
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
+      import "net/chat" for Chat
       import "net/rooms" for Rooms
       import "system/identity" for Identity
       import "gui/toolkit" for PressSample, Button
 
-      // Everyone who runs this joins the room "wrench-chat" on YoreNet. The
-      // "chat" channel carries {"name", "text"} messages; a message sent to
-      // room.peerId comes back here, so our own lines show the same way.
+      // Two transports, one window. Buzz supplies history, signed messages and
+      // topics. A Rooms channel supplies raw messages and peer membership.
       class ChatRoom is Form {
         formLoad(e as FormLoadEvent) {
+          _room = null
+          _generation = 0
+          connect_()
+        }
+
+        connectClick(e as PressSample(of Button)) { connect_() }
+
+        connect_() {
+          _generation = _generation + 1
+          var generation = _generation
+          if (_room != null) _room.leave()
           _lines = []
-          _name = Identity.me().screenName
-          if (_name == null) _name = "Someone"
-          _room = Rooms.join("wrench-chat")
-          _chat = _room.channel("chat")
-          _chat.onMessage {|e| say_(e.data["name"], e.data["text"]) }
-          _room.onJoin {|e| showPeers_() }
-          _room.onLeave {|e| showPeers_() }
-          showPeers_()
+          log.options = []
+          _raw = transport.selectedIndex == 1
+          if (_raw) {
+            _name = Identity.me().screenName
+            if (_name == null) _name = "Someone"
+            _room = Rooms.join("wrench-chat")
+            _chat = _room.channel("chat")
+            _chat.onMessage {|e|
+              if (generation == _generation) note_("%(e.data["name"]): %(e.data["text"])")
+            }
+            _room.onJoin {|e|
+              if (generation == _generation) showMembers_()
+            }
+            _room.onLeave {|e|
+              if (generation == _generation) showMembers_()
+            }
+            topicLabel.text = "YoreNet channel: wrench-chat"
+          } else {
+            _room = Chat.join("wren-lounge")
+            for (line in _room.history(50)) show_(line)
+            _room.onMessage {|e|
+              if (generation == _generation) show_(e)
+            }
+            _room.onJoin {|e|
+              if (generation == _generation) note_("— %(e.screenName) came in")
+            }
+            _room.onLeave {|e|
+              if (generation == _generation) note_("— %(e.screenName) left")
+            }
+            _room.onMembersChange {|e|
+              if (generation == _generation) showMembers_()
+            }
+            _room.onTopic {|e|
+              if (generation == _generation) topicLabel.text = "Topic: " + e.text
+            }
+            topicLabel.text = _room.topic == "" ? "(no topic)" : "Topic: " + _room.topic
+          }
+          showMembers_()
         }
 
         sendButtonClick(e as PressSample(of Button)) {
           var text = message.value.trim()
           if (text == "") return
-          var line = {"name": _name, "text": text}
-          _chat.send(line)
-          _chat.send(line, _room.peerId)
+          if (_raw) {
+            var line = {"name": _name, "text": text}
+            _chat.send(line)
+            _chat.send(line, _room.peerId)
+          } else if (text.startsWith("/me ")) {
+            _room.send(text[4..-1], {"action": true})
+          } else {
+            _room.send(text)
+          }
           message.value = ""
         }
 
-        say_(name, text) {
-          _lines.add("%(name): %(text)")
+        show_(line) {
+          note_(line.action ? "* %(line.screenName) %(line.text)" : "%(line.screenName): %(line.text)")
+        }
+
+        note_(text) {
+          _lines.add(text)
           log.options = _lines
         }
 
-        showPeers_() {
-          var n = _room.peers().count
-          status.text = n == 0 ? "Nobody else is here yet." : n == 1 ? "1 other person here" : "%(n) other people here"
+        showMembers_() {
+          var n = _raw ? _room.peers().count : _room.members().count
+          status.text = n == 0 ? "Nobody else here yet." : n == 1 ? "1 other person here" : "%(n) other people here"
         }
       }
 modules: []

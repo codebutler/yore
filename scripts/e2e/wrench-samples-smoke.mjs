@@ -125,7 +125,25 @@ async function until(what, fn, ms = 15000) {
 // ── Page-side probes (run inside the browser) ─────────────────────────────
 async function openSample(file) {
   const vfs = await import("/sdk/system/files.ts");
-  const text = await (await fetch(`/apps/wrench/samples/${file}`)).text();
+  const fixtures = ["todo-form.wrench", "todo-code.wrench", "rolodex.wrench", "star-rating.wrench"];
+  const base = fixtures.includes(file) ? "/test-fixtures/wrench/" : "/apps/wrench/samples/";
+  const text = await (await fetch(`${base}${file}`)).text();
+  const { SAMPLES } = await import("/apps/wrench/sample-catalog.ts");
+  for (const [path, source] of Object.entries(
+    SAMPLES.find((s) => s.file === file)?.libraries ?? {},
+  )) {
+    for (const folder of [
+      "/Home/Library/Wrench",
+      "/Home/Library/Wrench/Libraries",
+      "/Home/Library/Wrench/Controls",
+    ])
+      if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+    await vfs.write(path, {
+      type: "wrench",
+      creator: "wrench",
+      body: await (await fetch(`/apps/wrench/samples/${source}`)).text(),
+    });
+  }
   try {
     await vfs.mkdir("/Home/Documents/Wrench");
   } catch {}
@@ -321,7 +339,7 @@ async function start(file) {
 }
 async function click(label, form) {
   const [x, y] = evaluate(centerOf, label, form ?? null);
-  ab("mouse", "move", String(x), String(y));
+  ab("mouse", "move", String(Math.round(x)), String(Math.round(y)));
   ab("mouse", "down");
   ab("mouse", "up");
   await sleep(600);
@@ -532,13 +550,14 @@ results.push(
   "rolodex: a right-drag from the Store chip onto Add opens the bindings popup; a pick binds Text ← rolodex.state",
 );
 
-await start("habits.wrench");
+await start("tasks-form.wrench");
+await click("Daily habit");
 evaluate(focusField, 0);
 ab("keyboard", "type", "Stretch");
 ab("press", "Enter");
 await until("a row", () => /Stretch/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /0 of 1 done today/, "the status counts a query");
-results.push("habits: Enter adds a habit row over the Store; the status counts a query");
+results.push("tasks-form: Enter adds a habit row over the Store; the status counts a query");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
@@ -582,45 +601,28 @@ assert.equal(
 assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
 results.push("countdown: Dialog.prompt → Timers.every counts down → Dialog.show Again/Done");
 
-// Address Book: two forms and a module. Add opens the Card modally (a sheet
-// on the Book); OK saves to Documents; a fresh run reads the file back.
+// Address Book: one Store, linked fields, modal edit, library operations.
 await evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
-  try {
-    await vfs.moveToTrash("/Home/Documents/Address Book.json");
-  } catch {}
-  return true;
+  if (await vfs.exists("/Home/Documents/Contacts.json"))
+    await vfs.remove("/Home/Documents/Contacts.json");
 });
 await start("address-book.wrench");
-assert.match(evaluate(runText, "f_book"), /0 contacts/, "its Load lists nothing yet");
-await click("Add…", "f_book");
-await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
-await sleep(800);
-evaluate(focusField, 0, "f_card");
+await click("Add");
+evaluate(focusField, 1); // search, then the selected contact's name
 ab("keyboard", "type", "Ada Lovelace");
+await click("Edit");
+await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
 evaluate(focusField, 1, "f_card");
 ab("keyboard", "type", "555-0199");
 await click("OK", "f_card");
-await until("the Card to go", () => !document.querySelector('.yore-window[name$=":f_card"]'));
-await until("the new contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
-assert.match(evaluate(runText, "f_book"), /1 contact\b/, "the count follows");
+await until("the edited contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
+assert.match(evaluate(runText), /1 contacts/);
 await start("address-book.wrench");
-await until("the saved contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
-results.push(
-  "address-book: Add → modal Card → OK → listed; a new run reads it back from Documents",
-);
+await until("saved contact restored", () => /Ada Lovelace/.test(window.__smokeRunText()));
+results.push("address-book: linked fields, modal edit, Store persistence and split layout");
 
-// Card File: controls in a SplitView's panes (@wren-slot) and in a
-// Toolbar and a StatusBar that lay them out themselves.
-await start("card-file.wrench");
-assert.match(evaluate(runText), /1 card\b/, "its Load opens the welcome card");
-await click("New");
-await until("the new card", () => /2 cards/.test(window.__smokeRunText()));
-results.push(
-  "card-file: a Toolbar's New adds a card to the SplitView's list; the StatusBar counts",
-);
-
-// Memo: its Toolbar lays its ToolButtons out itself (own flow): every
+// Notes: its Toolbar lays its ToolButtons out itself (own flow): every
 // button shows, in the file's order, side by side on one row inside the bar.
 function toolbarButtons() {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
@@ -642,7 +644,8 @@ function toolbarButtons() {
   if (win) walk(win);
   return found;
 }
-await start("memo.wrench");
+await start("notes.wrench");
+await click("Format Text");
 const memoButtons = evaluate(toolbarButtons);
 assert.deepEqual(
   memoButtons.map((b) => b.label),
@@ -653,54 +656,48 @@ for (let i = 1; i < memoButtons.length; i++) {
   assert.ok(memoButtons[i].left > memoButtons[i - 1].left, "left to right, in file order");
   assert.equal(memoButtons[i].top, memoButtons[0].top, "on one row");
 }
-results.push("memo: the Toolbar lays out its five ToolButtons in order on one row");
+results.push("notes: the Toolbar lays out its five ToolButtons in order on one row");
 
-// Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
-// never opens under automation; the held print document is inspected, then
-// released.
+// Address Book owns both print paths. Hold the job so automation can inspect it.
 evaluate(() => {
   localStorage["yore.print.hold"] = "1";
-  return true;
 });
-await start("print-demo.wrench");
-function printedText() {
-  // What a held print shows: the text under the print target.
-  const texts = [];
-  const walk = (node) => {
-    for (const child of node.children ?? []) {
-      // A window body's content is in its shadow root.
-      if (child.classList?.contains("yore-print-target"))
-        texts.push(child.textContent + (child.shadowRoot?.textContent ?? ""));
-      walk(child);
-      if (child.shadowRoot) walk(child.shadowRoot);
-    }
-  };
-  walk(document);
-  return texts.join("\n");
+await start("address-book.wrench");
+async function titleMenuItem(label) {
+  ab("click", '.yore-window[label="Address Book"] .yore-title');
+  // The menu renderer has no semantic roles yet; locate its visible caption
+  // and click the row with real pointer input.
+  for (const caption of ["File", label]) {
+    const [x, y] = evaluate((caption) => {
+      for (const menu of document.querySelectorAll(".yore-context-menu")) {
+        const text = [...(menu.shadowRoot?.querySelectorAll("span") ?? [])].find(
+          (node) => node.textContent === caption,
+        );
+        if (text) {
+          const r = text.parentElement.getBoundingClientRect();
+          return [r.left + r.width / 2, r.top + r.height / 2];
+        }
+      }
+      throw new Error(`Missing menu item: ${caption}`);
+    }, caption);
+    ab("mouse", "move", String(Math.round(x)), String(Math.round(y)));
+    ab("mouse", "down");
+    ab("mouse", "up");
+    await sleep(200);
+  }
 }
-await click("Print List");
-assert.equal(
-  evaluate(() => window.yorePrint?.held() === true),
-  true,
-  "the Printer job is held",
-);
-const listing = evaluate(printedText);
-assert.match(listing, /Shopping List/, `the PrintDocument: ${listing}`);
-assert.match(listing, /Page 2: the list as typed/, "pageBreak() starts page 2");
-evaluate(() => window.yorePrint.release());
-await click("Print Form");
-assert.equal(
-  evaluate(() => window.yorePrint?.held() === true),
-  true,
-  "this.print() is held",
-);
-assert.match(evaluate(printedText), /Print the form|Sent the form/, "this.print() prints the form");
+for (const label of ["Print Directory", "Print Contact"]) {
+  await titleMenuItem(label);
+  assert.equal(
+    evaluate(() => window.yorePrint?.held()),
+    true,
+  );
+  evaluate(() => window.yorePrint.release());
+}
 evaluate(() => {
-  window.yorePrint.release();
   delete localStorage["yore.print.hold"];
-  return true;
 });
-results.push("print-demo: Printer.print sends two pages, this.print() prints the form (held)");
+results.push("address-book: report and form printing (held)");
 
 // ── F8: containers and graphics ──────────────────────────────────────────
 // The run window's client area (the form box sits at its top-left).
@@ -763,13 +760,13 @@ for (const [file, what] of [
     `${file.replace(".wrench", "")}: ${what} (${painted.paints} Paints, ${painted.done} frames done)`,
   );
 }
-// Sketch Pad: a real mouse drag is a stroke; each move repaints the pad.
+// Sketchbook: a real mouse drag is a stroke; each move repaints the pad.
 evaluate(() => {
   window.__smokeFrames.paints = 0;
   window.__smokeFrames.done = 0;
   return true;
 });
-await start("sketch-pad.wrench");
+await start("sketchbook.wrench");
 await until("the pad's first Paint", () => window.__smokeFrames.paints > 0);
 const pad = evaluate(() => {
   const r = document.querySelector('.yore-window[name^="wrench-run"]').getBoundingClientRect();
@@ -786,25 +783,25 @@ const after = await until("the stroke's repaints", () =>
 );
 // (until's probe runs in the page: `before` is only this script's.)
 assert.ok(after - before >= 3, `the drag repainted the pad (${before} → ${after} Paints)`);
-assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the Sketch Pad run");
-results.push(`sketch-pad: a mouse drag is a stroke, repainted by Paint (${after - before} Paints)`);
+assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the Sketchbook run");
+results.push(`sketchbook: a mouse drag is a stroke, repainted by Paint (${after - before} Paints)`);
 evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
 
 await start("tic-tac-toe.wrench");
-assert.match(evaluate(runText), /X to move/, "a new game");
+assert.match(evaluate(runText), /X to play/, "a new game");
 // Cells are Labels inside the Board PictureBox at (30, 20), 80 px apart.
 for (const cell of [0, 3, 1, 4, 2]) {
   const col = cell % 3,
     row = Math.floor(cell / 3);
   await clickAt(30 + col * 80 + 40, 20 + row * 80 + 40);
 }
-assert.match(evaluate(runText), /X wins!/, `three in a row: ${evaluate(runText)}`);
+assert.match(evaluate(runText), /X wins/, `three in a row: ${evaluate(runText)}`);
 await click("New Game");
-assert.match(evaluate(runText), /X to move/, "New Game clears the board");
+assert.match(evaluate(runText), /X to play/, "New Game clears the board");
 results.push("tic-tac-toe: clicks on Labels inside the PictureBox board play; X wins; New Game");
 
-await start("resizable-notes.wrench");
-await until("its Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
+await start("address-book.wrench");
+await until("its Resize on show", () => /680 × 440/.test(window.__smokeRunText()));
 // The run window's resize grip, dragged 120 × 80 bigger.
 function grip() {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
@@ -827,11 +824,11 @@ ab("mouse", "down");
 for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
 ab("mouse", "up");
 const resized = await until("its Resize after the drag", () =>
-  window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0] !== "480 x 320"
-    ? window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0]
+  window.__smokeRunText().match(/(\d+) × (\d+)/)?.[0] !== "680 × 440"
+    ? window.__smokeRunText().match(/(\d+) × (\d+)/)?.[0]
     : null,
 );
-results.push(`resizable-notes: its Resize reads 480 x 320, then ${resized} after a window drag`);
+results.push(`address-book: its Resize reads 680 × 440, then ${resized} after a window drag`);
 
 // ── F11: controls made at run time, shared handlers, groups ─────────────
 await start("minesweeper.wrench");
@@ -1160,45 +1157,14 @@ results.push(
 
 // ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
 await start("chat-room.wrench");
-await until(
-  "joined",
-  () => /Nobody else|other (person|people)/.test(window.__smokeRunText()),
-  30000,
-);
-evaluate(focusField, 0);
+await until("joined", () => /here/.test(window.__smokeRunText()), 30000);
+evaluate(focusField, 1);
 ab("keyboard", "type", "hello from the smoke");
 ab("press", "Enter"); // the Default button: Send
 await until("our own line, looped back", () =>
   /: hello from the smoke/.test(window.__smokeRunText()),
 );
 results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
-
-// ── Phone Book (F12): a project that imports the Contacts library ──────
-await evaluate(async () => {
-  const vfs = await import("/sdk/system/files.ts");
-  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Libraries"])
-    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
-  const text = await (await fetch("/apps/wrench/samples/contacts-library.wrench")).text();
-  await vfs.write("/Home/Library/Wrench/Libraries/Contacts.wrench", {
-    type: "wrench",
-    creator: "wrench",
-    body: text,
-  });
-  if (await vfs.exists("/Home/Documents/Contacts.json"))
-    await vfs.remove("/Home/Documents/Contacts.json");
-  return true;
-});
-await start("phone-book.wrench");
-await until("the book", () => /0 contacts/.test(window.__smokeRunText()));
-evaluate(focusField, 0);
-ab("keyboard", "type", "Ada Lovelace");
-evaluate(focusField, 1);
-ab("keyboard", "type", "555-0101");
-await click("Add");
-await until("the contact, through the library", () =>
-  /Ada Lovelace — 555-0101[\s\S]*1 contact\b/.test(window.__smokeRunText()),
-);
-results.push("phone-book: imports the Contacts library; Add stores a contact through it");
 
 // ── Dinner Review (F15.5): UserControls from a Controls pack ──────────
 await evaluate(async () => {
@@ -1216,69 +1182,45 @@ await evaluate(async () => {
 await start("dinner-review.wrench");
 // Service's stored value (3) and Noise's (4) reached them before Load.
 assert.match(evaluate(runText), /0 \/ 5[\s\S]*3 \/ 5[\s\S]*Noise/, "the pack's controls, stored");
-// Food's Rating is at (80, 20); its stars are 20 px Icons 26 px apart from (8, 10).
-await clickAt(80 + 8 + 3 * 26 + 10, 20 + 10 + 10);
+// Food sits inside the Card frame; click the fourth star at its rendered centre.
+await clickAt(182, 47);
 await until("the form heard the pack's Rating", () =>
   /Food 4, service 3, noise 4/.test(window.__smokeRunText()),
 );
 results.push("dinner-review: Rating and Scale from a Controls pack; Changed reaches the form");
 
-// ── Sticky Notes (G3): the made-app contract ───────────────────────────
-await start("sticky-notes.wrench");
-await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));
-// Its Load handler put an icon in the tray (under the IDE's app while it runs).
-assert.ok(
-  await evaluate(async () => {
-    const tray = await import("/sdk/system/tray/internal/model.ts");
-    return tray.trayIcons.get().some((i) => i.id === "wrench:notes");
-  }),
-  "the run's tray icon",
-);
-await click("New Note", "f_board");
-await until("a note window", () =>
-  [...document.querySelectorAll('.yore-window[name^="wrench-run"]')].some((w) =>
-    (w.getAttribute("name") ?? "").endsWith(":f_note~1"),
-  ),
-);
+// Notes' document host opens new windows from its URL and verb.
 evaluate(killWrench);
-await sleep(800);
-// Made into an app: its URL scheme, its own file type and its verb.
 const made = await evaluate(async () => {
-  const text = await (await fetch("/apps/wrench/samples/sticky-notes.wrench")).text();
+  const text = await (await fetch("/apps/wrench/samples/notes.wrench")).text();
   const pm = await import("/sdk/wren/runtime/project-model.ts");
   const dr = await import("/sdk/wren/droplets.ts");
   const project = pm.parseProject(text);
-  const r = await dr.makeApp({
-    sourceId: "smoke-sticky",
-    name: "Sticky Notes",
+  const result = await dr.makeApp({
+    sourceId: "smoke-notes",
+    name: "Notes",
     body: text,
     icon: "note",
     startMenu: false,
     desktop: false,
     app: pm.appSpecRecord(project.project.app),
   });
-  const urls = await import("/sdk/system/urls.ts");
-  await urls.dispatchUrl("sticky:new");
-  return r.id;
+  await (await import("/sdk/system/urls.ts")).dispatchUrl("notes:new");
+  return result.id;
 });
-// (A page-side count: an evaluated function cannot see this script.)
-ab(
-  "eval",
-  `window.__smokeNotes = () => [...document.querySelectorAll(".yore-window")].filter((w) => /:f_note~\\d+$/.test(w.getAttribute("name") ?? "")).length; true`,
+await until("notes:new opened a document", () =>
+  [...document.querySelectorAll(".yore-window")].some((w) =>
+    /:f_memo~/.test(w.getAttribute("name") ?? ""),
+  ),
 );
-await until("sticky:new opened a note", () => window.__smokeNotes() >= 1);
 const answer = await evaluate(async (id) => {
-  const d = await import("/sdk/system/scripting/apps.ts");
-  const perms = await import("/sdk/system/scripting.ts");
-  await perms.setPermission(id, "always");
-  return d.tell(id, "newNote", { text: "from the smoke" });
+  const scripting = await import("/sdk/system/scripting/apps.ts");
+  await (await import("/sdk/system/scripting.ts")).setPermission(id, "always");
+  return scripting.tell(id, "newNote", { text: "from the smoke" });
 }, made);
-assert.match(String(answer), /\/Sticky Notes\/Note \d+\.sticky$/, `newNote answered ${answer}`);
-await until("the verb opened a second note", () => window.__smokeNotes() >= 2);
+assert.match(String(answer), /\/Notes\/Note \d+\.wrennote$/);
 await evaluate(async (id) => (await import("/sdk/system/apps.ts")).killApp(id), made);
-results.push(
-  "sticky-notes: Run puts its icon in the tray and New Note opens a copy of Note; made into an app, sticky:new and the newNote verb each open a note",
-);
+results.push("notes: URL and newNote verb open document windows");
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

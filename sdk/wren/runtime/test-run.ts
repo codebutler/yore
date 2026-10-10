@@ -828,6 +828,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
+    ...(docSpec
+      ? {
+          openFile: (path: string) => {
+            calls.push(["program", "openFile", [path]]);
+          },
+        }
+      : {}),
     ...(opts.resources || p.resources?.length
       ? {
           async resource(name: string) {

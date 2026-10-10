@@ -155,7 +155,9 @@ describe("formula units", () => {
 describe("a Repeater's template (F16 § 6.3, § 6.4)", () => {
   const todoForm = async () =>
     (await import("../../sdk/wren/runtime/project-model.ts")).parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "todo-form.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "todo-form.wrench"),
+      ).text(),
     );
 
   test("a template formula sees item (typed from Items) and index; the row's own units are clean", async () => {

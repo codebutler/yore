@@ -27,6 +27,11 @@ export const Program = defineValue("Program", {
       "Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.",
       { docs: '```wren\nimport "system/program" for Program\nif (false) Program.end()\n```' },
     ),
+    openFile: method(
+      { path: t.string },
+      t.void,
+      "Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.",
+    ),
     resource: method(
       { name: t.string },
       t.bytes,

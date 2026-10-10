@@ -1,0 +1,19 @@
+blog/2026-10-10-a-place-for-stickies-on-a-phone.md
+  s_d11c79281dc087::t_b5f028d9b169d1 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "351afc774c01b3ebce08658aa1e336aba9938257",
+  "prompts": {},
+  "sessions": {
+    "s_d11c79281dc087": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12717-d517-71a1-a4e4-4a5b3b99556e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

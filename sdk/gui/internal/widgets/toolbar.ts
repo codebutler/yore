@@ -21,7 +21,7 @@
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box } from "./box.ts";
+import { Box, type BoxFlow } from "./box.ts";
 import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
@@ -63,7 +63,7 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
  *   .child(Button.new("Stop").look("tool"))
  * ```
  *
- * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
+ * @wren-control icon=tool-case size=240x30 min=40x20 omit=flow,gridColumns event=Click
  * @wren-category Bars
  * @wren-container flow row own
  */
@@ -84,9 +84,15 @@ export class Toolbar extends Box {
   /** Makes an empty toolbar. */
   constructor() {
     super("toolbar");
+    super.flow("row");
     this.semantics({ role: "toolbar" });
     // Resize events bubble: this hears its own and its children's.
     this.onResize((e) => this.#resized(e.id === this.id ? e.width : null));
+  }
+
+  /** A toolbar always arranges its children from left to right. */
+  override flow(_value: BoxFlow): this {
+    return super.flow("row");
   }
 
   override insert(child: WidgetNode, index: number): this {

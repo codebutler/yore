@@ -1,0 +1,19 @@
+docs/wren/desktop/store.md
+  s_04c04924b38e59::t_a5bc0c460ed681 139-145,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48c4c231ac5adf9b28cbacae1dcf4ea550f65292",
+  "prompts": {},
+  "sessions": {
+    "s_04c04924b38e59": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1276f-5715-7652-b6bd-00b7d2e69d95",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

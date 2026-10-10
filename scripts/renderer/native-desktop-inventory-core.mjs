@@ -2,7 +2,7 @@ import ts from "typescript-api";
 import { createHash } from "node:crypto";
 import { extname, posix } from "node:path";
 
-export const BASELINE = "073658df98976952ba662f425f32197b80337d86";
+export const BASELINE = "9a058116c956f9840df156b8fbff8323bee3af4c";
 export const REGISTRY_PATH = "shell/app-table.ts";
 export const EXPECTED_STATIC_APPS = 92;
 

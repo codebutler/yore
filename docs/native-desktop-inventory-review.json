@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baseline": {
-    "commit": "073658df98976952ba662f425f32197b80337d86",
+    "commit": "9a058116c956f9840df156b8fbff8323bee3af4c",
     "registry": {
       "path": "shell/app-table.ts",
       "sha256": "7b535e19ac7ff80a4d8929c22fe2f01fe5eb462de1b2e3d3a8d88a3abea8417a"
@@ -16,7 +16,7 @@
     "exactAppDeltas": 0,
     "unexpectedDeltas": 0,
     "migrationTypes": [],
-    "provenance": "Rebaselined at 073658df98976952ba662f425f32197b80337d86 after the user-authorized Teapot app removal (PR #1577). The catalog has 92 entries. Previously reviewed Page, Tasks, Flash, WASM-4, and worker WebGL changes are absorbed into this exact source snapshot; the 20b586371ffccfdcf9a0cdf6cdddbf515e59490e baseline and reviews remain in git history. This is dependency evidence, not native capability acceptance."
+    "provenance": "Rebaselined at 9a058116c956f9840df156b8fbff8323bee3af4c after the user-authorized Teapot app removal (PR #1577) and integration of main through da97c6d4c. The catalog has 92 entries. Previously reviewed Page, Tasks, Flash, WASM-4, worker WebGL, and automatic YoreNet connection changes are absorbed into this exact source snapshot; prior baselines and reviews remain in git history. This is dependency evidence, not native capability acceptance."
   },
   "reviews": []
 }

@@ -12,7 +12,7 @@ export const manifest = {
   // see apps/butler/models.js + sdk/system/packages/internal/registry.js). All optional:
   // Butler installs the ONE model the user picks via ensurePackage(pkgId)
   // at load time, so nothing calls ensureApp("butler") — this field exists
-  // so Packages attributes the packages to Butler.
+  // so Add/Remove Programs attributes the packages to Butler.
   packages: [
     { id: "butler-qwen3-0.6b", optional: true },
     { id: "butler-llama-3.2-1b", optional: true },

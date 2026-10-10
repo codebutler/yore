@@ -12,8 +12,8 @@
     "sha256": "7b535e19ac7ff80a4d8929c22fe2f01fe5eb462de1b2e3d3a8d88a3abea8417a"
   },
   "summary": {
-    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView; Groove MIDI piano-roll editing and playback; Wine URL handoffs through the desktop scheme dispatcher; Surf owns HTTP and HTTPS URLs",
-    "exactAppDeltas": 3,
+    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView; Groove MIDI piano-roll editing and playback; Wine URL handoffs through the desktop scheme dispatcher; Surf owns HTTP and HTTPS URLs; Packages panel label",
+    "exactAppDeltas": 4,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -29,6 +29,13 @@
         "apps": [
           "wine",
           "surf"
+        ]
+      },
+      {
+        "type": "app-label-rename",
+        "count": 1,
+        "apps": [
+          "settings-packages"
         ]
       }
     ],
@@ -337,6 +344,31 @@
             "before": 7,
             "after": 7,
             "reason": "Registering schemes and updating the open verb description adds no runtime or type-only dependencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "packages-panel-label",
+      "status": "reviewed",
+      "owner": "settings-packages:source-review",
+      "reason": "The settings panel's user-facing manifest label changes to Packages. Its imports, app kind, registration, and type-only edges are unchanged; this records the exact manifest source change without claiming new native support.",
+      "apps": [
+        {
+          "id": "settings-packages",
+          "migrationType": "app-label-rename",
+          "source": {
+            "path": "apps/settings-packages/manifest.ts",
+            "beforeSha256": "26d783e08f78f4bf52b1fd5632038249fa5f3bffdb43725c2279e5deb56eed98",
+            "afterSha256": "315605428d9a81d60a1093dea02b4ad4d0eafa22d4144f13dd08435dfc554ac0"
+          },
+          "evidence": {
+            "added": [],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 2
           }
         }
       ]

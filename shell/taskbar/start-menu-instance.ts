@@ -399,11 +399,19 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     return Object.values(appsById).some((app) => (app?.category || app?.kind) === "droplet");
   }
 
+  // Menus identify special folders by their symbol; Filer keeps the folder shape.
+  function folderMenuIcon(entry: FileEntry | null): GlyphSpec {
+    const glyph = entry ? glyphForEntry(entry) : null;
+    return glyph && typeof glyph !== "string" && glyph.base === "px-folder" && glyph.inside
+      ? glyph.inside
+      : glyph || "px-folder";
+  }
+
   async function folderShortcut(path: string, label: string): Promise<StartMenuItem> {
     const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
     return {
       label,
-      icon: entry?.icon || "px-folder",
+      icon: folderMenuIcon(entry),
       submenuPath: path,
       openOnClick: true,
       activate: () => openEntry({ type: "folder", path }),
@@ -428,7 +436,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       if (entry.type === "folder")
         return {
           label: entry.label || entry.name,
-          icon: glyphForEntry(entry) || "px-folder",
+          icon: folderMenuIcon(entry),
           submenuPath: entry.path,
           openOnClick: opts.openOnClick,
           vfsEntry: entry,

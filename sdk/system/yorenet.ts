@@ -26,6 +26,8 @@
  * @wren-service YoreNet
  */
 
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
+
 export {
   TOPIC_NETWORK_STATE,
   TOPIC_NETWORK_PEER_STATS,
@@ -52,3 +54,15 @@ export {
   type MessageLogOptions,
   type NetworkMessage,
 } from "./yorenet/internal/fabric.ts";
+
+const AUTO_CONNECT_KEY = "yore.yorenet.autoConnect";
+
+/** Whether desktop boot should connect to YoreNet. Enabled by default. */
+export function getAutoConnect(): boolean {
+  return readLocalStorage(AUTO_CONNECT_KEY) !== "0";
+}
+
+/** Save the next boot's policy without changing the current connection. */
+export function setAutoConnect(enabled: boolean): void {
+  writeLocalStorage(AUTO_CONNECT_KEY, enabled ? "1" : "0");
+}

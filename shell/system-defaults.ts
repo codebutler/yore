@@ -59,6 +59,7 @@ const SITE_SEED_VERSION = 3;
 const SITE_SEED_VERSION_KEY = "yore.site-seed-version";
 const STARTUP_SEED_VERSION = 5;
 const STARTUP_SEED_VERSION_KEY = "yore.startup-seed-version";
+const BUZZ_STARTUP_MIGRATION_KEY = "yore.buzz-startup-migration-version";
 const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "yore.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
@@ -73,7 +74,7 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Neighbors, then Amp, Buzz, Butler, codebutler.com, GitHub.
+// order: Home, Neighbors, then Amp, Butler, codebutler.com, GitHub.
 // These are ALL standard VFS aliases (and one shortcut) under
 // /Home/Desktop — fully ordinary desktop entries: visible when Filer
 // browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
@@ -114,13 +115,6 @@ const DESKTOP_ITEMS = [
   },
   {
     kind: "alias",
-    name: "Buzz",
-    target: "/Apps/Internet/Buzz.app",
-    icon: "px-buzz",
-    ordinal: 3,
-  },
-  {
-    kind: "alias",
     name: "Butler",
     target: "/Apps/Personal/Butler.app",
     icon: "px-robot",
@@ -157,6 +151,7 @@ const QUICKLAUNCH_PINS = [
 // a normal user-driven launch (so it can self-quit when there are no
 // stickies to display, instead of sitting idle in the process list).
 const STARTUP_ITEMS = [
+  { name: "Buzz", target: "buzz:", icon: "px-buzz" },
   { name: "Stickies", target: "stickies:startup", icon: "px-sticker" },
   { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
 ];
@@ -186,10 +181,7 @@ async function seedDesktop() {
     const path = "/Home/Desktop/" + item.name;
     const meta = {
       ordinal: item.ordinal,
-      icon:
-        item.target === "/Home" || item.target === "/Neighbors"
-          ? appFolderIcon(item.icon)
-          : { base: item.icon },
+      icon: { base: item.icon },
     };
     if (item.kind === "shortcut") {
       await write(path, { type: "shortcut", target: item.target, ...meta });
@@ -234,6 +226,22 @@ async function seedStartup() {
   } catch {
     /* private mode */
   }
+}
+
+// Move the shipped Buzz shortcut without resetting either user-owned folder.
+// Run once so deleting the startup item (or adding a desktop alias) sticks.
+async function migrateBuzzStartup() {
+  if (readLocalStorage(BUZZ_STARTUP_MIGRATION_KEY) === "1") return;
+  const startupPath = "/Home/Library/Startup/Buzz";
+  if (!(await stat(startupPath))) {
+    await write(startupPath, { type: "shortcut", target: "buzz:", icon: { base: "px-buzz" } });
+  }
+  const desktopPath = "/Home/Desktop/Buzz";
+  const desktop = await stat(desktopPath);
+  if (desktop?.type === "alias" && desktop.target === "/Apps/Internet/Buzz.app") {
+    await remove(desktopPath);
+  }
+  writeLocalStorage(BUZZ_STARTUP_MIGRATION_KEY, "1");
 }
 
 // Drops a welcome sticky in /Home/Library/Stickies on first boot so
@@ -326,7 +334,7 @@ async function backfillDesktopAliases() {
     if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
     const path = "/Home/Desktop/" + item.name;
     if (await stat(path).catch(() => null)) continue;
-    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: appFolderIcon(item.icon) };
+    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: { base: item.icon } };
     const legacyPos = legacyBuiltinPosition(item.name);
     if (legacyPos) Object.assign(meta, legacyPos);
     try {
@@ -357,9 +365,9 @@ async function reconcileDesktop() {
     if (entry.type !== expectedType) continue;
     const patches: Record<string, unknown> = {};
     if (item.target === "/Home" || item.target === "/Neighbors") {
-      // Upgrade only the old default; keep a user's custom folder icon.
-      if (entry.icon?.base === item.icon && !entry.icon.inside) {
-        patches.icon = appFolderIcon(item.icon);
+      // Restore only the folder-wrapped default; keep a user's custom icon.
+      if (entry.icon?.base === "px-folder" && entry.icon.inside === item.icon) {
+        patches.icon = { base: item.icon };
       }
     } else if (entry.icon?.base !== item.icon || entry.icon.inside) {
       patches.icon = { base: item.icon };
@@ -897,6 +905,7 @@ export async function seedSystemDefaults(assets: SeedAssets) {
   await seedQuickLaunch();
   await seedStickies();
   await seedStartup();
+  await migrateBuzzStartup();
   await seedShared();
   await seedSite();
   await seedMusic(assets);

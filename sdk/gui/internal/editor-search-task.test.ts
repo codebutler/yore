@@ -26,8 +26,9 @@ test("search worker retains capture replacements and original UTF-16 offsets", a
   }
 });
 
-test("a stuck regex is bounded off-thread and can be superseded without stale results", async () => {
-  const task = new EditorSearchTask(100);
+test("a stuck regex can be superseded without stale results", async () => {
+  // Use the production budget for the valid replacement, including worker startup.
+  const task = new EditorSearchTask();
   try {
     const stuck = task.run("a".repeat(100) + "!", { ...query, text: "(a+)+$" });
     const rejected = stuck.catch((error: unknown) => error);
@@ -35,6 +36,14 @@ test("a stuck regex is bounded off-thread and can be superseded without stale re
     const next = task.run("x:7", query);
     expect(await rejected).toMatchObject({ name: "AbortError" });
     expect((await next).matches).toEqual([{ from: 0, to: 3, replacement: "x=7" }]);
+  } finally {
+    await task.dispose();
+  }
+});
+
+test("a stuck regex is bounded off-thread without partial matches", async () => {
+  const task = new EditorSearchTask(100);
+  try {
     expect(
       await task.run(("a".repeat(100) + "!\n").repeat(100), { ...query, text: "(a+)+$" }),
     ).toEqual({

@@ -32,20 +32,39 @@ function setup(renderer = new RecordingRenderer()) {
   return { renderer, environment, editor, mount };
 }
 
-test("a renderer can attach and open its rich host during initial mount", async () => {
-  class MountingRenderer extends RecordingRenderer {
-    opened: Promise<unknown> | undefined;
+test("a renderer can attach and open rich editing during the initial mount", async () => {
+  class InitialRichRenderer extends RecordingRenderer {
+    fail = false;
+    port!: ReturnType<NonNullable<Parameters<RecordingRenderer["mount"]>[3]["attachRichEditing"]>>;
+    opening!: ReturnType<typeof this.port.open>;
     override mount(...args: Parameters<RecordingRenderer["mount"]>) {
       const tree = super.mount(...args);
-      const host = args[3].attachRichEditing!(args[0].id, async () => () => {});
-      this.opened = host.open("Initial text");
+      this.port = args[3].attachRichEditing!(args[0].id, async () => () => {});
+      this.opening = this.port.open("Hello");
+      if (this.fail) {
+        void this.opening.catch(() => {});
+        throw new Error("renderer mount failed");
+      }
       return tree;
     }
   }
-  const renderer = new MountingRenderer();
-  const { environment } = setup(renderer);
+  const renderer = new InitialRichRenderer();
+  const { environment, editor, mount } = setup(renderer);
   try {
-    expect(await renderer.opened).toMatchObject({ current: { source: "Initial text" } });
+    expect((await renderer.opening).current.html).toBe("Hello");
+    expect((await renderer.port.input({ type: "insert-text", text: "Hi " })).current.html).toBe(
+      "Hi Hello",
+    );
+    mount.unmount();
+    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    renderer.fail = true;
+    expect(() => environment.mount(editor)).toThrow("renderer mount failed");
+    expect(editor.lifecycle).toBe("detached");
+    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    await environment.retirement.settled();
+    renderer.fail = false;
+    environment.mount(editor);
+    expect((await renderer.opening).current.html).toBe("Hello");
   } finally {
     environment.dispose();
     await environment.retirement.settled();

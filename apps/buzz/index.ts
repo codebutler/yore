@@ -15,7 +15,6 @@ import {
   mountToolkitWindow,
   onWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import {
   closeWindow,
   showWindowGroup,
@@ -146,6 +145,10 @@ function createScriptsStorage(): ScriptsStorage {
 export function create() {
   const store = createBuzzStore();
   let signedOn = false;
+  let autoConnectAttempted = false;
+  let signingOn = false;
+  let disposed = false;
+  let serviceHeld = false;
 
   // Window objects (hand-cached singletons + instance maps). mountToolkitWindow
   // / mountToolkitInstanceWindow return semantic Window objects; visibility
@@ -232,36 +235,52 @@ export function create() {
 
   async function doSignOn(name: string): Promise<void> {
     const h = signonHandle;
-    if (!h) return;
+    if (!h || signingOn || disposed) return;
     if (!name) {
       h.setError("Please enter a screen name.");
       return;
     }
-    await setScreenName(name);
+    signingOn = true;
     h.setError("");
     h.setBusy(true);
     h.setStatus("Signing on…");
     try {
+      await setScreenName(name);
       await ensureOnline();
+      if (disposed) return;
       h.setStatus("Contacting BuzzNet…");
       await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
+      if (disposed) return;
       h.setStatus("Authenticating " + name + "…");
       await Promise.all([
         (async () => {
           await ensureBuzzService("app");
+          serviceHeld = true;
+          if (disposed) {
+            serviceHeld = false;
+            await releaseBuzzService("app");
+            return;
+          }
           const lobby = getLobby();
           if (lobby) onActionsReady();
         })(),
         sleep(SIGNON_PHASE_FLOOR_MS.authing),
       ]);
+      if (disposed) return;
       signedOnSetupDone = true;
       h.setStatus("Loading contacts…");
       await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
       h.setStatus("Signed on.");
       await sleep(SIGNON_PHASE_FLOOR_MS.done);
+      if (disposed) return;
       h.setBusy(false);
       await handleSignedOn();
     } catch (e) {
+      if (serviceHeld && !signedOn) {
+        serviceHeld = false;
+        await releaseBuzzService("app");
+      }
+      if (disposed) return;
       h.setBusy(false);
       h.setStatus("");
       // joinLobby/ensureOnline reject with YoreError codes.
@@ -269,6 +288,8 @@ export function create() {
       // BAD_ARGS error.
       const code = e instanceof Error ? (e as Error & { code?: string }).code : undefined;
       h.setError((code ? ERROR_MESSAGES[code] : undefined) || "Could not sign on.");
+    } finally {
+      signingOn = false;
     }
   }
 
@@ -288,7 +309,6 @@ export function create() {
           minHeight: "content",
           width: 240,
           height: 420,
-          titleMenu: true,
           onClose: () => hide(),
         },
         (window) =>
@@ -300,12 +320,6 @@ export function create() {
       );
       buddyWin = win;
       buddyHandle = value ?? null;
-      // Preferences lives in the titlebar menu, not the footer strip
-      // (gui-apps.md's toolbar rule).
-      installAuxiliaryTitleMenu(
-        win,
-        new Menu().add(new Menu("Preferences…").onClick(() => void openPrefsDialog())),
-      );
     })();
     return buddyPromise;
   }
@@ -320,6 +334,7 @@ export function create() {
 
   const buddyCallbacks = {
     onSignOff: () => void handleSignOff({}),
+    onOpenPrefs: () => void openPrefsDialog(),
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenRoom: (slug: string) => void openRoomWindow(slug),
     onOpenJoinChat: () => void openJoinDialog(),
@@ -539,6 +554,7 @@ export function create() {
     return {
       screenName: id?.screenName || "",
       profile: id?.profile || "",
+      autoConnect: buzzFlag("autoConnect"),
       soundsEnabled: buzzFlag("soundsEnabled"),
       sendReadReceipts: buzzFlag("sendReadReceipts"),
       shareActivity: buzzFlag("shareActivity"),
@@ -568,6 +584,7 @@ export function create() {
             onSave: async (next) => {
               if (next.screenName) await setScreenName(next.screenName);
               await setProfile(next.profile);
+              setBuzzFlag("autoConnect", next.autoConnect);
               setBuzzFlag("soundsEnabled", next.soundsEnabled);
               setBuzzFlag("sendReadReceipts", next.sendReadReceipts);
               setBuzzFlag("shareActivity", next.shareActivity);
@@ -930,9 +947,9 @@ export function create() {
       else endAutoAway();
     });
     setupDisconnectionDetection();
-    try {
-      await doorOpen();
-    } catch {}
+    // Startup has no user gesture; browser audio may stay suspended until a click.
+    // The sign-on chime must not hold the buddy list behind that audio promise.
+    void doorOpen().catch(() => {});
     if (signonWin) hideWindowGroup(signonWin);
     await showBuddyList();
     store.refreshRoster();
@@ -949,11 +966,10 @@ export function create() {
       unsubPresence();
       unsubPresence = null;
     }
-    try {
-      await doorSlam();
-    } catch {}
+    void doorSlam().catch(() => {});
     await sleep(80);
     // Refcounted — keeps the lobby up if a guest IRC/AIM proxy session is live.
+    serviceHeld = false;
     await releaseBuzzService("app");
     closeAllConversationWindows();
     store.revokeAll();
@@ -1130,9 +1146,15 @@ export function create() {
   async function show(): Promise<void> {
     ensureTrayIcon();
     void buzzScripts.init(createScriptsStorage(), requestAttentionForChannel);
-    await loadIdentity();
+    const id = await loadIdentity();
+    if (disposed || signingOn) return;
     if (signedOn) await showBuddyList();
-    else await showSignon();
+    else {
+      const autoConnect = !autoConnectAttempted && buzzFlag("autoConnect");
+      autoConnectAttempted = true;
+      await showSignon();
+      if (autoConnect) await doSignOn(id.screenName || autogenScreenName());
+    }
   }
 
   function openIm(arg: string | { pubkey?: string }): void {
@@ -1141,10 +1163,12 @@ export function create() {
   }
 
   function onQuit(): void {
-    if (signedOn) {
+    disposed = true;
+    if (serviceHeld) {
+      serviceHeld = false;
       void releaseBuzzService("app");
-      signedOn = false;
     }
+    signedOn = false;
     teardownDisconnectionDetection();
     if (unsubPresence) {
       unsubPresence();

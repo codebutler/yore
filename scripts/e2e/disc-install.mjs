@@ -8,10 +8,9 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networkidle" });
-// Network idle is not boot: under load the page can go quiet before the
-// shell has registered the app table (boot's first step, before the taskbar
-// mounts), and openApp then throws "Unknown app". The taskbar is the signal.
+await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
+// Background requests can keep networkidle pending after the shell is ready.
+// Wait for the taskbar instead: it mounts after the app table is registered.
 await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
 await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 

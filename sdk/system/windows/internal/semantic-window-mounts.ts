@@ -312,7 +312,10 @@ export function createSemanticWindowMounts(
     if (manifest.sheet && manifest.sheet.lifecycle !== "mounted")
       throw new Error("Sheet parent is not mounted");
     composition.admission.admitWindow(admissionRequest(manifest));
-    const key = cacheKey(manifest);
+    // A prebuilt Form keeps its exact identity. Its instanceKey can still
+    // identify a document inode, but must not substitute a cached window
+    // (or share that window's lifetime with another run).
+    const key = existingWindow ? null : cacheKey(manifest);
     if (key) {
       const existing = cache.get(key);
       if (existing) {
@@ -321,7 +324,6 @@ export function createSemanticWindowMounts(
         existing.dispose();
       }
     }
-    if (existingWindow && key) throw new Error("An existing window cannot use a mount cache key");
     const create = () => createWindow(manifest, processScope, existingWindow);
     return key ? cache.mount(key, create) : cache.run(create);
   };

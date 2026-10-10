@@ -8,6 +8,11 @@ on:
   push:
     branches:
       - main
+    # The catalog rebuild's follow-up commit needs no browser/emulator gate.
+    # This avoids allocating even the `changes` filter runner for that push.
+    paths-ignore:
+      - blog/feed.xml
+      - apps/help/sdk-index.json
 
 permissions:
   contents: read

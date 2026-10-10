@@ -71,6 +71,7 @@ export interface NormalWindowPresentationRequest {
   readonly exactInitialSize: boolean;
   readonly aspectBody: boolean;
   readonly center: boolean;
+  readonly defaultRightInset: WindowManifest["defaultRightInset"];
   readonly geometryKey: string | null;
   readonly modal: boolean;
   readonly sheet: Window | null;
@@ -190,6 +191,7 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
     exactInitialSize: manifest.exactInitialSize === true,
     aspectBody: !!manifest.aspectBody,
     center: manifest.center === true,
+    defaultRightInset: manifest.defaultRightInset,
     geometryKey: manifest.rememberGeom === false ? null : cacheKey(manifest),
   });
 }
@@ -238,6 +240,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "width",
   "height",
   "center",
+  "defaultRightInset",
   "startClosed",
   "userClosed",
   "group",

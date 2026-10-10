@@ -30,6 +30,12 @@ on:
     branches:
       - main
       - wrench-integration
+    # rebuild-catalogs.yml commits only these generated files after a merge.
+    # The merge itself already ran CI; skip the follow-up push when it contains
+    # no source changes. PR checks above are unaffected.
+    paths-ignore:
+      - blog/feed.xml
+      - apps/help/sdk-index.json
 
 permissions:
   contents: read

@@ -309,6 +309,8 @@ export function create() {
           minHeight: "content",
           width: 240,
           height: 420,
+          // Two default desktop-icon columns occupy the right edge.
+          defaultRightInset: 260,
           onClose: () => hide(),
         },
         (window) =>

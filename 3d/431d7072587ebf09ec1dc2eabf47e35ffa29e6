@@ -1,0 +1,53 @@
+sdk/system/urls.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 156-157
+sdk/system/files/internal/file-opener.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 15,260-261
+apps/surf/help.md
+  s_d1df4a5710a29f::t_2b4eb185f03403 14-15,18-20
+  s_d1df4a5710a29f::t_8a39a8dfc23a7c 21
+apps/wine/wine-worker-shell.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 37,1184
+sdk/gui/styled-text.test.ts
+  s_d1df4a5710a29f::t_ec3c83bebe6f11 6,235-240
+  s_d1df4a5710a29f::t_4b18ca1d8a53cf 241-243
+sdk/gui/internal/widgets/link.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 3,6,9-10
+apps/surf/manifest.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 11,25
+  s_d1df4a5710a29f::t_b3ef80dc487c5f 10
+sdk/platform/renderer/dom/rich-text.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 747
+  s_d1df4a5710a29f::t_02d1004b493b26 1078,1081-1084
+  s_d1df4a5710a29f::t_3d2081c211f8c3 64,1066-1067,1069-1071,1075-1077,1079-1080
+blog/2026-10-10-surf-addresses-stay-in-yore.md
+  s_d1df4a5710a29f::t_961552ed6403e2 33-36
+  s_d1df4a5710a29f::t_526bc60a790e31 1-32,37-56
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d1df4a5710a29f::t_02d1004b493b26 4770-4772
+  s_d1df4a5710a29f::t_add6e6dc381555 4765-4769,4773-4780,4783-4785
+apps/surf/store.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 37-42,44-45
+  s_d1df4a5710a29f::t_1fb8065cc371b3 43
+apps/surf/address.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 1-60
+apps/surf/view.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 2,11,58,69,150,157,211-212,218,238,410,565
+apps/surf/address.test.ts
+  s_d1df4a5710a29f::t_003109325ae50a 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d431d7072587ebf09ec1dc2eabf47e35ffa29e6",
+  "prompts": {},
+  "sessions": {
+    "s_d1df4a5710a29f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12621-2d72-7df2-9232-ff152446f2f2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

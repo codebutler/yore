@@ -471,7 +471,7 @@ accessibility, or full desktop completion.
 
 [PR #1577](https://github.com/codebutler/pc/pull/1577) removes standalone Teapot
 from the catalog. The 92-entry inventory is rebaselined at
-`9a058116c956f9840df156b8fbff8323bee3af4c`, and `--verify-baseline` reproduces
+`687b1bd54f134d3814d2ccd98f892459baea4b13`, and `--verify-baseline` reproduces
 that source snapshot. Earlier review records remain in git history.
 Wrench's example embeds the model as OBJ and uses the public TypeScript
 `MeshView`; its worker uses the shared browser/native WebGL surface transport.

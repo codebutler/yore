@@ -1,0 +1,70 @@
+version: 10
+project:
+  name: Contacts
+  description: "A library: its Contacts class keeps an address book any project can import."
+  startup: f_try
+forms:
+  - id: f_try
+    form:
+      name: Try
+      text: Contacts (library)
+      width: 280
+      height: 200
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_cards
+        type: ListView
+        name: cards
+        x: 10
+        y: 10
+        width: 260
+        height: 180
+        tabIndex: 0
+        props: {}
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+
+      // Run the library on its own: it lists what Contacts knows.
+      class Try is Form {
+        formLoad(e as FormLoadEvent) {
+          cards.options = Contacts.all.map {|c| Contacts.card(c) }.toList
+        }
+      }
+modules:
+  - id: m_contacts
+    name: Contacts
+    code: |
+      import "std/json" for JSON
+      import "system/files" for Files
+
+      // A small address book, as a library. Any project uses it with one line:
+      //   import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+      // What a library exports is its modules' classes; its form (Try) is only for
+      // running it on its own.
+      class Contacts {
+        static file { "/Home/Documents/Contacts.json" }
+
+        static all {
+          if (__all == null) __all = Files.exists(file) ? JSON.parse(Files.readText(file)) : []
+          return __all
+        }
+
+        static add(name, phone) {
+          all.add({"name": name, "phone": phone})
+          Files.writeText(file, JSON.stringify(all))
+        }
+
+        // Everyone whose name has text in it, any case.
+        static matching(text) {
+          var needle = lower(text)
+          return all.where {|c| lower(c["name"]).contains(needle) }.toList
+        }
+
+        static card(contact) { "%(contact["name"]) — %(contact["phone"])" }
+
+        static lower(text) {
+          return text.bytes.map {|b| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
+        }
+      }

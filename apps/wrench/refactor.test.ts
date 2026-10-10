@@ -32,7 +32,9 @@ beforeAll(async () => {
     APP_TABLE as AppsRegistry,
   );
   addressBook = parseProject(
-    await Bun.file(join(import.meta.dir, "samples", "address-book.wrench")).text(),
+    await Bun.file(
+      join(import.meta.dir, "../../test-fixtures/wrench", "address-book.wrench"),
+    ).text(),
   );
 });
 
@@ -230,7 +232,9 @@ describe("two peers (YoreLink)", () => {
 describe("UserControls (F15.2)", () => {
   test("renaming one retypes every placed instance; one undo restores all", async () => {
     const starRating = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "star-rating.wrench"),
+      ).text(),
     );
     const { project, linked, codeOf } = workspace(starRating);
     const rating = project.storeOf("u_rating")!;
@@ -253,7 +257,9 @@ describe("UserControls (F15.2)", () => {
 
   test("add and remove: a design tab, a store, and the instances left as placeholders", async () => {
     const starRating = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "star-rating.wrench"),
+      ).text(),
     );
     const { project } = workspace(starRating);
     const id = project.addUserControl();
@@ -299,7 +305,9 @@ describe("UserControls (F15.2)", () => {
 
   test("the Toolbox places one at its surface's size, named after it", async () => {
     const starRating = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "star-rating.wrench"),
+      ).text(),
     );
     const { project } = workspace(starRating);
     const form = project.storeOf("f_1")!;
@@ -328,7 +336,9 @@ describe("UserControls (F15.2)", () => {
   test("an edit to a form keeps the project's control registry", async () => {
     const { projectControls } = await import("../../sdk/wren/runtime/controls/project-controls.ts");
     const starRating = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "star-rating.wrench"),
+      ).text(),
     );
     const { project } = workspace(starRating);
     const before = projectControls(project.project.get());
@@ -342,7 +352,9 @@ describe("UserControls (F15.2)", () => {
 
   test("the surface's Exposed and Raises rows edit its public face, refusing what cannot be", async () => {
     const starRating = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "star-rating.wrench"),
+      ).text(),
     );
     const { project } = workspace(starRating);
     const rating = project.storeOf("u_rating")!;

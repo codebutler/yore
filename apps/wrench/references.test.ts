@@ -28,7 +28,15 @@ beforeAll(async () => {
 });
 
 async function sample(file: string): Promise<ProjectDoc> {
-  return parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+  return parseProject(
+    await Bun.file(
+      join(
+        import.meta.dir,
+        file === "address-book.wrench" ? "../../test-fixtures/wrench" : "samples",
+        file,
+      ),
+    ).text(),
+  );
 }
 
 function serviceFor(project: ProjectDoc): WrenLanguageService {

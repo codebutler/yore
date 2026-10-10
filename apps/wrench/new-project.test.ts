@@ -58,3 +58,18 @@ test("existingTiles puts folders first, picks projects and dims other files", ()
     ["notes.txt", false, true],
   ]);
 });
+
+test("examples separate runnable apps, code-only apps and reusable libraries", () => {
+  expect(
+    SAMPLES.filter((s) => s.category === "libraries")
+      .map((s) => s.title)
+      .sort(),
+  ).toEqual(["Contacts Library", "Review Controls"]);
+  expect(SAMPLES.filter((s) => s.category === "code").map((s) => s.title)).toEqual([
+    "Tasks (Code)",
+  ]);
+  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(32);
+  for (const entry of SAMPLES)
+    for (const file of Object.values(entry.libraries ?? {}))
+      expect(SAMPLES.find((s) => s.file === file)?.category).toBe("libraries");
+});

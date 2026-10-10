@@ -34,6 +34,11 @@ class Program {
   // Unload handlers (VB's End); a script stops where it is.
   static end()
 
+  // Opens a file in this program's document window, raising its existing
+  // window when it is already open. The request runs after the current
+  // handler returns. Only programs with a document form support this.
+  static openFile(path as String)
+
   // A resource embedded in the project, or a file beside it, by name: its
   // bytes as a String of bytes.
   static resource(name as String) as Bytes

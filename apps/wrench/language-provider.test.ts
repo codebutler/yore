@@ -70,7 +70,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   let p: ProjectDoc;
   let svc: WrenLanguageService;
   beforeAll(async () => {
-    p = await sample("address-book.wrench");
+    p = await fixture("address-book.wrench");
     svc = serviceFor(p);
   });
 
@@ -453,7 +453,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
   beforeAll(async () => {
     bill = await sample("bill-splitter.wrench");
     clock = await sample("analog-clock.wrench");
-    book = await sample("address-book.wrench");
+    book = await fixture("address-book.wrench");
     beat = await sample("beat-box.wrench");
   });
 
@@ -640,14 +640,14 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
   async function withLibrary(code?: (c: string) => string) {
     const { resolveLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
     const { libraryUnitId } = await import("./language-provider.ts");
-    let book = await sample("phone-book.wrench");
+    let book = await fixture("phone-book.wrench");
     if (code)
       book = {
         ...book,
         forms: book.forms.map((f) => ({ ...f, doc: { ...f.doc, code: code(f.doc.code) } })),
       };
     const libText = await Bun.file(
-      join(import.meta.dir, "samples", "contacts-library.wrench"),
+      join(import.meta.dir, "../../test-fixtures/wrench", "contacts-library.wrench"),
     ).text();
     const resolved = await resolveLibraries(book, "/Home/Documents/Phone Book.wrench", async (p) =>
       p === LIB ? libText : null,
@@ -696,7 +696,7 @@ describe("a form that places a library's UserControl (F15.5)", () => {
   async function withLibrary() {
     const { resolveLibraries, libraryUnitId } = await import("../../sdk/wren/runtime/libraries.ts");
     const { serializeProject } = await import("../../sdk/wren/runtime/project-model.ts");
-    const stars = await sample("star-rating.wrench");
+    const stars = await fixture("star-rating.wrench");
     const lib = { ...stars, forms: [], project: { ...stars.project, startup: "main" } };
     const p: ProjectDoc = {
       ...stars,
@@ -775,7 +775,7 @@ describe("a control whose type nothing provides (F15.1)", () => {
 
 describe("Star Rating: a UserControl (F15.2)", () => {
   test("its code is a unit; its controls are its members; a placed one is its class", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const svc = serviceFor(p);
     expect(svc.diagnostics("u_rating")).toEqual([]);
     expect(svc.diagnostics("f_1")).toEqual([]);
@@ -797,7 +797,7 @@ describe("Star Rating: a UserControl (F15.2)", () => {
 
 describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", () => {
   test("a form's send to one is private-member; the UserControl's own code is clean", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const form = p.forms[0]!;
     const peeking: ProjectDoc = {
       ...p,
@@ -839,7 +839,7 @@ describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", (
 
 describe("Star Rating: what a UserControl exposes (F15.3)", () => {
   test("its event's e is typed; raise and its forwarded property resolve", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const svc = serviceFor(p);
     // The form's handler: e.source is a Rating, e.value a Num.
     const value = cell(svc, p, "f_1", 'heard.text = "%(which): %(e.value)', "e.value");
@@ -856,7 +856,7 @@ describe("Star Rating: what a UserControl exposes (F15.3)", () => {
 
   test("an unannotated pair is a hint; a forward to a control that is gone, a warning", async () => {
     const { userControlProblems } = await import("./language-provider.ts");
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const u = p.userControls[0]!;
     const broken = {
       ...p,
@@ -892,7 +892,7 @@ describe("Records (F16 § 3): the project's Todo in Todo (Code)", () => {
   let p: ProjectDoc;
   let svc: WrenLanguageService;
   beforeAll(async () => {
-    p = await sample("todo-code.wrench");
+    p = await fixture("todo-code.wrench");
     svc = serviceFor(p);
   });
 
@@ -929,3 +929,9 @@ describe("Records (F16 § 3): the project's Todo in Todo (Code)", () => {
     ]);
   });
 });
+
+async function fixture(file: string): Promise<ProjectDoc> {
+  return parseProject(
+    await Bun.file(join(import.meta.dir, "../../test-fixtures/wrench", file)).text(),
+  );
+}

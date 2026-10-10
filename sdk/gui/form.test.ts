@@ -2,12 +2,30 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { Form } from "./form.ts";
-import { setWindowPresenter, type WindowShowRequest } from "./internal/window-presenter.ts";
+import {
+  setWindowPresenter,
+  windowsKeptOpen,
+  type WindowShowRequest,
+} from "./internal/window-presenter.ts";
 import type { Window } from "./internal/widgets/window.ts";
 
 const shown: [Window, WindowShowRequest][] = [];
 setWindowPresenter({ present: (win, request) => void shown.push([win, request]) });
 afterEach(() => void (shown.length = 0));
+
+test("a code-built form keeps its program alive and closes when that lifetime ends", () => {
+  const lifetime = new AbortController();
+  const form = new Form().show(null, lifetime.signal);
+  expect(windowsKeptOpen(lifetime.signal)).toBe(1);
+  form.close();
+  expect(windowsKeptOpen(lifetime.signal)).toBe(0);
+  const next = new Form().show(null, lifetime.signal);
+  expect(windowsKeptOpen(lifetime.signal)).toBe(1);
+  lifetime.abort();
+  expect(windowsKeptOpen(lifetime.signal)).toBe(0);
+  expect(() => next.show()).toThrow("closed");
+  expect(() => new Form().show(null, lifetime.signal)).toThrow("has ended");
+});
 
 test("Load runs once, with its argument; close runs Unload and ends the form", () => {
   const seen: string[] = [];

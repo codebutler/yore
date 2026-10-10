@@ -1,7 +1,7 @@
 version: 10
 project:
   name: Review Controls
-  description: "A Controls pack: Rating and Scale, for any project's Toolbox."
+  description: Reusable Rating, Scale and slotted Card controls, used by Dinner Review.
   startup: f_try
 forms:
   - id: f_try
@@ -214,4 +214,36 @@ userControls:
           amount.text = "%(n)"
           raise("Changed", {"value": n})
         }
+      }
+  - id: u_card
+    control:
+      name: Card
+      width: 328
+      height: 132
+      exposed:
+        - name: title
+          control: c_frame
+          prop: title
+      icon: flag
+      slots:
+        - name: body
+          control: c_frame
+    controls:
+      - id: c_frame
+        type: Frame
+        name: box
+        x: 0
+        y: 0
+        width: 328
+        height: 132
+        tabIndex: 0
+        props:
+          heightSizing: fill
+          title: Title
+          widthSizing: fill
+    code: |
+      // A titled card: its title is a property the form sets, and its frame is
+      // a slot. The controls a form places in it are the form's own: its
+      // names, its handlers. The card only draws them inside its frame.
+      class Card is UserControl {
       }

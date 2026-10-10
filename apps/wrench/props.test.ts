@@ -14,13 +14,31 @@ import {
   NEW_HANDLER,
   PropertyEditError,
   applyPropertyEdit,
+  applyTrayEdit,
   defaultsFor,
   sectionsFor,
   sectionsSignature,
   specsFor,
   typeToEditKey,
+  traySpecsFor,
   valuesFor,
 } from "./props.ts";
+
+test("Store Of offers the project's Records and accepts a selected Record", () => {
+  const form = blankForm();
+  const item = { id: "t_store", kind: "Store", name: "items", of: "", props: {} };
+  const spec = traySpecsFor(form, item, ["Todo", "Contact"]).find((row) => row.key === "of");
+  expect(spec?.kind).toBe("enum");
+  expect(spec?.options).toEqual([
+    { value: "", label: "(Choose Record)" },
+    { value: "Todo", label: "Todo" },
+    { value: "Contact", label: "Contact" },
+  ]);
+  const doc = { ...form, tray: [item] };
+  expect(applyTrayEdit(doc, item, "of", "Todo", "commit", ["Todo", "Contact"]).tray?.[0]?.of).toBe(
+    "Todo",
+  );
+});
 
 function doc(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });

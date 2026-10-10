@@ -386,6 +386,24 @@ test("a connected tab joins its panel when selected and sits on the rule when no
   expect(strip.layout.overflowX).toBeUndefined();
 });
 
+test("a bottom connected tab joins the page above it", () => {
+  const panel = resolveWidgetStyle({}, { recipe: "tab-panel-bottom" });
+  const strip = resolveWidgetStyle({}, { recipe: "tabs-connected-bottom" });
+  const plain = resolveWidgetStyle({}, { recipe: "tab-connected-bottom" });
+  const selected = resolveWidgetStyle(
+    {},
+    { recipe: "tab-connected-bottom" },
+    { semanticSelected: true },
+  );
+  expect(panel.paint.borderTop?.width).toBe(1);
+  expect(panel.paint.borderBottom?.width).toBe(0);
+  expect(strip.paint.borderTop).toEqual(panel.paint.borderTop);
+  expect(plain.paint.borderTop?.width).toBe(0);
+  expect(selected.layout.margin?.top).toBe(-1);
+  expect(selected.paint.borderTop).toMatchObject({ width: 1, color: { token: "window" } });
+  expect(selected.paint.borderBottom).toEqual(panel.paint.borderTop);
+});
+
 test("an icon menu button draws the corner caret unless it opts out", () => {
   expect(drawsMenuCaret("tool-button", "menu", true)).toBe(true);
   expect(drawsMenuCaret("tool-button", "menu", true, "none")).toBe(false);

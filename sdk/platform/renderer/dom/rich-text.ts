@@ -86,6 +86,7 @@ import { richTextColorAttribute } from "../rich-text-color-value.ts";
 //    Page's word/character counts and its Butler awareness payload have always
 //    been computed from.
 
+import { openLink } from "../../link-opener.ts";
 import { buildOffsetMap, type OffsetMap, type OffsetNode } from "../../text-offsets.ts";
 import {
   keySampleFrom,
@@ -1475,7 +1476,7 @@ export class RichTextSurface {
     }
     if (existing) {
       existing.setAttribute("href", link.href);
-      existing.setAttribute("target", "_blank");
+      existing.removeAttribute("target");
       existing.setAttribute("rel", "noopener noreferrer");
       const text = link.text;
       if (text && text !== existing.textContent) existing.textContent = text;
@@ -1483,7 +1484,6 @@ export class RichTextSurface {
     }
     const a = document.createElement("a");
     a.href = link.href;
-    a.setAttribute("target", "_blank");
     a.setAttribute("rel", "noopener noreferrer");
     a.textContent = link.text ?? link.href;
     this.insertBrowserInline(a.outerHTML, r);
@@ -1924,19 +1924,25 @@ export class RichTextSurface {
     return () => this.geometryHandlers.delete(fn);
   }
 
-  /** An `<a href>` click. `true` consumes it (the browser navigation and any
-   *  embed handling are both suppressed). */
+  /** An `<a href>` activation. `true` consumes it; otherwise the desktop
+   *  link handler opens it. Native navigation and embed handling are suppressed. */
   onLinkClick(fn: (href: string) => boolean): Dispose {
-    return this.listen(this.editor, "click", (evt) => {
-      const target = (evt as MouseEvent).target as HTMLElement | null;
+    const activate = (evt: Event) => {
+      if (evt.type === "auxclick" && (evt as MouseEvent).button !== 1) return;
+      const target = evt.target as HTMLElement | null;
       const anchor = target?.closest("a[href]");
       if (!anchor) return;
       const href = anchor.getAttribute("href")!;
-      if (fn(href)) {
-        evt.preventDefault();
-        evt.stopImmediatePropagation();
-      }
-    });
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+      if (!fn(href)) openLink(href);
+    };
+    const offClick = this.listen(this.editor, "click", activate);
+    const offAux = this.listen(this.editor, "auxclick", activate);
+    return () => {
+      offClick();
+      offAux();
+    };
   }
 
   /** The flat offset of the caret position under a client point, or null

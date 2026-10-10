@@ -344,6 +344,39 @@ test("manifest changes require an exact source review and reject later drift", (
   );
 });
 
+test("a manifest-only review admits its exact change and rejects stale or empty reviews", () => {
+  const fixture = reviewedDriftFixture();
+  const before = fixture.frozen.apps[0];
+  const after = fixture.current.apps[0];
+  after.evidence = [...before.evidence];
+  after.graph.typeOnlyEdges = before.graph.typeOnlyEdges;
+  fixture.appReview.evidence.added = [];
+  fixture.appReview.typeOnlyEdges.after = before.graph.typeOnlyEdges;
+  const source = {
+    path: before.manifest.path,
+    beforeSha256: before.manifest.sha256,
+    afterSha256: "c".repeat(64),
+  };
+  fixture.appReview.source = source;
+  after.manifest.sha256 = source.afterSha256;
+  fixture.options.baselineSourceHashes.set(source.path, source.beforeSha256);
+  fixture.options.currentSourceHashes.set(source.path, source.afterSha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
+
+  after.manifest.sha256 = "d".repeat(64);
+  fixture.options.currentSourceHashes.set(source.path, after.manifest.sha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toContain(
+    `${before.id}: manifest changed from frozen baseline`,
+  );
+
+  after.manifest.sha256 = before.manifest.sha256;
+  source.afterSha256 = before.manifest.sha256;
+  fixture.options.currentSourceHashes.set(source.path, source.afterSha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toContain(
+    `${before.id}: review ledger entry no longer describes dependency drift`,
+  );
+});
+
 test("a reviewed dependency delta can bind every changed source without wildcarding hashes", () => {
   const fixture = reviewedDriftFixture();
   const entry = fixture.appReview.source;

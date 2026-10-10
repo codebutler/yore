@@ -68,6 +68,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     readActivity: () => ({ music: null, game: null }),
     cb: {
       onSignOff: call("signoff"),
+      onOpenPrefs: call("prefs"),
       onOpenIm: call("im"),
       onOpenRoom: call("room"),
       onOpenJoinChat: call("join"),
@@ -108,8 +109,11 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   const join = nodes.find((node) => node.state.content.tooltip === "Join a Chat");
   renderer.emit(press(join!.id));
   expect(calls).toEqual(["im:alyx-key", "away:", "join:"]);
-  // Preferences moved to the titlebar menu (the toolbar rule).
-  expect(nodes.some((node) => node.state.content.tooltip === "Preferences")).toBe(false);
+  const prefs = nodes.find((node) => node.state.content.tooltip === "Preferences");
+  renderer.emit(press(prefs!.id));
+  renderer.emit({ type: "change", id: status!.id, value: "signout", checked: null });
+  expect(calls.slice(-2)).toEqual(["prefs:", "signoff:"]);
+  expect(nodes.some((node) => node.state.content.tooltip === "Sign Off")).toBe(false);
 
   view.dispose();
   view.dispose();

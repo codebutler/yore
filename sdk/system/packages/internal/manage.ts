@@ -1,5 +1,5 @@
-// Install/uninstall orchestration behind Packages and Wren's
-// Packages (hoisted from the panel's store): the row model comes from
+// Install/uninstall orchestration for the Packages panel and Wren's
+// Packages API (hoisted from the panel's store): the row model comes from
 // ./status.ts, and these operations drive the shared package seams
 // (ensurePackage / eject / trash / removeFiles) plus the #401
 // remove-while-running policy. The panel owns the confirm dialog and the

@@ -1,0 +1,35 @@
+sdk/wren/generated/gui/lists/IconGrid.ts
+  s_007b86be0a4067::t_51d06e46e5a378 34-39
+docs/wren/SIGNATURES.md
+  s_007b86be0a4067::t_51d06e46e5a378 1755
+sdk/gui/internal/widgets/icon-grid.ts
+  s_007b86be0a4067::t_cea4fe045d6db7 86-95,240
+  s_007b86be0a4067::t_407f3200b71034 180-181,228,234-239,241-246,260,374-377
+  s_007b86be0a4067::t_62fcc0ad6dcad0 226
+docs/wren/declarations/gui/lists.wren
+  s_007b86be0a4067::t_51d06e46e5a378 361-363
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_007b86be0a4067::t_e68ba2de0299d5 153,155
+  s_007b86be0a4067::t_29a2bba19d202c 142-152,156-161
+  s_007b86be0a4067::t_b34da139079397 154
+sdk/wren/generated/gui/lists/host.ts
+  s_007b86be0a4067::t_51d06e46e5a378 217-219
+apps/wrench/new-project-view.ts
+  s_007b86be0a4067::t_ce7cf42ee2dc37 28,147-154,157-164,172-177,343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d0a08646416d3206e982af8405f60cc0ea1fd41",
+  "prompts": {},
+  "sessions": {
+    "s_007b86be0a4067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12771-4608-76c0-82bf-b1909a8d3ede",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

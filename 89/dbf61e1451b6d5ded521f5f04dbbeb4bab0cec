@@ -1,0 +1,19 @@
+blog/2026-10-10-groove-opens-the-songbook.md
+  s_54b128866724fa::t_fa3e971029f3ca 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89dbf61e1451b6d5ded521f5f04dbbeb4bab0cec",
+  "prompts": {},
+  "sessions": {
+    "s_54b128866724fa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12630-8b6c-7200-9856-9014bf714efc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

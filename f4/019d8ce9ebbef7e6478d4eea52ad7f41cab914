@@ -1,0 +1,121 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_30c8b2a8628aa9::t_a7f8508b400f84 681,2275
+scripts/e2e/fixtures/canvas-host.mjs
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 9,306
+sdk/gui/internal/widgets/file-tile.ts
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 7,24,28,64,68,71,108
+docs/wren/SIGNATURES.md
+  s_30c8b2a8628aa9::t_222cdfb7063056 2301-2305,2312,2319-2324
+  s_30c8b2a8628aa9::t_c9bd656fcee6ee 2310-2311,2315-2317
+  s_30c8b2a8628aa9::t_031a095f28c122 2306-2307,2313
+  s_30c8b2a8628aa9::t_a597bef3d68db0 2308-2309,2314
+docs/wren/declarations/gui/pictures.wren
+  s_30c8b2a8628aa9::t_c9bd656fcee6ee 129-130,132-134,144,147-148,150-151
+  s_30c8b2a8628aa9::t_da02122c16658d 140,142-143
+  s_30c8b2a8628aa9::t_222cdfb7063056 6,16,104-108,111,114-117,136,153-154,156-157,159-160,162-163,165-166,168-169,171-172
+  s_30c8b2a8628aa9::t_a597bef3d68db0 123,126,141
+  s_30c8b2a8628aa9::t_031a095f28c122 118-121,135,138-139
+scripts/e2e/fixtures/raster-glyph.mjs
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 1,15,58
+shell/file-manager/folder-view.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 824,826
+sdk/platform/renderer/scene-layout.ts
+  s_30c8b2a8628aa9::t_1bf5a31835603a 449-450
+  s_30c8b2a8628aa9::t_a7f8508b400f84 451
+shell/run-dialog.ts
+  s_30c8b2a8628aa9::t_ec627e816b5b85 64
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 76,367
+apps/cam/view.ts
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 9,63
+sdk/wren/generated/gui/pictures/index.ts
+  s_30c8b2a8628aa9::t_222cdfb7063056 32
+shell/taskbar/task-buttons-instance.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 220,447,597
+shell/desktop/surface.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 10,219
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_30c8b2a8628aa9::t_222cdfb7063056 12-13,17-52,73-74,76,104-154
+  s_30c8b2a8628aa9::t_a597bef3d68db0 61-65,78-83
+  s_30c8b2a8628aa9::t_031a095f28c122 4,56-60,71,75,77
+  s_30c8b2a8628aa9::t_c9bd656fcee6ee 66-70,84-99
+shell/taskbar/quick-launch-instance.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 39,296
+shell/taskbar/start-menu-instance.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 13,372
+  s_30c8b2a8628aa9::t_193547f4576774 369
+sdk/platform/renderer/skia-icons.test.ts
+  s_30c8b2a8628aa9::t_9f35d7186e1ac1 4
+  s_30c8b2a8628aa9::t_68e1a8a4fa2b89 2,365
+  s_30c8b2a8628aa9::t_9790bae77b2535 319
+sdk/platform/renderer/skia-image-widget.test.ts
+  s_30c8b2a8628aa9::t_68e1a8a4fa2b89 3,30,265,295,310,324,357
+sdk/gui/internal/widgets/icon.test.ts
+  s_30c8b2a8628aa9::t_15ef7ee683ba5f 27,34,38-46
+  s_30c8b2a8628aa9::t_a25550811a145f 2,4-5,19-20
+  s_30c8b2a8628aa9::t_b5368e173a4122 24-26,28-33,35-37,47
+sdk/wren/generated/designer/Icon.ts
+  s_30c8b2a8628aa9::t_da02122c16658d 110,114-115
+  s_30c8b2a8628aa9::t_a597bef3d68db0 112
+  s_30c8b2a8628aa9::t_031a095f28c122 109,111,113,116-118
+  s_30c8b2a8628aa9::t_c9bd656fcee6ee 119-136
+scripts/migrate-icon-glyph.mjs
+  s_30c8b2a8628aa9::t_53693742150c0e 35
+  s_30c8b2a8628aa9::t_b93c0e34798c47 1-6,23-34,36-38,41,54-56,61-65,75-80
+  s_30c8b2a8628aa9::t_9f35d7186e1ac1 7-22,42-47,51-52,57-60,66-74
+  s_30c8b2a8628aa9::t_736bc1e2c4e06e 39-40,48-50,53
+sdk/gui/internal/widgets/file-tile.test.ts
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 3,8,10
+sdk/platform/renderer/skia-renderer.ts
+  s_30c8b2a8628aa9::t_a7f8508b400f84 659
+sdk/gui/internal/widgets/icon-grid.ts
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 8,287
+shell/file-manager/properties-window.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 169,193
+shell/file-manager/quick-look.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 183,201,229,471,481
+  s_30c8b2a8628aa9::t_ec627e816b5b85 78
+sdk/platform/renderer/skia-painter.ts
+  s_30c8b2a8628aa9::t_a7f8508b400f84 775,819,884
+scripts/e2e/retained-dom-renderer.mjs
+  s_30c8b2a8628aa9::t_9790bae77b2535 1614
+  s_30c8b2a8628aa9::t_1bf5a31835603a 1588
+sdk/gui/internal/widgets/icon.ts
+  s_30c8b2a8628aa9::t_55b035742992ab 76,85-86,88-91,95-96,98
+  s_30c8b2a8628aa9::t_f3be7af706fbcf 87
+  s_30c8b2a8628aa9::t_9f35d7186e1ac1 8-11
+  s_30c8b2a8628aa9::t_c83d947ea1a2c2 1-2,5,12-35,41-42,47-49,56-59,62-73,78-79,124-159
+  s_30c8b2a8628aa9::t_9790bae77b2535 61,80-84
+  s_30c8b2a8628aa9::t_15ef7ee683ba5f 97,99-117
+  s_30c8b2a8628aa9::t_f683b93a1a6cdc 92-94
+sdk/gui/pictures.ts
+  s_30c8b2a8628aa9::t_c83d947ea1a2c2 7,34-40
+sdk/gui/internal/widgets/tree.ts
+  s_30c8b2a8628aa9::t_de23d0dc67bbae 15,59,61,192
+sdk/wren/generated/gui/pictures/host.ts
+  s_30c8b2a8628aa9::t_031a095f28c122 72
+  s_30c8b2a8628aa9::t_c9bd656fcee6ee 77-80
+  s_30c8b2a8628aa9::t_222cdfb7063056 63,69-70,81-83,245,247-248,258
+  s_30c8b2a8628aa9::t_da02122c16658d 74
+shell/taskbar/tray-instance.ts
+  s_30c8b2a8628aa9::t_f19cdaaf6b7144 21,101
+blog/2026-10-10-one-icon-control.md
+  s_30c8b2a8628aa9::t_ca856e77fc732d 1-11,13-18,20-23,25,27-31,33-38,40-44,46,48-50,52,54-59,61-64
+sdk/gui/internal/fixtures/icon.ts
+  s_30c8b2a8628aa9::t_f5ce00761ea921 1,4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4019d8ce9ebbef7e6478d4eea52ad7f41cab914",
+  "prompts": {},
+  "sessions": {
+    "s_30c8b2a8628aa9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a127c1-dec3-75b1-afcb-86044fe10d09",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

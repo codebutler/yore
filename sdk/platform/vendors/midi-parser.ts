@@ -21,6 +21,7 @@ export interface MidiTrack {
 }
 
 export interface MidiFile {
+  readonly header?: { secondsToTicks(seconds: number): number };
   readonly tracks: MidiTrack[];
   readonly duration: number;
   readonly durationTicks?: number;

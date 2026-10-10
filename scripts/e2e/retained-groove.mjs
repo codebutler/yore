@@ -1,5 +1,4 @@
-// Real-input, persistence, identity, and visual proof for Groove's #950 migration.
-
+// Real-input MIDI editing, persistence, playback and all shipped-file coverage.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -9,77 +8,119 @@ const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
-const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
-
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.on("pageerror", (error) => errors.push(String(error?.stack || error)));
 try {
-  const user = `Retained Groove ${Date.now().toString(36)}`;
-  await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
+  await page.goto(`${base}/?user=Groove%20MIDI%20Test&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
-  const open = () =>
-    page.evaluate(() =>
-      import("/sdk/system/apps.ts").then((registry) => registry.openApp("groove")),
-    );
-  await open();
-
-  let win = page.locator('.yore-window[app="groove"]');
-  const toolbar = win.getByRole("toolbar");
-  await toolbar.waitFor();
-  assert.equal(await win.getByRole("button", { name: / step \d+$/ }).count(), 128);
-
-  const kick = win.getByRole("button", { name: "KICK step 1", exact: true });
-  await kick.evaluate((button) => (window.__retainedGrooveStep = button));
-  await kick.click();
-  assert.equal(await kick.getAttribute("aria-pressed"), "true");
-  assert.equal(await kick.evaluate((button) => button === window.__retainedGrooveStep), true);
-
-  const bpm = win.getByRole("spinbutton", { name: "BPM" });
-  assert.equal(await bpm.getAttribute("min"), "40");
-  assert.equal(await bpm.getAttribute("max"), "240");
-  await bpm.fill("999");
-  await bpm.press("Tab");
-  assert.equal(await bpm.inputValue(), "240");
-
-  const play = win.getByRole("button", { name: "Play or stop" });
-  await play.click();
-  assert.equal(await play.getAttribute("aria-pressed"), "true");
-  await page.waitForTimeout(180);
-  assert.match(await toolbar.textContent(), /\d+\/16/);
-  await play.click();
-  assert.equal(await play.getAttribute("aria-pressed"), "false");
-
-  await win.locator(".yore-titlebar").click({ position: { x: 240, y: 10 } });
-  await page.keyboard.press("Space");
-  assert.equal(await play.getAttribute("aria-pressed"), "true");
-  await page.keyboard.press("Space");
-  assert.equal(await play.getAttribute("aria-pressed"), "false");
-
-  await win.screenshot({ path: `${out}/pc-950-retained-groove.png` });
-  await win.locator(".yore-close").click();
-  await win.waitFor({ state: "hidden" });
-
-  await open();
-  win = page.locator('.yore-window[app="groove"]');
-  await win.getByRole("toolbar").waitFor();
+  await page.waitForSelector("#yore-taskbar", { timeout: 30_000 });
+  await page.evaluate(async () => {
+    await (await import("/sdk/system/apps.ts")).openApp("groove");
+  });
+  const open = (path) =>
+    page.evaluate(async (path) => {
+      const app = await (await import("/sdk/system/apps.ts")).loadAppModule("groove");
+      await app.openFile({ path });
+    }, path);
+  const closeLast = () =>
+    page.evaluate(async () => {
+      const apps = await import("/sdk/system/apps.ts");
+      const wins = apps.appWindows("groove");
+      await (await import("/sdk/system/windows.ts")).closeWindow(wins[wins.length - 1]);
+    });
+  const shipped = await page.evaluate(async () => {
+    const manifest = await (await fetch("/music/manifest.json")).json();
+    const files = await import("/sdk/system/files.ts");
+    const blob = await (await fetch("/music/tetris-theme-a.mid")).blob();
+    await files.write("/Home/Music/Tetris test.mid", { type: "music", blob });
+    return [
+      ...manifest.map((row) => `/Home/Music/${row.title}.mid`),
+      "/Home/Music/Tetris test.mid",
+    ];
+  });
+  for (const path of shipped) {
+    await open(path);
+    const win = page.locator('.yore-window[app="groove"]').last();
+    await win.getByLabel("Piano roll", { exact: true }).waitFor();
+    assert.ok((await win.getByRole("button", { name: /CH \d+ ·/ }).count()) > 0, path);
+    await closeLast();
+  }
+  const path = "/Home/Music/Groove edit test.mid";
+  await page.evaluate(async (path) => {
+    const files = await import("/sdk/system/files.ts");
+    const blob = await (await fetch("/music/my-immortal.mid")).blob();
+    await files.write(path, { type: "music", blob });
+  }, path);
+  await open(path);
+  let win = page.locator('.yore-window[app="groove"]').last();
+  const canvas = win.getByLabel("Piano roll", { exact: true });
+  const bounds = await canvas.boundingBox();
+  assert.ok(bounds);
+  const point = (x, y) => ({
+    x: bounds.x + (x / 960) * bounds.width,
+    y: bounds.y + (y / 456) * bounds.height,
+  });
+  const start = point(68, 246);
+  await page.mouse.click(start.x, start.y);
   assert.equal(
-    await win
-      .getByRole("button", { name: "KICK step 1", exact: true })
-      .getAttribute("aria-pressed"),
-    "true",
+    await win.getByRole("spinbutton", { name: "Pitch", exact: true }).inputValue(),
+    "61",
   );
-  assert.equal(await win.getByRole("spinbutton", { name: "BPM" }).inputValue(), "240");
-  await win.getByRole("button", { name: "CLEAR", exact: true }).click();
-  assert.equal(await win.locator('button[aria-label*=" step "][aria-pressed="true"]').count(), 0);
-
-  await win.locator(".yore-close").click();
-  await win.waitFor({ state: "hidden" });
+  const velocity = win.getByRole("spinbutton", { name: "Velocity", exact: true });
+  await velocity.fill("64");
+  await velocity.press("Tab");
+  const moved = point(124.5, 234);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(moved.x, moved.y);
+  await page.mouse.up();
+  assert.equal(
+    await win.getByRole("spinbutton", { name: "Pitch", exact: true }).inputValue(),
+    "62",
+  );
+  assert.equal(
+    await win.getByRole("spinbutton", { name: "Start beat", exact: true }).inputValue(),
+    "2",
+  );
+  await page.keyboard.press("ControlOrMeta+z");
+  const read = () =>
+    page.evaluate(async (path) => {
+      const f = await import("/sdk/system/files.ts");
+      const m = await import("/apps/groove/midi-file.ts");
+      const song = m.parseSong(new Uint8Array(await (await f.readBlob(path)).arrayBuffer()));
+      return { note: m.lanes(song)[0].notes[0], tempos: m.tempoMap(song).length };
+    }, path);
+  await closeLast(); // the document close awaits its save funnel
+  const saved = await read();
+  assert.equal(saved.note.pitch, 61);
+  assert.equal(saved.note.tick, 0);
+  assert.equal(saved.note.velocity, 64);
+  assert.equal(saved.tempos, 157);
+  await open(path);
+  win = page.locator('.yore-window[app="groove"]').last();
+  const play = win.getByRole("button", { name: "Play or pause", exact: true });
+  await play.click();
+  await page.waitForFunction(
+    () => {
+      const roots = [document];
+      for (const root of roots)
+        for (const e of root.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
+      return roots.some((root) =>
+        root.querySelector('[aria-label="Play or pause"][aria-pressed="true"]'),
+      );
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  await win.getByRole("button", { name: "Stop and rewind", exact: true }).click();
+  assert.equal(await play.getAttribute("aria-pressed"), "false");
+  await win.screenshot({ path: `${out}/pc-groove-midi-editor.png` });
+  await closeLast();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS Groove retained toolbar, steps, transport, identity, persistence, and disposal",
+    "PASS all 15 shipped MIDIs open; note selection, velocity, drag, undo, save/reopen, tempo preservation, playback and disposal",
   );
-  console.log(`SHOT ${out}/pc-950-retained-groove.png`);
 } finally {
   await browser.close();
 }

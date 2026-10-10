@@ -36,7 +36,7 @@ export interface QuickLaunchDependencies {
 }
 import {
   Box,
-  Glyph,
+  Icon,
   accentColor,
   computed,
   each,
@@ -293,7 +293,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       const glyph = bindWidget(() => {
         const spec = model.resolved.get()?.glyph;
         if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
-        return new Glyph(spec, {
+        return new Icon(spec, {
           box: glyphSize,
           icon: glyphSize,
           overlay: 9,

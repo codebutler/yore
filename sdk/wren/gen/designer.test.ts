@@ -54,7 +54,6 @@ describe("designer metadata", () => {
       "FolderList",
       "FormRow",
       "Frame",
-      "Glyph",
       "Icon",
       "IconGrid",
       "Image",

@@ -16,10 +16,9 @@ import {
 import { openMenu } from "../../sdk/gui/menu.ts";
 import type { Menu } from "../../sdk/gui/toolkit.ts";
 import {
-  Icon,
   Box,
   Canvas,
-  Glyph,
+  Icon,
   accentColor,
   computed,
   each,
@@ -99,7 +98,7 @@ export function createTrayInstance({
       }
       const icon = source.get();
       if (typeof icon === "string") return new Icon(icon).w(size).h(size);
-      return new Glyph(null, { box: size, icon: size }).w(size).h(size);
+      return new Icon(null, { box: size, icon: size }).w(size).h(size);
     })
       .inlineFlex()
       .items("center")

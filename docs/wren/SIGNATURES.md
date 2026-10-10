@@ -2296,32 +2296,32 @@ A surface a program draws on, one frame at a time.
 - `onUpdate(_)` → `gui/pictures.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 - `onPointerLockChange(_)` → `gui/pictures.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
 
-## Glyph (class is Widget, import "gui/pictures")
-
-A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.
-
-- `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `iconName` (Wren) — `iconName as String`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `glyphMetrics(_)` → `gui/pictures.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
-- `iconName(_)` → `gui/pictures.Glyph.iconName` — `iconName(name as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `getIconName()` → `gui/pictures.Glyph.getIconName` — `getIconName() as String`. The icon's name when the picture is a plain `px-` icon, else "".
-- `spec()` → `gui/pictures.Glyph.spec` — `spec()`. Shows another picture (null: none).
-- `spec(_)` → `gui/pictures.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
-- `inheritForeground()` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
-- `inheritForeground(_)` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground(value as Bool)`. Tints a monochrome icon in the text colour around it.
-- `syncing(_)` → `gui/pictures.Glyph.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
-
 ## Icon (class is Widget, import "gui/pictures")
 
-A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
+A desktop icon. A name alone makes a small symbol tinted in the text colour; a spec with metrics makes a file or app picture with composites and badges.
 
-- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
-- `static new(_)` (Wren) — `new(name as String)`. Makes an icon showing the glyph `name` (a star when none is given).
-- `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows another glyph.
+- `static new()` (Wren) — `new()`. A small named icon by default; `options` selects a composed picture.
+- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A small named icon by default; `options` selects a composed picture.
+- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as IconOptions)`. A small named icon by default; `options` selects a composed picture.
+- `name` (Wren) — `name as String`. Shows a small text-coloured icon by name.
+- `name=(_)` (Wren) — `name=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows a small text-coloured icon by name.
+- `iconName` (Wren) — `iconName as String`. The named icon in either look (setting it replaces a composite picture).
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `look` (Wren) — `look as "symbol" or "picture"`. Draws a text-coloured symbol or a composed file/app picture.
+- `look=(_)` (Wren) — `look=(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
+- `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows a small text-coloured icon by name.
+- `getName()` → `gui/pictures.Icon.getName` — `getName() as String`. The small icon's name ("" when showing a composed picture).
+- `iconName(_)` → `gui/pictures.Icon.iconName` — `iconName(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `getIconName()` → `gui/pictures.Icon.getIconName` — `getIconName() as String`. The icon's name when its picture is a plain named icon, else "".
+- `look(_)` → `gui/pictures.Icon.look` — `look(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
+- `getLook()` → `gui/pictures.Icon.getLook` — `getLook() as "symbol" or "picture"`. Whether this is a small symbol or a composed picture.
 - `bindName(_)` (Wren) — `bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `name()` that follows a signal.
+- `metrics(_)` → `gui/pictures.Icon.metrics` — `metrics(value as IconMetrics)`. Sets the sizes of a composed icon.
+- `spec()` → `gui/pictures.Icon.spec` — `spec()`. Shows an icon, image or composite picture (null: none).
+- `spec(_)` → `gui/pictures.Icon.spec` — `spec(value as String or GlyphComposite)`. Shows an icon, image or composite picture (null: none).
+- `inheritForeground()` → `gui/pictures.Icon.inheritForeground` — `inheritForeground()`. Tints the main symbol in the surrounding text colour.
+- `inheritForeground(_)` → `gui/pictures.Icon.inheritForeground` — `inheritForeground(value as Bool)`. Tints the main symbol in the surrounding text colour.
+- `syncing(_)` → `gui/pictures.Icon.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
 
 ## Image (class is Widget, import "gui/pictures")
 

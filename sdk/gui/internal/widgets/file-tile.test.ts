@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { type FileTile, makeFileTile } from "./file-tile.ts";
-import { Glyph } from "./glyph.ts";
+import { Icon } from "./icon.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 
 function parts(tile: FileTile) {
   const [glyph, label] = tile.childNodes;
-  expect(glyph).toBeInstanceOf(Glyph);
+  expect(glyph).toBeInstanceOf(Icon);
   expect(label).toBeInstanceOf(IconGridLabel);
-  return { glyph: (glyph as Glyph).snapshot().state, label: (label as IconGridLabel).snapshot() };
+  return { glyph: (glyph as Icon).snapshot().state, label: (label as IconGridLabel).snapshot() };
 }
 
 test("FileTile draws the icon-view glyph over the file's name", () => {

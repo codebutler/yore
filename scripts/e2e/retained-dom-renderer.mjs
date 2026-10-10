@@ -1585,7 +1585,7 @@ try {
   await disposeCanvasFixtureOwner(page);
   await page.evaluate(async () => {
     const { compositeGlyphFixture, compositeGlyphGeometry } =
-      await import("/sdk/gui/internal/fixtures/glyph.ts");
+      await import("/sdk/gui/internal/fixtures/icon.ts");
     const { createDomUiEnvironment } =
       await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
     const host = document.createElement("div");
@@ -1611,7 +1611,7 @@ try {
           if (Math.abs(actual[key] - expected[key]) > 1 / 32)
             throw new Error(`Glyph ${expected.role} ${key}: ${actual[key]}`);
       }
-      glyph.glyphMetrics({ box: 40, icon: 32, inside: 0, overlay: 8, overlayOffset: 1 });
+      glyph.metrics({ box: 40, icon: 32, inside: 0, overlay: 8, overlayOffset: 1 });
       glyph.flush();
       const updated = parent.getBoundingClientRect();
       const overlay = parent.querySelector(".yore-glyph-overlay").getBoundingClientRect();

@@ -4,7 +4,7 @@
 // placed by `IconGrid.fileTile`. Resolving the glyph and the badges from a file is the
 // caller's (it needs the file system); the tile only draws them.
 
-import { Glyph, type GlyphSpec } from "./glyph.ts";
+import { Icon, type IconSpec } from "./icon.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
 import { Text } from "./text.ts";
 import { foregroundColor } from "./widget.ts";
@@ -21,11 +21,11 @@ export interface FileTileBadges {
 
 export type FileTileSync = "up" | "down" | null;
 
-let make: (title: string, spec: GlyphSpec | null, badges: FileTileBadges) => FileTile;
+let make: (title: string, spec: IconSpec | null, badges: FileTileBadges) => FileTile;
 /** Internal (IconGrid): makes a tile. */
 export function makeFileTile(
   title: string,
-  spec: GlyphSpec | null,
+  spec: IconSpec | null,
   badges: FileTileBadges,
 ): FileTile {
   return make(title, spec, badges);
@@ -61,14 +61,14 @@ export class FileTile extends Text {
     make = (title, spec, badges) => new FileTile(title, spec, badges);
     commitRename = (tile, commit) => commitIconGridLabelRename(tile.#label, commit);
   }
-  readonly #glyph: Glyph;
+  readonly #glyph: Icon;
   readonly #label: IconGridLabel;
 
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
-  private constructor(title: string, spec: GlyphSpec | null, badges: FileTileBadges) {
+  private constructor(title: string, spec: IconSpec | null, badges: FileTileBadges) {
     super();
     this.style("inline");
-    this.#glyph = new Glyph(spec ?? "px-file", {
+    this.#glyph = new Icon(spec ?? "px-file", {
       box: 28,
       icon: 24,
       overlay: 12,
@@ -105,7 +105,7 @@ export class FileTile extends Text {
   }
 
   /** A better glyph, once the file's content type is known. */
-  spec(value: GlyphSpec | null): this {
+  spec(value: IconSpec | null): this {
     this.#glyph.spec(value);
     return this;
   }

@@ -772,7 +772,7 @@ export class SkiaPainter {
           }
           if (node.kind === "icon" && node.state.content.icon)
             this.#icons.draw(canvas, node.state.content.icon, content, foreground);
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
             for (const layer of glyphIconLayers(glyph, content)) {
@@ -816,7 +816,7 @@ export class SkiaPainter {
           }
           if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
             this.paintMirror?.(canvas, id, content);
-          const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
+          const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
@@ -881,7 +881,7 @@ export class SkiaPainter {
               content,
               (error) => this.vectorTextFailed(id, error),
             );
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
               paint.setColor(this.#color({ token: "window" }, foreground));

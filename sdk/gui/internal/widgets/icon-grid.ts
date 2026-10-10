@@ -5,7 +5,7 @@ import type { PaintState, WidgetEventResponse } from "../../../platform/renderer
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { type FileTile, type FileTileBadges, makeFileTile } from "./file-tile.ts";
-import type { GlyphSpec } from "./glyph.ts";
+import type { IconSpec } from "./icon.ts";
 import { Icon } from "./icon.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 import { Text } from "./text.ts";
@@ -284,7 +284,7 @@ export class IconGrid extends Widget {
   /** Adds a file's tile — its `glyph` (a plain file's when null) over its
    *  name, with the alias, shared and syncing badges — and returns it (to
    *  update its badges, give it a better glyph, or rename it). */
-  fileTile(opts: IconGridFileTileOptions, glyph: GlyphSpec | null = null): FileTile {
+  fileTile(opts: IconGridFileTileOptions, glyph: IconSpec | null = null): FileTile {
     const tile = makeFileTile(opts.title, glyph, opts);
     this.tile(tile, opts);
     return tile;

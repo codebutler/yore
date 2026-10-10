@@ -12,8 +12,7 @@ import {
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Icon } from "./icon.ts";
-import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
+import { Icon, type IconComposite, type IconName } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
 import {
@@ -57,9 +56,9 @@ export interface TreeNodeGlyph {
   readonly img?: string;
 }
 
-const glyphIcon = (name: string): GlyphIcon => `px-${name.replace(/^px-/, "")}`;
+const glyphIcon = (name: string): IconName => `px-${name.replace(/^px-/, "")}`;
 
-function treeGlyph(glyph: TreeNodeGlyph): GlyphComposite {
+function treeGlyph(glyph: TreeNodeGlyph): IconComposite {
   return {
     ...(glyph.base ? { base: glyphIcon(glyph.base) } : {}),
     ...(glyph.inside ? { inside: glyphIcon(glyph.inside) } : {}),
@@ -190,7 +189,7 @@ interface TreeRowActions {
 
 class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new Glyph(null, { box: 16, icon: 16, inside: 8 })
+  readonly #nodeIcon = new Icon(null, { box: 16, icon: 16, inside: 8 })
     .inheritForeground()
     .w(16)
     .h(16)

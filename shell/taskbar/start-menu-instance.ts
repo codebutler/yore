@@ -10,7 +10,7 @@ import type {
 import type { appContextItems } from "../../sdk/system/apps.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import {
-  Glyph,
+  Icon,
   Box,
   accentColor,
   computed,
@@ -366,10 +366,10 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     };
   }
 
-  function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Glyph {
+  function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Icon {
     const size = isMobile() ? 22 : 16;
     const resolved = spec || "px-file";
-    const glyph = new Glyph(resolved, {
+    const glyph = new Icon(resolved, {
       isAlias: entry?.type === "alias" || entry?.type === "shortcut",
       isShared: entry?.type === "folder" && isSharedPath(entry.path || ""),
       box: size,

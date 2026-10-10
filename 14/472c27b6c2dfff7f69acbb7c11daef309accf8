@@ -1,0 +1,73 @@
+sdk/system/program.test.ts
+  s_092dbb699d6dc6::t_8cac564664df76 1-6,14,18
+  s_092dbb699d6dc6::t_edfddb8c898c34 7-13,15-17
+sdk/gui/internal/widgets/window.ts
+  s_092dbb699d6dc6::t_e172aee2810b84 580,588-589,591-595
+sdk/system/program/internal/program.ts
+  s_092dbb699d6dc6::t_b7758e6ef3be74 28-29
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_092dbb699d6dc6::t_054b80a7f8cd44 3317
+sdk/gui/internal/rich-text/mounted-owner.test.ts
+  s_092dbb699d6dc6::t_4933907f447062 8,35-53
+  s_5b3f7e31ea324f::t_59d2664d843c21 54
+sdk/gui/widget-kernel.ts
+  s_092dbb699d6dc6::t_4933907f447062 4642-4645,4657
+sdk/gui/form.test.ts
+  s_092dbb699d6dc6::t_87be223b64827e 5-9
+  s_092dbb699d6dc6::t_199e08b6e39426 16-25,27-28
+  s_092dbb699d6dc6::t_52e584cc8f9f5d 26,29
+sdk/wren/runtime/runtime.ts
+  s_092dbb699d6dc6::t_054b80a7f8cd44 1570-1572
+  s_092dbb699d6dc6::t_edfddb8c898c34 2336-2342
+sdk/wren/runtime/test-run.ts
+  s_092dbb699d6dc6::t_edfddb8c898c34 831-837
+sdk/gui/form.ts
+  s_092dbb699d6dc6::t_199e08b6e39426 27,71,73
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_092dbb699d6dc6::t_7e27f563bc5c6c 397
+sdk/system/program.ts
+  s_092dbb699d6dc6::t_b7758e6ef3be74 70-80
+  s_d1df4a5710a29f::t_8d66c24b4a89fe 69
+docs/wren/SIGNATURES.md
+  s_5b3f7e31ea324f::t_93cd1937be5eb6 6948
+docs/wren/declarations/system/program.wren
+  s_5b3f7e31ea324f::t_dfc93366c2e9cf 37-41
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_092dbb699d6dc6::t_dc2627bd60410b 237-244
+sdk/wren/generated/system/program/Program.ts
+  s_5b3f7e31ea324f::t_3effc4e0e1ba84 30-34
+sdk/wren/generated/system/program/host.ts
+  s_5b3f7e31ea324f::t_5b59fab473e3b2 17-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "14472c27b6c2dfff7f69acbb7c11daef309accf8",
+  "prompts": {},
+  "sessions": {
+    "s_092dbb699d6dc6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1262c-c8c3-7213-8b29-10046d6dd48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d1df4a5710a29f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12621-2d72-7df2-9232-ff152446f2f2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

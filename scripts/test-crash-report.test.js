@@ -199,7 +199,34 @@ Ran 5951 tests across 655 files. [129.60s]
 const MINESWEEPER =
   "Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them";
 
+const WREN_WORKER_TIMEOUT = `
+::group::sdk/wren/format.test.ts:
+error: Wren check timed out
+(fail) every shipped Wren text > messed up, formats back and compiles the same [25427.49ms]
+::endgroup::
+1 tests failed:
+(fail) every shipped Wren text > messed up, formats back and compiles the same [25427.49ms]
+1 pass
+1 fail
+`;
+
 describe("parseTestFailures + classifyFailures", () => {
+  test("a Wren worker deadline retries its file serially, while an assertion remains hard", () => {
+    const timed = classifyFailures(parseTestFailures(WREN_WORKER_TIMEOUT), { crashed: false });
+    expect(timed.hard).toEqual([]);
+    expect(timed.timedOut).toEqual([
+      {
+        file: "sdk/wren/format.test.ts",
+        title: "every shipped Wren text > messed up, formats back and compiles the same",
+        ms: 25427.49,
+        timeoutMs: 5000,
+        timedOut: true,
+      },
+    ]);
+    expect(classifyFailures(parseTestFailures(ASSERTION), { crashed: false }).hard).toEqual([
+      "sdk/wren/watchdog.test.ts: watchdog on a worker VM > a program stopped at a breakpoint longer than the budget is not reported",
+    ]);
+  });
   test("a test killed by its timeout is retryable, in the file it ran in", () => {
     const r = parseTestFailures(TIMED_OUT);
     expect(r.failures).toEqual([

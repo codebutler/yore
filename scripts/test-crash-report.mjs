@@ -67,6 +67,7 @@ function plain(raw) {
 const FAIL_LINE = /^\(fail\) (.*?)(?: \[([\d.]+)ms\])?$/;
 const TEST_TIMED_OUT = /^\^ this test timed out after (\d+)ms\.$/;
 const HOOK_TIMED_OUT = /^\^ a beforeEach\/afterEach hook timed out for this test\.$/;
+const WREN_CHECK_TIMED_OUT = /^error: Wren check timed out$/;
 const SUMMARY_START = /^\d+ tests? failed:$/;
 const PASS_COUNT = /^\d+ pass$/;
 const FAIL_COUNT = /^(\d+) fail$/;
@@ -91,11 +92,13 @@ export function parseTestFailures(output) {
   let inCounts = false;
   let failCount = null;
   let errorCount = 0;
+  let lastError = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const header = FILE_HEADER.exec(line);
     if (header && !inSummary) {
       file = header[1];
+      lastError = null;
       continue;
     }
     if (SUMMARY_START.test(line)) inSummary = true;
@@ -109,18 +112,22 @@ export function parseTestFailures(output) {
     if (count) failCount = Number(count[1]);
     const errors = inCounts && ERROR_COUNT.exec(line);
     if (errors) errorCount = Number(errors[1]);
+    if (line.startsWith("(pass) ")) lastError = null;
+    if (line.startsWith("error: ")) lastError = line;
     const fail = FAIL_LINE.exec(line);
     // The summary only repeats what the file sections already said.
     if (!fail || inSummary) continue;
     const next = lines[i + 1] ?? "";
     const testTimeout = TEST_TIMED_OUT.exec(next);
+    const workerTimeout = WREN_CHECK_TIMED_OUT.test(lastError ?? "");
     failures.push({
       file,
       title: fail[1],
       ms: fail[2] ? Number(fail[2]) : null,
-      timeoutMs: testTimeout ? Number(testTimeout[1]) : null,
-      timedOut: Boolean(testTimeout) || HOOK_TIMED_OUT.test(next),
+      timeoutMs: testTimeout ? Number(testTimeout[1]) : workerTimeout ? 5000 : null,
+      timedOut: Boolean(testTimeout) || HOOK_TIMED_OUT.test(next) || workerTimeout,
     });
+    lastError = null;
   }
   return { failures, failCount, errorCount };
 }

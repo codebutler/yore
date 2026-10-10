@@ -94,8 +94,8 @@ export function toggleMaximize(value: Window): void {
   return desktopWindowActions().toggleMaximize(value);
 }
 
-export function maximizeWindow(value: Window): void {
-  return desktopWindowActions().maximizeWindow(value);
+export function maximizeWindow(value: Window, forceMobile = false): void {
+  return desktopWindowActions().maximizeWindow(value, forceMobile);
 }
 
 export function unmaximizeWindow(value: Window): void {

@@ -419,9 +419,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       );
   }
 
-  function maximizeWindow(value: Window): void {
+  function maximizeWindow(value: Window, forceMobile = false): void {
     const win = value;
-    if (frameSystem(win).frameState().maximized || !win.canMaximize()) return;
+    if (frameSystem(win).frameState().maximized || (!forceMobile && !win.canMaximize())) return;
     if (snapRegion(win) === null) {
       const { left, top, width, height } = frameSystem(win).authoredGeometry();
       animationState(win).preMaxRect = { left, top, width, height };

@@ -221,6 +221,26 @@ test("Window group promotion and independent close update shared control visibil
   mobile.dispose();
 });
 
+test("mobile windows keep a closeable titlebar without desktop resize controls", () => {
+  const root = new Window({ frame: { name: "mobile", mobile: true, noMaximize: true } });
+  const chrome = frameOf(root).snapshot().children;
+  expect(chrome[0]?.kind).toBe("window-titlebar");
+  expect(chrome[0]?.state.layout.height).toEqual({ unit: "px", value: 44 });
+  expect(chrome[0]?.children.map((child) => child.kind)).toContain("window-close");
+  expect(chrome[0]?.children.map((child) => child.kind)).not.toContain("window-minimize");
+  expect(chrome[0]?.children.map((child) => child.kind)).not.toContain("window-maximize");
+  expect(chrome.some((child) => child.kind === "window-resize")).toBe(false);
+  root.dispose();
+
+  const guest = new Window({ frame: { name: "guest", mobile: true, noTitlebar: true } });
+  expect(
+    frameOf(guest)
+      .snapshot()
+      .children.some((child) => child.kind === "window-titlebar"),
+  ).toBe(false);
+  guest.dispose();
+});
+
 test("Window routes typed frame commands and events", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });

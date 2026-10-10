@@ -1,0 +1,22 @@
+scripts/test-crash-report.mjs
+  s_d1df4a5710a29f::t_317ad97a3dcfb2 115
+  s_d1df4a5710a29f::t_574844fcc9deeb 70,95,101,116,122,127-128,130
+scripts/test-crash-report.test.js
+  s_d1df4a5710a29f::t_317ad97a3dcfb2 202-212,214-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ebc1e583bfe96237a45d08a98e400f30dfbea02e",
+  "prompts": {},
+  "sessions": {
+    "s_d1df4a5710a29f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12621-2d72-7df2-9232-ff152446f2f2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

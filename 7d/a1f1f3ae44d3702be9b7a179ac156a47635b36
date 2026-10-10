@@ -1,0 +1,31 @@
+scripts/test-crash-report.mjs
+  s_d1df4a5710a29f::t_e48d797312c157 71,124,129-130
+  s_092dbb699d6dc6::t_f6d6e0f1450f50 131-136
+scripts/test-crash-report.test.js
+  s_d1df4a5710a29f::t_0d35b5472b0b22 213-223,241-251
+  s_092dbb699d6dc6::t_21ce8986f2b3d5 252-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7da1f1f3ae44d3702be9b7a179ac156a47635b36",
+  "prompts": {},
+  "sessions": {
+    "s_092dbb699d6dc6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1262c-c8c3-7213-8b29-10046d6dd48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d1df4a5710a29f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12621-2d72-7df2-9232-ff152446f2f2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

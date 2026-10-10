@@ -13,7 +13,7 @@ export function formatTime(seconds: number): string {
 }
 
 export interface Track {
-  kind?: "audio";
+  kind?: "audio" | "midi";
   file: string;
   title: string;
 }
@@ -26,11 +26,24 @@ export interface MusicEntry {
   file?: string;
   title?: string;
   artist?: string;
+  mime?: string;
+  origName?: string;
+}
+
+/** MIDI files use a synthesizer even when their bytes live in the user filesystem. */
+export function isMidiEntry(entry: MusicEntry): boolean {
+  return (
+    entry.kind === "midi" ||
+    /^(audio\/(x-)?midi|audio\/mid)$/i.test(entry.mime ?? "") ||
+    /\.(mid|midi|rmi)$/i.test(entry.name ?? entry.origName ?? entry.path ?? entry.file ?? "")
+  );
 }
 
 /** Shape /Home/Music entries into Amp's historical { file, "Artist · Title" }. */
 export function libraryFromEntries(entries: MusicEntry[]): Track[] {
   return entries.flatMap((e): Track[] => {
+    if (e.path && isMidiEntry(e))
+      return [{ kind: "midi", file: e.path, title: nowPlayingTitle(e) }];
     if (e.kind === "audio" && e.path)
       return [{ kind: "audio", file: e.path, title: nowPlayingTitle(e) }];
     if (e.type !== "music" || !e.file) return [];

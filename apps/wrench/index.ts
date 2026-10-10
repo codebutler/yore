@@ -371,13 +371,9 @@ export function create() {
         .onClick(() => void entryOf(win)?.store.addModule()),
       // The form's titlebar menu (F6): the Menu Editor panel.
       new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
-      new Menu("Project Properties…")
+      new Menu("Project Preferences")
         .icon("settings-cog")
-        .enabled(!isRunning(entryOf(win)))
-        .onClick(() => {
-          const entry = entryOf(win);
-          if (entry) void openProjectProperties(entry);
-        }),
+        .onClick(() => entryOf(win)?.store.openPreferences()),
       new Menu("Make App…")
         .icon("archive")
         .enabled(!(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer))
@@ -772,10 +768,6 @@ export function create() {
         }),
       onOpenLibrary: (p, at) => void openLibrary(p, at),
       projectTitle: title,
-      onProjectProperties: () => {
-        const entry = entryOf();
-        if (entry) void openProjectProperties(entry);
-      },
       isPeer,
       onMakeApp: () => {
         const entry = entryOf();
@@ -1168,27 +1160,6 @@ export function create() {
    *  page that is: a control's is its toolkit class in the API Reference). */
   async function openHelp(page?: HelpRef): Promise<void> {
     await openWrenHelp(page ?? null, "wrench");
-  }
-
-  /** Project Properties — a sheet on the IDE window; OK applies it. */
-  async function openProjectProperties(entry: WrenchEntry): Promise<void> {
-    if (isRunning(entry)) return;
-    const { projectPropertiesBody } = await import("./project-properties-view.ts");
-    const dialog = projectPropertiesBody(
-      entry.store.snapshot(),
-      pathLabel(entry.path).replace(/\.wrench$/i, ""),
-    );
-    const pending = customDialog({
-      title: "Project Properties",
-      body: dialog.body,
-      okLabel: "OK",
-      cancelLabel: "Cancel",
-      parent: entry.win,
-    });
-    const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
-    const ok = await pending.result();
-    gate();
-    if (ok === true) entry.store.setInfo(dialog.value());
   }
 
   /** Make App (F10): package the project as a made app — a droplet the

@@ -4604,6 +4604,7 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `isOptionsVisible()` → `gui/tools.ToolPalette.isOptionsVisible` — `isOptionsVisible() as Bool`. Whether the options area is shown (when it has content).
 - `bindOptionsVisible(_)` (Wren) — `bindOptionsVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of the options area's visibility (see `optionsVisible`).
 - `onPick(_)` → `gui/tools.ToolPalette.onPick` — `onPick(fn as Fn(ToolPalettePickEvent))`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `onToolDrop(_)` → `gui/tools.ToolPalette.onToolDrop` — `onToolDrop(fn as Fn(ToolPaletteToolDropEvent))`. A tool was dragged out of the palette and released at a screen point.
 - `onLock(_)` → `gui/tools.ToolPalette.onLock` — `onLock(fn as Fn(ToolPaletteLockEvent))`. A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.
 - `onGroupPick(_)` → `gui/tools.ToolPalette.onGroupPick` — `onGroupPick(fn as Fn(ToolPaletteGroupPick))`. A tool of an `own` group was picked.
 - `onAction(_)` → `gui/tools.ToolPalette.onAction` — `onAction(fn as Fn(ToolPaletteActionEvent))`. An `action` item was pressed.
@@ -4768,6 +4769,7 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() as DesignTool`. The current tool.
 - `bindTool(_)` (Wren) — `bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. Follows a signal of the tool (see `tool`).
+- `createAt(_,_,_)` → `gui/tools.DesignSurface.createAt` — `createAt(token as String, clientX as Num, clientY as Num) as Bool`. Place a Toolbox tool released over this surface at its default size.
 - `previewed()` → `gui/tools.DesignSurface.previewed` — `previewed() as List(of DesignItem)`. `placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.
 - `highlight(_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String))`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
 - `highlight(_,_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String), active as String)`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
@@ -5036,6 +5038,15 @@ What a PropertyGrid's Select event carries.
 What a ToolPalette's Pick event carries.
 
 - `tool` — `tool as String`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteToolDropEvent (value, import "gui/tools")
+
+What a ToolPalette's ToolDrop event carries.
+
+- `tool` — `tool as String`. A tool was dragged out of the palette and released at a screen point.
+- `clientX` — `clientX as Num`. A tool was dragged out of the palette and released at a screen point.
+- `clientY` — `clientY as Num`. A tool was dragged out of the palette and released at a screen point.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ToolPaletteLockEvent (value, import "gui/tools")

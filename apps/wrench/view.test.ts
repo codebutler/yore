@@ -79,7 +79,6 @@ function setup() {
     onWatchesChanged: () => calls.push("watches"),
     pickText: async () => null,
     projectTitle: signal("Untitled"),
-    onProjectProperties: () => calls.push("project-properties"),
     isPeer: false,
     onMakeApp: () => calls.push("make-app"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
@@ -179,8 +178,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
   // No menubar. The main toolbar holds only project-wide commands: Start,
-  // End and the startup object (the debugger joins them while a program
-  // runs), the project's domain commands, and the search field at the end.
+  // End, Project Preferences and Make App, then search at the end.
   // Panels▾ ends the status bar, as in every dock app.
   const main = descendants(s.view.root).find(
     (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
@@ -189,15 +187,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
-  expect(shown(main)).toEqual([
-    "Start",
-    "End",
-    "Run: Form1",
-    "Add Form",
-    "Add Module",
-    "Add UserControl",
-    "Make App",
-  ]);
+  expect(shown(main)).toEqual(["Start", "End", "Project Preferences", "Make App"]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
@@ -233,10 +223,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.state.semantics.hasPopup === "menu" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
-  // Run▾ is a labeled picker: the renderer draws its caret after the label.
-  expect(popup(main)).toEqual(["Run: Form1"]);
-  const runPicker = descendants(main).find((n) => n.state.content.text === "Run: Form1")!;
-  expect(runPicker.state.paint.menuCaret).toBe("trailing");
+  expect(popup(main)).toEqual([]);
   expect(popup(designer)).toEqual([
     "Order",
     "Align",
@@ -675,42 +662,15 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   s.view.dispose();
 });
 
-test("Run▾ picks the startup object as one undoable step; Main.run() waits for a Main", async () => {
+test("Project Preferences opens a document tab and clears the form inspector", async () => {
   const s = setup();
-  await s.project.addForm();
-  const picker = () =>
-    descendants(s.view.root).find(
-      (n): n is Button => n instanceof Button && n.state.content.tooltip === "Startup Object",
-    )!;
-  expect(picker().state.content.text).toBe("Run: Form1");
-  const rows = rowsOf(picker().getMenu()!);
-  expect(labels(rows)).toEqual([
-    "Startup Object",
-    "Form1",
-    "Form2",
-    "Main.run()",
-    "—",
-    "Project Properties…",
-  ]);
-  expect(rows.find((r) => r.getText() === "Form1")!.isChecked()).toBe(true);
-  // No module declares Main.run() yet, so it cannot be a dead choice.
-  expect(!rows.find((r) => r.getText() === "Main.run()")!.isEnabled()).toBe(true);
-  rows.find((r) => r.getText() === "Form2")!.click();
-  const form2 = s.project.project.get().forms[1]!.id;
-  expect(s.project.info.get().startup).toBe(form2);
-  expect(picker().state.content.text).toBe("Run: Form2");
-  // One named step in the window's history; undo puts Form1 back.
-  const history = s.view.history.get();
-  const steps = history.timeline!().steps.map((step) => step.label);
-  expect(steps.at(-1)).toBe("Startup Object → Form2");
-  history.undo();
-  expect(s.project.info.get().startup).toBe("f_1");
-  expect(picker().state.content.text).toBe("Run: Form1");
-  history.redo();
-  expect(s.project.info.get().startup).toBe(form2);
-  // Changing it is refused while the program runs.
-  s.runState.set("running");
-  expect(picker().state.control.enabled).toBe(false);
+  const { press } = pressOf(s);
+  press("Project Preferences");
+  expect(s.project.activeTab.get()).toBe("preferences:project");
+  expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
+  press("Project Preferences");
+  expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
+  expect(texts(s.view.root)).toContain("Select a Form Designer tab to inspect its properties.");
   s.view.dispose();
 });
 
@@ -740,22 +700,26 @@ test("the run state reads Running, then where the program paused", () => {
   s.view.dispose();
 });
 
-test("Add Form, Add Module and Make App are toolbar commands, off while running", () => {
+test("the Project Add menu creates units; Make App stays in the main toolbar", () => {
   const s = setup();
   const { button, press } = pressOf(s);
   press("Make App");
   expect(s.calls).toContain("make-app");
+  const add = button("Add") as Button;
+  expect(add.state.semantics.hasPopup).toBe("menu");
+  const rows = rowsOf(add.getMenu()!);
+  expect(labels(rows)).toEqual(["Form", "Module", "UserControl", "Record", "Resource…"]);
   const forms = s.project.project.get().forms.length;
-  press("Add Form");
+  rows.find((row) => row.getText() === "Form")!.click();
   const modules = s.project.project.get().modules.length;
-  press("Add Module");
+  rows.find((row) => row.getText() === "Module")!.click();
   return Promise.resolve().then(async () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(s.project.project.get().forms.length).toBe(forms + 1);
     expect(s.project.project.get().modules.length).toBe(modules + 1);
     s.runState.set("running");
-    for (const label of ["Add Form", "Add Module", "Make App"])
-      expect(button(label).state.control.enabled).toBe(false);
+    expect(button("Add").state.control.enabled).toBe(false);
+    expect(button("Make App").state.control.enabled).toBe(false);
     s.view.dispose();
   });
 });

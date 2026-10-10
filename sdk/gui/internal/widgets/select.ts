@@ -59,7 +59,7 @@ export class Select extends Box {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    this.#label = new Text().style("inline").noPointer();
+    this.#label = new Text().style("inline").minW(0).nowrap().ellipsis().noPointer();
     this.#caret = new Icon("chevron-down-2")
       .absolute()
       .right(3)
@@ -86,6 +86,7 @@ export class Select extends Box {
       })
       .onChangeEvent((event) => this.#pick(event.value));
     this.children([this.#label, this.#caret]);
+    this.minW(0).padR(24);
     this.own(
       effect(() => {
         const value = this.#value.get();

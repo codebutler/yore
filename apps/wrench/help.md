@@ -8,7 +8,8 @@ modules of code, and save the whole project as one `.wrench` file.
 - The **Toolbox** (left) is a grid of icons: the pointer and every control
   you can place (hover one for its name). Pick a control, then **click** on
   the form to drop it at its default size, or **drag** to draw it the size
-  you want. **Double-click** a control's icon to keep it picked, so you can
+  you want. You can also drag a control icon straight onto the form.
+  **Double-click** a control's icon to keep it picked, so you can
   place several in a row; `Escape` returns to the pointer.
 - Click a control to select it; **shift-click** to add to the selection, or
   drag a marquee across the form to select several at once.
@@ -344,16 +345,14 @@ its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
   **Start** (F5; **Continue** in break mode), **End** (Restart,
-  Shift+F5, is in the titlebar menu) and **Run: Form1▾**, which picks the
-  startup object — any form, or `Main.run()` once a module declares it
-  (one undo step; in a YoreLink session everyone sees it). Beside them a
+  Shift+F5, is in the titlebar menu) and **Project Preferences**. Beside them a
   small line says what the program is doing: nothing in design,
   **Running**, or **Paused at Form1:12** — click that to go to the line.
   While a program runs, the debugger's **Break**, **Step Into** (F8),
   **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
   **Apply Code Changes** while code edits have not reached the running
-  program yet. Then **Add Form**, **Add Module** and **Make App** (all
-  three are in the title menu too).
+  program yet. **Make App** follows; the Project panel's **Add** menu holds
+  Form, Module, UserControl, Record and Resource.
 - **The search field** at the right end of the main toolbar goes anywhere:
   click it or start typing to search the project's symbols (the same list
   as `Ctrl+T`). Type **`>`** first to search every command instead — the
@@ -769,14 +768,15 @@ values in bold.
 
 - The **Project** panel (the Project Explorer) lists them. Double-click a
   form (or press Enter) to open its designer, a module to open its code; the
-  panel's buttons are **View Code**, **View Object**, **Add Form**, **Add
-  Module** and **Remove**, and its right-click menu adds **Rename** (F2),
-  **Set as Startup** and **Project Properties…**. Add Form, Add Module and
-  Project Properties are in the title menu too.
+  panel's buttons are **View Code**, **View Object**, **Add** and **Remove**,
+  and its right-click menu adds **Rename** (F2),
+  **Set as Startup** and **Project Preferences**. Add Form, Add Module and
+  Project Preferences are in the title menu too.
 - Each form has a **Design** tab and a **Code** tab, and each module a Code
   tab. Close any tab; the Project panel opens it again. F7 shows the code of
   what is in front, Shift+F7 the active form's designer. The Toolbox,
-  Properties and Outline work on the form you last had in front.
+  Outline follows the active form; Properties shows controls while a Form
+  Designer tab is active.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
   piece of Wren, so every form and module name is used once in the whole
@@ -785,10 +785,11 @@ values in bold.
 - **Removing** a form or module asks first, and can't be undone. Removing
   the last form leaves a project of modules only, which starts at
   `Main.run()` (see **Projects without forms**).
-- **Project Properties…** sets the project's **Name** (what `Program.title()`
+- **Project Preferences** opens a tab and saves valid edits as you make them.
+  It sets the project's **Name** (what `Program.title()`
   says; blank means the file's name), a **Description**, and the **Startup
-  Object**: the form that opens first (the play mark in the Project panel,
-  and the toolbar's **Run▾**), or `Main.run()` — a module that declares
+  Object**: the form that opens first (the play mark in the Project panel),
+  or `Main.run()` — a module that declares
   `class Main` with a `static run()` runs that instead, and shows forms
   itself.
 - A form's **StartUpPosition** (in Properties) says where its window opens:
@@ -931,7 +932,7 @@ class Note is Form {
   the loaded copy with that key, or `null`. With StartUpPosition set to
   Remember, each key keeps its own place on the screen; otherwise a copy
   steps down and right of the last window of its form.
-- A made app whose **Launched again** (Project Properties ▸ App) is **Open
+- A made app whose **Launched again** (Project Preferences ▸ App) is **Open
   a new window** opens a new copy of its startup form each time it is
   launched while it runs, made as `Forms.<Name>` is (its `construct new()`
   runs, if it has one).
@@ -1270,7 +1271,7 @@ right-click.
   watch line knows the stopped procedure's variables and their classes:
   `contact.` offers a Contact's members.
 - **Check types while running.** Annotations never change what a program
-  does, unless you ask: **Project Properties ▸ Check types while running in
+  does, unless you ask: **Project Preferences ▸ Check types while running in
   Wrench** tests each annotated parameter as its method is called and each
   annotated result as it returns, and a value that doesn't fit stops the
   run there like any error (`TypeError: expected String for 'who', got
@@ -1610,7 +1611,7 @@ last form closes.
 
 ### What the app does for the desktop
 
-**Project Properties ▸ App** says what the made app is to the rest of the
+**Project Preferences ▸ App** says what the made app is to the rest of the
 desktop. Make App stamps it on the app, so the desktop offers it before the
 app has ever run:
 
@@ -1676,7 +1677,7 @@ class Memos is Form {
 
 ### Verbs and events
 
-**Project Properties ▸ Scripting** declares what other programs may ask the
+**Project Preferences ▸ Scripting** declares what other programs may ask the
 made app (**Verbs**) and the topics it sends (**Events**). Arguments and
 payloads are written `name: type` (`text: string, count: int`).
 
@@ -1704,7 +1705,7 @@ class Verbs {
 
 ### Document apps
 
-**Project Properties ▸ Document** makes the project a document app: its
+**Project Preferences ▸ Document** makes the project a document app: its
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
 drafts, **Save…** and rename from the title menu, recent files, the edited
@@ -1732,12 +1733,12 @@ mark and the "Delete this draft?" prompt.
   History, and Ctrl+Z outside a text box, put an earlier value back, which
   the form hears through `onChange` (local false). **Revert to** brings back
   a saved version the same way, as a step Undo can take back.
-- **Export** in Project Properties ▸ Document lists the formats the title
+- **Export** in Project Preferences ▸ Document lists the formats the title
   menu's Export offers. A class `Exports` answers each: `static html(value)`
   returns the file's text. A text document is its own plain text, Markdown
   and PDF; a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s.
   A format nothing answers is a problem in the Problems panel.
-- **YoreLink** in Project Properties ▸ Document lets people share a
+- **YoreLink** in Project Preferences ▸ Document lets people share a
   document live: **YoreLink…** in its title menu (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
   app's own **URL scheme** (App ▸ Scheme, which sharing needs). Whoever opens
@@ -1891,7 +1892,7 @@ turns read only again. Their window has no file: your copy is the one that
 is saved.
 
 - **Everything is shared:** forms, controls, their properties, z-order and
-  nesting, modules, Project Properties and all the code. A Code tab shows
+  nesting, modules, Project Preferences and all the code. A Code tab shows
   the other person's caret in their colour.
 - **Only finished changes are shared.** A control is sent when you let go
   of it, a property when you commit it — not while you drag or scrub.

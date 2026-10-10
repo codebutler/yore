@@ -372,7 +372,7 @@ class TreeRow extends Box {
         value === true
           ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
           : this.#ring
-            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1, pattern: "dashed" }
+            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1 }
             : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
@@ -479,9 +479,9 @@ export class Tree extends Widget {
       .semantics({ role: "tree", focusable: true })
       // One Tab stop for the whole tree; arrows move the selection inside it.
       .focusStop()
-      // The desktop's dashed accent ring (Button's), inset so the scrolling
+      // The desktop's accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1))
       .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -606,7 +606,7 @@ export class Tree extends Widget {
     this.#multi = true;
     // The focus row carries the ring; the tree's own would double it.
     this.semantics({ multiselectable: true }).focusStyle(
-      new Style().outline(transparentColor(), 1, -1, "dashed"),
+      new Style().outline(transparentColor(), 1, -1),
     );
     this.#render();
     return this;

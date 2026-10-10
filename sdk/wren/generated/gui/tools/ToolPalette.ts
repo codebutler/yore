@@ -10,6 +10,7 @@ import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ToolPaletteLockEvent } from "./ToolPaletteLockEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
 import { ToolPaletteToggleEvent } from "./ToolPaletteToggleEvent.ts";
+import { ToolPaletteToolDropEvent } from "./ToolPaletteToolDropEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const ToolPalette = defineClass("ToolPalette", {
@@ -191,6 +192,10 @@ export const ToolPalette = defineClass("ToolPalette", {
     Pick: event(
       { e: t.value(ToolPalettePickEvent) },
       "A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.",
+    ),
+    ToolDrop: event(
+      { e: t.value(ToolPaletteToolDropEvent) },
+      "A tool was dragged out of the palette and released at a screen point.",
     ),
     Lock: event(
       { e: t.value(ToolPaletteLockEvent) },

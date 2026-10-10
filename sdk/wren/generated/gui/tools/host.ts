@@ -192,6 +192,11 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
           fire({ e: { tool: p0 } });
         });
       },
+      ToolDrop: (fire) => {
+        o.onToolDrop((p0, p1, p2) => {
+          fire({ e: { tool: p0, clientX: p1, clientY: p2 } });
+        });
+      },
       Lock: (fire) => {
         o.onLock((p0) => {
           fire({ e: { tool: p0 } });
@@ -536,6 +541,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
+      createAt: (a, _c) => o.createAt(a.token, a.clientX, a.clientY),
       previewed: (_a, _c) => {
         const r = o.previewed();
         return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);

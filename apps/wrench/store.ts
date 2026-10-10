@@ -249,6 +249,8 @@ export interface WrenchStoreOptions {
    *  Wren module, so those are project-wide; controls and menu items belong
    *  to their form). Read at edit time. */
   readonly projectNames?: () => ProjectNames;
+  /** Record classes in this project, for a Store component's Of picker. */
+  readonly recordNames?: () => readonly string[];
   /** The project's rename engine (refactor.ts): the (Name) row, the
    *  Outline's F2 and a menu item's Name go through it, so every code
    *  reference follows — the form's, other forms' and modules'. Read at
@@ -347,6 +349,8 @@ export interface WrenchStore {
   /** A new component of `kind` at the end of the tray (one step), selected;
    *  its id, or null while the form is locked. */
   addTrayItem(kind: string, name?: string): string | null;
+  /** Replace a Store component's starting rows as one undoable edit. */
+  setStoreInitial(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
   /** The selected control's bound rows (F16 § 5), by row key; empty for
    *  the form, a multi-selection or a tray item. */
   readonly bound: ReadSignal<readonly PropertyBinding[]>;
@@ -1103,10 +1107,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const sections = computed(() => {
     const ids = selectedIds.get();
     const item = trayItem();
-    const key = item ? traySignature(doc.get(), item) : sectionsSignature(doc.get(), ids);
+    const key = item
+      ? traySignature(doc.get(), item, options.recordNames?.())
+      : sectionsSignature(doc.get(), ids);
     let built = sectionCache.get(key);
     if (!built) {
-      built = sectionsFor(item ? traySpecsFor(doc.get(), item) : specsFor(types(), doc.get(), ids));
+      built = sectionsFor(
+        item
+          ? traySpecsFor(doc.get(), item, options.recordNames?.())
+          : specsFor(types(), doc.get(), ids),
+      );
       sectionCache.set(key, built);
     }
     return built;
@@ -1125,7 +1135,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
   const currentSpecs = () => {
     const item = trayItem();
-    return item ? traySpecsFor(doc.get(), item) : specsFor(types(), doc.get(), selectedIds.get());
+    return item
+      ? traySpecsFor(doc.get(), item, options.recordNames?.())
+      : specsFor(types(), doc.get(), selectedIds.get());
   };
   const propertySpec = computed(() => {
     const key = propertyKey.get();
@@ -1336,6 +1348,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       trayPick.set(added.item.id);
       return added.item.id;
     },
+    setStoreInitial(id, rows) {
+      if (readOnly.get()) return "This project is read-only.";
+      if (running.get()) return "The program is running. End it to edit the form.";
+      const item = trayItemById(doc.get(), id);
+      if (item?.kind !== "Store") return "Select a Store component.";
+      dropPreview();
+      record(
+        setTrayField(doc.get(), id, "initial", JSON.stringify(rows)),
+        `Edit ${item.name} data`,
+      );
+      return null;
+    },
     editProperty({ key, value, phase }) {
       if (readOnly.get()) {
         refresh.set(refresh.get() + 1);
@@ -1353,7 +1377,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         if (phase === "preview") {
           editBase ??= { key, doc: doc.get() };
           try {
-            commit(applyTrayEdit(doc.get(), item, key, value, "preview"), PREVIEW);
+            commit(
+              applyTrayEdit(doc.get(), item, key, value, "preview", options.recordNames?.()),
+              PREVIEW,
+            );
           } catch {
             // A half-typed value that does not parse yet is not an error.
           }
@@ -1373,7 +1400,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         }
         let next: FormDoc;
         try {
-          next = applyTrayEdit(base, item, key, value, "commit");
+          next = applyTrayEdit(base, item, key, value, "commit", options.recordNames?.());
         } catch (err) {
           refresh.set(refresh.get() + 1);
           return (err as Error).message;
@@ -1381,7 +1408,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         record(
           next,
           propertyStepName(
-            traySpecsFor(base, item).find((p) => p.key === key),
+            traySpecsFor(base, item, options.recordNames?.()).find((p) => p.key === key),
             value,
           ),
         );
@@ -1885,13 +1912,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const base = doc.get();
       const tray = id ? trayItemById(base, id) : undefined;
       if (tray) {
-        const specs = traySpecsFor(base, tray);
+        const specs = traySpecsFor(base, tray, options.recordNames?.());
         const spec = specs.find((p) => p.key === key);
         if (!spec)
           return `${tray.name} has no property ${key}. Its properties are ${specs.map((p) => p.key).join(", ")}.`;
         let next: FormDoc;
         try {
-          next = applyTrayEdit(base, tray, key, value, "commit");
+          next = applyTrayEdit(base, tray, key, value, "commit", options.recordNames?.());
         } catch (err) {
           return (err as Error).message;
         }

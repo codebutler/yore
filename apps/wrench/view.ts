@@ -82,12 +82,8 @@ import {
   Text,
   ListView,
 } from "../../sdk/gui/toolkit.ts";
-import {
-  formatFields,
-  formatRules,
-  parseFields,
-  parseRules,
-} from "../../sdk/wren/runtime/record-model.ts";
+import { recordView } from "./record-view.ts";
+import { openStoreEditor } from "./store-editor.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
@@ -589,7 +585,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-usercontrol", () => void project.addUserControl());
   cx.action("add-record", () => {
     const id = project.addRecord();
-    if (id) void editRecord(id);
+    if (id) project.openRecord(id);
   });
   cx.action("make-app", () => {
     if (!running.get() && !opts.isPeer) opts.onMakeApp();
@@ -627,64 +623,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  placed where it was, as ONE undo step — the form's change in its
    *  history, linked to the UserControl's existence (as setStartup links
    *  the startup object). Refusals are shown with their reasons. */
-  // ── Records (F16 § 3): a Record's name, fields and rules, edited in a
-  // dialog (the Properties grid follows a form store, which a Record is
-  // not — F16.2 marks this departure from § 3.1). Fields are one per line
-  // in the type notation (`done as Bool = false`), rules `when => message`,
-  // both in CodeEditors; the model parses them (record-model.ts). ──────────
-  async function editRecord(id: string): Promise<void> {
-    const unit = untrack(() => project.records.get()).find((r) => r.id === id);
-    if (!unit) return;
-    const name = new Input().value(unit.name).w(200);
-    const fields = new CodeEditor().language("wren").minH(0).h(120);
-    fields.setValue(formatFields(unit.fields));
-    const rules = new CodeEditor().language("wren").minH(0).h(96);
-    rules.setValue(formatRules(unit.rules));
-    const problem = signal("");
-    const dialog = customDialog({
-      title: `Record ${unit.name}`,
-      body: new Box()
-        .flexCol()
-        .gap(8)
-        .w(460)
-        .children([
-          new FormRow("Name", name, { labelWidth: 60 }),
-          new Text("Fields — one per line: name as Type, or name as Type = default").size(12),
-          fields,
-          new Text("Rules — one per line: when => message (its fields are cells: text.value)").size(
-            12,
-          ),
-          rules,
-          new Text("")
-            .bindText(problem)
-            .bindVisible(computed(() => problem.get() !== ""))
-            .foreground(dangerColor()),
-        ]),
-      okLabel: "OK",
-      parent: window,
-    });
-    if ((await dialog.result()) !== true) return;
-    const parsedFields = parseFields(fields.getValue());
-    if (typeof parsedFields === "string") {
-      opts.onRejected(parsedFields);
-      return;
-    }
-    const parsedRules = parseRules(rules.getValue());
-    if (typeof parsedRules === "string") {
-      opts.onRejected(parsedRules);
-      return;
-    }
-    const newName = name.getValue().trim();
-    if (newName !== unit.name) {
-      const refused = project.renameRecord(id, newName);
-      if (refused) {
-        opts.onRejected(refused);
-        return;
-      }
-    }
-    project.setRecordSpec(id, parsedFields, parsedRules);
-  }
-
   async function makeUserControl(): Promise<void> {
     const formId = untrack(() => project.activeForm.get());
     const store = project.storeOf(formId);
@@ -1423,7 +1361,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .ariaLabel("Properties")
     .bindInert(locked)
     .bindOpacity(computed(() => (locked.get() ? 0.5 : 1)))
-    .children([objectSelect, grid]);
+    .children([
+      objectSelect,
+      new Button("Edit Default Data…")
+        .flexNone()
+        .marginX(6)
+        .marginY(2)
+        .bindVisible(
+          computed(() => {
+            const id = store.selectedTray.get();
+            return id !== null && trayItemById(store.doc.get(), id)?.kind === "Store";
+          }),
+        )
+        .onClick(() => {
+          const id = store.selectedTray.get();
+          if (id) void openStoreEditor(project, store, id, window, opts.onRejected);
+        }),
+      grid,
+    ]);
   const propertiesActive = computed(
     () => parseTabId(project.activeTab.get() ?? "")?.kind === "design" && project.hasForms.get(),
   );
@@ -2838,6 +2793,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const open = (id: string): void => {
       const item = trayItemById(form.doc.get(), id);
       if (!item) return;
+      if (item.kind === "Store") {
+        void openStoreEditor(project, form, id, window, opts.onRejected);
+        return;
+      }
       const kind = trayKind(item.kind);
       const event = kind?.events[0];
       if (event) {
@@ -2867,6 +2826,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     const chipMenu = (id: string): Menu =>
       new Menu().replaceItems([
+        ...(trayItemById(form.doc.get(), id)?.kind === "Store"
+          ? [
+              new Menu("Edit Default Data…").onClick(
+                () => void openStoreEditor(project, form, id, window, opts.onRejected),
+              ),
+              new Menu().separator(),
+            ]
+          : []),
         new Menu("Rename…").shortcutHint("F2").onClick(() => void rename(id)),
         new Menu("Delete")
           .icon("delete")
@@ -3649,24 +3616,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           title: computed(() =>
             tab.kind === "preferences"
               ? "Project Preferences"
-              : tab.kind === "decl"
-                ? `${tab.unit} [Declaration]`
-                : tab.kind === "resource"
-                  ? tab.unit
-                  : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+              : tab.kind === "record"
+                ? `${recordName(tab.unit)} [Record]`
+                : tab.kind === "decl"
+                  ? `${tab.unit} [Declaration]`
+                  : tab.kind === "resource"
+                    ? tab.unit
+                    : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
-            tab.kind === "design"
-              ? "window-frame"
-              : tab.kind === "preferences"
-                ? "settings-cog"
-                : tab.kind === "decl"
-                  ? "book"
-                  : tab.kind === "resource"
-                    ? "file-text"
-                    : isModule
+            tab.kind === "record"
+              ? "card-text"
+              : tab.kind === "design"
+                ? "window-frame"
+                : tab.kind === "preferences"
+                  ? "settings-cog"
+                  : tab.kind === "decl"
+                    ? "book"
+                    : tab.kind === "resource"
                       ? "file-text"
-                      : "script",
+                      : isModule
+                        ? "file-text"
+                        : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -3692,13 +3663,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .minH(0)
                 .scrollY()
                 .bindInert(locked)
-            : info.kind === "design" && form
-              ? buildDesigner(info.unit, form)
-              : info.kind === "decl"
-                ? buildDeclaration(info.unit)
-                : info.kind === "resource"
-                  ? buildResource(info.unit)
-                  : buildCode(info.unit).pane;
+            : info.kind === "record"
+              ? recordView(project, info.unit)
+              : info.kind === "design" && form
+                ? buildDesigner(info.unit, form)
+                : info.kind === "decl"
+                  ? buildDeclaration(info.unit)
+                  : info.kind === "resource"
+                    ? buildResource(info.unit)
+                    : buildCode(info.unit).pane;
         pane.own(dispose);
         return pane;
       }),
@@ -4132,7 +4105,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (lib) openLibraryRow(lib);
       else if (resourceRow(id) !== null) openResource(resourceRow(id)!);
       else if (isForm(id)) project.openDesign(id);
-      else if (isRecord(id)) void editRecord(id);
+      else if (isRecord(id)) project.openRecord(id);
       else if (isUnit(id)) project.openCode(id);
     })
     .onRename((id, name) => {
@@ -4196,7 +4169,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               ? [
                   new Menu("Fields and Rules…")
                     .icon("card-text")
-                    .onClick(() => void editRecord(unit)),
+                    .onClick(() => project.openRecord(unit)),
                 ]
               : [new Menu("View Code").icon("script").onClick(() => project.openCode(unit))]),
             ...(form

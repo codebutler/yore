@@ -404,14 +404,38 @@ const TRAY_NAME_SPEC: PropSpec = {
 
 /** The rows for one tray item. An unknown kind (a file from a newer
  *  catalog) shows (Name) alone. */
-export function traySpecsFor(doc: FormDoc, item: TrayItemSpec): readonly PropSpec[] {
+export function traySpecsFor(
+  doc: FormDoc,
+  item: TrayItemSpec,
+  recordNames?: readonly string[],
+): readonly PropSpec[] {
   const kind = trayKind(item.kind);
-  return [TRAY_NAME_SPEC, ...(kind?.rows ?? []), ...eventRows(doc, kind?.events ?? [])];
+  const rows = (kind?.rows ?? []).map(
+    (row): PropSpec =>
+      item.kind === "Store" && row.key === "of" && recordNames
+        ? {
+            ...row,
+            kind: "enum",
+            options: [
+              { value: "", label: "(Choose Record)" },
+              ...recordNames.map((name) => ({ value: name, label: name })),
+              ...(item.of && !recordNames.includes(item.of)
+                ? [{ value: item.of, label: `${item.of} (missing)` }]
+                : []),
+            ],
+          }
+        : row,
+  );
+  return [TRAY_NAME_SPEC, ...rows, ...eventRows(doc, kind?.events ?? [])];
 }
 
 /** Changes exactly when `traySpecsFor` would produce a different list. */
-export function traySignature(doc: FormDoc, item: TrayItemSpec): string {
-  return `tray|${item.kind}|${handlerChoices(doc).join(",")}`;
+export function traySignature(
+  doc: FormDoc,
+  item: TrayItemSpec,
+  recordNames?: readonly string[],
+): string {
+  return `tray|${item.kind}|${handlerChoices(doc).join(",")}|${recordNames?.join(",") ?? ""}|${item.kind === "Store" ? (item.of ?? "") : ""}`;
 }
 
 /** What one tray row reads: the item's own text (name, type, value,
@@ -465,8 +489,9 @@ export function applyTrayEdit(
   key: string,
   value: GridValue,
   phase: "preview" | "commit" = "commit",
+  recordNames?: readonly string[],
 ): FormDoc {
-  const spec = traySpecsFor(doc, item).find((p) => p.key === key);
+  const spec = traySpecsFor(doc, item, recordNames).find((p) => p.key === key);
   if (!spec) return doc;
   const next = coerce(spec, value, phase !== "preview");
   const event = eventOfKey(key);

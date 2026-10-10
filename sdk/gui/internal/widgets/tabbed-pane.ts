@@ -34,6 +34,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  * rule under it. Pad inside `panes`, not around the control. When it fills
  * a window or rail edge to edge, inset it from that edge so the frame does
  * not double the window's own border.
+ * `variant: "connected-bottom"` reverses that frame for tabs below the page.
  *
  * @example
  * ```wren
@@ -70,7 +71,13 @@ export class TabbedPane<T extends string = string> extends Box {
     const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
     super();
     this.strip = new Box(tabStripRecipe(variant)).flexNone();
-    this.panes = new Box(variant === "connected" ? "tab-panel" : "plain")
+    this.panes = new Box(
+      variant === "connected"
+        ? "tab-panel"
+        : variant === "connected-bottom"
+          ? "tab-panel-bottom"
+          : "plain",
+    )
       .flexCol()
       .growAuto()
       .minH(0);

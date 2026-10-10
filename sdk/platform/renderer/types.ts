@@ -828,6 +828,7 @@ export interface PaintRefinementState {
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
+  readonly borderTop?: BorderState;
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
@@ -915,6 +916,9 @@ export type PaintRecipe =
   | "tabs-connected"
   | "tab-connected"
   | "tab-panel"
+  | "tabs-connected-bottom"
+  | "tab-connected-bottom"
+  | "tab-panel-bottom"
   | "taskbar-start"
   | "status-bar"
   | "throbber"

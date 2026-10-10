@@ -461,6 +461,12 @@ describe("Records (F16 § 3)", () => {
     expect(store.records.get().map((r) => r.name)).toEqual(["Record1"]);
     expect(store.renameRecord(id, "Form1")).toMatch(/already the form Form1/);
     expect(store.renameRecord(id, "Todo")).toBeNull();
+    store.openRecord(id);
+    expect(store.activeTab.get()).toBe(`record:${id}`);
+    expect(store.tabs.get().filter((tab) => tab.id === `record:${id}`)).toHaveLength(1);
+    store.openRecord(id);
+    expect(store.tabs.get().filter((tab) => tab.id === `record:${id}`)).toHaveLength(1);
+    expect(store.restoreTabs([`record:${id}`])).toEqual([`record:${id}`]);
     store.setRecordSpec(
       id,
       [
@@ -486,6 +492,7 @@ describe("Records (F16 § 3)", () => {
     expect(store.renameModule(mod, "TodoData")).toMatch(/plain shape/);
     store.removeRecord(id);
     expect(store.snapshot().records).toEqual([]);
+    expect(store.tabs.get().some((tab) => tab.id === `record:${id}`)).toBe(false);
   });
 });
 

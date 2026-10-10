@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_9c293b5c46f02b::t_daaa81b90e51b6 1721-1724,1726,1739,1749-1750
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3d03307c5cf81cce4b2eafe592d7efb12efcfdd",
+  "prompts": {},
+  "sessions": {
+    "s_9c293b5c46f02b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12831-294e-7160-8f7e-a70e85bf31aa",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

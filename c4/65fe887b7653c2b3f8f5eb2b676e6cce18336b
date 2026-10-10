@@ -1,0 +1,41 @@
+apps/settings-packages/index.ts
+  s_f806f3a333a570::t_ddcaa813f544bc 1,14-15
+apps/atlas/help.md
+  s_f806f3a333a570::t_ddcaa813f544bc 35
+apps/installer/manifest.ts
+  s_f806f3a333a570::t_6f87ef8fa76f2b 11
+apps/settings-packages/manifest.ts
+  s_f806f3a333a570::t_ddcaa813f544bc 2
+apps/settings-packages/view.ts
+  s_f806f3a333a570::t_ddcaa813f544bc 1,196
+apps/tips/tips.ts
+  s_f806f3a333a570::t_ddcaa813f544bc 27
+apps/settings-packages/help.md
+  s_f806f3a333a570::t_ddcaa813f544bc 1,3
+apps/omnia/help.md
+  s_f806f3a333a570::t_ddcaa813f544bc 28
+apps/settings-packages/store.ts
+  s_f806f3a333a570::t_ddcaa813f544bc 2
+apps/machines/help.md
+  s_f806f3a333a570::t_ddcaa813f544bc 74
+apps/linux/manifest.ts
+  s_f806f3a333a570::t_6f87ef8fa76f2b 10
+apps/butler/manifest.ts
+  s_f806f3a333a570::t_6f87ef8fa76f2b 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c465fe887b7653c2b3f8f5eb2b676e6cce18336b",
+  "prompts": {},
+  "sessions": {
+    "s_f806f3a333a570": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12623-3c01-7c51-bc0e-8d190ea35634",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

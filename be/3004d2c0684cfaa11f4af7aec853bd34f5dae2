@@ -1,0 +1,23 @@
+sdk/gui/internal/widgets/list-detail.ts
+  s_8d1620296ed200::t_15f5b0d10a97ad 31
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_8d1620296ed200::t_65cff80547de8c 157-171
+sdk/gui/internal/widgets/split-view.ts
+  s_8d1620296ed200::t_15f5b0d10a97ad 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be3004d2c0684cfaa11f4af7aec853bd34f5dae2",
+  "prompts": {},
+  "sessions": {
+    "s_8d1620296ed200": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12779-055e-79a3-86b5-6f7c65d7cb17",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

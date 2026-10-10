@@ -639,14 +639,17 @@ sdk/system/files/internal/file-opener.ts
 apps/surf/help.md
   s_d1df4a5710a29f::t_2b4eb185f03403 20-22
   s_d1df4a5710a29f::t_8a39a8dfc23a7c 23
+  s_d1df4a5710a29f::t_ffcaa521b247c2 17
 apps/wine/wine-worker-shell.ts
   s_d1df4a5710a29f::t_2b4eb185f03403 37,1182
 apps/surf/manifest.ts
   s_d1df4a5710a29f::t_2b4eb185f03403 11
   s_d1df4a5710a29f::t_b3ef80dc487c5f 10
+  s_d1df4a5710a29f::t_ffcaa521b247c2 24
 blog/2026-10-10-surf-addresses-stay-in-yore.md
   s_d1df4a5710a29f::t_961552ed6403e2 33-36
   s_d1df4a5710a29f::t_526bc60a790e31 1-32,37-51,54-57
+  s_d1df4a5710a29f::t_ffcaa521b247c2 52-53
 apps/surf/store.ts
   s_d1df4a5710a29f::t_2b4eb185f03403 6-11,13-14
   s_d1df4a5710a29f::t_1fb8065cc371b3 12
@@ -654,6 +657,10 @@ apps/surf/address.ts
   s_d1df4a5710a29f::t_2b4eb185f03403 1-60
 apps/surf/address.test.ts
   s_d1df4a5710a29f::t_003109325ae50a 1-52
+apps/surf/tab-view.ts
+  s_d1df4a5710a29f::t_ffcaa521b247c2 41,51,223-224,230,250,439
+apps/surf/view.ts
+  s_d1df4a5710a29f::t_ffcaa521b247c2 198-202,214
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -1,0 +1,23 @@
+apps/calc/index.ts
+  s_d11c79281dc087::t_e24fad901b1177 8,24
+apps/calc/view.ts
+  s_d11c79281dc087::t_d4b7b980038aea 106-110,113-116
+  s_d11c79281dc087::t_e24fad901b1177 70,123-124
+  s_d11c79281dc087::t_db718ce38805cb 16,34,38,42,89-90,93,102-103,111-112,117-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43ed0852ae84310d55332e44ab113f752e4d649b",
+  "prompts": {},
+  "sessions": {
+    "s_d11c79281dc087": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12717-d517-71a1-a4e4-4a5b3b99556e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

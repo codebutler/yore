@@ -1,0 +1,74 @@
+sdk/wren/runtime/runtime.ts
+  s_b6f67f0b1bd18b::t_617cb2710e9c15 2608,3463
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_b6f67f0b1bd18b::t_49369a0ef8528b 402-429
+  s_b6f67f0b1bd18b::t_9e543cf19df6b8 13
+sdk/gui/internal/rich-text/mounted-owner.test.ts
+  s_b6f67f0b1bd18b::t_5678ad37e33791 8,35-36,38-43,48-51,53-59,68-72
+  s_b6f67f0b1bd18b::t_65ed39392a54fe 37,44-47,52,60-67
+  s_55571f8f261d8b::t_6b380a70fca8cd 73
+sdk/platform/renderer/scene-layout.test.ts
+  s_b6f67f0b1bd18b::t_aaee153d5d9da0 239,256,259
+  s_b6f67f0b1bd18b::t_453354fe445fde 10,238,240-255,257-258,260-267
+  s_5b3f7e31ea324f::t_2794c1fe1db02e 268-270
+apps/wrench/view.ts
+  s_b6f67f0b1bd18b::t_70fb653ec7d8dc 1877-1889
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_b6f67f0b1bd18b::t_aaee153d5d9da0 72
+  s_b6f67f0b1bd18b::t_00206abdf1f3d8 14-16
+  s_b6f67f0b1bd18b::t_77b34f1d05e33a 73-76,84-87
+  s_b6f67f0b1bd18b::t_b5aa2383ec52e0 13
+sdk/gui/widget-kernel.ts
+  s_b6f67f0b1bd18b::t_c62dec9f040426 2158,2402-2412,4653-4654,4666
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_b6f67f0b1bd18b::t_157d245c47af15 315-318
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_b6f67f0b1bd18b::t_c498dd95f8b526 135-159
+blog/2026-10-10-wrench-document-startup.md
+  s_b6f67f0b1bd18b::t_8d003bcf17d367 63-72
+  s_b6f67f0b1bd18b::t_9dd28e6d448ac0 73-76
+  s_b6f67f0b1bd18b::t_fac3a19f246b13 1-62
+  s_b6f67f0b1bd18b::t_051fc19d878797 77-86
+apps/wrench/project-properties-view.ts
+  s_b6f67f0b1bd18b::t_77b34f1d05e33a 627-628
+  s_b6f67f0b1bd18b::t_d88e907f93f029 5,629
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_b6f67f0b1bd18b::t_70fb653ec7d8dc 60-62,128,256-257
+docs/repros/tabbed-pane-sizing.mjs
+  s_b6f67f0b1bd18b::t_1d2ad9a82dd2b8 3
+  s_b6f67f0b1bd18b::t_003e24ea321d29 30-35
+  s_b6f67f0b1bd18b::t_1e9fd946313666 1-2,4-11,13-29,36-37,39-50,52-64
+  s_b6f67f0b1bd18b::t_aaee153d5d9da0 12,38,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "884c5654b0b980c6ba2654d82fc2b3bf34dfc34a",
+  "prompts": {},
+  "sessions": {
+    "s_55571f8f261d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-e57e-7421-b641-4cf3956be7d3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b6f67f0b1bd18b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12622-6df0-7dc3-aae5-c460870ce366",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

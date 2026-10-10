@@ -1,0 +1,57 @@
+blog/2026-10-10-wrench-document-startup.md
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 1-87
+docs/wren/declarations/gui/tools.wren
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 155-156,168-169
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 31-32,55-56
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 135-159
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 315-318
+apps/wrench/project-properties-view.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 5,627-629
+sdk/gui/internal/rich-text/mounted-owner.test.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 8,35-72
+  s_5b3f7e31ea324f::t_cd6bffc2247cb3 73
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 14-16,72-76,84-87
+  s_5b3f7e31ea324f::t_05f83ffc0eb50c 13
+sdk/gui/widget-kernel.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 2158,2402-2412,4653-4654,4666
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 13,402-427
+  s_5b3f7e31ea324f::t_d976a06f04e024 428-429
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 15
+sdk/wren/runtime/runtime.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 2608,3463
+docs/repros/tabbed-pane-sizing.mjs
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 1-64
+apps/wrench/view.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 1881-1893
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 60-62,128,256-257
+sdk/platform/renderer/scene-layout.test.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 10,238-267
+  s_5b3f7e31ea324f::t_2b05198bcdd312 268-270
+sdk/wren/generated/gui/tools/Tools.ts
+  s_5b3f7e31ea324f::t_5b1320ef47d6fd 36-37,57-58
+apps/help/sdk-index.json
+  s_5b3f7e31ea324f::t_357abd540e4853 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "687b1bd54f134d3814d2ccd98f892459baea4b13",
+  "prompts": {},
+  "sessions": {
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

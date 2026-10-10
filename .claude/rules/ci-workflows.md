@@ -170,6 +170,12 @@ so a main → wrench-integration sync can conflict on it: take either side —
 the job regenerates it after the merge is pushed. The feed stays `main`-only
 so it never conflicts.
 
+The catalog-only follow-up push is excluded from `ci.yml` and `e2e.yml` by
+their `push.paths-ignore` filters. A push that changes source alongside a
+catalog still runs CI (and the E2E path gate on main); PR checks still run
+through `pull_request_target`. Production deployment continues to publish
+the regenerated catalogs.
+
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
 gone. Local `bun run build:blog-feed` / `bun run build:help-index` still

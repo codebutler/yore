@@ -330,10 +330,13 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     );
     root.bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
     const refresh = () => {
-      if (!visibleInMenu.get() || !quickLaunchSlot) return;
+      if (!visibleInMenu.get() || !quickLaunchSlot || !main) return;
       const rect = quickLaunchSlot.rect();
-      left.set(rect.left);
-      top.set(rect.top);
+      // The menu slides in with a transform. Measure the slot relative to
+      // the menu so its animated offset never moves the fixed launcher away.
+      const menuRect = main.rect();
+      left.set(rect.left - menuRect.left);
+      top.set(rect.top - menuRect.top + (controlBounds("yore-taskbar")?.bottom ?? 0));
       width.set(rect.width);
     };
     refreshQuickLaunchLayout = refresh;

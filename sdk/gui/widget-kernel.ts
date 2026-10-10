@@ -4639,7 +4639,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
     const node = this.#find(id);
-    if (!node || this.#stopped || node._root !== this || node.kind !== "rich-text-editor")
+    // A renderer attaches its rich host during mount(), before start() has
+    // returned and the kernel has published this root on its nodes.
+    const belongs = () => node?._root === this || (!this.#started && node?._root === null);
+    if (!node || this.#stopped || !belongs() || node.kind !== "rich-text-editor")
       throw new Error("Rich editing requires an active rich-text widget");
     if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
     const generation = node._attachmentGeneration;
@@ -4651,7 +4654,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const assertActive = () => {
       if (
         this.#stopped ||
-        node._root !== this ||
+        !belongs() ||
         node._attachmentGeneration !== generation ||
         this.#retiringInput.has(id)
       )

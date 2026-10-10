@@ -67,6 +67,18 @@ export function end(program: Program): void {
 }
 
 /**
+ * Opens a file in this program's document window, raising its existing
+ * window when it is already open. The request runs after the current
+ * handler returns. Only programs with a document form support this.
+ */
+export function openFile(program: Program, path: string): void {
+  const open = programSpec(program).openFile;
+  if (!open) throw new YoreError("This program has no document form.", "NOT_SUPPORTED");
+  if (!path.startsWith("/")) throw new YoreError("A file path must be absolute.", "INVALID_PATH");
+  open(path);
+}
+
+/**
  * A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
  *
  * A Wrench project can carry a resource inside its own file; a file beside

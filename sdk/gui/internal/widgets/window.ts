@@ -577,12 +577,7 @@ export class Window extends WindowBody {
    * ```
    */
   show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
-    if (drawing) setWindowDrawing(this, drawing);
-    if (signal && this.#frame.lifecycle !== "mounted") {
-      if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.dispose());
-    }
-    return this.present(owner, { sheet: false, center: false });
+    return this.present(owner, { sheet: false, center: false }, signal, drawing);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -590,7 +585,14 @@ export class Window extends WindowBody {
   protected present(
     owner: Window | null,
     how: { readonly sheet: boolean; readonly center: boolean },
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
   ): this {
+    if (drawing) setWindowDrawing(this, drawing);
+    if (signal && this.#frame.lifecycle !== "mounted") {
+      if (signal.aborted) throw new Error("the program that showed the window has ended");
+      keepWindow(signal, this, () => this.dispose());
+    }
     if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();

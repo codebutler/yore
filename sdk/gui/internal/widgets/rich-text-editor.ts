@@ -394,6 +394,7 @@ export class RichTextEditor extends Widget {
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.control({ readOnly: !editable });
+    if (this.lifecycle !== "mounted") return this;
     return this.#write({ type: "set-editable", editable });
   }
 

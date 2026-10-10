@@ -5,8 +5,7 @@ import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { RichTextEditor } from "../widgets/rich-text-editor.ts";
-function setup() {
-  const renderer = new RecordingRenderer();
+function setup(renderer = new RecordingRenderer()) {
   const keyboard = new UiKeyboard(),
     scheduler = new ManualUiScheduler();
   const environment = new UiEnvironment(
@@ -32,6 +31,26 @@ function setup() {
   const mount = environment.mount(editor);
   return { renderer, environment, editor, mount };
 }
+
+test("a renderer can attach and open its rich host during initial mount", async () => {
+  class MountingRenderer extends RecordingRenderer {
+    opened: Promise<unknown> | undefined;
+    override mount(...args: Parameters<RecordingRenderer["mount"]>) {
+      const tree = super.mount(...args);
+      const host = args[3].attachRichEditing!(args[0].id, async () => () => {});
+      this.opened = host.open("Initial text");
+      return tree;
+    }
+  }
+  const renderer = new MountingRenderer();
+  const { environment } = setup(renderer);
+  try {
+    expect(await renderer.opened).toMatchObject({ current: { source: "Initial text" } });
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
 
 test("mounted rich ownership enforces shared editability and retires stale host ports", async () => {
   const { renderer, environment, editor, mount } = setup();

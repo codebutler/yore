@@ -1567,8 +1567,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       contentWidth: win.getWidth(),
       contentHeight: win.getHeight(),
       ...(sheet ? { sheet } : placed ? {} : { center: true }),
-      // A document window: its file's inode, and the shared chrome.
-      ...(f.document && f.inode && docCfg ? { instanceKey: f.inode, document: docCfg } : {}),
+      // The runtime already reuses documents by inode in openDocumentNow.
+      // Built Forms own their identity and cannot use the mount cache.
+      ...(f.document && f.inode && docCfg ? { document: docCfg } : {}),
       onClose: () => onRunWindowClose(f),
     });
     if (over() || f.view !== view) {
@@ -2332,6 +2333,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
+    ...(docForm
+      ? {
+          openFile: (path: string) => {
+            void openDocumentPath(path);
+          },
+        }
+      : {}),
     ...(readResource ? { resource: readResource } : {}),
   });
   function caller(): Omit<Caller, "environment"> {

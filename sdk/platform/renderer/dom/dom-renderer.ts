@@ -3314,6 +3314,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       tree.events({ type: "rich-text-error", id: attachment.id, error });
     };
     surface.attachSharedInput(owner, reportFailure);
+    surface.setEditable(snapshot.state.control.readOnly !== true);
     void owner.open(snapshot.state.content.richTextHtml ?? "").catch(reportFailure);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(

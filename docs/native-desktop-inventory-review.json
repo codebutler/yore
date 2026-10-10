@@ -12,8 +12,8 @@
     "sha256": "7b535e19ac7ff80a4d8929c22fe2f01fe5eb462de1b2e3d3a8d88a3abea8417a"
   },
   "summary": {
-    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView.; Groove MIDI piano-roll editing and playback; Wrench categorized example gallery",
-    "exactAppDeltas": 2,
+    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView; Groove MIDI piano-roll editing and playback; Wine URL handoffs through the desktop scheme dispatcher; Surf owns HTTP and HTTPS URLs",
+    "exactAppDeltas": 3,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -24,10 +24,11 @@
         ]
       },
       {
-        "type": "categorized-examples",
-        "count": 1,
+        "type": "desktop-url-routing",
+        "count": 2,
         "apps": [
-          "wrench"
+          "wine",
+          "surf"
         ]
       }
     ],
@@ -271,26 +272,71 @@
       ]
     },
     {
-      "id": "wrench-categorized-examples",
+      "id": "wine-desktop-url-routing",
       "status": "reviewed",
-      "owner": "wrench:source-review",
-      "reason": "The categorized example gallery imports SAMPLE_CATEGORIES alongside its catalog types, converting one type-only import into a mixed runtime/type import within Wrench. This changes the type-only edge count from 60 to 59 without adding an external dependency.",
+      "owner": "wine:source-review",
+      "reason": "Replace the host-browser tab helper with the existing shared URL dispatcher. This records the exact dependency change and does not admit new native Wine capabilities.",
       "apps": [
         {
-          "id": "wrench",
-          "migrationType": "categorized-examples",
+          "id": "wine",
+          "migrationType": "desktop-url-routing",
           "source": {
-            "path": "apps/wrench/new-project-view.ts",
-            "beforeSha256": "45b2d86d6b7e28cd636a56996fad542abfa08af15311438a8ed32f0deab52912",
-            "afterSha256": "c9b185925a27f2a3ce0a205b708790295bc762a9f77f49421698d474065f8375"
+            "path": "apps/wine/wine-worker-shell.ts",
+            "beforeSha256": "6f81413fc4ac8e8989999b4dd8e68ae25c056e1305754ae419d32d9b216df418",
+            "afterSha256": "f398bb28386e30a88582a654f7d1e3c0e89cc8dc9e32bbb8dfd617ebc378a8af"
+          },
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wine/wine-worker-shell.ts",
+                "target": "sdk/system/urls.ts",
+                "expression": "",
+                "reason": "Wine URL handoffs use the shared scheme dispatcher so HTTP(S) opens in Surf inside the desktop."
+              }
+            ],
+            "removed": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wine/wine-worker-shell.ts",
+                "target": "sdk/platform/external-navigation.ts",
+                "expression": "",
+                "reason": "The external browser-tab helper is removed; Wine no longer bypasses desktop URL routing."
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 14,
+            "after": 14,
+            "reason": "Replacing one runtime import leaves erased type dependencies unchanged."
+          }
+        }
+      ]
+    },
+    {
+      "id": "surf-desktop-url-routing",
+      "status": "reviewed",
+      "owner": "surf:source-review",
+      "reason": "Surf registers HTTP and HTTPS alongside YoreNet so web shortcuts stay inside the desktop. This changes URL ownership, not native rendering capability.",
+      "apps": [
+        {
+          "id": "surf",
+          "migrationType": "desktop-url-routing",
+          "source": {
+            "path": "apps/surf/manifest.ts",
+            "beforeSha256": "3e9739176e666aac3bad87925a3f276c7ee72d4fb29a8a0fd68ca087fd254015",
+            "afterSha256": "04ee009d5ca5beeee2bda8cb54ee57b9675c9a0a5a38f9e4ca56d01b93b9366b"
           },
           "evidence": {
             "added": [],
             "removed": []
           },
           "typeOnlyEdges": {
-            "before": 60,
-            "after": 59
+            "before": 7,
+            "after": 7,
+            "reason": "Registering schemes and updating the open verb description adds no runtime or type-only dependencies."
           }
         }
       ]

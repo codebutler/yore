@@ -64,3 +64,48 @@ test("disposing the pane disposes the tab", () => {
   view.setShown(true);
   expect(view.pane.lifecycle).toBe("disposed");
 });
+
+test("a bare web domain loads as HTTPS", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root");
+  view.setShown(true);
+  await view.navigate("google.com");
+  expect(view.currentUrl()).toBe("https://google.com");
+  expect(loads(renderer)[0]).toMatchObject({
+    action: { options: { url: "https://google.com" } },
+  });
+  view.dispose();
+});
+
+test("Gecko location updates preserve the peer key separately from the friendly address", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root");
+  view.setShown(true);
+  await view.navigate("https://example.test/");
+  const engine = view.pane.childNodes[1]!;
+  const pubkey = "0123456789abcdef".repeat(4);
+  for (const [change, path] of [
+    ["seed", "/"],
+    ["redirect", "/docs?q=yore#top"],
+    ["navigate", "/next"],
+  ] as const) {
+    renderer.emit({
+      type: "engine-surface-location",
+      id: engine.id,
+      change,
+      location: { kind: "yore", url: `yore://alice${path}`, hostname: "alice", pubkey, path },
+    });
+    expect(view.address.get()).toBe(`yore://alice${path}`);
+    expect(view.editAddress()).toBe(`yore://${pubkey}${path}`);
+    expect(view.currentUrl()).toBe(`yore://${pubkey}${path}`);
+  }
+  renderer.emit({
+    type: "engine-surface-location",
+    id: engine.id,
+    change: "redirect",
+    location: { kind: "http", url: "https://example.test/away" },
+  });
+  expect(view.address.get()).toBe("https://example.test/away");
+  expect(view.editAddress()).toBe("https://example.test/away");
+  view.dispose();
+});

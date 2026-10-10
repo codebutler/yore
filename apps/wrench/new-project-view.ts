@@ -24,12 +24,8 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
-import {
-  SAMPLE_CATEGORIES,
-  type SampleCategory,
-  type SampleEntry,
-  type TemplateEntry,
-} from "./sample-catalog.ts";
+import { SAMPLE_CATEGORIES } from "./sample-catalog.ts";
+import type { SampleCategory, SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,
   existingStartFolder,

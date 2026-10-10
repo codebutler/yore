@@ -1023,7 +1023,12 @@ export function compareFrozenInventory(frozen, current, options = {}) {
         errors.push(`${app.id}: reviewed dependency evidence delta is stale`);
       if (!reviewMatchesTypes) errors.push(`${app.id}: reviewed type-only edge counts are stale`);
       if (!reviewMatchesSource) errors.push(`${app.id}: reviewed source identity is stale`);
-      if (!added.length && !removed.length && app.graph.typeOnlyEdges === found.graph.typeOnlyEdges)
+      if (
+        !added.length &&
+        !removed.length &&
+        app.graph.typeOnlyEdges === found.graph.typeOnlyEdges &&
+        !(app.manifest.sha256 !== found.manifest.sha256 && reviewMatchesManifest)
+      )
         errors.push(`${app.id}: review ledger entry no longer describes dependency drift`);
       if (reviewMatchesEvidence && reviewMatchesTypes && reviewMatchesSource)
         consumedReviews.add(app.id);

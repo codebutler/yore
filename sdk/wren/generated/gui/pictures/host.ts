@@ -60,19 +60,27 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
   };
 };
 export const wrapCanvas = handleClass(D.Canvas, M.Canvas, membersCanvas);
-export const membersGlyph = (o: M.Glyph): ClassImpl<typeof D.Glyph> => {
+export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
   const base = membersWidget(o);
   return {
     props: { ...base.props },
     methods: {
       ...base.methods,
-      glyphMetrics: (a, _c) => {
-        o.glyphMetrics(((r) => ({ ...compact(r) }))(a.metrics));
+      name: (a, _c) => {
+        o.name(a.value);
       },
+      getName: (_a, _c) => o.getName(),
       iconName: (a, _c) => {
-        o.iconName(a.name);
+        o.iconName(a.value);
       },
       getIconName: (_a, _c) => o.getIconName(),
+      look: (a, _c) => {
+        o.look(a.value);
+      },
+      getLook: (_a, _c) => o.getLook(),
+      metrics: (a, _c) => {
+        o.metrics(((r) => ({ ...compact(r) }))(a.value));
+      },
       spec: (a, _c) => {
         o.spec(
           a.value == null
@@ -94,20 +102,6 @@ export const membersGlyph = (o: M.Glyph): ClassImpl<typeof D.Glyph> => {
       },
       syncing: (a, _c) => {
         o.syncing(a.value);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapGlyph = handleClass(D.Glyph, M.Glyph, membersGlyph);
-export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      name: (a, _c) => {
-        o.name(a.value);
       },
     },
     events: { ...base.events },
@@ -248,10 +242,10 @@ export const wrapAssistantCharacter = handleClass(
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Canvas, { new: (_a, _c) => wrapCanvas.wrap(new M.Canvas()) }),
-  constructorsOf(D.Glyph, {
+  constructorsOf(D.Icon, {
     new: (a, _c) =>
-      wrapGlyph.wrap(
-        new M.Glyph(
+      wrapIcon.wrap(
+        new M.Icon(
           a.spec == null
             ? null
             : typeof a.spec === "object" && a.spec !== null
@@ -261,14 +255,11 @@ export const bindings: readonly ServiceBinding[] = [
                   inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
                   overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.spec)
-              : typeof a.spec === "string"
-                ? prefixed(a.spec, "px-")
-                : a.spec,
+              : a.spec,
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
         ),
       ),
   }),
-  constructorsOf(D.Icon, { new: (a, _c) => wrapIcon.wrap(new M.Icon(opt(a.name))) }),
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),

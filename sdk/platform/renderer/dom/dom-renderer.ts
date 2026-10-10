@@ -678,7 +678,7 @@ export function setWidgetGlyphProvider(
   retainedGlyphProvider = provider;
   for (const tree of mountedTrees) {
     for (const attachment of tree.attachments.values()) {
-      if (attachment.kind !== "glyph" || !attachment.element.classList.contains("yore-glyph"))
+      if (attachment.kind !== "icon" || !attachment.element.classList.contains("yore-glyph"))
         continue;
       attachment.element.replaceChildren();
       provider(attachment.element, attachment.glyphSpec);
@@ -1281,7 +1281,6 @@ function elementFor(
       return document.createElement("div");
     case "icon":
     case "badge":
-    case "glyph":
       return document.createElement("span");
     case "list":
       return document.createElement("ul");
@@ -2273,7 +2272,7 @@ function applyContent(
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
   }
 
-  if ("glyph" in changes && kind === "glyph") {
+  if ("glyph" in changes && kind === "icon") {
     const glyph = changes.glyph;
     attachment.glyphSpec = glyph?.spec ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);

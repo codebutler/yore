@@ -3,7 +3,6 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Canvas } from "./Canvas.ts";
-import { Glyph } from "./Glyph.ts";
 import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
 import { Shape } from "./Shape.ts";
@@ -17,7 +16,6 @@ import { ImageErrorEvent } from "./ImageErrorEvent.ts";
 import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 export {
   Canvas,
-  Glyph,
   Icon,
   Image,
   Shape,
@@ -31,13 +29,12 @@ export {
   LcdDeviceActionEvent,
 };
 
-/** `import "gui/pictures" for Canvas, Glyph, Icon, Image, Shape, LcdDevice, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent, LcdDeviceActionEvent` */
+/** `import "gui/pictures" for Canvas, Icon, Image, Shape, LcdDevice, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent, LcdDeviceActionEvent` */
 export const MODULE = {
   path: "gui/pictures",
   file: "sdk/gui/pictures.ts",
   descriptors: [
     Canvas,
-    Glyph,
     Icon,
     Image,
     Shape,

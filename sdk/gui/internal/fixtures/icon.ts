@@ -1,7 +1,7 @@
-import { Glyph } from "../widgets/glyph.ts";
+import { Icon } from "../widgets/icon.ts";
 
 export function compositeGlyphFixture() {
-  return new Glyph(
+  return new Icon(
     { base: "px-folder", inside: "px-mail", overlay: "px-play" },
     { box: 28, icon: 24 },
   );

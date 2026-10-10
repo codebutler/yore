@@ -1,13 +1,9 @@
 import { Color } from "../../std/color.ts";
-import { Glyph } from "../../gui/internal/widgets/glyph.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { glyphBadge } from "./glyph-layout.ts";
-import {
-  compositeGlyphFixture,
-  compositeGlyphGeometry,
-} from "../../gui/internal/fixtures/glyph.ts";
+import { compositeGlyphFixture, compositeGlyphGeometry } from "../../gui/internal/fixtures/icon.ts";
 import { glyphIconLayers } from "./glyph-layout.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -320,7 +316,7 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
       for (const key of ["left", "top", "width", "height"] as const)
         expect(layer.rect[key]).toBeCloseTo(expected[key], 5);
     }
-    glyph.glyphMetrics({ box: 40, icon: 32, inside: 0, overlay: 8, overlayOffset: 1 });
+    glyph.metrics({ box: 40, icon: 32, inside: 0, overlay: 8, overlayOffset: 1 });
     mounted.flush();
     renderer.draw(tree);
     const updated = glyphIconLayers(
@@ -366,7 +362,7 @@ test("alias badge wins modifier precedence and retains theme-specific pixels", (
         typography: { family: "ui" as const, size: 14 },
       },
     };
-    const glyph = new Glyph(null, {
+    const glyph = new Icon(null, {
       box: 28,
       icon: 24,
       isAlias: true,

@@ -1,4 +1,4 @@
-import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
+import { Icon } from "/sdk/gui/internal/widgets/icon.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export async function mountBadgeGlyph(shared = false) {
@@ -12,7 +12,7 @@ export async function mountBadgeGlyph(shared = false) {
   raster.getContext("2d").fillStyle = "red";
   raster.getContext("2d").fillRect(0, 0, 28, 28);
   environment.mount(
-    new Glyph(shared ? { fileImg: raster.toDataURL() } : null, {
+    new Icon(shared ? { fileImg: raster.toDataURL() } : null, {
       box: 28,
       icon: 24,
       isAlias: !shared,
@@ -55,7 +55,7 @@ export async function mountRasterGlyph(kind) {
     "position:fixed;left:20px;top:20px;width:8px;height:8px;background:white;z-index:2147483647";
   document.body.append(host);
   const environment = createDomUiEnvironment(host);
-  const glyph = new Glyph({ [kind]: source.toDataURL() }, { box: 8, icon: 2 });
+  const glyph = new Icon({ [kind]: source.toDataURL() }, { box: 8, icon: 2 });
   environment.mount(glyph);
   try {
     await host.querySelector("img").decode();

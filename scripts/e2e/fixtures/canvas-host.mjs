@@ -6,7 +6,7 @@ import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
 import { floatFlowFixture } from "/sdk/gui/internal/fixtures/float-flow.ts";
 import { createCanvasUiEnvironment } from "/sdk/platform/renderer/dom/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
-import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
+import { Icon } from "/sdk/gui/internal/widgets/icon.ts";
 import { Window } from "/sdk/gui/internal/widgets/window.ts";
 import { Box } from "/sdk/gui/internal/widgets/box.ts";
 import { makeWindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
@@ -303,7 +303,7 @@ export async function mountCanvasSyncingGlyph(owner) {
     fonts,
     presentation: "software",
   });
-  const glyph = new Glyph(null, { box: 28, icon: 24, badge: 18, isSyncing: true });
+  const glyph = new Icon(null, { box: 28, icon: 24, badge: 18, isSyncing: true });
   environment.mount(glyph);
   return {
     frames: () => frames,

@@ -656,7 +656,7 @@ export class SkiaTree {
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
-          : node.kind === "glyph"
+          : node.kind === "icon"
             ? glyphRaster(node.state.content.glyph)?.source
             : node.kind === "pdf-page"
               ? (this.pdfPages.pixels(

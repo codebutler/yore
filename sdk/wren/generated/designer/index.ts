@@ -28,7 +28,6 @@ import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { FrameDesign } from "./Frame.ts";
-import { GlyphDesign } from "./Glyph.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconGridDesign } from "./IconGrid.ts";
 import { ImageDesign } from "./Image.ts";
@@ -106,7 +105,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   FolderListDesign,
   FormRowDesign,
   FrameDesign,
-  GlyphDesign,
   IconDesign,
   IconGridDesign,
   ImageDesign,

@@ -332,6 +332,11 @@ export const DesignSurface = defineClass("DesignSurface", {
       "Follows a signal of the tool (see `tool`).",
       { wren: "Signal.bind_(this, signal) {|v| this.tool(v) }\nreturn this", fluent: true },
     ),
+    createAt: method(
+      { token: t.string, clientX: t.num, clientY: t.num },
+      t.bool,
+      "Place a Toolbox tool released over this surface at its default size.",
+    ),
     previewed: method(
       {},
       t.list(t.value(DesignItem)),

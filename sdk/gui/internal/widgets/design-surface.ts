@@ -737,6 +737,31 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     return this;
   }
 
+  /** Place a Toolbox tool released over this surface at its default size. */
+  createAt(token: string, clientX: number, clientY: number): boolean {
+    const bounds = this.measure();
+    const x = clientX - bounds.left;
+    const y = clientY - bounds.top;
+    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return false;
+    const parent = dropTarget(this.#view(), x, y)?.id ?? null;
+    const origin = this.#originOf(parent);
+    const frame = this.#frameOf(parent);
+    const grid = this.#snap ? this.#grid : 1;
+    const change: DesignChange = {
+      type: "create",
+      token,
+      x: Math.max(0, Math.min(frame.width, snap(x - origin.x, grid))),
+      y: Math.max(0, Math.min(frame.height, snap(y - origin.y, grid))),
+      width: 0,
+      height: 0,
+      dragged: false,
+      ...(parent === null ? {} : { parent }),
+      ...(parent === null ? {} : { index: this.#flowDrop(parent, x, y, new Set())?.index }),
+    };
+    for (const fn of this.#change) fn(change);
+    return true;
+  }
+
   /** An item was double-clicked (null: the empty surface). */
   onActivate(fn: (id: string | null) => void): this {
     this.#activate.push(fn);

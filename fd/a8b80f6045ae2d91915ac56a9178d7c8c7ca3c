@@ -1,0 +1,47 @@
+apps/wrench/index.ts
+  s_7eec9c2f74ce42::t_7d9d59d3479a53 376
+  s_7eec9c2f74ce42::t_f316977c832a3d 374
+apps/wrench/view.test.ts
+  s_7eec9c2f74ce42::t_9b6f68440b8200 665,667-673,703,708,710-711,713,715,721-722
+  s_7eec9c2f74ce42::t_0c192cfda76e33 190
+  s_7eec9c2f74ce42::t_89da1bba81a024 181,226
+  s_7eec9c2f74ce42::t_15c1a34e7a155c 709
+apps/wrench/project-properties-view.ts
+  s_7eec9c2f74ce42::t_9f17ee6eb5bdc8 644
+  s_7eec9c2f74ce42::t_1f563bac063192 1-2,86,89-97,111,120,138,147,172
+apps/wrench/help.md
+  s_7eec9c2f74ce42::t_f67e09b7815c62 11-12,348,354-355,771-772,778-779,788-789,791-792
+  s_7eec9c2f74ce42::t_f316977c832a3d 773-774
+  s_7eec9c2f74ce42::t_69805adb1f1938 935,1274,1614,1680,1708,1736,1741,1895
+apps/wrench/project-store.ts
+  s_7eec9c2f74ce42::t_ded0add70c5e55 106-113,631-632,649-654
+  s_7eec9c2f74ce42::t_3cab7755dcce55 78,86,188
+blog/2026-10-10-wrench-workspace-polish.md
+  s_7eec9c2f74ce42::t_dfaa66949a773b 1-4,6-32
+  s_7eec9c2f74ce42::t_aabf7b3e3893c0 5
+apps/wrench/view.ts
+  s_7eec9c2f74ce42::t_f316977c832a3d 4247
+  s_7eec9c2f74ce42::t_0ccca1812a44f8 4143
+  s_7eec9c2f74ce42::t_ded0add70c5e55 1179-1184,1427-1428,3653-3656,3663-3665,3667-3669,3688-3691,3696-3701,4276-4299,4362-4365,4367-4371,4509-4513
+  s_7eec9c2f74ce42::t_58076081673b42 111,1229-1231,1429,3650-3652,3660-3662,3687,3692-3695,3995-3997,4250,4271-4275,4300,4366,4514
+  s_7eec9c2f74ce42::t_6d14cc19dc7e20 3,4445-4446
+  s_7eec9c2f74ce42::t_4dade834ae648d 1178
+  s_7eec9c2f74ce42::t_7d9d59d3479a53 3494
+  s_7eec9c2f74ce42::t_924539efb7fc82 1185-1186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fda8b80f6045ae2d91915ac56a9178d7c8c7ca3c",
+  "prompts": {},
+  "sessions": {
+    "s_7eec9c2f74ce42": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a127c1-866d-74f2-ac0c-ba2d87cb9802",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

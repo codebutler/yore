@@ -1,0 +1,26 @@
+docs/dom-css-boundary.md
+  s_e2b60a0942d6dd::t_8b5264d57566ca 32
+sdk/system/apps/internal/app-catalog.test.ts
+  s_e2b60a0942d6dd::t_6bfdc0562025cc 9-11
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_e2b60a0942d6dd::t_1184bd8f6aec2a 109
+docs/native-desktop-progress.md
+  s_e2b60a0942d6dd::t_8b5264d57566ca 76-78,237-239
+  s_e2b60a0942d6dd::t_d1a21f914156d6 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6473e4a44c1ad0e00d24af39cde1066608d2bfd",
+  "prompts": {},
+  "sessions": {
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

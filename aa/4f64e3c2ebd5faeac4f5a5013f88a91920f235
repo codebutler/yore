@@ -1,0 +1,25 @@
+apps/settings-yorenet/status-view.ts
+  s_55571f8f261d8b::t_c545c0e69e41af 14,34-35,161,225-233,348
+shell/tray/yorenet.ts
+  s_55571f8f261d8b::t_c545c0e69e41af 27,211-215
+sdk/system/yorenet.ts
+  s_55571f8f261d8b::t_c545c0e69e41af 31-43
+apps/settings-yorenet/help.md
+  s_55571f8f261d8b::t_c545c0e69e41af 16-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa4f64e3c2ebd5faeac4f5a5013f88a91920f235",
+  "prompts": {},
+  "sessions": {
+    "s_55571f8f261d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-e57e-7421-b641-4cf3956be7d3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

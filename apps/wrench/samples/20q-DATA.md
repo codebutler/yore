@@ -4,7 +4,8 @@ The source is [AllenAI's Twenty Questions v1.0 data](https://github.com/allenai/
 from its [published archive](https://storage.googleapis.com/ai2-mosaic-public/projects/twentyquestions/v1.0/data/v1.0.twentyquestions.tar.gz).
 The archive's SHA-256 is
 `5e670110357f45064b82183896385bba0c9cddae3c404125387d864ad5dcb78f`.
-The source repository carries the Apache 2.0 license. The archive README
+The source repository carries the Apache 2.0 license; its text is included in
+[`20q-LICENSE.txt`](./20q-LICENSE.txt). The archive README
 describes the question, subject, and answer fields and explains that some
 answers were collected separately from games.
 

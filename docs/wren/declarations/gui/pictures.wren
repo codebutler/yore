@@ -3,7 +3,7 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record GlyphMetrics {
+record IconMetrics {
   box as Num
   icon as Num
   overlay as Num or Null
@@ -13,7 +13,7 @@ record GlyphMetrics {
   accent as Num or Null
 }
 
-record GlyphOptions {
+record IconOptions {
   isAlias as Bool or Null
   isShared as Bool or Null
   isSyncing as Bool or Null
@@ -101,70 +101,75 @@ class Canvas is Widget {
   onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))
 }
 
-// A file's or an app's picture, drawn by the host from a spec (an icon, an
-// image, a composite) at explicit sizes, with its alias, shared and syncing
-// badges. Filer's and the desktop's icons are Glyphs.
-class Glyph is Widget {
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
+// A desktop icon. A name alone makes a small symbol tinted in the text
+// colour; a spec with metrics makes a file or app picture with composites and
+// badges.
+class Icon is Widget {
+  // A small named icon by default; `options` selects a composed picture.
   construct new()
 
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
+  // A small named icon by default; `options` selects a composed picture.
   construct new(spec as String or GlyphComposite)
 
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
-  construct new(spec as String or GlyphComposite, options as GlyphOptions)
+  // A small named icon by default; `options` selects a composed picture.
+  construct new(spec as String or GlyphComposite, options as IconOptions)
 
-  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
-  // simple picture `spec` also takes.
+  // Shows a small text-coloured icon by name.
+  name as String
+
+  // Shows a small text-coloured icon by name.
+  name=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // The named icon in either look (setting it replaces a composite picture).
   iconName as String
 
-  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
-  // simple picture `spec` also takes.
+  // The named icon in either look (setting it replaces a composite picture).
   iconName=(value as String)
 
-  // Sets the glyph's sizes.
-  glyphMetrics(metrics as GlyphMetrics) as Glyph
+  // Draws a text-coloured symbol or a composed file/app picture.
+  look as "symbol" or "picture"
 
-  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
-  // simple picture `spec` also takes.
-  iconName(name as String) as Glyph
+  // Draws a text-coloured symbol or a composed file/app picture.
+  look=(value as "symbol" or "picture")
 
-  // The icon's name when the picture is a plain `px-` icon, else "".
+  // Shows a small text-coloured icon by name.
+  name(value as String) as Icon
+
+  // The small icon's name ("" when showing a composed picture).
+  getName() as String
+
+  // The named icon in either look (setting it replaces a composite picture).
+  iconName(value as String) as Icon
+
+  // The icon's name when its picture is a plain named icon, else "".
   getIconName() as String
 
-  // Shows another picture (null: none).
-  spec() as Glyph
+  // Draws a text-coloured symbol or a composed file/app picture.
+  look(value as "symbol" or "picture") as Icon
 
-  // Shows another picture (null: none).
-  spec(value as String or GlyphComposite) as Glyph
-
-  // Tints a monochrome icon in the text colour around it.
-  inheritForeground() as Glyph
-
-  // Tints a monochrome icon in the text colour around it.
-  inheritForeground(value as Bool) as Glyph
-
-  // Shows or hides the syncing badge.
-  syncing(value as Bool) as Glyph
-}
-
-// A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in
-// the text colour.
-class Icon is Widget {
-  // Makes an icon showing the glyph `name` (a star when none is given).
-  construct new()
-
-  // Makes an icon showing the glyph `name` (a star when none is given).
-  construct new(name as String)
-
-  // Shows another glyph.
-  name(value as String) as Icon
+  // Whether this is a small symbol or a composed picture.
+  getLook() as "symbol" or "picture"
 
   // `name()` that follows a signal.
   bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Icon
+
+  // Sets the sizes of a composed icon.
+  metrics(value as IconMetrics) as Icon
+
+  // Shows an icon, image or composite picture (null: none).
+  spec() as Icon
+
+  // Shows an icon, image or composite picture (null: none).
+  spec(value as String or GlyphComposite) as Icon
+
+  // Tints the main symbol in the surrounding text colour.
+  inheritForeground() as Icon
+
+  // Tints the main symbol in the surrounding text colour.
+  inheritForeground(value as Bool) as Icon
+
+  // Shows or hides the syncing badge.
+  syncing(value as Bool) as Icon
 }
 
 // A picture, from an address (a `/Home/…` path's URL, or a data: URL), or

@@ -56,7 +56,6 @@ import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-mani
 import {
   Box,
   DataTable,
-  Glyph,
   Icon,
   IconGrid,
   accentColor,
@@ -822,9 +821,9 @@ export function createFolderView(opts: {
 
   // The 18px entry glyph list rows and column rows share (alias / shared /
   // sync badges, and the magic-detected icon upgrade).
-  function rowGlyph(entry: FolderEntry): Glyph {
+  function rowGlyph(entry: FolderEntry): Icon {
     const syncStatus = getSyncStatus(entry.path);
-    const glyph = new Glyph(glyphForEntry(entry), {
+    const glyph = new Icon(glyphForEntry(entry), {
       box: 18,
       icon: 18,
       overlay: 18,

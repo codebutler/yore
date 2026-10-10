@@ -7,7 +7,7 @@ import { screensaverActive } from "../../sdk/system/screensaver/internal/active.
 import {
   Box,
   Surface,
-  Glyph,
+  Icon,
   accentColor,
   foregroundColor,
   transparentColor,
@@ -216,7 +216,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
-      const glyph = new Glyph(model.glyph || "px-file", {
+      const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,

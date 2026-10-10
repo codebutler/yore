@@ -10,7 +10,6 @@ import type {
 import type { attachPreview } from "./task-preview.ts";
 import {
   Button,
-  Glyph,
   Icon,
   Box,
   computed,
@@ -218,7 +217,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .grow()
       .minW(0)
       .uppercase();
-    const glyph = new Glyph(model.glyph.get(), {
+    const glyph = new Icon(model.glyph.get(), {
       box: 14,
       icon: 14,
       overlay: 8,
@@ -445,7 +444,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .selectedStyle(new Style().background(accentColor(0.18)))
       .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
     switcher.own(effect(() => widgetKernel(switcher).semantics({ pressed: drawerOpen.get() })));
-    const switcherIcon = new Glyph(switcherGlyph.get(), {
+    const switcherIcon = new Icon(switcherGlyph.get(), {
       box: 14,
       icon: 14,
       overlay: 8,
@@ -595,7 +594,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
               else win.activate();
               closeDrawer();
             });
-          const icon = new Glyph(model.glyph.get(), {
+          const icon = new Icon(model.glyph.get(), {
             box: 18,
             icon: 16,
             overlay: 9,

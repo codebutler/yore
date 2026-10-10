@@ -319,7 +319,6 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "glyph"
   | "icon-grid-label"
   | "link"
   | "image"

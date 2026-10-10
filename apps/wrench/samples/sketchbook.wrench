@@ -51,6 +51,8 @@ forms:
           text: ""
           tag: pencil
           group: tool
+          iconName: pencil
+          look: tool
           tooltip: Pencil
       - id: c_fill
         type: Button
@@ -65,6 +67,8 @@ forms:
           text: ""
           tag: fill
           group: tool
+          iconName: fill-half
+          look: tool
           tooltip: Fill the page
       - id: c_pointer
         type: Button
@@ -79,6 +83,8 @@ forms:
           text: ""
           tag: pointer
           group: tool
+          iconName: cursor
+          look: tool
           tooltip: Select and move
       - id: c_rect
         type: Button
@@ -93,6 +99,8 @@ forms:
           text: ""
           tag: rect
           group: tool
+          iconName: square
+          look: tool
           tooltip: Rectangle
       - id: c_ellipse
         type: Button
@@ -107,6 +115,8 @@ forms:
           text: ""
           tag: ellipse
           group: tool
+          iconName: circle
+          look: tool
           tooltip: Ellipse
       - id: c_text
         type: Button
@@ -121,6 +131,8 @@ forms:
           text: ""
           tag: text
           group: tool
+          iconName: text-cursor
+          look: tool
           tooltip: Text
       - id: c_swatch
         type: ColorPicker
@@ -235,14 +247,8 @@ forms:
           _drag = null
           _draft = null
           _editing = null
-          pointerButton.icon("cursor")
-          rectButton.icon("square")
-          ellipseButton.icon("circle")
-          textButton.icon("text-cursor")
           canvas.onVectorDoubleClick {|d as VectorCanvasDoubleClick(of VectorCanvas)| doubleClick_(d) }
           canvas.onTextEdit {|t as VectorCanvasTextEdit(of VectorCanvas)| textEdit_(t) }
-          pencilButton.icon("pencil")
-          fillButton.icon("fill-half")
           swatch.value = Color.parse(_color)
           swatch.onChange {|c as ColorChange(of ColorPicker)| colorChange_(c) }
           board.resizable({"snap": 10, "min": {"width": 120, "height": 80}, "max": {"width": 1200, "height": 900}})

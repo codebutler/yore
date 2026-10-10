@@ -329,6 +329,12 @@ control is a member of its form, so the form's code reaches it as
 
 ## Toolbar
 
+On a form, a **Toolbar** places its child controls in a horizontal row. To
+make an icon button, place a **Button** in it, set **Look** to **Tool**, and
+enter a glyph name such as `play`, `plus`, or `delete` in the Button's **Icon**
+property. Set **Text** to empty for an icon-only button and give it a
+**Tooltip**. The icon is stored with the form, so no Load handler is needed.
+
 Wrench has no menu bar: the title menu (click the window's title) holds every
 command — New…, Undo/Redo/History, Start/End/Restart, Add Form/Module, Make
 App…, **Edit**, **Code**, **Debug**, **Format** and **View** submenus,

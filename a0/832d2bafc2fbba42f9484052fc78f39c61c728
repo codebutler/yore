@@ -1,0 +1,30 @@
+.github/workflows/ci.yml
+  s_e2b60a0942d6dd::t_6bfdc0562025cc 67-68,87,90,97,100,106,111
+.github/workflows/e2e.yml
+  s_e2b60a0942d6dd::t_70f65df5882232 51
+  s_e2b60a0942d6dd::t_cb20001e8107c2 15,17,21-22,31-32,334
+  s_e2b60a0942d6dd::t_bf6ba7eacb378b 39
+.github/workflows/linux-persistence-e2e.yml
+  s_e2b60a0942d6dd::t_cb20001e8107c2 5-6,19
+.claude/rules/ci-workflows.md
+  s_e2b60a0942d6dd::t_94fe281bc62a2f 242-249
+  s_e2b60a0942d6dd::t_6bfdc0562025cc 89-90
+scripts/e2e/memory-estimates.mjs
+  s_e2b60a0942d6dd::t_bf6ba7eacb378b 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a0832d2bafc2fbba42f9484052fc78f39c61c728",
+  "prompts": {},
+  "sessions": {
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

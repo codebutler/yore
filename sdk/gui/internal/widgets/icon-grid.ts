@@ -83,6 +83,16 @@ interface IconGridActions {
   context(id: string, event: ContextPressSample): WidgetEventResponse;
 }
 
+class IconGridGroup extends Box {
+  constructor(label: string, tiles: Box) {
+    super();
+    this.flexCol()
+      .gap(6)
+      .semantics({ role: "group", label })
+      .children([new Text(label).style("section").divider(), tiles]);
+  }
+}
+
 class IconGridTile extends Widget {
   constructor(
     readonly itemId: string,
@@ -167,6 +177,8 @@ export class IconGrid extends Widget {
   #tileWidth = 80;
   /** The names `iconTile` made, so they follow `tileWidth`. */
   #iconLabels: IconGridLabel[] = [];
+  #groups: Array<{ container: Box; tiles: Box }> = [];
+  #activeGroup: Box | null = null;
   #marquee: IconGridMarquee | null = null;
   #ownRing: boolean | null = null;
 
@@ -211,10 +223,24 @@ export class IconGrid extends Widget {
   /** The width of every tile and of the grid's columns (80 by default). */
   tileWidth(px: number): this {
     this.#tileWidth = px;
-    this.gridAutoFill(px);
+    if (!this.#groups.length) this.gridAutoFill(px);
     for (const record of this.#records.values()) record.tile.w(px);
+    for (const group of this.#groups) group.tiles.gridAutoFill(px);
     this.#iconLabels = this.#iconLabels.filter((label) => label.lifecycle !== "disposed");
     for (const label of this.#iconLabels) label.maxW(px - 8);
+    return this;
+  }
+
+  /** Starts a labelled group. Tiles added after this call belong to it. */
+  group(label: string): this {
+    if (this.#records.size && !this.#groups.length)
+      throw new Error("start icon grid groups before adding tiles");
+    if (!this.#groups.length) this.flexCol().gap(14);
+    const tiles = new Box().gridAutoFill(this.#tileWidth).gap(8);
+    const container = new IconGridGroup(label, tiles);
+    this.#groups.push({ container, tiles });
+    this.#activeGroup = tiles;
+    this.append(container);
     return this;
   }
 
@@ -231,7 +257,7 @@ export class IconGrid extends Widget {
     if (selectable && opts.selected) this.#selection.add(opts.id);
     tile.setSelected(this.#selection.has(opts.id));
     this.#syncFocusRing();
-    this.append(tile);
+    (this.#activeGroup ?? this).append(tile);
     this.#count.set(this.#records.size);
     return this;
   }
@@ -345,6 +371,10 @@ export class IconGrid extends Widget {
     this.#finishMarquee();
     for (const record of this.#records.values()) record.tile.dispose();
     this.#records.clear();
+    for (const group of this.#groups) group.container.dispose();
+    this.#groups = [];
+    this.#activeGroup = null;
+    this.gridAutoFill(this.#tileWidth).gap(8);
     this.#iconLabels = [];
     this.#selection.clear();
     this.#syncFocusRing();

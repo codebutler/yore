@@ -25,7 +25,7 @@ import {
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 import { SAMPLE_CATEGORIES } from "./sample-catalog.ts";
-import type { SampleCategory, SampleEntry, TemplateEntry } from "./sample-catalog.ts";
+import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,
   existingStartFolder,
@@ -144,68 +144,37 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     firstTemplate,
     "new",
   );
-  const category = signal<SampleCategory>("apps");
-  const sampleSelections = new Map<SampleCategory, NewProjectChoice | null>();
-  const sampleGrids = new Map<SampleCategory, IconGrid>();
-  const categoryTabs = new TabbedPane<SampleCategory>(
-    SAMPLE_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
-    { variant: "connected" },
-  )
-    .grow()
-    .minH(0)
-    .bindValue(category)
-    .onChange((value) => {
-      category.set(value);
-      choices.examples.set(sampleSelections.get(value) ?? null);
-    });
+  const sampleGrid = new IconGrid()
+    .tileWidth(TILE_WIDTH)
+    .ariaLabel("example projects")
+    .onOpen(() => opts.onOpen())
+    .onSelectionChange((ids) => {
+      choices.examples.set(ids[0] ? { kind: "sample", file: ids[0] } : null);
+    })
+    .onKeyStroke((sample) => arrowKeys(sampleGrid, sample));
   for (const entry of SAMPLE_CATEGORIES) {
     const samples = opts.samples.filter((s) => s.category === entry.id);
-    sampleSelections.set(entry.id, samples[0] ? { kind: "sample", file: samples[0].file } : null);
-    const grid = iconGrid(
-      samples,
-      (s) => s.file,
-      (s) => s.icon,
-      (s) => s.title,
-      (file) => ({ kind: "sample", file }),
-      samples[0]?.file ?? null,
-      "examples",
-    );
-    grid.ariaLabel(entry.label);
-    grid.onSelectionChange((ids) => {
-      const choice: NewProjectChoice | null = ids[0] ? { kind: "sample", file: ids[0] } : null;
-      sampleSelections.set(entry.id, choice);
-      if (category.get() === entry.id) choices.examples.set(choice);
-    });
-    sampleGrids.set(entry.id, grid);
-    categoryTabs.pane(entry.id, grid);
+    sampleGrid.group(entry.label);
+    for (const sample of samples)
+      sampleGrid.iconTile({
+        id: sample.file,
+        icon: sample.icon,
+        label: sample.title,
+        selected: sample.file === opts.samples[0]?.file,
+      });
   }
-  choices.examples.set(sampleSelections.get(category.get()) ?? null);
   const newPane = describedPane(templateGrid, () => {
     const c = choices.new.get();
     return c?.kind === "template"
       ? (opts.templates.find((t) => t.id === c.id)?.description ?? "")
       : "";
   });
-  const examplesPane = new Box()
-    .flexCol()
-    .grow()
-    .minH(0)
-    .gap(6)
-    .children([
-      categoryTabs,
-      new Text()
-        .h(40)
-        .lineHeight(1.25)
-        .foreground(fg(0.8))
-        .bindText(
-          computed(() => {
-            const c = choices.examples.get();
-            return c?.kind === "sample"
-              ? (opts.samples.find((s) => s.file === c.file)?.description ?? "")
-              : "";
-          }),
-        ),
-    ]);
+  const examplesPane = describedPane(sampleGrid, () => {
+    const c = choices.examples.get();
+    return c?.kind === "sample"
+      ? (opts.samples.find((s) => s.file === c.file)?.description ?? "")
+      : "";
+  });
 
   // ── Existing: an icon grid over the browsed folder, .wrench selectable ─
   // A fresh grid per listing, so each folder opens scrolled to the top.
@@ -371,7 +340,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     value === "new"
       ? templateGrid
       : value === "examples"
-        ? sampleGrids.get(category.get())!
+        ? sampleGrid
         : value === "recent"
           ? recentList
           : folderGrid;

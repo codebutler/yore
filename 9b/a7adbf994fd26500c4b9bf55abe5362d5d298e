@@ -1,0 +1,20 @@
+shell/desktop-session.test.ts
+  s_d11c79281dc087::t_6877b906be9846 110
+  s_d11c79281dc087::t_2802aa422eaa5d 485
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ba7adbf994fd26500c4b9bf55abe5362d5d298e",
+  "prompts": {},
+  "sessions": {
+    "s_d11c79281dc087": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12717-d517-71a1-a4e4-4a5b3b99556e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

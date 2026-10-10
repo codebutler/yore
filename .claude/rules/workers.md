@@ -164,8 +164,8 @@ point, delete the mask and the blit outright and let the snapshot own painter
 order. `docs/repros/html-canvas-interleaved.html` compares the alternatives.
 
 Never fix a stale worker canvas with a compositor-side pump — that is the
-idle every-frame repaint loop PR #978 removed. `apps/teapot/` is the
-reference.
+idle every-frame repaint loop PR #978 removed. `sdk/platform/renderer/mesh-worker.ts` is the
+reference (used by Wrench’s Teapot example).
 
 **Push-driven engines commit only.** An emulator or guest draws when its guest
 flushes and cannot be paced, so it sends commits and ignores frame callbacks.

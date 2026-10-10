@@ -1,3 +1,4 @@
+import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
 // (Run, the startup object, the project's commands and a search field that is
 // also the command palette; no menubar — the window's titlebar document menu
@@ -251,6 +252,8 @@ export interface WrenchViewOpts {
   onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
+  onAddResource: () => void;
+  onRemoveResource: (name: string) => void;
   /** Events ▸ New handler…: the new method's name, or null (Cancel). */
   promptHandlerName: (event: string, suggestion: string) => Promise<string | null>;
   /** A Path row's "…": open the file picker; null when cancelled. */
@@ -584,6 +587,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (form) project.openDesign(form);
   });
   cx.action("add-form", () => void project.addForm());
+  cx.action("add-resource", opts.onAddResource);
   cx.action("add-module", () => void project.addModule());
   cx.action("add-usercontrol", () => void project.addUserControl());
   cx.action("add-record", () => {
@@ -3549,6 +3553,42 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     }
   }
   function buildResource(name: string): Widget {
+    if (name.toLowerCase().endsWith(".obj")) {
+      const mesh = new MeshView().grow().minH(0).camera(11.5).orientation(0, 0.35);
+      const error = new EmptyState().hidden();
+      let previous: string | undefined;
+      effect(() => {
+        const doc = project.project.get();
+        const encoded = doc.resources?.find((resource) => resource.name === name)?.base64;
+        if (encoded === previous) return;
+        previous = encoded;
+        try {
+          const bytes = projectResource(doc, name);
+          if (bytes) mesh.obj(bytes);
+          mesh.hidden(false);
+          error.hidden();
+        } catch (failure) {
+          mesh.hidden();
+          error.text(String(failure)).hidden(false);
+        }
+      });
+      return new Box()
+        .flexCol()
+        .fill()
+        .child(
+          new Box()
+            .flexRow()
+            .p(4)
+            .child(
+              new Button("Reset View").onClick(() => {
+                mesh.orientation(0, 0.35);
+              }),
+            ),
+        )
+        .child(mesh)
+        .child(error)
+        .child(new Text("Wavefront OBJ · Drag to orbit · Geometry preview").p(6));
+    }
     const value = resourceText(name);
     const bytes = projectResource(project.project.get(), name)?.length ?? 0;
     if (value === null)
@@ -4100,7 +4140,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
     const resource = resourceRow(id);
     if (resource !== null)
-      return [new Menu("View Resource").icon("file-text").onClick(() => openResource(resource))];
+      return [
+        new Menu("View Resource").icon("file-text").onClick(() => openResource(resource)),
+        new Menu("Remove Resource")
+          .icon("delete")
+          .enabled(!running.get() && !project.readOnly.get())
+          .onClick(() => opts.onRemoveResource(resource)),
+      ];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
     const record = unit !== null && isRecord(unit);
@@ -4184,6 +4230,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (isForm(unit)) project.openDesign(unit!);
         }).bindEnabled(computed(() => isForm(pickedUnit()))),
         new ToolbarSeparator(),
+        explorerTool("file-text", "Add Resource…", () => cx.dispatch("add-resource")).bindEnabled(
+          computed(() => !running.get() && !project.readOnly.get()),
+        ),
         // The project's shape is locked while it runs; its code is not.
         explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindEnabled(
           computed(() => !running.get()),

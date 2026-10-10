@@ -53,6 +53,12 @@ export const TEMPLATES: readonly TemplateEntry[] = [
 
 export const SAMPLES: readonly SampleEntry[] = [
   {
+    file: "teapot.wrench",
+    title: "Teapot",
+    description: "The shaded Utah teapot: an OBJ resource, a MeshView, and drag-to-orbit.",
+    icon: "tea",
+  },
+  {
     file: "hello.wrench",
     title: "Hello",
     description: "Type a name, click the button, get a greeting and an alert.",

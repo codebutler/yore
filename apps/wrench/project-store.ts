@@ -234,6 +234,8 @@ export interface ProjectStore {
   setInfo(info: Partial<ProjectInfo>): void;
   /** Replace an embedded resource's bytes and save them with the project. */
   setResource(name: string, bytes: Uint8Array): string | null;
+  addResource(name: string, bytes: Uint8Array): string | null;
+  removeResource(name: string): void;
 
   /** True while a Run is live: forms and the project's shape are locked;
    *  code (forms' and modules') stays editable for Edit and Continue. */
@@ -790,6 +792,36 @@ export function createProjectStore(
       const current = untrack(assemble);
       const next = setProjectInfo(current, change);
       if (next !== current) editProject(next);
+    },
+    addResource(name, bytes) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to add a resource.";
+      const current = untrack(assemble);
+      if ((current.resources ?? []).some((r) => r.name === name))
+        return `A resource named ${name} already exists.`;
+      if (
+        !name ||
+        /[\\/]/.test(name) ||
+        [...name].some((char) => char.charCodeAt(0) < 32) ||
+        name === "." ||
+        name === ".."
+      )
+        return "Choose a plain resource file name.";
+      if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 32768)
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+      editProject({
+        ...current,
+        resources: [...(current.resources ?? []), { name, base64: btoa(binary) }],
+      });
+      return null;
+    },
+    removeResource(name) {
+      if (readOnlyFlag.get() || runningFlag.get()) return;
+      const current = untrack(assemble);
+      editProject({ ...current, resources: current.resources?.filter((r) => r.name !== name) });
+      closeResourceTab(name);
     },
     setResource(name, bytes) {
       if (readOnlyFlag.get()) return READ_ONLY;

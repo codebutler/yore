@@ -51,6 +51,7 @@ export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
 export * from "./pictures.ts";
+export * from "./mesh.ts";
 export * from "./vector.ts";
 export * from "./sheet.ts";
 export * from "./engines.ts";

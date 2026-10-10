@@ -148,6 +148,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "star-rating.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
+    "teapot.wrench",
     "tic-tac-toe.wrench",
     "todo-code.wrench",
     "todo-form.wrench",
@@ -2020,3 +2021,19 @@ describe("Shopping List", () => {
     }
   });
 });
+
+test("Teapot loads its embedded OBJ through the TypeScript MeshView", async () => {
+  const project = loadProject("teapot.wrench");
+  const bytes = projectResource(project, "teapot.obj")!;
+  const { parseObj } = await import("../../sdk/platform/renderer/obj-model.ts");
+  const mesh = parseObj(new TextDecoder().decode(bytes));
+  expect(mesh.positions.length / 3).toBe(5408);
+  expect(mesh.indices.length / 3).toBe(9216);
+  expect(project.modules).toEqual([]);
+  const vm = await run(project);
+  try {
+    expect(vm.vm.errors()).toEqual([]);
+  } finally {
+    vm.vm.dispose();
+  }
+}, 30000);

@@ -1,0 +1,19 @@
+apps/installer/index.ts
+  s_8e415c9cafa7e2::t_cf5b2050fff122 38-39,41,184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c1fae8e9ffd89194281cdc58283f19519770167",
+  "prompts": {},
+  "sessions": {
+    "s_8e415c9cafa7e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a126b2-1d30-7831-bfda-376e5d1d4d46",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

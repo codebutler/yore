@@ -5,7 +5,7 @@ author: Codex with Eric
 pr: https://github.com/codebutler/pc/pull/1576
 tags: [wrench, examples, design]
 summary: >
-  Wrench's gallery goes from 50 overlapping examples to 34 entries, with
+  Wrench's gallery consolidates overlapping examples into fuller apps, with
   separate categories for apps, code-only apps and reusable libraries.
 ---
 
@@ -26,7 +26,9 @@ one window.
 
 ![Wrench's Examples tab with separate Example Apps, Code-Only Apps and Shared Libraries categories](./assets/wrench-example-consolidation/categories.png)
 
-The result is 34 entries, including two shared libraries. Giving those libraries
+The consolidation leaves 34 entries, including two shared libraries. Teapot,
+added independently while this work was in review, brings the merged gallery
+to 35 entries. Giving those libraries
 their own category makes the dependency relationship visible before someone
 opens a project.
 

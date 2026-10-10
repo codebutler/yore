@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-10T14:21:42Z</updated>
+  <updated>2026-10-10T14:43:23Z</updated>
+  <entry>
+    <title>A teapot you can edit</title>
+    <id>2026-10-10-teapot-as-an-example</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-teapot-as-an-example.md"/>
+    <published>2026-10-10T14:43:23Z</published>
+    <updated>2026-10-10T14:43:23Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="graphics"/>
+    <category term="toolkit"/>
+    <summary>Teapot moves from the application menu into Wrench&#39;s examples, with a reusable TypeScript mesh control and an embedded OBJ model resource.</summary>
+    <link rel="related" href="01a12625-bffb-7790-b3da-eed4539c4eb1" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-teapot-as-an-example.md"/>
+  </entry>
   <entry>
     <title>A file identity is not a window cache</title>
     <id>2026-10-10-wrench-document-startup</id>

@@ -488,3 +488,26 @@ describe("Records (F16 § 3)", () => {
     expect(store.snapshot().records).toEqual([]);
   });
 });
+
+test("importing and removing model resources persists bytes, closes tabs, and respects locks", () => {
+  const store = createProjectStore(blankProject());
+  const bytes = new TextEncoder().encode("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+  expect(store.addResource("triangle.obj", bytes)).toBeNull();
+  expect(projectResource(parseProject(store.serialize()), "triangle.obj")).toEqual(bytes);
+  expect(store.addResource("triangle.obj", bytes)).toContain("already exists");
+  expect(store.addResource("../bad.obj", bytes)).toContain("plain resource");
+  store.openResource("triangle.obj");
+  store.running.set(true);
+  expect(store.addResource("other.obj", bytes)).toContain("running");
+  store.removeResource("triangle.obj");
+  expect(store.tabs.get().some((t) => t.id === resourceTabId("triangle.obj"))).toBe(true);
+  store.running.set(false);
+  store.readOnly.set(true);
+  expect(store.addResource("other.obj", bytes)).toContain("read only");
+  store.removeResource("triangle.obj");
+  expect(projectResource(store.snapshot(), "triangle.obj")).toEqual(bytes);
+  store.readOnly.set(false);
+  store.removeResource("triangle.obj");
+  expect(projectResource(store.snapshot(), "triangle.obj")).toBeNull();
+  expect(store.tabs.get().some((t) => t.kind === "resource")).toBe(false);
+});

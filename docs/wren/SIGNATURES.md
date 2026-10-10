@@ -2259,6 +2259,19 @@ What a Sidebar's Change event carries.
 - `value` — `value as String`. Runs when the user picks a row — the one already picked included — with its id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## MeshView (class is Widget, import "gui/mesh")
+
+A lit, perspective view of an arbitrary triangle mesh.
+
+- `static new()` (Wren) — `new()`. Create an empty mesh view. Drag with the left button to orbit.
+- `obj(_)` → `gui/mesh.MeshView.obj` — `obj(source as Bytes)`. Load a Wavefront OBJ polygon mesh in the render worker. Geometry is centered and fitted to the view; material libraries and textures are not rendered.
+- `mesh(_,_,_)` → `gui/mesh.MeshView.mesh` — `mesh(positions as List(of Num), normals as List(of Num), indices as List(of Num))`. Replace the mesh. Input lists are copied; indices address xyz triples.
+- `bezierPatches(_,_,_)` → `gui/mesh.MeshView.bezierPatches` — `bezierPatches(controlPoints as List(of Num), patches as List(of Num), segments as Num)`. Tessellate bicubic Bezier patches in the render worker. Patch indices are one-based, sixteen per patch; segments must be an integer from 1 to 40.
+- `material(_,_,_)` → `gui/mesh.MeshView.material` — `material(red as Num, green as Num, blue as Num)`. Material RGB components in the range zero to one.
+- `orientation(_,_)` → `gui/mesh.MeshView.orientation` — `orientation(yaw as Num, pitch as Num)`. Turn around Y and tilt around X, in radians.
+- `spin(_)` → `gui/mesh.MeshView.spin` — `spin(radiansPerSecond as Num)`. Continuous turntable speed in radians per second; zero stops it.
+- `camera(_)` → `gui/mesh.MeshView.camera` — `camera(distance as Num)`. Distance from the origin. The camera uses a 36-degree field of view.
+
 ## Canvas (class is Widget, import "gui/pictures")
 
 A surface a program draws on, one frame at a time.

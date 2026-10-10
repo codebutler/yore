@@ -1909,3 +1909,33 @@ is saved.
   - *Typing in the same procedure* — both people's typing is kept, letter
     by letter. Check the result: the live compile check marks anything
     that no longer makes sense.
+
+
+## Teapot example
+
+Choose **New Project → Examples → Teapot**, then **Start** (F4). The shaded
+Utah teapot spins continuously; drag with the left mouse button to turn and
+tilt it. Resizing the window resizes the view. **End** stops the program.
+
+The form uses **MeshView**, a Wrench wrapper around the public TypeScript
+control. Its `mesh(positions, normals, indices)` method accepts flat xyz
+lists and triangle indices; `material(red, green, blue)`, `camera(distance)`,
+`orientation(yaw, pitch)`, and `spin(radiansPerSecond)` set the view.
+Coordinates are Y-up and material components range from zero to one.
+
+The **Resources** folder contains `teapot.obj`, a Wavefront OBJ model. Double-click
+it to open a shaded preview tab; drag to orbit and use **Reset View** to return
+to the initial angle. **Add Resource…** imports an `.obj` file from your files.
+Resources are embedded in the project, so saving, sharing, and **Make App** carry
+them with the program. Removing a resource removes that embedded copy.
+
+The form loads it with `pot.obj(Program.resource("teapot.obj"))`. `Program.resource`
+returns its bytes and reports an error if the name is missing. `obj(bytes)`
+parses in the render worker, centers the model, and fits it to the camera. The
+preview and Wrench control both wrap the same TypeScript `MeshView`.
+
+OBJ support covers triangle and convex polygon meshes, vertex normals, relative
+indices, and smoothing groups. Missing normals are computed. Texture coordinates
+are accepted, but textures and MTL materials are not rendered; use `material` to
+choose a color. Curves and free-form surfaces must be exported as polygon meshes.
+Models are limited to 8 MiB, 65,536 rendered vertices, and 1,000,000 triangle indices.

@@ -41,7 +41,34 @@ if (import.meta.main && process.argv[2] === "child") {
     view.setFloat32(32, y, true);
     assert.ok(sdl.symbols.SDL_PushEvent(ptr(event)));
   };
-  const { openApp, appWindows, quitApp } = await import("../../sdk/system/apps.ts");
+  const { mountToolkitWindow } = await import("../../sdk/system/windows/toolkit-app.ts");
+  const { MeshView } = await import("../../sdk/gui/mesh.ts");
+  const { parseProject, projectResource } = await import("../../sdk/wren/runtime/project-model.ts");
+  const project = parseProject(
+    await readFile(new URL("../../apps/wrench/samples/teapot.wrench", import.meta.url), "utf8"),
+  );
+  const model = projectResource(project, "teapot.obj")!;
+  // Teapot now lives in Wrench. Exercise its shared TS control on the native
+  // surface here; samples.test.ts runs the project's actual Wren handler.
+  const openTeapot = () =>
+    mountToolkitWindow(
+      { app: "wrench", title: "Teapot", width: 480, height: 400, minWidth: 200, minHeight: 160 },
+      (win) => {
+        win
+          .flexCol()
+          .fill()
+          .p(0)
+          .child(
+            new MeshView()
+              .fill()
+              .obj(model)
+              .material(0.85, 0.42, 0.28)
+              .camera(11.5)
+              .orientation(0, 0.35)
+              .spin(0.6),
+          );
+      },
+    );
   const { minimizeWindow, restoreWindow } = await import("../../sdk/system/windows.ts");
   const trees = () =>
     desktop.renderer.host.inputRoots
@@ -71,8 +98,7 @@ if (import.meta.main && process.argv[2] === "child") {
       );
   }
   try {
-    await openApp("teapot");
-    const win = appWindows("teapot")[0]!;
+    const { win } = await openTeapot();
     assert.ok(win);
     for (let i = 0; i < 300 && !workerCanvas()?.worker.image; i++) await Bun.sleep(10);
     assert.ok(workerCanvas()?.worker.image, "Teapot presented no frame");
@@ -143,13 +169,13 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.ok((await frames(300)) >= 5);
 
     // Quit: the worker, its context and the surface are all released.
-    await quitApp("teapot");
+    await win.close();
     for (let i = 0; i < 200 && surfaces.live() !== 0; i++) await Bun.sleep(10);
     assert.equal(surfaces.live(), 0);
     console.log(JSON.stringify({ running, parked, previewed, size, initial }));
 
     // Ending the session with Teapot still drawing (logout) releases it too.
-    await openApp("teapot");
+    await openTeapot();
     for (let i = 0; i < 300 && !workerCanvas()?.worker.image; i++) await Bun.sleep(10);
     assert.ok(workerCanvas()?.worker.image, "reopened Teapot presented no frame");
   } finally {

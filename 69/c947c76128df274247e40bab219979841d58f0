@@ -1,0 +1,19 @@
+blog/2026-10-10-wrench-example-consolidation.md
+  s_092dbb699d6dc6::t_e7f78415304494 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69c947c76128df274247e40bab219979841d58f0",
+  "prompts": {},
+  "sessions": {
+    "s_092dbb699d6dc6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1262c-c8c3-7213-8b29-10046d6dd48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

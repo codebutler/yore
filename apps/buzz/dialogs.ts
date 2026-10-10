@@ -36,6 +36,7 @@ const fieldLabel = (t: string) =>
 export interface PrefsSnapshot {
   screenName: string;
   profile: string;
+  autoConnect: boolean;
   soundsEnabled: boolean;
   sendReadReceipts: boolean;
   shareActivity: boolean;
@@ -71,6 +72,7 @@ export function buildPrefsView(
     void cx;
     const nameInput = new Input().wFull();
     const profileInput = new TextArea().wFull().rows(3).resize("vertical");
+    const autoConnect = new Checkbox("Automatically connect when Buzz starts");
     const sounds = new Checkbox("Play sounds");
     const receipts = new Checkbox("Send read receipts");
     const activity = new Checkbox("Share what I'm listening to and playing");
@@ -79,6 +81,7 @@ export function buildPrefsView(
       const state = opts.read();
       nameInput.value(state.screenName);
       profileInput.value(state.profile);
+      autoConnect.checked(state.autoConnect);
       sounds.checked(state.soundsEnabled);
       receipts.checked(state.sendReadReceipts);
       activity.checked(state.shareActivity);
@@ -88,6 +91,7 @@ export function buildPrefsView(
       await opts.onSave({
         screenName: nameInput.getValue().trim(),
         profile: profileInput.getValue(),
+        autoConnect: autoConnect.isChecked(),
         soundsEnabled: sounds.isChecked(),
         sendReadReceipts: receipts.isChecked(),
         shareActivity: activity.isChecked(),
@@ -100,6 +104,7 @@ export function buildPrefsView(
       .child(dialogTitle("Preferences"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Screen Name")).child(nameInput))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Profile")).child(profileInput))
+      .child(autoConnect)
       .child(sounds)
       .child(receipts)
       .child(activity)

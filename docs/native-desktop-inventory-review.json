@@ -12,8 +12,8 @@
     "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows; app-owned Flash and WASM-4 catalogs; Wrench document configuration in the designer preview",
-    "exactAppDeltas": 6,
+    "review": "Page awaited editing checkpoints against the current frozen desktop baseline; native worker WebGL (Teapot); Tasks' ListView rows; app-owned Flash and WASM-4 catalogs; Buzz preferences in the buddy-list footer; Wrench document configuration in the designer preview",
+    "exactAppDeltas": 7,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -46,6 +46,13 @@
         ]
       },
       {
+        "type": "buddy-list-preferences",
+        "count": 1,
+        "apps": [
+          "buzz"
+        ]
+      },
+      {
         "type": "document-frame-preview",
         "count": 1,
         "apps": [
@@ -53,7 +60,7 @@
         ]
       }
     ],
-    "provenance": "Rebaselined after the fourth main→wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
+    "provenance": "Rebaselined after the fourth main\u2192wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
   },
   "reviews": [
     {
@@ -339,6 +346,41 @@
             "before": 2,
             "after": 2,
             "reason": "The driver now types its app view locally while Window joins the toolkit import, preserving the total erased-edge count."
+          }
+        }
+      ]
+    },
+    {
+      "id": "buzz-buddy-list-preferences",
+      "status": "reviewed",
+      "owner": "buzz:source-review",
+      "reason": "PR #1570 moves Preferences from the auxiliary title menu to the buddy-list footer, removing the documents helper dependency. This records the removed dependency only and does not admit native Buzz support.",
+      "apps": [
+        {
+          "id": "buzz",
+          "migrationType": "buddy-list-preferences",
+          "sources": [
+            {
+              "path": "apps/buzz/index.ts",
+              "beforeSha256": "41d760edac1158fa544c6e609f600dd8603175e02495f46381cadeaa00efed1d",
+              "afterSha256": "ccda8ceb364298f1c3a4f2df048d8500dcbd038d42584ddf7e5caaf8b4d4de6c"
+            }
+          ],
+          "evidence": {
+            "added": [],
+            "removed": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/buzz/index.ts",
+                "target": "sdk/system/documents.ts",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 13,
+            "after": 13
           }
         }
       ]

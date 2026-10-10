@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_e2b60a0942d6dd::t_59a3fa0f39557d 67-70,88-90,92,95,102,105,111,116
+.claude/rules/ci-workflows.md
+  s_e2b60a0942d6dd::t_211a65bb8fb8a0 87-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2429ba4072d7edd5839d71485f8c0cd4bb5fd738",
+  "prompts": {},
+  "sessions": {
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

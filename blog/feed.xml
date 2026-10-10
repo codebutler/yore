@@ -23,6 +23,20 @@
     <content type="text/markdown" src="2026-10-10-groove-opens-the-songbook.md"/>
   </entry>
   <entry>
+    <title>Fewer Wrench examples, fuller apps</title>
+    <id>2026-10-10-wrench-example-consolidation</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-example-consolidation.md"/>
+    <published>2026-10-10T15:02:42Z</published>
+    <updated>2026-10-10T15:02:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="examples"/>
+    <category term="design"/>
+    <summary>Wrench&#39;s gallery consolidates overlapping examples into fuller apps, with separate categories for apps, code-only apps and reusable libraries.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1576" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-10-wrench-example-consolidation.md"/>
+  </entry>
+  <entry>
     <title>A teapot you can edit</title>
     <id>2026-10-10-teapot-as-an-example</id>
     <link rel="alternate" type="text/markdown" href="2026-10-10-teapot-as-an-example.md"/>

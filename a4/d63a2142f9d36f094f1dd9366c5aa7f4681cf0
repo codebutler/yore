@@ -1,6 +1,8 @@
 docs/native-desktop-inventory-review.json
   s_54b128866724fa::t_3ddfe41c1ffa7e 47,62-67,359,428-659
   s_54b128866724fa::t_d35e310c971660 660-662
+  s_54b128866724fa::t_1f87edf7f91e46 15-16
+  s_54b128866724fa::t_d85de5b0dbf11e 61,427
 ---
 {
   "schema_version": "authorship/3.0.0",

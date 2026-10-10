@@ -1,0 +1,103 @@
+blog/2026-10-10-groove-opens-the-songbook.md
+  s_54b128866724fa::t_92bb7c719bcdba 1-83
+apps/amp/index.ts
+  s_54b128866724fa::t_5e6898c5a326bc 59,101,117,381-385,1003-1009
+apps/groove/index.ts
+  s_54b128866724fa::t_e0016284dd86d5 163-175
+  s_54b128866724fa::t_32c6c16683b2f0 1-13,15-22,24-30,32-37,39-40,42-45,49-55,57,60-89,91-98,100-107,109-136,138-161,177-180,182-202,204-210,213-217,220-232,234-236,238,242,245-297
+  s_54b128866724fa::t_6022eaf7447ec9 181
+  s_54b128866724fa::t_76fa463ac8947d 218-219
+  s_54b128866724fa::t_a02515120e347b 14,31,38,46,48,56,58,90,99,108,137,162,176,203,211-212,233,237,239-241,243-244
+apps/groove/transport.ts
+  s_54b128866724fa::t_03b33aa80368b2 6-61
+  s_54b128866724fa::t_1bf0ee0af85726 1-5,62-105
+sdk/system/documents.ts
+  s_54b128866724fa::t_801b784df00265 80-85
+sdk/platform/vendors/midi-parser.ts
+  s_54b128866724fa::t_801b784df00265 24
+apps/groove/model.ts
+  s_54b128866724fa::t_08953cb9bcb31a 149
+  s_54b128866724fa::t_96e11a308a3af7 52
+  s_54b128866724fa::t_f35e129d532955 233-234
+  s_54b128866724fa::t_1c3ea7effd1b7d 1-11,13-29,31,33,35,37-51,59-91,93-97,99,101-106,108-122,124-148,150-156,159-180,182-192,194-213,215,217-232,235-261,269-278
+  s_54b128866724fa::t_e0016284dd86d5 32,34,36,53-58,262-268
+  s_54b128866724fa::t_a06932c812528c 12,30,92,98,100,107,123,157-158,181,193,214,216
+apps/groove/piano-roll.ts
+  s_54b128866724fa::t_fcb7b07e36e341 1-3,5-17,19,22-25,27,29-49,51-53,55-66,68-75,77-88,90-95,98-116,118-128,130-136,138-145,147-152,154-159,161-169,171-187,190-199,201-207,209-212
+  s_54b128866724fa::t_f35e129d532955 50
+  s_54b128866724fa::t_997ae859e98ac9 4,18,20-21,26,28,54,67,76,89,96-97,117,129,137,146,153,160,170,188-189,200,208,213-215
+apps/groove/view.ts
+  s_54b128866724fa::t_f35e129d532955 20,130-184,187,189-190,192-194,196,198-251
+  s_54b128866724fa::t_cba70b6aace205 56-58,60-73
+  s_54b128866724fa::t_9b00131d060af8 254,369,371-441
+  s_3c3a93eb6c5128::t_e17cd8026f1187 1-2,5,7-9,12-15,18-19,21-26,28-33,35-55,75-84,86-89,92-124,126-129,252-253,255-291,296-302,304-368,442-446,448-449
+apps/amp/amp-model.ts
+  s_54b128866724fa::t_5e6898c5a326bc 16,29-34,36-37,39,45-46
+  s_54b128866724fa::t_82fb50b1cd003e 35,38
+apps/groove/manifest.ts
+  s_54b128866724fa::t_96e62e76638d9a 6-17,19
+  s_54b128866724fa::t_c1d1e49a028c08 18
+apps/groove/midi-file.ts
+  s_54b128866724fa::t_f35e129d532955 261-266
+  s_54b128866724fa::t_0f2be0a5bb1d61 1-260,267-290
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_54b128866724fa::t_baed282e63c7b5 146
+sdk/platform/vendors/fluid-synth.ts
+  s_54b128866724fa::t_801b784df00265 45,228-229
+sdk/system/documents/internal/doc-export.ts
+  s_54b128866724fa::t_801b784df00265 37
+apps/groove/midi-file.test.ts
+  s_54b128866724fa::t_08953cb9bcb31a 64-76,102,120,140,147,149,169
+  s_54b128866724fa::t_f35e129d532955 10-47,162
+  s_54b128866724fa::t_430fcfcbdd5824 1-9,48-63,77-101,103-119,121-139,141-146,148,150-161,163-168
+sdk/system/audio.ts
+  s_54b128866724fa::t_801b784df00265 45,456-457,533
+  s_54b128866724fa::t_4c0655e96b8755 484-485,529-532,534,539-545,554,556,585,614-617,629-632
+  s_3c3a93eb6c5128::t_3c5e36c2aad396 633-634
+apps/amp/amp-model.test.ts
+  s_54b128866724fa::t_d71fe8b2c67ffa 92-109
+apps/groove/help.md
+  s_54b128866724fa::t_f53917dc10f64d 3-4,6,8-11,13-15,17-60
+apps/groove/instruments.ts
+  s_54b128866724fa::t_a56dce0a6486f6 1-131
+apps/groove/transport.test.ts
+  s_54b128866724fa::t_468264943a87a6 1-101
+docs/wren/declarations/system/audio.wren
+  s_55571f8f261d8b::t_74707fee161e48 23
+scripts/e2e/retained-groove.mjs
+  s_54b128866724fa::t_57bf5cce53c427 1,11-12,14,17-65,67-68,70-119,122
+sdk/wren/generated/system/audio/Synth.ts
+  s_55571f8f261d8b::t_b67d814351880c 33-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9002c75c93b1acb0f4b8f7b31f7fec583cf11558",
+  "prompts": {},
+  "sessions": {
+    "s_3c3a93eb6c5128": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1263e-5816-7d82-81a1-acca70814710",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54b128866724fa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12630-8b6c-7200-9856-9014bf714efc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_55571f8f261d8b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-e57e-7421-b641-4cf3956be7d3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

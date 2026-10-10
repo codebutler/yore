@@ -1,0 +1,38 @@
+tsconfig.programs-nodom.json
+  s_e2b60a0942d6dd::t_8971904130cca6 25-26
+  s_e2b60a0942d6dd::t_9dee9212c21b43 34-36
+scripts/audit-renderer-independence.mjs
+  s_e2b60a0942d6dd::t_137fdb8dfc1e4a 101
+scripts/check-app-nodom.mjs
+  s_e2b60a0942d6dd::t_8971904130cca6 2-4,90
+CLAUDE.md
+  s_e2b60a0942d6dd::t_7a4c5326110397 177
+.github/workflows/ci.yml
+  s_e2b60a0942d6dd::t_8971904130cca6 49,83-85
+.claude/rules/ci-workflows.md
+  s_e2b60a0942d6dd::t_d1c9014efc66f7 61-62,153
+  s_e2b60a0942d6dd::t_137fdb8dfc1e4a 70-72,82-86
+scripts/typecheck.mjs
+  s_e2b60a0942d6dd::t_8971904130cca6 4-6,57
+scripts/check-sharedjs-dom.mjs
+  s_e2b60a0942d6dd::t_137fdb8dfc1e4a 5,54,62
+  s_e2b60a0942d6dd::t_d1c9014efc66f7 7
+.claude/rules/gui-apps.md
+  s_e2b60a0942d6dd::t_137fdb8dfc1e4a 58-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c17543b6fced18452b86f9e22734b27862e6496a",
+  "prompts": {},
+  "sessions": {
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,99 @@
+sdk/wren/runtime/prelude.ts
+  s_b00e0e84ee463e::t_03e1eb52da08df 1153
+  s_b00e0e84ee463e::t_73b7ac208ee3f2 1088-1089,1118,1121,1127
+  s_b00e0e84ee463e::t_c43b39866235c9 693-694
+  s_b00e0e84ee463e::t_9caef6ee18c6fa 648-651,657-691,696-710,938,1061
+  s_b00e0e84ee463e::t_4c659e2e316fce 652-656,695
+  s_b00e0e84ee463e::t_759761e2b67b8a 1167-1169
+  s_b00e0e84ee463e::t_443aff21a6fe6c 692
+  s_b00e0e84ee463e::t_ff7f57b09d90b0 230,1143-1152,1154-1166,1170-1173,1175-1179,1268
+  s_b00e0e84ee463e::t_1ecbe0fafcc744 89,104,211-219,221,223-228
+  s_b00e0e84ee463e::t_50756da637c95e 1174
+  s_b00e0e84ee463e::t_07c754b17c9bfc 220,222
+  s_b00e0e84ee463e::t_b686ab2e728d3c 229,231
+apps/wrench/data-table-editor.ts
+  s_b00e0e84ee463e::t_0c6c12d8d06b1e 174,226,230-231
+  s_b00e0e84ee463e::t_ac174698a96aa1 79,277,348-353
+  s_b00e0e84ee463e::t_09f63e5bb79687 263
+  s_b00e0e84ee463e::t_eb8d383c99c4b6 22-48
+  s_b00e0e84ee463e::t_759761e2b67b8a 81-86,91-93,107-122,132-139,141,163-166,177-212,214-216,242-244,266-276,282-285,288-297,310-319,322,341-346
+  s_b00e0e84ee463e::t_c0228966a62cbf 58,162,167-172,337
+  s_b00e0e84ee463e::t_2c2e54ad6b9eb3 1-20,49-57,59-78,80,87-90,94-106,123-131,140,142-161,173,175-176,213,217-225,227-229,232-241,245-262,264-265,278-281,286-287,298-309,320-321,323-336,338-340,347,354
+  s_b00e0e84ee463e::t_0893ae2eb447d7 21
+apps/wrench/store.ts
+  s_b00e0e84ee463e::t_31ee8288e2e106 1354-1361
+  s_b00e0e84ee463e::t_fc7cd544a8b873 377-378,1330-1345
+  s_b00e0e84ee463e::t_5a17486f263932 135
+  s_b00e0e84ee463e::t_cc6d617e95ca20 107,375-376,1325-1329
+apps/wrench/formula-units.ts
+  s_b00e0e84ee463e::t_1cdf2eaa4d94bf 44,53-67
+apps/wrench/data-table-editor.test.ts
+  s_b00e0e84ee463e::t_841c1d5a676e44 1-12,30-32,36-41
+  s_b00e0e84ee463e::t_eb41d7a8d973c7 13-29,33-35
+blog/2026-10-10-wrench-designer-datatable.md
+  s_b00e0e84ee463e::t_6d3bba9179c4e5 1-32
+apps/wrench/formula-units.test.ts
+  s_b00e0e84ee463e::t_6ab8a0773b2a65 16,72-73,79-81,90-97,106-111,118
+  s_b00e0e84ee463e::t_759761e2b67b8a 74-78,82-89,98-105,112-117
+apps/wrench/language-provider.ts
+  s_b00e0e84ee463e::t_1cdf2eaa4d94bf 535-539
+  s_b00e0e84ee463e::t_12ea015bdeb15d 857-859,861
+apps/wrench/project-store.ts
+  s_b00e0e84ee463e::t_c5ef43c180fc0e 1008
+  s_b00e0e84ee463e::t_294b2e4d6e4deb 1007
+sdk/wren/runtime/datatable-designer.test.ts
+  s_b00e0e84ee463e::t_0fa2edccaee858 100-110,120-122,126-131,135-139
+  s_b00e0e84ee463e::t_1fe236031c1b97 60
+  s_b00e0e84ee463e::t_78e9f175311adc 1-33,36,39-56,58-59,62-63,65-69,72-73,82-88,92-93,95-99
+  s_b00e0e84ee463e::t_83289a9c9e65e1 61,74-81
+  s_b00e0e84ee463e::t_eb41d7a8d973c7 111-119,123-125,132-134
+  s_b00e0e84ee463e::t_8e99f967074bc0 94
+  s_b00e0e84ee463e::t_945d7b5f08224c 57,64,70-71
+  s_b00e0e84ee463e::t_759761e2b67b8a 89-91
+  s_b00e0e84ee463e::t_b499c8f90469b7 34-35,37-38
+apps/wrench/store.test.ts
+  s_b00e0e84ee463e::t_9e7d09046e2086 1113,1119-1124,1135-1149
+  s_b00e0e84ee463e::t_eb41d7a8d973c7 1114-1118,1125-1134
+apps/wrench/help.md
+  s_b00e0e84ee463e::t_8b45ad45d41b45 1363-1370
+  s_b00e0e84ee463e::t_26c403bc5c6f6a 1344-1362
+apps/wrench/refactor.ts
+  s_b00e0e84ee463e::t_31ee8288e2e106 82-89
+sdk/wren/runtime/form-model.ts
+  s_b00e0e84ee463e::t_5a17486f263932 59-60
+  s_b00e0e84ee463e::t_75ee6b50d409d2 224-225
+  s_b00e0e84ee463e::t_3e406946c93639 1501
+  s_b00e0e84ee463e::t_759761e2b67b8a 58
+  s_b00e0e84ee463e::t_2ce03da4e488b0 1000,1067-1075,1630-1634,1849-1856
+sdk/wren/runtime/datatable-model.ts
+  s_b00e0e84ee463e::t_46704a17747ba3 25-26,49-50,97-102
+  s_b00e0e84ee463e::t_c0228966a62cbf 13-14,56,70-72,80-81,111-114
+  s_b00e0e84ee463e::t_d75d2837fba81f 1-12,15-24,27-48,51-55,57-69,82-96,103-110,115-116
+  s_b00e0e84ee463e::t_759761e2b67b8a 73-79
+sdk/wren/runtime/controls/widget-control.ts
+  s_b00e0e84ee463e::t_0f65ee0889b6f5 313-336,345
+apps/wrench/view.ts
+  s_b00e0e84ee463e::t_211545284b4fcf 140
+  s_b00e0e84ee463e::t_120d657742a07d 1359-1366,1370-1384,1391-1393,1397-1398,1410-1421,1450,1461-1465,1469-1475
+  s_b00e0e84ee463e::t_eb41d7a8d973c7 1367-1369,1385-1390,1394-1396,1399-1409,1466-1468
+  s_b00e0e84ee463e::t_ca140dd155fa55 1821-1836,1838-1841
+  s_b00e0e84ee463e::t_759761e2b67b8a 1837
+  s_b00e0e84ee463e::t_d85c91ced537d3 141,1447-1449,1451-1460,1476
+  s_b00e0e84ee463e::t_5a17486f263932 119-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24d4a706d32d81bb257c929535bbac752f22cb23",
+  "prompts": {},
+  "sessions": {
+    "s_b00e0e84ee463e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12777-6cf9-7dd0-9d12-b6ade2b689d1",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

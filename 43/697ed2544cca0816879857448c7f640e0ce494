@@ -9,6 +9,8 @@ docs/native-desktop-inventory-review.json
   s_f806f3a333a570::t_872521036e5ce7 372-374
   s_f806f3a333a570::t_2390b6fdc7a6d2 18,40-41,44,375-376
   s_f806f3a333a570::t_ac994d83093494 25,280
+  s_f806f3a333a570::t_408e4a60f3f248 15-16
+  s_f806f3a333a570::t_d02dfc97edd1c6 33,350
 apps/butler/manifest.ts
   s_f806f3a333a570::t_188e7ec4cd43e2 15
 scripts/renderer/native-desktop-inventory-core.mjs

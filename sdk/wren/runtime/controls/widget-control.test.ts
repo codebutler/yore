@@ -11,6 +11,7 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
+import { Box } from "../../../gui/toolkit.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -207,5 +208,13 @@ describe("slots (@wren-slot)", () => {
     const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
     for (const type of own) expect(CONTROL_TYPES.find((k) => k.type === type)!.flow).toBe("row");
+    const toolbar = CONTROL_TYPES.find((k) => k.type === "Toolbar")!;
+    expect(toolbar.props.some((p) => p.key === "flow")).toBe(false);
+    expect(toolbar.defaultProps("bar1")).not.toHaveProperty("flow");
+    const design = toolbar.build("design", toolbar.defaultProps("bar1"));
+    expect((design.widget as Box).getFlow()).toBe("row");
+    design.set("flow", "column"); // An older form may still carry Box's Flow row.
+    expect((design.widget as Box).getFlow()).toBe("row");
+    design.dispose();
   });
 });

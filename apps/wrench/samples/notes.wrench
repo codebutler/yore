@@ -76,6 +76,8 @@ forms:
           text: ""
           tag: bold
           group: format
+          iconName: bold-solid
+          look: tool
           tooltip: Bold
       - id: c_italic
         type: Button
@@ -90,6 +92,8 @@ forms:
           text: ""
           tag: italic
           group: format
+          iconName: italics-solid
+          look: tool
           tooltip: Italic
       - id: c_under
         type: Button
@@ -104,6 +108,8 @@ forms:
           text: ""
           tag: underline
           group: format
+          iconName: underline-solid
+          look: tool
           tooltip: Underline
       - id: c_bullets
         type: Button
@@ -118,6 +124,8 @@ forms:
           text: ""
           tag: insertUnorderedList
           group: format
+          iconName: bulletlist
+          look: tool
           tooltip: Bulleted list
       - id: c_numbers
         type: Button
@@ -132,6 +140,8 @@ forms:
           text: ""
           tag: insertOrderedList
           group: format
+          iconName: numbered-list
+          look: tool
           tooltip: Numbered list
       - id: c_page
         type: RichTextEditor
@@ -171,11 +181,6 @@ forms:
       // drafts, one window per file, undo, recents, export and YoreLink.
       class Note is Form {
         formLoad(e as FormLoadEvent) {
-          boldButton.icon("bold-solid")
-          italicButton.icon("italics-solid")
-          underlineButton.icon("underline-solid")
-          bulletsButton.icon("bulletlist")
-          numbersButton.icon("numbered-list")
           if (document.value.count == 0) document.set(NoteFiles.value(""), "New note")
           document.onChange {|change|
             if (!change.local) show_()

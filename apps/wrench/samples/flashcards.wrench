@@ -47,6 +47,8 @@ forms:
           Click: newButtonClick
         props:
           text: ""
+          iconName: plus
+          look: tool
           tooltip: New card
       - id: c_delete
         type: Button
@@ -59,6 +61,8 @@ forms:
           Click: deleteButtonClick
         props:
           text: ""
+          iconName: delete
+          look: tool
           tooltip: Delete card
       - id: c_present
         type: Button
@@ -71,6 +75,8 @@ forms:
           Click: presentButtonClick
         props:
           text: ""
+          iconName: play
+          look: tool
           tooltip: Present full screen
       - id: c_deck
         type: ListView
@@ -147,9 +153,6 @@ forms:
       class Flashcards is Form {
         formLoad(e as FormLoadEvent) {
           if (document.isDraft && document.value.count == 0) document.set(Deck.starter, "New deck")
-          newButton.icon("plus")
-          deleteButton.icon("delete")
-          presentButton.icon("play")
           _presented = null
           player.mode = "present"
           player.onPlayLink {|l as SlidePlayLink(of Slide)| link_(l) }

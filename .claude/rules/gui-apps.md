@@ -180,7 +180,7 @@ puts them in the same three places:
   a Card ▸ submenu) through `extraMenuItems` (fresh `Menu` items each open).
   A non-document window gets a titlebar menu with `titleMenu: true` (on
   `toolkitApp` or `mountToolkitWindow`) plus `window.menu(menu)` — Tasks'
-  Print… and Buzz's Preferences… are the small examples; a window built in
+  Print… is a small example; a window built in
   code gets its chevron from `menu()` set before `show()`. Give an item its
   key hint (`.shortcutHint("Ctrl+P")`, or `.shortcut("Ctrl+P")` to have the
   menu bind it) so the menu teaches the key.
@@ -200,6 +200,9 @@ Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
 
 **Exception: games**, where Undo is a game move (Solitaire) — it may stay a
 button.
+
+Buzz has an explicitly requested exception: its footer carries Preferences,
+and Sign Out lives in the status selector beside Away.
 
 `apps/toolbar-rule.test.ts` enforces this statically: it fails when a
 button's tooltip (`.tooltip("…")`, a `tip:` option, or a

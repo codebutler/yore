@@ -77,6 +77,8 @@ test("original default manifests use host assets, retry failed reads and preserv
   };
   try {
     await seedSystemDefaults(assets);
+    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
     expect(reads).toEqual([
       "music/manifest.json",
       "movies/manifest.json",
@@ -95,6 +97,27 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.list("/Home/Movies")).length).toBeGreaterThan(0);
     expect(local.getItem("yore.movies-seed-version")).toBe("1");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
+
+    // Upgrade an existing profile without resetting its customized folders.
+    local.removeItem("yore.buzz-startup-migration-version");
+    await vfs.remove("/Home/Library/Startup/Buzz");
+    await vfs.remove("/Home/Library/Startup/Tips");
+    await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
+    await vfs.write("/Home/Desktop/Keep me", { type: "note", body: "My desktop" });
+    await vfs.write("/Home/Library/Startup/Custom", { type: "shortcut", target: "calc:" });
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
+    expect(await vfs.stat("/Home/Library/Startup/Tips")).toBeNull();
+    expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
+    expect((await vfs.stat("/Home/Library/Startup/Custom"))?.target).toBe("calc:");
+
+    // After migration, a user's choice to remove startup or restore the alias persists.
+    await vfs.remove("/Home/Library/Startup/Buzz");
+    await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Library/Startup/Buzz")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Buzz"))?.target).toBe("/Apps/Internet/Buzz.app");
   } finally {
     await owner.dispose();
     host.environment.dispose();

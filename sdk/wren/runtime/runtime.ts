@@ -2605,6 +2605,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(debugging ? [{ label: "Show Code", value: "show" }] : []),
       ],
       parent: dialogParent(),
+      signal: runLifetime.signal,
     }).result();
     if (choice === true) end();
     else if (choice === "show") {
@@ -3459,6 +3460,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           { label: "Continue", value: "continue" },
         ],
         parent: dialogParent(),
+        signal: runLifetime.signal,
       }).result();
       if (over()) return;
       errorAsked = true;

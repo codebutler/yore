@@ -57,6 +57,9 @@ export interface WindowFrameLook {
   /** The title carries a menu chevron (the window has a titlebar menu). A
    *  press on the title is then reported by `onTitlePress`. */
   readonly titleMenu?: boolean;
+  /** Document title casing, icon and menu chevron. */
+  readonly document?: boolean;
+  readonly documentIcon?: string;
 }
 
 /** The frame flags a look stands for — pass them to a window's mount so the
@@ -122,6 +125,7 @@ function frameOptions(look: WindowFrameLook): WindowFrameOptions {
     label: look.title,
     noActivate: true,
     ...(look.titleMenu ? { titleMenu: true } : {}),
+    ...(look.document ? { document: true, documentIcon: look.documentIcon } : {}),
     ...windowFrameFlags(look),
   };
 }
@@ -249,6 +253,8 @@ export class WindowFramePreview extends Box {
       ...windowFrameFlags(look),
       active: look.active !== false,
       titleMenu: look.titleMenu === true,
+      document: look.document === true,
+      documentIcon: look.document ? look.documentIcon : undefined,
     });
     if (structure === this.#structure) {
       this.#label?.setLabel(look.title);

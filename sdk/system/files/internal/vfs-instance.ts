@@ -173,7 +173,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       path: "/Home",
       fs: userFs,
       xattrs: {
-        "/": { icon: appFolderIcon("px-home") },
+        "/": { icon: "px-home" },
       },
     },
 
@@ -202,7 +202,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           "/Work": () => appsByCategory("desk").flatMap(appEntries),
         },
         xattrs: {
-          "/": { icon: appFolderIcon("px-blocks") },
+          "/": { icon: "px-blocks" },
           "/Games": { icon: appFolderIcon("px-gamepad") },
           "/Games/Beta": { icon: appFolderIcon("px-bug") },
           "/Legacy": { icon: appFolderIcon("px-save") },
@@ -232,7 +232,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           "/Settings": () => appsByCategory("setting").flatMap(appEntries),
         },
         xattrs: {
-          "/": { icon: appFolderIcon("px-toolcase") },
+          "/": { icon: "px-toolcase" },
           "/Apps": { icon: appFolderIcon("px-cpu") },
           "/Settings": { icon: appFolderIcon("px-settings-cog") },
           "/Toys": { icon: appFolderIcon("px-image") },
@@ -245,7 +245,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     MOUNTS.push({
       path: "/Neighbors",
       fs: options.neighbors,
-      xattrs: { "/": { icon: appFolderIcon("px-building-community") } },
+      xattrs: { "/": { icon: "px-building-community" } },
     });
   }
 

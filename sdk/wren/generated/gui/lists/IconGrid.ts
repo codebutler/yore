@@ -31,6 +31,12 @@ export const IconGrid = defineClass("IconGrid", {
       "The width of every tile and of the grid's columns (80 by default).",
       { fluent: true },
     ),
+    group: method(
+      { label: t.string },
+      t.void,
+      "Starts a labelled group. Tiles added after this call belong to it.",
+      { fluent: true },
+    ),
     tile: method(
       {
         content: t.handle(Widget),

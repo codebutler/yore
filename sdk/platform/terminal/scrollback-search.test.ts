@@ -24,6 +24,13 @@ function buffer(
     },
   };
 }
+async function waitForResult(results: SearchResult[], matches: (result: SearchResult) => boolean) {
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline) {
+    if (results.some(matches)) return;
+    await Bun.sleep(10);
+  }
+}
 test("searches all retained rows, case-insensitively and literally", async () => {
   const rows = buffer([{ text: "Foo [x]" }, { text: "old FOO" }, { text: "new" }]);
   expect(await findMatches(rows, 8, "foo")).toEqual([
@@ -78,7 +85,7 @@ test("navigation wraps in both directions, and new output refreshes without movi
   });
   try {
     search.search("hit");
-    await Bun.sleep(120);
+    await waitForResult(results, (result) => result.query === "hit" && !result.searching);
     expect(results.at(-1)).toEqual({ query: "hit", current: 1, total: 2, searching: false });
     search.search("hit", -1);
     expect(selected.at(-1)).toBe(1);
@@ -86,12 +93,11 @@ test("navigation wraps in both directions, and new output refreshes without movi
     expect(selected.at(-1)).toBe(0);
     rows = buffer([{ text: "hit" }, { text: "hit" }, { text: "hit" }]);
     search.invalidate();
-    await Bun.sleep(120);
+    await waitForResult(results, (result) => result.total === 3 && !result.searching);
     expect(results.at(-1)?.total).toBe(3);
     expect(revealed).toEqual([0, 1, 0]);
     search.search("gone");
     search.search("");
-    await Bun.sleep(120);
     expect(results.at(-1)).toEqual({ query: "", current: 0, total: 0, searching: false });
   } finally {
     search.dispose();

@@ -358,6 +358,9 @@ class IconGrid is Widget {
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
 
+  // Starts a labelled group. Tiles added after this call belong to it.
+  group(label as String) as IconGrid
+
   // Adds a tile showing `content`.
   tile(content as Widget, opts as IconGridTileOptions) as IconGrid
 

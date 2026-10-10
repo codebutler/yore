@@ -214,6 +214,9 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       tileWidth: (a, _c) => {
         o.tileWidth(a.px);
       },
+      group: (a, _c) => {
+        o.group(a.label);
+      },
       tile: (a, _c) => {
         o.tile(wrapWidget.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.opts));
       },

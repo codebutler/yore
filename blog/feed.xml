@@ -52,6 +52,19 @@
     <content type="text/markdown" src="2026-10-10-wrench-document-startup.md"/>
   </entry>
   <entry>
+    <title>An address has an identity and a label</title>
+    <id>2026-10-10-surf-addresses-stay-in-yore</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-surf-addresses-stay-in-yore.md"/>
+    <published>2026-10-10T14:14:00Z</published>
+    <updated>2026-10-10T14:14:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="yorenet"/>
+    <category term="navigation"/>
+    <summary>Restoring Surf&#39;s focused peer-key address, recognizing bare web domains, and routing desktop links through the browser inside Yore.</summary>
+    <content type="text/markdown" src="2026-10-10-surf-addresses-stay-in-yore.md"/>
+  </entry>
+  <entry>
     <title>Twenty Questions in One File</title>
     <id>2026-10-10-twenty-questions-in-one-file</id>
     <link rel="alternate" type="text/markdown" href="2026-10-10-twenty-questions-in-one-file.md"/>

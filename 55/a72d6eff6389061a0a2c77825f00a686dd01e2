@@ -1,0 +1,140 @@
+apps/wrench/record-conditions.test.ts
+  s_04c04924b38e59::t_665efbeb487798 1-6,8-21
+  s_007b86be0a4067::t_85eaf53b223855 7
+sdk/gui/internal/widgets/tabs-types.ts
+  s_04c04924b38e59::t_daf5c4b63724cd 27
+  s_04c04924b38e59::t_fda08b3ec57d90 20-21,31
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_04c04924b38e59::t_fda08b3ec57d90 37
+  s_04c04924b38e59::t_daf5c4b63724cd 74,80
+  s_04c04924b38e59::t_b1096a325c4cc3 75-79
+sdk/wren/runtime/tray-model.ts
+  s_04c04924b38e59::t_0c027f41777c39 247,249-251,253-254,257
+  s_04c04924b38e59::t_26766770db8fa6 248,252,255-256,258-260,266
+sdk/platform/renderer/widget-defaults.ts
+  s_04c04924b38e59::t_18a1d66bf0340f 506-551
+  s_04c04924b38e59::t_3a4ead3f965fb6 619-624
+  s_04c04924b38e59::t_b1096a325c4cc3 625
+apps/wrench/record-view.ts
+  s_04c04924b38e59::t_1978c7978fc3c7 168-172,183-188,196-197,207-209,211-213,216-217,221,233,249
+  s_04c04924b38e59::t_2368b913efc6f1 91
+  s_04c04924b38e59::t_daf5c4b63724cd 396
+  s_04c04924b38e59::t_058a193c48d655 394
+  s_04c04924b38e59::t_771919ede5b87c 8,20-25,39-41,57-60,62-67,69,125-137,139-151,153-160,162,167,214-215,218-220,222-223,225-227,229-232,234-237,239-244,246-248,251-252,257-259,274-283,285-307,309-310
+  s_04c04924b38e59::t_a3c544ea2dbd5a 105
+  s_04c04924b38e59::t_9820142745386d 402-403
+  s_04c04924b38e59::t_8f4e4458bd706b 9,362,364,370-374,379-388,390-393,395,397-401,410-414
+  s_04c04924b38e59::t_45fb5bc857ac4d 1-5,7,10,12,14-15,17-18,26-27,43,45,70,73,261,269,311,317,416
+  s_04c04924b38e59::t_6c7eb6984aafd7 6,29,36,46-47,50,61,71-72
+  s_04c04924b38e59::t_795bb58d2e4b88 173-175
+  s_04c04924b38e59::t_a5139917ad10d8 13
+  s_04c04924b38e59::t_292bd9846a0819 112-120
+  s_04c04924b38e59::t_b2e8a0f750bfd2 176-182,189-195,198-206
+  s_04c04924b38e59::t_4f4aca84d7aaa8 210
+  s_04c04924b38e59::t_419f3c87c1b18f 16,82-90,361
+  s_04c04924b38e59::t_f2dd368ef23c4d 11,92-96,102-104,106-111,121-124
+  s_04c04924b38e59::t_a40170aebdbf2b 28,30-35,37-38,42,44,48-49,51-56,262-268,270-273,312-315,405-409,415
+  s_04c04924b38e59::t_68a2b155f3a8f4 74-81,138,152,161,163-166,224,228,245,250,254-256,260,318,337,358
+  s_04c04924b38e59::t_1b699cacca9d06 97-101
+  s_04c04924b38e59::t_cbc6d86fe4de30 329,350
+  s_04c04924b38e59::t_4ae73e65c363e2 404
+  s_04c04924b38e59::t_6874616ae76c1a 319-328,330-336,338-349,351-357,359-360,363,365-369,375-378,389
+  s_04c04924b38e59::t_e1d73ccef432ce 19,316
+  s_e2b60a0942d6dd::t_22af0fb32565fc 68,238,253,284,308
+sdk/platform/renderer/widget-defaults.test.ts
+  s_04c04924b38e59::t_2c751734868c53 389-406
+sdk/wren/runtime/tray-model.test.ts
+  s_04c04924b38e59::t_b3b4aa322fc86c 99-107
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_04c04924b38e59::t_100bb251b9ddeb 103-109
+apps/wrench/view.ts
+  s_04c04924b38e59::t_8619a0a4085eae 2821-2822
+  s_04c04924b38e59::t_97b445869b1528 85,591,3607-3608,3616-3618,3644,3646,4083,4146
+  s_04c04924b38e59::t_a40170aebdbf2b 3610,3612-3613,3619-3622,3624-3626,3647-3652
+  s_04c04924b38e59::t_bef53564e9ce7c 3645
+  s_04c04924b38e59::t_a7f28e4d25e02d 86,1357-1374,2786-2789,2819-2820,2823-2826
+  s_04c04924b38e59::t_ff3c7a7e7df292 3614-3615
+docs/wren/SIGNATURES.md
+  s_04c04924b38e59::t_488beddb021267 3367
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_04c04924b38e59::t_488beddb021267 15,31
+sdk/lib/store.wren
+  s_04c04924b38e59::t_e6f1a7f8e4ca73 202,245-254,436,440,442-445
+docs/wren/declarations/gui/toolkit.wren
+  s_04c04924b38e59::t_488beddb021267 190,2012
+apps/wrench/project-store.test.ts
+  s_04c04924b38e59::t_644983d5f381e1 469
+  s_04c04924b38e59::t_21ef6e6acbb938 464-468,495
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_04c04924b38e59::t_fb360219148bbf 37-39,413,435-452
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_04c04924b38e59::t_fb360219148bbf 47-49
+apps/wrench/project-store.ts
+  s_04c04924b38e59::t_a40170aebdbf2b 107-114,907-911
+  s_04c04924b38e59::t_def5ce64055e0f 80-81,85,193-195
+  s_04c04924b38e59::t_f2e02021e30387 554-555,904
+  s_04c04924b38e59::t_5047580b46025a 427
+  s_04c04924b38e59::t_c146c04b75b283 84,95-97,187,635-638,649,659-660,762
+  s_04c04924b38e59::t_f0e8711812acc3 991
+apps/wrench/store-editor.ts
+  s_04c04924b38e59::t_86073348cdd694 106-111,116-119,130-136,150-153,163-166,232,240,242-243
+  s_04c04924b38e59::t_505f4f3f26cce4 1-91,96-105,112-115,137-149,154-162,167-171,189-195,233-239,241,244
+  s_04c04924b38e59::t_8619a0a4085eae 92-95,120-129,172-188,196-231
+apps/wrench/store.ts
+  s_04c04924b38e59::t_e6c74e6b466831 352-353,1351-1356,1361
+  s_04c04924b38e59::t_8619a0a4085eae 1357-1360
+  s_04c04924b38e59::t_2f13ceb472a795 252-253,1110-1112,1115-1119,1138-1140,1380-1383,1403,1411,1915,1921
+  s_04c04924b38e59::t_5ec39b0a4b7ee9 1362
+apps/wrench/props.ts
+  s_04c04924b38e59::t_a46cf75c7ecbb8 407-411,428-429,433-437,492,494
+  s_04c04924b38e59::t_8619a0a4085eae 413-427,438
+sdk/platform/renderer/skia-capability-admission.ts
+  s_04c04924b38e59::t_3a4ead3f965fb6 257-259
+sdk/gui/internal/widgets/tab.ts
+  s_04c04924b38e59::t_daf5c4b63724cd 12,19,39
+sdk/platform/renderer/types.ts
+  s_04c04924b38e59::t_7725d3b1143d87 831
+  s_04c04924b38e59::t_3a4ead3f965fb6 919-921
+apps/wrench/record-conditions.ts
+  s_04c04924b38e59::t_5e90c3050dc9e3 1-7,9-30,35-60,62-65,70-78
+  s_04c04924b38e59::t_9f61fb188bdb30 8
+  s_04c04924b38e59::t_2c019c6779d3d0 31-34,66-69
+  s_04c04924b38e59::t_b47ad48feffd57 61
+sdk/wren/store-vm.test.ts
+  s_04c04924b38e59::t_6cf68210eff880 36-46
+apps/wrench/props.test.ts
+  s_04c04924b38e59::t_7e21d3996a36c2 17,23,27-38,40-41
+  s_04c04924b38e59::t_e27c25d5406d50 39,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55a72d6eff6389061a0a2c77825f00a686dd01e2",
+  "prompts": {},
+  "sessions": {
+    "s_007b86be0a4067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12771-4608-76c0-82bf-b1909a8d3ede",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_04c04924b38e59": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1276f-5715-7652-b6bd-00b7d2e69d95",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

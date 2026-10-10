@@ -1,0 +1,62 @@
+shell/system-defaults.test.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 80-81,100-120
+apps/buzz/dialogs.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 39,75,84,94,107
+apps/settings-yorenet/help.md
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 16-20
+apps/tips/tips.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 17-52
+apps/toolbar-rule.test.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 39,41-45
+docs/wren/SIGNATURES.md
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 7379-7380
+.claude/rules/gui-apps.md
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 183,204-205
+  s_5b3f7e31ea324f::t_516cbb723e8361 206
+sdk/wren/generated/system/yorenet/host.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 12-15
+apps/buzz/prefs.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 9
+apps/buzz/buddy-list-view.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 29,124-130,135-138,416
+shell/tray/yorenet.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 34,214-218
+apps/buzz/help.md
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 10-14,17,43-44
+apps/settings-yorenet/status-view.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 12,33-34,162,230-238,356
+sdk/wren/generated/system/yorenet/YoreNet.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 57-66
+shell/system-defaults.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 62,77,154,234-249,911
+apps/buzz/dialogs.test.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 51,94,150
+sdk/system/yorenet.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 29-30,57-68
+apps/amp/sequencer.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 139-140,152-153,155
+apps/buzz/index.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 148-151,238,243,248,250,253,258-263,269,275,279-283,291-292,337,557,587,950-952,969,972,1149-1150,1152-1157,1166-1168,1171
+apps/buzz/buddy-list-view.test.ts
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 71,112-116
+README.md
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 3-53,57-59,61,63-65,67-105,107-110,112-117,119,121-125,127-132,134,136-138,140,142-146,149-151,155-175
+docs/wren/declarations/system/yorenet.wren
+  s_5b3f7e31ea324f::t_90bf9c42db8c8c 33-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a058116c956f9840df156b8fbff8323bee3af4c",
+  "prompts": {},
+  "sessions": {
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1876,13 +1876,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindLook(
           computed(() => {
             const doc = form.doc.get();
-            const document = project.project.get().project.app.document;
+            const documentConfig = project.project.get().project.app.document;
             return {
               ...formFrameLook(doc.form, doc.menus.length > 0),
-              ...(document?.form === formId
+              ...(documentConfig?.form === formId
                 ? {
                     document: true,
-                    ...(document.icon ? { documentIcon: `px-${document.icon}` } : {}),
+                    ...(documentConfig.icon ? { documentIcon: `px-${documentConfig.icon}` } : {}),
                   }
                 : {}),
             };

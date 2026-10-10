@@ -1631,7 +1631,7 @@ app has ever run:
   mail) reach the app.
 - **New menu**: rows for the desktop's **New ▸** menu. Each makes an empty
   file of its type, which the app then opens.
-- **Disc packages**: packages the app needs, so Add/Remove Programs lists
+- **Disc packages**: packages the app needs, so Packages lists
   them under it. `Program.disc("id")` installs and mounts one.
 - **Close to tray**: while the program has an icon in the tray
   (`import "system/tray" for Tray`), a form's close box hides it instead of

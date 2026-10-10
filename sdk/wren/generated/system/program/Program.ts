@@ -77,7 +77,7 @@ export const Program = defineValue("Program", {
       t.string,
       "Installs a disc package if it is not installed yet, mounts it, and returns where.",
       {
-        docs: 'The first time, the user is shown Setup (and may cancel: the call then\naborts with `CANCELLED`); after that it is instant and works offline.\nDeclare the packages a made app needs in Project Properties ▸ App so\nAdd/Remove Programs lists them under it.\n\n```wren\nimport "system/program" for Program\nimport "system/files" for Files\nif (false) {\n  var root = Program.disc("sample")\n  System.print(Files.list(root).count)\n}\n```',
+        docs: 'The first time, the user is shown Setup (and may cancel: the call then\naborts with `CANCELLED`); after that it is instant and works offline.\nDeclare the packages a made app needs in Project Properties ▸ App so\nPackages lists them under it.\n\n```wren\nimport "system/program" for Program\nimport "system/files" for Files\nif (false) {\n  var root = Program.disc("sample")\n  System.print(Files.list(root).count)\n}\n```',
       },
     ),
   },

@@ -3,7 +3,7 @@
 // (ensureDisc / ensurePackage / ensureApp), and installing or removing one.
 // The installer (fetch → verify → persist → mount, the Setup wizard) is
 // packages/internal/install.ts; the remove-while-running policy
-// packages/internal/manage.ts. Settings ▸ Add/Remove Programs is the panel
+// packages/internal/manage.ts. Settings ▸ Packages is the panel
 // over the same calls; Wren's Packages is generated from this file. A
 // package an app reads as raw bytes (a VM's disk image) goes through the
 // TypeScript-only packages/blob.ts, and a cancelled install's CancelError

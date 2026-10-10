@@ -86,6 +86,7 @@ import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
 import type { DesignRow } from "../bindings/designer.ts";
+import { staticTableRows, type DataTableSpec } from "./datatable-model.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
 import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
@@ -100,6 +101,7 @@ export interface PreludeControl {
   readonly parent?: string;
   /** Its bound rows (F16 § 5); absent: none. */
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
+  readonly table?: DataTableSpec;
 }
 
 /** One binding as the form's base class makes it in `bindings_()`. */
@@ -203,6 +205,27 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
         controls.filter((c) => under.get(c.id) === r.id),
         (c) => c.name,
       ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+    }));
+}
+
+export interface BootDataTable {
+  readonly id: string;
+  readonly name: string;
+  readonly spec: DataTableSpec;
+  readonly items: string | null;
+  readonly selected: string | null;
+}
+
+export function formDataTables(controls: readonly PreludeControl[]): BootDataTable[] {
+  const under = templateMap(controls);
+  return controls
+    .filter((c) => c.type === "DataTable" && c.table && !under.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      spec: c.table!,
+      items: c.binds?.items?.formula ?? null,
+      selected: c.binds?.selected?.formula ?? null,
     }));
 }
 
@@ -622,6 +645,69 @@ class WrenchBind_ {
     }, label)
   }
 }
+// A DataTable designed in Wrench: the VM projects its Items into the
+// toolkit's ordinary rows. IDs follow item identity across moves and sorts;
+// a Selected cell holds the item, rather than a row number.
+class WrenchTable_ {
+  static cell_(value) {
+    if (value == null) return ""
+    if (value is String || value is Num) return value
+    return value.toString
+  }
+  static bind_(form, id, widget, label, source, project, selectedSource) {
+    if (__tableStates == null) __tableStates = {}
+    var key = "%(form.fid_)/%(id)"
+    var state = {"items": {}, "keys": [], "next": 0}
+    __tableStates[key] = state
+    if (selectedSource != null) {
+      widget.rowSelection(true)
+      widget.onRowClick(Fn.new {|e|
+        var cell = WrenchBind_.cell_(selectedSource.call(), "%(label).Selected")
+        cell.set(state["items"][e.id])
+      })
+    }
+    Signal.effect(Fn.new {
+      var list = WrenchRepeat_.list_(source, "%(label).Items")
+      var selected = selectedSource == null ? null : WrenchBind_.cell_(selectedSource.call(), "%(label).Selected").value
+      var oldItems = state["items"]
+      var oldKeys = state["keys"]
+      var nextItems = {}
+      var nextKeys = []
+      var rows = []
+      var index = 0
+      for (item in list) {
+        var rowId = null
+        for (old in oldKeys) {
+          if (!nextItems.containsKey(old) && Object.same(oldItems[old], item)) {
+            rowId = old
+            break
+          }
+        }
+        if (rowId == null) {
+          rowId = state["next"].toString
+          state["next"] = state["next"] + 1
+        }
+        nextItems[rowId] = item
+        nextKeys.add(rowId)
+        var cellsAndSort = project.call(item, index)
+        var cells = cellsAndSort[0].map {|value| cell_(value) }.toList
+        var sorts = cellsAndSort[1].map {|value| cell_(value) }.toList
+        rows.add({"id": rowId, "cells": cells, "sortKeys": sorts, "selected": selected != null && Object.same(selected, item)})
+        index = index + 1
+      }
+      state["items"] = nextItems
+      state["keys"] = nextKeys
+      widget.data(rows)
+    }, label)
+  }
+  static drop_(form) {
+    if (__tableStates == null) return
+    var prefix = "%(form.fid_)/"
+    var gone = []
+    for (key in __tableStates.keys) if (key.startsWith(prefix)) gone.add(key)
+    for (key in gone) __tableStates.remove(key)
+  }
+}
 // A Repeater's rows (F16 § 6, § 10.2): the VM owns the items and their
 // identity; the host owns the row widgets. items_ runs an effect over the
 // Items formula: each run keys the items by identity (a kept item keeps its
@@ -849,6 +935,7 @@ class WrenchForm_ {
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
     WrenchBind_.drop_(form)
+    WrenchTable_.drop_(form)
     WrenchRepeat_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
@@ -971,6 +1058,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchTray_",
   "WrenchBind_",
   "WrenchRepeat_",
+  "WrenchTable_",
   "WrenchStore_",
   "Forms",
   "UserControl",
@@ -997,6 +1085,8 @@ export interface BootForm {
   readonly bindings?: readonly BootBinding[];
   /** Its Repeaters (F16 § 6); absent: none. */
   readonly repeaters?: readonly BootRepeater[];
+  /** Tables whose columns and row source Wrench designed. */
+  readonly tables?: readonly BootDataTable[];
 }
 
 /** A form's controls and named menu items, as its base class's getters. */
@@ -1025,14 +1115,16 @@ export function bootFormParts(doc: {
   readonly controls: readonly PreludeControl[];
   readonly menus?: readonly MenuItemSpec[];
   readonly tray?: readonly TrayItemSpec[];
-}): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters"> {
+}): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters" | "tables"> {
   const bindings = formBindings(doc.controls);
   const repeaters = formRepeaters(doc.controls);
+  const tables = formDataTables(doc.controls);
   return {
     objects: formObjects(doc),
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
     ...(repeaters.length ? { repeaters } : {}),
+    ...(tables.length ? { tables } : {}),
   };
 }
 
@@ -1046,6 +1138,43 @@ function bindingLine(target: string, b: BootBinding): string {
     return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_) }, ${label})`;
   const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
   return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_)`;
+}
+
+/** A bound table's two arrays, evaluated once per item inside its effect. */
+function tableProjectionSource(table: BootDataTable): string {
+  const lines = table.spec.columns.map((column, i) => {
+    const cell = column.cell.trim() || '""';
+    return `var cell${i} = ${cell}`;
+  });
+  const cells = table.spec.columns.map((_, i) => `cell${i}`).join(", ");
+  const sorts = table.spec.columns
+    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${i}`))
+    .join(", ");
+  return `Fn.new {|item, index|\n        ${lines.join("\n        ")}\n        return [[${cells}], [${sorts}]]\n      }`;
+}
+
+function tableLines(table: BootDataTable): string[] {
+  const target = `this.${table.name}`;
+  const columns = table.spec.columns.map(({ id, header, width, align, sortable }) => ({
+    id,
+    header,
+    width,
+    align,
+    sortable,
+  }));
+  return [
+    `      ${target}.columns(${wrenLiteral(columns)})`,
+    ...(table.spec.persistKey
+      ? [`      ${target}.persist(${wrenString(table.spec.persistKey)})`]
+      : []),
+    ...(table.spec.source === "static"
+      ? [`      ${target}.data(${wrenLiteral(staticTableRows(table.spec))})`]
+      : table.items
+        ? [
+            `      WrenchTable_.bind_(this, ${wrenString(table.id)}, ${target}, ${wrenString(table.name)}, Fn.new { ${table.items} }, ${tableProjectionSource(table)}, ${table.selected ? `Fn.new { ${table.selected} }` : "null"})`,
+          ]
+        : []),
+  ];
 }
 
 /** A form's base class: what its `is Form` compiles against at run time. */
@@ -1136,6 +1265,7 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     "  bindings_() {",
     "    WrenchBind_.start_(this, Fn.new {",
     ...(form.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
+    ...(form.tables ?? []).flatMap(tableLines),
     // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
     // template copy per item and this class runs rowBindings_ on it), and
     // its Selected cell is linked to the picked row.

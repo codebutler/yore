@@ -1341,6 +1341,33 @@ Rows are kept by their item's identity, so changing one item never
 rebuilds the others. **Selectable** rows and **Selected** (a cell the
 selected item is written to) make it a list box.
 
+### DataTable
+
+A **DataTable** (Toolbox ▸ Lists) can be built in the designer. Select it and
+choose **Edit Columns and Rows…** in Properties. Add columns, set their
+headers, widths, alignment and sorting, and move them with the arrow buttons.
+For a table of fixed values, leave **Source** at **Static rows** and add rows
+in the same editor. Set **Cells** to Number for columns that should sort
+numerically.
+
+For records, set **Source** to **Items binding**, then bind the DataTable's
+**Items** row in Properties to a list, Signal, Computed or Store. In each
+column enter a **Cell formula** such as `item.name.value`; it can read `item`
+and `index` and updates when its dependencies change. **Sort by** can use a
+different value from the displayed cell, for example a numeric size behind
+formatted text. Bind **Selected** two-way to a cell if clicking a row should
+write the selected item. Records keep their row identity as Items changes or
+the user sorts the table. **Remember layout as** gives the table a key for
+saving column order, widths and sort choice across runs.
+
+If the data already lives in a **Store** component, select the DataTable and
+click **Connect Store…**. Pick the Store: Wrench creates a column for each of
+its Record's fields and binds **Items** and **Selected** to the Store in one
+undoable step. **Edit Store Data…** opens the same starting-data editor used
+by the Store component. You can still adjust the table columns separately;
+connect to the same Store again after changing the Record's fields to refresh
+the columns while keeping settings for fields that remain.
+
 ### Store
 
 A **Store** component keeps records of one of the project's Records

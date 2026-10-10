@@ -1,0 +1,44 @@
+apps/wrench/samples.test.ts
+  s_11383f7e78b509::t_c3191df4a1ccc0 160
+apps/wrench/sample-catalog.ts
+  s_11383f7e78b509::t_c3191df4a1ccc0 65-70
+  s_11383f7e78b509::t_0a4d8cb2db66f3 64
+sdk/wren/bindings/dispatch.ts
+  s_11383f7e78b509::t_fecf1416253936 704-705
+apps/wrench/telnet.test.ts
+  s_11383f7e78b509::t_26a1b5b937ac52 1-21,24-34,37-39,42-47,52-54,57-62,65-67,70-77,80,91,121
+  s_11383f7e78b509::t_2ce026c17abe77 22-23,35-36,40-41,48-51,55-56,63-64,68-69,78-79,83-84,89
+  s_11383f7e78b509::t_4f37dd81f440ed 100-112
+  s_11383f7e78b509::t_3105f5f193ca8d 81-82,85-88,90,92-99,113-120
+apps/wrench/samples/telnet.wrench
+  s_11383f7e78b509::t_c097211d065538 308-321
+  s_11383f7e78b509::t_56cce9e5a64fea 84,88,111,117,126-127,134-135,137,147,155,162,166,322-323,333,342,347,349,369,372-402,407,449-450,452,461,495-496,498,567,569
+  s_11383f7e78b509::t_638c4ed72aba72 1-83,85-87,89-110,112-116,118-125,128-133,136,138-146,148-154,156-161,163-165,167-307,324-332,334-341,343-346,348,350-368,370-371,403-406,408-448,451,453-460,462-494,497,499-566,568,570
+apps/wrench/samples/telnet-FAVORITES.md
+  s_11383f7e78b509::t_4ff7c19161d469 1-30
+apps/wrench/new-project.test.ts
+  s_11383f7e78b509::t_a0b0b275564a4d 71
+sdk/wren/runtime/runtime.ts
+  s_11383f7e78b509::t_fecf1416253936 1890-1892
+  s_11383f7e78b509::t_0a34f0bee6cd62 1893,2373,3690-3693
+blog/2026-10-10-wrench-telnet.md
+  s_11383f7e78b509::t_a2821411fdb398 1-68
+sdk/wren/bindings/roundtrip.test.ts
+  s_11383f7e78b509::t_2d5a56ba71b4f1 888-920
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9541c177462794af95a9cd92416011356ebf64a3",
+  "prompts": {},
+  "sessions": {
+    "s_11383f7e78b509": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12835-a8a4-76c2-a382-d51000dc8953",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

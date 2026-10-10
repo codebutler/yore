@@ -1,4 +1,4 @@
-// Install/uninstall orchestration behind Add/Remove Programs and Wren's
+// Install/uninstall orchestration behind Packages and Wren's
 // Packages (hoisted from the panel's store): the row model comes from
 // ./status.ts, and these operations drive the shared package seams
 // (ensurePackage / eject / trash / removeFiles) plus the #401

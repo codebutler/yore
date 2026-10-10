@@ -1,5 +1,5 @@
 export const manifest = {
-  label: "Add/Remove Programs",
+  label: "Packages",
   kind: "app",
   category: "setting", // lives in /System/Settings
   icon: "px-cd",

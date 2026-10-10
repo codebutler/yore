@@ -465,3 +465,15 @@ Physical input and outside-window capture remain unproven.
 Native title-menu, rename, sharing, export, and confirmation UI remain
 unavailable. This checkpoint does not establish native keyboard, IME,
 accessibility, or full desktop completion.
+
+
+## Teapot example migration — 2026-10-10
+
+[PR #1577](https://github.com/codebutler/pc/pull/1577) removes standalone Teapot
+from the catalog. The 92-entry inventory is rebaselined at
+`073658df98976952ba662f425f32197b80337d86`, and `--verify-baseline` reproduces
+that source snapshot. Earlier review records remain in git history.
+Wrench's example embeds the model as OBJ and uses the public TypeScript
+`MeshView`; its worker uses the shared browser/native WebGL surface transport.
+The native GPU regression fixture now opens that control with the embedded
+model. This inventory update records dependencies, not new native acceptance.

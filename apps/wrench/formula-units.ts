@@ -41,7 +41,7 @@ function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: strin
 /** Every formula of one form as units. */
 export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
   const out: SourceUnit[] = [];
-  for (const c of doc.controls)
+  for (const c of doc.controls) {
     for (const [key, bind] of Object.entries(c.binds ?? {}))
       out.push({
         id: formulaUnitId({ formId, objectId: c.id, key }),
@@ -50,6 +50,21 @@ export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
         scratch: true,
         formula: true,
       });
+    if (c.type === "DataTable" && c.table?.source === "items")
+      for (const column of c.table.columns)
+        for (const [kind, source] of [
+          ["cell", column.cell],
+          ["sort", column.sort ?? ""],
+        ] as const)
+          if (source.trim())
+            out.push({
+              id: formulaUnitId({ formId, objectId: c.id, key: `column:${column.id}:${kind}` }),
+              source,
+              label: `${doc.form.name} ▸ ${c.name}.${column.header} ${kind}`,
+              scratch: true,
+              formula: true,
+            });
+  }
   for (const t of doc.tray ?? []) {
     if (t.kind === "Computed")
       out.push({

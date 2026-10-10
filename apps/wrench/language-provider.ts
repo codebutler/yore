@@ -532,7 +532,11 @@ export function wrenchLanguageProvider(
     const ref = parseFormulaUnit(unit);
     const form = formulaForm(project(), unit);
     if (!ref || !form) return [];
-    const repeater = templateMap(form.doc.controls).get(ref.objectId);
+    const columnFormula = ref.key.startsWith("column:");
+    const table = columnFormula
+      ? form.doc.controls.find((c) => c.id === ref.objectId && c.type === "DataTable")
+      : undefined;
+    const repeater = table?.id ?? templateMap(form.doc.controls).get(ref.objectId);
     if (repeater === undefined) return [];
     const text = repeaterItemType(form.doc, repeater);
     let item: Type = (text && parseTypeText(text)) || { kind: "any" };
@@ -850,7 +854,11 @@ export function formulaProblems(
   const ref = parseFormulaUnit(unit);
   const form = formulaForm(project, unit);
   if (!ref || !form) return [];
+  const table = form.doc.controls.find((c) => c.id === ref.objectId)?.table;
+  const [, columnId, columnField] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
+  const column = columnId ? table?.columns.find((c) => c.id === columnId) : undefined;
   const source =
+    (columnField === "cell" ? column?.cell : columnField === "sort" ? column?.sort : undefined) ??
     form.doc.controls.find((c) => c.id === ref.objectId)?.binds?.[ref.key]?.formula ??
     form.doc.tray?.find((t) => t.id === ref.objectId)?.[
       ref.key === "value" ? "value" : "formula"

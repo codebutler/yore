@@ -55,6 +55,9 @@ import {
 } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
+import { newDataTableSpec, parseDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
+export { newDataTableSpec, staticTableRows } from "./datatable-model.ts";
+export type { DataTableSpec, TableColumnSpec, TableStaticRowSpec } from "./datatable-model.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
@@ -218,6 +221,8 @@ export interface ControlSpec {
    *  bound row has no stored value (`props` and `binds` are disjoint by
    *  key); absent: none (the file leaves the key out). */
   readonly binds?: Readonly<Record<string, BindSpec>>;
+  /** Wrench's columns and row source for a DataTable. */
+  readonly table?: DataTableSpec;
 }
 
 /** One bound row: the formula as written (one line, no leading `=`), and
@@ -992,6 +997,7 @@ export function addControl(
     tabIndex: doc.controls.length,
     ...(parent ? { parent } : {}),
     ...(slot !== null ? { slot } : {}),
+    ...(type === "DataTable" ? { table: newDataTableSpec() } : {}),
     // A UserControl's instance keeps only what the host sets (F15).
     props: builtinControlType(type)?.defaultProps(name) ?? {},
   };
@@ -1056,6 +1062,15 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
 /** The formula bound to a control's row, or null. */
 export function bindOf(control: ControlSpec, key: string): BindSpec | null {
   return control.binds?.[key] ?? null;
+}
+
+/** Replace a DataTable's designer configuration as one immutable form edit. */
+export function setDataTable(doc: FormDoc, id: string, table: DataTableSpec): FormDoc {
+  return mapControl(doc, id, (control) =>
+    control.type === "DataTable" && JSON.stringify(control.table) !== JSON.stringify(table)
+      ? { ...control, table }
+      : control,
+  );
 }
 
 /** Bind a control's row to a formula (its stored value goes back to the
@@ -1483,6 +1498,7 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
           ),
         }
       : {}),
+    ...(c.table ? { table: c.table as unknown as YamlRecord } : {}),
     props: yamlProps(c),
   };
 }
@@ -1611,6 +1627,11 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
     ...parseBinds(raw.binds, `${at}.binds`),
+    ...(type === "DataTable" && raw.table !== undefined
+      ? { table: parseDataTableSpec(raw.table, `${at}.table`) }
+      : type === "DataTable"
+        ? { table: newDataTableSpec() }
+        : {}),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
   };
 }
@@ -1825,9 +1846,14 @@ export function sameRecord(a: object, b: object): boolean {
 }
 
 function sameControl(a: ControlSpec, b: ControlSpec): boolean {
-  const { props: pa, binds: ba, ...ra } = a;
-  const { props: pb, binds: bb, ...rb } = b;
-  return sameRecord(ra, rb) && sameRecord(pa, pb) && JSON.stringify(ba) === JSON.stringify(bb);
+  const { props: pa, binds: ba, table: ta, ...ra } = a;
+  const { props: pb, binds: bb, table: tb, ...rb } = b;
+  return (
+    sameRecord(ra, rb) &&
+    sameRecord(pa, pb) &&
+    JSON.stringify(ba) === JSON.stringify(bb) &&
+    JSON.stringify(ta) === JSON.stringify(tb)
+  );
 }
 
 export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {

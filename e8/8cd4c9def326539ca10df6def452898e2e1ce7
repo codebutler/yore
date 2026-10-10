@@ -1,0 +1,45 @@
+apps/buzz/dialogs.test.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 51,94,150
+apps/buzz/help.md
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 10-14,17,43-44
+.claude/rules/gui-apps.md
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 183,204-205
+  s_b6f67f0b1bd18b::t_8c6b3d8a5113c4 206
+apps/amp/sequencer.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 139-140,152-153,155
+apps/buzz/prefs.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 9
+apps/buzz/dialogs.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 39,75,84,94,107
+docs/native-desktop-inventory-review.json
+  s_b6f67f0b1bd18b::t_ab9365456efabe 15-16,48-52,63,384-387
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 53-54,353-383
+apps/toolbar-rule.test.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 39,41-45
+shell/system-defaults.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 62,77,154,234-249,911
+apps/buzz/buddy-list-view.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 29,124-130,135-138,416
+shell/system-defaults.test.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 80-81,100-120
+apps/buzz/buddy-list-view.test.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 71,112-116
+apps/buzz/index.ts
+  s_b6f67f0b1bd18b::t_a57289a1b28c29 148-151,238,243,248,250,253,258-263,269,275,279-283,291-292,337,557,587,950-952,969,972,1149-1150,1152-1157,1166-1168,1171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e88cd4c9def326539ca10df6def452898e2e1ce7",
+  "prompts": {},
+  "sessions": {
+    "s_b6f67f0b1bd18b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12622-6df0-7dc3-aae5-c460870ce366",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

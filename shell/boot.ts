@@ -1,3 +1,5 @@
+import { provideMeshHost } from "../sdk/gui/internal/mesh-host.ts";
+import { createMeshHost } from "../sdk/platform/renderer/mesh-host.ts";
 import { installCursorTracker } from "../sdk/system/appearance/internal/cursor.ts";
 import { installMetaTracker } from "./meta-tracker.ts";
 import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
@@ -96,6 +98,8 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     reportBootPhase("vfs");
 
     // Canvas.painterWorker(url): a TypeScript app's drawing worker.
+    provideMeshHost(createMeshHost);
+    own(() => provideMeshHost(null));
     providePainterWorkers(spawnPainterWorker);
     own(() => providePainterWorkers(null));
     // A Gecko EngineSurface's disc, network and prompts (a program supplies

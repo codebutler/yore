@@ -64,6 +64,7 @@ describe("designer metadata", () => {
       "ListDetail",
       "ListView",
       "MarkdownView",
+      "MeshView",
       "NavGroup",
       "Notice",
       "PdfPages",

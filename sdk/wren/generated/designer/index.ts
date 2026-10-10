@@ -38,6 +38,7 @@ import { LinkDesign } from "./Link.ts";
 import { ListDetailDesign } from "./ListDetail.ts";
 import { ListViewDesign } from "./ListView.ts";
 import { MarkdownViewDesign } from "./MarkdownView.ts";
+import { MeshViewDesign } from "./MeshView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
@@ -115,6 +116,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ListDetailDesign,
   ListViewDesign,
   MarkdownViewDesign,
+  MeshViewDesign,
   NavGroupDesign,
   NoticeDesign,
   PdfPagesDesign,

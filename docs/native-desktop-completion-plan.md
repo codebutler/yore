@@ -42,8 +42,8 @@ The original static roster was frozen to the 92 `APPS` entries in `sdk/system/ap
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
 the final branch regress changes that landed meanwhile. The reviewed integration
-inventory now contains 93 apps (94 until Chopper was removed by Eric's decision,
-2026-10-01); the original 92-row matrix below remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
+inventory now contains 92 apps (94 until Chopper was removed by Eric's decision
+on 2026-10-01, then 93 until Teapot moved into Wrench's examples on 2026-10-10); the original 92-row matrix below remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
 droplets are not extra frozen roster entries, but their registration, launch,
 persistence, and teardown behavior is part of the shell acceptance suite.
 

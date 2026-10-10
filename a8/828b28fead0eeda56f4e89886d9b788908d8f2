@@ -1,0 +1,19 @@
+apps/wrench/collab-sync.test.ts
+  s_7d2528f09b2cae::t_f4e3abfe201630 479-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8828b28fead0eeda56f4e89886d9b788908d8f2",
+  "prompts": {},
+  "sessions": {
+    "s_7d2528f09b2cae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12575-c49b-7270-aa80-fffa9588fd34",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

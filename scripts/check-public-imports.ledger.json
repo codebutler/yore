@@ -245,7 +245,6 @@
   "apps/stickies/stickies-window.ts -> sdk/system/windows/internal/index.ts",
   "apps/stickies/store.ts -> sdk/system/windows/internal/state.ts",
   "apps/tama/store.ts -> sdk/platform/audio.ts",
-  "apps/teapot/index.ts -> sdk/platform/canvas.ts",
   "apps/terminal/index.ts -> sdk/system/windows/internal/window-policy-state.ts",
   "apps/terminal/remote-picker.ts -> sdk/system/shell-server/internal/lobby.ts",
   "apps/terminal/remote-picker.ts -> sdk/system/shell-server/internal/p2p-client.ts",

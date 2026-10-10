@@ -29,6 +29,7 @@ export const ICON_ASSETS = {
   shuffle: "img/icons/pixelarticons/shuffle.svg",
   "shuffle-hn": "img/icons/hackernoon/regular/shuffle.svg",
   shapes: "img/icons/pixelarticons/shapes.svg",
+  mesh: "img/icons/pixelarticons/box.svg",
   repeat: "img/icons/pixelarticons/repeat.svg",
   volume: "img/icons/pixelarticons/volume.svg",
   "volume-1": "img/icons/pixelarticons/volume-1.svg",

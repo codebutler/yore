@@ -849,6 +849,14 @@ export function create() {
         if (entry) void restart(entry);
       },
       onHelpClass: (help) => void openHelp(help),
+      onAddResource: () => {
+        const entry = entryOf();
+        if (entry) void addResource(entry);
+      },
+      onRemoveResource: (name) => {
+        const entry = entryOf();
+        if (entry) void removeResource(entry, name);
+      },
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
         promptDialog(
@@ -1063,6 +1071,39 @@ export function create() {
 
   /** Tools ▸ Options — a sheet on the IDE window; OK stores the settings for
    *  every Wrench window. */
+  async function addResource(entry: WrenchEntry): Promise<void> {
+    if (isRunning(entry) || entry.store.readOnly.get()) return;
+    const path = await openFileDialog({
+      title: "Add Resource",
+      folder: "/Home/Documents",
+      okLabel: "Add",
+      parent: entry.win,
+    });
+    if (!path) return;
+    try {
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      const blob = await vfsReadBlob(path);
+      if (!blob) throw new Error("The resource could not be read.");
+      if (blob.size > 8 * 1024 * 1024) throw new Error("Resource exceeds 8 MiB.");
+      const refused = entry.store.addResource(name, new Uint8Array(await blob.arrayBuffer()));
+      if (refused) throw new Error(refused);
+      entry.store.openResource(name);
+    } catch (error) {
+      await alertDialog(String(error), { title: "Add Resource", parent: entry.win });
+    }
+  }
+
+  async function removeResource(entry: WrenchEntry, name: string): Promise<void> {
+    if (isRunning(entry) || entry.store.readOnly.get()) return;
+    if (
+      await confirmDialog(`Remove ${name} from the project's resources?`, {
+        title: "Remove Resource",
+        parent: entry.win,
+      })
+    )
+      entry.store.removeResource(name);
+  }
+
   async function openOptions(win: WinHandle): Promise<void> {
     const { optionsDialogBody } = await import("./options-view.ts");
     const dialog = optionsDialogBody(settings.get(), () => {

@@ -1,0 +1,129 @@
+sdk/platform/renderer/obj-model.ts
+  s_5b3f7e31ea324f::t_6c09157dc50595 1-114
+sdk/platform/renderer/mesh-contract.ts
+  s_5b3f7e31ea324f::t_a45350a2dca831 1-9,11-26,28-59
+  s_54b128866724fa::t_ec15ae2a90b93f 10,27
+sdk/gui/mesh.test.ts
+  s_5b3f7e31ea324f::t_58ffa60a070362 1-16,18-25
+  s_5b3f7e31ea324f::t_c19e33c5b1e96c 17,26-37
+docs/wren/declarations/gui/mesh.wren
+  s_5b3f7e31ea324f::t_e85a41f2e22f55 1-34
+apps/wrench/view.ts
+  s_5b3f7e31ea324f::t_9afd080dcdc939 3558-3591,4143-4149,4233-4235
+  s_5b3f7e31ea324f::t_17d1ec57c55eb5 1,255-256,590,3556-3557
+docs/wren/SIGNATURES.md
+  s_5b3f7e31ea324f::t_e85a41f2e22f55 2262-2274
+sdk/wren/generated/gui/mesh/index.ts
+  s_5b3f7e31ea324f::t_1dd07bd0b4eded 1-13
+apps/wrench/project-store.ts
+  s_5b3f7e31ea324f::t_2c84e17ea30a29 801
+  s_5b3f7e31ea324f::t_1ddd79a95bbc0b 237-238,796-800,802-825
+apps/wrench/samples/teapot.wrench
+  s_54b128866724fa::t_444afad1a7b8d0 1-43
+  s_5b3f7e31ea324f::t_8c74a1779b88b4 44-45
+sdk/gui/mesh.ts
+  s_5b3f7e31ea324f::t_a45350a2dca831 1-8,14,21-23,25-31,35-47,78-140,145-146,179,182-183
+  s_5b3f7e31ea324f::t_e9d830ef556f2c 48-59,61-77
+  s_54b128866724fa::t_6fa72c2eaaab3d 24,60
+  s_5b3f7e31ea324f::t_1eda021dd67014 9-13,15-20,32-34,141-144,147-148,151-178,180-181
+  s_5b3f7e31ea324f::t_7fb850eec6ce18 149-150
+sdk/platform/renderer/mesh-geometry.ts
+  s_5b3f7e31ea324f::t_7c0feae43ee2e5 1,3-4,24-25,40,45,66-71,87,94,98-103
+apps/wrench/project-store.test.ts
+  s_5b3f7e31ea324f::t_60161070b6eee2 489-511
+apps/wrench/help.md
+  s_5b3f7e31ea324f::t_42bb6ef02344dc 1919-1948
+sdk/platform/renderer/mesh-worker.ts
+  s_5b3f7e31ea324f::t_fcd4009a92af97 207
+  s_5b3f7e31ea324f::t_1a5410db73511e 260
+  s_5b3f7e31ea324f::t_9af12bce2d1afd 3-4
+  s_5b3f7e31ea324f::t_e9d830ef556f2c 1-2,8-19,21-24,26-35,52,102,105,116-135,137-141,153-175,188,191,196-205,208-210,212,214-215,217,219-246,248,257-259,261-291,293-312
+  s_5b3f7e31ea324f::t_578a05441e17df 5-7,20,25,136,213,216,218,247,249-256,292
+  s_5b3f7e31ea324f::t_5640d184e917fc 313-321
+scripts/native/teapot-gpu.test.ts
+  s_5b3f7e31ea324f::t_60161070b6eee2 44-53
+  s_5b3f7e31ea324f::t_34ae3c3d442df5 54-71,101,172,178
+sdk/platform/renderer/mesh-host.ts
+  s_5b3f7e31ea324f::t_fcd4009a92af97 1-44
+  s_5b3f7e31ea324f::t_5e0c880e9dffc3 45-68
+sdk/wren/generated/gui/mesh/host.ts
+  s_3c3a93eb6c5128::t_b68f1cfbc77fbd 1-2,4-8,10-11,13-36,38,40-41,43-46
+sdk/wren/generated/gui/mesh/MeshView.ts
+  s_3c3a93eb6c5128::t_1549f38ba149a0 1-61
+apps/wrench/sample-catalog.ts
+  s_5b3f7e31ea324f::t_729cc785534840 55-60
+apps/wrench/samples.test.ts
+  s_5b3f7e31ea324f::t_60161070b6eee2 2035-2036
+  s_5b3f7e31ea324f::t_3498b2fde23dbe 151,2024-2034,2037-2039
+.claude/rules/workers.md
+  s_5b3f7e31ea324f::t_afc853a36ee71e 167-168
+sdk/platform/renderer/mesh-geometry.test.ts
+  s_5b3f7e31ea324f::t_c19e33c5b1e96c 2,4-15,17-19,23-25
+sdk/platform/renderer/obj-model.test.ts
+  s_5b3f7e31ea324f::t_0da327c79bcebe 1-31
+blog/2026-10-10-teapot-as-an-example.md
+  s_5b3f7e31ea324f::t_9e07955f12d07d 39-40,70-76
+  s_5b3f7e31ea324f::t_45aafeda6f9e91 9,30-38,41-42,47,60-63
+  s_5b3f7e31ea324f::t_0f68fd3e5226f2 1-4,6-8,10-29,43-46,48-59,64-69,77-81
+  s_5b3f7e31ea324f::t_0fa63b5427748f 5
+apps/wrench/index.ts
+  s_5b3f7e31ea324f::t_7ed446cd1c26c4 852-859,1074-1106
+sdk/gui/internal/mesh-host.ts
+  s_5b3f7e31ea324f::t_f73ef5e53b2011 1-28
+sdk/gui/toolkit.ts
+  s_5b3f7e31ea324f::t_5288c0b2c0715a 54
+sdk/wren/gen/designer.test.ts
+  s_5b3f7e31ea324f::t_8364ed239a8d48 67
+sdk/wren/generated/designer/MeshView.ts
+  s_defe6c29760120::t_c684bd98348025 1-208
+sdk/wren/generated/designer/index.ts
+  s_5b3f7e31ea324f::t_3ad3714928b7df 41,119
+sdk/wren/generated/host.ts
+  s_5b3f7e31ea324f::t_a199f0b9200f4d 14,69
+sdk/wren/generated/index.ts
+  s_5b3f7e31ea324f::t_1855756127bd6d 15,76
+sdk/wren/runtime/form-model.test.ts
+  s_5b3f7e31ea324f::t_2811c1cdb1549d 499,618,674
+shell/boot.ts
+  s_5b3f7e31ea324f::t_5ae93389e86541 1-2,101-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68463ee920864e127b64dbce63db2a57577c4128",
+  "prompts": {},
+  "sessions": {
+    "s_3c3a93eb6c5128": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1263e-5816-7d82-81a1-acca70814710",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54b128866724fa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12630-8b6c-7200-9856-9014bf714efc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_defe6c29760120": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261e-f3ae-71a2-b7ac-e0719c67fd35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

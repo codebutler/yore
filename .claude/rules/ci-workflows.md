@@ -73,7 +73,9 @@ lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
 They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
 wall time there can be several times its time on an idle 2-CPU box. Size
 test timeouts for that (see the Wren tests' comments). `bun run test`
-(`scripts/test.mjs`) reruns, once and serially, the files of tests that
+(`scripts/test.mjs`) uses two file workers to match the 2-vCPU runner and a
+15-second default test timeout; explicit per-test limits still apply. It
+reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
 

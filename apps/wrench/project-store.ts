@@ -79,11 +79,11 @@ export const MAIN_WINDOW = "main";
 /** A tab in the document well: a form's designer, a form's or module's
  *  code, or the read-only declaration of a class with no user source (the
  *  Wren language service's). The id is `design:<formId>`, `code:<unitId>` or
- *  `decl:<ClassName>`. */
+ *  `decl:<ClassName>`, or `resource:<name>`. */
 export interface ProjectTab {
   readonly id: string;
-  readonly kind: "design" | "code" | "decl";
-  /** The form or module it shows; a declaration's class name. */
+  readonly kind: "design" | "code" | "decl" | "resource";
+  /** The form or module it shows; a declaration's class name or resource's name. */
   readonly unit: string;
 }
 
@@ -96,10 +96,13 @@ export function codeTabId(unitId: string): string {
 export function declTabId(className: string): string {
   return `decl:${className}`;
 }
+export function resourceTabId(name: string): string {
+  return `resource:${name}`;
+}
 export function parseTabId(id: string): ProjectTab | null {
   const at = id.indexOf(":");
   const kind = id.slice(0, at);
-  if (kind !== "design" && kind !== "code" && kind !== "decl") return null;
+  if (kind !== "design" && kind !== "code" && kind !== "decl" && kind !== "resource") return null;
   return { id, kind, unit: id.slice(at + 1) };
 }
 
@@ -172,6 +175,8 @@ export interface ProjectStore {
   /** Open (or bring forward) a form's designer / a form's or module's code. */
   openDesign(formId: string): void;
   openCode(unitId: string): void;
+  /** An embedded resource's editor tab. */
+  openResource(name: string): void;
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
@@ -491,14 +496,20 @@ export function createProjectStore(
   }
 
   function closeTabsOf(unit: string): void {
-    const left = tabs.get().filter((t) => t.unit !== unit);
+    const left = tabs.get().filter((t) => t.kind === "resource" || t.unit !== unit);
     if (left.length === tabs.get().length) return;
     const removed = tabs
       .get()
-      .filter((t) => t.unit === unit)
+      .filter((t) => t.kind !== "resource" && t.unit === unit)
       .map((t) => t.id);
     tabs.set(left);
     forgetTabs(removed);
+  }
+  function closeResourceTab(name: string): void {
+    const id = resourceTabId(name);
+    if (!tabs.get().some((tab) => tab.id === id)) return;
+    tabs.set(tabs.get().filter((tab) => tab.id !== id));
+    forgetTabs([id]);
   }
 
   const followStore = createFollowStore(active);
@@ -527,6 +538,9 @@ export function createProjectStore(
         }
       for (const m of untrack(() => modules.get()))
         if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
+      for (const resource of untrack(() => resources.get()) ?? [])
+        if (!next.resources?.some((nextResource) => nextResource.name === resource.name))
+          closeResourceTab(resource.name);
       entries.set(kept);
       if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
         lastForm.set(kept[0]?.id ?? "");
@@ -603,6 +617,10 @@ export function createProjectStore(
     },
     openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
+    openResource: (name) => {
+      if (resources.get()?.some((resource) => resource.name === name))
+        open({ id: resourceTabId(name), kind: "resource", unit: name });
+    },
     openDeclaration: (className) =>
       open({ id: declTabId(className), kind: "decl", unit: className }),
     restoreTabs(ids) {
@@ -610,10 +628,12 @@ export function createProjectStore(
         ...untrack(() => entries.get()).map((e) => e.id),
         ...untrack(() => modules.get()).map((m) => m.id),
       ]);
+      const resourceNames = new Set(untrack(() => resources.get())?.map((r) => r.name) ?? []);
       const reopen: ProjectTab[] = [];
       for (const id of ids) {
         const tab = parseTabId(id);
-        if (!tab || tab.kind === "decl" || !known.has(tab.unit)) continue;
+        if (!tab || tab.kind === "decl") continue;
+        if (tab.kind === "resource" ? !resourceNames.has(tab.unit) : !known.has(tab.unit)) continue;
         if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
           continue;
         if (!reopen.some((t) => t.id === id)) reopen.push(tab);

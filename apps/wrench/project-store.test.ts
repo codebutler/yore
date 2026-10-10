@@ -10,7 +10,13 @@ import {
   DEFAULT_APP_SPEC,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { MAIN_WINDOW, createProjectStore, designTabId, codeTabId } from "./project-store.ts";
+import {
+  MAIN_WINDOW,
+  createProjectStore,
+  designTabId,
+  codeTabId,
+  resourceTabId,
+} from "./project-store.ts";
 
 describe("project store", () => {
   test("editing a form keeps embedded resources in the saved project", () => {
@@ -38,6 +44,23 @@ describe("project store", () => {
     store.running.set(false);
     store.readOnly.set(true);
     expect(store.setResource("data.json", new Uint8Array())).toContain("read only");
+  });
+
+  test("an embedded resource opens, closes, and restores as a document tab", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    const id = resourceTabId("data.json");
+    store.openResource("data.json");
+    expect(store.activeTab.get()).toBe(id);
+    expect(store.tabs.get().find((tab) => tab.id === id)?.kind).toBe("resource");
+    store.closeTab(id);
+    expect(store.tabs.get().some((tab) => tab.id === id)).toBe(false);
+    expect(store.restoreTabs([id])).toEqual([id]);
+    expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
+    store.openResource("missing.json");
+    expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
   });
 
   test("starts on the startup form's designer; the panels follow the active form", () => {

@@ -33,10 +33,12 @@ answers. It asks questions and makes a guess within twenty turns.
 
 The Project panel exposed another gap. Listing the resources made them visible,
 but opening a row initially did nothing. A read-only preview was still too
-limited for a project item. Double-click now opens text resources in an editor;
-Save writes the UTF-8 bytes back into the project, through the same store and
-collaboration path as other project changes. Binary resources retain a safe
-preview message until there is a binary editor.
+limited for a project item. Double-click now opens text resources in a normal
+document tab. Edits write the UTF-8 bytes back into the project and follow its
+usual autosave and collaboration path. Binary resources retain a safe preview
+message until there is a binary editor.
+
+![The 20Q play resource open in a normal Wrench document tab](./assets/twenty-questions-in-one-file/resource-tab.png)
 
 One practical lesson: a resource format is more than a serialization field.
 It needs a runtime lookup, a project store path, collaboration round-tripping,

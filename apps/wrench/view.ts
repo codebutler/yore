@@ -43,7 +43,6 @@ import {
   StatusToggle,
   Canvas,
   StatusBar,
-  TextArea,
   Toolbar,
   ToolPalette,
   ToolbarSeparator,
@@ -3464,7 +3463,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
   /** The unit the well is showing (a form or module id), if any. */
-  const activeUnit = () => activeTabInfo.get()?.unit ?? null;
+  const activeUnit = () => {
+    const tab = activeTabInfo.get();
+    return tab?.kind === "resource" ? null : (tab?.unit ?? null);
+  };
 
   // In front of a Code tab or a declaration tab the Outline lists that
   // file's classes and members instead (sdk/wren/code-outline-view.ts): a
@@ -3529,6 +3531,42 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   effect(() => opts.onWindowHistory(history.get()));
 
+  function resourceText(name: string): string | null {
+    const bytes = projectResource(project.project.get(), name);
+    if (!bytes) return null;
+    try {
+      let text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (name.toLowerCase().endsWith(".json")) {
+        try {
+          text = JSON.stringify(JSON.parse(text), null, 2);
+        } catch {
+          // An invalid JSON resource still opens as editable text.
+        }
+      }
+      return text;
+    } catch {
+      return null;
+    }
+  }
+  function buildResource(name: string): Widget {
+    const value = resourceText(name);
+    const bytes = projectResource(project.project.get(), name)?.length ?? 0;
+    if (value === null)
+      return new EmptyState(`${name} · ${bytes.toLocaleString()} bytes · Binary resource`);
+    const editor = new CodeEditor()
+      .language(name.toLowerCase().endsWith(".json") ? "json" : null)
+      .lineNumbers()
+      .doc(value)
+      .grow()
+      .minH(0)
+      .onChange((text) => {
+        const refused = project.setResource(name, new TextEncoder().encode(text));
+        if (refused) opts.onRejected(refused);
+      });
+    effect(() => editor.readOnly(project.running.get() || project.readOnly.get()));
+    return editor;
+  }
+
   // One DocumentLayoutTab object per tab id, so a strip retains its rows — in
   // whichever window the tab is. A record is made while a window's tab list
   // computes, so its title is built in a root of its own: as a child of that
@@ -3549,16 +3587,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           title: computed(() =>
             tab.kind === "decl"
               ? `${tab.unit} [Declaration]`
-              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+              : tab.kind === "resource"
+                ? tab.unit
+                : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
             tab.kind === "design"
               ? "wrench"
               : tab.kind === "decl"
                 ? "book"
-                : isModule
+                : tab.kind === "resource"
                   ? "file-text"
-                  : "script",
+                  : isModule
+                    ? "file-text"
+                    : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -3580,7 +3622,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ? buildDesigner(info.unit, form)
             : info.kind === "decl"
               ? buildDeclaration(info.unit)
-              : buildCode(info.unit).pane;
+              : info.kind === "resource"
+                ? buildResource(info.unit)
+                : buildCode(info.unit).pane;
         pane.own(dispose);
         return pane;
       }),
@@ -3981,47 +4025,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return id.startsWith("*resource:") ? id.slice("*resource:".length) : null;
   }
   function openResource(name: string): void {
-    const bytes = projectResource(project.project.get(), name);
-    if (!bytes) return;
-    let contents: string;
-    let textResource = true;
-    try {
-      contents = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      textResource = false;
-      contents = "This resource contains binary data and cannot be previewed as text.";
-    }
-    const editable = textResource && !project.running.get() && !project.readOnly.get();
-    const editor = new TextArea()
-      .value(contents)
-      .readOnly(!editable)
-      .resizable("none")
-      .grow()
-      .minH(0);
-    const dialog = customDialog({
-      title: name,
-      body: new Box()
-        .flexCol()
-        .gap(8)
-        .w(640)
-        .h(400)
-        .children([
-          new Text(`${bytes.length.toLocaleString()} bytes${editable ? "" : " · Read only"}`).size(
-            12,
-          ),
-          editor,
-        ]),
-      okLabel: editable ? "Save" : "Close",
-      cancel: editable,
-      growBody: true,
-      resize: { width: 680, height: 480, minWidth: 400, minHeight: 300 },
-      parent: window,
-    });
-    void dialog.result().then((save) => {
-      if (save !== true || !editable || editor.getValue() === contents) return;
-      const refused = project.setResource(name, new TextEncoder().encode(editor.getValue()));
-      if (refused) opts.onRejected(refused);
-    });
+    project.openResource(name);
   }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);

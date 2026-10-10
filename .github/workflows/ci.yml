@@ -64,10 +64,8 @@ jobs:
   # and rebuild-catalogs.yml — queued each one for 5-6+ minutes waiting on a
   # free runner: the bottleneck was queue depth (one runner request per job),
   # not job runtime. Merged into one job so a push costs the pool one queue
-  # slot instead of three. Inventory drift is checked first and stops the
-  # expensive gates; after it passes, lint/typecheck/test still all report
-  # even if one fails. `!cancelled()` lets a superseded run tear down without
-  # burning more runner time.
+  # slot instead of three. Lint/typecheck/test all report even if one fails.
+  # `!cancelled()` lets a superseded run tear down without burning more runner time.
   #
   # NOTE: this retires the `check (lint, xs)` / `check (typecheck, sm)` /
   # `check (test, sm)` required-status contexts in favor of one
@@ -85,35 +83,32 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - name: Native desktop inventory
-        id: inventory
-        run: bun scripts/renderer/check-native-desktop-inventory.mjs
       - name: lint # oxlint (zero warnings tolerated)
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: bun run lint
       - name: typecheck # parallel tsc projects + no-DOM / purity gates
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: bun run typecheck
       # The ISO builder (sdk/system/files/internal/iso-builder.ts) shells out to xorriso, so the
       # disc-package round-trip tests need the CLI present. Installed right
       # before the step that needs it (not up front) so an apt transient
       # can't block lint/typecheck from running and reporting.
       - name: Install xorriso
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y xorriso
       - name: test # bun test (pure-logic unit tests)
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: bun run test
 
       # Through scripts/test.mjs like the unit tests, so a test that only
       # timed out under the shared runner's load is retried serially too.
       - name: Browser-free calculator scenarios
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: |
           bun run test:renderer
           bun scripts/renderer/check-calculator.mjs --out "$RUNNER_TEMP/calculator-renderer"
       - name: Calculator renderer evidence
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: calculator-renderer

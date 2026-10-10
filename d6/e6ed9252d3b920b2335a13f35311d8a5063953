@@ -1,0 +1,121 @@
+shell/taskbar/start-menu-instance.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 402-409,414,439
+shell/system-defaults.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 80-81,100-120
+apps/buzz/buddy-list-view.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 71,112-116
+docs/wren/declarations/gui/tools.wren
+  s_092dbb699d6dc6::t_207938d9633ff7 155-156,168-169
+blog/2026-10-10-wrench-document-startup.md
+  s_092dbb699d6dc6::t_207938d9633ff7 1-87
+apps/settings-yorenet/status-view.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 12,33-34,162,230-238,356
+sdk/gui/internal/editor-search-task.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 29-31,39-46
+sdk/system/files/internal/vfs-instance.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 206-211
+  s_092dbb699d6dc6::t_f5c995107bb348 212
+docs/wren/declarations/system/yorenet.wren
+  s_092dbb699d6dc6::t_207938d9633ff7 33-38
+shell/file-manager/folder-view.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 409-414,440,957
+docs/wren/SIGNATURES.md
+  s_092dbb699d6dc6::t_207938d9633ff7 7367-7368
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 315-318
+apps/wrench/view.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 1877-1889
+apps/buzz/dialogs.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 51,94,150
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 60-62,128,256-257
+scripts/e2e/atlas-editions-shot.mjs
+  s_092dbb699d6dc6::t_207938d9633ff7 15-17
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 15
+sdk/system/yorenet.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 29-30,57-68
+apps/buzz/help.md
+  s_092dbb699d6dc6::t_207938d9633ff7 10-14,17,43-44
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 13,402-427
+  s_092dbb699d6dc6::t_887f703de12974 428-429
+apps/toolbar-rule.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 39,41-45
+apps/buzz/prefs.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 9
+README.md
+  s_092dbb699d6dc6::t_207938d9633ff7 3-53,57-59,61,63-65,67-105,107-110,112-117,119,121-125,127-132,134,136-138,140,142-146,149-151,155-175
+apps/tips/tips.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 17-52
+sdk/wren/generated/gui/tools/Tools.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 36-37,57-58
+apps/buzz/dialogs.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 39,75,84,94,107
+apps/settings-yorenet/help.md
+  s_092dbb699d6dc6::t_207938d9633ff7 16-20
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 135-159
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 14-16,72-76,84-87
+  s_092dbb699d6dc6::t_265f4c01cf507c 13
+shell/system-defaults.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 62,77,154,184,231-246,337,368-370,908
+apps/amp/sequencer.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 139-140,152-153,155
+apps/buzz/index.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 148-151,238,243,248,250,253,258-263,269,275,279-283,291-292,337,557,587,950-952,969,972,1149-1150,1152-1157,1166-1168,1171
+blog/feed.xml
+  s_092dbb699d6dc6::t_207938d9633ff7 8-23
+sdk/system/files/internal/vfs-instance.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 176,205,235,248
+shell/tray/yorenet.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 34,214-218
+sdk/platform/renderer/scene-layout.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 10,238-267
+  s_092dbb699d6dc6::t_55176cd66f5cd4 268-270
+apps/wrench/project-properties-view.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 5,627-629
+sdk/gui/widget-kernel.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 2158,2402-2412,4653-4654,4666
+sdk/wren/runtime/runtime.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 2616,3471
+sdk/wren/generated/system/yorenet/YoreNet.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 57-66
+docs/native-desktop-inventory-review.json
+  s_092dbb699d6dc6::t_688e5bf1482fc2 392,411-424
+  s_092dbb699d6dc6::t_207938d9633ff7 15-16,47-60,63,352-391,393-410,425-426
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 31-32,55-56
+sdk/wren/generated/system/yorenet/host.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 12-15
+scripts/e2e/disc-install.mjs
+  s_092dbb699d6dc6::t_207938d9633ff7 11-13
+sdk/gui/internal/rich-text/mounted-owner.test.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 35-39,42-47,51-52,54-67
+docs/repros/tabbed-pane-sizing.mjs
+  s_092dbb699d6dc6::t_207938d9633ff7 1-64
+.claude/rules/gui-apps.md
+  s_092dbb699d6dc6::t_207938d9633ff7 183,204-205
+  s_092dbb699d6dc6::t_77d54e0519bb4f 206
+apps/buzz/buddy-list-view.ts
+  s_092dbb699d6dc6::t_207938d9633ff7 29,124-130,135-138,416
+apps/help/sdk-index.json
+  s_092dbb699d6dc6::t_31015f0c0e0b0b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6e6ed9252d3b920b2335a13f35311d8a5063953",
+  "prompts": {},
+  "sessions": {
+    "s_092dbb699d6dc6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1262c-c8c3-7213-8b29-10046d6dd48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -679,13 +679,23 @@ describe("Stopwatch", () => {
   });
 });
 
+async function addressBookLabels(sample: TestRun): Promise<string[]> {
+  const before = sample.vm.output().length;
+  await sample.vm.interpret(
+    'System.print(Forms.Book.list.rows.map {|row| row.label }.join("\\n"))',
+    { library: true },
+  );
+  const labels = sample.vm.output().slice(before).trim();
+  return labels ? labels.split("\n") : [];
+}
+
 describe("Address Book: Store", () => {
   test("a Store in the tray: Add selects a new contact, linked detail boxes edit its cells, rules show as problems, History undoes, persist saves and reloads", async () => {
     const files = new Map<string, string>();
     const sample = await run(loadProject("address-book.wrench"), { files });
     try {
       expect(sample.vm.errors()).toEqual([]);
-      expect(sample.rows("list")).toEqual([]);
+      expect(await addressBookLabels(sample)).toEqual([]);
       expect(sample.get("status", "text")).toBe("0 contacts · 0 note words");
       expect(sample.get("deleteButton", "enabled")).toBe(false);
       // Nothing selected: the chain through null shows the row's default.
@@ -693,9 +703,8 @@ describe("Address Book: Store", () => {
       expect(sample.get("nameBox", "value")).toBe("");
       await sample.fire("addButton", "Click");
       expect(sample.vm.errors()).toEqual([]);
-      let rows = sample.rows("list");
-      expect(rows.length).toBe(1);
-      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("(no name)");
+      expect(await addressBookLabels(sample)).toEqual(["(no name)"]);
+      expect(sample.get("list", "value")).toBe(0);
       expect(sample.get("status", "text")).toBe("1 contacts · 0 note words");
       expect(sample.get("nameBox", "enabled")).toBe(true);
       expect(sample.get("deleteButton", "enabled")).toBe(true);
@@ -705,7 +714,12 @@ describe("Address Book: Store", () => {
       // writes the record, and the row and the rules follow.
       await sample.input("nameBox", "Ada");
       expect(sample.vm.errors()).toEqual([]);
-      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("Ada");
+      expect(await addressBookLabels(sample)).toEqual(["Ada"]);
+      await sample.input("search", "missing");
+      expect(await addressBookLabels(sample)).toEqual([]);
+      expect(sample.get("nameBox", "value")).toBe("Ada");
+      await sample.input("search", "");
+      expect(await addressBookLabels(sample)).toEqual(["Ada"]);
       expect(sample.get("problems", "visible")).toBe(false);
       await sample.input("emailBox", "ada");
       expect(sample.get("problems", "text")).toBe("An email needs an @.");
@@ -745,11 +759,9 @@ describe("Address Book: Store", () => {
       ]);
       // A second contact, then Delete removes the selected one.
       await sample.fire("addButton", "Click");
-      expect(sample.rows("list").length).toBe(2);
+      expect(await addressBookLabels(sample)).toEqual(["Ada", "(no name)"]);
       await sample.fire("deleteButton", "Click");
-      rows = sample.rows("list");
-      expect(rows.length).toBe(1);
-      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("Ada");
+      expect(await addressBookLabels(sample)).toEqual(["Ada"]);
       expect(sample.get("nameBox", "enabled")).toBe(false);
       // Another program writes the file: the Store reloads and its history
       // starts over, saying so.
@@ -761,10 +773,7 @@ describe("Address Book: Store", () => {
         ]),
       );
       expect(sample.vm.errors()).toEqual([]);
-      expect(sample.rows("list").map((r) => sample.get(r.nameLabel!, "text"))).toEqual([
-        "Grace",
-        "Ada",
-      ]);
+      expect(await addressBookLabels(sample)).toEqual(["Grace", "Ada"]);
       expect(timeline().steps).toEqual([]);
       expect(timeline().reset?.label).toBe("Reloaded from Contacts.json");
       expect(sample.get("status", "text")).toBe("2 contacts · 0 note words");
@@ -775,10 +784,7 @@ describe("Address Book: Store", () => {
     const again = await run(loadProject("address-book.wrench"), { files });
     try {
       expect(again.vm.errors()).toEqual([]);
-      expect(again.rows("list").map((r) => again.get(r.nameLabel!, "text"))).toEqual([
-        "Grace",
-        "Ada",
-      ]);
+      expect(await addressBookLabels(again)).toEqual(["Grace", "Ada"]);
     } finally {
       again.vm.dispose();
     }
@@ -1583,16 +1589,16 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
       expect.arrayContaining(["Print Contact", "Print Directory"]),
     );
     await sample.menu("fileOpen");
-    expect(sample.rows("list")).toHaveLength(12);
+    expect(await addressBookLabels(sample)).toHaveLength(12);
     await sample.input("search", "DINNER");
-    expect(sample.rows("list")).toHaveLength(1);
+    expect(await addressBookLabels(sample)).toEqual(["Person 0"]);
+    await sample.input("search", "Person 11");
+    expect(await addressBookLabels(sample)).toEqual(["Person 11"]);
+    await sample.fire("list", "Change", { id: 11 });
+    expect(sample.get("nameBox", "value")).toBe("Person 11");
     await sample.input("search", "");
-    await sample.click(sample.rows("list")[0]!.nameLabel!);
-    // Select through the Store, just as the selectable row does.
-    await sample.vm.interpret(
-      "Forms.Book.rolodex.selection.set(Forms.Book.rolodex.items.value[0])",
-      { library: true },
-    );
+    await sample.fire("list", "Change", { id: 0 });
+    expect(sample.get("list", "value")).toBe(0);
     sample.modalDo(() => sample.type("nameText", "value", "Discard me"));
     sample.modal("cancelButton", "Click", {}, "Card");
     await sample.fire("editButton", "Click");

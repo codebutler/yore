@@ -84,7 +84,7 @@ forms:
           position: 220
           widthSizing: fill
       - id: c_list
-        type: Repeater
+        type: ListView
         name: list
         x: 0
         y: 0
@@ -93,30 +93,12 @@ forms:
         tabIndex: 6
         parent: c_split
         slot: a
-        binds:
-          items: Contacts.matching(rolodex, search.value)
-          selected:
-            formula: rolodex.selection
-            twoWay: true
+        handlers:
+          Change: listChange
         props:
           empty: No contacts yet. Click Add.
-          gap: 2
           heightSizing: fill
-          rowsSelectable: true
           widthSizing: fill
-      - id: c_name
-        type: Text
-        name: nameLabel
-        x: 0
-        y: 0
-        width: 202
-        height: 22
-        tabIndex: 7
-        parent: c_list
-        binds:
-          text: "item.name.value == \"\" ? \"(no name)\" : item.name.value"
-        props:
-          verticalAlignment: middle
       - id: c_nameCaption
         type: Text
         name: nameCaption
@@ -364,14 +346,27 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, PressSample, Menu, MenuClickEvent, MouseSample, WidgetResizeEvent
+      import "gui/lists" for ListView, ListViewChangeEvent
+      import "std/signal" for Signal
       import "system/dialog" for Dialog
       import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 
       // One Store owns the records. Both the inline detail fields and the modal
       // editor edit it; the library provides search, import/export and printing.
       class Book is Form {
-        formLoad(e as FormLoadEvent) { _path = Contacts.file }
+        formLoad(e as FormLoadEvent) {
+          _path = Contacts.file
+          list.rows = Signal.computed {
+            return Contacts.matching(rolodex, search.value).map {|c|
+              return {"id": rolodex.items.value.indexOf(c), "label": c.name.value == "" ? "(no name)" : c.name.value}
+            }.toList
+          }
+          list.value = Signal.computed {
+            return rolodex.selection.value == null ? null : rolodex.items.value.indexOf(rolodex.selection.value)
+          }
+        }
         formResize(e as WidgetResizeEvent) { sizeLabel.text = "%(this.width) × %(this.height)" }
+        listChange(e as ListViewChangeEvent(of ListView)) { rolodex.selection.set(rolodex.items.value[e.id]) }
         addClick(e as PressSample(of Button)) { add_() }
         fileNewClick(e as MenuClickEvent) { add_() }
         add_() {

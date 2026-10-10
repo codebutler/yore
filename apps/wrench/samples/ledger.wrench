@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Ledger
   description: "A document app for budgets: a Sheet whose formulas (=SUM(B2:B5)) are worked out in Wren, shared cell by cell, exported as CSV."

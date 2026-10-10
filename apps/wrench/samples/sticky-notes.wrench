@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Sticky Notes
   description: "One window per note file; lives in the tray; opens its own files, sticky:new and a newNote verb."

@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Poster
   description: "A document app for posters: shapes and text on a VectorCanvas, moved by dragging, shared shape by shape, saved as SVG."

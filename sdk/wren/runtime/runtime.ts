@@ -262,6 +262,7 @@ import {
   selfPlacingUserControl,
   locateLine,
   projectSource,
+  projectResource,
   type ProjectDoc,
   type SourceUnit,
 } from "./project-model.ts";
@@ -2306,7 +2307,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   // Program.resource: an IDE run reads beside the project's file.
   const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
-  const readResource =
+  const externalResource =
     info.readResource ??
     (info.mode === "ide" && folder
       ? async (name: string) => {
@@ -2316,6 +2317,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           return new Uint8Array(await (await browserVfs.readBlob(path)).arrayBuffer());
         }
       : undefined);
+  const readResource = project.resources?.length
+    ? async (name: string) => {
+        const embedded = projectResource(project, name);
+        if (embedded) return embedded;
+        if (externalResource) return externalResource(name);
+        throw new YoreError(`There is no ${name} in the project.`, "NOT_FOUND");
+      }
+    : externalResource;
   // The program Program answers for: the project (a made app's, too).
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",

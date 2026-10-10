@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Booking
   description: "A UserControl with a slot: two titled Cards, each holding this form's own controls."

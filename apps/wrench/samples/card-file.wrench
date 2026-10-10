@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Card File
   description: A toolbar, a split with cards on the left and the open card on the right, a status bar.

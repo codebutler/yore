@@ -189,7 +189,6 @@ const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "wasm4-console",
   "web-view",
   "media-player",
-  "sheet",
 ]);
 
 /** Keys that neither arm nor disarm the Escape-then-Tab traversal window.

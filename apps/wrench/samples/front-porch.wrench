@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Front Porch
   description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."

@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Dinner Review
   description: Places Rating and Scale from the Review Controls pack, which it never imported by hand.

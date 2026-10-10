@@ -50,7 +50,11 @@ export interface ViewerEngine {
   dispose(): void;
 }
 
-export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
+export function mountViewerEngine(
+  window: Window,
+  view: ViewerViewHandle,
+  openDocument: (path: string) => Promise<void>,
+): ViewerEngine {
   const { pages } = view;
   let path: string | null = null;
   let numPages = 0;
@@ -120,7 +124,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
       await alertDialog("That file isn't a PDF.", { parent: window, title: "Can't open" });
       return;
     }
-    void loadPath(picked);
+    await openDocument(picked);
   }
 
   pages.onLoad((doc) => {

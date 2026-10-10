@@ -4,8 +4,9 @@ A reader for PDF documents.
 
 ## Opening a PDF
 
-- Open a `.pdf` file from Filer or the desktop, or use **Open PDF…** on the
-  empty view.
+- Open a `.pdf` file from Filer or the desktop, or launch Viewer to choose one.
+- Each PDF opens in its own document window. Opening the same file again raises
+  its existing window.
 
 ## Reading
 

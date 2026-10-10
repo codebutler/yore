@@ -152,6 +152,8 @@ record WindowFrameLook {
   maximize as Bool or Null
   collapse as Bool or Null
   titleMenu as Bool or Null
+  document as Bool or Null
+  documentIcon as String or Null
 }
 
 record WindowFrameStyle {
@@ -163,6 +165,8 @@ record WindowFrameStyle {
   maximize as Bool or Null
   collapse as Bool or Null
   titleMenu as Bool or Null
+  document as Bool or Null
+  documentIcon as String or Null
 }
 
 // The widgets an editor or designer is built from: `PropertyGrid`,

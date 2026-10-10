@@ -132,6 +132,31 @@ test("borders and buttons map to the frame flags a window mounts with", () => {
   });
 });
 
+test("document designation and icon changes track real window chrome without replacing the client", () => {
+  const { frame, look, client } = setup();
+  for (const documentIcon of ["px-note", "px-file-text", undefined]) {
+    look.set({ title: "Form1", document: true, documentIcon });
+    const real = buildApplicationWindow(
+      new Box(),
+      { name: "Form1", label: "Form1", noActivate: true, document: true, documentIcon },
+      { publishState() {} },
+    );
+    expect(shape(frame.childNodes[0].snapshot())).toEqual(shape(real.childNodes[0].snapshot()));
+    expect(frame.childNodes[1].childNodes[0]).toBe(client);
+    real.dispose();
+  }
+  look.set({ title: "Form1" });
+  const ordinary = buildApplicationWindow(
+    new Box(),
+    { name: "Form1", label: "Form1", noActivate: true },
+    { publishState() {} },
+  );
+  expect(shape(frame.childNodes[0].snapshot())).toEqual(shape(ordinary.childNodes[0].snapshot()));
+  expect(frame.childNodes[1].childNodes[0]).toBe(client);
+  ordinary.dispose();
+  frame.dispose();
+});
+
 test("insets are the real frame's metrics", () => {
   expect(windowFrameInsets({})).toEqual({ left: 1, top: 21, right: 1, bottom: 0 });
   expect(windowFrameInsets({ border: "tool" })).toEqual({ left: 1, top: 15, right: 1, bottom: 0 });

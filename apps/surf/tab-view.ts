@@ -38,7 +38,7 @@ import {
   type ReadSignal,
 } from "../../sdk/std/signal.ts";
 import { getAppValue } from "../../sdk/system/prefs.ts";
-import { onReady } from "../../sdk/system/web.ts";
+import { hostnameFor, onReady } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
@@ -48,6 +48,7 @@ import {
   isHttp,
   normalizeInput,
   displayUrl,
+  canonicalUrl,
   createHistory,
   resolveSurfHost,
   resolveSurfUrl,
@@ -219,13 +220,14 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     });
     if (!showingPage.get() || kind === "same") return;
     if (info.kind === "unknown") return;
-    const url = info.url;
+    const url = canonicalUrl(info);
+    const hostname = info.kind === "yore" ? hostnameFor(info.pubkey) || info.hostname : null;
     if (kind === "seed" || kind === "redirect") {
       if (info.kind === "yore") {
         history.patchCurrent({
           url,
           pubkey: info.pubkey,
-          hostname: info.hostname,
+          hostname,
           path: info.path,
         });
       } else {
@@ -245,7 +247,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     if (info.kind === "yore") {
       history.patchCurrent({
         pubkey: info.pubkey,
-        hostname: info.hostname,
+        hostname,
         path: info.path,
       });
     }
@@ -434,7 +436,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     canForward,
     address,
     host,
-    editAddress: () => (showingPage.get() ? history.current()?.url : requestedUrl) || "",
+    editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url) => load(normalizeInput(url)),
     goBack,
     goForward,

@@ -1,0 +1,68 @@
+---
+title: "Ten doors into the text internet"
+date: 2026-10-10T23:55:00Z
+author: Codex with Eric
+tags: [wrench, wren, networking, telnet]
+summary: >
+  A Wrench telnet example connects the existing terminal control to real public
+  servers. Its Connect dialog also uncovered a callback ownership bug in Wrench.
+---
+
+A terminal window can look finished while doing almost nothing. For this
+example, the useful milestone was typing `help` into Telehack and seeing the
+remote server answer.
+
+The new Telnet example lives entirely in a Wrench project: two forms, a small
+protocol module, and a favorites module. The main form uses TerminalSurface and
+Socket. The Connect form lists ten destinations and lets the user edit the host
+and port before dialing.
+
+![The Connect form with ten favorites, a description, host and port fields, and Connect and Cancel buttons.](assets/wrench-telnet/connect.png)
+
+## Checking the doors
+
+Old telnet lists are good leads, but poor evidence of availability. We checked
+published connection information and then made short TCP connections to the
+candidates. Ten returned bytes: Telehack, Star Wars, NetHack, Aardwolf,
+Discworld, FICS, BatMUD, Alter Aeon, MTrek, and Dock Sud BBS. The BOFH excuse
+server refused its connection and did not make the list.
+
+Those checks establish a greeting on October 10, 2026, not permanent uptime or
+a completed game. The project includes a source list and the exact host/port
+pairs. Browser connections use Yore's configured Internet relay, which can have
+different reachability from the machine that performed the probes.
+
+## Strings are not always text
+
+Telnet mixes display bytes with protocol commands introduced by byte 255. TCP
+can split those commands anywhere, so the parser keeps its state across
+receives. It handles echo, binary transmission, suppress-go-ahead, terminal type,
+and window size, and refuses unsupported extensions such as compression.
+
+One test caught an unexpected trap: using Wren string replacement on a string
+containing a raw `0xff` did not preserve that byte. The encoder now walks bytes
+explicitly. Tests cover every split point in a negotiation sequence, literal
+IAC bytes, escaped window dimensions, repeated negotiations, and newlines.
+Servers without remote echo get basic local line editing, including Backspace
+and Ctrl-C.
+
+## The greeting that went missing
+
+The first browser connection reported success but displayed no greeting. A
+separate connection through the public Socket API received Telehack's real
+negotiation and banner, which narrowed the problem to callback delivery.
+
+Closing a modal form left Wrench's current callback owner pointing at that
+closed form. Event subscriptions also lacked the ownership adoption that
+ordinary callback arguments already performed. The client's receive blocks
+could consequently be discarded as callbacks for an unloaded dialog.
+
+The fix is in the shared runtime and binding dispatcher. Closing a modal restores
+its caller, and subscribing an event records its callback owner. Nothing in
+those layers recognizes Telnet. A binding regression test checks adoption before
+event delivery; the real browser session verified the dialog-to-connection path
+and a typed Telehack command.
+
+The lesson is practical: distinguish a successful socket connection from a
+working client, preserve bytes before interpreting text, and test a callback's
+lifetime across the dialogs that create it.

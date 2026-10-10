@@ -885,3 +885,36 @@ var check = Fn.new {|tag, b|
     binding.dispose();
   });
 });
+
+test("host event subscriptions adopt their callback owner before synchronous delivery", async () => {
+  const world = kitWorld();
+  const adopted: number[] = [];
+  const fired: number[] = [];
+  const binding = bindHost([world.kit], {
+    callbacks: {
+      adopt: (id) => adopted.push(id),
+      fire: (id) => {
+        expect(adopted).toContain(id);
+        fired.push(id);
+      },
+      release() {},
+    },
+  });
+  const vm = await createTestVM({
+    stdlib: true,
+    library: emitWren(reachable([Kit])),
+    methods: binding.methods,
+    binMethods: binding.binMethods,
+  });
+  try {
+    expect(
+      await vm.interpret('var owned = RtKit.make("owned")\nowned.onClick {|e| System.print(e.x) }'),
+    ).toBe(0);
+    expect(adopted).toHaveLength(1);
+    world.fires.Click!({ at: { button: "left", x: 2, sender: world.widgets[0]! } });
+    expect(fired).toEqual(adopted);
+  } finally {
+    vm.dispose();
+    binding.dispose();
+  }
+});

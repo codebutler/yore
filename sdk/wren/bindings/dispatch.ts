@@ -701,6 +701,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // The block stays in the VM; the host keeps its Callbacks_ id.
       register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
         const entry = self(raw, wire);
+        // Event blocks have the same lifetime owner as ordinary callbacks.
+        ctx.callbacks?.adopt?.(a.fn as number);
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);

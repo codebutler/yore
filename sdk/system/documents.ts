@@ -77,6 +77,12 @@ import {
 
 export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 
+// Typed document policy for editors; applications need not reach into windows/internal.
+export {
+  setWindowHistory as setDocumentHistory,
+  setWindowRevert as setDocumentRevert,
+} from "./windows/internal/window-policy-state.ts";
+
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
 // own window type is a superset of this — document-window.ts only ever

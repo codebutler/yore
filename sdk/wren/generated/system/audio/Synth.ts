@@ -30,7 +30,12 @@ export const Synth = defineClass("Synth", {
     ),
     allNotesOff: method({}, t.void, "Releases every note on every channel."),
     playSong: method(
-      { song: t.bytes, options: t.optional(t.record({ loop: t.optional(t.bool) }, "SongOptions")) },
+      {
+        song: t.bytes,
+        options: t.optional(
+          t.record({ loop: t.optional(t.bool), fromSeconds: t.optional(t.num) }, "SongOptions"),
+        ),
+      },
       t.void,
       "Plays a MIDI song from its bytes (a `.mid` file), from its first note.",
       {

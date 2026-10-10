@@ -42,7 +42,7 @@ import {
   type SoundPlayback,
 } from "../platform/audio.ts";
 import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
-import { parseMidi } from "../platform/vendors/midi-parser.ts";
+import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
 
@@ -453,6 +453,8 @@ export function stream(
 export interface SongOptions {
   /** Start over each time it ends, until stopped. */
   readonly loop?: boolean;
+  /** Start at this position in seconds; omitted: just before the first note. */
+  readonly fromSeconds?: number;
 }
 
 let makeSynth: (backend: FluidSynthBackend) => Synth;
@@ -479,6 +481,8 @@ export class Synth {
   #song: { duration: number; skip: number; loop: boolean } | null = null;
   #watch: { stop(): void } | null = null;
   readonly #ended: (() => void)[] = [];
+  #request = 0;
+  #closed = false;
 
   static {
     makeSynth = (backend) => new Synth(backend);
@@ -522,11 +526,23 @@ export class Synth {
    * ```
    */
   async playSong(song: Uint8Array, options: SongOptions = {}): Promise<void> {
+    if (this.#closed) throw new Error("This synthesizer is closed.");
+    const request = ++this.#request;
+    this.#watch?.stop();
+    this.#backend.stop();
+    await ensureMidiParser();
+    if (request !== this.#request || this.#closed) return;
     const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
     const midi = parseMidi(buffer);
     this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
     await this.#backend.loadMidi(midi, buffer);
-    await this.#start();
+    if (request !== this.#request || this.#closed) return;
+    const from = options.fromSeconds;
+    await this.#start(
+      from === undefined || !Number.isFinite(from)
+        ? undefined
+        : Math.max(0, Math.min(midi.duration, from)),
+    );
   }
 
   async #start(from?: number): Promise<void> {
@@ -535,7 +551,9 @@ export class Synth {
     this.#watch?.stop();
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
+    if (this.#song !== song || this.#closed) return;
     await this.#backend.play(from ?? song.skip);
+    if (this.#song !== song || this.#closed) return;
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,
@@ -564,6 +582,7 @@ export class Synth {
 
   /** Stops the song (notes played with noteOn go on). */
   stopSong(): void {
+    this.#request++;
     this.#watch?.stop();
     this.#watch = null;
     this.#song = null;
@@ -592,6 +611,10 @@ export class Synth {
 
   /** Stops everything and lets the synthesizer go; it cannot play after. */
   close(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#request++;
+    this.#song = null;
     this.#watch?.stop();
     this.#watch = null;
     this.#backend.dispose();
@@ -603,7 +626,12 @@ export class Synth {
  */
 export async function synth(options: { signal?: AbortSignal } = {}): Promise<Synth> {
   const backend = new FluidSynthBackend(soundFontUrl());
-  await backend.init();
+  try {
+    await backend.init();
+  } catch (error) {
+    backend.dispose();
+    throw error;
+  }
   const s = makeSynth(backend);
   if (options.signal?.aborted) s.close();
   else options.signal?.addEventListener("abort", () => s.close(), { once: true });

@@ -3,7 +3,7 @@
 // Republishing a rebuilt .iso means bumping `version` + `sha256` here and
 // uploading the new object to R2 (see scripts/build-sample-iso-package.mjs).
 // The `linux` guest image IS listed here, as a channel row (pc#315 originally
-// kept it out; it's now unified so Add/Remove Programs + ownerOfPackage treat it
+// kept it out; it's now unified so Packages + ownerOfPackage treat it
 // like any other channel package, and the Linux app declares it in its manifest
 // `packages`). Its boot-only extras (minEngine ABI guard, nixCacheBaseUrl, the
 // 3-member boot bundle) are still read from the same packages/linux/latest.json
@@ -75,7 +75,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // seed below is a placeholder (the channel pointer always exists, so the seed
   // url is never fetched). sdk/system/packages/internal/linux-channel.js reads the SAME latest.json
   // for the boot-only minEngine ABI guard + nixCacheBaseUrl; this row drives
-  // discovery + install in Add/Remove Programs (the Linux app declares it in its
+  // discovery + install in Packages (the Linux app declares it in its
   // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
   linux: {
     pkgId: "linux",

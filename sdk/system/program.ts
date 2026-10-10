@@ -244,7 +244,7 @@ export function onLaunch(program: Program, handler: () => void, options: ListenO
  * The first time, the user is shown Setup (and may cancel: the call then
  * aborts with `CANCELLED`); after that it is instant and works offline.
  * Declare the packages a made app needs in Project Properties ▸ App so
- * Add/Remove Programs lists them under it.
+ * Packages lists them under it.
  *
  * @example
  * ```wren

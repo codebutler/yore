@@ -1,0 +1,28 @@
+shell/system-defaults.ts
+  s_af7b2583c10af5::t_ca17238c1aa0ff 189,326,357-359
+shell/taskbar/start-menu-instance.ts
+  s_af7b2583c10af5::t_ca17238c1aa0ff 402-409,414,439
+sdk/system/files/internal/vfs-instance.ts
+  s_af7b2583c10af5::t_ca17238c1aa0ff 176,205,235,248
+sdk/system/files/internal/vfs-instance.test.ts
+  s_af7b2583c10af5::t_ca17238c1aa0ff 206-211
+  s_af7b2583c10af5::t_b9b8cd60a36603 212
+shell/file-manager/folder-view.ts
+  s_af7b2583c10af5::t_ca17238c1aa0ff 409-414,440,957
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e315f29458e40774c663f185d63d0a9012148c20",
+  "prompts": {},
+  "sessions": {
+    "s_af7b2583c10af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-8471-7c62-930f-e6a712675fe1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -7,6 +7,8 @@ apps/installer/manifest.ts
 docs/native-desktop-inventory-review.json
   s_f806f3a333a570::t_188e7ec4cd43e2 54,62-67,394,428-448
   s_f806f3a333a570::t_872521036e5ce7 449-451
+  s_f806f3a333a570::t_b4d3da536d584a 15-16
+  s_f806f3a333a570::t_09edcbc9be5fbe 61,427
 apps/butler/manifest.ts
   s_f806f3a333a570::t_188e7ec4cd43e2 15
 scripts/renderer/native-desktop-inventory-core.mjs

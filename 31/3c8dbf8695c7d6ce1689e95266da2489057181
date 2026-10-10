@@ -1,0 +1,19 @@
+blog/2026-10-10-wrench-document-startup.md
+  s_b6f67f0b1bd18b::t_6d59a5da5d422f 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "313c8dbf8695c7d6ce1689e95266da2489057181",
+  "prompts": {},
+  "sessions": {
+    "s_b6f67f0b1bd18b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12622-6df0-7dc3-aae5-c460870ce366",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

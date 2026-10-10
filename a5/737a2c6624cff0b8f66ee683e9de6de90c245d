@@ -1,0 +1,72 @@
+apps/groove/transport.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-105
+apps/groove/midi-file.test.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-169
+apps/amp/amp-model.test.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 92-109
+apps/groove/view.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-2,5,7-9,12-15,18-26,28-33,35-58,60-73,75-84,86-89,92-124,126-184,187,189-190,192-194,196,198-291,296-302,304-369,371-446,448-449
+blog/2026-10-10-groove-opens-the-songbook.md
+  s_092dbb699d6dc6::t_d462904f16bd87 1-84
+docs/native-desktop-inventory-review.json
+  s_092dbb699d6dc6::t_d462904f16bd87 24,37-268
+  s_092dbb699d6dc6::t_9d4efceb04f328 15-16,19-23,25,269-272
+sdk/platform/vendors/fluid-synth.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 45,228-229
+docs/wren/declarations/system/audio.wren
+  s_092dbb699d6dc6::t_d462904f16bd87 23
+sdk/system/documents.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 80-85
+blog/feed.xml
+  s_092dbb699d6dc6::t_d462904f16bd87 8-24
+apps/amp/index.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 59,101,117,381-385,1003-1009
+sdk/system/audio.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 45,456-457,484-485,529-534,539-545,554,556,585,614-617,629-634
+apps/groove/manifest.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 6-19
+sdk/wren/generated/system/audio/Synth.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 33-38
+apps/groove/index.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-22,24-40,42-46,48-58,60-297
+scripts/e2e/retained-groove.mjs
+  s_092dbb699d6dc6::t_d462904f16bd87 1,11-12,14,17-65,67-68,70-119,122
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 146
+apps/amp/amp-model.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 16,29-39,45-46
+apps/groove/model.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-278
+sdk/platform/vendors/midi-parser.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 24
+apps/groove/instruments.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-131
+apps/groove/piano-roll.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-215
+apps/groove/help.md
+  s_092dbb699d6dc6::t_d462904f16bd87 3-4,6,8-11,13-15,17-60
+apps/groove/transport.test.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-101
+apps/groove/midi-file.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 1-290
+sdk/system/documents/internal/doc-export.ts
+  s_092dbb699d6dc6::t_d462904f16bd87 37
+apps/help/sdk-index.json
+  s_092dbb699d6dc6::t_cbd4995f6b6f45 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5737a2c6624cff0b8f66ee683e9de6de90c245d",
+  "prompts": {},
+  "sessions": {
+    "s_092dbb699d6dc6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1262c-c8c3-7213-8b29-10046d6dd48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -73,7 +73,9 @@ lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
 They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
 wall time there can be several times its time on an idle 2-CPU box. Size
 test timeouts for that (see the Wren tests' comments). `bun run test`
-(`scripts/test.mjs`) reruns, once and serially, the files of tests that
+(`scripts/test.mjs`) uses two file workers to match the 2-vCPU runner and a
+15-second default test timeout; explicit per-test limits still apply. It
+reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
 
@@ -84,11 +86,12 @@ concurrently-running PR contributes 3 more queued runner *requests* to that
 one pool. Under a burst of parallel pushes this measured as 5-6+ minute queue
 waits for jobs that ran in 20-40s once they got a runner — the bottleneck was
 request count against the pool's concurrency cap, not job cost. Fixed by
-merging them into ONE `checks` job (steps run with `if: ${{ !cancelled() }}`
-so a lint failure doesn't hide a typecheck/test failure — but a *cancelled*
-run, e.g. superseded by a rapid second push, still tears down instead of
-burning more `xs` time; `always()` would keep running through a cancellation,
-which is exactly the concurrent-push case this change targets) — same total
+merging them into ONE `checks` job. The native desktop inventory check runs
+first; if it fails, the expensive gates skip. Otherwise lint/typecheck/test
+still run if another gate fails, while a *cancelled* run (e.g. superseded by a
+rapid second push) tears down instead of burning more runner time. Using
+`always()` would keep running through a cancellation, which is exactly the
+concurrent-push case this change targets — same total
 `xs` work, one queued request instead of three. Prefer this shape for any new xs/xxs-pool
 gate: minimize the *number* of jobs hitting a shared pool per push, not just
 their individual size. The GitHub check name changed from three contexts

@@ -25,7 +25,7 @@ import {
 } from "../platform/renderer/mesh-contract.ts";
 
 /** A lit, perspective view of an arbitrary triangle mesh.
- * @wren-control icon=package size=320x240 min=40x40
+ * @wren-control icon=mesh size=320x240 min=40x40
  * @wren-category Pictures
  */
 export class MeshView extends Widget {

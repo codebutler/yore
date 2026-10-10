@@ -8,7 +8,7 @@ export const MeshViewDesign: DesignerControl = {
   module: "gui/mesh",
   file: "sdk/gui/mesh.ts",
   category: "Pictures",
-  icon: "package",
+  icon: "mesh",
   size: {
     width: 320,
     height: 240,

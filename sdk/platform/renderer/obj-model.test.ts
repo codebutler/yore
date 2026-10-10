@@ -29,3 +29,8 @@ test("OBJ smooth groups share computed normals while flat faces split vertices",
   expect(smooth.normals[1]).toBeCloseTo(Math.SQRT1_2);
   expect(smooth.normals[2]).toBeCloseTo(Math.SQRT1_2);
 });
+
+test("named smoothing groups cannot alias a flat face's generated normals", () => {
+  const mesh = parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\ns face1\nf 1 4 2\n");
+  expect(mesh.positions.length / 3).toBe(6);
+});

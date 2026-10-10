@@ -56,7 +56,7 @@ export function parseObj(source: string): MeshGeometry {
         const v = index(refs[0]!, vertices.length);
         if (refs[1]) index(refs[1], textureCount);
         const n = refs[2] ? index(refs[2], supplied.length) : null;
-        const key = `${v}/${n === null ? `s${smooth === "off" ? `face${face}` : smooth}` : `n${n}`}`;
+        const key = `${v}/${n === null ? (smooth === "off" ? `face:${face}` : `smooth:${smooth}`) : `n${n}`}`;
         let id = mapped.get(key);
         if (id === undefined) {
           id = positions.length / 3;

@@ -154,6 +154,21 @@ describe("every public widget is a Toolbox control", () => {
 });
 
 describe("slots (@wren-slot)", () => {
+  test("split controls keep their pane layout when designer defaults are replayed", () => {
+    for (const type of ["SplitView", "ListDetail"]) {
+      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const props = kind.defaultProps("split1");
+      expect(props.flow).toBeUndefined();
+      expect(props.gridColumns).toBeUndefined();
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, props);
+        for (const [key, value] of Object.entries(props)) instance.set(key, value);
+        expect(instance.widget.state.layout.mode).toBe("row");
+        instance.dispose();
+      }
+    }
+  });
+
   test("every slot is a container inside its control's widget, in both modes", () => {
     const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
     expect(slotted.map((k) => k.type).sort()).toEqual(["Artboard", "ListDetail", "SplitView"]);

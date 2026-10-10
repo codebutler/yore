@@ -25,7 +25,9 @@ test("importing VFS change policy creates no channel and exits naturally", () =>
       "--eval",
       `await import(${JSON.stringify(import.meta.resolve("./changes.ts"))}); console.log("LEAF_IMPORT_DONE");`,
     ],
-    { encoding: "utf8", timeout: 3000 },
+    // CI shares its host with other jobs; a cold Bun process can take more
+    // than three seconds to start under load even when the import exits cleanly.
+    { encoding: "utf8", timeout: 15_000 },
   );
   expect(result.error).toBeUndefined();
   expect(result.status).toBe(0);

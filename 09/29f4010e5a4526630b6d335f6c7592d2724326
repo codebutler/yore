@@ -1,0 +1,19 @@
+shell/taskbar/start-menu-instance.ts
+  s_d11c79281dc087::t_7cc2d8dbf6f74e 333,335-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0929f4010e5a4526630b6d335f6c7592d2724326",
+  "prompts": {},
+  "sessions": {
+    "s_d11c79281dc087": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12717-d517-71a1-a4e4-4a5b3b99556e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

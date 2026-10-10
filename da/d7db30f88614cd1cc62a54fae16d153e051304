@@ -1,0 +1,21 @@
+scripts/e2e/atlas-editions-shot.mjs
+  s_af7b2583c10af5::t_5fcd349e7f9a26 15-17
+scripts/e2e/disc-install.mjs
+  s_af7b2583c10af5::t_5fcd349e7f9a26 11-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dad7db30f88614cd1cc62a54fae16d153e051304",
+  "prompts": {},
+  "sessions": {
+    "s_af7b2583c10af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-8471-7c62-930f-e6a712675fe1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

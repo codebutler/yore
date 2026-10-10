@@ -1874,7 +1874,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       stage
         .windowFrame()
         .bindLook(
-          computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)),
+          computed(() => {
+            const doc = form.doc.get();
+            const document = project.project.get().project.app.document;
+            return {
+              ...formFrameLook(doc.form, doc.menus.length > 0),
+              ...(document?.form === formId
+                ? {
+                    document: true,
+                    ...(document.icon ? { documentIcon: `px-${document.icon}` } : {}),
+                  }
+                : {}),
+            };
+          }),
         )
         .bindClientSize(formSize)
         .bindColorScheme(designScheme)

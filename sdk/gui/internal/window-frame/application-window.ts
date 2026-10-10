@@ -113,7 +113,7 @@ export function applyWindowGroupPresentation(
 /** Titlebar band height for a frame. The one source for chrome metrics. */
 export function windowTitlebarHeight(options: WindowFrameOptions): number {
   if (options.noTitlebar || options.sheet) return 0;
-  if (options.mobile) return 44;
+  if (options.mobile) return options.dialog && options.dialog !== "floating" ? 44 : 0;
   return windowChromeCompact(options) ? 14 : 20;
 }
 
@@ -147,7 +147,7 @@ function buildTitlebar(
   compact: boolean,
 ): WindowTitleBar {
   const height = windowTitlebarHeight(options);
-  const touchDialog = !!options.mobile;
+  const touchDialog = !!options.mobile && !!options.dialog && options.dialog !== "floating";
   const bar = new WindowTitleBar({ drag: !options.noActivate })
     .flexRow()
     .justify(isPaper ? "start" : "center")
@@ -170,8 +170,8 @@ function buildTitlebar(
   const buttons: WinButton[] = [];
   if (!options.noClose)
     buttons.push(new WinButton("close", touchDialog ? 36 : buttonSize, isPaper));
-  if (!options.mobile && !options.noMinimize) buttons.push(new WinButton("min", buttonSize));
-  if (!options.mobile && !options.noMaximize) buttons.push(new WinButton("max", buttonSize));
+  if (!options.noMinimize) buttons.push(new WinButton("min", buttonSize));
+  if (!options.noMaximize) buttons.push(new WinButton("max", buttonSize));
   buttons.forEach((button, index) => {
     button
       .absolute()
@@ -218,7 +218,7 @@ function buildTitlebar(
   );
   if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
-  if (!options.mobile && !options.noCollapse && !options.dialog && !isPaper) {
+  if (!options.noCollapse && !options.dialog && !isPaper) {
     bar.child(
       new WinButton("collapse", buttonSize)
         .absolute()

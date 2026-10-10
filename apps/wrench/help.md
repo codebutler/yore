@@ -1622,7 +1622,7 @@ app has ever run:
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
   windows, taskbar and icons standing on it (`import "system/screen" for
   Screen`), for a wallpaper that draws around them. The samples are
-  **Bouncer** and **Serpent** (games), **Life** (a wallpaper) and **Warp**
+  **Serpent** (a game), **Life** (a wallpaper) and **Warp**
   (a screensaver).
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
@@ -1791,66 +1791,59 @@ window.
 
 ## Samples
 
-The **Examples** tab opens a sample as a new project:
-**Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
-and shared items, tax and tip, split to the cent; saved and opened with
-`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timers.every`; Enter and
-Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
-events), **Countdown** (`Dialog.prompt`, `Timers.every`, and `Dialog.show`
-with buttons of its own), **Print Demo** (`this.print()` and a two-page
-`PrintDocument`) and **Address Book** (two forms and a module: a list, a
-card shown with `showDialog` to add or edit a contact, and the contacts
-saved in Documents so they are there next run), **Analog Clock** (a
-Canvas's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (line Shapes draw the grid inside a Box board,
-nine Labels are the cells, a Shape frames the result) and **Resizable
-Notes** (resize the window: a Row toolbar stretches, the Fill notes
-grow, a Column keeps to the right edge, and the form's Resize handler reports the size),
-**Drag and Drop** (drag fruit between two lists, drag a note across the
-form, drop files from Filer to list their paths), **Minesweeper** (the
-board is Buttons made in code with `Button.new()`, each with its own
-`onClick`; the three level buttons share one handler and are a Group),
-**Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
-draws them), **Bouncer** (a game: made, it takes the whole desktop until
-Escape), **Serpent** (snake on the whole desktop: its form's KeyDown
-steers), **Life** (a wallpaper: the Game of Life on the desktop's grid,
-its windows walls of living cells), **Warp** (a screensaver of stars), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
-every frame) and **Sketch Pad** (mouse strokes kept as points, all
-repainted by the Canvas's Paint), **Contacts Library** (a library: a
-module with a `Contacts` class that keeps an address book, and a form that
-lists it) and **Phone Book** (imports the Contacts library and adds to and
-searches its address book; opening it puts the library in
-`Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
-add-in: pick a project, and it adds a signed label and a comment to it
-through Wrench's own verbs), and **Jotter** (a document app: a window per
-`.jot` file, with drafts, Save…, recent files, the close prompt, Undo and
-History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
-**Memo** (a rich-text document app: a RichTextEditor page whose HTML is the
-document, a toolbar of bold, italic, underline and lists that holds down what
-is on at the caret, and Export ▸ Web Page), **Poster** (shapes and text on
-a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
-place, drag to move, Delete to remove, each one Undo step; the document
-menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
-placed twice, each keeping its own stars, raising Changed to the form),
-**Booking** (a Card UserControl whose frame is a slot, placed twice,
-each holding controls of the form: a name, a checkbox, a slider),
-**Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
-that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),
-**Todo (Form)** (a tray Signal of Todo records and a Repeater whose row
-links a Checkbox to `item.done`; Clear Done's Enabled and the status
-follow a Computed), **Rolodex** (a Store of Contacts: Add selects a new
-one, linked detail boxes write its cells, rules show as problems,
-History undoes, Persist saves), **Habits** (a Store, a Timer re-reading
-today, queries in the status), **Shopping List** (two people, one list:
-a Share hosts a session and a Store shares its records through it),
-**Flashcards** (a deck of questions and answers edited in a list,
-played by a Slide in the window or presented full screen: each card's
-button asks the program where to go; Save as PDF…),
-**Ledger** (a budget in a Sheet: a JSON document of what was typed in
-each cell, its formulas, `=SUM(B2:B5)` and the like, worked out by a Wren
-module, shared cell by cell, exported as CSV), **Review Controls** (a
-Controls pack: Rating and Scale) and **Dinner Review**
-(places them from the pack; opening it puts the pack in
-`Library/Wrench/Controls` if it is not there yet).
+The **Examples** tab opens each example as a new project. Its categories
+separate complete apps, code-only apps, and reusable shared libraries.
+
+### Example Apps
+
+- **Address Book** combines searchable contacts, notes, validation, undo and
+  persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
+  detail fields and a modal editor. The title menu imports/exports JSON and
+  prints the contact form or a multipage directory. Opening it installs
+  **Contacts Library** in `Library/Wrench/Libraries` when absent.
+- **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
+  habits. It includes streaks, persistence, undo/redo and optional YoreLink
+  sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
+- **Notes** edits plain or formatted text in one document per window, with
+  drafts, saving, recents, undo, sharing and text/Markdown/HTML/PDF export.
+  Its tray lists saved notes and creates more; `notes:new` and its `newNote`
+  verb open new documents.
+- **Sketchbook** combines freehand strokes with movable shapes and editable
+  text on a resizable Artboard page. Drawing and arranging show the same
+  document, with undo, sharing and SVG export.
+- **Dinner Review** places Rating, Scale and slotted Card controls from
+  **Review Controls**. Each Rating has independent state and raises Changed
+  events. Opening it installs the pack in `Library/Wrench/Controls` when absent.
+- **Tic-Tac-Toe** starts with local two-player play; Host and Join share a
+  board through YoreLink. Local returns to an independent board.
+- **Chat Room** offers the Buzz chat service or a raw YoreNet channel in one
+  UI. Changing transport and pressing Connect leaves the previous room.
+- **Hello**, **Bill Splitter**, **Stopwatch**, **Reaction Test** and
+  **Countdown** cover input, dialogs, files, events and timers.
+- **Analog Clock**, **Bouncing Shapes** and **Oscilloscope** demonstrate
+  Canvas painting and animation. **Serpent** is a full-desktop game,
+  **Life** a wallpaper, and **Warp** a screensaver.
+- **20Q** and **Minesweeper** demonstrate games; **Drag and Drop** moves
+  items and accepts files; **Glyph Finder** fetches and filters a catalogue;
+  **Beat Box** schedules sound.
+- **Front Porch**, **Shelf** and **Desk Setup** use desktop services.
+  **Hashtag Wall** and **Note to Self** use social and mail services.
+- **Signature** is an add-in that modifies projects through Wrench's verbs.
+  **Flashcards** is a deck editor and Slide player with PDF export.
+  **Ledger** is a shared Sheet document with formulas and CSV export.
+
+### Code-Only Apps
+
+**Tasks (Code)** builds its entire window in `Main.run()`. It deliberately
+matches Tasks (Form), including control placement and behavior, so you can
+compare the two approaches directly.
+
+### Shared Libraries
+
+- **Contacts Library** exports reusable contact search, JSON import/export
+  and directory printing. Address Book owns the records and calls the library.
+- **Review Controls** exports Rating, Scale and a Card with a content slot.
+  Dinner Review demonstrates all three together.
 
 ## Panels
 

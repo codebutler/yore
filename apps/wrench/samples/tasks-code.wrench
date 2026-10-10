@@ -1,0 +1,199 @@
+version: 10
+project:
+  name: Tasks (Code)
+  description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
+  startup: Main.run()
+forms: []
+modules:
+  - id: m_model
+    name: TaskModel
+    code: |
+      import "lib/store" for Store
+      import "lib/share" for Share
+      import "std/signal" for Signal
+      import "std/time" for Date
+      import "std/timers" for Timers
+      import "system/dialog" for Dialog
+      import "system/identity" for Identity
+      import "gui/toolkit" for Menu
+
+      // Identical model in the form and code examples. Task fields are cells;
+      // Store supplies persistence and undo, and shares the same records on demand.
+      class TaskModel {
+        construct new() {
+          _store = Store.new(Task).persist("/Home/Documents/Tasks.json")
+          _storeCell = Signal.new(_store)
+          _today = Signal.new(day(Date.now()))
+          _share = Signal.new(null)
+          _timer = Timers.every(60000) { _today.set(day(Date.now())) }
+        }
+        store { _storeCell.value }
+        today { _today }
+        sharing { _share }
+        static day(date) { "%(date.year)-%(pad(date.month))-%(pad(date.day))" }
+        static pad(n) { n < 10 ? "0%(n)" : "%(n)" }
+        day(date) { TaskModel.day(date) }
+
+        done(item) { item.recurring.value ? item.days.value.contains(_today.value) : item.done.value }
+        streak(item) {
+          if (!item.days.value.contains(_today.value)) return 0
+          var count = 0
+          var at = Date.now()
+          while (item.days.value.contains(day(at))) {
+            count = count + 1
+            at = Date.fromEpoch(at.epoch - 86400000)
+          }
+          return count
+        }
+        detail(item) {
+          return item.recurring.value ? "%(streak(item)) day streak" : item.who.value
+        }
+        status {
+          var done = _store.where {|item| this.done(item) }.count
+          var share = _share.value
+          var state = share == null ? "Local" : "%(share.state.value) · %(share.memberCount) here"
+          return "%(done) of %(_store.count) done today · %(state)"
+        }
+        editable { _store.state.value == "ready" && (_share.value == null || _share.value.canEdit.value) }
+        canClear { _store.items.value.any {|t| !t.recurring.value && t.done.value } }
+
+        add(text, recurring) {
+          text = text.trim()
+          if (text == "" || !editable) return
+          var who = Identity.me().screenName
+          _store.add(Task.new(text, recurring, who == null ? "?" : who))
+        }
+        toggle(item, checked) {
+          if (!editable) return
+          if (!item.recurring.value) {
+            item.done.set(checked)
+          } else if (checked) {
+            if (!item.days.value.contains(_today.value)) item.days.set(item.days.value + [_today.value])
+          } else {
+            item.days.set(item.days.value.where {|d| d != _today.value }.toList)
+          }
+        }
+        remove(item) {
+          if (editable) _store.remove(item)
+        }
+        clear() {
+          if (editable) _store.removeWhere {|t| !t.recurring.value && t.done.value }
+        }
+        undo() {
+          if (editable) _store.history.undo()
+        }
+        redo() {
+          if (editable) _store.history.redo()
+        }
+
+        host() {
+          if (_share.value == null) {
+            var link = Share.host("Tasks")
+            _share.set(link)
+            _store.share(link, "tasks")
+          }
+          Dialog.prompt("Send this invite to another Tasks window:", {"title": "Share Tasks", "defaultValue": _share.value.invite})
+        }
+        join() {
+          if (_share.value != null) return
+          var invite = Dialog.prompt("Paste a Tasks invite:", {"title": "Join Tasks"})
+          if (invite == null || invite.trim() == "") return
+          // A guest must never overwrite its own local list with the host's data.
+          _store.dispose()
+          _store = Store.new(Task)
+          _storeCell.set(_store)
+          var link = Share.join(invite.trim())
+          _share.set(link)
+          _store.share(link, "tasks")
+        }
+        leave() {
+          if (_share.value == null) return
+          _store.dispose()
+          _share.value.leave()
+          _store = Store.new(Task).persist("/Home/Documents/Tasks.json")
+          _storeCell.set(_store)
+          _share.set(null)
+        }
+        dispose() {
+          _store.dispose()
+          if (_share.value != null) _share.value.leave()
+          _timer.cancel()
+        }
+        menu {
+          return Menu.new()
+            .add(Menu.new("Undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { editable && _store.history.canUndo }).onClick {|e| undo() })
+            .add(Menu.new("Redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { editable && _store.history.canRedo }).onClick {|e| redo() })
+            .add(Menu.new("Share Tasks…").onClick {|e| host() })
+            .add(Menu.new("Leave Sharing").bindEnabled(Signal.computed { _share.value != null }).onClick {|e| leave() })
+            .add(Menu.new("Join Tasks…").bindEnabled(Signal.computed { _share.value == null }).onClick {|e| join() })
+        }
+      }
+  - id: m_main
+    name: Main
+    code: |
+      import "gui/toolkit" for Box, Input, Button, Checkbox, Text
+      import "gui/form" for Form
+      import "gui/lists" for Repeater
+      import "std/signal" for Signal
+      import "std/color" for Color
+
+      // No designed forms. The geometry is deliberately identical to Tasks (Form).
+      class Main {
+        static run() {
+          var model = TaskModel.new()
+          var win = Form.new({"frame": {"name": "tasks", "noResize": true, "noMaximize": true, "titleMenu": true}}).title("Tasks").setBodySize(560, 380)
+          win.background = Color.window
+          var body = Box.new().relative().w(560).h(380).foreground(Color.foreground)
+          var entry = Input.new().absolute().move(16, 16, 388, 28)
+          entry.placeholder = "What needs doing? Enter adds it"
+          entry.enabled = Signal.computed { model.editable }
+          var recurring = Checkbox.new("Daily habit").absolute().move(416, 16, 128, 28)
+          entry.onEnter {|e|
+            model.add(entry.value, recurring.checked)
+            entry.value = ""
+          }
+          var list = Repeater.new().absolute().move(16, 56, 528, 250).gap(4)
+          list.empty = "No tasks yet. Add one above."
+          list.each(Signal.computed { model.store.items.value }) {|item|
+            var done = Checkbox.new().absolute().move(0, 0, 250, 28).bindText(item.text)
+            done.checked = Signal.computed { model.done(item) }
+            done.enabled = Signal.computed { model.editable }
+            done.onChange {|e| model.toggle(item, e.checked) }
+            var detail = Text.new().absolute().move(258, 0, 170, 28).verticalAlignment("middle")
+            detail.text = Signal.computed { model.detail(item) }
+            var remove = Button.new("Remove").absolute().move(440, 0, 88, 28)
+            remove.enabled = Signal.computed { model.editable }
+            remove.onClick {|e| model.remove(item) }
+            return Box.new().relative().flexNone().w(528).h(28).clip().children([done, detail, remove])
+          }
+          var status = Text.new().absolute().move(16, 316, 528, 22).verticalAlignment("middle")
+          status.text = Signal.computed { model.status }
+          var clear = Button.new("Clear Done").absolute().move(434, 342, 110, 28)
+          clear.enabled = Signal.computed { model.editable && model.canClear }
+          clear.onClick {|e| model.clear() }
+          var hint = Text.new("Undo and Share are in the title menu.").absolute().move(16, 342, 402, 28).verticalAlignment("middle")
+          win.menu = model.menu
+          win.onUnload {|e| model.dispose() }
+          body.children([entry, recurring, list, status, clear, hint])
+          win.children([body]).show()
+        }
+      }
+records:
+  - id: r_task
+    name: Task
+    fields:
+      - name: text
+        type: String
+      - name: recurring
+        type: Bool
+      - name: who
+        type: String
+      - name: done
+        type: Bool
+        default: "false"
+      - name: days
+        type: List(of String)
+        default: "[]"
+    rules:
+      - when: "text.value.trim() != \"\""
+        message: A task needs a name.

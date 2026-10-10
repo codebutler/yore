@@ -420,7 +420,9 @@ describe("Controls packs (F15.5)", () => {
     const { parseLibrary } = await import("../../sdk/wren/runtime/libraries.ts");
     const STARS = "/Home/Library/Wrench/Controls/Stars.wrench";
     const stars = parseProject(
-      await Bun.file(new URL("./samples/star-rating.wrench", import.meta.url)).text(),
+      await Bun.file(
+        new URL("../../test-fixtures/wrench/star-rating.wrench", import.meta.url),
+      ).text(),
     );
     const pack = parseLibrary(
       STARS,

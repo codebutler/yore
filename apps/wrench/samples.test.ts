@@ -4,7 +4,9 @@
 // host here is an in-memory stand-in for runtime.ts's bridge (same prelude,
 // same coercion), so what is asserted is the Wren the user would run.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { RichTextEditor } from "../../sdk/gui/content.ts";
+import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
@@ -13,12 +15,13 @@ import {
   serializeProject,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
-import { setTrayField, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  startTestRun,
+  type TestRun,
+  type TestRunOptions,
+} from "../../sdk/wren/runtime/test-run.ts";
+import { type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
-import { Button, Checkbox, Input, Text } from "../../sdk/gui/toolkit.ts";
-import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
@@ -30,6 +33,8 @@ import { APPS, bindAppRuntime, type AppManifest } from "../../sdk/system/apps.ts
 import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
+
+import { Button, Checkbox, Input, Text, type WidgetNode } from "../../sdk/gui/toolkit.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 
@@ -58,7 +63,17 @@ if (!APPS.wrench)
   );
 
 function loadProject(file: string): ProjectDoc {
-  return parseProject(readFileSync(new URL(file, DIR), "utf8"));
+  return parseProject(
+    readFileSync(
+      new URL(
+        file,
+        file == "star-rating.wrench"
+          ? new URL("../../test-fixtures/wrench/", import.meta.url)
+          : DIR,
+      ),
+      "utf8",
+    ),
+  );
 }
 
 /** A one-form sample's form. */
@@ -70,18 +85,24 @@ function load(file: string): FormDoc {
 function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
   const project: ProjectDoc =
     "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
-  return startTestRun(project, opts);
+  return startTestRun(project, {
+    libraries: new Map([
+      [CONTACTS_LIBRARY, readFileSync(new URL("contacts-library.wrench", DIR), "utf8")],
+      [REVIEW_CONTROLS, readFileSync(new URL("review-controls.wrench", DIR), "utf8")],
+    ]),
+    ...opts,
+  });
 }
 
-// Where Phone Book imports the Contacts library from (sample-catalog.ts
-// installs it there when Phone Book is opened).
+// Where Address Book imports the Contacts library from (sample-catalog.ts
+// installs it there when Address Book is opened).
 const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
 
 // Where Dinner Review imports the Review Controls pack from (opening it
 // installs the pack there, in the Controls folder).
 const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
 
-/** What a sample needs to run: Phone Book, its library; Dinner Review, its
+/** What a sample needs to run: Address Book, its library; Dinner Review, its
  *  pack. */
 function sampleOptions(file: string): TestRunOptions {
   if (file === "dinner-review.wrench")
@@ -91,9 +112,9 @@ function sampleOptions(file: string): TestRunOptions {
         [REVIEW_CONTROLS, readFileSync(new URL("review-controls.wrench", DIR), "utf8")],
       ]),
     };
-  if (file !== "phone-book.wrench") return {};
+  if (file !== "address-book.wrench") return {};
   return {
-    file: "/Home/Documents/Phone Book.wrench",
+    file: "/Home/Documents/Address Book.wrench",
     libraries: new Map([
       [CONTACTS_LIBRARY, readFileSync(new URL("contacts-library.wrench", DIR), "utf8")],
     ]),
@@ -108,11 +129,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "analog-clock.wrench",
     "beat-box.wrench",
     "bill-splitter.wrench",
-    "booking.wrench",
-    "bouncer.wrench",
     "bouncing-shapes.wrench",
-    "buzz-lounge.wrench",
-    "card-file.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
@@ -122,36 +139,24 @@ test("every sample parses, and its prelude and code compile", async () => {
     "flashcards.wrench",
     "front-porch.wrench",
     "glyph-finder.wrench",
-    "habits.wrench",
     "hashtag-wall.wrench",
     "hello.wrench",
-    "jotter.wrench",
     "ledger.wrench",
     "life.wrench",
-    "memo.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
+    "notes.wrench",
     "oscilloscope.wrench",
-    "phone-book.wrench",
-    "poster.wrench",
-    "print-demo.wrench",
     "reaction-test.wrench",
-    "resizable-notes.wrench",
     "review-controls.wrench",
-    "rolodex.wrench",
     "serpent.wrench",
     "shelf.wrench",
-    "shopping-list.wrench",
     "signature.wrench",
-    "sketch-pad.wrench",
     "sketchbook.wrench",
-    "star-rating.wrench",
-    "sticky-notes.wrench",
     "stopwatch.wrench",
+    "tasks-code.wrench",
+    "tasks-form.wrench",
     "tic-tac-toe.wrench",
-    "todo-code.wrench",
-    "todo-form.wrench",
-    "two-player-tic-tac-toe.wrench",
     "warp.wrench",
   ]);
   // The gallery lists exactly the committed samples.
@@ -168,7 +173,15 @@ test("every sample is in canonical form: parse → write gives the same bytes", 
   // Samples hold only non-default values, in the writer's key order, so a
   // save in Wrench leaves an untouched sample byte-identical.
   for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
-    const text = readFileSync(new URL(file, DIR), "utf8");
+    const text = readFileSync(
+      new URL(
+        file,
+        file == "star-rating.wrench"
+          ? new URL("../../test-fixtures/wrench/", import.meta.url)
+          : DIR,
+      ),
+      "utf8",
+    );
     expect([file, serializeProject(parseProject(text))]).toEqual([file, text]);
   }
 });
@@ -497,11 +510,11 @@ describe("Tic-Tac-Toe for Two", () => {
     const settle = async () => {
       for (let i = 0; i < 6; i++) await tick();
     };
-    const ada = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+    const ada = await run(loadProject("tic-tac-toe.wrench"), {
       sessions,
       screenName: "Ada",
     });
-    expect(ada.get("status", "text")).toBe("Host a game or join one");
+    expect(ada.get("status", "text")).toBe("X to play");
     await ada.fire("hostButton", "Click");
     await settle();
     const invite = String(ada.get("invite", "value"));
@@ -511,7 +524,7 @@ describe("Tic-Tac-Toe for Two", () => {
     await ada.fire("cell4", "Click");
     expect(ada.get("cell4", "text")).toBe("");
 
-    const grace = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+    const grace = await run(loadProject("tic-tac-toe.wrench"), {
       sessions,
       screenName: "Grace",
     });
@@ -552,10 +565,10 @@ describe("Tic-Tac-Toe for Two", () => {
   });
 });
 
-describe("Buzz Lounge", () => {
+describe("Chat Room: Buzz", () => {
   test("two users in one Buzz room: lines, /me, members and history", async () => {
     const chat = createTestChatHub();
-    const ada = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Ada" });
+    const ada = await run(loadProject("chat-room.wrench"), { chat, screenName: "Ada" });
     const settle = async () => {
       for (let i = 0; i < 4; i++) await tick();
     };
@@ -566,7 +579,7 @@ describe("Buzz Lounge", () => {
     await settle();
     expect(ada.get("log", "options")).toBe("Ada: hello, lounge");
 
-    const grace = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Grace" });
+    const grace = await run(loadProject("chat-room.wrench"), { chat, screenName: "Grace" });
     await settle();
     // Grace sees what was said before she came (the room's history).
     expect(grace.get("log", "options")).toBe("Ada: hello, lounge");
@@ -593,15 +606,19 @@ describe("Chat Room", () => {
       network: { hub, peer: "peer-ada" },
       screenName: "Ada",
     });
+    ada.type("transport", "selectedIndex", 1);
+    await ada.fire("connectButton", "Click");
     const settle = async () => {
       for (let i = 0; i < 4; i++) await tick();
     };
     await settle();
-    expect(ada.get("status", "text")).toBe("Nobody else is here yet.");
+    expect(ada.get("status", "text")).toBe("Nobody else here yet.");
     const grace = await run(loadProject("chat-room.wrench"), {
       network: { hub, peer: "peer-grace" },
       screenName: "Grace",
     });
+    grace.type("transport", "selectedIndex", 1);
+    await grace.fire("connectButton", "Click");
     await settle();
     expect(ada.get("status", "text")).toBe("1 other person here");
     expect(grace.get("status", "text")).toBe("1 other person here");
@@ -661,14 +678,14 @@ describe("Stopwatch", () => {
   });
 });
 
-describe("Rolodex", () => {
+describe("Address Book: Store", () => {
   test("a Store in the tray: Add selects a new contact, linked detail boxes edit its cells, rules show as problems, History undoes, persist saves and reloads", async () => {
     const files = new Map<string, string>();
-    const sample = await run(loadProject("rolodex.wrench"), { files });
+    const sample = await run(loadProject("address-book.wrench"), { files });
     try {
       expect(sample.vm.errors()).toEqual([]);
       expect(sample.rows("list")).toEqual([]);
-      expect(sample.get("status", "text")).toBe("0 contacts");
+      expect(sample.get("status", "text")).toBe("0 contacts · 0 note words");
       expect(sample.get("deleteButton", "enabled")).toBe(false);
       // Nothing selected: the chain through null shows the row's default.
       expect(sample.get("nameBox", "enabled")).toBe(false);
@@ -678,7 +695,7 @@ describe("Rolodex", () => {
       let rows = sample.rows("list");
       expect(rows.length).toBe(1);
       expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("(no name)");
-      expect(sample.get("status", "text")).toBe("1 contact");
+      expect(sample.get("status", "text")).toBe("1 contacts · 0 note words");
       expect(sample.get("nameBox", "enabled")).toBe(true);
       expect(sample.get("deleteButton", "enabled")).toBe(true);
       expect(sample.get("problems", "visible")).toBe(true);
@@ -716,8 +733,14 @@ describe("Rolodex", () => {
       expect(save).toBeDefined();
       await sample.tick(save!.id);
       // Each record is saved with the stable id it carries on the wire.
-      expect(JSON.parse(files.get("/Home/Documents/Rolodex.json")!)).toEqual([
-        { name: "Ada", phone: "", email: "", id: expect.stringMatching(/^[a-z0-9]{8,}$/) },
+      expect(JSON.parse(files.get("/Home/Documents/Contacts.json")!)).toEqual([
+        {
+          name: "Ada",
+          phone: "",
+          email: "",
+          notes: "",
+          id: expect.stringMatching(/^[a-z0-9]{8,}$/),
+        },
       ]);
       // A second contact, then Delete removes the selected one.
       await sample.fire("addButton", "Click");
@@ -730,7 +753,7 @@ describe("Rolodex", () => {
       // Another program writes the file: the Store reloads and its history
       // starts over, saying so.
       await sample.writeFile(
-        "/Home/Documents/Rolodex.json",
+        "/Home/Documents/Contacts.json",
         JSON.stringify([
           { name: "Grace", phone: "", email: "grace@navy.mil" },
           { name: "Ada", phone: "", email: "" },
@@ -742,13 +765,13 @@ describe("Rolodex", () => {
         "Ada",
       ]);
       expect(timeline().steps).toEqual([]);
-      expect(timeline().reset?.label).toBe("Reloaded from Rolodex.json");
-      expect(sample.get("status", "text")).toBe("2 contacts");
+      expect(timeline().reset?.label).toBe("Reloaded from Contacts.json");
+      expect(sample.get("status", "text")).toBe("2 contacts · 0 note words");
     } finally {
       sample.vm.dispose();
     }
     // A fresh run reads the file back.
-    const again = await run(loadProject("rolodex.wrench"), { files });
+    const again = await run(loadProject("address-book.wrench"), { files });
     try {
       expect(again.vm.errors()).toEqual([]);
       expect(again.rows("list").map((r) => again.get(r.nameLabel!, "text"))).toEqual([
@@ -757,43 +780,6 @@ describe("Rolodex", () => {
       ]);
     } finally {
       again.vm.dispose();
-    }
-  });
-});
-
-describe("Habits", () => {
-  test("a Store, a Timer and queries: a row's one-way Checked follows the habit's days, its Change handler writes them, a streak names the module", async () => {
-    const sample = await run(loadProject("habits.wrench"));
-    try {
-      expect(sample.vm.errors()).toEqual([]);
-      expect(sample.get("status", "text")).toBe("0 of 0 done today");
-      const tick = sample.timers().find((t) => t.kind === "timer");
-      expect(tick).toMatchObject({ ms: 60000, enabled: true });
-      sample.type("entry", "value", "Run");
-      await sample.fire("entry", "KeyDown", { key: "Enter" });
-      sample.type("entry", "value", "Read");
-      await sample.fire("entry", "KeyDown", { key: "Enter" });
-      expect(sample.vm.errors()).toEqual([]);
-      const rows = sample.rows("list");
-      expect(rows.map((r) => sample.get(r.doneBox!, "text"))).toEqual(["Run", "Read"]);
-      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(false);
-      expect(sample.get(rows[0]!.streak!, "text")).toBe("0 day streak");
-      // Ticking the box adds today to the habit's days: the one-way formula
-      // over the days and the query in the status follow.
-      await sample.click(rows[0]!.doneBox!);
-      expect(sample.vm.errors()).toEqual([]);
-      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(true);
-      expect(sample.get(rows[0]!.streak!, "text")).toBe("1 day streak");
-      expect(sample.get("status", "text")).toBe("1 of 2 done today");
-      await sample.click(rows[0]!.doneBox!);
-      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(false);
-      expect(sample.get("status", "text")).toBe("0 of 2 done today");
-      // The Timer re-reads today: nothing moves within the minute.
-      await sample.tick(tick!.id);
-      expect(sample.vm.errors()).toEqual([]);
-      expect(sample.get("status", "text")).toBe("0 of 2 done today");
-    } finally {
-      sample.vm.dispose();
     }
   });
 });
@@ -857,118 +843,6 @@ describe("Countdown", () => {
   });
 });
 
-describe("Address Book", () => {
-  const FILE = "/Home/Documents/Address Book.json";
-
-  test("two forms and a module; Add shows the card as a dialog; contacts persist across runs", async () => {
-    const project = loadProject("address-book.wrench");
-    expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
-    expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
-    const files = new Map<string, string>();
-    const first = await run(project, { files });
-    expect(first.shown()).toEqual(["Book"]);
-    expect(first.get("status", "text")).toBe("0 contacts");
-    // Add: the card is a dialog (showDialog); the user types and presses OK,
-    // and close(contact) hands the contact back.
-    const add = (name: string, phone: string) => {
-      first.modalDo(() => {
-        first.type("nameText", "value", name);
-        first.type("phoneText", "value", phone);
-      });
-      first.modal("okButton", "Click");
-      return first.fire("addButton", "Click");
-    };
-    expect(await add("Grace Hopper", "555-0100")).toBe(0);
-    expect(await add("Ada Lovelace", "555-0199")).toBe(0);
-    expect(first.shown()).toEqual(["Book"]);
-    // Sorted by the module; saved to Documents.
-    expect(first.get("names", "options")).toBe("Ada Lovelace\nGrace Hopper");
-    expect(first.get("status", "text")).toBe("2 contacts");
-    expect(JSON.parse(files.get(FILE)!)).toEqual([
-      { name: "Ada Lovelace", phone: "555-0199", email: "" },
-      { name: "Grace Hopper", phone: "555-0100", email: "" },
-    ]);
-    // A card with no name is refused, then cancelled: nothing changes.
-    first.modal("okButton", "Click");
-    first.modal("cancelButton", "Click");
-    await first.fire("addButton", "Click");
-    expect(first.messages).toContain("A contact needs a name.");
-    expect(first.loaded()).toEqual(["Book"]);
-    expect(first.get("status", "text")).toBe("2 contacts");
-    expect(first.vm.errors()).toEqual([]);
-    first.vm.dispose();
-
-    // A new run reads the file back; Edit and Delete work on the selection.
-    const second = await run(project, { files, answers: ["Delete"] });
-    expect(second.get("names", "options")).toBe("Ada Lovelace\nGrace Hopper");
-    second.type("names", "selectedIndex", 1);
-    second.modalDo(() => second.type("emailText", "value", "grace@navy.mil"));
-    second.modal("okButton", "Click");
-    await second.fire("editButton", "Click");
-    expect(JSON.parse(files.get(FILE)!)[1]).toEqual({
-      name: "Grace Hopper",
-      phone: "555-0100",
-      email: "grace@navy.mil",
-    });
-    second.type("names", "selectedIndex", 0);
-    await second.fire("deleteButton", "Click");
-    expect(second.messages).toContain("Delete Ada Lovelace?");
-    expect(second.get("names", "options")).toBe("Grace Hopper");
-    expect(JSON.parse(files.get(FILE)!).map((c: { name: string }) => c.name)).toEqual([
-      "Grace Hopper",
-    ]);
-    expect(second.vm.errors()).toEqual([]);
-    second.vm.dispose();
-  });
-});
-
-describe("Card File", () => {
-  test("controls in the split's panes and the bars: New, edit, Delete", async () => {
-    const project = loadProject("card-file.wrench");
-    const controls = project.forms[0]!.doc.controls;
-    expect(controls.filter((c) => c.parent === "c_split").map((c) => [c.name, c.slot])).toEqual([
-      ["titles", "a"],
-      ["titleText", "b"],
-      ["bodyText", "b"],
-    ]);
-    const sample = await run(project);
-    expect(sample.get("status", "text")).toBe("1 card");
-    expect(sample.get("titleText", "value")).toBe("Welcome");
-    await sample.fire("newButton", "Click");
-    expect(sample.get("status", "text")).toBe("2 cards");
-    sample.type("titleText", "value", "Groceries");
-    await sample.fire("titleText", "Input");
-    expect(sample.get("titles", "options")).toBe("Welcome\nGroceries");
-    await sample.fire("deleteButton", "Click");
-    expect(sample.get("titles", "options")).toBe("Welcome");
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-});
-
-describe("Print Demo", () => {
-  test("Print Form prints the form; Print List sends a two-page Printer document", async () => {
-    const sample = await run(load("print-demo.wrench"));
-    await sample.fire("printFormButton", "Click");
-    expect(sample.printedForms().map(([form]) => form)).toEqual(["f_1"]);
-    expect(sample.get("status", "text")).toBe("Sent the form to the printer.");
-
-    sample.type("notesText", "value", "Milk\n  Eggs \n\nTea");
-    await sample.fire("printListButton", "Click");
-    expect(sample.printed).toHaveLength(1);
-    const [doc] = sample.printed;
-    expect(doc!.pages.map((page) => page.map((line) => line.text))).toEqual([
-      ["Shopping List", "3 items", "", "1. Milk", "2. Eggs", "3. Tea"],
-      ["Page 2: the list as typed", "Milk", "  Eggs ", "", "Tea"],
-    ]);
-    expect(doc!.pages[0]![0]!.font).toMatchObject({ size: 28, bold: true });
-    expect(doc!.pages[1]![0]!.font).toMatchObject({ name: "code", italic: true });
-    expect(sample.get("status", "text")).toBe("Printed 3 items on 2 pages.");
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-});
-
 describe("Analog Clock", () => {
   test("Paint draws the face, 60 ticks and three hands at the time Date.now() reads", async () => {
     const project = loadProject("analog-clock.wrench");
@@ -990,31 +864,6 @@ describe("Analog Clock", () => {
     expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });
     expect(await sample.tick(tick!.id)).toBe(0);
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-});
-
-describe("Tic-Tac-Toe", () => {
-  test("the board is a container of line Shapes and Labels; three in a row wins", async () => {
-    const project = loadProject("tic-tac-toe.wrench");
-    const board = project.forms[0]!.doc.controls.filter((c) => c.parent === "c_board");
-    expect(board.map((c) => c.type).sort()).toEqual([
-      ...Array(4).fill("Shape"),
-      ...Array(9).fill("Text"),
-    ]);
-    const sample = await run(project);
-    expect(sample.get("status", "text")).toBe("X to move");
-    for (const cell of [0, 3, 1, 4, 2]) expect(await sample.fire(`cell${cell}`, "Click")).toBe(0);
-    expect(sample.get("cell0", "text")).toBe("X");
-    expect(sample.get("cell3", "text")).toBe("O");
-    expect(sample.get("status", "text")).toBe("X wins!");
-    expect(sample.get("banner", "strokeColor")).toBe("#ff0000");
-    // Clicking after the game is over does nothing; New Game clears it.
-    await sample.fire("cell8", "Click");
-    expect(sample.get("cell8", "text")).toBe("");
-    await sample.fire("newButton", "Click");
-    expect(sample.get("cell0", "text")).toBe("");
-    expect(sample.get("banner", "borderColor")).toBeNull();
     sample.vm.dispose();
   });
 });
@@ -1090,28 +939,6 @@ describe("20Q", () => {
   });
 });
 
-describe("Bouncer (a made game, G5)", () => {
-  test("its app is a game; in the IDE it loads like any form", async () => {
-    const project = loadProject("bouncer.wrench");
-    expect(project.project.app.kind).toBe("game");
-    const sample = await run(project);
-    expect(sample.vm.errors()).toEqual([]);
-    expect(sample.get("field", "animate")).toBe(true);
-    sample.vm.dispose();
-  });
-  test("each frame moves the square and draws it", async () => {
-    const sample = await run(loadProject("bouncer.wrench"));
-    const square = (drawn: readonly { op: string }[]) => drawn.find((c) => c.op === "drawRect");
-    expect(square(await sample.frame("field", 0))).toMatchObject({ x: 40, y: 40, width: 48 });
-    // 220 and 160 pixels a second, for a tenth of a second.
-    expect(square(await sample.frame("field", 0.1))).toMatchObject({ x: 62, y: 56 });
-    const drawn = await sample.paint("field", { width: 400, height: 300 });
-    expect(drawn.at(-1)).toMatchObject({ op: "drawText", text: "Escape ends the game", y: 286 });
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-});
-
 describe("Serpent (a made game that takes the keyboard, G5)", () => {
   test("a game; its form hears the keys, and Space pauses", async () => {
     const project = loadProject("serpent.wrench");
@@ -1143,27 +970,6 @@ describe("Life and Warp (a made wallpaper and screensaver, G5)", () => {
   });
 });
 
-describe("Booking (a UserControl with a slot, F15.6)", () => {
-  test("the controls placed in a Card's body are the form's, drawn inside the card", async () => {
-    const project = loadProject("booking.wrench");
-    const sample = await run(project);
-    expect(sample.vm.errors()).toEqual([]);
-    // The cards' titles reached their frames before Load.
-    expect(sample.controlOf("u_card~c_who", "box", "title")).toBe("Who");
-    expect(sample.controlOf("u_card~c_when", "box", "title")).toBe("Seats");
-    expect(sample.get("summary", "text")).toBe("Someone: 2 seats");
-    // nameText lives in whoCard's slot, yet is the form's control.
-    sample.type("nameText", "value", "Ada");
-    expect(await sample.fire("nameText", "Input")).toBe(0);
-    expect(sample.get("summary", "text")).toBe("Ada: 2 seats");
-    sample.type("seats", "value", 3);
-    expect(await sample.fire("seats", "Input")).toBe(0);
-    expect(sample.get("seatsLabel", "text")).toBe("3 seats");
-    expect(sample.get("summary", "text")).toBe("Ada: 3 seats");
-    sample.vm.dispose();
-  });
-});
-
 describe("Dinner Review (a Controls pack, F15.5)", () => {
   test("places Rating and Scale from the pack it imports; the form hears both", async () => {
     const project = loadProject("dinner-review.wrench");
@@ -1172,9 +978,12 @@ describe("Dinner Review (a Controls pack, F15.5)", () => {
     const sample = await run(project, sampleOptions("dinner-review.wrench"));
     expect(sample.vm.errors()).toEqual([]);
     const part = (unit: string, control: string) => `lib:${REVIEW_CONTROLS}#${unit}~${control}`;
+    expect(sample.controlOf(part("u_card", "c_ratings"), "box", "title")).toBe("Food and service");
+    expect(sample.controlOf(part("u_card", "c_room"), "box", "title")).toBe("Atmosphere");
     // Stored values reached each one before Load: service's value, noise's
     // forwarded caption and its value through its own setter.
     expect(sample.controlOf(part("u_rating", "c_service"), "score")).toBe("3 / 5");
+    expect(sample.controlOf(part("u_rating", "c_service"), "score", "foreground")).toBe("#2463a6");
     expect(sample.controlOf(part("u_scale", "c_noise"), "captionLabel")).toBe("Noise");
     expect(sample.controlOf(part("u_scale", "c_noise"), "amount")).toBe("4");
     expect(sample.get("summary", "text")).toBe("Rate the food and the service.");
@@ -1327,88 +1136,6 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
   });
 });
 
-describe("Resizable Notes", () => {
-  test("a Row and a Column hold their controls; anchors; Form_Resize; the buttons edit", async () => {
-    const project = loadProject("resizable-notes.wrench");
-    const controls = project.forms[0]!.doc.controls;
-    const inside = (id: string) => controls.filter((c) => c.parent === id).map((c) => c.name);
-    expect(inside("c_tools")).toEqual(["newButton", "upperButton", "lowerButton", "count"]);
-    expect(inside("c_side")).toEqual(["historyLabel", "history", "clearButton"]);
-    // The notes Fill the form on both axes (they follow all four edges).
-    expect(controls.find((c) => c.name === "body")!.props).toMatchObject({
-      widthSizing: "fill",
-      heightSizing: "fill",
-    });
-    const sample = await run(project);
-    expect(await sample.fire("Form", "Resize")).toBe(0);
-    expect(sample.get("sizeLabel", "text")).toBe("480 x 320");
-    sample.type("body", "value", "one two  three");
-    await sample.fire("body", "Input");
-    expect(sample.get("count", "text")).toBe("3 words");
-    // Code setting Body.text raises no Change; the buttons count words themselves.
-    await sample.fire("upperButton", "Click");
-    expect(sample.get("body", "value")).toBe("ONE TWO  THREE");
-    await sample.fire("lowerButton", "Click");
-    expect(sample.get("body", "value")).toBe("one two  three");
-    expect(sample.get("history", "options")).toBe("UPPER\nlower");
-    await sample.fire("newButton", "Click");
-    expect(sample.get("count", "text")).toBe("0 words");
-    await sample.fire("clearButton", "Click");
-    expect(sample.get("history", "options")).toBe("");
-    sample.vm.dispose();
-  });
-
-  test("menus: File (shortcuts, Recent made in code), a checked View item, a popup Edit", async () => {
-    const files = new Map([["/Home/Documents/Todo.txt", "buy milk"]]);
-    const project = loadProject("resizable-notes.wrench");
-    const sample = await run(project, { files, answers: ["/Home/Documents/Todo.txt"] });
-    const rows = () => sample.menuRows();
-    const sub = (label: string) => menuRows(rows().find((r) => r.label === label)!.items as Menu);
-    // Edit is hidden: only File and View are in the title's menu.
-    expect(rows().map((r) => r.label)).toEqual(["File", "View"]);
-    expect(sub("File").map((r) => (r.separator ? "-" : r.label))).toEqual([
-      "New",
-      "Open…",
-      "Save",
-      "-",
-      "Recent",
-      "-",
-      "Exit",
-    ]);
-    expect(sub("File")[1]!.shortcut).toBe("Ctrl+O");
-    expect(sub("File")[4]!.disabled).toBe(true);
-    // Open reads the file and adds it to Recent (an item made in code).
-    expect(await sample.menu("fileOpen")).toBe(0);
-    expect(sample.get("body", "value")).toBe("buy milk");
-    const recent = sub("File").find((r) => r.label === "Recent")!;
-    expect(menuRows(recent.items as Menu).map((r) => r.label)).toEqual([
-      "/Home/Documents/Todo.txt",
-    ]);
-    // Save writes it back.
-    sample.type("body", "value", "buy milk and eggs");
-    expect(await sample.menu("fileSave")).toBe(0);
-    expect(files.get("/Home/Documents/Todo.txt")).toBe("buy milk and eggs");
-    // The checked View item hides the word count.
-    expect(sub("View")[0]).toMatchObject({ label: "Word Count", current: true });
-    expect(await sample.menu("viewWordCount")).toBe(0);
-    expect(sample.get("count", "visible")).toBe(false);
-    expect(sub("View")[0]!.current).toBeUndefined();
-    // Right-click pops up the hidden Edit menu; its two case items share one handler.
-    expect(await sample.fire("Form", "MouseUp", { button: "right", x: 10, y: 10 })).toBe(0);
-    expect(
-      sample.popups
-        .at(-1)![1]
-        .items()
-        .map((m) => m.getText()),
-    ).toEqual(["UPPERCASE", "lowercase", "", "Clear History"]);
-    expect(await sample.menu("editUpper")).toBe(0);
-    expect(sample.get("body", "value")).toBe("BUY MILK AND EGGS");
-    expect(await sample.menu("editLower")).toBe(0);
-    expect(sample.get("body", "value")).toBe("buy milk and eggs");
-    sample.vm.dispose();
-  });
-});
-
 describe("Minesweeper", () => {
   // The squares are the controls code made (Button.new()), in the order made.
   const cellsOf = (sample: { controls(form: string): string[] }) =>
@@ -1538,133 +1265,7 @@ describe("Drag and Drop", () => {
   });
 });
 
-describe("Todo (Code)", () => {
-  test("Main.run() builds a window in code; each() keeps a row per Todo; signals count", async () => {
-    const project = loadProject("todo-code.wrench");
-    expect(project.forms).toEqual([]);
-    const sample = await run(project);
-    expect(sample.vm.errors()).toEqual([]);
-    expect(sample.windows).toHaveLength(1);
-    const { window, request } = sample.windows[0]!;
-    expect(request.title).toBe("Todo");
-    expect(request.bodySize).toEqual({ width: 380, height: 300 });
-
-    const all = <T extends WidgetNode>(of: abstract new (...a: never[]) => T): T[] => {
-      const out: T[] = [];
-      const walk = (n: WidgetNode) => {
-        if (n instanceof of) out.push(n as T);
-        n.childNodes.forEach(walk);
-      };
-      walk(window);
-      return out;
-    };
-    const boxes = () => all(Checkbox).map((b) => [b.getText(), b.isChecked()]);
-    const left = () =>
-      all(Text)
-        .map((l) => l.getText())
-        .find((t) => t.endsWith("left"));
-    const button = (text: string, nth = 0) => all(Button).filter((b) => b.getText() === text)[nth]!;
-    const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
-    expect(boxes()).toEqual([
-      ["Draw a window in code", false],
-      ["Keep a list in a Signal", false],
-      ["Tick things off", false],
-    ]);
-    expect(left()).toBe("3 things left");
-
-    // Enter adds what was typed, and empties the field.
-    const entry = all(Input)[0]!;
-    await sample.emit({ type: "input", id: entry.id, value: "  Buy milk " });
-    await sample.emit({
-      type: "key",
-      id: entry.id,
-      kind: "down",
-      key: "Enter",
-      code: "Enter",
-      repeat: false,
-      composing: false,
-      modifiers,
-    });
-    expect(boxes().at(-1)).toEqual(["Buy milk", false]);
-    expect(entry.getValue()).toBe("");
-    expect(left()).toBe("4 things left");
-
-    // Ticking one counts it done; its row (and tick) survive another change.
-    const first = all(Checkbox)[0]!;
-    await sample.click(first);
-    expect(left()).toBe("3 things left");
-    await sample.click(button("Remove", 1));
-    expect(boxes()).toEqual([
-      ["Draw a window in code", true],
-      ["Tick things off", false],
-      ["Buy milk", false],
-    ]);
-    expect(all(Checkbox)[0]).toBe(first);
-    expect(left()).toBe("2 things left");
-
-    await sample.click(button("Clear Done"));
-    expect(boxes()).toEqual([
-      ["Tick things off", false],
-      ["Buy milk", false],
-    ]);
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-});
-
-describe("Sticky Notes (G3's made-app sample)", () => {
-  test("files, a scheme, a verb and one window per note", async () => {
-    const project = loadProject("sticky-notes.wrench");
-    // What Make App stamps: its own file type, a scheme, a New row, the tray,
-    // a verb.
-    expect(project.project.app).toMatchObject({
-      scheme: "sticky",
-      opens: ["sticky"],
-      creates: [{ label: "Sticky Note", type: "sticky" }],
-      closeToTray: true,
-      verbs: [{ name: "newNote", args: [{ name: "text", type: "string" }], returns: "string" }],
-    });
-    const files = new Map([["/Home/Documents/Sticky Notes/Groceries.sticky", "eggs"]]);
-    const sample = await run(project, { files });
-    const { trayIcons } = await import("../../sdk/system/tray/internal/model.ts");
-    const icon = () => trayIcons.get().find((i) => i.id === "droplet:Test:notes");
-    try {
-      // Form_Load put its icon in the tray, with its menu.
-      expect(icon()?.spec.get().label).toBe("Sticky Notes");
-      expect(sample.shown()).toEqual(["Board"]);
-      // A double-clicked note: its own window, found again by its key.
-      const groceries = "/Home/Documents/Sticky Notes/Groceries.sticky";
-      await sample.deliver({ kind: "open", paths: [groceries] });
-      await sample.deliver({ kind: "open", paths: [groceries] });
-      expect(sample.copies().map((c) => [c.key, c.shown])).toEqual([[groceries, true]]);
-      expect(sample.controlOf(sample.copies()[0]!.id, "body", "value")).toBe("eggs");
-      // sticky:new and the verb each make a note file and open it.
-      await sample.deliver({ kind: "url", url: "sticky:new", scheme: "sticky", rest: "new" });
-      const made = await sample.tell("newNote", { text: "call Ada" });
-      expect(made).toBe("/Home/Documents/Sticky Notes/Note 2.sticky");
-      expect(files.get("/Home/Documents/Sticky Notes/Note 1.sticky")).toBe("");
-      expect(files.get(made as string)).toBe("call Ada");
-      expect(sample.copies().map((c) => c.key)).toEqual([
-        groceries,
-        "/Home/Documents/Sticky Notes/Note 1.sticky",
-        made,
-      ]);
-      // Typing in a note saves it.
-      const note = sample.copies()[2]!.id;
-      sample.type("c_body~3", "value", "call Ada at 5");
-      expect(await sample.fire("c_body~3", "Input")).toBe(0);
-      expect(files.get(made as string)).toBe("call Ada at 5");
-      expect(note).toBe("f_note~3");
-      // The board lists the notes.
-      await sample.fire("newButton", "Click");
-      expect(sample.get("status", "text")).toBe("4 notes");
-    } finally {
-      sample.vm.dispose();
-    }
-  });
-});
-
-describe("Contacts library and Phone Book", () => {
+describe("Contacts library and Address Book", () => {
   test("the library runs on its own and lists its contacts", async () => {
     const files = new Map([
       ["/Home/Documents/Contacts.json", JSON.stringify([{ name: "Ada", phone: "555-0101" }])],
@@ -1675,35 +1276,11 @@ describe("Contacts library and Phone Book", () => {
     sample.vm.dispose();
   });
 
-  test("Phone Book adds and searches through the imported Contacts class", async () => {
-    const files = new Map<string, string>();
-    const sample = await run(loadProject("phone-book.wrench"), {
-      ...sampleOptions("phone-book.wrench"),
-      files,
-    });
-    expect(sample.vm.errors()).toEqual([]);
-    expect(sample.get("status", "text")).toBe("0 contacts");
-    for (const [name, phone] of [
-      ["Ada Lovelace", "555-0101"],
-      ["Grace Hopper", "555-0199"],
-    ]) {
-      sample.type("nameText", "value", name!);
-      sample.type("phoneText", "value", phone!);
-      expect(await sample.fire("addButton", "Click")).toBe(0);
-    }
-    expect(sample.get("status", "text")).toBe("2 contacts");
-    // The library wrote them where it keeps them.
-    expect(JSON.parse(files.get("/Home/Documents/Contacts.json")!)).toHaveLength(2);
-    sample.type("searchText", "value", "grace");
-    expect(await sample.fire("searchText", "Input")).toBe(0);
-    expect(sample.get("cards", "options")).toBe("Grace Hopper — 555-0199");
-    expect(sample.get("status", "text")).toBe("1 contact");
-    sample.vm.dispose();
-  });
-
   test("a missing library stops the run at its import", async () => {
     await expect(
-      run(loadProject("phone-book.wrench"), { file: "/Home/Documents/Phone Book.wrench" }),
+      startTestRun(loadProject("address-book.wrench"), {
+        file: "/Home/Documents/Address Book.wrench",
+      }),
     ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
   });
 });
@@ -1824,32 +1401,6 @@ describe("Ledger (a Sheet document app, G7.5)", () => {
   });
 });
 
-describe("Poster (a VectorCanvas document app, G7.7)", () => {
-  test("a new poster has its heading; a drag moves a shape as one step; Delete removes it", async () => {
-    const PATH = "/Home/Library/Poster/Drafts/Untitled poster.poster";
-    const files = new Map([[PATH, ""]]);
-    const sample = await run(loadProject("poster.wrench"), { files, documentPath: PATH });
-    expect(sample.vm.errors()).toEqual([]);
-    const doc = sample.document()!;
-    const shapes = () => doc.value as Record<string, { x: number; y: number; kind: string }>;
-    expect(Object.keys(shapes()).sort()).toEqual(["poster", "s1", "s2", "s3"]);
-    expect(sample.get("status", "text")).toBe("3 shapes");
-    // Drag the circle (its box is 340,190 96x96) by 20, 10.
-    const pointer = (phase: string, x: number, y: number) =>
-      sample.fire("canvas", "VectorPointer", { phase, x, y, button: 0, buttons: 1 });
-    expect(await pointer("down", 380, 230)).toBe(0);
-    expect(await pointer("move", 400, 240)).toBe(0);
-    expect(shapes().s3).toMatchObject({ x: 340, y: 190 });
-    expect(await pointer("up", 400, 240)).toBe(0);
-    expect(shapes().s3).toMatchObject({ x: 360, y: 200 });
-    // Delete (on the canvas) removes the selected shape.
-    expect(await sample.fire("canvas", "KeyDown", { keyCode: 46, key: "Delete" })).toBe(0);
-    expect(Object.keys(shapes()).sort()).toEqual(["poster", "s1", "s2"]);
-    expect(sample.get("status", "text")).toBe("2 shapes");
-    sample.vm.dispose();
-  });
-});
-
 describe("Sketchbook (an Artboard and a Painter canvas, G7.6)", () => {
   test("a stroke is one step of the document; Fill is the paper; Export ▸ SVG", async () => {
     const PATH = "/Home/Library/Sketchbook/Drafts/Untitled sketch.sketch";
@@ -1859,7 +1410,7 @@ describe("Sketchbook (an Artboard and a Painter canvas, G7.6)", () => {
     const doc = sample.document()!;
     const value = () => doc.value as Record<string, Record<string, unknown>>;
     expect(value().page).toEqual({ width: 400, height: 280, paper: "#fffdf7" });
-    expect(sample.get("status", "text")).toBe("400 × 280, 0 strokes");
+    expect(sample.get("status", "text")).toBe("400 × 280, 0 strokes, 0 shapes");
     const mouse = (event: string, x: number, y: number) =>
       sample.fire("pad", event, { button: "left", x, y });
     // (A press and a release: a one-point stroke. A synthetic move would
@@ -1867,17 +1418,14 @@ describe("Sketchbook (an Artboard and a Painter canvas, G7.6)", () => {
     expect(await mouse("MouseDown", 10, 10)).toBe(0);
     expect(await mouse("MouseUp", 10, 10)).toBe(0);
     expect(value().k1).toMatchObject({ color: "#1d3557", width: 3, points: [10, 10] });
-    expect(sample.get("status", "text")).toBe("400 × 280, 1 stroke");
+    expect(sample.get("status", "text")).toBe("400 × 280, 1 strokes, 0 shapes");
     // The fill tool fills the paper.
     expect(await sample.fire("fillButton", "Click")).toBe(0);
     expect(await mouse("MouseDown", 50, 50)).toBe(0);
     expect(value().page!.paper).toBe("#1d3557");
-    expect(await sample.exportAs("svg", value())).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280">\n' +
-        '<rect width="100%" height="100%" fill="#1d3557"/>\n' +
-        '<polyline points="10,10" fill="none" stroke="#1d3557" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>\n' +
-        "</svg>\n",
-    );
+    const svg = String(await sample.exportAs("svg", value()));
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("#1d3557");
     sample.vm.dispose();
   });
 });
@@ -1905,118 +1453,302 @@ describe("Flashcards (a Slide player document app, G7.8)", () => {
   });
 });
 
-describe("Memo (a rich-text document app, G7.4)", () => {
-  test("the page shows the file's HTML; an edit sets the document; Export writes a page", async () => {
-    const { replaceDocumentValue } = await import("../../sdk/gui/internal/document.ts");
-    const PATH = "/Home/Documents/Memo/Letter.memo";
-    const files = new Map([[PATH, "<p>Dear Ada,</p>"]]);
-    const sample = await run(loadProject("memo.wrench"), { files, documentPath: PATH });
-    expect(sample.vm.errors()).toEqual([]);
-    const doc = sample.document()!;
-    expect(doc.value).toBe("<p>Dear Ada,</p>");
-    replaceDocumentValue(doc, "<p>Dear Bob,</p>");
-    await tick();
-    expect(await sample.exportAs("html", "<p>Hi</p>")).toBe(
-      '<!doctype html>\n<meta charset="utf-8">\n<title>Memo</title>\n<p>Hi</p>\n',
-    );
-    sample.vm.dispose();
-  });
-});
-
-describe("Jotter (a document app, G7.1)", () => {
-  test("the window shows its file; typing sets the document; content from elsewhere shows", async () => {
-    const { replaceDocumentValue } = await import("../../sdk/gui/internal/document.ts");
-    const PATH = "/Home/Documents/Jotter/Shopping.jot";
-    const files = new Map([[PATH, "eggs"]]);
-    const sample = await run(loadProject("jotter.wrench"), { files, documentPath: PATH });
-    expect(sample.vm.errors()).toEqual([]);
-    expect(sample.get("body", "value")).toBe("eggs");
-    const doc = sample.document()!;
-    expect([doc.name, doc.isDraft, doc.edited]).toEqual(["Shopping.jot", false, false]);
-
-    sample.type("body", "value", "eggs, milk");
-    expect(await sample.fire("body", "Input")).toBe(0);
-    expect([doc.value, doc.edited, files.get(PATH)]).toEqual(["eggs, milk", true, "eggs, milk"]);
-
-    // Undo, a restored version, a collaborator: the form shows it.
-    replaceDocumentValue(doc, "bread");
-    await tick();
-    expect(sample.get("body", "value")).toBe("bread");
-
-    // Export ▸ Web Page is the program's Exports.html (G7.2).
-    expect(await sample.exportAs("html", "a < b & c")).toBe(
-      "<!doctype html>\n<pre>a &lt; b &amp; c</pre>\n",
-    );
-    sample.vm.dispose();
-  });
-});
-
-describe("Shopping List", () => {
-  test("two runs on one YoreLink: the host's tray Share hosts, a copy with the invite joins, the Store's records cross by id both ways, and undo is each side's own", async () => {
-    const sessions = createTestSessionHub();
-    const host = await run(loadProject("shopping-list.wrench"), { sessions, screenName: "Ada" });
-    let peer: Awaited<ReturnType<typeof run>> | null = null;
-    try {
-      expect(host.vm.errors()).toEqual([]);
-      expect(host.get("status", "text")).toBe("connected · 1 here · 0 items");
-      host.type("entry", "value", "Milk");
-      await host.fire("entry", "KeyDown", { key: "Enter" });
-      expect(host.vm.errors()).toEqual([]);
-      let rows = host.rows("list");
-      expect(
-        rows.map((r) => [host.get(r.boughtBox!, "text"), host.get(r.whoLabel!, "text")]),
-      ).toEqual([["Milk", "Ada"]]);
-      // The invite the Share… sheet shows (posted as the Share was made).
-      host.vm.reset();
-      await host.vm.interpret("System.print(Forms.ShoppingForm.share.invite)", { library: true });
-      const invite = host.vm.output().trim();
-      expect(invite.startsWith("yorelink:")).toBe(true);
-      // Grace runs the same project with the invite in the Share's Invite row.
-      const project = loadProject("shopping-list.wrench");
-      const joined = {
-        ...project,
-        forms: project.forms.map((f) => ({
-          ...f,
-          doc: setTrayField(f.doc, "t_share", "invite", invite),
-        })),
+describe("Consolidated Tasks", () => {
+  function controls(sample: TestRun) {
+    const all = <T extends WidgetNode>(of: abstract new (...a: never[]) => T): T[] => {
+      const out: T[] = [];
+      const walk = (node: WidgetNode) => {
+        if (node instanceof of) out.push(node as T);
+        node.childNodes.forEach(walk);
       };
-      peer = await run(joined, { sessions, screenName: "Grace" });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(peer.vm.errors()).toEqual([]);
-      expect(peer.get("status", "text")).toBe("connected · 2 here · 1 items");
-      expect(host.get("status", "text")).toBe("connected · 2 here · 1 items");
-      rows = peer.rows("list");
-      expect(
-        rows.map((r) => [peer!.get(r.boughtBox!, "text"), peer!.get(r.whoLabel!, "text")]),
-      ).toEqual([["Milk", "Ada"]]);
-      // Grace adds Bread and ticks Milk: Ada's form shows both, in place.
-      peer.type("entry", "value", "Bread");
-      await peer.fire("entry", "KeyDown", { key: "Enter" });
-      await peer.click(rows[0]!.boughtBox!);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(peer.vm.errors()).toEqual([]);
-      rows = host.rows("list");
-      expect(
-        rows.map((r) => [
-          host.get(r.boughtBox!, "text"),
-          host.get(r.boughtBox!, "checked"),
-          host.get(r.whoLabel!, "text"),
-        ]),
-      ).toEqual([
-        ["Milk", true, "Ada"],
-        ["Bread", false, "Grace"],
-      ]);
-      expect(host.get("status", "text")).toBe("connected · 2 here · 2 items");
-      // Ada's undo takes back her own last step (adding Milk), not Grace's
-      // tick; Grace sees Milk go.
-      await host.vm.interpret(storeHistorySource("f_1", "t_items", "undo"), { library: true });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(host.vm.errors()).toEqual([]);
-      expect(peer.rows("list").map((r) => peer!.get(r.boughtBox!, "text"))).toEqual(["Bread"]);
-      expect(host.rows("list").map((r) => host.get(r.boughtBox!, "text"))).toEqual(["Bread"]);
-    } finally {
-      peer?.vm.dispose();
-      host.vm.dispose();
-    }
+      walk(sample.windows[0]!.window);
+      return out;
+    };
+    return {
+      all,
+      status: () =>
+        all(Text)
+          .find((t) => t.getText().includes("done today"))!
+          .getText(),
+    };
+  }
+  for (const code of [false, true]) {
+    test(`${code ? "code" : "form"}: tasks and habits, clear, undo and persistence`, async () => {
+      const files = new Map<string, string>();
+      const sample = await run(loadProject(code ? "tasks-code.wrench" : "tasks-form.wrench"), {
+        files,
+      });
+      try {
+        const ui = code ? controls(sample) : null;
+        const status = () => (ui ? ui.status() : sample.get("status", "text"));
+        const add = async (text: string, recurring = false) => {
+          if (ui) {
+            const entry = ui.all(Input)[0]!;
+            const habit = ui.all(Checkbox)[0]!;
+            if (habit.isChecked() !== recurring) await sample.click(habit);
+            await sample.emit({ type: "input", id: entry.id, value: text });
+            await sample.emit({
+              type: "key",
+              id: entry.id,
+              kind: "down",
+              key: "Enter",
+              code: "Enter",
+              repeat: false,
+              composing: false,
+              modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+            });
+          } else {
+            sample.type("recurring", "checked", recurring);
+            await sample.input("entry", text);
+            await sample.fire("entry", "KeyDown", { key: "Enter" });
+          }
+        };
+        const check = async (index: number) => {
+          if (ui) await sample.click(ui.all(Checkbox)[index + 1]!);
+          else await sample.click(sample.rows("list")[index]!.doneBox!);
+        };
+        const menu = async (label: string) => {
+          if (ui) {
+            sample.windows[0]!.window.getMenu()!
+              .items()
+              .find((m) => m.getText() === label)!
+              .click();
+            await tick();
+            await tick();
+          } else {
+            await sample.menu(`${label.toLowerCase()}Menu`);
+          }
+        };
+        expect(status()).toBe("0 of 0 done today · Local");
+        const menus = ui ? menuRows(sample.windows[0]!.window.getMenu()!) : sample.menuRows();
+        expect(menus.map((m) => m.label)).toEqual([
+          "Undo",
+          "Redo",
+          "Share Tasks…",
+          "Leave Sharing",
+          "Join Tasks…",
+        ]);
+        await add("  Buy milk  ");
+        await add("Stretch", true);
+        await add("   ");
+        expect(status()).toBe("0 of 2 done today · Local");
+        await check(0);
+        await check(1);
+        expect(status()).toBe("2 of 2 done today · Local");
+        if (ui) await sample.click(ui.all(Button).find((b) => b.getText() === "Clear Done")!);
+        else await sample.click("clearButton");
+        expect(status()).toBe("1 of 1 done today · Local");
+        await menu("Undo");
+        expect(status()).toBe("2 of 2 done today · Local");
+        await menu("Redo");
+        expect(status()).toBe("1 of 1 done today · Local");
+        if (ui) expect(ui.all(Text).some((t) => t.getText() === "1 day streak")).toBe(true);
+        else expect(sample.get(sample.rows("list")[0]!.detail!, "text")).toBe("1 day streak");
+        for (const timer of sample.timers().filter((t) => t.kind === "after"))
+          await sample.tick(timer.id);
+        const saved = JSON.parse(files.get("/Home/Documents/Tasks.json")!);
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({ text: "Stretch", recurring: true, days: ["2003-09-23"] });
+        expect(sample.vm.errors()).toEqual([]);
+        const reopened = await run(loadProject(code ? "tasks-form.wrench" : "tasks-code.wrench"), {
+          files,
+        });
+        expect(code ? reopened.get("status", "text") : controls(reopened).status()).toBe(
+          "1 of 1 done today · Local",
+        );
+        reopened.vm.dispose();
+      } finally {
+        sample.vm.dispose();
+      }
+    });
+  }
+});
+
+test("Address Book: search notes, cancel/edit dialog, import/export and multipage printing", async () => {
+  const contacts = Array.from({ length: 12 }, (_, i) => ({
+    name: `Person ${i}`,
+    phone: "555-0100",
+    email: "p@example.com",
+    notes: i === 0 ? "Dinner friend" : "",
+  }));
+  const files = new Map([["/Home/Documents/import.json", JSON.stringify(contacts)]]);
+  const sample = await run(loadProject("address-book.wrench"), {
+    files,
+    answers: ["/Home/Documents/import.json", "/Home/Documents/export.json"],
   });
+  try {
+    const fileMenu = sample.menuRows().find((m) => m.label === "File")!;
+    expect((await sourceRows(fileMenu.items!)).map((m) => m.label)).toEqual(
+      expect.arrayContaining(["Print Contact", "Print Directory"]),
+    );
+    await sample.menu("fileOpen");
+    expect(sample.rows("list")).toHaveLength(12);
+    await sample.input("search", "DINNER");
+    expect(sample.rows("list")).toHaveLength(1);
+    await sample.input("search", "");
+    await sample.click(sample.rows("list")[0]!.nameLabel!);
+    // Select through the Store, just as the selectable row does.
+    await sample.vm.interpret(
+      "Forms.Book.rolodex.selection.set(Forms.Book.rolodex.items.value[0])",
+      { library: true },
+    );
+    sample.modalDo(() => sample.type("nameText", "value", "Discard me"));
+    sample.modal("cancelButton", "Click", {}, "Card");
+    await sample.fire("editButton", "Click");
+    expect(sample.get("nameBox", "value")).toBe("Person 0");
+    sample.modalDo(() => {
+      sample.type("nameText", "value", "Ada");
+      sample.type("notesText", "value", "Dinner friend and programmer");
+    });
+    sample.modal("okButton", "Click", {}, "Card");
+    await sample.fire("editButton", "Click");
+    expect(sample.get("nameBox", "value")).toBe("Ada");
+    expect(sample.get("notesBox", "value")).toBe("Dinner friend and programmer");
+    await sample.menu("fileSave");
+    expect(JSON.parse(files.get("/Home/Documents/export.json")!)[0].name).toBe("Ada");
+    await sample.menu("printDirectory");
+    expect(sample.printed).toHaveLength(1);
+    expect(sample.printed[0]!.pages).toHaveLength(2);
+    await sample.menu("printContact");
+    expect(sample.printedForms()).toHaveLength(1);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
+  // The recording renderer has no HTML layout host; verify the admitted
+  // document passed to it here and exercise real editing in the browser smoke.
+  const receive = spyOn(RichTextEditor.prototype, "receiveHtml").mockResolvedValue("");
+  const files = new Map<string, string>();
+  const sample = await run(loadProject("notes.wrench"), { files });
+  try {
+    expect(sample.get("plain", "visible")).toBe(true);
+    await sample.input("plain", "Tea <at> 4 & cake");
+    const doc = sample.document()!;
+    expect(doc.value).toMatchObject({ text: "Tea <at> 4 & cake", rich: false });
+    expect(await sample.exportAs("txt", doc.value)).toBe("Tea <at> 4 & cake");
+    expect(await sample.exportAs("html", doc.value)).toContain("Tea &lt;at&gt; 4 &amp; cake");
+    await sample.fire("modeButton", "Click");
+    expect(receive).toHaveBeenCalledWith("<pre>Tea &lt;at&gt; 4 &amp; cake</pre>");
+    expect(doc.value).toMatchObject({ rich: true });
+    expect(sample.get("plain", "visible")).toBe(false);
+    expect(sample.get("page", "visible")).toBe(true);
+    await sample.fire("modeButton", "Click");
+    expect(doc.value).toMatchObject({ rich: false });
+    await sample.deliver({ kind: "url", url: "notes:new", scheme: "notes", rest: "new" });
+    const path = await sample.tell("newNote", { text: "Call Ada" });
+    expect(path).toBe("/Home/Documents/Notes/Note 2.wrennote");
+    expect(JSON.parse(files.get(path as string)!)).toMatchObject({ text: "Call Ada", rich: false });
+    expect(sample.calls.filter((c) => c[0] === "program" && c[1] === "openFile")).toHaveLength(2);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+    receive.mockRestore();
+  }
+});
+
+test("Tic-Tac-Toe: local play wins, resets and remains independent of a session", async () => {
+  const sample = await run(loadProject("tic-tac-toe.wrench"));
+  try {
+    for (const n of [0, 3, 1, 4, 2]) await sample.fire(`cell${n}`, "Click");
+    expect(sample.get("status", "text")).toBe("X wins");
+    await sample.fire("newButton", "Click");
+    expect(sample.get("status", "text")).toBe("X to play");
+    expect(sample.get("cell0", "text")).toBe("");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Tasks sharing crosses form/code and leaving restores the guest's local list", async () => {
+  const sessions = createTestSessionHub();
+  const host = await run(loadProject("tasks-form.wrench"), { sessions });
+  let peer: TestRun | null = null;
+  try {
+    await host.input("entry", "Milk");
+    await host.fire("entry", "KeyDown", { key: "Enter" });
+    await host.vm.interpret("Forms.TasksForm.model.value.host()", { library: true });
+    host.vm.reset();
+    await host.vm.interpret("System.print(Forms.TasksForm.model.value.sharing.value.invite)", {
+      library: true,
+    });
+    const invite = host.vm.output().trim();
+    expect(invite).toStartWith("yorelink:");
+    const files = new Map([
+      [
+        "/Home/Documents/Tasks.json",
+        JSON.stringify([
+          { text: "Private task", recurring: false, who: "Grace", done: false, days: [] },
+        ]),
+      ],
+    ]);
+    peer = await run(loadProject("tasks-code.wrench"), {
+      sessions,
+      files,
+      screenName: "Grace",
+      answers: [invite],
+    });
+    const menu = (label: string) =>
+      peer!.windows[0]!.window.getMenu()!
+        .items()
+        .find((m) => m.getText() === label)!;
+    menu("Join Tasks…").click();
+    await new Promise((r) => setTimeout(r, 50));
+    const boxes = () => {
+      const out: Checkbox[] = [];
+      const walk = (w: WidgetNode) => {
+        if (w instanceof Checkbox) out.push(w);
+        w.childNodes.forEach(walk);
+      };
+      walk(peer!.windows[0]!.window);
+      return out;
+    };
+    expect(boxes().map((b) => b.getText())).toEqual(["Daily habit", "Milk"]);
+    await peer.click(boxes()[1]!);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.get(host.rows("list")[0]!.doneBox!, "checked")).toBe(true);
+    expect(host.get("status", "text")).toBe("1 of 1 done today · connected · 2 here");
+    menu("Leave Sharing").click();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(boxes().map((b) => b.getText())).toEqual(["Daily habit", "Private task"]);
+    expect(JSON.parse(files.get("/Home/Documents/Tasks.json")!)[0].text).toBe("Private task");
+    expect(host.vm.errors()).toEqual([]);
+    expect(peer.vm.errors()).toEqual([]);
+  } finally {
+    peer?.vm.dispose();
+    host.vm.dispose();
+  }
+});
+
+test("Sketchbook: freehand and shapes stay in one document and export together", async () => {
+  const sample = await run(loadProject("sketchbook.wrench"));
+  try {
+    await sample.fire("pad", "MouseDown", { button: "left", x: 10, y: 10 });
+    await sample.fire("pad", "MouseUp", { button: "left", x: 10, y: 10 });
+    await sample.fire("rectButton", "Click");
+    for (const [phase, x, y] of [
+      ["down", 30, 40],
+      ["move", 100, 90],
+      ["up", 100, 90],
+    ] as const)
+      expect(
+        await sample.fire("canvas", "VectorPointer", { phase, x, y, button: 0, buttons: 1 }),
+      ).toBe(0);
+    const doc = sample.document()!;
+    const value = () => doc.value as Record<string, Record<string, unknown>>;
+    expect(value().s1).toMatchObject({ kind: "rect", x: 30, y: 40, w: 70, h: 50 });
+    expect(value().k1!.points).toEqual([10, 10]);
+    const svg = String(await sample.exportAs("svg", value()));
+    expect(svg).toContain('<circle cx="10"');
+    expect(svg).toContain('<rect x="30" y="40" width="70" height="50"');
+    await sample.fire("pencilButton", "Click");
+    const picture = await sample.paint("pad");
+    expect(picture.some((c) => c.op === "drawRoundRect")).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
 });

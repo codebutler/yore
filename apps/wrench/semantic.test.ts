@@ -25,8 +25,15 @@ beforeAll(async () => {
   );
 });
 
-async function open(file: string): Promise<{ p: ProjectDoc; svc: WrenLanguageService }> {
-  const p = parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+async function open(
+  file: string,
+  fixture = false,
+): Promise<{ p: ProjectDoc; svc: WrenLanguageService }> {
+  const p = parseProject(
+    await Bun.file(
+      join(import.meta.dir, fixture ? "../../test-fixtures/wrench" : "samples", file),
+    ).text(),
+  );
   const svc = createWrenLanguageService({
     library: () => library,
     provider: wrenchLanguageProvider(() => p),
@@ -75,7 +82,7 @@ describe("every sample", () => {
 
 describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
-    const { p, svc } = await open("address-book.wrench");
+    const { p, svc } = await open("address-book.wrench", true);
     const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
     expect(tokensOn(svc, "f_book", book, "names.options = Contacts.all")).toEqual([
       "names object",

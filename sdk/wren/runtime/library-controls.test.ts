@@ -14,7 +14,10 @@ import { libraryControlsOf, projectControls } from "./controls/project-controls.
 import { startTestRun } from "./test-run.ts";
 
 const STAR_RATING = parseProject(
-  readFileSync(new URL("../../../apps/wrench/samples/star-rating.wrench", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../test-fixtures/wrench/star-rating.wrench", import.meta.url),
+    "utf8",
+  ),
 );
 const LIB = "/Home/Library/Wrench/Controls/Stars.wrench";
 const FILE = "/Home/Documents/Dinner.wrench";

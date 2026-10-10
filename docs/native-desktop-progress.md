@@ -73,13 +73,10 @@ launch requirements and supported verification.
 foundation with the current `apps/`, `sdk/`, and `shell/` tree. The integration
 source revision is `80028e2182f99ca4bee4b6fce7b864b3a45e8869`.
 
-The shipped catalog now contains 94 entries. The inventory is rebaselined at
-that exact revision, retaining source paths in every dependency evidence key.
-Its regular checker is self-contained for shallow CI checkouts;
-`bun scripts/renderer/check-native-desktop-inventory.mjs --verify-baseline`
-additionally reproduces the snapshot from the recorded git revision. The prior
-92-app baseline and review ledger remain in git history. Inventory inclusion
-continues to mean dependency evidence, not native app acceptance.
+The shipped catalog contained 94 entries at this checkpoint. Its dependency
+inventory and prior 92-app baseline remain in git history. Inventory inclusion
+meant dependency evidence, not native app acceptance; the inventory gate was
+later retired because it did not test executable app behavior.
 
 Packaged SDL Brush drawing and fresh-process reopen passed against the merged
 sources using `YoreNativeHelperPhase2SDLBrushPR1219Final2.app`. Both processes
@@ -237,9 +234,9 @@ this section supersedes their next-step statements.
 | `36763f28d` | Pure frozen catalog and registry types; runtime registration uses its own ordered catalog copy. | Focused suite: 10 tests, 410 assertions. Agent reported all four repository gates passing, including 3,488 tests and 38,808 assertions. Root reviewed source, relocation hashes, focused checks, and whitespace. |
 | `75970f66e` | Constructed application runtime owns records, catalog overlay, resources, services, subscriptions, and cancellation. The browser registry binds that same implementation. | Root verified 19 runtime/catalog tests and 452 assertions, lint, formatting, and full typecheck. Aggregate: 3,503 passes and one migration-test timeout. That operation also exceeded its 15-second limit using the committed pre-extraction registry (51.4 seconds, zero migration changes); the aggregate run is not claimed green. |
 
-The catalog relocation is admitted only for exact reviewed source hashes.
-`docs/native-desktop-inventory.json` still reproduces the original frozen
-baseline; future catalog or dependency changes require review.
+At this checkpoint, the catalog relocation was admitted only for exact reviewed
+source hashes. The frozen inventory and its review policy were later retired;
+the historical artifact remains available in git history.
 
 ## Work in progress
 

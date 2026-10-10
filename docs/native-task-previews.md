@@ -52,7 +52,6 @@ bun run format:check
 bun run typecheck
 bun run test
 bun test scripts/renderer/
-bun scripts/renderer/check-native-desktop-inventory.mjs
 bun scripts/renderer/check-calculator.mjs --out /tmp/native-preview-calculator
 
 YORE_SKIA_FFI_LIBRARY=/absolute/verified/libyore-skia.dylib \

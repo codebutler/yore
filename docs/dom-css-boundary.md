@@ -29,7 +29,7 @@ bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
 | Editor/document realization | `code-editor*`, `rich-text*`, `sheet-surface`, `slide-*`, `pdf-raster`, `print*`, `iframe-host`, `web-view-navigation`, `color-scheme-preview`, `widget-preview-stamp` | Retained CodeEditor/RichText/Sheet/Slide/HtmlView/WebView contracts, print/export services; DOM, editor vendor and document isolation remain private |
 | Canvas/engine/terminal realization | `canvas-surface`, `canvas-ui-environment`, `vector-canvas-surface`, `engine-host`, `engine-surface`, `terminal-surface` | Canvas and engine surface commands, terminal/Wayland protocols; vendor integrations remain under `sdk/platform/vendors/` for separate handling |
 
-The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. The frozen native app inventory is unchanged; exact moved-edge/source-hash reviews live in `native-desktop-inventory-review.json` and do not imply new native app support.
+The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. These boundary checks do not imply new native app support.
 
 ## Policy recovered from CSS
 
@@ -123,7 +123,6 @@ Inventory reproduction:
 
 ```sh
 bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
-bun scripts/renderer/check-native-desktop-inventory.mjs
 bun scripts/build-theme-colors.mjs --check
 ```
 

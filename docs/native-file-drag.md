@@ -112,7 +112,6 @@ bun run test
 bun test scripts/renderer/ scripts/native/skia-dependencies.test.mjs \
   scripts/native/native-desktop-development.test.mjs \
   scripts/native/native-desktop-manual-launch.test.mjs
-bun scripts/renderer/check-native-desktop-inventory.mjs
 ```
 
 The SDL/Metal test imports binary, empty, Unicode, text and PNG fixtures into

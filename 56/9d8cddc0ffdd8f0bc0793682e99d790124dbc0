@@ -1,0 +1,31 @@
+apps/wrench/project-store.ts
+  s_7d2528f09b2cae::t_473b3ea548cda6 82,85-86,99-101,105,178-179,508-513,541-543,620-623,631,635-636
+  s_7d2528f09b2cae::t_2d227067d2964b 499,503
+apps/wrench/project-store.test.ts
+  s_7d2528f09b2cae::t_4879640a8aeeca 13-19,49-63
+  s_7d2528f09b2cae::t_fd1ff39a305372 64-65
+blog/2026-10-10-twenty-questions-in-one-file.md
+  s_7d2528f09b2cae::t_f01489d81fe2f5 36-41
+apps/wrench/view.ts
+  s_7d2528f09b2cae::t_50b9ebd455feeb 3534,3546,3559,3562-3565,3567
+  s_7d2528f09b2cae::t_920e5ae71fbba3 4028
+  s_7d2528f09b2cae::t_9f3b8638a5ee90 3466-3469,3535-3545,3547-3553,3555-3558,3560-3561,3566,3568-3569,3590-3591,3599,3625-3626
+  s_7d2528f09b2cae::t_8a92289abde1cd 3554
+  s_7d2528f09b2cae::t_223aa9ffd3aa71 3592,3601-3603,3627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "569d8cddc0ffdd8f0bc0793682e99d790124dbc0",
+  "prompts": {},
+  "sessions": {
+    "s_7d2528f09b2cae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12575-c49b-7270-aa80-fffa9588fd34",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

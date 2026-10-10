@@ -1,0 +1,32 @@
+scripts/renderer/native-desktop-inventory.test.ts
+  s_f806f3a333a570::t_188e7ec4cd43e2 348-350,352,355-357,359-360,364-365,372,378-379
+apps/linux/manifest.ts
+  s_f806f3a333a570::t_188e7ec4cd43e2 10
+apps/installer/manifest.ts
+  s_f806f3a333a570::t_188e7ec4cd43e2 11
+docs/native-desktop-inventory-review.json
+  s_f806f3a333a570::t_188e7ec4cd43e2 34-39,351-371
+  s_f806f3a333a570::t_872521036e5ce7 372-374
+  s_f806f3a333a570::t_2390b6fdc7a6d2 18,40-41,44,375-376
+  s_f806f3a333a570::t_ac994d83093494 25,280
+apps/butler/manifest.ts
+  s_f806f3a333a570::t_188e7ec4cd43e2 15
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_f806f3a333a570::t_188e7ec4cd43e2 1026-1029,1031
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43697ed2544cca0816879857448c7f640e0ce494",
+  "prompts": {},
+  "sessions": {
+    "s_f806f3a333a570": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12623-3c01-7c51-bc0e-8d190ea35634",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

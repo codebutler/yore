@@ -505,6 +505,9 @@ class ToolPalette is Box {
   // reports it again; the app decides whether that means anything.
   onPick(fn as Fn(ToolPalettePickEvent))
 
+  // A tool was dragged out of the palette and released at a screen point.
+  onToolDrop(fn as Fn(ToolPaletteToolDropEvent))
+
   // A tool of the palette's own set was double-clicked: the app may keep it
   // armed (`locked`). Reported after the second click's `onPick`.
   onLock(fn as Fn(ToolPaletteLockEvent))
@@ -993,6 +996,9 @@ class DesignSurface is Box {
 
   // Follows a signal of the tool (see `tool`).
   bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool)) as DesignSurface
+
+  // Place a Toolbox tool released over this surface at its default size.
+  createAt(token as String, clientX as Num, clientY as Num) as Bool
 
   // `placed()`, with a drag's preview applied: the items it moves or resizes
   // carry the rectangle they show at this moment.
@@ -1636,6 +1642,21 @@ class ToolPalettePickEvent(of T as ToolPalette) {
   // A tool was picked — by click or Enter/Space. Re-picking the active tool
   // reports it again; the app decides whether that means anything.
   tool as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a ToolPalette's ToolDrop event carries.
+class ToolPaletteToolDropEvent(of T as ToolPalette) {
+  // A tool was dragged out of the palette and released at a screen point.
+  tool as String
+
+  // A tool was dragged out of the palette and released at a screen point.
+  clientX as Num
+
+  // A tool was dragged out of the palette and released at a screen point.
+  clientY as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

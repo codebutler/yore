@@ -268,6 +268,7 @@ export class DockPanelFrame extends Box {
         .letterSpacing(0.05)
         .opacity(0.7)
         .background(foregroundColor(0.05))
+        .borderBottom(foregroundColor(0.18))
         .cursor("grab")
         .touchAction("none")
         .noSelect(),
@@ -325,6 +326,7 @@ export class DockPanelFrame extends Box {
       .items("end")
       .flexNone()
       .background(foregroundColor(0.05))
+      .borderBottom(foregroundColor(0.18))
       .child(tabs)
       .child(new Box().inlineFlex().items("center").flexNone().padX(4).child(this.#trailing));
   }

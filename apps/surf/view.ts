@@ -119,6 +119,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   };
 
   let editing = false;
+  let addressBeforeBlur: string | null = null;
   const serversTick = signal(0);
   // No stored preference: shown on desktop, hidden on mobile. The 168px rail
   // crowds out the address bar on a phone; the toggle reveals it. The split
@@ -186,17 +187,26 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   effect(() => {
     const value = focused.get()?.view.address.get() ?? "";
     // A bar being typed in keeps what is typed.
-    if (!editing) untrack(() => urlInput.value(value));
+    if (!editing)
+      untrack(() => {
+        addressBeforeBlur = null;
+        urlInput.value(value);
+      });
   });
   urlInput.onFocus(() => {
     editing = true;
+    addressBeforeBlur = null;
     urlInput.value(untrack(() => focused.get())?.view.editAddress() ?? "");
     urlInput.selectAll();
   });
   urlInput.onBlur(() => {
+    addressBeforeBlur = urlInput.getValue();
     editing = false;
-    // Keep the entered address until navigation commits it. Clicking Go blurs
-    // this input before submit() reads it; restoring history here loses the edit.
+    const tab = untrack(() => focused.get());
+    // Restore the friendly label after inspecting/copying the full key. Keep
+    // an edited address: clicking Go blurs before submit() reads that draft.
+    if (urlInput.getValue() === (tab?.view.editAddress() ?? ""))
+      urlInput.value(tab?.view.address.get() ?? "");
   });
 
   async function navigate(url: string): Promise<void> {
@@ -206,8 +216,10 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   }
 
   function submit(): void {
-    const value = urlInput.getValue().trim();
+    // Go is clicked after blur; use the edited/key address captured there.
+    const value = (addressBeforeBlur ?? urlInput.getValue()).trim();
     if (!value) return;
+    urlInput.blur();
     void navigate(value);
   }
 

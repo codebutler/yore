@@ -12,7 +12,7 @@
 //   2. app/game     → openApp(entry.appId)         (launch semantics)
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
-//   5. shortcut     → URL → new tab; VFS path → stat + recurse
+//   5. shortcut     → URL → owning app; VFS path → stat + recurse
 //   6. file         → creator/mime/ext handler; else content-sniff the
 //                     bytes for a real mime; else "Open With…" dialog
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
@@ -33,7 +33,6 @@ import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
-import { openExternal } from "../../../platform/external-navigation.ts";
 import { YoreError } from "../../../std/errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
@@ -271,14 +270,10 @@ export async function openEntry(
     return;
   }
 
-  // 5. Shortcuts: target may be a URL (http(s) → new tab; custom
-  // scheme → url-schemes dispatcher) or a VFS path → stat + recurse.
+  // 5. Shortcuts: URLs go through the scheme dispatcher (including web
+  // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
     if (!entry.target) return;
-    if (/^https?:\/\//i.test(entry.target)) {
-      openExternal(entry.target);
-      return;
-    }
     const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
     const parsed = parseSchemeUrl(entry.target);
     if (parsed && hasScheme(parsed.scheme)) {

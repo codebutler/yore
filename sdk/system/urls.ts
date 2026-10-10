@@ -152,6 +152,8 @@ export function isInternalUrl(raw: string) {
 // deployment and then routes the inner URL. Fragment-encoded so the
 // payload never reaches the static server or the relays.
 export function toExternalLink(internalUrl: string) {
+  // Web URLs are already portable, even though Surf now claims their schemes.
+  if (/^https?:\/\//i.test(internalUrl)) return internalUrl;
   const base = location.origin + location.pathname;
   return `${base}#link=${encodeURIComponent(internalUrl)}`;
 }

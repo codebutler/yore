@@ -286,7 +286,6 @@
   "apps/wine/wine-worker-shell.ts -> sdk/platform/audio-bridge.ts",
   "apps/wine/wine-worker-shell.ts -> sdk/platform/canvas.ts",
   "apps/wine/wine-worker-shell.ts -> sdk/platform/display.ts",
-  "apps/wine/wine-worker-shell.ts -> sdk/platform/external-navigation.ts",
   "apps/wine/wine-worker-shell.ts -> sdk/platform/input.ts",
   "apps/wine/wine-worker-shell.ts -> sdk/platform/renderer/canvas-values-contract.ts",
   "apps/wine/wine-worker-shell.ts -> sdk/platform/storage.ts",

@@ -14,7 +14,12 @@ Type an address into the bar at the top and press `Enter`:
   document from your Documents folder).
 - `https://example.com/` — a website on the internet. Enable the internet
   uplink in Settings → Network when prompted.
+- `google.com` — a web domain defaults to `https://google.com`.
 - A bare server name — Surf treats it as `yore://<name>/`.
+
+YoreNet addresses show the friendly hostname until you focus the address bar,
+which reveals the full peer key for editing or copying. Desktop web shortcuts
+open in Surf.
 
 ## Navigation
 

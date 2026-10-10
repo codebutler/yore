@@ -4268,8 +4268,27 @@ function installEventRouting(
       }),
     );
   });
+  // Middle-clicks are link activations inside the desktop too. Never let
+  // native anchor behavior create a tab outside the desktop session.
+  listen(tree, root, "auxclick", (nativeEvent) => {
+    const event = nativeEvent as MouseEvent;
+    if (event.button !== 1) return;
+    const anchor = event
+      .composedPath()
+      .find((value): value is HTMLAnchorElement => value instanceof HTMLAnchorElement);
+    if (!anchor) return;
+    event.preventDefault();
+    const owner = anchor.hasAttribute("data-yore-run-link")
+      ? ownerAttachment(tree, event)
+      : interactionAttachment(tree, event, "link");
+    const href = anchor.getAttribute("href");
+    if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
+  });
   listen(tree, root, "contextmenu", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
+    // Native link menus expose "Open in new tab" outside Yore.
+    if (event.composedPath().some((value) => value instanceof HTMLAnchorElement))
+      event.preventDefault();
     const target = interactionAttachment(tree, event, "contextPress");
     if (!target) return;
     respond(

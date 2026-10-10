@@ -3,6 +3,7 @@ scripts/renderer/native-desktop-inventory.test.ts
 docs/native-desktop-inventory-review.json
   s_d1df4a5710a29f::t_52a626e8815b32 26-32,274-342
   s_d1df4a5710a29f::t_b6c033023b23ae 18,33-34,37,343-344
+  s_d1df4a5710a29f::t_7fb61a315b2748 15-16,25,273
 scripts/renderer/native-desktop-inventory-core.mjs
   s_d1df4a5710a29f::t_f74cf39b1c0d77 1026-1031
 ---

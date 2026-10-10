@@ -1,0 +1,44 @@
+apps/buzz/buddy-list-view.test.ts
+  s_defe6c29760120::t_5337e1b8787531 70,111-115
+apps/buzz/dialogs.ts
+  s_defe6c29760120::t_3ee954dd7b2023 32,68,77,87,100
+apps/buzz/index.ts
+  s_defe6c29760120::t_3ee954dd7b2023 145-147,234,239,244,246,249,255,257-259,265,271,279,287-288,333,556,586,1150-1151,1153-1158,1167
+  s_defe6c29760120::t_4983c16d6e5080 148,254,256,275-278,971,1168-1169,1172
+  s_defe6c29760120::t_c652ea002b7a79 949-951,968
+apps/buzz/dialogs.test.ts
+  s_defe6c29760120::t_5337e1b8787531 50,93,149
+apps/buzz/buddy-list-view.ts
+  s_defe6c29760120::t_3ee954dd7b2023 29,123,128-129,134-137
+  s_defe6c29760120::t_5457bcb863c5fd 124-127
+  s_defe6c29760120::t_5c61b359970521 409
+shell/system-defaults.ts
+  s_defe6c29760120::t_5337e1b8787531 62,77,154,228-243,898
+shell/system-defaults.test.ts
+  s_defe6c29760120::t_4983c16d6e5080 78-79,98-118
+apps/toolbar-rule.test.ts
+  s_defe6c29760120::t_dbcaa03b79dd08 39,41-45
+apps/buzz/prefs.ts
+  s_defe6c29760120::t_3ee954dd7b2023 9
+apps/buzz/help.md
+  s_defe6c29760120::t_5337e1b8787531 10-14,17,43-44
+.claude/rules/gui-apps.md
+  s_defe6c29760120::t_dbcaa03b79dd08 150
+  s_defe6c29760120::t_c652ea002b7a79 169-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00a60f8a275bfa1ed7d2bd82df5f7aa264a9ea99",
+  "prompts": {},
+  "sessions": {
+    "s_defe6c29760120": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261e-f3ae-71a2-b7ac-e0719c67fd35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

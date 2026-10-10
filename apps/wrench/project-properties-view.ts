@@ -1,6 +1,5 @@
-// The Project Properties dialog's body — widgets only. index.ts opens it in
-// the toolkit dialog (`customDialog`) on the IDE window and applies what
-// comes back through the project store.
+// Project Preferences tab. Valid edits are reported as they are made so the
+// project store's normal autosave can persist them.
 //
 // General, App, Document and Scripting settings. The App tab's fields are
 // stamped onto the app by Make App.
@@ -84,8 +83,18 @@ const PANES_HEIGHT = 400;
 export function projectPropertiesBody(
   project: ProjectDoc,
   fileTitle: string,
+  onChange?: (value: ProjectInfo) => void,
 ): ProjectPropertiesBody {
   let current: ProjectInfo = project.project;
+  let queued = false;
+  const changed = () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (problem.get() === null) onChange?.(current);
+    });
+  };
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 110, labelAlign: "left", gap: 8, align: "center" });
   const note = (text: string) =>
@@ -99,6 +108,7 @@ export function projectPropertiesBody(
     .ariaLabel("Project name");
   name.onInput((raw) => {
     current = { ...current, name: raw.trim() };
+    changed();
   });
   const description = new TextArea()
     .w(240)
@@ -107,6 +117,7 @@ export function projectPropertiesBody(
     .ariaLabel("Project description");
   description.onInput((raw) => {
     current = { ...current, description: raw };
+    changed();
   });
   const mainReady = hasMainRun(project);
   const startup = signal(current.startup);
@@ -124,6 +135,7 @@ export function projectPropertiesBody(
     .onChange((value) => {
       startup.set(value);
       current = { ...current, startup: value };
+      changed();
     });
   const checkTypes = new Checkbox(
     "Check types while running in Wrench",
@@ -132,6 +144,7 @@ export function projectPropertiesBody(
     .m(0)
     .onChange((on) => {
       current = { ...current, checkTypes: on };
+      changed();
     });
   const general = new Box()
     .flexCol()
@@ -156,6 +169,7 @@ export function projectPropertiesBody(
   const setApp = (change: Partial<AppSpec>) => {
     app.set({ ...app.get(), ...change });
     current = { ...current, app: app.get() };
+    changed();
   };
   const scheme = new Input()
     .w(240)
@@ -627,6 +641,6 @@ export function projectPropertiesBody(
   // Keep a steady page height when switching tabs, with scrolling for the
   // longer settings pages. TabbedPane contributes this size to the dialog.
   tabs.panes.p(10).flexNone().h(PANES_HEIGHT).scrollY();
-  const body = new Box().flexCol().minW(600).children([tabs]);
+  const body = new Box().flexCol().minW(0).children([tabs]);
   return { body, value: () => current, problem };
 }

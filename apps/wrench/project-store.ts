@@ -75,6 +75,7 @@ import {
 
 /** The project window itself; editor windows have keys of their own. */
 export const MAIN_WINDOW = "main";
+export const PROJECT_PREFERENCES_TAB = "preferences:project";
 
 /** A tab in the document well: a form's designer, a form's or module's
  *  code, or the read-only declaration of a class with no user source (the
@@ -82,7 +83,7 @@ export const MAIN_WINDOW = "main";
  *  `decl:<ClassName>`, or `resource:<name>`. */
 export interface ProjectTab {
   readonly id: string;
-  readonly kind: "design" | "code" | "decl" | "resource";
+  readonly kind: "design" | "code" | "decl" | "resource" | "preferences";
   /** The form or module it shows; a declaration's class name or resource's name. */
   readonly unit: string;
 }
@@ -102,7 +103,14 @@ export function resourceTabId(name: string): string {
 export function parseTabId(id: string): ProjectTab | null {
   const at = id.indexOf(":");
   const kind = id.slice(0, at);
-  if (kind !== "design" && kind !== "code" && kind !== "decl" && kind !== "resource") return null;
+  if (
+    kind !== "design" &&
+    kind !== "code" &&
+    kind !== "decl" &&
+    kind !== "resource" &&
+    kind !== "preferences"
+  )
+    return null;
   return { id, kind, unit: id.slice(at + 1) };
 }
 
@@ -177,6 +185,7 @@ export interface ProjectStore {
   openCode(unitId: string): void;
   /** An embedded resource's editor tab. */
   openResource(name: string): void;
+  openPreferences(): void;
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
@@ -619,6 +628,8 @@ export function createProjectStore(
     },
     openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
+    openPreferences: () =>
+      open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" }),
     openResource: (name) => {
       if (resources.get()?.some((resource) => resource.name === name))
         open({ id: resourceTabId(name), kind: "resource", unit: name });
@@ -635,7 +646,12 @@ export function createProjectStore(
       for (const id of ids) {
         const tab = parseTabId(id);
         if (!tab || tab.kind === "decl") continue;
-        if (tab.kind === "resource" ? !resourceNames.has(tab.unit) : !known.has(tab.unit)) continue;
+        if (
+          tab.kind === "resource"
+            ? !resourceNames.has(tab.unit)
+            : tab.kind !== "preferences" && !known.has(tab.unit)
+        )
+          continue;
         if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
           continue;
         if (!reopen.some((t) => t.id === id)) reopen.push(tab);

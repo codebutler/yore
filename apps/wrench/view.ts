@@ -1,6 +1,6 @@
 import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
-// (Run, the startup object, the project's commands and a search field that is
+// (Run, Project Preferences, Make App and a search field that is
 // also the command palette; no menubar — the window's titlebar document menu
 // is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
@@ -108,6 +108,7 @@ import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { projectPropertiesBody } from "./project-properties-view.ts";
 import {
   builtinControlType,
   controlShape,
@@ -131,8 +132,6 @@ import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
-  STARTUP_MAIN,
-  hasMainRun,
   projectResource,
   startupLabel,
   userControlsPlacing,
@@ -299,8 +298,6 @@ export interface WrenchViewOpts {
   pickText: () => Promise<string | null>;
   /** The project's name, or its file's (the Explorer's root row). */
   projectTitle: ReadSignal<string>;
-  /** Project Properties (the sheet lives in index.ts). */
-  onProjectProperties: () => void;
   /** A YoreLink peer's window (no Make App: the project is the host's). */
   isPeer: boolean;
   /** Make App (the sheet lives in index.ts). */
@@ -1178,6 +1175,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValue(toolValue)
     .bindLocked(computed(() => (store.sticky.get() ? toolValue.get() : null)))
     .onPick((id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)))
+    .onToolDrop((id, x, y) => {
+      if (
+        id === "pointer" ||
+        locked.get() ||
+        parseTabId(project.activeTab.get() ?? "")?.kind !== "design"
+      )
+        return;
+      designers.get(project.activeForm.get())?.createAt(id, x, y);
+    })
     .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
     })
@@ -1220,8 +1226,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValue(store.selectedObject)
     .onChange((value) => store.selectObject(value))
     .flexNone()
-    .marginX(6)
-    .marginY(6);
+    .border(transparentColor())
+    .borderBottom(fg(0.22))
+    .rounded(0);
   const grid = new PropertyGrid({ persistKey: "wrench.properties" })
     .onPickPath(({ key, current }) => {
       void opts.pickPath(key, current).then((path) => {
@@ -1417,6 +1424,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindInert(locked)
     .bindOpacity(computed(() => (locked.get() ? 0.5 : 1)))
     .children([objectSelect, grid]);
+  const propertiesActive = computed(
+    () => parseTabId(project.activeTab.get() ?? "")?.kind === "design" && project.hasForms.get(),
+  );
 
   // ── Outline: the form and its controls as a tree ─────────────────────────
   // Each level lists its controls in stack order — bottom first, the
@@ -3481,7 +3491,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The unit the well is showing (a form or module id), if any. */
   const activeUnit = () => {
     const tab = activeTabInfo.get();
-    return tab?.kind === "resource" ? null : (tab?.unit ?? null);
+    return tab?.kind === "resource" || tab?.kind === "preferences" ? null : (tab?.unit ?? null);
   };
 
   // In front of a Code tab or a declaration tab the Outline lists that
@@ -3637,22 +3647,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const record: DocumentLayoutTab = {
           id: tab.id,
           title: computed(() =>
-            tab.kind === "decl"
-              ? `${tab.unit} [Declaration]`
-              : tab.kind === "resource"
-                ? tab.unit
-                : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+            tab.kind === "preferences"
+              ? "Project Preferences"
+              : tab.kind === "decl"
+                ? `${tab.unit} [Declaration]`
+                : tab.kind === "resource"
+                  ? tab.unit
+                  : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
             tab.kind === "design"
-              ? "wrench"
-              : tab.kind === "decl"
-                ? "book"
-                : tab.kind === "resource"
-                  ? "file-text"
-                  : isModule
+              ? "window-frame"
+              : tab.kind === "preferences"
+                ? "settings-cog"
+                : tab.kind === "decl"
+                  ? "book"
+                  : tab.kind === "resource"
                     ? "file-text"
-                    : "script",
+                    : isModule
+                      ? "file-text"
+                      : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -3670,13 +3684,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const info = parseTabId(tab.id)!;
         const form = project.storeOf(info.unit);
         const pane: Widget =
-          info.kind === "design" && form
-            ? buildDesigner(info.unit, form)
-            : info.kind === "decl"
-              ? buildDeclaration(info.unit)
-              : info.kind === "resource"
-                ? buildResource(info.unit)
-                : buildCode(info.unit).pane;
+          info.kind === "preferences"
+            ? projectPropertiesBody(project.snapshot(), opts.projectTitle.get(), (value) =>
+                project.setInfo(value),
+              )
+                .body.grow()
+                .minH(0)
+                .scrollY()
+                .bindInert(locked)
+            : info.kind === "design" && form
+              ? buildDesigner(info.unit, form)
+              : info.kind === "decl"
+                ? buildDeclaration(info.unit)
+                : info.kind === "resource"
+                  ? buildResource(info.unit)
+                  : buildCode(info.unit).pane;
         pane.own(dispose);
         return pane;
       }),
@@ -3970,6 +3992,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   label: "Startup form",
                   on: p.project.startup === f.id,
                 },
+                ...(p.project.app.document?.form === f.id
+                  ? [{ id: "document", icon: "file-text", label: "Document form", on: true }]
+                  : []),
               ],
             })),
           },
@@ -4115,6 +4140,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     })
     .onRowToggle((id, toggle, on) => {
       if (toggle === "startup" && on) setStartup(id);
+      if (toggle === "document") project.openPreferences();
     })
     .onKeys(({ key, preventDefault }) => {
       const unit = explorerPick.get();
@@ -4218,10 +4244,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ]
         : []),
       new Menu().separator(),
-      new Menu("Project Properties…")
+      new Menu("Project Preferences")
         .icon("settings-cog")
         .enabled(!running.get())
-        .onClick(opts.onProjectProperties),
+        .onClick(() => project.openPreferences()),
     ];
   }
   const explorerTool = (icon: string, tip: string, run: () => void) =>
@@ -4242,22 +4268,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (isForm(unit)) project.openDesign(unit!);
         }).bindEnabled(computed(() => isForm(pickedUnit()))),
         new ToolbarSeparator(),
-        explorerTool("file-text", "Add Resource…", () => cx.dispatch("add-resource")).bindEnabled(
-          computed(() => !running.get() && !project.readOnly.get()),
-        ),
-        // The project's shape is locked while it runs; its code is not.
-        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindEnabled(
-          computed(() => !running.get()),
-        ),
-        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindEnabled(
-          computed(() => !running.get()),
-        ),
-        explorerTool("package", "Add UserControl", () =>
-          cx.dispatch("add-usercontrol"),
-        ).bindEnabled(computed(() => !running.get())),
-        explorerTool("card-text", "Add Record", () => cx.dispatch("add-record")).bindEnabled(
-          computed(() => !running.get()),
-        ),
+        new Button()
+          .look("tool")
+          .icon("plus")
+          .tooltip("Add")
+          .ariaLabel("Add")
+          .menu(
+            liveMenu("", () => [
+              new Menu("Form")
+                .icon("window-frame")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-form")),
+              new Menu("Module")
+                .icon("file-text")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-module")),
+              new Menu("UserControl")
+                .icon("package")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-usercontrol")),
+              new Menu("Record")
+                .icon("card-text")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-record")),
+              new Menu("Resource…")
+                .icon("file-text")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-resource")),
+            ]),
+          )
+          .bindEnabled(computed(() => !locked.get())),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
@@ -4319,7 +4359,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Properties",
       icon: "settings-cog",
       minWidth: 200,
-      content: formPanel(properties, new EmptyState("No forms.")),
+      content: new Box()
+        .flexCol()
+        .grow()
+        .minH(0)
+        .child(properties.bindVisible(propertiesActive))
+        .child(
+          new EmptyState("Select a Form Designer tab to inspect its properties.").bindVisible(
+            computed(() => !propertiesActive.get()),
+          ),
+        ),
     })
     .panel({
       id: "output",
@@ -4393,46 +4442,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minH(0);
 
   // ── The main toolbar: only what applies to the whole project, whatever
-  // tab is in front — Run (Start, End, the startup object and what the
-  // program is doing), the debugger while a program runs, the project's
-  // domain commands (Add Form, Add Module, Make App), and the search field
+  // tab is in front — Run (Start, End and what the program is doing),
+  // Project Preferences, the debugger while a program runs, Make App and search
   // on the right. Panels▾ ends the status bar, as in every dock app.
   // Undo/Redo/History, Print, Options and Help live in the titlebar
   // document menu (and their keys); each tab carries its own commands. ─────
-  /** The Run▾ menu: every form, then Main.run() (offered once a module
-   *  declares it), then Project Properties. */
-  const startupMenuItems = (): Menu[] => {
-    const p = project.project.get();
-    const current = p.project.startup;
-    const mainReady = hasMainRun(p);
-    return [
-      new Menu("Startup Object").header(),
-      ...p.forms.map((f) =>
-        new Menu(f.doc.form.name)
-          .icon("window-frame")
-          .indicator("radio")
-          .checked(current === f.id)
-          .onClick(() => setStartup(f.id)),
-      ),
-      new Menu(STARTUP_MAIN)
-        .icon("file-text")
-        .indicator("radio")
-        .checked(current === STARTUP_MAIN)
-        .enabled(mainReady || current === STARTUP_MAIN)
-        .onClick(() => setStartup(STARTUP_MAIN)),
-      new Menu().separator(),
-      new Menu("Project Properties…")
-        .icon("settings-cog")
-        .onClick(() => opts.onProjectProperties()),
-    ];
-  };
-  const startupButton = new Button()
-    .look("tool")
-    .dropdown()
-    .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
-    .tooltip("Startup Object")
-    .menu(liveMenu("", startupMenuItems))
-    .bindEnabled(computed(() => !(running.get() || project.readOnly.get())));
   // What the program is doing: nothing in design, "Running", or where it
   // stopped — a click there shows that line.
   const runStateText = computed(() => {
@@ -4492,7 +4506,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindEnabled(computed(() => !(running.get() && !paused.get()))),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
       commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
-      startupButton,
+      new Button()
+        .look("tool")
+        .icon("settings-cog")
+        .tooltip("Project Preferences")
+        .ariaLabel("Project Preferences")
+        .onClick(() => project.openPreferences()),
       runState,
       // The debugger's buttons exist only while a program runs.
       new ToolbarSeparator().bindVisible(running),
@@ -4509,16 +4528,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindVisible(running)
         .bindEnabled(computed(() => paused.get())),
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
-      new ToolbarSeparator(),
-      commandButton("window-frame", "Add Form", "add-form").bindEnabled(
-        computed(() => !locked.get()),
-      ),
-      commandButton("file-text", "Add Module", "add-module").bindEnabled(
-        computed(() => !locked.get()),
-      ),
-      commandButton("package", "Add UserControl", "add-usercontrol").bindEnabled(
-        computed(() => !locked.get()),
-      ),
       new ToolbarSeparator(),
       commandButton("archive", "Make App", "make-app").bindEnabled(
         computed(() => !(running.get() || opts.isPeer)),

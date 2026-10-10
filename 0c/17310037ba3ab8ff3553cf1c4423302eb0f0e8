@@ -1,0 +1,19 @@
+sdk/platform/terminal/scrollback-search.test.ts
+  s_007b86be0a4067::t_e134010d4e8a90 27-33,88,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c17310037ba3ab8ff3553cf1c4423302eb0f0e8",
+  "prompts": {},
+  "sessions": {
+    "s_007b86be0a4067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12771-4608-76c0-82bf-b1909a8d3ede",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

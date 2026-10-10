@@ -104,6 +104,7 @@ import {
   removeTrayItems,
   renameTrayItem,
   setBind,
+  setDataTable,
   setTrayField,
   setTrayHandler,
   trayItemById,
@@ -131,6 +132,7 @@ import {
   shareForm,
   validateControlName,
   type ControlSpec,
+  type DataTableSpec,
   type DesignFlag,
   type FormDoc,
   type MenuItemSpec,
@@ -370,6 +372,10 @@ export interface WrenchStore {
   /** Unbind the selected control's row (its value goes back to the
    *  default); one step. */
   unbind(key: string): string | null;
+  /** Commit one edit of the selected DataTable's columns/source/static rows. */
+  setTable(table: DataTableSpec): string | null;
+  /** Configure a table and bind its Items and Selected to a tray Store in one step. */
+  connectTableToStore(table: DataTableSpec, storeName: string): string | null;
   /** Rewrite one formula (the rename engine's half: a control or tray item
    *  renamed): a control's bound row, or a tray item's `formula` / `value`;
    *  one step. */
@@ -1316,6 +1322,27 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(setBind(doc.get(), only.id, key, null), `Unbind ${spec?.label ?? key}`);
       return null;
     },
+    setTable(table) {
+      const [only, ...more] = selected.get();
+      if (!only || more.length || only.type !== "DataTable") return "Select one DataTable.";
+      if (running.get() || readOnly.get()) return "End the run to edit the table.";
+      record(setDataTable(doc.get(), only.id, table), `Edit ${only.name} table`);
+      return null;
+    },
+    connectTableToStore(table, storeName) {
+      const [only, ...more] = selected.get();
+      if (!only || more.length || only.type !== "DataTable") return "Select one DataTable.";
+      if (running.get() || readOnly.get()) return "End the run to edit the table.";
+      dropPreview();
+      let next = setDataTable(doc.get(), only.id, table);
+      next = setBind(next, only.id, "items", { formula: storeName });
+      next = setBind(next, only.id, "selected", {
+        formula: `${storeName}.selection`,
+        twoWay: true,
+      });
+      record(next, `Connect ${only.name} to ${storeName}`);
+      return null;
+    },
     setFormulaText(objectId, key, text, label) {
       if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
@@ -1324,6 +1351,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const control = controlIn(d, objectId);
       let next: FormDoc;
       if (control) {
+        const [, columnId, field] = /^column:([^:]+):(cell|sort)$/.exec(key) ?? [];
+        if (columnId && field && control.table) {
+          const columns = control.table.columns.map((column) =>
+            column.id === columnId ? { ...column, [field]: text } : column,
+          );
+          record(setDataTable(d, objectId, { ...control.table, columns }), label);
+          return null;
+        }
         const was = control.binds?.[key];
         if (!was) return `${control.name} has no formula on ${key}.`;
         next = setBind(

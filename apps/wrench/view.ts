@@ -116,6 +116,8 @@ import {
   GRID,
   USER_CONTROL_MIN,
   controlById,
+  newDataTableSpec,
+  staticTableRows,
   flowOfControl,
   slotNames,
   trayItemById,
@@ -135,6 +137,8 @@ import {
 } from "../../sdk/wren/runtime/project-model.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
+import { editDataTable, tableForRecord } from "./data-table-editor.ts";
+import { DataTable } from "../../sdk/gui/lists.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
@@ -1352,6 +1356,69 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     editor.focus();
   }
+  const selectedTable = computed(() => {
+    const selected = store.selected.get();
+    return selected.length === 1 && selected[0]?.type === "DataTable" ? selected[0] : null;
+  });
+  const tableStore = computed(() => {
+    const table = selectedTable.get();
+    if (table?.table?.source !== "items") return null;
+    const source = table.binds?.items?.formula.trim();
+    return (
+      store.doc.get().tray?.find((item) => item.kind === "Store" && item.name === source) ?? null
+    );
+  });
+  const connectTableToStore = async () => {
+    const control = untrack(() => selectedTable.get());
+    if (!control) return;
+    const choices = (store.doc.get().tray ?? []).flatMap((item) => {
+      if (item.kind !== "Store") return [];
+      const record = project.records.get().find((entry) => entry.name === item.of);
+      return record?.fields.length ? [{ item, record }] : [];
+    });
+    if (!choices.length) {
+      opts.onRejected("Add a Record with fields and a Store component first.");
+      return;
+    }
+    let chosen = choices[0]!.item.id;
+    const picker = new Select()
+      .entries(
+        choices.map(({ item, record }) => ({
+          value: item.id,
+          label: `${item.name} (${record.name})`,
+        })),
+      )
+      .value(chosen)
+      .w(260)
+      .ariaLabel("Store")
+      .onChange((value) => {
+        chosen = value;
+      });
+    const dialog = customDialog({
+      title: `Connect ${control.name} to Store`,
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .w(360)
+        .children([
+          new Text("Store"),
+          picker,
+          new Text(
+            "Columns follow the Record fields. Items and Selected are bound to the Store.",
+          ).size(12),
+        ]),
+      okLabel: "Connect",
+      parent: window,
+    });
+    if ((await dialog.result()) !== true) return;
+    const choice = choices.find(({ item }) => item.id === chosen);
+    if (!choice || untrack(() => selectedTable.get())?.id !== control.id) return;
+    const previous = control.table ?? newDataTableSpec();
+    const preserve = control.binds?.items?.formula.trim() === choice.item.name;
+    const table = tableForRecord(choice.record.fields, previous, preserve);
+    const refusal = store.connectTableToStore(table, choice.item.name);
+    if (refusal) opts.onRejected(refusal);
+  };
   // Read-only while the program runs, like the designer and the code: inert
   // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
@@ -1376,6 +1443,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .onClick(() => {
           const id = store.selectedTray.get();
           if (id) void openStoreEditor(project, store, id, window, opts.onRejected);
+        }),
+      new Button("Edit Columns and Rows…")
+        .marginX(6)
+        .flexNone()
+        .bindVisible(computed(() => selectedTable.get() !== null))
+        .onClick(() => {
+          const [control] = untrack(() => store.selected.get());
+          if (!control || control.type !== "DataTable") return;
+          void editDataTable(control.name, control.table ?? newDataTableSpec(), window).then(
+            (table) => {
+              if (!table) return;
+              const refusal = store.setTable(table);
+              if (refusal) opts.onRejected(refusal);
+            },
+          );
+        }),
+      new Button("Connect Store…")
+        .marginX(6)
+        .flexNone()
+        .bindVisible(computed(() => selectedTable.get() !== null))
+        .onClick(() => {
+          void connectTableToStore();
+        }),
+      new Button("Edit Store Data…")
+        .marginX(6)
+        .flexNone()
+        .bindVisible(computed(() => tableStore.get() !== null))
+        .onClick(() => {
+          const item = tableStore.get();
+          if (item) void openStoreEditor(project, store, item.id, window, opts.onRejected);
         }),
       grid,
     ]);
@@ -1721,6 +1818,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const control = controlById(form.doc.get(), item.id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
+          if (instance.widget instanceof DataTable) {
+            const spec = control.table ?? newDataTableSpec();
+            instance.widget.columns(
+              spec.columns.map(({ id, header, width, align, sortable }) => ({
+                id,
+                header,
+                width,
+                align,
+                sortable,
+              })),
+            );
+            instance.widget.data(
+              spec.source === "static"
+                ? staticTableRows(spec)
+                : Array.from({ length: 3 }, (_, index) => ({
+                    id: `preview${index}`,
+                    cells: spec.columns.map((column) => (column.cell ? `= ${column.cell}` : "…")),
+                    muted: index > 0,
+                  })),
+            );
+          }
           if (placed) untrack(() => registerSlots(control));
         });
         surface.itemContent(item.id, instance.widget);

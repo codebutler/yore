@@ -1110,6 +1110,43 @@ describe("the component tray (F16.3)", () => {
 });
 
 describe("bound rows (F16.4)", () => {
+  test("connecting a DataTable to a Store is one undoable edit", () => {
+    const doc = addControl(blankForm(), "DataTable", {
+      id: "table",
+      name: "people",
+      rect: { x: 10, y: 10 },
+    }).doc;
+    const store = createWrenchStore(doc);
+    const edits: FormDoc[] = [];
+    store.onEdit((next) => edits.push(next));
+    store.selection.set(["table"]);
+    const table = {
+      source: "items" as const,
+      columns: [
+        {
+          id: "name",
+          header: "name",
+          cell: "item.name.value",
+          width: 160,
+          align: "left" as const,
+          sortable: true,
+        },
+      ],
+      rows: [],
+    };
+    expect(store.connectTableToStore(table, "contacts")).toBeNull();
+    expect(store.doc.get().controls[0]).toMatchObject({
+      table,
+      binds: {
+        items: { formula: "contacts" },
+        selected: { formula: "contacts.selection", twoWay: true },
+      },
+    });
+    expect(edits).toHaveLength(1);
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.binds).toBeUndefined();
+  });
+
   test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
     const store = createWrenchStore(seeded());
     const edits: FormDoc[] = [];

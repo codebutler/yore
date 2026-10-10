@@ -1,0 +1,20 @@
+apps/amp/sequencer.ts
+  s_3f7bb217d4dd97::t_0f101f99099896 155
+  s_3f7bb217d4dd97::t_05ad8c7a9a035c 139-140,152-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f7beea332ac9a7e1a7eb5a46f1baf2b34ecc0eb",
+  "prompts": {},
+  "sessions": {
+    "s_3f7bb217d4dd97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1263f-f613-7a22-b10b-d5ea4c8c2acc",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

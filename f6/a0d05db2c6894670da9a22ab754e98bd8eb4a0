@@ -1,0 +1,21 @@
+apps/wrench/samples/20q-DATA.md
+  s_7d2528f09b2cae::t_3d77694bd873ea 7-8
+apps/wrench/samples/20q-LICENSE.txt
+  s_7d2528f09b2cae::t_56d8211cb370b5 1-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6a0d05db2c6894670da9a22ab754e98bd8eb4a0",
+  "prompts": {},
+  "sessions": {
+    "s_7d2528f09b2cae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12575-c49b-7270-aa80-fffa9588fd34",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

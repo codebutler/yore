@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/window.test.ts
+  s_d11c79281dc087::t_0189f29c2941d8 231,233,237
+  s_d11c79281dc087::t_ebde5a8fdf13b6 224,227,236
+sdk/gui/internal/window-frame/application-window.ts
+  s_d11c79281dc087::t_ebde5a8fdf13b6 116,150,173-174,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e695dcd0a997b06de63ac2537f07839706b8e87a",
+  "prompts": {},
+  "sessions": {
+    "s_d11c79281dc087": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12717-d517-71a1-a4e4-4a5b3b99556e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -35,11 +35,10 @@ export function create(context: AppFactoryContext) {
     { onQuit: (view) => view.dispose() },
   );
 
-  // The controller drives the app's single window; show() mounts it (or
-  // reveals the existing one) and hands back that window's view.
+  // Step changes reuse the active view. Showing an already-mounted window
+  // replays its arrival animation, making the wizard appear to reopen.
   async function ensureView(): Promise<InstallerView> {
-    await app.show();
-    const view = app.active();
+    const view = app.active() ?? (await app.show());
     if (!view) throw new Error("installer: window failed to mount");
     return view;
   }
@@ -182,6 +181,7 @@ export function create(context: AppFactoryContext) {
   }
 
   async function show() {
+    await app.show();
     const view = await ensureView();
     // Direct launch (Start menu): a benign idle Welcome page, not a half-built
     // progress view. When ensureDisc drives the wizard, begin() takes over.

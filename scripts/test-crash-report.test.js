@@ -210,6 +210,17 @@ error: Wren check timed out
 1 fail
 `;
 
+const SYNTAX_WORKER_TIMEOUT = `
+::group::sdk/gui/internal/editor-syntax-session.test.ts:
+error: Syntax worker did not settle
+(fail) pending comment commands wait for current syntax and retain each undo step [3682.37ms]
+::endgroup::
+1 tests failed:
+(fail) pending comment commands wait for current syntax and retain each undo step [3682.37ms]
+1 pass
+1 fail
+`;
+
 describe("parseTestFailures + classifyFailures", () => {
   test("a Wren worker deadline retries its file serially, while an assertion remains hard", () => {
     const timed = classifyFailures(parseTestFailures(WREN_WORKER_TIMEOUT), { crashed: false });
@@ -225,6 +236,19 @@ describe("parseTestFailures + classifyFailures", () => {
     ]);
     expect(classifyFailures(parseTestFailures(ASSERTION), { crashed: false }).hard).toEqual([
       "sdk/wren/watchdog.test.ts: watchdog on a worker VM > a program stopped at a breakpoint longer than the budget is not reported",
+    ]);
+  });
+  test("a syntax worker deadline retries its file serially", () => {
+    const timed = classifyFailures(parseTestFailures(SYNTAX_WORKER_TIMEOUT), { crashed: false });
+    expect(timed.hard).toEqual([]);
+    expect(timed.timedOut).toEqual([
+      {
+        file: "sdk/gui/internal/editor-syntax-session.test.ts",
+        title: "pending comment commands wait for current syntax and retain each undo step",
+        ms: 3682.37,
+        timeoutMs: 3000,
+        timedOut: true,
+      },
     ]);
   });
   test("a test killed by its timeout is retryable, in the file it ran in", () => {

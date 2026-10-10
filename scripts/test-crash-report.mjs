@@ -68,6 +68,7 @@ const FAIL_LINE = /^\(fail\) (.*?)(?: \[([\d.]+)ms\])?$/;
 const TEST_TIMED_OUT = /^\^ this test timed out after (\d+)ms\.$/;
 const HOOK_TIMED_OUT = /^\^ a beforeEach\/afterEach hook timed out for this test\.$/;
 const WREN_CHECK_TIMED_OUT = /^error: Wren check timed out$/;
+const SYNTAX_WORKER_TIMED_OUT = /^error: Syntax worker did not settle$/;
 const SUMMARY_START = /^\d+ tests? failed:$/;
 const PASS_COUNT = /^\d+ pass$/;
 const FAIL_COUNT = /^(\d+) fail$/;
@@ -120,12 +121,19 @@ export function parseTestFailures(output) {
     const next = lines[i + 1] ?? "";
     const testTimeout = TEST_TIMED_OUT.exec(next);
     const workerTimeout = WREN_CHECK_TIMED_OUT.test(lastError ?? "");
+    const syntaxTimeout = SYNTAX_WORKER_TIMED_OUT.test(lastError ?? "");
     failures.push({
       file,
       title: fail[1],
       ms: fail[2] ? Number(fail[2]) : null,
-      timeoutMs: testTimeout ? Number(testTimeout[1]) : workerTimeout ? 5000 : null,
-      timedOut: Boolean(testTimeout) || HOOK_TIMED_OUT.test(next) || workerTimeout,
+      timeoutMs: testTimeout
+        ? Number(testTimeout[1])
+        : workerTimeout
+          ? 5000
+          : syntaxTimeout
+            ? 3000
+            : null,
+      timedOut: Boolean(testTimeout) || HOOK_TIMED_OUT.test(next) || workerTimeout || syntaxTimeout,
     });
     lastError = null;
   }

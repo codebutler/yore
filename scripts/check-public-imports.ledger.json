@@ -117,8 +117,6 @@
   "apps/glider/glider-window.ts -> sdk/platform/input.ts",
   "apps/glider/glider-window.ts -> sdk/platform/lifecycle.ts",
   "apps/glider/sounds.ts -> sdk/platform/audio.ts",
-  "apps/groove/view.ts -> sdk/platform/audio.ts",
-  "apps/groove/view.ts -> sdk/platform/lifecycle.ts",
   "apps/help/wren-store.ts -> sdk/wren/reference.ts",
   "apps/hud-grid/index.ts -> sdk/platform/input.ts",
   "apps/hud-grid/index.ts -> sdk/platform/viewport.ts",

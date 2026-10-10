@@ -143,7 +143,7 @@ async function completeBrowserNormalWindow(
         active = false;
       };
     },
-    microtask: queueMicrotask,
+    microtask: (callback) => queueMicrotask(callback),
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),

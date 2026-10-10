@@ -12,11 +12,256 @@
     "sha256": "7b535e19ac7ff80a4d8929c22fe2f01fe5eb462de1b2e3d3a8d88a3abea8417a"
   },
   "summary": {
-    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView.",
-    "exactAppDeltas": 0,
+    "review": "Teapot retired as a standalone app and moved into Wrench as an embedded OBJ example backed by the shared TypeScript MeshView.; Groove MIDI piano-roll editing and playback",
+    "exactAppDeltas": 1,
     "unexpectedDeltas": 0,
-    "migrationTypes": [],
+    "migrationTypes": [
+      {
+        "type": "midi-song-editor",
+        "count": 1,
+        "apps": [
+          "groove"
+        ]
+      }
+    ],
     "provenance": "Rebaselined at 687b1bd54f134d3814d2ccd98f892459baea4b13 after the user-authorized Teapot app removal (PR #1577) and integration of main through 816c4a75a. The catalog has 92 entries. Previously reviewed Page, Tasks, Flash, WASM-4, worker WebGL, Buzz preferences, YoreNet startup, and Wrench document-preview changes are absorbed into this exact source snapshot; prior baselines and reviews remain in git history. This is dependency evidence, not native capability acceptance."
   },
-  "reviews": []
+  "reviews": [
+    {
+      "id": "groove-midi-song-editor",
+      "status": "reviewed",
+      "owner": "groove:source-review",
+      "reason": "Groove opens the shipped Amp MIDI catalog and editable MIDI files, adds a piano roll, transport, instrument and note editing, and saves Standard MIDI Files. The app now uses document, file, window, audio, and toolkit services through its own editor modules. These dependency changes record browser application behavior only; they do not admit native Groove support.",
+      "apps": [
+        {
+          "id": "groove",
+          "migrationType": "midi-song-editor",
+          "reason": "The former step sequencer is replaced with a multi-track MIDI editor. Removed renderer-local audio and lifecycle imports move to the shared audio service and app window integration; VectorCanvas renders the piano roll. Source hashes identify the changed manifest, entry and view against the frozen baseline.",
+          "sources": [
+            {
+              "path": "apps/groove/manifest.ts",
+              "beforeSha256": "c5073768b8c1dd4f7a0809c7f550fe32472f5bc4ed0cd2b65baa7a4d44ce0068",
+              "afterSha256": "60442bf91f73b282f78bab9ac2316ca4512dc7e287eae0d109043d10f6d8125c"
+            },
+            {
+              "path": "apps/groove/index.ts",
+              "beforeSha256": "e556c662c3b473963da1d82cb22b819cce1e1d5357ef9c0ad01882fef8129d1c",
+              "afterSha256": "ec8168f43c55ba0a8c5555b4c74c6902b8554038ed87e2a4407300873d38f0b5"
+            },
+            {
+              "path": "apps/groove/view.ts",
+              "beforeSha256": "752c5232fe00bf99cdc70204aef201ada4ae69535408e9c28338db14d0b87eb5",
+              "afterSha256": "25f36a3e1bd54ad2b44e2a664467a88b0f4be30bf6e82955ef6801f15844395d"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "browser-global-candidate",
+                "name": "document",
+                "path": "apps/groove/index.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "browser-global-candidate",
+                "name": "window",
+                "path": "apps/groove/piano-roll.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/system/dialog.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/system/documents.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/system/files.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/system/files/follow.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/system/windows.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/model.ts",
+                "target": "sdk/lib/history.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/model.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/piano-roll.ts",
+                "target": "sdk/std/color.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/piano-roll.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/transport.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/transport.ts",
+                "target": "sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/gui/environment.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/gui/menu.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/std/color.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/system/dialog.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "toolkit export barrel",
+                "path": "apps/groove/index.ts",
+                "target": "sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "service-import-candidate",
+                "name": "audio",
+                "path": "apps/groove/transport.ts",
+                "target": "../../sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-import-available",
+                "name": "VectorCanvas",
+                "path": "apps/groove/view.ts",
+                "target": "../../sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-use",
+                "name": "VectorCanvas",
+                "path": "apps/groove/view.ts",
+                "target": "",
+                "expression": ""
+              }
+            ],
+            "removed": [
+              {
+                "type": "browser-global-candidate",
+                "name": "requestAnimationFrame",
+                "path": "apps/groove/sequencer.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/sequencer.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/platform/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/platform/lifecycle.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/groove/view.ts",
+                "target": "sdk/system/environment.ts",
+                "expression": ""
+              },
+              {
+                "type": "service-import-candidate",
+                "name": "audio",
+                "path": "apps/groove/view.ts",
+                "target": "../../sdk/platform/audio.ts",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 5
+          }
+        }
+      ]
+    }
+  ]
 }

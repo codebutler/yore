@@ -43,6 +43,7 @@ import {
   StatusToggle,
   Canvas,
   StatusBar,
+  TextArea,
   Toolbar,
   ToolPalette,
   ToolbarSeparator,
@@ -132,6 +133,7 @@ import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
+  projectResource,
   startupLabel,
   userControlsPlacing,
   validateModuleName,
@@ -3812,6 +3814,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const MODULES_FOLDER = "*modules";
   const USER_CONTROLS_FOLDER = "*usercontrols";
   const RECORDS_FOLDER = "*records";
+  const RESOURCES_FOLDER = "*resources";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -3919,6 +3922,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(p.resources?.length
+            ? [
+                {
+                  id: RESOURCES_FOLDER,
+                  label: "Resources",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.resources.map((resource) => ({
+                    id: `*resource:${resource.name}`,
+                    label: resource.name,
+                    icon: "file-text",
+                    renamable: false,
+                  })),
+                },
+              ]
+            : []),
           ...(libs.length
             ? [
                 {
@@ -3958,6 +3977,52 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       row.moduleId ? { moduleId: row.moduleId, line: 1, col: 1 } : undefined,
     );
   }
+  function resourceRow(id: string): string | null {
+    return id.startsWith("*resource:") ? id.slice("*resource:".length) : null;
+  }
+  function openResource(name: string): void {
+    const bytes = projectResource(project.project.get(), name);
+    if (!bytes) return;
+    let contents: string;
+    let textResource = true;
+    try {
+      contents = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      textResource = false;
+      contents = "This resource contains binary data and cannot be previewed as text.";
+    }
+    const editable = textResource && !project.running.get() && !project.readOnly.get();
+    const editor = new TextArea()
+      .value(contents)
+      .readOnly(!editable)
+      .resizable("none")
+      .grow()
+      .minH(0);
+    const dialog = customDialog({
+      title: name,
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .w(640)
+        .h(400)
+        .children([
+          new Text(`${bytes.length.toLocaleString()} bytes${editable ? "" : " · Read only"}`).size(
+            12,
+          ),
+          editor,
+        ]),
+      okLabel: editable ? "Save" : "Close",
+      cancel: editable,
+      growBody: true,
+      resize: { width: 680, height: 480, minWidth: 400, minHeight: 300 },
+      parent: window,
+    });
+    void dialog.result().then((save) => {
+      if (save !== true || !editable || editor.getValue() === contents) return;
+      const refused = project.setResource(name, new TextEncoder().encode(editor.getValue()));
+      if (refused) opts.onRejected(refused);
+    });
+  }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
     const message = form
@@ -3974,6 +4039,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       MODULES_FOLDER,
       USER_CONTROLS_FOLDER,
       RECORDS_FOLDER,
+      RESOURCES_FOLDER,
       LIBRARIES_FOLDER,
     ])
     .grow()
@@ -3983,6 +4049,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onActivate((id) => {
       const lib = libraryRow(id);
       if (lib) openLibraryRow(lib);
+      else if (resourceRow(id) !== null) openResource(resourceRow(id)!);
       else if (isForm(id)) project.openDesign(id);
       else if (isRecord(id)) void editRecord(id);
       else if (isUnit(id)) project.openCode(id);
@@ -4027,6 +4094,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function explorerMenuItems(id: string): Menu[] {
     const lib = libraryRow(id);
     if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
+    const resource = resourceRow(id);
+    if (resource !== null)
+      return [new Menu("View Resource").icon("file-text").onClick(() => openResource(resource))];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
     const record = unit !== null && isRecord(unit);

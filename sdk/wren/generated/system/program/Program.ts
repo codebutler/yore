@@ -30,9 +30,9 @@ export const Program = defineValue("Program", {
     resource: method(
       { name: t.string },
       t.bytes,
-      "A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.",
+      "A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.",
       {
-        docs: 'A game keeps its music or pictures in the folder its project is saved\nin and reads them here, wherever the project is copied or shipped: in\nWrench that is the project\'s folder, and an app that ships with the\ndesktop reads its own folder. `name` is relative (`"music/theme.mid"`);\nit cannot leave the folder. A file that is not there aborts with\n`NOT_FOUND`; a program with no project folder (a script, a made app from\nthe Droplets folder) aborts with `NO_RESOURCES`.\n\n```wren\nimport "system/program" for Program\nif (false) {\n  var song = Program.resource("music/theme.mid")\n  System.print(song.bytes.count)\n}\n```',
+        docs: 'A Wrench project can carry a resource inside its own file; a file beside\nthe project is used when that name is not embedded. An app that ships with\nthe desktop can also read a file in its own folder. `name` is relative (`"music/theme.mid"`);\nit cannot leave the folder. A file that is not there aborts with\n`NOT_FOUND`; a program with no project folder (a script, a made app from\nthe Droplets folder) aborts with `NO_RESOURCES`.\n\n```wren\nimport "system/program" for Program\nif (false) {\n  var song = Program.resource("music/theme.mid")\n  System.print(song.bytes.count)\n}\n```',
       },
     ),
     checkResourceName: method(

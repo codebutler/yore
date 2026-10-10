@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Habits
   description: A Timer keeps today current; each row's Checked is a one-way formula over the habit's days, and a streak names a module's static.

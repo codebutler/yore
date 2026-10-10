@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
   parseProject,
+  projectResource,
   serializeProject,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -102,6 +103,7 @@ function sampleOptions(file: string): TestRunOptions {
 test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
+    "20q.wrench",
     "address-book.wrench",
     "analog-clock.wrench",
     "beat-box.wrench",
@@ -1013,6 +1015,77 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("newButton", "Click");
     expect(sample.get("cell0", "text")).toBe("");
     expect(sample.get("banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("20Q", () => {
+  test("embeds the complete source catalogue without showing supported words", () => {
+    const project = loadProject("20q.wrench");
+    const catalogue = JSON.parse(
+      new TextDecoder().decode(projectResource(project, "20q-catalog.json")!),
+    );
+    expect(catalogue.subjects).toHaveLength(8806);
+    expect(catalogue.questions).toHaveLength(24924);
+    expect(catalogue.evidence).toHaveLength(78890);
+    expect(project.forms[0]!.doc.controls.map((control) => control.name)).toEqual([
+      "heading",
+      "intro",
+      "progress",
+      "question",
+      "startButton",
+      "yesButton",
+      "noButton",
+      "unsureButton",
+      "againButton",
+    ]);
+  });
+
+  test("questions narrow the catalogue, a correct guess wins, and Play Again resets", async () => {
+    const project = loadProject("20q.wrench");
+    const data = JSON.parse(new TextDecoder().decode(projectResource(project, "20q-play.json")!));
+    const cat = data.subjects.findIndex(([name]: [string]) => name === "cat");
+    const sample = await run(project);
+    expect(sample.get("yesButton", "visible")).toBe(false);
+    expect(await sample.fire("startButton", "Click")).toBe(0);
+    for (let turn = 0; turn < 20; turn++) {
+      const question = String(sample.get("question", "text"));
+      let button: string;
+      if (question.startsWith("My guess: "))
+        button = question === "My guess: cat. Am I right?" ? "yesButton" : "noButton";
+      else {
+        const row = data.questions.find(([text]: [string]) => text === question);
+        button = row[1].includes(cat)
+          ? "yesButton"
+          : row[2].includes(cat)
+            ? "noButton"
+            : "unsureButton";
+      }
+      expect(await sample.fire(button, "Click")).toBe(0);
+      if (String(sample.get("question", "text")).includes("I got it")) break;
+    }
+    expect(String(sample.get("question", "text"))).toMatch(/I got it in \d+ questions!/);
+    expect(sample.get("againButton", "visible")).toBe(true);
+    expect(sample.get("yesButton", "visible")).toBe(false);
+    expect(await sample.fire("againButton", "Click")).toBe(0);
+    expect(sample.get("progress", "text")).toBe("Question 1 of 20");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("Not sure skips a trait; rejected guesses and the 20-question limit end cleanly", async () => {
+    const sample = await run(loadProject("20q.wrench"));
+    await sample.fire("startButton", "Click");
+    expect(await sample.fire("unsureButton", "Click")).toBe(0);
+    expect(sample.get("progress", "text")).toBe("Question 2 of 20");
+    for (let turn = 1; turn < 20; turn++) {
+      const guessing = String(sample.get("question", "text")).startsWith("My guess: ");
+      expect(await sample.fire(guessing ? "noButton" : "unsureButton", "Click")).toBe(0);
+      if (sample.get("againButton", "visible") === true) break;
+    }
+    expect(sample.get("progress", "text")).toBe("Game over · 20 of 20 questions");
+    expect(sample.get("question", "text")).toBe("You stumped me. I ran out of guesses!");
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

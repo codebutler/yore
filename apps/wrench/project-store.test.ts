@@ -4,6 +4,7 @@ import { addControl } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
   parseProject,
+  projectResource,
   serializeProject,
   STARTUP_MAIN,
   DEFAULT_APP_SPEC,
@@ -12,6 +13,33 @@ import {
 import { MAIN_WINDOW, createProjectStore, designTabId, codeTabId } from "./project-store.ts";
 
 describe("project store", () => {
+  test("editing a form keeps embedded resources in the saved project", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    store.addForm();
+    expect(parseProject(store.serialize()).resources).toEqual([
+      { name: "data.json", base64: "e30=" },
+    ]);
+  });
+
+  test("editing an embedded resource saves its bytes and respects project locks", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    expect(store.setResource("data.json", new TextEncoder().encode('{"word":"café"}'))).toBeNull();
+    const saved = parseProject(store.serialize());
+    expect(new TextDecoder().decode(projectResource(saved, "data.json")!)).toBe('{"word":"café"}');
+    expect(store.setResource("missing.json", new Uint8Array())).toContain("no resource");
+    store.running.set(true);
+    expect(store.setResource("data.json", new Uint8Array())).toContain("running");
+    store.running.set(false);
+    store.readOnly.set(true);
+    expect(store.setResource("data.json", new Uint8Array())).toContain("read only");
+  });
+
   test("starts on the startup form's designer; the panels follow the active form", () => {
     const store = createProjectStore(blankProject());
     expect(store.tabs.get().map((t) => t.id)).toEqual(["design:f_1"]);

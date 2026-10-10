@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Greeter
   description: "A built-in made app the tests ship: one form that says hello."

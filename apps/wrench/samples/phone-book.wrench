@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Phone Book
   description: Imports the Contacts library and shows its address book.

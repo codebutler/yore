@@ -227,6 +227,8 @@ export interface ProjectStore {
     params?: readonly string[],
   ): Caret | null;
   setInfo(info: Partial<ProjectInfo>): void;
+  /** Replace an embedded resource's bytes and save them with the project. */
+  setResource(name: string, bytes: Uint8Array): string | null;
 
   /** True while a Run is live: forms and the project's shape are locked;
    *  code (forms' and modules') stays editable for Edit and Continue. */
@@ -270,6 +272,7 @@ export function createProjectStore(
   const userControlEntries = computed(() => entries.get().filter((e) => e.kind === "usercontrol"));
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
   const records = signal<readonly RecordUnit[]>(initial.records);
+  const resources = signal<ProjectDoc["resources"]>(initial.resources);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
   const lastForm = signal<string>(initial.forms[0]?.id ?? "");
@@ -367,6 +370,7 @@ export function createProjectStore(
       modules: modules.get(),
       userControls: assembledUserControls(),
       records: records.get(),
+      ...(resources.get()?.length ? { resources: resources.get() } : {}),
     };
   }
   // Reads every form store's document, so it follows each commit.
@@ -528,6 +532,7 @@ export function createProjectStore(
         lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
       records.set(next.records);
+      resources.set(next.resources);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
     } finally {
@@ -550,6 +555,7 @@ export function createProjectStore(
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
     records.set(next.records);
+    resources.set(next.resources);
     info.set(next.project);
     emit();
   }
@@ -765,6 +771,26 @@ export function createProjectStore(
       const next = setProjectInfo(current, change);
       if (next !== current) editProject(next);
     },
+    setResource(name, bytes) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change a resource.";
+      const current = untrack(assemble);
+      const resources = current.resources;
+      if (!resources?.some((resource) => resource.name === name))
+        return `There is no resource named ${name}.`;
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 32768)
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+      const base64 = btoa(binary);
+      if (resources.find((resource) => resource.name === name)?.base64 === base64) return null;
+      editProject({
+        ...current,
+        resources: resources.map((resource) =>
+          resource.name === name ? { name, base64 } : resource,
+        ),
+      });
+      return null;
+    },
 
     running: {
       get: () => runningFlag.get(),
@@ -802,6 +828,7 @@ export function createProjectStore(
       for (const id of before.keys()) if (!designed.some((f) => f.id === id)) dropStore(id);
       entries.set(kept);
       modules.set(next.modules);
+      resources.set(next.resources);
       info.set(next.project);
       const units = new Set([...designed.map((f) => f.id), ...next.modules.map((m) => m.id)]);
       const left = tabs.get().filter((t) => units.has(t.unit));

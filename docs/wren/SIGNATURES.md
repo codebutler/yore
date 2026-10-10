@@ -6945,7 +6945,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
-- `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+- `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
 - `static checkResourceName(_)` → `system/program.Program.checkResourceName` — `checkResourceName(name as String) as String`. A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.

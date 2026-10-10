@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Chat Room
   description: "A YoreNet chat room — Rooms.join, a channel, who comes and goes."

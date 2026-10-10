@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Serpent
   description: "A game on the whole desktop: steer with the arrow keys, eat, grow. Escape leaves."

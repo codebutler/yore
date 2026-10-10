@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Twin
   description: "One project, two apps: a game on the desktop and the same game in a window."

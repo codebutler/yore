@@ -74,6 +74,7 @@ import {
   STARTUP_MAIN,
   appSpecRecord,
   parseAppSpec,
+  parseProjectResources,
   sameAppSpec,
   type ModuleDoc,
   type ProjectDoc,
@@ -463,6 +464,8 @@ export function writeProject(
     // The app block is one value (last writer wins), as its text.
     if (!prev || !sameAppSpec(prev.project.app, next.project.app))
       r.info.set("app", JSON.stringify(appSpecRecord(next.project.app)));
+    if (!prev || prev.resources !== next.resources)
+      r.info.set("resources", JSON.stringify(next.resources ?? []));
 
     const forms = new Map((prev?.forms ?? []).map((f) => [f.id, f.doc]));
     for (const f of next.forms) {
@@ -642,7 +645,17 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     icon: text("icon"),
     app: parseAppSpec(text("app") ? JSON.parse(text("app")) : null),
   };
-  return { version: PROJECT_VERSION, project, forms, modules, userControls, records };
+  const resourcesText = text("resources");
+  const resources = parseProjectResources(resourcesText ? JSON.parse(resourcesText) : []);
+  return {
+    version: PROJECT_VERSION,
+    project,
+    forms,
+    modules,
+    userControls,
+    records,
+    ...(resources.length ? { resources } : {}),
+  };
 }
 
 // ── Merge repairs ───────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Sketchbook
   description: "A document app for drawings: a pencil and a fill on a page you resize by its handles, shared stroke by stroke, exported as SVG."

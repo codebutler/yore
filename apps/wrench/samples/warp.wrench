@@ -1,4 +1,4 @@
-version: 9
+version: 10
 project:
   name: Warp
   description: "A screensaver: stars stream out of the middle of the screen, snapped to the desktop's grid."

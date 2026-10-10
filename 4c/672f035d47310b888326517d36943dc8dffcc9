@@ -1,0 +1,28 @@
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_ea33f35a888f64::t_d3ace44412d575 74,194,243
+apps/buzz/index.ts
+  s_ea33f35a888f64::t_d3ace44412d575 312-313
+sdk/system/windows/toolkit-app.ts
+  s_ea33f35a888f64::t_d3ace44412d575 286
+sdk/system/windows/internal/window-mount-contract.ts
+  s_ea33f35a888f64::t_d3ace44412d575 47-48
+sdk/system/windows/internal/window-placement.ts
+  s_ea33f35a888f64::t_d3ace44412d575 119,123
+  s_ea33f35a888f64::t_aa3594091ec4ba 120-122,124-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c672f035d47310b888326517d36943dc8dffcc9",
+  "prompts": {},
+  "sessions": {
+    "s_ea33f35a888f64": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1276f-d270-7b22-be4f-6096b4b72e3f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

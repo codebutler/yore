@@ -1,0 +1,193 @@
+apps/wrench/samples/signature.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+docs/wren/declarations/system/program.wren
+  s_7d2528f09b2cae::t_20ca7735ae9e92 37-38
+apps/wrench/samples/hashtag-wall.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/reaction-test.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/booking.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/sketch-pad.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/wren/runtime/runtime.ts
+  s_7d2528f09b2cae::t_49e5bd19c69776 265,2310,2320-2327
+apps/wrench/samples/countdown.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/ledger.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/star-rating.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/warp.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+test-fixtures/built-in-app/greeter.wrench
+  s_7d2528f09b2cae::t_8bcb2ad99d35e8 1
+apps/wrench/samples/card-file.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/flashcards.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/collab-model.ts
+  s_7d2528f09b2cae::t_cf038490059c5b 650-658
+  s_7d2528f09b2cae::t_732282dbc533e1 77,467-468,648-649
+apps/wrench/samples/drag-and-drop.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/beat-box.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/wren/runtime/test-run.ts
+  s_7d2528f09b2cae::t_49e5bd19c69776 90,831,834-835
+  s_7d2528f09b2cae::t_f7a554ea82654f 836
+apps/wrench/samples/jotter.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/print-demo.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+test-fixtures/built-in-app/twins.wrench
+  s_7d2528f09b2cae::t_8bcb2ad99d35e8 1
+apps/wrench/samples/shopping-list.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+docs/wren/SIGNATURES.md
+  s_7d2528f09b2cae::t_20ca7735ae9e92 6948
+apps/wrench/samples/tic-tac-toe.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/project-store.test.ts
+  s_7d2528f09b2cae::t_b5be72b9804bdb 34
+  s_7d2528f09b2cae::t_ee5719082b72eb 16-26
+  s_7d2528f09b2cae::t_6b3f776038fd53 7
+  s_7d2528f09b2cae::t_8e58f9d7fe850e 27-33,35-42
+apps/wrench/samples/chat-room.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/rolodex.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/phone-book.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/sticky-notes.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/20q-DATA.md
+  s_7d2528f09b2cae::t_ea5096bca5d7f5 12,17-18
+  s_7d2528f09b2cae::t_842f969c273238 1-11,13-16
+apps/wrench/samples/serpent.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/wren/generated/system/program/Program.ts
+  s_7d2528f09b2cae::t_20ca7735ae9e92 33,35
+apps/wrench/samples/bouncer.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/bouncing-shapes.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/note-to-self.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/20q.wrench
+  s_7d2528f09b2cae::t_00b0361acedb2b 125-126,130-139,158,160,167-168,171,174,176-184,186,188-206,213,219-225,229,231,241,247-249
+  s_7d2528f09b2cae::t_18ccdb4293172f 226
+  s_7d2528f09b2cae::t_5f3d8b1ced3247 261,263,265
+  s_7d2528f09b2cae::t_05729798d070e8 3,10,27
+  s_7d2528f09b2cae::t_bd85431d4eaaf9 262,264
+  s_7d2528f09b2cae::t_a68e2b443f4ecf 20
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+  s_7d2528f09b2cae::t_0a6219d112d472 4,12,38,43,46,53,56,64,67,77,80,89,92,101,104,113,116
+  s_7d2528f09b2cae::t_3315ffdd01247e 2,5-9,11,13-19,21-26,28-37,39-42,44-45,47-52,54-55,57-63,65-66,68-76,78-79,81-88,90-91,93-100,102-103,105-112,114-115,117-124,127-129,140-157,159,161-166,169-170,172-173,175,185,187,207-212,214-218,227-228,230,232-240,242-246,250-260
+apps/wrench/samples/sketchbook.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+blog/2026-10-10-twenty-questions-in-one-file.md
+  s_7d2528f09b2cae::t_64e22bd21ec4e5 1-43
+apps/wrench/samples/hello.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/project-store.ts
+  s_7d2528f09b2cae::t_07051ec2c9b062 778-779,785,788
+  s_7d2528f09b2cae::t_affdd28a85596a 230-231,774-777,780-784,786-787,789-792
+  s_7d2528f09b2cae::t_670ca902674314 275,373,535,558,831
+  s_7d2528f09b2cae::t_d110274ef1532f 793
+scripts/build-wrench-20q-catalog.py
+  s_7d2528f09b2cae::t_6fab6be026cbe7 108,110
+  s_7d2528f09b2cae::t_b843de05fa3a96 1-8,10-43,47-69,71-100,102-104,112-119
+  s_7d2528f09b2cae::t_ea5096bca5d7f5 9,44-46,70,101,105-107,109,111
+apps/wrench/samples/bill-splitter.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/stopwatch.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/sample-catalog.ts
+  s_7d2528f09b2cae::t_71182c36c8b67e 158-159,161-162
+  s_7d2528f09b2cae::t_4e758fef969d2c 160
+  s_7d2528f09b2cae::t_6a9ca44c409017 157
+apps/wrench/samples/memo.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/habits.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/oscilloscope.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/collab-sync.test.ts
+  s_7d2528f09b2cae::t_b38b179043d5b3 469-478
+apps/wrench/samples/poster.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples.test.ts
+  s_7d2528f09b2cae::t_71182c36c8b67e 106
+  s_7d2528f09b2cae::t_4c9f4cf4417cce 1022,1044,1049-1052,1065-1070,1072-1079,1081,1083-1092
+  s_7d2528f09b2cae::t_6fab6be026cbe7 12,1045-1048,1053-1064,1071,1080
+  s_7d2528f09b2cae::t_4e758fef969d2c 1023-1043
+  s_7d2528f09b2cae::t_18ccdb4293172f 1082
+apps/wrench/samples/contacts-library.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/address-book.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/review-controls.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/wren/runtime/project-model.ts
+  s_7d2528f09b2cae::t_5fa8270eba9545 576-583,586-593,1123
+  s_7d2528f09b2cae::t_670ca902674314 1292-1295,1299-1300,1306-1307,1310
+  s_7d2528f09b2cae::t_cf038490059c5b 564-566,584-585,1077-1079,1208-1215,1296-1298
+  s_7d2528f09b2cae::t_ee2761d1ab8f3b 6,32-34,85,555-563,567-575,599,1120
+  s_7d2528f09b2cae::t_b3517680b9abda 1216
+apps/wrench/samples/analog-clock.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/shelf.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/view.ts
+  s_7d2528f09b2cae::t_3bcf1cb9f94082 3987,3991,3994,4001,4009-4012,4014-4015,4019-4023
+  s_7d2528f09b2cae::t_85aa2f6ac9d705 3995-4000
+  s_7d2528f09b2cae::t_02f971ac47bfcc 3817,3925-3940,4042
+  s_7d2528f09b2cae::t_50f4c527b9b478 46,136,3980-3986,3988-3990,3992-3993,4002-4008,4013,4016-4018,4024-4025,4052,4097-4099
+apps/wrench/samples/resizable-notes.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/todo-form.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/todo-code.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/buzz-lounge.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/dinner-review.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/minesweeper.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/desk-setup.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/system/program.ts
+  s_7d2528f09b2cae::t_3908b7fadc2106 70,72-74
+apps/wrench/samples/life.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+sdk/wren/runtime/project-model.test.ts
+  s_7d2528f09b2cae::t_4ba85a65fba702 197
+  s_7d2528f09b2cae::t_ee5719082b72eb 25,73-83
+  s_7d2528f09b2cae::t_f92ff108d7607d 84-85
+sdk/wren/runtime/resources.test.ts
+  s_7d2528f09b2cae::t_f71f2dfa20b758 37-50
+apps/wrench/samples/front-porch.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+apps/wrench/samples/glyph-finder.wrench
+  s_7d2528f09b2cae::t_8636d65c7922bc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed2ef386f1bb4d5cc52fdeb787193b8cb8333375",
+  "prompts": {},
+  "sessions": {
+    "s_7d2528f09b2cae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12575-c49b-7270-aa80-fffa9588fd34",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

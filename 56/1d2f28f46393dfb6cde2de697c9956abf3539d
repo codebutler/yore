@@ -1,0 +1,26 @@
+.github/workflows/regenerate-wren-bindings.yml
+  s_e2b60a0942d6dd::t_0cf3abc718536f 32-36
+sdk/system/files/internal/changes.test.ts
+  s_e2b60a0942d6dd::t_728e31cfffd127 28-30
+.claude/rules/ci-workflows.md
+  s_e2b60a0942d6dd::t_f460bc9f91b14b 183-184
+  s_e2b60a0942d6dd::t_7790dfbeed6305 82-87
+.github/workflows/ci.yml
+  s_e2b60a0942d6dd::t_7790dfbeed6305 84-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "561d2f28f46393dfb6cde2de697c9956abf3539d",
+  "prompts": {},
+  "sessions": {
+    "s_e2b60a0942d6dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1265f-dc99-78a1-a72c-2f9b72142a8b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

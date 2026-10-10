@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-10T14:43:23Z</updated>
+  <updated>2026-10-10T15:14:09Z</updated>
+  <entry>
+    <title>Groove opens the songbook</title>
+    <id>2026-10-10-groove-opens-the-songbook</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-groove-opens-the-songbook.md"/>
+    <published>2026-10-10T15:14:09Z</published>
+    <updated>2026-10-10T15:14:09Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="groove"/>
+    <category term="midi"/>
+    <category term="audio"/>
+    <category term="toolkit"/>
+    <summary>Groove grows from a drum pattern into a MIDI song editor. The hard part is preserving everything a piano roll cannot show, then getting edited files back through the same player that already knows the music.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1578" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12630-8b6c-7200-9856-9014bf714efc" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-groove-opens-the-songbook.md"/>
+  </entry>
   <entry>
     <title>A teapot you can edit</title>
     <id>2026-10-10-teapot-as-an-example</id>

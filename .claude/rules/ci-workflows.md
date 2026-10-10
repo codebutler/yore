@@ -79,6 +79,12 @@ reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
 
+The heavy `checks` jobs across PRs and `main` use a job-level concurrency
+group with `queue: max`. This runs one at a time on the shared Lima host
+without canceling other PRs waiting for a check; the separate format job can
+still report quickly. Workflow-level per-PR concurrency continues to cancel
+superseded commits.
+
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
 targeting `xs`; each finishes in under a minute of real work, but every
@@ -174,7 +180,8 @@ The catalog-only follow-up push is excluded from `ci.yml` and `e2e.yml` by
 their `push.paths-ignore` filters. A push that changes source alongside a
 catalog still runs CI (and the E2E path gate on main); PR checks still run
 through `pull_request_target`. Production deployment continues to publish
-the regenerated catalogs.
+the regenerated catalogs. `regenerate-wren-bindings.yml` also skips that
+catalog-only push because neither derived file can change Wren bindings.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are

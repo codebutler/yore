@@ -1,0 +1,19 @@
+sdk/gui/internal/editor-search-task.test.ts
+  s_af7b2583c10af5::t_474da89f1e35d1 29-31,39-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7557c876966be0585b1961c515fb6321f1cbc29",
+  "prompts": {},
+  "sessions": {
+    "s_af7b2583c10af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1261c-8471-7c62-930f-e6a712675fe1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

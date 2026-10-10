@@ -107,6 +107,7 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+// This CPU-rendered catalog pass exceeded 60 seconds on the xs CI runner, even on main.
 test("desktop menu launches the full catalog and taskbar switches, hides and restores real windows", async () => {
   const width = 1024;
   const height = 720;
@@ -481,4 +482,4 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     host.dispose();
     await vfs.dispose();
   }
-}, 60000);
+}, 120000);

@@ -1,0 +1,67 @@
+sdk/platform/renderer/dom/rich-text.ts
+  s_d1df4a5710a29f::t_02d1004b493b26 1939,1942-1945
+  s_d1df4a5710a29f::t_3d2081c211f8c3 89,1927-1928,1930-1932,1936-1938,1940-1941
+  s_d1df4a5710a29f::t_2b4eb185f03403 1479
+apps/surf/store.ts
+  s_d1df4a5710a29f::t_1fb8065cc371b3 12
+  s_d1df4a5710a29f::t_2b4eb185f03403 6-11,13-14
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d1df4a5710a29f::t_add6e6dc381555 4271-4275,4279-4286,4289-4291
+  s_d1df4a5710a29f::t_02d1004b493b26 4276-4278
+apps/surf/address.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 1-60
+sdk/system/files/internal/file-opener.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 15,273-274
+apps/wine/wine-worker-shell.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 37,1182
+apps/surf/tab-view.ts
+  s_d1df4a5710a29f::t_ffcaa521b247c2 41,51,223-224,230,250,439
+apps/surf/view.ts
+  s_d1df4a5710a29f::t_54501fad8b2ee2 122,198,203,219-220
+  s_d1df4a5710a29f::t_2cd2224fa69f8f 190-194
+  s_d1df4a5710a29f::t_ffcaa521b247c2 205-209,222
+blog/2026-10-10-surf-addresses-stay-in-yore.md
+  s_d1df4a5710a29f::t_961552ed6403e2 35-38
+  s_d1df4a5710a29f::t_ffcaa521b247c2 54-55
+  s_d1df4a5710a29f::t_54501fad8b2ee2 49
+  s_d1df4a5710a29f::t_526bc60a790e31 1-32,39-48,50-53,56-59
+  s_d1df4a5710a29f::t_edfb126fc9d70e 33-34
+apps/surf/help.md
+  s_d1df4a5710a29f::t_2b4eb185f03403 20-22
+  s_d1df4a5710a29f::t_8a39a8dfc23a7c 23
+  s_d1df4a5710a29f::t_ffcaa521b247c2 17
+apps/surf/address.test.ts
+  s_d1df4a5710a29f::t_003109325ae50a 1-52
+sdk/system/urls.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 155-156
+apps/surf/manifest.ts
+  s_d1df4a5710a29f::t_2b4eb185f03403 11
+  s_d1df4a5710a29f::t_ffcaa521b247c2 24
+  s_d1df4a5710a29f::t_b3ef80dc487c5f 10
+apps/surf/tab-view.test.ts
+  s_5b3f7e31ea324f::t_663bb6b8f3c4b7 67-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "775a85ac5c5d06a990b6790bc453bec64d318ae1",
+  "prompts": {},
+  "sessions": {
+    "s_5b3f7e31ea324f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12625-bffb-7790-b3da-eed4539c4eb1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d1df4a5710a29f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12621-2d72-7df2-9232-ff152446f2f2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

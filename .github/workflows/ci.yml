@@ -81,6 +81,14 @@ jobs:
   checks:
     name: check (checks, xs)
     runs-on: [self-hosted, linux, ARM64, lima]
+    # Several of these jobs running at once share the Lima host's CPUs. Under
+    # that load typecheck and tests balloon from minutes to 15+ minutes and
+    # otherwise healthy tests time out. Queue every checks job, including
+    # post-merge main runs, rather than oversubscribing the host. The workflow
+    # concurrency above still cancels superseded runs of the same PR.
+    concurrency:
+      group: ci-checks-lima
+      queue: max
     steps:
       - uses: actions/checkout@v4.2.2
         with:

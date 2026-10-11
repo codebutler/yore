@@ -1,0 +1,34 @@
+sdk/platform/renderer/skia-icons.ts
+  s_0cccf66a5ef1a1::t_edcda04b0dcc74 171-175
+  s_0cccf66a5ef1a1::t_b7efb836567aa3 176
+sdk/platform/renderer/icon-commands.test.mjs
+  s_0cccf66a5ef1a1::t_99d09e5d86bb7e 41-50
+  s_0cccf66a5ef1a1::t_edcda04b0dcc74 13-21,27-35
+  s_0cccf66a5ef1a1::t_15f72060f5d934 1-12,22-26,36-37
+  s_0cccf66a5ef1a1::t_c91cf34c834fec 38-40,51-52
+sdk/platform/renderer/icon-commands.mjs
+  s_0cccf66a5ef1a1::t_0c61b72f8b13a4 68
+  s_0cccf66a5ef1a1::t_fad56f98984ac5 35,37-45,48-67,69-81,94-96,98-103
+  s_0cccf66a5ef1a1::t_8c380376aaa65b 36,46-47,83-90,93,97
+sdk/platform/renderer/dom/pro-icon-canvases.ts
+  s_0cccf66a5ef1a1::t_8c380376aaa65b 99
+  s_0cccf66a5ef1a1::t_b7efb836567aa3 98
+sdk/platform/renderer/icon-commands.d.mts
+  s_0cccf66a5ef1a1::t_8c380376aaa65b 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "82a3023e744c4bcb90d8aeb2e721b1a6c9302356",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

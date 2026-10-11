@@ -64,19 +64,37 @@ test("outgoing NVT newlines and IAC escaping; binary preserves CR", async () => 
   ).toBe("[97, 13, 10, 98, 13, 10, 255, 255]\n[97, 13]\nfalse");
 });
 
-test("ten distinct favorites with valid ports", async () => {
-  expect(
-    await run(`
-    var favorites = Favorites.all
-    System.print(favorites.count)
-    var seen = {}
-    for (f in favorites) {
-      var key = f["host"] + ":" + f["port"].toString
-      if (seen[key] == true || f["port"] < 1 || f["port"] > 65535) Fiber.abort(key)
-      seen[key] = true
-    }
-  `),
-  ).toBe("10");
+test("ten distinct Favorite records are supplied by the Store's default data", async () => {
+  const { startTestRun } = await import("../../sdk/wren/runtime/test-run.ts");
+  const sample = await startTestRun({
+    ...project,
+    project: { ...project.project, startup: "f_connect" },
+  });
+  try {
+    expect(
+      project.records
+        .find((record) => record.name === "Favorite")
+        ?.fields.map((field) => field.name),
+    ).toEqual(["name", "host", "port", "description"]);
+    expect(project.modules.some((module) => module.name === "Favorites")).toBe(false);
+    expect(
+      await sample.vm.interpret(`
+      var favorites = Forms.Connect.favoriteStore.items.value
+      System.print(favorites.count)
+      var seen = {}
+      for (f in favorites) {
+        if (!(f is Favorite)) Fiber.abort("not a Favorite record")
+        var key = f.host.value + ":" + f.port.value.toString
+        if (seen[key] == true || f.port.value < 1 || f.port.value > 65535) Fiber.abort(key)
+        seen[key] = true
+      }
+    `),
+    ).toBe(0);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.vm.output().trim()).toBe("10");
+  } finally {
+    sample.vm.dispose();
+  }
 });
 
 test("local editing handles split CRLF, Unicode backspace, arrows, and Ctrl-C", async () => {
@@ -117,5 +135,41 @@ test("Connect form selects favorites, validates host/port and cancels", async ()
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     sample.vm.dispose();
+  }
+});
+
+test("editing Store default data changes the dialog, including an empty favorites list", async () => {
+  const { startTestRun } = await import("../../sdk/wren/runtime/test-run.ts");
+  for (const rows of [
+    [{ name: "Custom favorite", host: "example.org", port: 2323, description: "My server" }],
+    [],
+  ]) {
+    const edited = {
+      ...project,
+      project: { ...project.project, startup: "f_connect" },
+      forms: project.forms.map((form) =>
+        form.id !== "f_connect"
+          ? form
+          : {
+              ...form,
+              doc: {
+                ...form.doc,
+                tray: form.doc.tray.map((item) => ({
+                  ...item,
+                  props: { ...item.props, initial: JSON.stringify(rows) },
+                })),
+              },
+            },
+      ),
+    };
+    const sample = await startTestRun(edited);
+    try {
+      expect(sample.get("Connect.favorites", "options")).toBe(rows.length ? "Custom favorite" : "");
+      expect(sample.get("Connect.host", "value")).toBe(rows.length ? "example.org" : "");
+      expect(sample.get("Connect.port", "value")).toBe(rows.length ? "2323" : "23");
+      expect(sample.vm.errors()).toEqual([]);
+    } finally {
+      sample.vm.dispose();
+    }
   }
 });

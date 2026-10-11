@@ -4,7 +4,7 @@ Each endpoint below accepted a TCP connection and returned bytes on **2026-10-10
 This is a point-in-time greeting check, not a guarantee of uptime or a completed
 login/game. The example uses the desktop's Internet uplink; a relay may restrict
 ports even when the destination itself is up. Favorites are editable in the
-project's `Favorites` module; the Connect form also accepts arbitrary hosts.
+Connect form's `favoriteStore` component via **Edit Default Data…**; the Connect form also accepts arbitrary hosts.
 
 | Favorite | Host | Port | Reference |
 | --- | --- | --- | --- |

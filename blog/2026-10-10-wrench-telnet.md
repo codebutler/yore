@@ -13,7 +13,9 @@ example, the useful milestone was typing `help` into Telehack and seeing the
 remote server answer.
 
 The new Telnet example lives entirely in a Wrench project: two forms, a small
-protocol module, and a favorites module. The main form uses TerminalSurface and
+protocol module, and a `Favorite` record. The Connect form's `favoriteStore`
+component supplies all ten entries through Wrench's built-in Default Data
+editor, so destinations can be edited as record fields rather than Wren code. The main form uses TerminalSurface and
 Socket. The Connect form lists ten destinations and lets the user edit the host
 and port before dialing.
 

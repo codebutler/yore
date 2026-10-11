@@ -297,20 +297,28 @@ forms:
         props:
           text: Cancel
           cancel: true
+    tray:
+      - id: t_favorites
+        kind: Store
+        name: favoriteStore
+        of: Favorite
+        props:
+          initial: "[{\"name\":\"Telehack\",\"host\":\"telehack.com\",\"port\":23,\"description\":\"Explore a simulated early internet; try help, games, or starwars.\"},{\"name\":\"Star Wars\",\"host\":\"towel.blinkenlights.nl\",\"port\":23,\"description\":\"Sit back and watch Star Wars animated in ASCII.\"},{\"name\":\"NetHack\",\"host\":\"nethack.alt.org\",\"port\":23,\"description\":\"Explore a dungeon, or watch other adventurers play.\"},{\"name\":\"Aardwolf\",\"host\":\"aardwolf.org\",\"port\":4000,\"description\":\"A colorful fantasy MUD with quests and a large world.\"},{\"name\":\"Discworld\",\"host\":\"discworld.starturtle.net\",\"port\":4242,\"description\":\"Wander Ankh-Morpork and the Discworld.\"},{\"name\":\"FICS Chess\",\"host\":\"freechess.org\",\"port\":5000,\"description\":\"Play or observe chess; enter guest to look around.\"},{\"name\":\"BatMUD\",\"host\":\"bat.org\",\"port\":23,\"description\":\"A sprawling multiplayer fantasy world, online since 1990.\"},{\"name\":\"Alter Aeon\",\"host\":\"alteraeon.com\",\"port\":3000,\"description\":\"A text RPG with six classes and a guided introduction.\"},{\"name\":\"MTrek\",\"host\":\"mtrek.com\",\"port\":1701,\"description\":\"Command a starship in a real-time Star Trek battle game.\"},{\"name\":\"Dock Sud BBS\",\"host\":\"bbs.docksud.com.ar\",\"port\":23,\"description\":\"An Argentine bulletin board with messages and door games.\"}]"
     menus: []
     code: |
       import "gui/form" for Form
 
       class Connect is Form {
         formLoad(e) {
-          _favorites = Favorites.all
-          favorites.options = _favorites.map {|f| f["name"] }.toList
-          var index = 0
+          // Edit the Store component's Default Data to change these destinations.
+          _favorites = favoriteStore.items.value
+          favorites.options = _favorites.map {|f| f.name.value }.toList
+          var index = _favorites.count > 0 ? 0 : null
           if (e.arg != null) {
             index = null
             for (i in 0..._favorites.count) {
               var f = _favorites[i]
-              if (f["host"] == e.arg["host"] && f["port"] == e.arg["port"]) index = i
+              if (f.host.value == e.arg["host"] && f.port.value == e.arg["port"]) index = i
             }
           }
           favorites.selectedIndex = index
@@ -326,9 +334,9 @@ forms:
           var i = favorites.selectedIndex
           if (i == null) return
           var target = _favorites[i]
-          host.value = target["host"]
-          port.value = target["port"].toString
-          detail.text = target["description"]
+          host.value = target.host.value
+          port.value = target.port.value.toString
+          detail.text = target.description.value
           error.text = ""
         }
 
@@ -497,74 +505,17 @@ modules:
           return {"send": sent.join(), "echo": echo.join()}
         }
       }
-  - id: m_favorites
-    name: Favorites
-    code: |
-      // Public endpoints greeted a TCP connection on 2026-10-10.
-      // See telnet-FAVORITES.md for sources and the scope of the check.
-      class Favorites {
-        static all {
-          return [
-            {
-              "name": "Telehack",
-              "host": "telehack.com",
-              "port": 23,
-              "description": "Explore a simulated early internet; try help, games, or starwars."
-            },
-            {
-              "name": "Star Wars",
-              "host": "towel.blinkenlights.nl",
-              "port": 23,
-              "description": "Sit back and watch Star Wars animated in ASCII."
-            },
-            {
-              "name": "NetHack",
-              "host": "nethack.alt.org",
-              "port": 23,
-              "description": "Explore a dungeon, or watch other adventurers play."
-            },
-            {
-              "name": "Aardwolf",
-              "host": "aardwolf.org",
-              "port": 4000,
-              "description": "A colorful fantasy MUD with quests and a large world."
-            },
-            {
-              "name": "Discworld",
-              "host": "discworld.starturtle.net",
-              "port": 4242,
-              "description": "Wander Ankh-Morpork and the Discworld."
-            },
-            {
-              "name": "FICS Chess",
-              "host": "freechess.org",
-              "port": 5000,
-              "description": "Play or observe chess; enter guest to look around."
-            },
-            {
-              "name": "BatMUD",
-              "host": "bat.org",
-              "port": 23,
-              "description": "A sprawling multiplayer fantasy world, online since 1990."
-            },
-            {
-              "name": "Alter Aeon",
-              "host": "alteraeon.com",
-              "port": 3000,
-              "description": "A text RPG with six classes and a guided introduction."
-            },
-            {
-              "name": "MTrek",
-              "host": "mtrek.com",
-              "port": 1701,
-              "description": "Command a starship in a real-time Star Trek battle game."
-            },
-            {
-              "name": "Dock Sud BBS",
-              "host": "bbs.docksud.com.ar",
-              "port": 23,
-              "description": "An Argentine bulletin board with messages and door games."
-            }
-          ]
-        }
-      }
+records:
+  - id: r_favorite
+    name: Favorite
+    fields:
+      - name: name
+        type: String
+      - name: host
+        type: String
+      - name: port
+        type: Num
+        default: "23"
+      - name: description
+        type: String
+        default: "\"\""

@@ -1,0 +1,128 @@
+sdk/platform/desktop-obstacles.ts
+  s_09ecf671428318::t_2848bcae009e7d 2
+apps/invaders/manifest.ts
+  s_09ecf671428318::t_069bd6db4acfa8 2,8
+sdk/platform/renderer/dom/styles/boot-session.css
+  s_09ecf671428318::t_ffeacec00574c4 8
+shell/desktop/index.ts
+  s_09ecf671428318::t_ffeacec00574c4 599,611
+sdk/system/urls.ts
+  s_09ecf671428318::t_12db6368683447 38
+sdk/wren/generated/system/scripting/apps/AppInfo.ts
+  s_09ecf671428318::t_b89acb630c4f1d 23
+sdk/wren/app-dispatch.test.ts
+  s_09ecf671428318::t_870f7e324da1a7 262,264,275-276,281
+shell/built-in-apps.ts
+  s_09ecf671428318::t_94157f2579fb16 19,22-23
+apps/arkanoid/manifest.ts
+  s_09ecf671428318::t_069bd6db4acfa8 2,8
+apps/turing/index.ts
+  s_09ecf671428318::t_af74af007af94f 15
+sdk/wren/runtime/made-app.test.ts
+  s_09ecf671428318::t_be3f8f4323a995 215-216,219-220,224,251-253
+sdk/lib/toy-shell.ts
+  s_09ecf671428318::t_2ede847a55a66f 166,168,179,181
+apps/mines/manifest.ts
+  s_09ecf671428318::t_069bd6db4acfa8 2,8
+sdk/wren/app-dispatch.ts
+  s_09ecf671428318::t_12db6368683447 119-120
+sdk/wren/generated/system/files/FileEntry.ts
+  s_09ecf671428318::t_b89acb630c4f1d 53
+shell/desktop/surface.ts
+  s_09ecf671428318::t_2848bcae009e7d 245
+blog/2026-10-11-games-are-windowed-apps.md
+  s_09ecf671428318::t_194e34ac068c41 14-15,24
+  s_09ecf671428318::t_31bbbda775ed40 1-13,16-23,25-26
+shell/taskbar/start-menu-instance.ts
+  s_09ecf671428318::t_1b3289b5ef34cf 391
+sdk/system/scripting/apps.ts
+  s_09ecf671428318::t_12db6368683447 67
+apps/wrench/index.ts
+  s_09ecf671428318::t_7f30774fabe6a5 1788
+apps/help/content.ts
+  s_09ecf671428318::t_6a3a5634a3be5f 39-40,74,87
+apps/chomp/manifest.ts
+  s_09ecf671428318::t_069bd6db4acfa8 2,8
+sdk/wren/runtime/project-model.ts
+  s_09ecf671428318::t_b680e2c7d75a63 498-499
+  s_09ecf671428318::t_af74af007af94f 127-129,131,163
+sdk/wren/runtime/runtime.ts
+  s_09ecf671428318::t_a2b91d1febcbe8 440,442
+  s_09ecf671428318::t_b680e2c7d75a63 1676-1677,1681
+sdk/system/files/internal/file-opener.ts
+  s_09ecf671428318::t_12db6368683447 162
+apps/help/content.test.ts
+  s_09ecf671428318::t_6a3a5634a3be5f 22,28,38,43
+docs/wren/SIGNATURES.md
+  s_09ecf671428318::t_b89acb630c4f1d 6374,6474,7036
+sdk/wren/runtime/made-app.ts
+  s_09ecf671428318::t_b680e2c7d75a63 218,228,522
+  s_09ecf671428318::t_a2b91d1febcbe8 292
+sdk/wren/droplets.ts
+  s_09ecf671428318::t_a2b91d1febcbe8 312
+test-fixtures/built-in-app/twins.wrench
+  s_09ecf671428318::t_a674e750759bcf 4,10
+shell/built-in-apps.test.ts
+  s_09ecf671428318::t_be3f8f4323a995 44-45,59
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_09ecf671428318::t_03c659f045223f 2,26,30,33,58,67,74,77
+sdk/platform/z-bands.ts
+  s_09ecf671428318::t_ffeacec00574c4 12
+sdk/system/apps/internal/app-runtime.ts
+  s_09ecf671428318::t_a2b91d1febcbe8 250,1470,1538
+  s_09ecf671428318::t_94157f2579fb16 277,1576,1578,1589,1591
+apps/wrench/help.md
+  s_09ecf671428318::t_6d981fc776eeb3 1688-1691
+sdk/wren/runtime/project-model.test.ts
+  s_09ecf671428318::t_a674e750759bcf 237,239-240,243,245,259,301
+  s_09ecf671428318::t_7f30774fabe6a5 220,224-226
+sdk/platform/input.ts
+  s_09ecf671428318::t_12db6368683447 361-362
+sdk/system/awareness/internal/game-activity.ts
+  s_09ecf671428318::t_2848bcae009e7d 21
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_09ecf671428318::t_2848bcae009e7d 1
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_09ecf671428318::t_be3f8f4323a995 213-214,228-230
+sdk/system/awareness/internal/game-activity.test.ts
+  s_09ecf671428318::t_0438d770cef672 26
+docs/wren/declarations/system/scripting/apps.wren
+  s_09ecf671428318::t_b89acb630c4f1d 77
+docs/wren/declarations/system/files.wren
+  s_09ecf671428318::t_b89acb630c4f1d 415,645
+sdk/system/files/internal/entries.ts
+  s_09ecf671428318::t_12db6368683447 75
+shell/taskbar/composition.ts
+  s_09ecf671428318::t_2848bcae009e7d 81
+sdk/wren/generated/system/files/StoredRecord.ts
+  s_09ecf671428318::t_b89acb630c4f1d 53
+apps/wrench/project-properties-view.ts
+  s_09ecf671428318::t_7f30774fabe6a5 591
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_09ecf671428318::t_7f30774fabe6a5 280
+  s_09ecf671428318::t_94157f2579fb16 114,278
+sdk/system/apps/internal/app-runtime.test.ts
+  s_09ecf671428318::t_be3f8f4323a995 849,928-930
+sdk/system/wallpaper/internal/desktop-visual.ts
+  s_09ecf671428318::t_2ede847a55a66f 3,56,100
+apps/walls/manifest.ts
+  s_09ecf671428318::t_069bd6db4acfa8 2,8
+apps/help/sdk-index.json
+  s_09ecf671428318::t_4838e643517a45 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9ed11efa377e82a5efacb4f771e5a7774f30afe",
+  "prompts": {},
+  "sessions": {
+    "s_09ecf671428318": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d5b-4da3-7bb1-8174-539c0dba1860",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

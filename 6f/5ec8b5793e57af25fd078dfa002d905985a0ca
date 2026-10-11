@@ -1,0 +1,30 @@
+blog/2026-10-10-wrench-telnet.md
+  s_11383f7e78b509::t_5e777e6b7de311 91-97
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_11383f7e78b509::t_6659e01c67ab6a 13,77,87,94-127
+  s_11383f7e78b509::t_a2f43c002a0949 128
+sdk/gui/internal/widgets/list-view.ts
+  s_11383f7e78b509::t_c03e83825032f7 349
+sdk/gui/internal/widgets/window.ts
+  s_11383f7e78b509::t_8b7d6582596d61 13,45,200-201,273,320,1039-1051
+sdk/gui/internal/window-frame/application-window.ts
+  s_11383f7e78b509::t_f9b52015f56095 65,86-93
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_11383f7e78b509::t_98b9515cf5a168 399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f5ec8b5793e57af25fd078dfa002d905985a0ca",
+  "prompts": {},
+  "sessions": {
+    "s_11383f7e78b509": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12835-a8a4-76c2-a382-d51000dc8953",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

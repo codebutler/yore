@@ -110,11 +110,10 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 });
 
-// The G1.5 gate: every public widget a program can make and place is in the
-// Toolbox, with a glyph of its own and a size to draw a new one at — so a
-// widget the SDK adds appears there with no extra step (the generator fails
-// the build for one that lacks its glyph or size).
-describe("every public widget is a Toolbox control", () => {
+// The G1.5 gate: every public widget has designer metadata. Specialized
+// controls may remain loadable from existing forms while hidden from the
+// Toolbox's new-placement list.
+describe("every public widget has designer metadata", () => {
   interface Desc {
     readonly name: string;
     readonly kind?: string;
@@ -134,13 +133,26 @@ describe("every public widget is a Toolbox control", () => {
       !lineage(d).includes("Popover"),
   );
 
-  test("each placeable widget has designer metadata and a Toolbox tool", () => {
+  test("each placeable widget has designer metadata; visible ones have a Toolbox tool", () => {
     expect(placeable.length).toBeGreaterThanOrEqual(28);
     const designed = new Set(DESIGNER_CONTROLS.filter((c) => !c.tray).map((c) => c.widget));
+    const visible = new Set(
+      DESIGNER_CONTROLS.filter((c) => !c.tray && c.toolbox !== "hidden").map((c) => c.widget),
+    );
     const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
     expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
-    expect(placeable.map((d) => d.name).filter((n) => !inToolbox.has(n))).toEqual([]);
-    expect([...designed].filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...visible].filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...inToolbox].filter((n) => !visible.has(n))).toEqual([]);
+  });
+
+  test("hidden controls remain supported for existing forms and Wren code", () => {
+    const hidden = DESIGNER_CONTROLS.filter((c) => c.toolbox === "hidden").map((c) => c.widget);
+    expect(hidden).toEqual(["ColorPickerPanel", "PdfThumbnails"]);
+    for (const type of hidden) {
+      expect(CONTROL_TYPES.some((control) => control.type === type)).toBe(false);
+      expect(BUILTIN_CONTROLS.has(type)).toBe(true);
+      expect(BUILTIN_CONTROLS.type(type).type).toBe(type);
+    }
   });
 
   test("each tool has a glyph of its own and a size", () => {

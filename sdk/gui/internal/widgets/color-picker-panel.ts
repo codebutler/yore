@@ -235,7 +235,7 @@ const HALF_WIDTH = 18;
  * wants the picker always-on (`colorDialog`). It owns the provisional value
  * and reports every change; it never mutates anything.
  *
- * @wren-control icon=paint-eyedropper size=240x220 min=160x160 event=Change
+ * @wren-control icon=paint-eyedropper size=240x220 min=160x160 event=Change toolbox=hidden
  * @wren-category Values
  */
 export class ColorPickerPanel extends Box {

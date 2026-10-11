@@ -3,12 +3,11 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Engines in a box: games, a web browser, a terminal, a camera, the WASM-4 and Flash consoles — the Toolbox's Engines group.
+ * Engines in a box: games, a web browser, a terminal, and a camera — the Toolbox's Engines group.
  *
  * `EngineSurface` runs DOOM, ClassiCube, Tux Racer or the Gecko browser;
  * `TerminalSurface` is a terminal you connect to a program with bytes;
- * `CameraSource` is the computer's camera; `Wasm4Console` and `FlashConsole`
- * play WASM-4 carts and Flash movies. They are widgets like any other
+ * `CameraSource` is the computer's camera. They are widgets like any other
  * (`gui/toolkit`'s `Widget` is their base); this module only groups them.
  *
  * @example
@@ -51,5 +50,3 @@ export {
 } from "./internal/widgets/terminal-surface.ts";
 export { CameraSource } from "./internal/widgets/camera-source.ts";
 export type { CameraConstraints } from "../platform/renderer/camera-source-contract.ts";
-export { Wasm4Console, type Wasm4ConsoleState } from "./internal/widgets/wasm4-console.ts";
-export { FlashConsole, type FlashConsoleState } from "./internal/widgets/flash-console.ts";

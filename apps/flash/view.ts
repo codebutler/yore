@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   EmptyState,
-  FlashConsole,
   Icon,
   IconGrid,
   Image,
@@ -22,6 +21,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { createFlashStore, thumbUrl, type CatalogGame } from "./store.ts";
+import { FlashConsole } from "./player.ts";
 const COLORS = [
   "#3b5dc9",
   "#257179",

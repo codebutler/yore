@@ -1,23 +1,18 @@
-// Retained player-only WASM-4 capability.
-import { Widget } from "./widget.ts";
-import type {
-  Wasm4ConsoleAction,
-  Wasm4ConsoleState,
-} from "../../../platform/renderer/wasm4-console-contract.ts";
-export type { Wasm4ConsoleState } from "../../../platform/renderer/wasm4-console-contract.ts";
+// App-owned WASM-4 player. The renderer owns its native surface.
+import { Widget } from "../../sdk/gui/toolkit.ts";
+
+type Wasm4ConsoleAction =
+  | { readonly type: "open-cart"; readonly bytes: Uint8Array; readonly diskName: string }
+  | { readonly type: "stop" };
+
+interface Wasm4ConsoleState {
+  readonly phase: "idle" | "loading" | "playing" | "error";
+  readonly message?: string;
+}
 
 /**
  * A WASM-4 cartridge player. File picking, catalogs and errors are the program's UI.
  *
- * @example
- * ```wren
- * import "gui/engines" for Wasm4Console
- * var console = Wasm4Console.new()
- * console.onState {|e| System.print(e.phase) }
- * ```
- *
- * @wren-control icon=wasm4 size=320x320 min=160x160 event=State
- * @wren-category Engines
  */
 export class Wasm4Console extends Widget {
   /** An empty player. */
@@ -42,10 +37,7 @@ export class Wasm4Console extends Widget {
   stop(): this {
     return this.#command({ type: "stop" });
   }
-  /** The player is loading, playing, stopped, or failed. */
-  /** Reports the player lifecycle.
-   * @wren-design
-   */
+  /** Reports whether the cartridge is loading, playing, stopped, or failed. */
   onState(handler: (state: Wasm4ConsoleState) => void): this {
     return this.onWasm4StateEvent((event) => handler(event.state));
   }

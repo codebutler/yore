@@ -1,27 +1,23 @@
-// Retained Flash movie player. The renderer privately owns its iframe
-// and Ruffle runtime; programs compose their own catalog and controls.
+// App-owned Flash player. The renderer privately owns its iframe and Ruffle runtime.
+import { Widget } from "../../sdk/gui/toolkit.ts";
 
-import type {
-  FlashConsoleAction,
-  FlashConsoleState,
-} from "../../../platform/renderer/flash-console-contract.ts";
-import { Widget } from "./widget.ts";
+type FlashConsoleAction =
+  | { readonly type: "load-movie"; readonly bytes: Uint8Array; readonly name: string }
+  | { readonly type: "stop" }
+  | { readonly type: "rewind" }
+  | { readonly type: "play" }
+  | { readonly type: "pause" };
 
-export type { FlashConsoleState } from "../../../platform/renderer/flash-console-contract.ts";
+export interface FlashConsoleState {
+  readonly name: string | null;
+  readonly started: boolean;
+  readonly error?: string;
+}
 
 /**
  * A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`.
  * Catalogs, file picking and navigation are composed by the program.
  *
- * @example
- * ```wren
- * import "gui/engines" for FlashConsole
- * var flash = FlashConsole.new()
- * flash.onState {|e| System.print(e.name) }
- * ```
- *
- * @wren-control icon=zap size=400x300 min=160x120 event=State
- * @wren-category Engines
  */
 export class FlashConsole extends Widget {
   /** An empty player. */
@@ -70,10 +66,7 @@ export class FlashConsole extends Widget {
     return this.onFlashStatusEvent((event) => handler(event.message));
   }
 
-  /** The player opened a movie, started it, or stopped. */
-  /** Reports the player lifecycle.
-   * @wren-design
-   */
+  /** Reports the player lifecycle. */
   onState(handler: (state: FlashConsoleState) => void): this {
     return this.onFlashStateEvent((event) => handler(event.state));
   }

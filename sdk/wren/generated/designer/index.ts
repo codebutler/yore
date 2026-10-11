@@ -23,7 +23,6 @@ import { DocumentTabsDesign } from "./DocumentTabs.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FileListDesign } from "./FileList.ts";
-import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { FrameDesign } from "./Frame.ts";
@@ -72,7 +71,6 @@ import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
-import { Wasm4ConsoleDesign } from "./Wasm4Console.ts";
 import { WebViewDesign } from "./WebView.ts";
 
 /** Every control a designer places, by widget name. */
@@ -98,7 +96,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   EmptyStateDesign,
   EngineSurfaceDesign,
   FileListDesign,
-  FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
   FrameDesign,
@@ -147,6 +144,5 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TreeDesign,
   VectorCanvasDesign,
   VideoPlayerDesign,
-  Wasm4ConsoleDesign,
   WebViewDesign,
 ];

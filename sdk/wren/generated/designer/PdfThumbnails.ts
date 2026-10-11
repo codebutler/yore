@@ -8,6 +8,7 @@ export const PdfThumbnailsDesign: DesignerControl = {
   module: "gui/content",
   file: "sdk/gui/internal/widgets/pdf-thumbnails.ts",
   category: "Content",
+  toolbox: "hidden",
   icon: "copy",
   size: {
     width: 140,

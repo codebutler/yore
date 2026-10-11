@@ -38,7 +38,6 @@ import { MeshViewDesign } from "./MeshView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
-import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
@@ -111,7 +110,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NavGroupDesign,
   NoticeDesign,
   PdfPagesDesign,
-  PdfThumbnailsDesign,
   ProgressDesign,
   PropertyGridDesign,
   RadioDesign,

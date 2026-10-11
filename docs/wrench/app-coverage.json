@@ -142,8 +142,7 @@
       "phase": "G6a",
       "detector": "controls",
       "args": [
-        "PdfPages",
-        "PdfThumbnails"
+        "PdfPages"
       ]
     },
     {

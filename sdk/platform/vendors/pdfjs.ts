@@ -11,7 +11,7 @@
 // open document at a scale into a canvas, lays pdf.js's text layer over it for
 // selection, and marks the text ranges it is given. Which pages are drawn,
 // when, how they are laid out, zoom, fit and Find are the shared viewer's
-// (sdk/gui PdfPages / PdfThumbnails).
+// (sdk/gui PdfPages and app-owned previews).
 //
 // Why the page gets real DOM rather than the GUI `Canvas`: (1)
 // `TextLayer.render()` builds its own live `<span>` tree straight into a

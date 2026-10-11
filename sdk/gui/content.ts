@@ -55,8 +55,8 @@ export {
   type PdfLoadError,
   type PdfOutlineEntry,
   type PdfPasswordRequest,
+  type PdfPageSize,
 } from "./internal/widgets/pdf-pages.ts";
-export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
 export {
   Slide,
   type SlideBackground,

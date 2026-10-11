@@ -884,21 +884,17 @@ platform at boot. The document menu's Undo/Redo rows use them.
   groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
   live picture, and `frame()` is a drawable frame capability with live
   dimensions, never a video node or MediaStream — Cam hides the source and
-  draws filtered frames), `Wasm4Console` (renderer-owned WASM-4 launcher/player;
-  accepts cart bytes and emits an open-file request without exposing its
-  vendored custom element or native catalog DOM), `FlashConsole`
-  (renderer-owned Flash catalog/player; accepts movie bytes and exposes only
-  playback, status, state, and open-file operations), `TerminalSurface`
+  draws filtered frames), `TerminalSurface`
   (renderer-owned byte-duplex terminal with semantic write/input/resize/focus
-  operations; xterm.js and its native host remain private), `PdfPages` +
-  `PdfThumbnails` (a PDF's pages and their thumbnails, as values: `open(bytes)`,
+  operations; xterm.js and its native host remain private), `PdfPages`
+  (a PDF's pages as values: `open(bytes)`,
   `fit`/`zoom`, `page`/`jumpToPage`, `find`/`showMatch`, password answers;
   events `onLoad` (page count and the outline with page numbers),
   `onLoadError`, `onPasswordRequest`, `onPageChange`, `onZoomChange`,
-  `onFindResults`. `new PdfThumbnails().pages(pdf)` pairs them, in any
-  window. Both are shared toolkit code: page layout, fit, the page in view,
-  drawing only what is near the view, Find (`std/occurrences`) and the
-  password exchange are theirs. pdf.js is two narrow seams below them: the
+  `onFindResults`. `pageSizes` and `pagePreview` let Viewer build its own
+  thumbnail strip without a platform document handle. PdfPages owns page
+  layout, fit, the page in view, drawing only what is near the view, Find
+  (`std/occurrences`) and the password exchange. pdf.js is two narrow seams below it: the
   host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
   page text, `rasterize` into pixels in a worker from `workerHost()`, and
   `textRuns` — where each text run sits; the browser host binds pdf.js in
@@ -908,7 +904,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   ranges — `renderer/pdf-page-contract.ts`; DOM: pdf.js's canvas and text
   layer in `sdk/platform/vendors/pdfjs.ts`; Skia: the raster painted like an
   image, highlights and a drag selection from the runs, `skia-pdf-pages.ts`).
-  Viewer and Wren (`gui/content`) use the same API),
+  Viewer and Wren (`gui/content`) use the same public PDF API; Flash and
+  WASM-4 players are owned by their apps),
   `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a
   run, and `heading1`…`6`/`section`/`code`/`codeBlock`/`caption`/`legend`
   carry the other looks and roles — one widget, no per-look class), the semantic

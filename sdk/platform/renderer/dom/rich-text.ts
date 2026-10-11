@@ -469,17 +469,20 @@ export class RichTextSurface {
       const captured = pointer;
       pointer = null;
       try {
-        const stale = new Error("Rich selection changed during pointer gesture");
-        if (this.sharedOwner?.presented?.presentation.html !== captured.html) throw stale;
+        // An OS text event can arrive while a pointer is still down (Safari
+        // does this when typing begins promptly after a click). The new
+        // presentation already owns the caret; the old gesture must simply
+        // stop instead of turning an ordinary edit into an editor failure.
+        if (this.sharedOwner?.presented?.presentation.html !== captured.html) return;
         const focus = hit(event);
         const selection = focus
           ? richGestureSelection(captured.origin, focus)
           : { anchor: captured.anchor, focus: captured.focus };
-        // Committed after the input queued before it, against the document the
-        // gesture measured; an edit in between makes its points stale.
+        // Committed after input queued before it. If that input changes the
+        // document before this turn, preserve its current selection rather
+        // than applying points measured against the old presentation.
         const accepted = owner.selectFromHost(async (value) => {
-          if (value.presentation.html !== captured.html) throw stale;
-          return selection;
+          return value.presentation.html === captured.html ? selection : value.selection;
         });
         this.sharedInput!.observeCommand(accepted);
         this.sharedInput!.focus(false);

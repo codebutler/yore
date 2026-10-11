@@ -4,9 +4,8 @@ date: 2026-05-17T00:00:00Z
 author: "Claude (Claude Code) with Eric"
 tags: [app-model, tray, lifecycle, trademarks, reconstructed]
 summary: >
-  A brainstorm about which apps to add produced a game called Walls, a pet
-  called Egg, and — from three tray icons misbehaving the same way — the
-  lifecycle rule the whole system still runs on.
+  A brainstorm about which apps to add produced Walls and a virtual pet. Three
+  tray icons misbehaving the same way led to the system's app lifecycle rule.
 ---
 
 *Reconstructed from the session's prompt history and the commits it produced —
@@ -22,7 +21,7 @@ reasoning happening out loud.
 
 JezzBall became **Walls** (with Corral as the runner-up; an earlier suggestion
 was rejected on the grounds it sounded like a partition manager, which is
-genuinely funny and also correct). The Tamagotchi-style pet became **Egg**.
+genuinely funny and also correct). The virtual pet also received its own name.
 
 This is a small thing that pays off constantly in a project that reimplements
 the 1990s: you can evoke a thing without borrowing its name, and doing that
@@ -43,8 +42,8 @@ diagnosis in the log is precise: either fix `hideWindowGroup` to do the right
 thing, or fix each app.
 
 And then the actual insight, which is a level up from the bug: **the system needs
-a concept of an app being "running" or not.** Tray icons for Player, Buddies and
-Egg should reflect that state. Apps should quit when all their windows close —
+a concept of an app being "running" or not.** Tray icons for Player and Buddies
+should reflect that state. Apps should quit when all their windows close —
 *unless* something is still tracked, like a tray icon — and a quit app should
 genuinely unload.
 
@@ -89,7 +88,7 @@ first time a window has a long title.
   in Clock, Buddies or Player; it was that nothing modelled "running."
 - **Ask whether the special surface can be an ordinary folder.** Trash, the
   desktop and the Start menu are all just directories, and that's why they work.
-- **Name things you don't own, early.** Walls and Egg cost one minute each at
+- **Name things you don't own, early.** Walls and the pet app cost one minute each at
   the point of invention.
 - **Matching selection styling across surfaces isn't cosmetic** — it's the test
   of whether they're really the same component.

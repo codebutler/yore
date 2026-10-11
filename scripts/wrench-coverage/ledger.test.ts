@@ -51,8 +51,8 @@ describe("docs/wrench/app-coverage.json", () => {
     );
   });
 
-  test("the in-scope count matches the plan's 64 (§ 1.1)", () => {
-    expect(ledger.apps.filter((a: { bucket: string }) => a.bucket === "in-scope").length).toBe(64);
+  test("the in-scope count matches the plan's 62 (§ 1.1)", () => {
+    expect(ledger.apps.filter((a: { bucket: string }) => a.bucket === "in-scope").length).toBe(62);
   });
 
   test("running every detector the ledger names does not throw", () => {
@@ -62,7 +62,7 @@ describe("docs/wrench/app-coverage.json", () => {
   test("the closure computation reports a sane, non-trivial coverage number", () => {
     const open = openGapIds(ledger, detectors);
     const summary = overallSummary(ledger, open);
-    expect(summary.total).toBe(64);
+    expect(summary.total).toBe(62);
     expect(summary.covered).toBeGreaterThan(0);
     expect(summary.covered).toBeLessThanOrEqual(summary.total);
     // Every "covered" app really has zero open gaps (the definition, checked

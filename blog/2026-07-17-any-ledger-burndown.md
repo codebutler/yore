@@ -215,7 +215,7 @@ Because this was a type-only change touching nearly the whole app surface,
 could still break something at runtime that `tsc` would never catch. I
 booted the real desktop under Playwright and launched thirteen of the most
 heavily rewritten apps (Wire, Buzz, Terminal, Slide, Paint, Sheet, Text,
-Page, Calendar, Butler, Burst, Egg, Machines) in one pass — zero console
+Page, Calendar, Butler, Burst, Machines) in one pass — zero console
 errors, zero page errors, everything rendered:
 
 ![The pc desktop after the refactor, with Machines, Butler, and Burst windows open alongside a Calendar wizard, all launched via a Playwright smoke test with zero console errors](./assets/any-ledger-burndown/desktop-after-refactor.png)

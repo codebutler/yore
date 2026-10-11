@@ -149,7 +149,7 @@ are shared widgets.
 player controls (`dom-renderer.ts:2326` `element.controls`) — browser chrome,
 banned by CLAUDE.md, with no Skia equivalent. Chirp
 (`apps/chirp/view.ts:310,313,586`) and Archiver (`apps/archiver/view.ts:271,
-280`) ship it; Flick already builds its own.
+280`) ship it.
 **Fix:** a controls-less player surface plus a toolkit `MediaControls`
 (`Button`, `SeekBar`, volume `Slider`).
 
@@ -312,7 +312,7 @@ covers only toolbar/button/tab/segmented/status/data-table-header
 **Fix:** typed `*_DEFAULTS` in `widget-defaults.ts` with DOM CSS generated
 from them, as `buttonRecipeCss()` already is.
 
-### C2. LcdDevice and CardTable looks
+### C2. CardTable looks
 `lcd-*` and `card-*` recipes (bezel, glow, felt, piles, hatch) exist only as
 DOM CSS (`dom-renderer.ts:536-554`); Skia's only recipe branch is `progress*`
 (`skia-painter.ts:898`).
@@ -535,7 +535,7 @@ Every Painter canvas reaches its surface through `transferToWorker`
 123-136`) and rejects the rest loudly (`skia-renderer.ts:1170-1188, 1897`).
 So the clock, Usage's sunburst, Atlas, Amp's visualizers, the toy games, the
 wallpapers and Wren `Canvas` cannot run on Skia. `blit-pixels` is
-unsupported on Skia too (emulators, Tama/Egg, Internals, Wayland).
+unsupported on Skia too (emulators, Internals, Wayland).
 `PictureCommand`/`replayPicture` already exist (`surfaces.ts:274-349`).
 **Fix:** the worker→surface link becomes a stream of closed
 `DrawingBackend`/`PictureCommand` values any renderer replays; OffscreenCanvas

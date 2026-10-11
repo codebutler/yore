@@ -6,7 +6,6 @@ import { compact, handleClass, nul, opt, prefixed, revive } from "../../../bindi
 import * as M from "../../../../gui/pictures.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
@@ -189,28 +188,6 @@ export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
   };
 };
 export const wrapShape = handleClass(D.Shape, M.Shape, membersShape);
-export const membersLcdDevice = (o: M.LcdDevice): ClassImpl<typeof D.LcdDevice> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      screen: (_a, _c) => {
-        const r = o.screen();
-        return wrapCanvas.wrap(r);
-      },
-    },
-    events: {
-      ...base.events,
-      Action: (fire) => {
-        o.onAction((p0) => {
-          fire({ e: { action: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapLcdDevice = handleClass(D.LcdDevice, M.LcdDevice, membersLcdDevice);
 export const membersAssistantCharacter = (
   o: M.AssistantCharacter,
 ): ClassImpl<typeof D.AssistantCharacter> => {
@@ -264,7 +241,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
-  constructorsOf(D.LcdDevice, { new: (_a, _c) => wrapLcdDevice.wrap(new M.LcdDevice()) }),
   constructorsOf(D.AssistantCharacter, {
     new: (_a, _c) => wrapAssistantCharacter.wrap(new M.AssistantCharacter()),
   }),

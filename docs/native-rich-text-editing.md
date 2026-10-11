@@ -4067,7 +4067,7 @@ offset so it fails once the patch lands.
     positioned host) landed against the wrong box. Boxes are now `Static`
     unless they say otherwise (a sticky box is positioned), as in CSS. The
     recipes whose DOM CSS carried `position: relative` (`scroll-region`,
-    `icon-grid`, `select`, `lcd-device-shell`, `lcd-bezel`) are positioned as
+    `icon-grid`, `select`) are positioned as
     layout state by the toolkit (`CONTAINING_RECIPES` in `widget.ts`), which
     both renderers read, and the recipe CSS no longer says so. A native sweep
     of 14 apps before/after showed no difference beyond clocks, carets and

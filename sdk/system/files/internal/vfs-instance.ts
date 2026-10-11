@@ -165,8 +165,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   const liveWriters = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS
-    //     (IDB). The seeded music/movie library lives here too — see
-    //     system-defaults' seedMusic / seedMovies for the boot-time write.
+    //     (IDB). The seeded music library lives here too — see
+    //     system-defaults' seedMusic for the boot-time write.
     //     The root inode itself doesn't carry an icon in IDB; the xattrs
     //     overlay below supplies it.
     {

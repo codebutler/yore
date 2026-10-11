@@ -58,7 +58,6 @@ describe("designer metadata", () => {
       "IconGrid",
       "Image",
       "Input",
-      "LcdDevice",
       "Link",
       "ListDetail",
       "ListView",

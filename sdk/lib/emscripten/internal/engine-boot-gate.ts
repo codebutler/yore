@@ -5,7 +5,7 @@
 // running; when "ready" arrives it publishes a stale instance and focuses a
 // canvas the window already disposed. The host-driver smoke then attributes
 // that pageerror to whichever app is next on the shared page (Filer in CI,
-// egg locally) — see PR #979's stack: `dosbox/engine.ts` → `Canvas.focus`.
+// a local program) — see PR #979's stack: `dosbox/engine.ts` → `Canvas.focus`.
 //
 // One gate per engine module. `begin()` when a boot starts; `cancel()` from
 // shutdown (always, not only when an instance exists); after every await,

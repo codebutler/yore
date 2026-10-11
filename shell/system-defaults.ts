@@ -64,8 +64,6 @@ const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "yore.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = "yore.music-seed-version";
-const MOVIES_SEED_VERSION = 1;
-const MOVIES_SEED_VERSION_KEY = "yore.movies-seed-version";
 const DOCUMENTS_SEED_VERSION = 2;
 const DOCUMENTS_SEED_VERSION_KEY = "yore.documents-seed-version";
 const GAMES_SEED_VERSION = 1;
@@ -644,8 +642,8 @@ web server.*
   }
 }
 
-// Seed the curated music + movies libraries into userFS so /Home/Music
-// and /Home/Movies are plain user folders. Idempotent and non-wiping:
+// Seed the curated music library into userFS so /Home/Music is a plain user
+// folder. Idempotent and non-wiping:
 // each manifest entry is written only if no record exists at its target
 // path. User-dropped files alongside the seed are preserved on subsequent
 // boots; user-deleted seed entries get re-added if the seed version is
@@ -732,28 +730,8 @@ async function seedMusic(assets: SeedAssets) {
   });
 }
 
-async function seedMovies(assets: SeedAssets) {
-  await seedFromManifest({
-    assets,
-    url: "movies/manifest.json",
-    folder: "/Home/Movies",
-    versionKey: MOVIES_SEED_VERSION_KEY,
-    version: MOVIES_SEED_VERSION,
-    makeRecord: (row: { title: string; file?: unknown; credit?: unknown; format?: unknown }) => ({
-      path: "/Home/Movies/" + row.title,
-      record: {
-        type: "movie",
-        file: row.file,
-        title: row.title,
-        credit: row.credit ?? null,
-        format: row.format || "asciimation",
-      },
-    }),
-  });
-}
-
 // Seed starter documents into /Home/Documents from documents/manifest.json
-// — same data-driven path as the Music and Movies libraries. File-backed:
+// — same data-driven path as the Music library. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
 async function seedDocuments(assets: SeedAssets) {
   await seedFromManifest({
@@ -991,7 +969,6 @@ export async function seedSystemDefaults(assets: SeedAssets) {
   await seedShared();
   await seedSite();
   await seedMusic(assets);
-  await seedMovies(assets);
   await seedDocuments(assets);
   await seedGames(assets);
   await backfillDesktopAliases();

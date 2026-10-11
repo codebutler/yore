@@ -135,7 +135,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // startup can create body-mounted toolkit surfaces. The renderer owns this
     // contract; app-styles remains lazy until the first isolated surface needs it.
 
-    // Taskbar must mount before eager apps so Egg can register its tray
+    // Taskbar must mount before eager apps can register their tray
     // icon during boot.
     reportBootPhase("taskbar");
     const desktopSession = createDesktopShell(options);
@@ -180,8 +180,8 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     }
 
     // Tray icons are now registered by each app the first time it boots
-    // (Amp on first show, Buzz on first show, Egg eagerly). The
-    // tray icon IS the "this app is running" indicator — no pre-registering
+    // (Amp and Buzz on first show). The tray icon IS the "this app is running"
+    // indicator — no pre-registering
     // from the system.
 
     // Start the app providers — Wren droplets and made apps

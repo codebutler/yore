@@ -2867,13 +2867,6 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
 - `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
 
-## FieldGroup (class is Widget, import "gui/toolkit")
-
-Fields that submit together: Enter in one of them raises onSubmit.
-
-- `static new()` (Wren) — `new()`. Makes an empty group.
-- `onSubmit(_)` → `gui/toolkit.FieldGroup.onSubmit` — `onSubmit(fn as Fn(FieldGroupSubmitEvent))`. The user submitted the group (Enter in one of its fields).
-
 ## Frame (class is Widget, import "gui/toolkit")
 
 A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
@@ -4249,12 +4242,6 @@ A span of selected text: from start up to (not including) end, and which way it 
 - `start` — `start as Num`. Where it starts, a character offset.
 - `end` — `end as Num`. Where it ends (exclusive), a character offset.
 - `direction` — `direction as "forward" or "backward" or "none" or Null`. Which end the caret is at: "forward", "backward" or "none".
-
-## FieldGroupSubmitEvent (value, import "gui/toolkit")
-
-What a FieldGroup's Submit event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetLinkEvent (value, import "gui/toolkit")
 

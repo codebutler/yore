@@ -325,7 +325,6 @@ export type WidgetKind =
   | "separator"
   | "badge"
   | "fieldset"
-  | "form"
   | "button"
   | "text-field"
   | "text-area"
@@ -1335,7 +1334,6 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
-  readonly submit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
@@ -1746,7 +1744,6 @@ export type WidgetEvent =
       readonly value: string;
       readonly checked: boolean | null;
     }
-  | { readonly type: "submit"; readonly id: WidgetId }
   | {
       /** The kind of event. */
       readonly type: "key";

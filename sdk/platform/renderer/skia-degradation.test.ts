@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { FieldGroup } from "../../gui/internal/widgets/field-group.ts";
 import { Link } from "../../gui/internal/widgets/link.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
@@ -68,13 +67,10 @@ test("every unrealized recipe is diagnosed; realized and structural ones are not
   }
 });
 
-test("shared links and forms have no Skia behavior gaps", () => {
+test("shared links have no Skia behavior gaps", () => {
   expect(
     diagnoseSkiaSnapshots(
-      [
-        snapshot(new Link("https://yore.computer/", "Yore")),
-        snapshot(new FieldGroup().onSubmit(() => {})),
-      ],
+      [snapshot(new Link("https://yore.computer/", "Yore"))],
       "initial-snapshot",
     ),
   ).toEqual([]);
@@ -84,18 +80,15 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
   const kinds = new Map([
     [1, "box"],
     [2, "link"],
-    [3, "form"],
   ] as const);
   const found = diagnoseSkiaPatches(
     [
       { type: "paint", id: 1, changes: { recipe: "card-table-felt" } },
       { type: "paint", id: 1, changes: { recipe: "button" } },
       { type: "content", id: 2, changes: { linkHref: "yore:help" } },
-      { type: "interactions", id: 3, changes: { submit: true } },
-      { type: "interactions", id: 3, changes: { submit: false } },
       { type: "paint", id: 99, changes: { recipe: "card-table-felt" } },
     ],
-    (id) => kinds.get(id as 1 | 2 | 3),
+    (id) => kinds.get(id as 1 | 2),
   );
   expect(found.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
     [1, "recipe-paint", "card-table-felt"],
@@ -170,9 +163,8 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
       [pileA.id, "recipe-paint", "card-pile"],
     ]);
 
-    // Shared submit behavior and a repeated recipe gap add no diagnostics.
-    const form = new FieldGroup().onSubmit(() => {});
-    root.children([pileA, pileB, link, form, new Box("card-pile")]).flush();
+    // A repeated recipe gap adds no diagnostics.
+    root.children([pileA, pileB, link, new Box("card-pile")]).flush();
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing])).toEqual([
       [pileA.id, "recipe-paint"],

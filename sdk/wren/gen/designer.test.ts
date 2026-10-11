@@ -48,7 +48,6 @@ describe("designer metadata", () => {
       "DocumentTabs",
       "EmptyState",
       "EngineSurface",
-      "FieldGroup",
       "FileList",
       "FlashConsole",
       "FolderList",

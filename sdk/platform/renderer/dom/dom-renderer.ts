@@ -1254,8 +1254,6 @@ function elementFor(
       return document.createElement("progress");
     case "fieldset":
       return document.createElement("fieldset");
-    case "form":
-      return document.createElement("div");
     case "data-table":
       return document.createElement("table");
     case "table-head":

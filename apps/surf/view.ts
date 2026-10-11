@@ -21,7 +21,6 @@ import {
   dockTabs,
   Toolbar,
   NavGroup,
-  FieldGroup,
   Sidebar,
   Throbber,
   EmptyState,
@@ -231,6 +230,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     urlInput.blur();
     void navigate(value);
   }
+  urlInput.onEnter(() => submit());
 
   // The window title and the bookmark highlight: the focused tab's.
   effect(() => {
@@ -463,13 +463,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
-  const urlForm = new FieldGroup()
-    .grow()
-    .flexRow()
-    .items("stretch")
-    .m(0)
-    .child(urlInput)
-    .onSubmit(() => submit());
+  const urlBox = new Box().grow().flexRow().items("stretch").m(0).child(urlInput);
 
   const loading = computed(() => focused.get()?.view.loading.get() ?? false);
   const throbber = new Throbber("globe")
@@ -494,7 +488,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         .minW(0)
         .child(navGroup)
         .child(reloadBtn)
-        .child(urlForm)
+        .child(urlBox)
         .child(goBtn),
     )
     .child(throbber);

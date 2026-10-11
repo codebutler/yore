@@ -754,13 +754,6 @@ export class WidgetNode {
     return this.#on("change", handler, phase);
   }
 
-  protected onSubmitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("submit", handler, phase);
-  }
-
   protected onKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "key" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -4107,7 +4100,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (response.type === "consume" || response.type === "prevent-default")
       return this.#keyResult(true, "suppress", response);
-    // Link activation and single-line submission are toolkit defaults. Run
+    // Link activation is a toolkit default. Run
     // after public handlers and shortcuts, before a renderer's editing default.
     if (
       target &&
@@ -4128,13 +4121,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         const href = widgetKernel(target).state.content.linkHref;
         if (href) {
           this.#dispatch({ type: "link", id, href });
-          return this.#keyResult(true, "suppress", response);
-        }
-      }
-      if (target.kind === "text-field") {
-        for (let group = target.parent; group; group = group.parent) {
-          if (group.kind !== "form") continue;
-          this.#dispatch({ type: "submit", id: group.id });
           return this.#keyResult(true, "suppress", response);
         }
       }

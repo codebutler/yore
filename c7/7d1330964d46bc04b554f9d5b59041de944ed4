@@ -1,0 +1,121 @@
+img/icons/pixelarticons-pro/eraser.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+sdk/platform/renderer/skia-icons.ts
+  s_0cccf66a5ef1a1::t_0263c6ead9614c 16-20
+  s_0cccf66a5ef1a1::t_ea3ec7fb252a36 5,8,11-12,15,21-24,27-30,32-41,43,45-106,109,111-112,130-134,159-182,199,202-206
+img/icons/pixelarticons-pro/align-center-horizontal.picon
+  s_0cccf66a5ef1a1::t_086365d8e7ae91 1-7
+img/icons/pixelarticons-pro/chevrons-right.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+scripts/renderer/pack-icon-commands.py
+  s_0cccf66a5ef1a1::t_98ce60956db25a 2-5,10-17,19-43
+apps/executor/index.ts
+  s_0cccf66a5ef1a1::t_7e27d50a2e5003 231,335,469,581
+sdk/platform/renderer/dom/base-styles.ts
+  s_0cccf66a5ef1a1::t_6c8dbfb3b5f87e 1071,1074
+img/icons/pixelarticons-pro/hard-drive.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/pixelarticons-pro/table.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/pixelarticons-pro/disc-3.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/pixelarticons-pro/apple-finder.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+blog/2026-10-11-one-icon-source.md
+  s_0cccf66a5ef1a1::t_f5f53dc59ccaa1 1-41
+img/icons/pixelarticons-pro/flip-to-back.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+apps/executor/manifest.ts
+  s_0cccf66a5ef1a1::t_7e27d50a2e5003 11
+sdk/platform/renderer/icon-commands.d.mts
+  s_0cccf66a5ef1a1::t_d00a42ea10bad5 1-2
+img/icons/pixelarticons-pro/pin.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+sw.js
+  s_0cccf66a5ef1a1::t_ba61f8752b1fec 65-68,161-164,202
+  s_0cccf66a5ef1a1::t_8ddab0f48b22a9 28,96,102-103,123-134
+  s_0cccf66a5ef1a1::t_bb6ad72c2a94e6 97-101
+  s_0cccf66a5ef1a1::t_e33f53f0a78d35 135
+sdk/wren/generated/gui/pictures/Image.ts
+  s_0cccf66a5ef1a1::t_238aab4c3a440a 15
+sdk/platform/renderer/icon-assets.ts
+  s_0cccf66a5ef1a1::t_7836a4494139f4 209
+  s_0cccf66a5ef1a1::t_4956f038647131 11,17-18,72,101-102,128,135,176,207,226,277,316
+  s_0cccf66a5ef1a1::t_f6913062bb4faf 99-100,221,317-318
+scripts/build-icon-manifest.py
+  s_0cccf66a5ef1a1::t_8ddab0f48b22a9 16
+img/icons/pixelarticons-pro/square-wrench.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/manifest.json
+  s_0cccf66a5ef1a1::t_660c71f0207275 881,900,2021
+  s_0cccf66a5ef1a1::t_175b5109bfce1b 885-888,890-894,896-899
+  s_0cccf66a5ef1a1::t_1e0e37b47484c1 2046
+  s_0cccf66a5ef1a1::t_45944bb218da6c 882-884,889,895
+sdk/gui/internal/widgets/image.ts
+  s_0cccf66a5ef1a1::t_0803dc46e47ed2 15
+sdk/platform/renderer/icon-commands.mjs
+  s_0cccf66a5ef1a1::t_d00a42ea10bad5 1-6,13-23,27-36,39-40
+  s_0cccf66a5ef1a1::t_f44daaccd8d26f 7-12,24-26,37-38
+scripts/renderer/icon-commands.test.ts
+  s_0cccf66a5ef1a1::t_23ab551b04b13e 1-3,5,7-17,21
+  s_0cccf66a5ef1a1::t_98ce60956db25a 6,18-20
+sdk/platform/renderer/skia-image-widget.test.ts
+  s_0cccf66a5ef1a1::t_9e7061f56bd175 6,47,59-63,95,335,340-341
+  s_0cccf66a5ef1a1::t_daff5f71606b01 57-58,64
+  s_0cccf66a5ef1a1::t_cea11433728de7 68
+  s_0cccf66a5ef1a1::t_3d5ef821cddcaf 66-67,69
+  s_0cccf66a5ef1a1::t_758c45579a10f8 65
+sdk/platform/renderer/skia-painter.ts
+  s_0cccf66a5ef1a1::t_fc71d9614143df 88,90
+  s_0cccf66a5ef1a1::t_f74895fb51ee7f 85-87
+img/icons/pixelarticons-pro/flip-to-front.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/pixelarticons-pro/align-center-vertical.picon
+  s_0cccf66a5ef1a1::t_086365d8e7ae91 1-7
+img/icons/pixelarticons-pro/easel.picon
+  s_0cccf66a5ef1a1::t_086365d8e7ae91 1-7
+sdk/platform/renderer/skia-renderer.ts
+  s_0cccf66a5ef1a1::t_fc71d9614143df 614-618
+  s_0cccf66a5ef1a1::t_50dd2047dbdc99 53
+  s_0cccf66a5ef1a1::t_bb6ad72c2a94e6 159
+  s_0cccf66a5ef1a1::t_f74895fb51ee7f 609-613
+img/icons/pixelarticons-pro/gun.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+sdk/platform/ui-environment.ts
+  s_0cccf66a5ef1a1::t_0263c6ead9614c 41-44
+  s_0cccf66a5ef1a1::t_bb6ad72c2a94e6 36-40,45-49
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_0cccf66a5ef1a1::t_6e7d4bab65a384 64-79,118-120,122-123,148-151,153
+  s_0cccf66a5ef1a1::t_bd5965a30344ef 124-125,127-146,152,155-156
+img/icons/pixelarticons-pro/alien.picon
+  s_0cccf66a5ef1a1::t_086365d8e7ae91 1-7
+apps/executor/executor-window.ts
+  s_0cccf66a5ef1a1::t_7e27d50a2e5003 206
+img/icons/pixelarticons-pro/wine-glass-2.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+img/icons/pixelarticons-pro/columns.picon
+  s_0cccf66a5ef1a1::t_7f36911b65ead3 1-7
+sdk/platform/renderer/skia-icons.test.ts
+  s_0cccf66a5ef1a1::t_779dc8ca6e3d34 241,246-251,253,297,306,383,388-393,395,428
+  s_0cccf66a5ef1a1::t_1e0067c7b56527 378,427
+  s_0cccf66a5ef1a1::t_76dff0edb0763f 12,32-33,48-49,51-52,82-84,112-114,156-157,160,194-195,197,237,296,305
+  s_0cccf66a5ef1a1::t_e6c18b4ab9db40 34-47,53,69,73,252,394
+img/icons/pixelarticons-pro/linux.picon
+  s_0cccf66a5ef1a1::t_086365d8e7ae91 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c77d1330964d46bc04b554f9d5b59041de944ed4",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -978,6 +978,12 @@ export function preludeSource(
 ): string {
   const parts = [
     HOST_SOURCE,
+    `// Console I/O is available to terminal projects. A desktop launch opens
+class Terminal {
+  static args { Host.callJSON("wrench.terminalArgs") }
+  static readLine() { Host.callJSON("wrench.terminalReadLine") }
+  static write(text) { Host.callJSON("wrench.terminalWrite", text.toString) }
+}`,
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
     // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
     // prelude's own WrenchBind_ names both classes, so the import is

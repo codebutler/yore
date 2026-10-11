@@ -830,6 +830,28 @@ class Main {
 - **Make App** works the same: the made app runs `Main.run()` and quits when
   its last window closes.
 
+### Terminal apps
+
+**New Project ▸ Terminal App** starts with `Main.run()` and no forms. **Start**
+opens a Terminal window for the run. To publish one, choose **Make App**.
+
+A made terminal app runs in the terminal that launches it with `open`:
+
+```text
+open 'droplet:Hello Terminal' Ada
+```
+
+Launching it from the Start menu, Filer or a desktop shortcut opens a new
+Terminal window attached directly to the program. It does not start a shell.
+The **Hello (Terminal)** example in New Project ▸ Examples demonstrates both
+paths.
+
+`System.print(value)` writes a line. `Terminal.write(text)` writes without a
+newline, `Terminal.readLine()` waits for a line and returns `null` at end of
+input, and `Terminal.args` contains the command's arguments. A run ends when
+`Main.run()` returns or `Program.end()` is called. The direct Terminal tab
+keeps the output visible after the run ends; closing it ends a running program.
+
 ### Forms and modules in code
 
 ```wren
@@ -1652,7 +1674,8 @@ last form closes.
   folder and pick **Open in Wrench** to edit the project it was made from.
 - The libraries the project imports are copied into the app as they are
   when it is made (see Libraries).
-- In the app, `System.print` goes nowhere, and a run-time error offers
+- In a windowed app, `System.print` goes nowhere; a terminal app writes it to
+  its terminal. A run-time error offers
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
 
@@ -1662,7 +1685,8 @@ last form closes.
 desktop. Make App stamps it on the app, so the desktop offers it before the
 app has ever run:
 
-- **Type**: an **App** shows its forms in windows. A **Game** shows its
+- **Type**: an **App** shows its forms in windows. A **Terminal app** runs in
+  the calling terminal or opens a new one. A **Game** shows its
   startup form over the whole desktop, taskbar included, until **Escape**
   ends it (the game never sees that Escape); it lists under **Start ▸
   Games**. While it is up the game has the keyboard: every key is its
@@ -1826,7 +1850,8 @@ The **New Project** dialog opens when Wrench starts with no drafts to bring
 back, and from **New…** in the title menu. Its tabs:
 
 - **New** — **Blank Project**: one empty form; **Code Only**: no forms, a
-  `Main` module whose `run()` builds its window in code.
+  `Main` module whose `run()` builds its window in code; **Terminal App**:
+  no forms, with line input and output attached to Terminal.
 - **Examples** — the samples below, each a working program to run, read and
   change. Opening one makes a new draft that starts as a copy; the sample
   itself never changes.

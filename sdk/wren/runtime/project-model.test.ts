@@ -18,6 +18,7 @@ import {
   addModule,
   blankProject,
   codeOnlyProject,
+  terminalProject,
   hasMainRun,
   locateLine,
   parseProject,
@@ -204,7 +205,9 @@ describe("blank project / parse / serialize", () => {
       ].join("\n");
     expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
     expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
-    expect(() => parseProject(bad("kind: widget"))).toThrow("app, game, wallpaper, saver");
+    expect(() => parseProject(bad("kind: widget"))).toThrow(
+      "app, terminal, game, wallpaper, saver",
+    );
     expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
     // An app says nothing; a visual says what it is.
     expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();
@@ -246,7 +249,7 @@ describe("blank project / parse / serialize", () => {
       '"Twin App" is not an app id (lowercase letters, digits and -).',
     );
     expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
-      "project.app.entries[0].kind must be one of app, game, wallpaper, saver.",
+      "project.app.entries[0].kind must be one of app, terminal, game, wallpaper, saver.",
     );
   });
 
@@ -373,6 +376,15 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   expect(hasMainRun(p)).toBe(true);
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
+});
+
+test("a new terminal project is a code-only command with a persisted app type", () => {
+  const project = terminalProject();
+  expect(project.forms).toEqual([]);
+  expect(project.project.startup).toBe(STARTUP_MAIN);
+  expect(project.project.app.kind).toBe("terminal");
+  expect(project.modules[0]?.code).toContain("Terminal.readLine()");
+  expect(parseProject(serializeProject(project))).toEqual(project);
 });
 
 describe("UserControls (F15.2)", () => {

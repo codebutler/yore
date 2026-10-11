@@ -127,9 +127,9 @@ export interface AppCreate {
 /** What a made app is to the desktop (G5): an app in windows, or a visual
  *  that takes the whole desktop — a game over everything, a wallpaper behind
  *  the windows, a screensaver the idle timer starts. */
-export type AppKind = "app" | "game" | "wallpaper" | "saver";
+export type AppKind = "app" | "terminal" | "game" | "wallpaper" | "saver";
 
-export const APP_KINDS: readonly AppKind[] = ["app", "game", "wallpaper", "saver"];
+export const APP_KINDS: readonly AppKind[] = ["app", "terminal", "game", "wallpaper", "saver"];
 
 export interface AppSpec {
   /** Project Properties ▸ App ▸ Type. A visual kind shows its startup form
@@ -717,6 +717,32 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
     ],
     userControls: [],
     records: [],
+  };
+}
+
+/** A command-line project: Main.run() reads and writes the attached terminal. */
+export function terminalProject(): ProjectDoc {
+  const base = codeOnlyProject();
+  return {
+    ...base,
+    project: { ...base.project, app: { ...base.project.app, kind: "terminal" } },
+    modules: [
+      {
+        id: "m_main",
+        name: MAIN_CLASS,
+        code: [
+          "class Main {",
+          "  static run() {",
+          '    Terminal.write("Your name? ")',
+          "    var name = Terminal.readLine()",
+          '    if (name == null || name.trim() == "") name = "world"',
+          '    System.print("Hello, %(name)!")',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ],
   };
 }
 

@@ -104,7 +104,7 @@ access key) comes along from Label and applies to any style.
 Everything that used a non-Label text widget plus two Label-heavy apps:
 settings-display, settings-network, settings-yorenet (status, sharing),
 settings-security, chirp, executor (hub, compat), scribe, calendar, spin,
-slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
+slide, beacon, internals, archiver, buzz (scripts console), wrench
 (options, a sample form), page, groove, doom/scummvm windows, the Log On
 panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
 History panel.

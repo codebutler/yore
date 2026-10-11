@@ -55,7 +55,7 @@ more than the type checker here.
 The migration itself is mechanical and repetitive — ideal for fanning out. Each
 app got the same brief: read the committed reference migrations, convert this
 app, keep the behaviour identical. Calendar, hearts, reversi, tasks, cards,
-groove, solitaire, settings-sharing, pinball, glyphs, flick, surf, viewer,
+groove, solitaire, settings-sharing, pinball, glyphs, surf, viewer,
 internals, mail, wire, and on down the registry.
 
 Two things made the parallel approach hold together:

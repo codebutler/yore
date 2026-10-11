@@ -6,30 +6,26 @@ import { Canvas } from "./Canvas.ts";
 import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
 import { Shape } from "./Shape.ts";
-import { LcdDevice } from "./LcdDevice.ts";
 import { AssistantCharacter } from "./AssistantCharacter.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
-import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 export {
   Canvas,
   Icon,
   Image,
   Shape,
-  LcdDevice,
   AssistantCharacter,
   CanvasPaintEvent,
   CanvasUpdateEvent,
   CanvasPointerLockChangeEvent,
   ImageLoadEvent,
   ImageErrorEvent,
-  LcdDeviceActionEvent,
 };
 
-/** `import "gui/pictures" for Canvas, Icon, Image, Shape, LcdDevice, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent, LcdDeviceActionEvent` */
+/** `import "gui/pictures" for Canvas, Icon, Image, Shape, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent` */
 export const MODULE = {
   path: "gui/pictures",
   file: "sdk/gui/pictures.ts",
@@ -38,13 +34,11 @@ export const MODULE = {
     Icon,
     Image,
     Shape,
-    LcdDevice,
     AssistantCharacter,
     CanvasPaintEvent,
     CanvasUpdateEvent,
     CanvasPointerLockChangeEvent,
     ImageLoadEvent,
     ImageErrorEvent,
-    LcdDeviceActionEvent,
   ] as readonly AnyDesc[],
 } as const;

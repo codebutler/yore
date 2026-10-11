@@ -67,11 +67,11 @@ test("original default manifests use host assets, retry failed reads and preserv
     platform: testHostPlatform().platform,
   });
   const reads: string[] = [];
-  let failMovies = true;
+  let failDocuments = true;
   const assets = {
     read: async (path: string) => {
       reads.push(path);
-      if (path === "movies/manifest.json" && failMovies)
+      if (path === "documents/manifest.json" && failDocuments)
         throw new Error("Asset temporarily unavailable");
       return new Uint8Array(await readFile(resolve(import.meta.dir, "..", path)));
     },
@@ -80,23 +80,18 @@ test("original default manifests use host assets, retry failed reads and preserv
     await seedSystemDefaults(assets);
     expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
     expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
-    expect(reads).toEqual([
-      "music/manifest.json",
-      "movies/manifest.json",
-      "documents/manifest.json",
-      "roms/manifest.json",
-    ]);
-    expect(local.getItem("yore.movies-seed-version")).toBeNull();
-    for (const path of ["/Home/Music", "/Home/Documents", "/Home/Games"])
+    expect(reads).toEqual(["music/manifest.json", "documents/manifest.json", "roms/manifest.json"]);
+    expect(local.getItem("yore.documents-seed-version")).toBeNull();
+    for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
     const first = (await vfs.list("/Home/Music"))[0]!;
     await vfs.patch(first.path!, { title: "User title" });
-    failMovies = false;
+    failDocuments = false;
     reads.length = 0;
     await seedSystemDefaults(assets);
-    expect(reads).toEqual(["movies/manifest.json"]);
-    expect((await vfs.list("/Home/Movies")).length).toBeGreaterThan(0);
-    expect(local.getItem("yore.movies-seed-version")).toBe("1");
+    expect(reads).toEqual(["documents/manifest.json"]);
+    expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
+    expect(local.getItem("yore.documents-seed-version")).toBe("2");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
 
     // Upgrade an existing profile without resetting its customized folders.

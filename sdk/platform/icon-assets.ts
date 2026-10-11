@@ -208,8 +208,6 @@ export const ICON_ASSETS = {
   "paint-eyedropper": "img/icons/yore/paint-eyedropper.svg",
   "paint-line": "img/icons/yore/paint-line.svg",
   bug: "img/icons/pixelarticons/bug.svg",
-  egg: "img/icons/noun-project/pixel-pet.svg",
-  tama: "img/icons/yore/tama.svg",
   volleyball: "img/icons/noun-project/volleyball.svg",
   spiral: "img/icons/noun-project/spiral.svg",
   ghost: "img/icons/noun-project/ghost.svg",

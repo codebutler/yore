@@ -54,10 +54,10 @@ Most targets fell neatly into a slot:
 None of that was free, though, and two of the "easy" helpers had bugs nobody
 had tripped over yet.
 
-`rasterizeRects`, added the batch before for Egg's LCD, blended a translucent
+`rasterizeRects`, added the batch before for a pixel display, blended a translucent
 rectangle onto a clear pixel as `rgb·a` at alpha `a`. That's premultiplied
 arithmetic written into a straight-alpha buffer, so every bar came out muddy.
-Egg had never noticed because its ink is opaque. Internals' bars are 75%
+Earlier uses had never noticed because its ink is opaque. Internals' bars are 75%
 green over a CSS background, so they were the first real test. The fix was a
 proper source-over in straight alpha, plus fractional coverage at the edges.
 Internals' spark bars are 2.67 px wide; `fillRect` antialiases that, and the

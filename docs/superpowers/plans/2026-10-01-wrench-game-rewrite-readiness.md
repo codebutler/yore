@@ -20,7 +20,7 @@ so it is out of scope. The gaps that only Chopper needed are gone: a
 program's own `yore-<id>` room namespace, the held audio voice, and the
 room `announce` check.
 
-**Scope.** These 14 games: arkanoid, asteroids, chomp, egg, glider,
+**Scope.** These 13 games: arkanoid, asteroids, chomp, glider,
 hearts, invaders, mines, pinball, reversi, snake, solitaire, tetris and
 walls. Six of them have a wallpaper twin: snake, arkanoid, chomp, invaders,
 mines and walls.
@@ -59,7 +59,7 @@ mines and walls.
 | Id | kind / category | Notes |
 |---|---|---|
 | Twin wallpaper id: the bare name (`snake`, `arkanoid`, `chomp`, `invaders`, `mines`, `walls`) | `kind: "game"`, `category: "wallpaper"` | Listed in the wallpaper picker (the desktop's Toys menu). |
-| Windowed app id: `<name>-app` for the 8 toy-shell games (incl. `tetris-app`, `asteroids-app`); the bare name for the rest (`glider`, `pinball`, `hearts`, `solitaire`, `reversi`, `egg`) | `kind: "app"`, `category: "game-beta"` | Lives in `/Apps/Games/Beta`. |
+| Windowed app id: `<name>-app` for the 8 toy-shell games (incl. `tetris-app`, `asteroids-app`); the bare name for the rest (`glider`, `pinball`, `hearts`, `solitaire`, `reversi``) | `kind: "app"`, `category: "game-beta"` | Lives in `/Apps/Games/Beta`. |
 
 Each toy windowed app also claims the short URL scheme (`scheme:
 "snake"`). Every id implicitly claims its own scheme too (`snake-app:`). No
@@ -153,7 +153,7 @@ Painter. None has a wallpaper twin.
 - **Physics:** circle–segment and circle–circle collision with
   restitution, a capsule flipper kick, and a stuck-ball nudge.
 
-### 1.3 Widget games (hearts, solitaire, reversi, egg)
+### 1.3 Widget games (hearts, solitaire, reversi)
 
 Hearts and Solitaire are removed. A new **Shuffle** app
 (`shuffle`) holds both games (decision 3, §5). Their inventories stay
@@ -211,27 +211,6 @@ variant).
 - **AI:** 1-ply greedy with square weights, after 350 ms.
 - **Keys:** `n`. **Audio:** none. **Persistence:** none.
 
-**Egg** (`egg`, 2167 lines, med; mostly sprite data). A Tamagotchi-style
-pet.
-- **Window and tray:** `noResize`, `noTaskButton`, `hideOnClose`, tray icon
-  (click toggles; menu has Quit).
-- **Device:** the `LcdDevice` widget, a 48×32 pixelated screen, buttons
-  A/B/C plus keys.
-- **Rendering:** rasterises rects and blits pixels at 60 fps while visible.
-- **Sim:**
-  - A wall-clock tick every 30 s with catch-up.
-  - Sleep windows depend on the stage.
-  - Random poop and sickness rolls.
-  - Evolution branches.
-  - Death leads to a graveyard entry and a new egg.
-- **Audio:** vendored **Tone.js** (square beep, MembraneSynth munch, short
-  melodies), muted with the system.
-- **Alerts:**
-  - a tray attention dot;
-  - a **browser tab title "(!) " prefix** while the tab is hidden;
-  - a beep every 45 s.
-- **Keys stored:** `yore-tama-state` (whole pet JSON) and
-  `yore-tama-graveyard` (≤ 50 entries).
 
 ---
 
@@ -252,7 +231,6 @@ committed) built a one-form project with `parseProject` and ran it through
 | Frame loop with delta time | `Canvas.animate = true`, `onUpdate {|e| e.elapsed, e.now }`, `refresh()` | P (set and subscribed) | `canvas.animate=true` |
 | Fixed-step ticks / delays | `Timers.every(ms) {…}`, `Timers.after`, `TimerHandle.interval/enabled/cancel` | P | live timer listed |
 | Vector/pixel drawing | `Painter`: rect/roundRect/oval/arc/circle/line/points/path/quad/image/imageRect/text, save/restore/translate/rotate/scale/skew/clip; `Paint` (stroke, cap, join, blend, shader, filters); `Gradient.halftone`; `Path` (+ boolean ops); `Bitmap.new(bytes)`; `Canvas.backing(w, h)` + pixelated; `Font.new("display", px)`; `measureText` | API (G4; runs on the program's drawing thread) | **e.painter is null in a test run** (gap A1) |
-| Pixel-art LCD device | `LcdDevice.new()`, `screen()` → Canvas, `onAction {|e| e.action }` | API | — |
 | Keys down **and** up, repeat flag | form `KeyDown`/`KeyUp` → `KeySample { kind, key, code, repeat, shift… }`, `preventDefault`/`consume` | P | `down:ArrowLeft:true,up:ArrowLeft` |
 | Game keyboard on the desktop layer | made game's form gets every key, down and up; Escape is the desktop's | G5 (slice 3, Serpent) | — |
 | Held-key release when focus leaves a window | `Widget.onFocusChange` / `onBlur` on the form; `Window.onSuspendedChange` | API — **verify in browser** (Asteroids/Glider/Pinball use global keyup + blur today) | — |
@@ -282,7 +260,7 @@ committed) built a one-form project with `parseProject` and ran it through
   - Tetris: resources (B3).
   - Twin halves: B2, plus pointer pass-through (B4) and obstacle
     identity/shade (B5).
-  - Shuffle, Glider and Egg: filtered and pink noise (B6).
+  - Shuffle and Glider: filtered and pink noise (B6).
 
 ---
 
@@ -374,8 +352,7 @@ size: S ≤ 1 day, M a few days.
   `sdk/lib/cards/sfx.ts`) and Glider's low-passed vent noise.
 - **Design:** `ToneOptions` gains `filter: { type, freq, endFreq, q }` and
   `noise: "white" | "pink"`. A note is still fire-and-forget through the
-  master gain. Egg's Tone.js sounds map onto `tone` with `endFreq` and
-  `decay`.
+  master gain.
 - **Size:** S.
 
 ### Checks (no build expected)
@@ -386,8 +363,6 @@ size: S ≤ 1 day, M a few days.
   Pinball rely on this. It is only a gap if it fails.
 
 **Parity differences accepted rather than built:**
-- Egg's browser-tab "(!)" prefix. The rewrite uses `Tray.update(id,
-  {"attention": true})`.
 - No seeded-RNG test flag. Parity screenshots of random games are compared
   by eye.
 
@@ -418,7 +393,6 @@ rewrite schedule.
 | Shuffle (`shuffle`) | A1, B1, B6 |
 | Toy twins | B2, B4, B5 |
 | Tetris | B3 |
-| Egg | B1, B6 |
 
 ---
 
@@ -428,8 +402,7 @@ rewrite schedule.
    - Each rewrite is a new built-in app with exactly the ids it declares.
      Retired ids, their Apps-folder paths, schemes and shortcuts are not
      kept.
-   - Saved data is not imported: no `yore-cards-*` or `yore-tama-*`
-     migration. This is consistent with Wrench's no
+   - Saved data is not imported: no `yore-cards-*` migration. This is consistent with Wrench's no
      format migrations rule.
 2. **Twins:** one project, two entries (B2). Desktop and window are two
    faces of one app.

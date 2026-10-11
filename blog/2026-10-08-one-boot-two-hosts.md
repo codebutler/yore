@@ -166,7 +166,7 @@ the same bug in two places.
 its scene for a node with that element id. Only the DOM had a fallback for
 tray-resident windows, read from a `data-tray-id` it stamped on the frame;
 Skia refused any window with a `trayId` outright ("Skia windows do not
-project tray targets"), so Egg could not open on the native desktop at all.
+project tray targets"), so a tray app could not open on the native desktop at all.
 Now the task button publishes itself as its window's anchor, a tray icon
 publishes itself under its tray id, and window actions measure the anchor
 (`Widget.measure()`) and hand the renderer a rectangle. `minimizeTarget` and

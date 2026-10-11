@@ -36,8 +36,8 @@ experiments, wrong turns, and discoveries along the way.
   and Terminal work with the desktop's files. Guest IRC clients can even join
   Buzz rooms.
 - **Explore and play:** browse historical reference works in Omnia, switch map
-  editions in Atlas, play DOOM or a Flash game, open a retro console ROM, or
-  look after Tama. Amp, Groove, Cam, and Flick cover music and media; Butler
+  editions in Atlas, play DOOM or a Flash game, or open a retro console ROM.
+  Amp, Groove, and Cam cover music and media; Butler
   is a local AI assistant that can help operate the desktop.
 
 The desktop has its own windows, menus, dialogs, taskbar, and tray, along with

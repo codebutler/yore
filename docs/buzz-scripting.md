@@ -305,7 +305,7 @@ Auto-opens on first error per session, not after.
 | Runtime error in alias | Same — the alias call's interpret rejects, console logs, the user's typed line is not sent verbatim (it was already consumed). User sees a console note. |
 | Infinite loop in script | Not handled in v1. Wren is cooperative — a runaway `while (true) {}` blocks the VM forever. The script's events will queue up but eventually be dropped. Add a budgeted execution if it becomes a problem. |
 
-The first error per session also flashes the Buzz tray icon (using existing `yore-tray-icon[attention]` pattern from egg).
+The first error per session also flashes the Buzz tray icon (using existing `yore-tray-icon[attention]` pattern).
 
 ## 11. Security boundary
 

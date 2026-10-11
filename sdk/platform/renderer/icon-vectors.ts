@@ -835,23 +835,6 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
-  "img/icons/noun-project/pixel-pet.svg": {
-    viewBox: [0.0, 0.0, 100.0, 100.0],
-    shapes: [
-      {
-        path: "M87.023,19.13v-6.16h-6.162V6.806h-6.177h-6.173h-6.164H56.17H50h-6.174h-6.168h-6.17h-6.174h-6.173v6.164h-6.167v6.16H6.802v6.18v6.176v6.166v6.178v6.17v6.166v6.168v6.18v6.166v6.174h6.173v6.18h6.167v6.162h6.173h6.174h6.17h6.168H50h6.17h6.178h6.164h6.173h6.177v-6.162h6.162v-6.18h6.175v-6.174v-6.166v-6.18v-6.168v-6.166v-6.17v-6.178v-6.166V25.31v-6.18H87.023zM80.861,25.31v6.176h-6.177h-6.173V25.31v-6.18h6.173h6.177V25.31zM68.512,56.165v6.168h-6.164H56.17H50h-6.174h-6.168h-6.17v-6.168v-6.166h6.17h6.168H50h6.17h6.178h6.164V56.165zM25.314,19.13h6.174v6.18v6.176h-6.174h-6.173V25.31v-6.18H25.314z",
-        fill: "currentColor",
-        stroke: "none",
-        strokeWidth: 1.0,
-        fillRule: "nonzero",
-        lineCap: "butt",
-        lineJoin: "miter",
-        opacity: 1.0,
-        antialias: true,
-        clips: [],
-      },
-    ],
-  },
   "img/icons/noun-project/robot.svg": {
     viewBox: [-10.0, -10.0, 120.0, 120.0],
     shapes: [
@@ -6888,23 +6871,6 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
     shapes: [
       {
         path: "M5 5h14v14H5z",
-        fill: "currentColor",
-        stroke: "none",
-        strokeWidth: 1.0,
-        fillRule: "nonzero",
-        lineCap: "butt",
-        lineJoin: "miter",
-        opacity: 1.0,
-        antialias: true,
-        clips: [],
-      },
-    ],
-  },
-  "img/icons/yore/tama.svg": {
-    viewBox: [0.0, 0.0, 24.0, 24.0],
-    shapes: [
-      {
-        path: "M9 2h6v1H9zM7 3h2v1H7zM15 3h2v1h-2zM6 4h1v1H6zM17 4h1v1h-1zM5 5h1v2H5zM18 5h1v2h-1zM4 6h1v2H4zM19 6h1v2h-1zM3 8h1v8H3zM20 8h1v8h-1zM7 7h10v1H7zM7 8h1v4H7zM16 8h1v4h-1zM7 12h10v1H7zM11 9h2v2h-2zM4 16h1v2H4zM19 16h1v2h-1zM7 15h2v1H7zM11 15h2v1h-2zM15 15h2v1h-2zM5 18h1v1H5zM18 18h1v1h-1zM6 19h2v1H6zM16 19h2v1h-2zM8 20h8v1H8z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,

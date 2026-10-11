@@ -71,9 +71,14 @@ test("directory export shares an exact tree and portable ZIP, preserving literal
       type: "alias",
       target: "/Home/Documents/Project.v1",
     });
-    await expect(prepareFileDragSnapshot(["/Home/Documents/Project.v1"])).rejects.toThrow(
-      "Alias export is not supported",
-    );
+    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1"])).toBeNull();
+    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1/link"])).toBeNull();
+    expect(
+      await prepareFileDragSnapshot([
+        "/Home/Documents/Project.v1/notes",
+        "/Home/Documents/Project.v1/link",
+      ]),
+    ).toBeNull();
     // Existing snapshots own their bytes even after the live tree changes.
     expect(await decode(snapshot!.download.bytes)).toEqual({
       "Project.v1/": [],

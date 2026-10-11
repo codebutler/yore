@@ -516,17 +516,42 @@ var signatures = book == "" ? "_No signatures yet — be the first!_" : book
 .hit-counter .label { font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--c-fg) / 0.75); }
 .hit-counter .screen { display: inline-flex; gap: 3px; padding: 5px; background: #000; border: 3px ridge #6f6f6f; box-shadow: inset 0 0 8px #000; }
 .hit-counter .d { min-width: 18px; padding: 2px 5px; font-size: 30px; line-height: 1; font-weight: 700; text-align: center; color: #39ff14; background: #051405; border: 1px solid #0c2a0c; text-shadow: 0 0 7px #39ff14, 0 0 3px #39ff14; }
+.guestbook { margin: 8px 0 24px; border: 3px ridge rgb(var(--c-accent) / 0.65); background: var(--bg-window); color: rgb(var(--c-fg)); box-shadow: 5px 5px 0 rgb(var(--c-accent) / 0.25); font-family: 'Courier New', monospace; }
+.guestbook-head { padding: 8px 12px; background: rgb(var(--c-accent) / 0.16); color: rgb(var(--c-accent)); border-bottom: 3px double rgb(var(--c-accent) / 0.55); }
+.guestbook-head h2 { margin: 0; color: inherit; font-family: 'Courier New', monospace; font-size: 22px; letter-spacing: 0; }
+.guestbook-head small { display: block; margin-top: 2px; color: rgb(var(--c-fg) / 0.75); font-size: 11px; }
+.guestbook-body { padding: 14px 16px 18px; }
+.guestbook-body p { margin: 0 0 14px; font-size: 13px; line-height: 1.45; }
+.guestbook-form { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 0; }
+.guestbook-form label { display: block; flex: 1 1 250px; font-size: 12px; font-weight: bold; }
+.guestbook-form input { display: block; box-sizing: border-box; width: 100%; margin-top: 5px; padding: 8px; border: 2px inset rgb(var(--c-accent) / 0.5); border-radius: 0; background: var(--bg-input); color: rgb(var(--c-fg)); font: 14px 'Courier New', monospace; }
+.guestbook-form button { padding: 8px 14px; border: 2px outset rgb(var(--c-accent) / 0.55); border-radius: 0; background: var(--bg-button); color: rgb(var(--c-accent)); font: bold 13px 'Courier New', monospace; cursor: pointer; }
+.guestbook-form button:active { border-style: inset; }
+.guestbook-form input:focus-visible, .guestbook-form button:focus-visible { outline: 2px dotted rgb(var(--c-accent)); outline-offset: 2px; }
+.guestbook-entries { padding: 7px 15px; border: 2px inset rgb(var(--c-accent) / 0.5); border-bottom: 0; background: rgb(var(--c-accent) / 0.12); color: rgb(var(--c-accent)); font: bold 14px 'Courier New', monospace; }
+.guestbook-entries + ul, .guestbook-entries + p { margin: 0 0 20px; padding: 12px 15px 14px 36px; border: 2px inset rgb(var(--c-accent) / 0.5); border-top: 1px dashed rgb(var(--c-accent) / 0.5); background: var(--bg-input); color: rgb(var(--c-fg)); font: 13px 'Courier New', monospace; overflow-wrap: anywhere; }
+.guestbook-entries + p { padding-left: 15px; }
+.guestbook-entries + ul li { margin: 0 0 5px; }
 </style>
 <div class="hit-counter"><span class="label">You are visitor</span><span class="screen"><?= digits ?></span></div>
 
-## Guestbook
+<section class="guestbook" aria-labelledby="guestbook-title">
+  <div class="guestbook-head">
+    <h2 id="guestbook-title">✎ Guestbook</h2>
+    <small>YOU WERE HERE · LEAVE YOUR MARK</small>
+  </div>
+  <div class="guestbook-body">
+    <p>Leave a note — it's saved right here on this machine, and everyone who visits sees it.</p>
+    <form method="post" class="guestbook-form">
+      <label for="guestbook-entry">Your message
+        <input id="guestbook-entry" name="entry" placeholder="Greetings from the web…" autocomplete="off" maxlength="140" required>
+      </label>
+      <button type="submit">✎ Sign book</button>
+    </form>
+  </div>
+</section>
 
-Leave a note — it's saved right here on this machine, and everyone who visits sees it.
-
-<form method="post" class="guestbook-form">
-  <input name="entry" placeholder="Sign the guestbook…" autocomplete="off" maxlength="140" required>
-  <button type="submit">Sign</button>
-</form>
+<div class="guestbook-entries">Messages from the visitors</div>
 
 <?= signatures ?>
 

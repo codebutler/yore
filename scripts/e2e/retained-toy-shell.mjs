@@ -31,8 +31,8 @@ try {
   }
   await page.waitForSelector("#yore-taskbar, yore-taskbar", { timeout: 20_000 });
 
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("snake-app"));
-  const window = page.locator('.yore-window[app="snake-app"]');
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("arkanoid-app"));
+  const window = page.locator('.yore-window[app="arkanoid-app"]');
   await window.waitFor({ state: "visible" });
   const windowCanvas = window.locator("canvas");
   await windowCanvas.waitFor({ state: "visible" });
@@ -45,16 +45,16 @@ try {
     path: `${out}/pc950-toy-window-${label}.png`,
     animations: "disabled",
   });
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("snake-app"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("arkanoid-app"));
   await window.waitFor({ state: "detached" });
 
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("snake"));
-  const wallpaper = page.locator("#snake-canvas");
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("arkanoid"));
+  const wallpaper = page.locator("#arkanoid-canvas");
   await wallpaper.waitFor({ state: "visible" });
   const wallpaperGeometry = await wallpaper.boundingBox();
   assert.deepEqual(wallpaperGeometry, { x: 0, y: 0, width: 1024, height: 768 });
-  await page.waitForFunction(() => window.__kbStack?.().includes("snake"));
-  assert.equal(await page.evaluate(() => window.__kbStack?.()[0]), "snake");
+  await page.waitForFunction(() => window.__kbStack?.().includes("arkanoid"));
+  assert.equal(await page.evaluate(() => window.__kbStack?.()[0]), "arkanoid");
   // Let the retained canvas's initial ResizeObserver settle; game resize
   // deliberately resets the board (including pause state).
   await page.waitForTimeout(300);
@@ -77,7 +77,7 @@ try {
     path: `${out}/pc950-toy-wallpaper-${label}.png`,
     animations: "disabled",
   });
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("snake"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("arkanoid"));
   await wallpaper.waitFor({ state: "detached" });
 
   assert.deepEqual(errors, []);

@@ -948,14 +948,62 @@ describe("20Q", () => {
   }, 30_000);
 });
 
-describe("Serpent (a made game that takes the keyboard, G5)", () => {
-  test("a game; its form hears the keys, and Space pauses", async () => {
+describe("Serpent (desktop and windowed Snake)", () => {
+  test("one project registers both Snake entries and paints the desktop game", async () => {
     const project = loadProject("serpent.wrench");
     expect(project.project.app.kind).toBe("game");
+    expect(project.project.app.pointer).toBe("desktop");
+    expect(
+      project.project.app.entries.map((entry) => [entry.id, entry.kind, entry.startup]),
+    ).toEqual([
+      ["snake", "game", "f_desk"],
+      ["snake-app", "app", "f_window"],
+    ]);
     const sample = await run(project);
-    expect(sample.vm.errors()).toEqual([]);
-    expect(await sample.fire("Form", "KeyDown", { key: "ArrowUp" })).toBe(0);
+    const picture = await sample.paint("desktopBoard", { width: 640, height: 480 });
+    expect(
+      picture.some((command) => command.op === "drawText" && command.text === "SNAKE · SCORE 0"),
+    ).toBe(true);
     expect(await sample.fire("Form", "KeyDown", { key: " " })).toBe(0);
+    expect(
+      (await sample.paint("desktopBoard", { width: 640, height: 480 })).some(
+        (command) => command.op === "drawText" && command.text === "PAUSED",
+      ),
+    ).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("the windowed form uses a toolbar and status bar", async () => {
+    const project = loadProject("serpent.wrench");
+    const sample = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0");
+    expect(sample.get("restartButton", "iconName")).toBe("reload");
+    await sample.paint("windowBoard", { width: 640, height: 420 });
+    expect(await sample.fire("pauseButton", "Click")).toBe(0);
+    expect(sample.get("pauseButton", "iconName")).toBe("play");
+    expect(
+      (await sample.paint("windowBoard", { width: 640, height: 420 })).some(
+        (command) => command.op === "drawText" && command.text === "PAUSED",
+      ),
+    ).toBe(true);
+    // A small board puts the right wall two steps away from the spawn.
+    await sample.paint("windowBoard", { width: 100, height: 100 });
+    const timer = sample.timers().find((entry) => entry.kind === "every");
+    expect(timer?.ms).toBe(110);
+    expect(await sample.tick(timer!.id)).toBe(0);
+    expect(await sample.tick(timer!.id)).toBe(0);
+    expect(sample.get("pauseButton", "tooltip")).toBe("New Game");
+    expect(
+      (await sample.paint("windowBoard", { width: 100, height: 100 })).some(
+        (command) => command.op === "drawText" && command.text === "GAME OVER",
+      ),
+    ).toBe(true);
+    expect(await sample.fire("pauseButton", "Click")).toBe(0);
+    expect(sample.get("pauseButton", "tooltip")).toBe("Pause");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

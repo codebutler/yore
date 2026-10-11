@@ -152,7 +152,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "serpent.wrench",
     category: "games",
     title: "Serpent",
-    description: "A game of snake on the whole desktop: the arrow keys steer, Escape leaves.",
+    description: "Play Snake on the desktop or in a window; desktop windows become obstacles.",
     icon: "spiral",
   },
   {

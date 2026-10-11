@@ -15,6 +15,7 @@
 // (file-opener's type → app) walk it in this order.
 
 import type { AppManifest } from "../sdk/system/apps.ts";
+import { builtInApp } from "./built-in-apps.ts";
 import { manifest as surfManifest } from "../apps/surf/manifest.ts";
 import { manifest as spinManifest } from "../apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
@@ -177,17 +178,16 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   // launch semantics as ambient wallpapers (start/stop, mutually
   // exclusive). Each has a windowed twin below ('<name>-app') that
   // runs the same game logic inside a yore-window.
-  snake: snakeManifest,
+  snake: builtInApp("snake", snakeManifest),
   arkanoid: arkanoidManifest,
   chomp: chompManifest,
   invaders: invadersManifest,
   mines: minesManifest,
   walls: wallsManifest,
 
-  // Toys-as-apps — same game logic, windowed. category:'game-beta'
-  // places them in /Apps/Games/Beta alongside the other
-  // homegrown games (the wasm ports of real games stay in /Apps/Games).
-  "snake-app": snakeAppManifest,
+  // Toys-as-apps — same game logic, windowed. Most use category:'game-beta'
+  // in /Apps/Games/Beta; Snake's hidden entry is available through snake:.
+  "snake-app": builtInApp("snake-app", snakeAppManifest),
   "arkanoid-app": arkanoidAppManifest,
   "chomp-app": chompAppManifest,
   "invaders-app": invadersAppManifest,

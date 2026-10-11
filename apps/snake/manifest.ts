@@ -1,24 +1,27 @@
-// Snake ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'game', full-screen takeover (index.js).
-//   appManifest       — kind:'app',  windowed (app.js). Claims the
-//                       short URL scheme so `snake:` opens the windowed
-//                       app, not the takeover. See sdk/system/urls.js.
-export const wallpaperManifest = {
+// The editable Serpent example is also the built-in Snake toy. The game
+// entry belongs to the wallpaper picker; the window entry keeps snake: URLs
+// working without adding a Start menu shortcut.
+import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
+
+const wrench = new URL("../wrench/samples/serpent.wrench", import.meta.url).href;
+
+export const wallpaperManifest: BuiltInAppManifest = {
   label: "Snake",
   kind: "game",
   category: "wallpaper",
   icon: "px-spiral",
-  module: () => import("./index.ts"),
+  help: "apps/snake/help.md",
+  wrench,
 };
 
-export const appManifest = {
+export const appManifest: BuiltInAppManifest = {
   label: "Snake",
   kind: "app",
-  category: "game-beta",
+  category: "hidden",
   icon: "px-spiral",
   description: "Classic snake game in a window.",
   keywords: ["snake", "nibbles", "arcade", "classic", "game"],
   help: "apps/snake/help.md",
   scheme: "snake",
-  module: () => import("./app.ts"),
+  wrench,
 };

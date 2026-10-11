@@ -95,6 +95,18 @@ forms:
           Click: difficultyClick
         props:
           text: "1 suit"
+      - id: c_draw
+        type: Button
+        name: drawButton
+        x: 328
+        y: 3
+        width: 94
+        height: 27
+        tabIndex: 11
+        handlers:
+          Click: drawClick
+        props:
+          text: Draw 3
       - id: c_undo
         type: Button
         name: undoButton
@@ -171,6 +183,7 @@ forms:
         _history as Any
         _mode as Any
         _suits as Any
+        _drawCount as Any
         _table as Any
         _selected as Any
         _completed as Any
@@ -190,6 +203,8 @@ forms:
           if (!["klondike", "freecell", "spider", "pyramid"].contains(_mode)) _mode = "klondike"
           _suits = Prefs.get("solitaire-example", "spiderSuits")
           if (_suits != 1 && _suits != 2 && _suits != 4) _suits = 1
+          _drawCount = Prefs.get("solitaire-example", "klondikeDraw")
+          if (_drawCount != 1 && _drawCount != 3) _drawCount = 3
           _table = CardTable.new(board, 780, 636)
           _table.onDragRequest {|tap as Any| dragRequest(tap) }
           _table.onMove {|move as Any| moveRequest(move) }
@@ -260,9 +275,17 @@ forms:
           showDifficulty()
           newGame()
         }
+        drawClick(e as Any) {
+          if (_mode != "klondike") return
+          _drawCount = _drawCount == 3 ? 1 : 3
+          Prefs.set("solitaire-example", "klondikeDraw", _drawCount)
+          showDifficulty()
+        }
         showDifficulty() {
           difficultyButton.visible = _mode == "spider"
           difficultyButton.text = "%(_suits) suit%(_suits == 1 ? "" : "s")"
+          drawButton.visible = _mode == "klondike"
+          drawButton.text = "Draw %(_drawCount)"
         }
         statsClick(e as Any) {
           var stats = Prefs.get("playing-cards", "stats")
@@ -425,7 +448,8 @@ forms:
           // enters its foundation in rank order. Cards assigned to one column
           // are stacked in reverse certificate order, so its next card is always
           // exposed when needed. Stock cards are grouped for draw-three: the
-          // first needed card is the top waste card after each draw.
+          // first needed card is the top waste card after each draw. Draw-one
+          // reaches the same sequence by drawing each group one card at a time.
           var nextRank = [1, 1, 1, 1]
           var solution = []
           for (step in 0...52) {
@@ -680,7 +704,13 @@ forms:
           PlayingCards.sound("place")
           afterMove()
         }
-        doubleTap(tap as Any) { autoFoundation(tap["card"]) }
+        doubleTap(tap as Any) {
+          if (tap["pile"] == "stock") {
+            stockClick()
+          } else {
+            autoFoundation(tap["card"])
+          }
+        }
         cardTap(tap as Any) {
           if (tap["pile"] == "stock") {
             stockClick()
@@ -751,7 +781,7 @@ forms:
             }
           } else {
             remember()
-            for (i in 0...3) {
+            for (i in 0..._drawCount) {
               if (stock.isEmpty) break
               var card = stock.removeAt(stock.count - 1)
               card["faceUp"] = true

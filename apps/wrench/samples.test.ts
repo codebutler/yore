@@ -1951,6 +1951,60 @@ test("Solitaire's stock, undo and four variants run through the Wren card table"
   }
 });
 
+test("Klondike draw option changes stock draws and keeps the deal intact", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `stockCounts() { "%(_table.cardsIn("stock").count),%(_table.cardsIn("waste").count)" }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const counts = async () => {
+      const before = sample.vm.output().length;
+      await sample.vm.interpret("System.print(Forms.Solitaire.stockCounts())", { library: true });
+      return sample.vm.output().slice(before).trim();
+    };
+    const clickStock = async () => {
+      for (const event of ["MouseDown", "MouseUp"] as const)
+        await sample.fire("board", event, { button: "left", x: 35, y: 54 });
+    };
+    if (sample.get("drawButton", "text") === "Draw 1") await sample.fire("drawButton", "Click");
+    expect(sample.get("drawButton", "text")).toBe("Draw 3");
+    expect(await counts()).toBe("24,0");
+    await clickStock();
+    expect(await counts()).toBe("21,3");
+    await sample.fire("undoButton", "Click");
+    expect(await counts()).toBe("24,0");
+    await sample.fire("drawButton", "Click");
+    expect(sample.get("drawButton", "text")).toBe("Draw 1");
+    expect(await counts()).toBe("24,0");
+    await clickStock();
+    expect(await counts()).toBe("23,1");
+    await sample.fire("freecellButton", "Click");
+    expect(sample.get("drawButton", "visible")).toBe(false);
+    await sample.fire("klondikeButton", "Click");
+    expect(sample.get("drawButton", "visible")).toBe(true);
+    expect(sample.get("drawButton", "text")).toBe("Draw 1");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
 test("Solitaire highlights playable hints in all four variants", async () => {
   const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
   try {
@@ -1976,7 +2030,7 @@ test("Solitaire highlights playable hints in all four variants", async () => {
   }
 });
 
-test("every generated Klondike deal has a legal foundation win", async () => {
+test("generated Klondike deals can win with draw one and draw three", async () => {
   const source = loadProject("solitaire.wrench");
   const form = source.forms[0]!;
   const project: ProjectDoc = {
@@ -1989,23 +2043,22 @@ test("every generated Klondike deal has a legal foundation win", async () => {
           code: form.doc.code.replace(
             "top(id as Any) {",
             `auditDeals() {
-          for (run in 0...25) {
+          for (run in 0...16) {
             if (run > 0) {
               build()
               deal()
             }
+            _drawCount = run < 8 ? 3 : 1
             if (_dealSolution.count != 52) return false
             for (id in _dealSolution) {
               var from = null
               for (col in 0...7) if (top("T%(col)") != null && top("T%(col)")["id"] == id) from = "T%(col)"
               if (from == null && top("waste") != null && top("waste")["id"] == id) from = "waste"
               if (from == null) {
-                var stock = _table.cardsIn("stock")
                 for (draw in 0...3) {
-                  if (stock.isEmpty) return false
-                  var card = stock.removeAt(stock.count - 1)
-                  card["faceUp"] = true
-                  _table.cardsIn("waste").add(card)
+                  if (top("waste") != null && top("waste")["id"] == id) break
+                  if (_table.cardsIn("stock").isEmpty) return false
+                  stockClick()
                 }
                 if (top("waste") == null || top("waste")["id"] != id) return false
                 from = "waste"

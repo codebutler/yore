@@ -1,0 +1,19 @@
+blog/2026-10-11-spin-editor-layout.md
+  s_07e7ca2d30656b::t_f2d67af61b0dbf 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcbbbe29337a97d55596f9ad0d82be98b0775c4c",
+  "prompts": {},
+  "sessions": {
+    "s_07e7ca2d30656b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12cf6-d9e0-74a2-b3d4-ec9cda8f2456",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

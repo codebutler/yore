@@ -661,7 +661,6 @@ describe("presentation", () => {
       CameraSource: "DragStart",
       EngineSurface: "Status",
       PdfPages: "Load",
-      PdfThumbnails: "DragStart",
       Slide: "PlayLink",
       TerminalSurface: "Data",
       Repeater: "SelectionChange",

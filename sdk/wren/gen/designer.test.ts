@@ -64,7 +64,6 @@ describe("designer metadata", () => {
       "NavGroup",
       "Notice",
       "PdfPages",
-      "PdfThumbnails",
       "Progress",
       "PropertyGrid",
       "Radio",

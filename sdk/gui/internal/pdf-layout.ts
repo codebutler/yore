@@ -1,7 +1,7 @@
 // The PDF viewer's geometry, pure: where each page sits in the column at a
 // scale, the scale a fit comes to, which page is at the middle of the view
-// and which pages are near enough to it to draw. PdfPages and PdfThumbnails
-// (widgets/pdf-pages.ts, pdf-thumbnails.ts) lay themselves out with it; no
+// and which pages are near enough to it to draw. PdfPages
+// (widgets/pdf-pages.ts) lays itself out with it; no
 // renderer measures anything for them.
 
 /** A page's size at 100% (PdfDocument.pageSizes). */

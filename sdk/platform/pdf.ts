@@ -1,8 +1,8 @@
 // The PDF engine a host binds: it opens a document and answers its shape (page
 // sizes, table of contents), its text and the text's place on each page, and
 // draws a page into pixels — all as values. It knows nothing of how pages are
-// shown: the viewer (PdfPages, PdfThumbnails) is shared toolkit code over this
-// seam, and a renderer draws one page at a time from a document's id
+// shown: PdfPages is shared toolkit code over this seam, and a renderer draws
+// one page at a time from a document's id
 // (renderer/pdf-page-contract.ts) — the DOM renderer with pdf.js's own canvas
 // and text layer, Skia from `rasterize` and `textRuns`.
 //

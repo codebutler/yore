@@ -147,7 +147,7 @@ describe("every public widget has designer metadata", () => {
 
   test("hidden controls remain supported for existing forms and Wren code", () => {
     const hidden = DESIGNER_CONTROLS.filter((c) => c.toolbox === "hidden").map((c) => c.widget);
-    expect(hidden).toEqual(["ColorPickerPanel", "PdfThumbnails"]);
+    expect(hidden).toEqual(["ColorPickerPanel"]);
     for (const type of hidden) {
       expect(CONTROL_TYPES.some((control) => control.type === type)).toBe(false);
       expect(BUILTIN_CONTROLS.has(type)).toBe(true);

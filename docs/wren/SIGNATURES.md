@@ -463,7 +463,7 @@ Plays a video, scaled to fit its box, with the player's own controls.
 
 ## PdfPages (class is Widget, import "gui/content")
 
-A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own page navigation without access to the PDF engine's document handle.
 
 - `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
 - `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
@@ -490,6 +490,8 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `getPage()` → `gui/content.PdfPages.getPage` — `getPage() as Num`. The page in view (0 is the first).
 - `jumpToPage(_)` → `gui/content.PdfPages.jumpToPage` — `jumpToPage(index as Num)`. Shows a page at once (0 is the first), without scrolling to it.
 - `pageCount()` → `gui/content.PdfPages.pageCount` — `pageCount() as Num`. How many pages the open document has (0 before it opens).
+- `pageSizes()` → `gui/content.PdfPages.pageSizes` — `pageSizes() as List(of PdfPageSize) or Null`. Page dimensions of the loaded document, or null while none is ready. A reactive caller follows document changes by reading this in an effect.
+- `pagePreview(_,_)` → `gui/content.PdfPages.pagePreview` — `pagePreview(page as Num, width as Num) as Widget`. A page picture at `width` pixels, without selectable text. It goes blank when this document closes. The caller owns the returned widget.
 - `find(_)` → `gui/content.PdfPages.find` — `find(query as String)`. Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.
 - `showMatch(_)` → `gui/content.PdfPages.showMatch` — `showMatch(index as Num)`. Shows a match `onFindResults` listed (its index) and marks it current.
 - `onLoad(_)` → `gui/content.PdfPages.onLoad` — `onLoad(fn as Fn(PdfDocumentInfo))`. The document opened: how many pages it has and its table of contents.
@@ -498,22 +500,6 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `onPageChange(_)` → `gui/content.PdfPages.onPageChange` — `onPageChange(fn as Fn(PdfPagesPageChangeEvent))`. Another page came into view (0 is the first).
 - `onZoomChange(_)` → `gui/content.PdfPages.onZoomChange` — `onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
 - `onFindResults(_)` → `gui/content.PdfPages.onFindResults` — `onFindResults(fn as Fn(PdfFindResults))`. `find` finished looking.
-
-## PdfThumbnails (class is Widget, import "gui/content")
-
-The pages of a `PdfPages`, small, one under another: the page in view is marked, and pressing one scrolls the pages to it.
-
-- `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
-- `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
-- `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
-- `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no document ("" shows none).
-- `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
-- `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
-- `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
-- `empty(_)` → `gui/content.PdfThumbnails.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
-- `getEmpty()` → `gui/content.PdfThumbnails.getEmpty` — `getEmpty() as String`. The note shown while it has no document.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no document (see `empty`).
 
 ## Slide (class is Widget, import "gui/content")
 
@@ -705,6 +691,13 @@ Where an embed is now (`onEmbedGeometry`).
 - `id` — `id as String`. The embed's id.
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPageSize (value, import "gui/content")
+
+A PDF page's dimensions at 100% zoom, in PDF points.
+
+- `width` — `width as Num`. The page's width at 100% zoom, in PDF points.
+- `height` — `height as Num`. The page's height at 100% zoom, in PDF points.
 
 ## PdfDocumentInfo (value, import "gui/content")
 

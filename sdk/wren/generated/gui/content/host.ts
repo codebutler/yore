@@ -712,6 +712,14 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
         o.jumpToPage(a.index);
       },
       pageCount: (_a, _c) => o.pageCount(),
+      pageSizes: (_a, _c) => {
+        const r = o.pageSizes();
+        return r == null ? null : [...r];
+      },
+      pagePreview: (a, _c) => {
+        const r = o.pagePreview(a.page, a.width);
+        return wrapWidget.wrap(r);
+      },
       find: (a, _c) => {
         o.find(a.query);
       },
@@ -755,32 +763,6 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
   };
 };
 export const wrapPdfPages = handleClass(D.PdfPages, M.PdfPages, membersPdfPages);
-export const membersPdfThumbnails = (o: M.PdfThumbnails): ClassImpl<typeof D.PdfThumbnails> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      pages: (a, _c) => {
-        o.pages(a.pages == null ? null : wrapPdfPages.unwrap(a.pages));
-      },
-      getPages: (_a, _c) => {
-        const r = o.getPages();
-        return r == null ? null : wrapPdfPages.wrap(r);
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapPdfThumbnails = handleClass(
-  D.PdfThumbnails,
-  M.PdfThumbnails,
-  membersPdfThumbnails,
-);
 export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
   const base = membersWidget(o);
   return {
@@ -1102,9 +1084,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.AudioPlayer, { new: (_a, _c) => wrapAudioPlayer.wrap(new M.AudioPlayer()) }),
   constructorsOf(D.VideoPlayer, { new: (_a, _c) => wrapVideoPlayer.wrap(new M.VideoPlayer()) }),
   constructorsOf(D.PdfPages, { new: (_a, _c) => wrapPdfPages.wrap(new M.PdfPages()) }),
-  constructorsOf(D.PdfThumbnails, {
-    new: (_a, _c) => wrapPdfThumbnails.wrap(new M.PdfThumbnails()),
-  }),
   constructorsOf(D.Slide, {
     new: (a, _c) =>
       wrapSlide.wrap(

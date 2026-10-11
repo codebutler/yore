@@ -1,0 +1,33 @@
+sdk/system/web/post-signature.test.ts
+  s_71cd73516cfd00::t_3340fe57731520 27
+  s_71cd73516cfd00::t_e6a9236fb9b6b3 24-26,28-29
+shell/system-defaults.test.ts
+  s_71cd73516cfd00::t_9aacdb4bbb1907 153-154
+  s_71cd73516cfd00::t_6ee9eb4af073ea 17,146-152,155-156
+  s_71cd73516cfd00::t_394204a3b2f03e 157-169
+shell/system-defaults.ts
+  s_71cd73516cfd00::t_2fbbf11c28921f 518,544-545
+  s_71cd73516cfd00::t_1130f1510443d8 587-589
+  s_71cd73516cfd00::t_7576ac72860dea 608-610
+  s_71cd73516cfd00::t_67739e9510f9af 58,513-517,519-520,555,580,594-597,600-607
+sdk/system/web/post-signature.ts
+  s_71cd73516cfd00::t_e6a9236fb9b6b3 82
+blog/2026-10-11-signing-the-web-form.md
+  s_71cd73516cfd00::t_c9bdb194abd141 34,45-46,48,57-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ef01391b6bc2f9d26f8a3605d275a2478e228da",
+  "prompts": {},
+  "sessions": {
+    "s_71cd73516cfd00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b76-ef30-7383-b271-de03e75beabf",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

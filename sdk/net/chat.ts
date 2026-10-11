@@ -30,6 +30,7 @@
  */
 
 import type { Program } from "../system/program/internal/program.ts";
+import type { SignedProof } from "../system/proof.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { currentIdentity } from "../system/identity.ts";
 import {
@@ -91,6 +92,8 @@ export interface ChatLine {
   readonly fromSelf: boolean;
   /** Whether it was only shown here (`echo`), never sent. */
   readonly local: boolean;
+  /** Signed proof of the original line, when retained. */
+  readonly proof?: SignedProof;
 }
 
 /** Someone in a room. */
@@ -147,6 +150,7 @@ function line(data: RoomEventData, myPubkey: string | undefined): ChatLine {
     ts: data.ts ?? 0,
     fromSelf: data.fromSelf === true || (!!myPubkey && data.fromPubkey === myPubkey),
     local: data.local === true,
+    proof: data.proof,
   };
 }
 
@@ -237,6 +241,7 @@ export class ChatRoom {
           body: m.body,
           ts: m.ts,
           local: m.local,
+          proof: m.proof,
         },
         me,
       ),

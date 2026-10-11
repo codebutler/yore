@@ -37,6 +37,7 @@ export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
   onOpenGetInfo: (pubkey: string) => void;
   onSendInvite: (pubkey: string) => void;
+  onInspectSignature: (message: RoomMsg, room: string) => void;
 }
 
 export interface RoomViewOpts {
@@ -216,6 +217,16 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       row.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
     }
     row.child(new Text().style("inline").size(11).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)));
+    if (m.proof) {
+      row.child(
+        new Button()
+          .look("tool")
+          .icon("lock")
+          .tooltip("View Signature")
+          .mL(5)
+          .onClick(() => cb.onInspectSignature(m, slug)),
+      );
+    }
     return row;
   }
 

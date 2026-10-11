@@ -354,10 +354,12 @@ forms:
       // One Store owns the records. Both the inline detail fields and the modal
       // editor edit it; the library provides search, import/export and printing.
       class Book is Form {
+        _path as String
+
         formLoad(e as FormLoadEvent) {
           _path = Contacts.file
           list.rows = Signal.computed {
-            return Contacts.matching(rolodex, search.value).map {|c|
+            return Contacts.matching(rolodex, search.value).map {|c as Contact|
               return {"id": rolodex.items.value.indexOf(c), "label": c.name.value == "" ? "(no name)" : c.name.value}
             }.toList
           }
@@ -392,13 +394,13 @@ forms:
         }
         printContactClick(e as MenuClickEvent) { this.print() }
         printDirectoryClick(e as MenuClickEvent) {
-          Contacts.printDirectory(rolodex.items.value.map {|c| c.data }.toList)
+          Contacts.printDirectory(rolodex.items.value.map {|c as Contact| c.data }.toList)
         }
         fileOpenClick(e as MenuClickEvent) {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Import Contacts"})
           if (path != null) import_(path)
         }
-        import_(path) {
+        import_(path as String) {
           var records = Contacts.read(path)
           rolodex.transact("Import contacts") {
             rolodex.clear()
@@ -409,15 +411,15 @@ forms:
         fileSaveClick(e as MenuClickEvent) {
           var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Contacts.json", "title": "Export Contacts"})
           if (path == null) return
-          Contacts.write(path, rolodex.items.value.map {|c| c.data }.toList)
+          Contacts.write(path, rolodex.items.value.map {|c as Contact| c.data }.toList)
           remember_(path)
         }
-        remember_(path) {
+        remember_(path as String) {
           _path = path
           for (item in fileRecent.items()) {
             if (item.tag == path) fileRecent.remove(item)
           }
-          fileRecent.add(Menu.new(path).tag(path).onClick {|e| import_(path) }, 0)
+          fileRecent.add(Menu.new(path).tag(path).onClick {|e as MenuClickEvent| import_(path) }, 0)
           fileRecent.enabled = true
         }
         fileExitClick(e as MenuClickEvent) { this.close() }
@@ -434,7 +436,7 @@ forms:
           var from = e.source.tag == "upper" ? 97 : 65
           var to = from + 25
           var by = e.source.tag == "upper" ? -32 : 32
-          contact.notes.set(contact.notes.value.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join())
+          contact.notes.set(contact.notes.value.codePoints.map {|c as Num| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join())
         }
       }
   - id: f_card

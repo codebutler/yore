@@ -104,8 +104,8 @@ import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendo
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
-import { isDesktopBackgroundTarget } from "../../input.ts";
-import { eventInText, wordAtPoint } from "./dom.ts";
+import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
+import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
@@ -2613,7 +2613,12 @@ function applyInteractions(
     } else tree.resizeObserver.unobserve(attachment.element);
   }
   if ("keyboard" in changes)
-    attachment.element.toggleAttribute("data-yore-local-keys", changes.keyboard ?? false);
+    // Window-wide observers (menus, modifier tracking) do not make every
+    // descendant a local keyboard control. Only the controls themselves do.
+    attachment.element.toggleAttribute(
+      "data-yore-local-keys",
+      attachment.kind !== "window-body" && (changes.keyboard ?? false),
+    );
   if ("fileDragSource" in changes) {
     applyFileDragSource(tree, attachment, changes.fileDragSource === true);
   }
@@ -4599,8 +4604,7 @@ function installEventRouting(
           alt: event.altKey,
           ctrl: event.ctrlKey,
           meta: event.metaKey,
-          inText: eventInText(event),
-          inLocalControl: true,
+          ...keyContextFromPath(event, event.composedPath()),
           composing: event.isComposing,
           preventDefault: () => event.preventDefault(),
           stopPropagation: () => event.stopPropagation(),

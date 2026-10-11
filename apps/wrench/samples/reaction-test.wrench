@@ -72,10 +72,15 @@ forms:
       // and where on the light you clicked (e.button, e.x, e.y); formKeyDown hears
       // every key in the window (e.key is " " for Space).
       import "std/color" for Color
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "gui/toolkit" for PressSample, Button, MouseSample, Text, KeySample
 
       class Form1 is Form {
+        _state as String
+        _seed as Num
+        _delay as Timer
+        _started as Num
+
         formLoad(e as FormLoadEvent) {
           _state = "idle"
           _seed = 1
@@ -106,7 +111,7 @@ forms:
           if (e.key == " ") react("Space")
         }
 
-        react(how) {
+        react(how as String) {
           if (_state == "waiting") {
             _delay.cancel()
             finish("Too soon!")
@@ -117,7 +122,7 @@ forms:
           finish("%(ms) ms (%(how))")
         }
 
-        finish(text) {
+        finish(text as String) {
           _state = "idle"
           result.text = text
           light.background = Color.rgb(128, 128, 128)

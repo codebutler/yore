@@ -143,6 +143,8 @@ forms:
       import "gui/lists" for ListView
 
       class Form1 is Form {
+        _moved as Bool
+
         // Fruit and Basket are Draggable, and AllowDrop with DropFilter
         // "widgets": a drag carries the item picked in one to the other. The
         // Files list takes "files" only, and the form takes anything. Which
@@ -152,8 +154,9 @@ forms:
         fruitDragStart(e as DragStartSample(of ListView)) { pick_(e) }
         basketDragStart(e as DragStartSample(of ListView)) { pick_(e) }
 
-        pick_(e) {
+        pick_(e as DragStartSample(of ListView)) {
           var list = e.source
+          if (list == null) return
           if (list.selectedOption == null) return e.preventDefault()
           list.dragData = list.selectedOption
           _moved = false
@@ -163,8 +166,9 @@ forms:
         fruitDragOver(e as DragOverSample(of ListView)) { hover_(e) }
         basketDragOver(e as DragOverSample(of ListView)) { hover_(e) }
 
-        hover_(e) {
+        hover_(e as DragOverSample(of ListView)) {
           var list = e.source
+          if (list == null) return
           if (e.state == "enter" && takes_(list, e)) {
             list.background = Color.hex("#fff3b0")
             status.text = "Drop %(e.data) in %(listName_(list))"
@@ -175,13 +179,14 @@ forms:
         }
 
         // Fruit from the other list — not the note, not its own item.
-        takes_(list, e) { e.data is String && e.dragSource != list }
+        takes_(list as ListView, e as DragOverSample(of ListView) or DropSample(of ListView)) { e.data is String && e.dragSource != list }
 
         fruitDrop(e as DropSample(of ListView)) { take_(e) }
         basketDrop(e as DropSample(of ListView)) { take_(e) }
 
-        take_(e) {
+        take_(e as DropSample(of ListView)) {
           var list = e.source
+          if (list == null) return
           list.background = null
           // The note dropped on a list lands there all the same.
           if (e.dragSource == sticker) {
@@ -196,13 +201,13 @@ forms:
           status.text = "Moved %(e.data) to %(listName_(list))"
         }
 
-        listName_(list) { list == fruit ? "fruit" : "basket" }
+        listName_(list as ListView) { list == fruit ? "fruit" : "basket" }
 
         // The list it came from lets go of it once the other list took it.
         fruitDragEnd(e as DragEndSample(of ListView)) { letGo_(e) }
         basketDragEnd(e as DragEndSample(of ListView)) { letGo_(e) }
 
-        letGo_(e) {
+        letGo_(e as DragEndSample(of ListView)) {
           if (_moved) e.source.removeOptionAt(e.source.selectedIndex)
         }
 
@@ -214,11 +219,11 @@ forms:
           if (e.dragSource == sticker) place_(e.x, e.y)
         }
 
-        place_(x, y) { sticker.move(x - sticker.width / 2, y - sticker.height / 2) }
+        place_(x as Num, y as Num) { sticker.move(x - sticker.width / 2, y - sticker.height / 2) }
 
         filesDrop(e as DropSample(of ListView)) { addFiles_(e.paths) }
 
-        addFiles_(paths) {
+        addFiles_(paths as List(of String)) {
           for (path in paths) files.addOption(path)
           status.text = paths.count == 1 ? "1 file dropped" : "%(paths.count) files dropped"
         }

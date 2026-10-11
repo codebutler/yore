@@ -80,7 +80,7 @@ forms:
       import "gui/drawing" for Paint
       import "gui/pictures" for CanvasPaintEvent, Canvas
       import "std/color" for Color
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "system/audio" for Audio
 
       // Audio.tone plays on the audio clock (Audio.now), which keeps exact
@@ -88,6 +88,17 @@ forms:
       // the next tenth of a second at its exact moment, so the beat holds
       // steady even while a paint or a click keeps the program busy.
       class BeatBox is Form {
+        _names as List(of String)
+        _pattern as List(of List(of Bool))
+        _pads as List(of List(of Button))
+        _bpm as Num
+        _playing as Bool
+        _playhead as Num
+        _queue as List(of List(of Num))
+        _clock as Timer
+        _step as Num
+        _next as Num
+
         formLoad(e as FormLoadEvent) {
           _names = ["Kick", "Snare", "Hat", "Clap"]
           _pattern = [
@@ -101,7 +112,7 @@ forms:
             var name = Text.new(_names[row])
             name.move(10, 16 + row * 34, 55, 24)
             this.add(name)
-            _pads.add((0...8).map {|step| makePad_(row, step) }.toList)
+            _pads.add((0...8).map {|step as Num| makePad_(row, step) }.toList)
           }
           _bpm = 110
           _playing = false
@@ -113,10 +124,10 @@ forms:
         }
 
         // One pad: a Button.new() whose click toggles its cell.
-        makePad_(row, step) {
+        makePad_(row as Num, step as Num) {
           var pad = Button.new()
           pad.move(70 + step * 35, 10 + row * 34, 31, 30)
-          pad.onClick {|e|
+          pad.onClick {|e as PressSample(of Button)|
             _pattern[row][step] = !_pattern[row][step]
             if (!_playing && _pattern[row][step]) hit_(row, Audio.now())
             paintPad_(row, step)
@@ -125,18 +136,18 @@ forms:
           return pad
         }
 
-        paintPad_(row, step) {
+        paintPad_(row as Num, step as Num) {
           var on = _pattern[row][step]
           var here = step == _playhead
           _pads[row][step].background = on ? (here ? Color.warning : Color.accent) : (here ? Color.success : null)
         }
 
-        paintColumn_(step) {
+        paintColumn_(step as Num) {
           if (step >= 0) for (row in 0...4) paintPad_(row, step)
         }
 
         // The four drums, each one Audio.tone at the time it is due.
-        hit_(row, at) {
+        hit_(row as Num, at as Num) {
           if (row == 0) Audio.tone({"type": "sine", "freq": 140, "endFreq": 45, "decay": 0.3, "volume": 0.8, "at": at})
           if (row == 1) Audio.tone({"type": "noise", "freq": 1500, "decay": 0.15, "volume": 0.5, "at": at})
           if (row == 2) Audio.tone({"type": "noise", "freq": 7000, "decay": 0.04, "volume": 0.3, "at": at})
@@ -188,7 +199,7 @@ forms:
         slowerButtonClick(e as PressSample(of Button)) { tempo_(-10) }
         fasterButtonClick(e as PressSample(of Button)) { tempo_(10) }
 
-        tempo_(by) {
+        tempo_(by as Num) {
           _bpm = (_bpm + by).max(60).min(200)
           showTempo_()
         }

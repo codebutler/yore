@@ -46,10 +46,13 @@ forms:
       // Dialog.show asks with buttons of its own whether to go again, and answers
       // with the label of the one picked.
       import "system/dialog" for Dialog
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
+        _left as Num
+        _tick as Timer
+
         startButtonClick(e as PressSample(of Button)) { start_() }
 
         start_() {

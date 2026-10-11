@@ -126,6 +126,15 @@ forms:
       import "std/json" for JSON
 
       class TwentyQuestions is Form {
+        _things as List(of List(of String or Num))
+        _questions as List(of List(of String or List(of Num)))
+        _scores as List(of Num)
+        _asked as List(of Num)
+        _rejected as List(of Num)
+        _turns as Num or Null
+        _guess as Num or Null
+        _question as Num
+
         formLoad(e as FormLoadEvent) {
           // The complete source catalogue and this smaller playing index are
           // both embedded in the project. No supported words appear on screen.
@@ -146,7 +155,7 @@ forms:
         noClick(e as PressSample(of Button)) { answer_(false) }
         unsureClick(e as PressSample(of Button)) { answer_(null) }
 
-        showButtons_(answering, done) {
+        showButtons_(answering as Bool, done as Bool) {
           startButton.visible = !answering && !done && _turns == null
           yesButton.visible = answering
           noButton.visible = answering
@@ -232,7 +241,7 @@ forms:
           unsureButton.visible = _guess == null
         }
 
-        answer_(yes) {
+        answer_(yes as Bool or Null) {
           _turns = _turns + 1
           if (_guess != null) {
             if (yes) {
@@ -251,7 +260,7 @@ forms:
           next_()
         }
 
-        finish_(message) {
+        finish_(message as String) {
           progress.text = "Game over · %(_turns) of 20 questions"
           question.text = message
           showButtons_(false, true)

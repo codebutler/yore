@@ -1689,7 +1689,7 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 - `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn as Fn(DataTableRowDblClickEvent))`. Runs when a row is double-clicked, or Enter is pressed on it.
 - `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn as Fn(DataTableRowContext))`. Runs when a row is right-clicked.
 - `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))`. Runs when the table's empty area is right-clicked.
-- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.
 
 ## FileTile (class is Text, import "gui/lists")
 
@@ -2117,7 +2117,7 @@ What a DataTable's RowDblClick event carries.
 
 What a DataTable's RowBuilt event carries.
 
-- `id` — `id as String`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `id` — `id as String`. A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## FileListChangeEvent (value, import "gui/lists")

@@ -41,19 +41,24 @@ forms:
       // A star: a direction from the middle and a depth that falls to 0 as it
       // comes at you.
       class Star {
-        construct new(random, anywhere) {
+        _random as Random
+        _angle as Num
+        _depth as Num
+        _speed as Num
+
+        construct new(random as Random, anywhere as Bool) {
           _random = random
           reset_(anywhere)
         }
         angle { _angle }
         depth { _depth }
-        reset_(anywhere) {
+        reset_(anywhere as Bool) {
           _angle = _random.float() * Num.pi * 2
           _depth = anywhere ? _random.float() : 1
           _speed = 1 + _random.float() * 0.6
         }
         // Moves on by `dt` seconds; a star that reached you starts again far off.
-        fly(dt) {
+        fly(dt as Num) {
           _depth = _depth - 0.45 * _speed * dt
           if (_depth <= 0.02) reset_(false)
         }
@@ -62,6 +67,11 @@ forms:
       // Made (Project Properties ▸ App ▸ Type: Screensaver), it is one of
       // the desktop's screensavers, and any key or mouse movement ends it.
       class Warp is Form {
+        _stars as List(of Star)
+        _cell as Num
+        _dark as Color
+        _light as Color
+
         formLoad(e as FormLoadEvent) {
           var random = Random.new()
           _stars = []

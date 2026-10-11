@@ -27,13 +27,14 @@ forms:
       import "gui/form" for Form, FormLoadEvent
       class Try is Form {
         formLoad(e as FormLoadEvent) {
-          cards.options = Contacts.read(Contacts.file).map {|c| "%(c["name"]) — %(c["phone"])" }.toList
+          cards.options = Contacts.read(Contacts.file).map {|c as Map(of String, Any)| "%(c["name"]) — %(c["phone"])" }.toList
         }
       }
 modules:
   - id: m_contacts
     name: Contacts
     code: |
+      import "lib/store" for Store
       import "std/json" for JSON
       import "system/files" for Files
       import "gui/printer" for Printer, PrintDocument
@@ -43,16 +44,16 @@ modules:
       // plain data; the library has no second cache or independent copy of them.
       class Contacts {
         static file { "/Home/Documents/Contacts.json" }
-        static lower(text) {
-          return text.bytes.map {|b| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
+        static lower(text as String) {
+          return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
         }
-        static matching(store, text) {
+        static matching(store as Store, text as String) {
           var needle = lower(text)
-          return store.items.value.where {|c| lower(c.name.value + " " + c.phone.value + " " + c.email.value + " " + c.notes.value).contains(needle) }.toList
+          return store.items.value.where {|c as Any| lower(c.name.value + " " + c.phone.value + " " + c.email.value + " " + c.notes.value).contains(needle) }.toList
         }
-        static read(path) { Files.exists(path) ? JSON.parse(Files.readText(path)) : [] }
-        static write(path, contacts) { Files.writeText(path, JSON.stringify(contacts)) }
-        static printDirectory(contacts) {
+        static read(path as String) { Files.exists(path) ? JSON.parse(Files.readText(path)) : [] }
+        static write(path as String, contacts as List(of Map(of String, Any))) { Files.writeText(path, JSON.stringify(contacts)) }
+        static printDirectory(contacts as List(of Map(of String, Any))) {
           var report = PrintDocument.new()
           report.font = Font.new("", 28).withBold(true)
           report.line("Address Book")

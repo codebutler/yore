@@ -44,6 +44,16 @@ forms:
       // the open desktop, and dragging a window reshapes the field. Run shows
       // it in a window, where nothing stands on it.
       class Life is Form {
+        _cell as Num
+        _cols as Num
+        _rows as Num
+        _random as Random
+        _paint as Paint
+        _alive as List(of Num)
+        _walls as List(of Num)
+        _next as List(of Num)
+        _onDesktop as Bool or Null
+
         formLoad(e as FormLoadEvent) {
           _cell = Screen.cell()
           _cols = 0
@@ -70,7 +80,7 @@ forms:
           }
         }
 
-        seed_(cols, rows) {
+        seed_(cols as Num, rows as Num) {
           _cols = cols
           _rows = rows
           _alive = List.filled(cols * rows, 0)

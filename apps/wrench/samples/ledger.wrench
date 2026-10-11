@@ -53,6 +53,7 @@ forms:
           widthSizing: fill
     menus: []
     code: |
+      import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent
       import "gui/sheet" for Sheet, SheetCellCommit, SheetClear, SheetResize
 
@@ -70,7 +71,7 @@ forms:
           show_()
           sheet.onClear {|c as SheetClear(of Sheet)| clear_(c) }
           sheet.onCellResize {|r as SheetResize(of Sheet)| resize_(r) }
-          document.onChange {|change|
+          document.onChange {|change as DocumentChange|
             if (!change.local) show_()
           }
         }
@@ -113,20 +114,21 @@ forms:
 
       // Export ▸ CSV (Project Properties ▸ Document): what each cell shows.
       class Exports {
-        static csv(value) { Formulas.csv(value) }
+        static csv(value as Map(of String, Any)) { Formulas.csv(value) }
       }
 modules:
   - id: m_formulas
     name: Formulas
     code: |
+      import "gui/sheet" for SheetSelection
       // Ledger's arithmetic, written in Wren: a cell's text is a number, a label or
       // a formula over other cells (=B2*12, =SUM(B2:B5), AVERAGE, MIN, MAX).
       class Formulas {
         // "B3" for column 2, row 3.
-        static address(col, row) { String.fromCodePoint(64 + col) + row.toString }
+        static address(col as Num, row as Num) { String.fromCodePoint(64 + col) + row.toString }
 
         // The column and row of an address ("B3": [2, 3]), or null.
-        static parse(at) {
+        static parse(at as String) {
           if (at.count < 2) return null
           var col = at.codePoints[0] - 64
           var row = Num.fromString(at[1..-1])
@@ -135,7 +137,7 @@ modules:
         }
 
         // Every address in a selected block.
-        static block(selection) {
+        static block(selection as SheetSelection) {
           var out = []
           var c0 = selection.start.col.min(selection.end.col)
           var c1 = selection.start.col.max(selection.end.col)
@@ -159,13 +161,13 @@ modules:
 
         // What every cell shows: a number, a label, or a formula's result
         // ("#ERR" when it cannot be worked out, "#CYCLE" when it needs itself).
-        static values(entries) {
+        static values(entries as Map(of String, Any)) {
           var done = {}
           for (at in entries.keys) if (parse(at) != null) valueOf_(at, entries, done, {})
           return done
         }
 
-        static valueOf_(at, entries, done, busy) {
+        static valueOf_(at as String, entries as Map(of String, Any), done as Map(of String, Num or String or Null), busy as Map(of String, Bool)) {
           if (done.containsKey(at)) return done[at]
           var text = entries.containsKey(at) ? entries[at] : null
           if (text == null || text == "") return null
@@ -187,7 +189,7 @@ modules:
         }
 
         // The sheet's document: each cell's value, its formula, and its look.
-        static sheet(entries) {
+        static sheet(entries as Map(of String, Any)) {
           var shown = values(entries)
           var cells = {}
           for (at in entries.keys) {
@@ -209,7 +211,7 @@ modules:
         }
 
         // $1,770.00
-        static money(n) {
+        static money(n as Num) {
           var cents = (n * 100).round
           var whole = (cents / 100).truncate.abs.toString
           var frac = (cents.abs % 100).toString
@@ -224,7 +226,7 @@ modules:
         }
 
         // The cells as comma-separated lines, row by row.
-        static csv(entries) {
+        static csv(entries as Map(of String, Any)) {
           var shown = values(entries)
           var cols = 0
           var rows = 0
@@ -252,7 +254,13 @@ modules:
       // One formula, read and worked out: + - * /, parentheses, cell addresses,
       // and SUM, AVERAGE, MIN and MAX over a range (B2:B5) or a list.
       class FormulaParser_ {
-        construct new(text, entries, done, busy) {
+        _s as String
+        _i as Num
+        _entries as Map(of String, Any)
+        _done as Map(of String, Num or String or Null)
+        _busy as Map(of String, Bool)
+
+        construct new(text as String, entries as Map(of String, Any), done as Map(of String, Num or String or Null), busy as Map(of String, Bool)) {
           _s = FormulaParser_.upper_(text.replace(" ", ""))
           _i = 0
           _entries = entries
@@ -260,7 +268,7 @@ modules:
           _busy = busy
         }
 
-        static upper_(s) {
+        static upper_(s as String) {
           var out = ""
           for (c in s.codePoints) out = out + String.fromCodePoint(c >= 97 && c <= 122 ? c - 32 : c)
           return out
@@ -273,15 +281,15 @@ modules:
         }
 
         peek_ { _i < _s.count ? _s[_i] : "" }
-        isDigit_(c) { c != "" && "0123456789.".contains(c) }
-        isLetter_(c) { c != "" && c.codePoints[0] >= 65 && c.codePoints[0] <= 90 }
+        isDigit_(c as String) { c != "" && "0123456789.".contains(c) }
+        isLetter_(c as String) { c != "" && c.codePoints[0] >= 65 && c.codePoints[0] <= 90 }
 
-        expect_(c) {
+        expect_(c as String) {
           if (peek_ != c) Fiber.abort("Expected %(c)")
           _i = _i + 1
         }
 
-        num_(v) {
+        num_(v as Num or String or Null) {
           if (v is Num) return v
           if (v == null) return 0
           Fiber.abort("%(v) is not a number")
@@ -344,9 +352,9 @@ modules:
           return _s[start..._i]
         }
 
-        cell_(at) { Formulas.valueOf_(at, _entries, _done, _busy) }
+        cell_(at as String) { Formulas.valueOf_(at, _entries, _done, _busy) }
 
-        call_(name) {
+        call_(name as String) {
           expect_("(")
           var args = []
           while (peek_ != ")") {
@@ -354,11 +362,11 @@ modules:
             if (peek_ == ",") _i = _i + 1
           }
           expect_(")")
-          var nums = args.where {|v| v is Num }.toList
-          if (name == "SUM") return nums.reduce(0) {|a, b| a + b }
-          if (name == "AVERAGE") return nums.count == 0 ? 0 : nums.reduce(0) {|a, b| a + b } / nums.count
-          if (name == "MIN") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a, b| a.min(b) }
-          if (name == "MAX") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a, b| a.max(b) }
+          var nums = args.where {|v as Num or String or Null| v is Num }.toList
+          if (name == "SUM") return nums.reduce(0) {|a as Num, b as Num| a + b }
+          if (name == "AVERAGE") return nums.count == 0 ? 0 : nums.reduce(0) {|a as Num, b as Num| a + b } / nums.count
+          if (name == "MIN") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a as Num, b as Num| a.min(b) }
+          if (name == "MAX") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a as Num, b as Num| a.max(b) }
           Fiber.abort("No function %(name)")
         }
 
@@ -382,9 +390,9 @@ modules:
           return [expr_()]
         }
 
-        isRowDigit_(c) { c != "" && "0123456789".contains(c) }
+        isRowDigit_(c as String) { c != "" && "0123456789".contains(c) }
 
-        range_(from, to) {
+        range_(from as String, to as String) {
           var a = Formulas.parse(from)
           var b = Formulas.parse(to)
           if (a == null || b == null) Fiber.abort("%(from):%(to) is not a range")

@@ -116,6 +116,7 @@ import {
   GRID,
   USER_CONTROL_MIN,
   controlById,
+  isLocked,
   newDataTableSpec,
   staticTableRows,
   flowOfControl,
@@ -536,6 +537,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
   cx.action("duplicate", () => void store.duplicate());
+  cx.action("wrap-horizontal", () => void store.wrapSelection("row"));
+  cx.action("wrap-vertical", () => void store.wrapSelection("column"));
   cx.action("bring-front", () => void store.bringToFront());
   // Split Right acts in the window in front — an editor window's layout
   // when the keys came from one.
@@ -4681,8 +4684,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ];
   }
   function designerMenuItems(): Menu[] {
+    const cannotWrap =
+      locked.get() ||
+      !store.selected.get().length ||
+      store.selected.get().some((control) => isLocked(store.doc.get(), control));
     return [
       ...editMenuItems(),
+      new Menu().separator(),
+      menuRow("Wrap in Horizontal Box", "wrap-horizontal", { disabled: cannotWrap }),
+      menuRow("Wrap in Vertical Box", "wrap-vertical", { disabled: cannotWrap }),
       new Menu().separator(),
       liveMenu("Order", orderMenuItems).icon("wrench-bring-front"),
       ...formatMenuItems(),

@@ -200,14 +200,20 @@ modules:
       import "lib/share" for Share
       import "std/signal" for Signal
       import "std/time" for Date
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "system/dialog" for Dialog
       import "system/identity" for Identity
-      import "gui/toolkit" for Menu
+      import "gui/toolkit" for Menu, MenuClickEvent
 
       // Identical model in the form and code examples. Task fields are cells;
       // Store supplies persistence and undo, and shares the same records on demand.
       class TaskModel {
+        _store as Store(of Task)
+        _storeCell as Signal(of Store(of Task))
+        _today as Signal(of String)
+        _share as Signal(of Share or Null)
+        _timer as Timer
+
         construct new() {
           _store = Store.new(Task).persist("/Home/Documents/Tasks.json")
           _storeCell = Signal.new(_store)
@@ -218,12 +224,12 @@ modules:
         store { _storeCell.value }
         today { _today }
         sharing { _share }
-        static day(date) { "%(date.year)-%(pad(date.month))-%(pad(date.day))" }
-        static pad(n) { n < 10 ? "0%(n)" : "%(n)" }
-        day(date) { TaskModel.day(date) }
+        static day(date as Date) { "%(date.year)-%(pad(date.month))-%(pad(date.day))" }
+        static pad(n as Num) { n < 10 ? "0%(n)" : "%(n)" }
+        day(date as Date) { TaskModel.day(date) }
 
-        done(item) { item.recurring.value ? item.days.value.contains(_today.value) : item.done.value }
-        streak(item) {
+        done(item as Task) { item.recurring.value ? item.days.value.contains(_today.value) : item.done.value }
+        streak(item as Task) {
           if (!item.days.value.contains(_today.value)) return 0
           var count = 0
           var at = Date.now()
@@ -233,39 +239,39 @@ modules:
           }
           return count
         }
-        detail(item) {
+        detail(item as Task) {
           return item.recurring.value ? "%(streak(item)) day streak" : item.who.value
         }
         status {
-          var done = _store.where {|item| this.done(item) }.count
+          var done = _store.where {|item as Task| this.done(item) }.count
           var share = _share.value
           var state = share == null ? "Local" : "%(share.state.value) · %(share.memberCount) here"
           return "%(done) of %(_store.count) done today · %(state)"
         }
         editable { _store.state.value == "ready" && (_share.value == null || _share.value.canEdit.value) }
-        canClear { _store.items.value.any {|t| !t.recurring.value && t.done.value } }
+        canClear { _store.items.value.any {|t as Task| !t.recurring.value && t.done.value } }
 
-        add(text, recurring) {
+        add(text as String, recurring as Bool) {
           text = text.trim()
           if (text == "" || !editable) return
           var who = Identity.me().screenName
           _store.add(Task.new(text, recurring, who == null ? "?" : who))
         }
-        toggle(item, checked) {
+        toggle(item as Task, checked as Bool) {
           if (!editable) return
           if (!item.recurring.value) {
             item.done.set(checked)
           } else if (checked) {
             if (!item.days.value.contains(_today.value)) item.days.set(item.days.value + [_today.value])
           } else {
-            item.days.set(item.days.value.where {|d| d != _today.value }.toList)
+            item.days.set(item.days.value.where {|d as String| d != _today.value }.toList)
           }
         }
-        remove(item) {
+        remove(item as Task) {
           if (editable) _store.remove(item)
         }
         clear() {
-          if (editable) _store.removeWhere {|t| !t.recurring.value && t.done.value }
+          if (editable) _store.removeWhere {|t as Task| !t.recurring.value && t.done.value }
         }
         undo() {
           if (editable) _store.history.undo()
@@ -309,11 +315,11 @@ modules:
         }
         menu {
           return Menu.new()
-            .add(Menu.new("Undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { editable && _store.history.canUndo }).onClick {|e| undo() })
-            .add(Menu.new("Redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { editable && _store.history.canRedo }).onClick {|e| redo() })
-            .add(Menu.new("Share Tasks…").onClick {|e| host() })
-            .add(Menu.new("Leave Sharing").bindEnabled(Signal.computed { _share.value != null }).onClick {|e| leave() })
-            .add(Menu.new("Join Tasks…").bindEnabled(Signal.computed { _share.value == null }).onClick {|e| join() })
+            .add(Menu.new("Undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { editable && _store.history.canUndo }).onClick {|e as MenuClickEvent| undo() })
+            .add(Menu.new("Redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { editable && _store.history.canRedo }).onClick {|e as MenuClickEvent| redo() })
+            .add(Menu.new("Share Tasks…").onClick {|e as MenuClickEvent| host() })
+            .add(Menu.new("Leave Sharing").bindEnabled(Signal.computed { _share.value != null }).onClick {|e as MenuClickEvent| leave() })
+            .add(Menu.new("Join Tasks…").bindEnabled(Signal.computed { _share.value == null }).onClick {|e as MenuClickEvent| join() })
         }
       }
 records:

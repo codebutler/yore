@@ -1,0 +1,48 @@
+apps/wrench/help.md
+  s_03ec25e974df9b::t_d9d9f7dc607636 1679-1680
+apps/wrench/new-project.test.ts
+  s_03ec25e974df9b::t_5c25e587ab54f1 72-76
+  s_03ec25e974df9b::t_93deb7ea5c6aae 71
+apps/wrench/sample-catalog.ts
+  s_03ec25e974df9b::t_5c2df9d7dbb197 136
+  s_03ec25e974df9b::t_93deb7ea5c6aae 18,102,131-134,140,175,182,206
+  s_03ec25e974df9b::t_d9d9f7dc607636 135
+  s_03ec25e974df9b::t_f08fc62f3c5784 137
+apps/wrench/samples/tetris.wrench
+  s_03ec25e974df9b::t_5c2df9d7dbb197 6
+  s_03ec25e974df9b::t_7fd4be18fd0d7a 11-14,29-31,36-38,43-45,50-52,57-59,64-66,91-95,98-99,101-105,108-109,111-115,118-119,124,185-194,198-209,225,240,407,422,436
+  s_03ec25e974df9b::t_5d7db0944e8593 17,417-420
+  s_03ec25e974df9b::t_9a65f2cf53aac0 20-28,33-35,47-49,61-63,71-90,96-97,100,106-107,110,116-117,120
+  s_03ec25e974df9b::t_1ed8c18c68bed7 128,502-517
+  s_03ec25e974df9b::t_240c79fa17dc94 18,123,131-132,159-160,181-182,212-224,226-228,521-523
+  s_03ec25e974df9b::t_53f838bfaba4a1 413-416
+  s_03ec25e974df9b::t_250d1b419376ec 448-453,465-466,470-472,490-501
+  s_03ec25e974df9b::t_dea9444d02c01b 32,39,41-42,46,53-56,60,67-70,195-197
+  s_03ec25e974df9b::t_93deb7ea5c6aae 1-5,7-10,15-16,19,121-122,125-127,129-130,133-158,161-180,183-184,210-211,229-239,241-406,408-412,421,423-435,437-447,454-464,467-469,473-489,518-520
+  s_03ec25e974df9b::t_85f5f3d4650f13 40
+blog/2026-10-11-tetris-in-wrench.md
+  s_03ec25e974df9b::t_d383775412a039 1-30
+apps/wrench/samples.test.ts
+  s_03ec25e974df9b::t_18d7ca53dba7b3 965-968,971-972,974,977-978,985-986
+  s_03ec25e974df9b::t_93deb7ea5c6aae 163
+  s_03ec25e974df9b::t_2a05e26dfda204 973
+  s_03ec25e974df9b::t_dea9444d02c01b 979
+  s_03ec25e974df9b::t_67967d7c8ed741 980-984
+  s_03ec25e974df9b::t_bce8626e06af7e 963-964,969-970,975-976,987-992
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd8d6a252443b3369c364ae4815c912bfa685d3c",
+  "prompts": {},
+  "sessions": {
+    "s_03ec25e974df9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c86-f00c-7b81-991c-c3900e6313e7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

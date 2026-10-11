@@ -209,6 +209,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   )!;
   expect(shown(designer)).toEqual([
     "Tab Order",
+    "Show Bindings",
     "View Code",
     "Order",
     "Align",
@@ -868,4 +869,27 @@ test("a tab's title follows a rename after the tab list has changed", () => {
   s.project.openDesign(other);
   expect(s.project.storeOf(form)!.renameObject("", "Main")).toBeNull();
   expect(texts(s.view.root)).toContain("Main [Design]");
+});
+
+test("Bindings panel follows the active form and edits to its bindings", () => {
+  const s = setup();
+  s.view.dock.show("bindings").activatePanel("bindings");
+  expect(labels(s.view.viewMenuItems())).toContain("Bindings");
+  expect(texts(s.view.root)).toContain("Form1 · No bindings.");
+  s.store.armCreate("Text");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  const control = s.store.doc.get().controls[0]!;
+  s.store.selectOnly(control.id);
+  expect(s.store.bindFormula("text", '"Hello"', false)).toBeNull();
+  expect(texts(s.view.root)).toContain("Form1 · 1 binding");
+  const other = s.project.addForm();
+  s.project.openDesign(other);
+  expect(texts(s.view.root)).toContain("Form2 · No bindings.");
+  s.project.openDesign("f_1");
+  expect(texts(s.view.root)).toContain("Form1 · 1 binding");
+  s.store.selectOnly(control.id);
+  s.store.unbind("text");
+  expect(texts(s.view.root)).toContain("Form1 · No bindings.");
+  s.view.dispose();
 });

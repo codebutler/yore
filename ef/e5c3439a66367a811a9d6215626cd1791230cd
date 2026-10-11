@@ -1,0 +1,24 @@
+sdk/platform/renderer/dom/code-editor.ts
+  s_f6a6492e30b8a5::t_810fe7eb3a8427 1397-1410,1417,1419,1421,1433-1434,1436,1439
+  s_f6a6492e30b8a5::t_5e07109545ec23 441
+  s_f6a6492e30b8a5::t_0e5a1866f109f8 54-55,1142,1425,1526,1562
+  s_f6a6492e30b8a5::t_d35296f6c1d1ea 27,1545-1555,1560-1561,1565
+  s_f6a6492e30b8a5::t_8452b0aefde791 93-94,155,190-211,233-235,378,448,1144-1146,1298,1340,1428,1430,1466,1469,1501,1563
+  s_f6a6492e30b8a5::t_063f3f9dbc87b3 1411-1416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efe5c3439a66367a811a9d6215626cd1791230cd",
+  "prompts": {},
+  "sessions": {
+    "s_f6a6492e30b8a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c02-d723-74d2-a40c-f1d0ad666f73",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

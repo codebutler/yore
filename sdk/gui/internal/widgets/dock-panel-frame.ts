@@ -24,7 +24,7 @@ export interface DockPanelFrameItem {
   readonly menu?: Menu;
 }
 
-/** One pointer sample from a frame's grip — the lone header band, or a tab.
+/** One pointer sample from a frame's grip — the header band, or a tab.
  *  Coordinates are client pixels; the owner decides what a drag means. */
 export interface DockPanelGrip {
   readonly phase: "down" | "move" | "up" | "cancel";
@@ -54,12 +54,10 @@ export function dockPanelMenuButton(menu: Menu): Button {
     .menu(menu);
 }
 
-/** The titled frame around one dock group. Tabs sit on TOP: a lone panel shows
- *  a header band (icon, title, tools, ⋯ when the panel has its own menu rows,
- *  pin, close); with more than one panel the band
- *  becomes a `subtle` tab strip — reorderable, so it never reads as the
- *  center's document tabs — and the active panel's tools and close move to the
- *  strip's trailing end. `body` is where the owner hosts the panels' content.
+/** The titled frame around one dock group. The header always shows the active
+ *  panel's icon, title, tools, menu, pin and close. Groups with more than one
+ *  panel also have a reorderable tab strip below the content, with tabs opening upward.
+ *  `body` is where the owner hosts the panels' content.
  *
  *  A frame is built for one fixed list of panels. When the list changes the
  *  owner builds a new frame and moves its retained tools and content across;
@@ -82,12 +80,13 @@ export class DockPanelFrame extends Box {
   readonly #header: Box;
   readonly #trailing: Box;
   readonly #tools: Box;
-  readonly #toolRow: Box | null;
+  readonly #strip: Box | null;
+  readonly #title = new Text();
+  readonly #icon = new Icon();
   readonly #close: Button;
   readonly #pin: Button;
   readonly #more: Button;
   readonly #gripIds = new Map<WidgetId, string>();
-  readonly #fromTab: boolean;
   #onActivate: ((panel: string) => void) | null = null;
   #onClose: ((panel: string) => void) | null = null;
   #onReorder: ((panel: string, index: number) => void) | null = null;
@@ -102,7 +101,6 @@ export class DockPanelFrame extends Box {
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
     this.#items = items.map((item) => ({ ...item }));
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
-    this.#fromTab = items.length > 1;
     this.flexCol().items("stretch").grow().minW(0).minH(0).paintBackground(buttonColor());
 
     this.#close = new Button("Close panel")
@@ -142,26 +140,12 @@ export class DockPanelFrame extends Box {
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
 
     this.#tools = new Box().inlineFlex().items("center").gap(1).flexNone().noDrag();
-    // A band has room for its tools; a tab strip in a narrow rail does not, so
-    // there the active panel's tools get their own slim row under the tabs.
-    this.#toolRow = this.#fromTab
-      ? new Box()
-          .flexRow()
-          .justify("end")
-          .flexNone()
-          .padX(4)
-          .padY(1)
-          .background(foregroundColor(0.03))
-          .child(this.#tools)
-      : null;
-    if (!this.#toolRow) this.#trailing.child(this.#tools);
-    this.#trailing.child(this.#more).child(this.#pin).child(this.#close);
+    this.#trailing.child(this.#tools).child(this.#more).child(this.#pin).child(this.#close);
 
-    this.#header = this.#fromTab ? this.#buildStrip() : this.#buildBand(items[0]!);
+    this.#header = this.#buildBand();
+    this.#strip = items.length > 1 ? this.#buildStrip() : null;
     this.body = new Box().relative().grow().minW(0).minH(0);
-    this.children(
-      this.#toolRow ? [this.#header, this.#toolRow, this.body] : [this.#header, this.body],
-    );
+    this.children([this.#header, this.body, ...(this.#strip ? [this.#strip] : [])]);
     this.#syncTrailing();
     this.own(() => {
       this.#close.dispose();
@@ -195,9 +179,9 @@ export class DockPanelFrame extends Box {
     return this;
   }
 
-  /** The header's bounds — the owner excludes a strip from dock-drag starts. */
-  headerRect() {
-    return this.#header.measure();
+  /** The bottom strip's bounds — tabs reorder here before a dock drag starts. */
+  tabStripRect() {
+    return this.#strip?.measure() ?? null;
   }
 
   onActivate(handler: (panel: string) => void): this {
@@ -250,10 +234,11 @@ export class DockPanelFrame extends Box {
     }
   }
 
-  #buildBand(item: DockPanelFrameItem): Box {
+  #buildBand(): Box {
+    const item = this.#activeItem();
     // A narrow rail truncates the title rather than painting it under the
     // header buttons.
-    const title = new Text(item.title).style("inline").minW(0).nowrap().ellipsis();
+    const title = this.#title.style("inline").minW(0).nowrap().ellipsis();
     const lead = new Box().inlineFlex().items("center").gap(6).minW(0).child(title);
     const band = widgetKernel(
       new Box()
@@ -276,18 +261,14 @@ export class DockPanelFrame extends Box {
       .semantics({ role: "heading", label: item.title })
       .child(lead)
       .child(this.#trailing);
-    if (item.icon) {
-      const icon = new Icon(item.icon).w(14).h(14);
-      lead.insert(icon, 0);
-      this.#gripIds.set(icon.id, item.id);
-    }
-    for (const grip of [band, lead, title]) this.#gripIds.set(grip.id, item.id);
-    this.#wireGrip(band);
+    lead.insert(this.#icon.w(14).h(14), 0);
+    for (const grip of [band, lead, title, this.#icon]) this.#gripIds.set(grip.id, item.id);
+    this.#wireGrip(band, false);
     return band;
   }
 
   #buildStrip(): Box {
-    const tabs = widgetKernel(new Box("tabs-subtle"))
+    const tabs = widgetKernel(new Box("tabs-connected-bottom").padX(6))
       .semantics({ role: "tablist" })
       .grow()
       .minW(0)
@@ -298,9 +279,11 @@ export class DockPanelFrame extends Box {
         if (at >= 0) this.#onReorder?.(source, at + (after ? 1 : 0));
       });
     for (const item of this.#items) {
-      const label = new Text(item.title).style("inline");
+      const label = new Text(item.title).style("inline").ellipsis().minW(0);
       const tab = widgetKernel(
-        widgetKernel(new Box("tab-subtle").inlineFlex().items("center").gap(5))
+        widgetKernel(
+          new Box("tab-connected-bottom").inlineFlex().items("center").size(12).padX(8).padY(2),
+        )
           .semantics({ role: "tab", focusable: true, label: item.title })
           .bindSelected({ get: () => this.#active.get() === item.id })
           .reorderItem(item.id)
@@ -310,15 +293,10 @@ export class DockPanelFrame extends Box {
         this.#pick(item.id);
         return { type: "consume" };
       });
-      if (item.icon) {
-        const icon = new Icon(item.icon).w(12).h(12);
-        tab.child(icon);
-        this.#gripIds.set(icon.id, item.id);
-      }
       tab.child(label);
       this.#gripIds.set(tab.id, item.id);
       this.#gripIds.set(label.id, item.id);
-      this.#wireGrip(tab);
+      this.#wireGrip(tab, true);
       tabs.child(tab);
     }
     return new Box()
@@ -326,9 +304,7 @@ export class DockPanelFrame extends Box {
       .items("end")
       .flexNone()
       .background(foregroundColor(0.05))
-      .borderBottom(foregroundColor(0.18))
-      .child(tabs)
-      .child(new Box().inlineFlex().items("center").flexNone().padX(4).child(this.#trailing));
+      .child(tabs);
   }
 
   #pick(panel: string): void {
@@ -340,10 +316,10 @@ export class DockPanelFrame extends Box {
   /** Grip samples come straight off the retained pointer route rather than
    *  `pointerStream`, which does not say which descendant was pressed: a
    *  press on a tool or the close button must never start a dock drag. */
-  #wireGrip(grip: Box): void {
+  #wireGrip(grip: Box, fromTab: boolean): void {
     grip.onRightClick((event) => {
       if (!this.#onMenu) return;
-      const panel = this.#fromTab
+      const panel = fromTab
         ? (this.#gripIds.get(grip.id) ?? this.#active.get())
         : this.#active.get();
       this.#onMenu(panel, event.x, event.y);
@@ -354,7 +330,7 @@ export class DockPanelFrame extends Box {
         const panel = this.#gripIds.get(event.id);
         if (panel === undefined || event.button !== 0 || this.#gripPointer !== null) return;
         this.#gripPointer = event.pointerId;
-        this.#gripPanel = panel;
+        this.#gripPanel = fromTab ? panel : this.#active.get();
         grip.capturePointer(event.pointerId);
       } else if (event.pointerId !== this.#gripPointer) return;
       if (
@@ -375,7 +351,7 @@ export class DockPanelFrame extends Box {
         pointerId,
         x: event.clientX,
         y: event.clientY,
-        fromTab: this.#fromTab,
+        fromTab,
       });
     });
   }
@@ -393,7 +369,9 @@ export class DockPanelFrame extends Box {
     wanted.forEach((tool, index) => {
       if (this.#tools.childNodes[index] !== tool) this.#tools.insert(tool, index);
     });
-    this.#toolRow?.hidden(!wanted.length);
+    this.#title.text(active.title);
+    this.#icon.name(active.icon ?? "").hidden(!active.icon);
+    widgetKernel(this.#header).semantics({ label: active.title });
     this.#close.hidden(active.closable === false);
     this.#more.hidden(!active.menu);
     if (active.menu) this.#more.menu(active.menu);

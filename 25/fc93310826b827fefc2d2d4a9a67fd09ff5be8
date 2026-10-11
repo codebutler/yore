@@ -1,0 +1,51 @@
+apps/wrench/samples.test.ts
+  s_03ec25e974df9b::t_bd1d9a0e3ff4d4 963
+  s_03ec25e974df9b::t_71a68a80c93a93 985
+  s_03ec25e974df9b::t_d3408321870954 993-999,1005-1006
+  s_03ec25e974df9b::t_8c03beb0ebac43 951-952,955,959-961,973-984,986-987
+  s_03ec25e974df9b::t_0719e17c576cf8 956-958,964-966,968-972,988-992,1000-1004
+scripts/e2e/retained-toy-shell.mjs
+  s_03ec25e974df9b::t_861dbecff11c4c 34-35,48,51-52,56-57,80
+sdk/system/apps/internal/app-registry-types.ts
+  s_03ec25e974df9b::t_67a9985567cc06 186,189
+shell/app-table.ts
+  s_03ec25e974df9b::t_32f139e7be2856 18,181,190
+  s_03ec25e974df9b::t_a545efcaa13509 188-189
+shell/built-in-apps.test.ts
+  s_03ec25e974df9b::t_4fa8632dbee3b1 110-114
+sdk/wren/runtime/made-app.ts
+  s_03ec25e974df9b::t_5f482e0c199f6e 479-480
+apps/snake/manifest.ts
+  s_03ec25e974df9b::t_50a1a110bf34f9 1-8,13-14,17,20,26
+apps/snake/help.md
+  s_03ec25e974df9b::t_a81bac085e2de8 3-5,11
+shell/built-in-apps.ts
+  s_03ec25e974df9b::t_67a9985567cc06 1-2
+apps/wrench/samples/serpent.wrench
+  s_03ec25e974df9b::t_84c788a5af0494 9,20
+  s_03ec25e974df9b::t_e9cd89d01fd63c 10
+  s_03ec25e974df9b::t_1ed5253f64bf91 4-5,11-19,21,23,25-27,32,37-38,50-59,61-68,70-127,129-137,139-173,175-184,186-191,193-197,199-220,224-226,228-229,233-240,244-248,252-261,264-290,294-324,327-352,355-363,366,368-374,376,397-409,411-416,418-423,425-429,435-455,457-464,466-467
+  s_03ec25e974df9b::t_0710b9b4d0c350 377-396,430-434
+  s_03ec25e974df9b::t_5dba15c42e40ce 424,456
+  s_03ec25e974df9b::t_ed07748e1827ad 34,60,69,128,174,185,192,198
+  s_03ec25e974df9b::t_eb0250042bc668 138
+  s_03ec25e974df9b::t_ad7105002a2f76 367
+apps/wrench/sample-catalog.ts
+  s_03ec25e974df9b::t_0719e17c576cf8 155-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25fc93310826b827fefc2d2d4a9a67fd09ff5be8",
+  "prompts": {},
+  "sessions": {
+    "s_03ec25e974df9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c86-f00c-7b81-991c-c3900e6313e7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

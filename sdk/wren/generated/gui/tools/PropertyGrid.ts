@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
+import { PropertyGridRowContextEvent } from "./PropertyGridRowContextEvent.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -68,6 +69,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         "readonly",
                         "formula",
                         "font",
+                        "icon",
                         "list",
                         "path",
                       ]),
@@ -120,6 +122,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                       ),
                       minSize: t.optional(t.num),
                       maxSize: t.optional(t.num),
+                      icons: t.optional(t.list(t.string)),
                     },
                     "PropertySpec",
                   ),
@@ -173,6 +176,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           "readonly",
                           "formula",
                           "font",
+                          "icon",
                           "list",
                           "path",
                         ]),
@@ -225,6 +229,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         ),
                         minSize: t.optional(t.num),
                         maxSize: t.optional(t.num),
+                        icons: t.optional(t.list(t.string)),
                       },
                       "PropertySpec",
                     ),
@@ -294,7 +299,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { wren: "Signal.bind_(this, signal) {|v| this.bound(v) }\nreturn this", fluent: true },
     ),
     editFormula: method(
-      { key: t.string, typed: t.optional(t.string) },
+      { key: t.string, typed: t.optional(t.string), preferCustom: t.optional(t.bool) },
       t.bool,
       "Ask the host to edit `key`'s formula (Edit Formula… from a menu).",
     ),
@@ -353,6 +358,10 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     EditFormula: event(
       { e: t.value(PropertyFormulaRequest) },
       "The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.",
+    ),
+    RowContext: event(
+      { e: t.value(PropertyGridRowContextEvent) },
+      "Report a context press on a property row to the host.",
     ),
     Edit: event(
       { e: t.value(PropertyEdit) },

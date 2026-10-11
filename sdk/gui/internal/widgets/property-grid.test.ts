@@ -700,6 +700,25 @@ test("path rows without a picker are a plain field", () => {
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
 });
 
+test("a context press on a property row reports its key and position", () => {
+  const contexts: Array<{ key: string; x: number; y: number }> = [];
+  const grid = new PropertyGrid()
+    .sections([{ id: "all", specs: [{ key: "text", label: "Text", kind: "text" }] }])
+    .onRowContext((key, x, y) => contexts.push({ key, x, y }));
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  const result = renderer.emit({
+    type: "context-press",
+    id: row(grid, "Text")!.id,
+    clientX: 123,
+    clientY: 234,
+    modifiers: NO_MODS,
+  });
+  expect(result).toEqual({ type: "prevent-default" });
+  expect(contexts).toEqual([{ key: "text", x: 123, y: 234 }]);
+  mounted.dispose();
+});
+
 // ── Size and segmented rows ─────────────────────────────────────────────
 
 const SIZING_MODES = [

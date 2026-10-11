@@ -9,7 +9,7 @@ import { Input } from "./input.ts";
 import { ListView } from "./list-view.ts";
 import { Popover } from "./popover.ts";
 import { Text } from "./text.ts";
-import { Widget, accentColor, inputColor, windowColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
 function selectedOption(node: WidgetNode): WidgetNode | undefined {
   const semantics = widgetKernel(node).state.semantics;
@@ -113,10 +113,16 @@ export class EditorChromeWidgets {
       .size(13);
   }
 
-  #popup(body: Widget, anchor: EditorChrome["caret"], top = false, escape = true): Popover {
+  #popup(
+    body: Widget,
+    anchor: EditorChrome["caret"],
+    top = false,
+    escape = true,
+    withinEditor = true,
+  ): Popover {
     const popup = new Popover({
       anchor,
-      boundary: this.#view!.space,
+      boundary: withinEditor ? this.#view!.space : undefined,
       content: body,
       placement: top ? "top-start" : "bottom-start",
       dismissOnEscape: escape,
@@ -288,6 +294,7 @@ export class EditorChromeWidgets {
           .minW(260)
           .maxH(160)
           .scrollY()
+          .thinScrollbar()
           .onChange((index) => {
             if (index !== null) {
               this.#send({ type: "completion", action: "accept", index });
@@ -295,13 +302,20 @@ export class EditorChromeWidgets {
             }
           });
         this.#info = new Text("").wordBreak("break-word").maxW(300);
-        const body = this.#body("Completion").maxW(420).children([this.#list, this.#info]);
+        const body = this.#body("Completion")
+          .maxW(420)
+          .p(0)
+          .gap(0)
+          .children([
+            this.#list,
+            new Box().flexCol().borderTop(foregroundColor(0.25)).p(6).child(this.#info),
+          ]);
         // Keep text input in the editor while choosing a row with the pointer.
         widgetKernel(body).onPointerEvent(
           (e) => (e.phase === "down" ? { type: "prevent-default" } : undefined),
           "capture",
         );
-        this.#completion = this.#popup(body, view.caret).onDismiss((reason) => {
+        this.#completion = this.#popup(body, view.caret, false, true, false).onDismiss((reason) => {
           this.#completion = null;
           this.#completionKey = "";
           widgetKernel(this.owner).semantics({ controls: undefined, activeDescendant: undefined });
@@ -321,7 +335,7 @@ export class EditorChromeWidgets {
       }
       this.#list!.value(view.completion.selected);
       this.#info!.text(view.completion.options[view.completion.selected]?.info ?? "");
-      this.#completion.anchor(view.caret, view.space);
+      this.#completion.anchor(view.caret);
       this.#list!.scrollToIndex(view.completion.selected);
       this.#list!.flush();
       const selected = selectedOption(this.#list!);

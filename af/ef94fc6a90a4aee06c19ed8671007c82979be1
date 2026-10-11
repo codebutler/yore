@@ -1,0 +1,215 @@
+sdk/system/mail/internal/mail-model.ts
+  s_71cd73516cfd00::t_79d7d8f93e9bfb 7-8
+  s_71cd73516cfd00::t_4c0d02d82eea33 25
+sdk/net/chat/internal/protocol.ts
+  s_71cd73516cfd00::t_33abf02cc91735 100
+  s_71cd73516cfd00::t_4c0d02d82eea33 109
+  s_71cd73516cfd00::t_79d7d8f93e9bfb 19
+sdk/wren/generated/system/proof/SignedProof.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 1-18
+sdk/system/proof-inspector.ts
+  s_71cd73516cfd00::t_25529ebf326b04 10,38-45
+  s_71cd73516cfd00::t_070fbfc91209b7 20-26,30
+  s_71cd73516cfd00::t_9c9f542aec312d 3,11-15,27-28,32-36
+  s_71cd73516cfd00::t_dd760b3b26c405 7
+  s_71cd73516cfd00::t_c04720ff399836 31,37
+  s_71cd73516cfd00::t_085ebe573cc501 1-2,4-6,8-9,16,46
+  s_71cd73516cfd00::t_1f5e0676f4baf3 17-19,29
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_71cd73516cfd00::t_f88ea7e64878a6 151,169,182,374,387,395,407
+  s_71cd73516cfd00::t_c04720ff399836 170-181,183-187,396-406,408-410
+  s_71cd73516cfd00::t_6bfc51b913a1cb 37
+  s_71cd73516cfd00::t_b7a151d002b1b2 38,144,146,373
+apps/mail/index.ts
+  s_71cd73516cfd00::t_c04720ff399836 212-214
+  s_71cd73516cfd00::t_1e14273a9da757 42,88,207-211,215-218
+  s_71cd73516cfd00::t_83a79a37a7a7ca 219-220
+apps/buzz/store.ts
+  s_71cd73516cfd00::t_c04720ff399836 288,470-477
+  s_71cd73516cfd00::t_2272bd51c31dbc 30,63,164,270,292,412,440,452,462,466
+  s_71cd73516cfd00::t_67babd426760f8 60,410,501-502,548
+  s_71cd73516cfd00::t_cb1ba62ae357b2 68,660,688
+  s_71cd73516cfd00::t_6bfc51b913a1cb 29
+  s_71cd73516cfd00::t_36bd5ca940a481 75,666,698
+  s_71cd73516cfd00::t_33abf02cc91735 277,428-431
+sdk/system/mail.ts
+  s_71cd73516cfd00::t_1e14273a9da757 181-182,184-185,187-188,260
+  s_71cd73516cfd00::t_0629394972690d 37-41,186
+  s_71cd73516cfd00::t_4c0d02d82eea33 34,183
+  s_71cd73516cfd00::t_788ff17786e8e7 246
+  s_71cd73516cfd00::t_bcafa2e3ac6648 36
+sdk/net/chat/internal/storage.ts
+  s_71cd73516cfd00::t_67babd426760f8 32,133
+  s_71cd73516cfd00::t_4c0d02d82eea33 13,31,132
+docs/wren/declarations/system/mail.wren
+  s_71cd73516cfd00::t_89db06d5ac46c2 28-31
+apps/buzz/index.ts
+  s_71cd73516cfd00::t_c04720ff399836 428,439-444,449-451,512-516,524-526
+  s_71cd73516cfd00::t_cb1ba62ae357b2 437,445-446,510,517-521
+  s_71cd73516cfd00::t_33abf02cc91735 868
+  s_71cd73516cfd00::t_36bd5ca940a481 503,507-509,511,522-523,527-531
+  s_71cd73516cfd00::t_6bfc51b913a1cb 75
+  s_71cd73516cfd00::t_898bbabd14c6a9 76,432-436,438,447-448,452-457,860,869-872,886
+  s_71cd73516cfd00::t_4c0d02d82eea33 77,431,502,506
+  s_71cd73516cfd00::t_43954253fd2a6a 532
+sdk/system/tray.test.ts
+  s_71cd73516cfd00::t_cabc9b2c6f2fc4 1,7
+  s_71cd73516cfd00::t_deaa8006df54b4 6
+sdk/system/files/internal/open-write.test.ts
+  s_71cd73516cfd00::t_8b0e3c3828c0f9 161,164
+apps/mail/view.ts
+  s_71cd73516cfd00::t_1e14273a9da757 46,100-101,103-106,112
+  s_71cd73516cfd00::t_2604b9b6e5b8e0 102
+shell/system-defaults.test.ts
+  s_71cd73516cfd00::t_f4e9762609bef7 152-153,158-163
+sdk/system/proof.test.ts
+  s_71cd73516cfd00::t_e5587c7429f984 25-27
+  s_71cd73516cfd00::t_c04720ff399836 21-24,30-36
+  s_71cd73516cfd00::t_c74c4721e2f404 28-29
+  s_71cd73516cfd00::t_99c99c32ecf6fd 1-20,37
+apps/buzz/im-window-view.ts
+  s_71cd73516cfd00::t_898bbabd14c6a9 32,143-146,148-152
+  s_71cd73516cfd00::t_2604b9b6e5b8e0 147
+blog/2026-10-11-signing-the-web-form.md
+  s_71cd73516cfd00::t_3c40bdb6d5de1b 6,8-9,34,46,60-95
+sdk/system/web/render.ts
+  s_71cd73516cfd00::t_ed4ddf4f431c22 93,104,117
+  s_71cd73516cfd00::t_176d40e48b1bfa 251
+sdk/net/chat.ts
+  s_71cd73516cfd00::t_79d7d8f93e9bfb 33
+  s_71cd73516cfd00::t_36bd5ca940a481 95,153,244
+  s_71cd73516cfd00::t_4c0d02d82eea33 96
+apps/tic80/index.ts
+  s_71cd73516cfd00::t_7cb6e1ffa444b6 21-34,43,60-61
+apps/wrench/samples.test.ts
+  s_71cd73516cfd00::t_7ed522acd7b49f 7,43-44,64-65
+  s_71cd73516cfd00::t_6864590861eb92 45-63
+  s_71cd73516cfd00::t_9b86bc8119e186 1212
+  s_71cd73516cfd00::t_1618ecd8b222b1 933,949
+  s_71cd73516cfd00::t_7af71895ac4888 174
+docs/wren/declarations/net/chat.wren
+  s_71cd73516cfd00::t_89db06d5ac46c2 176-178
+sdk/wren/generated/index.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 54,116
+docs/signature-proofs.md
+  s_71cd73516cfd00::t_8eddf8a40449fb 46-47
+  s_71cd73516cfd00::t_1f5e0676f4baf3 32-33
+  s_71cd73516cfd00::t_0af8e3ed7c3a71 1-20,24-31,37-45,48-54
+  s_71cd73516cfd00::t_5b698fc3eeb825 34-36
+  s_71cd73516cfd00::t_7893b73d7882f8 21-23
+apps/buzz/chat-room-view.ts
+  s_71cd73516cfd00::t_36bd5ca940a481 40,220-223,225-229
+  s_71cd73516cfd00::t_2604b9b6e5b8e0 224
+sdk/system/web/internal/host.ts
+  s_71cd73516cfd00::t_443cf0b4002039 36,92-93,123-136
+  s_1ae6ffdf6f70a4::t_4467d56868ab27 137-138
+apps/tic80/index.test.ts
+  s_71cd73516cfd00::t_800361c1e2d422 1-6,8-9,11-12,14,18,22,25-26,29-31,36,40-41,50,57,65
+sdk/wren/bindings/bindings.test.ts
+  s_71cd73516cfd00::t_710931cafff0e8 65-67
+  s_71cd73516cfd00::t_598e64bb5137ab 63-64
+scripts/native/native-desktop-brush-cpu.test.ts
+  s_71cd73516cfd00::t_587dd0eb59d060 106
+sdk/wren/generated/net/chat/ChatLine.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 7,25,38
+sdk/wren/generated/system/proof/index.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 1-13
+sdk/system/web/post-signature.ts
+  s_71cd73516cfd00::t_c1006ab8561bc1 13,22,30,52,65-67,83,123
+  s_71cd73516cfd00::t_c04720ff399836 130-131
+  s_71cd73516cfd00::t_ed4ddf4f431c22 6,14-21,23-29,31-35,88,122,124-129,132-133
+  s_71cd73516cfd00::t_8a4aade1226f49 57-64
+  s_71cd73516cfd00::t_3d94aa29c89767 56
+sdk/system/apps/internal/app-service-test-fixture.ts
+  s_71cd73516cfd00::t_7ed522acd7b49f 10
+  s_71cd73516cfd00::t_cabc9b2c6f2fc4 3-6
+  s_71cd73516cfd00::t_deaa8006df54b4 7-9,28-34
+  s_71cd73516cfd00::t_00495284d62f66 11-27
+sdk/system/chat-proof.ts
+  s_71cd73516cfd00::t_6bfc51b913a1cb 1-85
+sdk/wren/generated/net/chat/host.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 68
+apps/help/wren-examples.test.ts
+  s_71cd73516cfd00::t_4494348653b29b 158-166,170-171,174-176
+  s_71cd73516cfd00::t_cabc9b2c6f2fc4 24,37
+  s_71cd73516cfd00::t_deaa8006df54b4 25
+docs/wren/SIGNATURES.md
+  s_71cd73516cfd00::t_89db06d5ac46c2 5705,6581,6983-6989
+  s_71cd73516cfd00::t_2b6339ad6e2f8e 6990
+apps/surf/tab-view.ts
+  s_71cd73516cfd00::t_71c49687f73835 41,181-183,189-208
+  s_1ae6ffdf6f70a4::t_dbc9f5412e99e5 209
+sdk/net/chat/internal/rooms.ts
+  s_71cd73516cfd00::t_c04720ff399836 438-442,601-618,622-623,625-640
+  s_71cd73516cfd00::t_36bd5ca940a481 677-680,794
+  s_71cd73516cfd00::t_6bfc51b913a1cb 19
+  s_71cd73516cfd00::t_d0e710dc88053d 20,63,124,136,421,427,431,452,460,624,689,795,810,819
+  s_71cd73516cfd00::t_33abf02cc91735 122,426,791
+  s_71cd73516cfd00::t_1d87dfeeb9b8d2 619-621
+shell/taskbar/tray.test.ts
+  s_71cd73516cfd00::t_deaa8006df54b4 1
+  s_71cd73516cfd00::t_cabc9b2c6f2fc4 2,10
+shell/system-defaults.ts
+  s_71cd73516cfd00::t_c66e70e914c7a9 599
+  s_71cd73516cfd00::t_443cf0b4002039 511,520,522
+  s_71cd73516cfd00::t_070fbfc91209b7 58,519,521,548-550,612
+  s_71cd73516cfd00::t_84521b8ededc50 561
+  s_71cd73516cfd00::t_cd5d1e2346c9df 606,609-610
+docs/wren/declarations/system/proof.wren
+  s_71cd73516cfd00::t_89db06d5ac46c2 1-16
+sdk/wren/generated/system/mail/host.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 38-41
+sdk/system/chat-proof.test.ts
+  s_71cd73516cfd00::t_e4eee5bcfd776f 3-4
+  s_71cd73516cfd00::t_6bfc51b913a1cb 1-2,5-34
+sdk/wren/tray-vm.test.ts
+  s_71cd73516cfd00::t_deaa8006df54b4 5
+  s_71cd73516cfd00::t_cabc9b2c6f2fc4 4,10
+sdk/wren/generated/system/mail/Mail.ts
+  s_71cd73516cfd00::t_89db06d5ac46c2 11,33-36
+  s_71cd73516cfd00::t_28f64a5f138145 37
+sdk/system/mail/internal/protocol.test.ts
+  s_71cd73516cfd00::t_4af14a673b7fb8 8,26-29
+  s_71cd73516cfd00::t_6252124259dd4c 1-7,9-25,30
+sdk/system/mail/internal/protocol.ts
+  s_71cd73516cfd00::t_c04720ff399836 24-26,55-57
+  s_71cd73516cfd00::t_33abf02cc91735 108
+  s_71cd73516cfd00::t_1e14273a9da757 4,27-54,58-59,107
+sdk/system/web/post-signature.test.ts
+  s_71cd73516cfd00::t_8a4aade1226f49 29-30,32-34,38-40
+  s_71cd73516cfd00::t_c04720ff399836 83-85
+  s_71cd73516cfd00::t_6c237ecc30e0ec 5-6,72-82,86-89
+  s_71cd73516cfd00::t_c1006ab8561bc1 26-28,31,35-37
+  s_71cd73516cfd00::t_6e1ef06a0c6735 90
+sdk/system/proof.ts
+  s_71cd73516cfd00::t_e5587c7429f984 91-96,98-100,115-116,124-129,131,133-134
+  s_71cd73516cfd00::t_bc7853a346461d 1-5,7-8,10,12,14,16-18,20,22,24,26,28,30-59,61-71,77-79,83-88,90,97,101-104,107-112,117-122,130,132,135-139,147-150
+  s_71cd73516cfd00::t_dd760b3b26c405 6,9,11,13,15,19,21,23,25,27,29,60,89
+  s_71cd73516cfd00::t_c04720ff399836 72-76,80-82,105-106,113-114,123,140-146
+sdk/wren/language/diagnostics.test.ts
+  s_71cd73516cfd00::t_2884915e21ca18 112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afef94fc6a90a4aee06c19ed8671007c82979be1",
+  "prompts": {},
+  "sessions": {
+    "s_1ae6ffdf6f70a4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12bee-25de-7ba2-a5d8-0f2f41003665",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_71cd73516cfd00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b76-ef30-7383-b271-de03e75beabf",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

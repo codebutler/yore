@@ -1,0 +1,55 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_0cccf66a5ef1a1::t_ae1a36b68a7818 111,669,677
+img/icons/pixelarticons-pro/library-2.picon
+  s_0cccf66a5ef1a1::t_4241e2b0fc3d01 1-7
+img/icons/pixelarticons-pro/twitter-bird.picon
+  s_0cccf66a5ef1a1::t_4241e2b0fc3d01 1-7
+img/icons/manifest.json
+  s_0cccf66a5ef1a1::t_40bca077ca5c68 895,900
+sdk/platform/renderer/dom/base-styles.ts
+  s_0cccf66a5ef1a1::t_7065ce3346ffc7 1127-1135,1181
+blog/2026-10-11-one-icon-source.md
+  s_0cccf66a5ef1a1::t_0563dfd44dfc00 26-30
+sdk/platform/renderer/icon-commands.d.mts
+  s_0cccf66a5ef1a1::t_9655180b99ebc6 2-12
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_0cccf66a5ef1a1::t_ae1a36b68a7818 6,20
+sdk/platform/renderer/icon-commands.mjs
+  s_0cccf66a5ef1a1::t_9655180b99ebc6 35-50
+sdk/system/files/internal/vfs-instance.ts
+  s_0cccf66a5ef1a1::t_381c74e265e17b 212
+sdk/platform/renderer/skia-icons.ts
+  s_0cccf66a5ef1a1::t_8f9e701bc0c8ca 170,172
+  s_0cccf66a5ef1a1::t_c88e540c15444d 11,18,51,58,171,173
+sdk/platform/renderer/icon-assets.ts
+  s_0cccf66a5ef1a1::t_381c74e265e17b 126,179
+sdk/platform/renderer/dom/pro-icon-canvases.ts
+  s_0cccf66a5ef1a1::t_4c50389204922c 147,150,152-154,157-160,162,168
+  s_0cccf66a5ef1a1::t_17745a3b2c58af 155-156
+  s_0cccf66a5ef1a1::t_2237ae445cdb82 54
+  s_0cccf66a5ef1a1::t_58a84105cb3bf2 1-11,13,18-29,50-53,55-57,64-85,99-102,108-139,145-146,163-167,170-174,182,211
+  s_0cccf66a5ef1a1::t_8d55876f914b6d 12,30-49,103,105-106
+  s_0cccf66a5ef1a1::t_56f67dd605821e 169
+  s_0cccf66a5ef1a1::t_d7ad42ed81355d 58-63,86-98,176-181,183-185,187-192,194-199,201-206,208-210
+  s_0cccf66a5ef1a1::t_a34d2e8e52e9c9 14-17,140-144,148-149,151,161
+  s_0cccf66a5ef1a1::t_0227ce88b7f063 104,107,175,186,193,200,207
+scripts/renderer/icon-commands.test.ts
+  s_0cccf66a5ef1a1::t_9655180b99ebc6 22-32
+  s_0cccf66a5ef1a1::t_d7ad42ed81355d 5-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eea6814ae8adab23d7534261c4ee16cc674cfec7",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

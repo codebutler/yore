@@ -333,19 +333,6 @@ class Shape is Widget {
   getStrokeWidth() as Num
 }
 
-// A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw
-// on its `screen` — a Canvas — and hear its buttons with `onAction`.
-class LcdDevice is Box {
-  // The device, its screen blank.
-  construct new()
-
-  // The 48×32 screen: a pixelated Canvas to draw on.
-  screen() as Canvas
-
-  // A button was pressed: "A", "B" or "C".
-  onAction(fn as Fn(LcdDeviceActionEvent))
-}
-
 // The desktop assistant's animated character: a 64×64 sprite that plays
 // gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
 class AssistantCharacter is Widget {
@@ -423,15 +410,6 @@ class ImageLoadEvent(of T as Image) {
 
 // What a Image's Error event carries.
 class ImageErrorEvent(of T as Image) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a LcdDevice's Action event carries.
-class LcdDeviceActionEvent(of T as LcdDevice) {
-  // A button was pressed: "A", "B" or "C".
-  action as "A" or "B" or "C"
-
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -14,7 +14,7 @@
 //   text   → type='note',  body: string     (editable in Notes)
 //   image  → type='image', body: data URL   (editable in Paint)
 //   audio  → type='music', blob: Blob       (played by Amp)
-//   video  → type='movie', blob: Blob       (played by Flick)
+//   video  → type='movie', blob: Blob
 //   other  → type='file',  blob: Blob       (object URL in new tab)
 //
 // Directories arrive as value-only trees, including empty folders.
@@ -183,7 +183,7 @@ export async function recordForFile(file: File) {
     };
   }
 
-  // Video → Flick (play via <video> after vfs.readURL).
+  // Keep imported videos as movie records.
   if (kind === "video") {
     return {
       nameHint: title,
@@ -191,7 +191,6 @@ export async function recordForFile(file: File) {
         type: "movie",
         kind,
         mime,
-        creator: "flick",
         blob: makeBlob(file, mime),
         size: file.size,
         title,

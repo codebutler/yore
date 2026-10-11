@@ -121,11 +121,9 @@ is omitted.
 | crosshair | wallpaper | pointer-tracking overlay, desktop obstacles | blocked | L6 C6 |
 | doom | app | emscripten pthread engine, netplay | poor fit | P3 S2 |
 | dosbox | app | worker + SAB emulator | poor fit | P3 |
-| egg | app | virtual pet on LcdDevice; background sim, tray, hideOnClose | blocked | L5 C6 C14 S4 |
 | executor | app | classic Mac Toolbox emulator, worker + SAB | poor fit | P3 |
 | filer | app (shell) | the desktop/file manager: Tree + folder views, Quick Look, versions, mounts | poor fit | L2 L3 L4 L8 C1 C2 C4 C7 S9 |
 | flash | app | vendored Flash player (FlashConsole) | poor fit | P3 |
-| flick | app | video player over VFS movies (VideoPlayer) | blocked | L3 C11 S1 |
 | flying-toasters | saver | grid-canvas saver | blocked | L6 C6 |
 | glider | app | canvas platformer with audio | blocked | C6 S4 |
 | glyphs | app | icon browser: 1000s of tiles, hydrated grid, manifest fetch | blocked | C2 C7 S1 P2 |
@@ -168,7 +166,6 @@ is omitted.
 | starfield | saver | grid-canvas saver | blocked | L6 C6 |
 | stickies | app | one borderless window per note file, tray, `stickies:` scheme, verbs | blocked | L2 L3 L4 L5 L8 |
 | surf | app | browser: WebView / `yore://` net-web, sidebar, history, packages, verbs | blocked | L2 L3 L4 C1 C2 C8 S1 S2 S7 S9 |
-| tama | app | Tamagotchi ROM emulator in a worker | poor fit | P3 |
 | tasks | app | todo list over VFS, Segmented filters, tray, verbs | blocked | L4 L5 C3 |
 | teapot | app | WebGL in a transferred-canvas worker | poor fit | P3 |
 | terminal | app | WASI kernel + busybox, TerminalSurface, DocumentTabs, remote sessions | poor fit | P3 C3 S2 |
@@ -198,7 +195,7 @@ applies to them too).
 |---|---|---|---|---|---|---|
 | **L1** | **Make App.** A `.wrench` project cannot be an app at all. `js/scripting/droplets.ts` registers `.wren` files via `registerDynamicApp`; nothing registers a project, and Wrench's runtime (`prelude.ts`, `runtime.ts`, `run-view.ts`, `controls/`) lives under `js/apps/wrench/`, so a droplet host cannot import it without a cross-app import. | 88 | lifecycle | expensive (a move to `js/wrench-runtime/` + one registration path) | L | **F10** (planned; `wrench-f10-make-app` has no commits) |
 | **C1** | **Window chrome controls: Toolbar / ToolButton / IconButton / StatusBar / Spacer / ToolbarSeparator.** 35 apps mount a `StatusBar` and 29 a `Toolbar` (`grep -rl 'new Toolbar\|new StatusBar' js/apps`). Wrench forms have neither; a form is absolute controls in a client box. F6 gives a menubar only. | 35 | control | cheap (widgets exist in `sdk/gui/toolkit.ts`; a `Row` control with fixed height is not the same face) | S | new |
-| **C6 / P1** | **Drawing surface v2 + throughput.** PictureBox exposes VB6's `cls/line/box/circle/pset/print` (`controls/drawing.ts:66`). Each call is one worker round trip (`WrenchHost_.call` → `wrench.call`), appended with `ops: [...drawing.ops, op]` (`drawing.ts:143-147`, O(n) per op, O(n²) per frame), with no display-paced frame callback (`Timer.every(16)` drifts; the toolkit's `onWorkerFrameDue` is not reachable) and no worker-side rendering. Missing primitives that `CanvasPrimitive` already has (`sdk/platform/renderer/types.ts:690`): text with fonts, paths, ellipse/sector, images (`blitImage`), pixels (`CanvasPixelsPrimitive`), gradients, `pixelated`/`resolution`, pointer capture and pointer lock. Needed shape: a frame-batched scene — the program builds a scene value in Wren and submits it once per frame, the way `Canvas.scene()` already works — plus a `Frame` event paced by the display. | 30 (6 games, 8 wallpapers, 4 savers, asteroids, tetris, pinball, glider, chopper, mandelbrot, egg, amp, atlas, clock's second hand at scale, usage, internals) | control + performance | cheap for the primitives (closed vocabulary exists), expensive for pacing (a worker-VM frame callback) | M | new (F8 shipped the VB6 set only) |
+| **C6 / P1** | **Drawing surface v2 + throughput.** PictureBox exposes VB6's `cls/line/box/circle/pset/print` (`controls/drawing.ts:66`). Each call is one worker round trip (`WrenchHost_.call` → `wrench.call`), appended with `ops: [...drawing.ops, op]` (`drawing.ts:143-147`, O(n) per op, O(n²) per frame), with no display-paced frame callback (`Timer.every(16)` drifts; the toolkit's `onWorkerFrameDue` is not reachable) and no worker-side rendering. Missing primitives that `CanvasPrimitive` already has (`sdk/platform/renderer/types.ts:690`): text with fonts, paths, ellipse/sector, images (`blitImage`), pixels (`CanvasPixelsPrimitive`), gradients, `pixelated`/`resolution`, pointer capture and pointer lock. Needed shape: a frame-batched scene — the program builds a scene value in Wren and submits it once per frame, the way `Canvas.scene()` already works — plus a `Frame` event paced by the display. | 30 (6 games, 8 wallpapers, 4 savers, asteroids, tetris, pinball, glider, chopper, mandelbrot, amp, atlas, clock's second hand at scale, usage, internals) | control + performance | cheap for the primitives (closed vocabulary exists), expensive for pacing (a worker-VM frame callback) | M | new (F8 shipped the VB6 set only) |
 | **L3** | **File-type ownership for a made app.** `registerDynamicApp`'s manifest has no `opens` / `openExts` / `openMimes` / `secondaryOpens` / `creates` (`app-registry.ts:477-483`), so a made app can never be a default opener, appear in "Open With ▸", or in the desktop "New" submenu. `openFile(entry)` itself already routes to droplets (`droplets.ts` `Main.onOpen`). | 25 | lifecycle | cheap (pass the fields through; the registry already reads them) | S | new — F10 as planned covers `openFile` only |
 | **L2** | **URL-scheme handler.** No `scheme`/`schemes` field and no `openUrl` in the dynamic module shape (`app-registry.ts:485-491`), so a made app cannot be a target of `js/url-schemes.ts` (Startup aliases, `tips:startup`, `stickies:new`, `<app>:join?s=…` invites, the toy games' wallpaper twins). | 23 | lifecycle | cheap | S | new |
 | **L6** | **Visual kinds (wallpaper / saver / game).** These are `start/stop/isActive` modules on the shared grid canvas (`registerLayer` in `js/canvas-grid.ts`, `js/desktop-obstacles.ts` for window rects, global keys via `js/keyboard.ts` `pushHandler`, mutual exclusion in `VISUAL_KINDS`, `app-registry.ts:513`). `registerDynamicApp` accepts a `kind` string but the module shape is windowed-only, and a Wrench project is a form. Needs: a project kind "layer" whose one surface is a full-desktop drawing target (C6) with obstacle rects and Escape-to-stop, registered into the saver pool / wallpaper picker. | 20 | app kind | expensive (new kind through `mountToolkitWindow`-less lifecycle) | M | new |
@@ -214,7 +211,7 @@ applies to them too).
 | **L7** | **Document-window lifecycle for a made app.** `mountToolkitInstanceWindow` + `document:` cfg (drafts, recents, promotion, rename-follow, close prompts, `_history`/`_revert`, the History panel — `.claude/rules/document-windows.md`). The IDE has it for `.wrench` files; a *program* cannot declare "I edit files of type X". | 9 | lifecycle | expensive (a project-level `document` manifest + `Form` instances keyed by inode) | M | new |
 | **L8** | **N windows of one form / instance windows.** `Forms.Detail` is one instance per form class (`prelude.ts` `WrenchForms_`); F11 creates controls, not forms. Apps that open a window per file/peer/folder or a fresh window per launch (calc's uncached mount) need `Form.new()` + `instanceKey`. | 8 | lifecycle | cheap in the prelude, medium in the runtime (per-instance ids) | M | new |
 | **C8** | **HtmlDocument / HtmlView / WebView.** Rendered markdown/HTML content and sandboxed documents with typed navigation/message events. | 8 | control | cheap for HtmlDocument (`css`/`loadHtml`/`onLink`); medium for WebView | M | new — F16's Document view is Quick Look, not this |
-| **S1** | **Same-origin fetch.** `FUTURE.md` § Net.fetch defers it on purpose (permission UX). Non-engine apps that fetch repo assets or tiles. | 7 non-engine (amp, atlas, flick, glyphs, help, internals, surf) | service | cheap mechanically; the deferred part is the permission design | S | new (deferred on record) |
+| **S1** | **Same-origin fetch.** `FUTURE.md` § Net.fetch defers it on purpose (permission UX). Non-engine apps that fetch repo assets or tiles. | 6 non-engine (amp, atlas, glyphs, help, internals, surf) | service | cheap mechanically; the deferred part is the permission design | S | new (deferred on record) |
 | **C4** | **Tree** (nodes/expanded/value, rename, dnd, multi-select, toggles). | 7 | control | cheap (closed node values) | M | new |
 | **S8** | **Format services.** Archive read/extract (`js/archive*`), PDF (`vendor/pdfjs` via PdfPages), image encode/export, markdown → HTML, ISO. | 6 | service | cheap for markdown and PDF (widgets exist); medium for archive/image via `callBin` | M | new |
 | **S5** | **YoreLink collaboration for a made app.** `joinSession`, invites (`<app>:join?s=…`), `ShareStatus`, host/peer roles over the program's document. F19 is the IDE's own session. | 6 | service | expensive | L | new (F19 is IDE-only) |
@@ -227,7 +224,7 @@ applies to them too).
 | **S10** | **Clipboard beyond text** (images, files). `Clipboard.read/write` are strings. | 4 | service | cheap via `callBin` | S | new |
 | **C11** | **Media players** (Audio/Video/MediaPlayer) as controls. | 3 | control | cheap | S | new |
 | **C12** | **CardTable** as a control (piles, drag rules, animations, snapshot). | 2 | control | cheap | S | new |
-| **C14** | **LcdDevice / AssistantCharacter.** | 2 | control | cheap but niche | S | new |
+| **C14** | **AssistantCharacter.** | 1 | control | cheap but niche | S | new |
 | **P2** | **Property-read round trips.** Every getter is a host call (`prelude.ts:118-130`); a 1000-cell grid is 1000 messages per refresh. Needs a snapshot/batch read (`form.values()`), or push-style bound values (F16's bindings are the right seam). | any app with >~1k live values (usage, glyphs, internals, spin) | performance | medium | M | partly F16 |
 | **P3** | **Engine-class compute.** wasm engines, SAB/Atomics bridges, OffscreenCanvas/WebGL workers, AudioWorklet synthesis, getUserMedia, WASI kernel, in-browser LLM. The Wren VM is a scripting language in a worker; these are hosts. | 18 | performance / packaging | not applicable | — | impossible in principle |
 
@@ -248,7 +245,7 @@ only a very large seam away*.
 **Impossible in principle (18).** The app **is** a host for something the Wren
 VM cannot be: a vendored wasm engine on a worker + `SharedArrayBuffer` bridge
 (classicube, doom, dosbox, executor, flash, linux, machines, retro, scummvm,
-tama, tic80, tuxracer, wasm4, wine), a WASI kernel with a byte-duplex terminal
+tic80, tuxracer, wasm4, wine), a WASI kernel with a byte-duplex terminal
 (terminal), a WebGL renderer on a transferred canvas (teapot), a webcam +
 segmenter pipeline (cam), an in-browser LLM with TTS (butler). A Wrench
 project could wrap each one only by driving the existing app through

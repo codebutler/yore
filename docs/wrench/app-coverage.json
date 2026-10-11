@@ -307,7 +307,6 @@
       "phase": "G2",
       "detector": "controls",
       "args": [
-        "LcdDevice",
         "AssistantCharacter"
       ]
     },
@@ -571,17 +570,6 @@
       ]
     },
     {
-      "app": "egg",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "L5",
-        "C6",
-        "C14",
-        "S4"
-      ]
-    },
-    {
       "app": "executor",
       "kind": "app",
       "bucket": "impossible",
@@ -611,16 +599,6 @@
       "bucket": "impossible",
       "gaps": [
         "P3"
-      ]
-    },
-    {
-      "app": "flick",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "L3",
-        "C11",
-        "S1"
       ]
     },
     {
@@ -1043,14 +1021,6 @@
         "S2",
         "S7",
         "S9"
-      ]
-    },
-    {
-      "app": "tama",
-      "kind": "app",
-      "bucket": "impossible",
-      "gaps": [
-        "P3"
       ]
     },
     {

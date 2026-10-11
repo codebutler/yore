@@ -74,7 +74,7 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       bound: (a, _c) => {
         o.bound(a.bindings.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
-      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed)),
+      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed), opt(a.preferCustom)),
       pathPicked: (a, _c) => {
         o.pathPicked(a.key, a.path);
       },
@@ -102,7 +102,19 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       ...base.events,
       EditFormula: (fire) => {
         o.onEditFormula((p0) => {
-          fire({ e: { key: p0.key, bounds: p0.bounds, typed: nul(p0.typed) } });
+          fire({
+            e: {
+              key: p0.key,
+              bounds: p0.bounds,
+              typed: nul(p0.typed),
+              preferCustom: nul(p0.preferCustom),
+            },
+          });
+        });
+      },
+      RowContext: (fire) => {
+        o.onRowContext((p0, p1, p2) => {
+          fire({ e: { key: p0, x: p1, y: p2 } });
         });
       },
       Edit: (fire) => {

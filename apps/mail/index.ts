@@ -39,6 +39,7 @@ import {
   replyBody,
   forwardBody,
   isMailPubkey,
+  proofFor,
   type MailItem,
   type MailEnvelope,
   type MailDraft,
@@ -84,6 +85,7 @@ export function create(context: AppFactoryContext) {
       onReply: () => onReply(),
       onForward: () => onForward(),
       onDelete: () => void onDelete(),
+      onInspectSignature: () => void inspectSelectedSignature(),
       onSelectFolder: (f) => void selectFolder(f),
       onRowClick: (id) => void selectMessage(id),
       onFromClick: () => void onFromClick(),
@@ -200,6 +202,20 @@ export function create(context: AppFactoryContext) {
       view?.setSelected(id);
       await refreshUnread();
     }
+  }
+
+  async function inspectSelectedSignature(): Promise<void> {
+    if (!selectedId) return;
+    const proof = await proofFor(selectedId);
+    if (!proof) {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This letter has no inspectable signature.", {
+        title: "Signature Inspector",
+      });
+      return;
+    }
+    const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+    await inspectProof(proof);
   }
 
   function onReply(): void {

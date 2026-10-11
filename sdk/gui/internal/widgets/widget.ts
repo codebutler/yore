@@ -498,8 +498,6 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
   "scroll-region",
   "icon-grid",
   "select",
-  "lcd-device-shell",
-  "lcd-bezel",
 ]);
 
 /**

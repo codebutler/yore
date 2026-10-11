@@ -46,7 +46,13 @@ const DEFAULT_TIMEOUT = "--timeout=15000";
 
 /** Runs `bun test` with output streamed through and returns it with the exit code. */
 async function bunTest(args) {
-  const proc = Bun.spawn(["bun", "test", ...args], { stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(["bun", "test", ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    // The suite shares CPUs across test workers locally as well as in CI.
+    // Tests with wall-clock budgets already use CI to log instead of assert.
+    env: { ...process.env, CI: process.env.CI ?? "1" },
+  });
   let output = "";
   const pump = async (stream, sink) => {
     const decoder = new TextDecoder();

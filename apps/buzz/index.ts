@@ -72,6 +72,9 @@ import {
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/internal/protocol.ts";
+import { verifyImProof } from "../../sdk/system/chat-proof.ts";
+import { verifyProof } from "../../sdk/system/proof.ts";
+import type { ImMsg, RoomMsg } from "./store.ts";
 import type {
   ImEnvelope,
   ImPayload,
@@ -422,7 +425,35 @@ export function create() {
     onWarn: (pubkey: string) => void warnAction(pubkey, win),
     onBlock: (pubkey: string) => void blockAction(pubkey, win),
     onGetInfo: (pubkey: string) => void openGetinfo(pubkey),
+    onInspectSignature: (message: ImMsg, peer: string) => void inspectImSignature(message, peer),
   });
+
+  async function inspectImSignature(message: ImMsg, peer: string): Promise<void> {
+    if (!message.proof) return;
+    const result = await verifyProof(message.proof);
+    const payload = result.payload;
+    const expectedSigner = message.direction === "out" ? currentIdentity()?.pubkey : peer;
+    const expectedRecipient = message.direction === "out" ? peer : currentIdentity()?.pubkey;
+    const signedBody = payload?.body;
+    if (
+      !result.valid ||
+      payload?.type !== "yore.buzz.im" ||
+      payload?.signer !== expectedSigner ||
+      payload?.toPubkey !== expectedRecipient ||
+      payload?.msgId !== message.msgId ||
+      payload?.ts !== (message.signedTs ?? message.ts) ||
+      payload?.proofVersion !== 1 ||
+      JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
+    ) {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof does not match the selected message.", {
+        title: "Signature Inspector",
+      });
+      return;
+    }
+    const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+    await inspectProof(message.proof);
+  }
 
   async function openImWindow(
     pubkey: string,
@@ -468,7 +499,36 @@ export function create() {
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
     onSendInvite: (pubkey: string) => void sendInvite(pubkey, win),
+    onInspectSignature: (message: RoomMsg, room: string) =>
+      void inspectRoomSignature(message, room),
   });
+
+  async function inspectRoomSignature(message: RoomMsg, room: string): Promise<void> {
+    if (!message.proof) return;
+    const result = await verifyProof(message.proof);
+    const p = result.payload;
+    const signedBody = p?.body;
+    if (
+      !result.valid ||
+      p?.type !== "yore.buzz.room" ||
+      p.room !== room ||
+      p.signer !== message.fromPubkey ||
+      p.fromPubkey !== message.fromPubkey ||
+      p.msgId !== message.msgId ||
+      p.ts !== message.ts ||
+      p.screenName !== message.screenName ||
+      p.proofVersion !== 1 ||
+      JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
+    ) {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof does not match the selected room line.", {
+        title: "Signature Inspector",
+      });
+      return;
+    }
+    const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+    await inspectProof(message.proof);
+  }
 
   async function openRoomWindow(slug: string, password: string | null = null): Promise<WinHandle> {
     const existing = roomWins.get(slug);
@@ -797,12 +857,17 @@ export function create() {
 
     actions.recvIm(async (payload, peerId) => {
       if (!payload || typeof payload !== "object") return;
-      const { sig, ...rest } = payload as Partial<ImEnvelope>;
+      const { sig, proof, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
       const rec = await senderFor(peerId, inner, sig);
       if (!rec) {
         warn("im: signature FAILED (no matching roster pubkey)");
+        return;
+      }
+      if ((inner.proofVersion === 1) !== !!proof) return;
+      if (proof && !(await verifyImProof(proof, inner as Required<ImPayload>, rec.pubkey))) {
+        warn("im: proof does not match signed message");
         return;
       }
       // IMs addressed to a proxy guest identity are handled by chat-bridge.
@@ -818,6 +883,7 @@ export function create() {
         msgId: inner.msgId,
         body,
         ts: inner.ts,
+        proof,
       });
       busEmit("buzz.private", {
         chan: "",

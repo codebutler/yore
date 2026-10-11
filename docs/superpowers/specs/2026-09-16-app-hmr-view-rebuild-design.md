@@ -126,7 +126,7 @@ must fire the new module's `onClose`, not the old one's.
 
 - **Tray-resident apps** take the hot path. The old `hooks.onQuit` usually
   removes the tray icon and the new `hooks.onShow` re-adds it (Tasks, Wire,
-  Egg, Butler all `ensureTray` on show); if the rebuilt instance did *not*
+  Butler all `ensureTray` on show); if the rebuilt instance did *not*
   restore it, the registry logs and falls through to the relaunch, which
   rebuilds the icon. Instances that only add scripting verbs to the toolkitApp
   object (`{ ...app, add, complete }`) still qualify; only overridden
@@ -159,7 +159,7 @@ must fire the new module's `onClose`, not the old one's.
 - **Tray-app × follows the module.** `mountWindow`'s `onClose` is captured at
   the first mount for the life of a singleton window; `toolkitApp` routes it
   through a per-window hide hook, so the rebuilt module's `onHide` runs
-  (verified with Egg's `stopRender`).
+  (verified with the app's render teardown).
 - **Release runs the real close-time teardown.** The editors register
   flush / unfollow / share-stop through `onAppWindowClose`, a
   `TOPIC_BEFORE_CLOSE` subscription — not the per-window `onWindowClose`

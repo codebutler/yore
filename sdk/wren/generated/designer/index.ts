@@ -32,7 +32,6 @@ import { IconDesign } from "./Icon.ts";
 import { IconGridDesign } from "./IconGrid.ts";
 import { ImageDesign } from "./Image.ts";
 import { InputDesign } from "./Input.ts";
-import { LcdDeviceDesign } from "./LcdDevice.ts";
 import { LinkDesign } from "./Link.ts";
 import { ListDetailDesign } from "./ListDetail.ts";
 import { ListViewDesign } from "./ListView.ts";
@@ -109,7 +108,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   IconGridDesign,
   ImageDesign,
   InputDesign,
-  LcdDeviceDesign,
   LinkDesign,
   ListDetailDesign,
   ListViewDesign,

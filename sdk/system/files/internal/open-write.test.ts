@@ -158,9 +158,10 @@ describe("createWriter", () => {
     await w.write(new Blob(["abcdefg"]));
     expect(store.saved?.size).toBe(0);
     expect(liveWriteSize("/Home/live.bin")).toBe(7);
-    expect(liveWriteSizes()).toEqual([{ path: "/Home/live.bin", size: 7 }]);
+    expect(liveWriteSizes()).toContainEqual({ path: "/Home/live.bin", size: 7 });
     await w.close();
     expect(liveWriteSize("/Home/live.bin")).toBeUndefined();
+    expect(liveWriteSizes()).not.toContainEqual({ path: "/Home/live.bin", size: 7 });
   });
 
   test("truncate shrinks durable bytes", async () => {

@@ -43,6 +43,7 @@ export interface MailViewOpts {
   onReply: () => void;
   onForward: () => void;
   onDelete: () => void;
+  onInspectSignature: () => void;
   onSelectFolder: (folder: MailFolder) => void;
   onRowClick: (id: string) => void;
   onFromClick: () => void;
@@ -96,12 +97,19 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .tooltip("Delete")
     .enabled(false)
     .onClick(() => opts.onDelete());
-  const toolbar = new Toolbar().children([composeBtn, replyBtn, forwardBtn, deleteBtn]);
+  const proofBtn = new Button()
+    .look("tool")
+    .icon("lock")
+    .tooltip("View Signature")
+    .enabled(false)
+    .onClick(() => opts.onInspectSignature());
+  const toolbar = new Toolbar().children([composeBtn, replyBtn, forwardBtn, deleteBtn, proofBtn]);
 
   function setActionsEnabled(on: boolean): void {
     replyBtn.enabled(on);
     forwardBtn.enabled(on);
     deleteBtn.enabled(on);
+    proofBtn.enabled(on);
   }
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────

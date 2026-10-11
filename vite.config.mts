@@ -62,7 +62,6 @@ function appEntries(): Map<string, string> {
   return entries;
 }
 const rawRuntimeAssets = new Map([
-  ["/movies/starwars", { file: "movies/starwars", type: "text/plain; charset=utf-8" }],
   [
     "/vendor/curl-wasi/cacert.pem",
     { file: "vendor/curl-wasi/cacert.pem", type: "application/x-pem-file" },

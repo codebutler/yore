@@ -105,7 +105,7 @@ A table like this rots unless something checks it. The test does: for every
 recipe it calls `resolveWidgetStyle({}, { recipe })` and compares the result
 with plain. Realized recipes must differ, and everything else must match.
 Progress is the one exception, because it has its own painter. If someone
-adds typed defaults for `lcd-bezel` and forgets the table, the test fails
+adds typed defaults for `card-pile` and forgets the table, the test fails
 and tells them to move it to `realized`.
 
 ## The gate that passed when it shouldn't have

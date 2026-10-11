@@ -1221,7 +1221,7 @@ export function createAppRuntime({
         const nextSeam = developmentSeamOf(probed);
         if (nextSeam) {
           // Tray-resident apps: the old hooks.onQuit usually removes the tray
-          // icon and the new hooks.onShow puts it back (Tasks, Wire, Egg,
+          // icon and the new hooks.onShow puts it back (Tasks, Wire,
           // Butler all `ensureTray` on show). If the rebuilt instance did NOT
           // restore it, the icon would be gone until the next launch — so fall
           // through to the full relaunch below, which rebuilds it.

@@ -94,6 +94,14 @@ describe("specsFor / sections", () => {
     expect(color?.description).toMatch(/theme/i);
     expect(sectionsFor(FORM_PROPS)[0]?.specs?.[0]?.label).toBe("(Name)");
   });
+
+  test("icon-name rows use the shared icon picker choices", () => {
+    const button = sectionsFor(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]))[0]?.specs?.find(
+      (spec) => spec.key === "iconName",
+    );
+    expect(button).toMatchObject({ kind: "icon" });
+    expect(button?.kind === "icon" && button.icons).toContain("star");
+  });
 });
 
 describe("valuesFor", () => {

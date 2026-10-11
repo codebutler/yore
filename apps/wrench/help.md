@@ -1694,7 +1694,8 @@ app has ever run:
   typed into a text field. A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
-  Sizing** of Fill. Run in Wrench always shows the form in a window.
+  Sizing** of Fill. **Start** in Wrench shows the form in a window;
+  **Preview on Desktop** in the App tab runs it on the desktop.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
@@ -1703,6 +1704,12 @@ app has ever run:
   **Serpent** (a full-desktop game), **Tetris** (a windowed game),
   **Life** (a wallpaper) and **Warp**
   (a screensaver).
+- **Run targets**: add targets in the App tab to choose different startup
+  forms, types and categories for one project. **Serpent** has a desktop
+  game in the wallpaper category and a hidden windowed app. Each target's
+  **Preview** button runs that form on the desktop or in a window. The project
+  panel marks the form used by each target; click a marker to preview it.
+  A wallpaper form is shown without a titlebar in the designer.
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.

@@ -281,6 +281,34 @@ describe("forms and modules", () => {
     expect(removeForm(p, "f_2").project.startup).toBe("f_1");
     expect(removeModule(p, "m_1").modules).toEqual([]);
     expect(removeModule(p, "m_x")).toBe(p);
+    const withTargets = {
+      ...p,
+      project: {
+        ...p.project,
+        app: {
+          ...p.project.app,
+          entries: [
+            {
+              id: "desk",
+              label: "Desk",
+              kind: "game" as const,
+              category: "wallpaper",
+              startup: "f_1",
+            },
+            {
+              id: "window",
+              label: "Window",
+              kind: "app" as const,
+              category: "hidden",
+              startup: "f_2",
+            },
+          ],
+        },
+      },
+    };
+    expect(removeForm(withTargets, "f_1").project.app.entries.map((entry) => entry.id)).toEqual([
+      "window",
+    ]);
   });
 
   test("renaming a module renames its class line; class names are project-wide", () => {

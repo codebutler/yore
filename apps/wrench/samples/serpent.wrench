@@ -281,10 +281,11 @@ modules:
           _walls = List.filled(_cols * _rows, false)
           if (!_desktop) return
           for (r in Screen.obstacles()) {
-            var left = (r.left / _cell).floor.max(0)
-            var right = ((r.left + r.width) / _cell).ceil.min(_cols)
-            var top = (r.top / _cell).floor.max(0)
-            var bottom = ((r.top + r.height) / _cell).ceil.min(_rows)
+            var left = (r.left / _cell).floor.max(0).min(_cols)
+            var right = ((r.left + r.width) / _cell).ceil.max(0).min(_cols)
+            var top = (r.top / _cell).floor.max(0).min(_rows)
+            var bottom = ((r.top + r.height) / _cell).ceil.max(0).min(_rows)
+            if (left >= right || top >= bottom) continue
             for (y in top...bottom) {
               for (x in left...right) _walls[y * _cols + x] = true
             }

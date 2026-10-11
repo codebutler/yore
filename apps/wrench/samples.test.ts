@@ -949,6 +949,22 @@ describe("20Q", () => {
 });
 
 describe("Serpent (desktop and windowed Snake)", () => {
+  test("desktop obstacles outside the board do not index its wall grid", async () => {
+    const screen = await import("../../sdk/system/screen.ts");
+    const obstacles = spyOn(screen, "obstacles").mockResolvedValue([
+      { left: 900, top: 0, width: 100, height: 80, id: "off-right", kind: "window", window: null },
+      { left: 0, top: 800, width: 80, height: 100, id: "off-bottom", kind: "icon", window: null },
+    ]);
+    try {
+      const sample = await run(loadProject("serpent.wrench"));
+      await sample.paint("desktopBoard", { width: 640, height: 480 });
+      expect(sample.vm.errors()).toEqual([]);
+      sample.vm.dispose();
+    } finally {
+      obstacles.mockRestore();
+    }
+  });
+
   test("one project registers both Snake entries and paints the desktop game", async () => {
     const project = loadProject("serpent.wrench");
     expect(project.project.app.kind).toBe("game");

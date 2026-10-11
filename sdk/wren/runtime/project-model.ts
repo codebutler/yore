@@ -943,7 +943,12 @@ export function removeForm(p: ProjectDoc, id: string): ProjectDoc {
   const forms = p.forms.filter((f) => f.id !== id);
   if (forms.length === p.forms.length) return p;
   const startup = p.project.startup === id ? (forms[0]?.id ?? STARTUP_MAIN) : p.project.startup;
-  return { ...p, forms, project: { ...p.project, startup } };
+  const entries = p.project.app.entries.filter((entry) => entry.startup !== id);
+  return {
+    ...p,
+    forms,
+    project: { ...p.project, startup, app: { ...p.project.app, entries } },
+  };
 }
 
 export function addModule(p: ProjectDoc, id = newModuleId()): { project: ProjectDoc; id: string } {

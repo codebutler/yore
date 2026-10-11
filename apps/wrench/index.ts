@@ -109,6 +109,7 @@ import {
   projectSource,
   serializeProject,
   appSpecRecord,
+  type AppEntry,
   type ProjectDoc,
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -835,6 +836,15 @@ export function create() {
       onRun: (mode) => {
         const entry = entryOf();
         if (entry) run(entry, mode === "step-into");
+      },
+      onRunEntry: (id) => {
+        const entry = entryOf();
+        const project = entry?.store.snapshot().project;
+        const target =
+          id === null
+            ? project && { kind: project.app.kind, startup: project.startup }
+            : project?.app.entries.find((item) => item.id === id);
+        if (entry && target) run(entry, false, target);
       },
       onEnd: () => entryOf()?.run?.end(),
       onRestart: () => {
@@ -1601,7 +1611,11 @@ export function create() {
 
   /** Start (F5). One run per designer window: a second Start raises its
    *  windows. */
-  function run(entry: WrenchEntry, breakAtFirstLine = false): void {
+  function run(
+    entry: WrenchEntry,
+    breakAtFirstLine = false,
+    target?: Pick<AppEntry, "kind" | "startup">,
+  ): void {
     if (entry.run) {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
@@ -1655,7 +1669,7 @@ export function create() {
       });
       return;
     }
-    startIdeRun(entry, breakAtFirstLine);
+    startIdeRun(entry, breakAtFirstLine, undefined, target);
   }
 
   function startIdeRun(
@@ -1666,6 +1680,7 @@ export function create() {
       stderr: { write(bytes: Uint8Array): void };
       onError(): void;
     },
+    target?: Pick<AppEntry, "kind" | "startup">,
   ): RunHandle | null {
     // Output (the run log) and the Immediate window (System.print) share the
     // bottom group; the Immediate window is in front while the program runs,
@@ -1675,7 +1690,10 @@ export function create() {
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
-    const snapshot = entry.store.snapshot();
+    const saved = entry.store.snapshot();
+    const snapshot = target
+      ? { ...saved, project: { ...saved.project, startup: target.startup } }
+      : saved;
     entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
@@ -1741,6 +1759,16 @@ export function create() {
         page: settings.get().page,
         ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
+        ...(target &&
+        (target.kind === "game" || target.kind === "wallpaper" || target.kind === "saver")
+          ? {
+              desktop: {
+                kind: target.kind,
+                pointer: snapshot.project.app.pointer,
+                onExit: () => entry.run?.end(),
+              },
+            }
+          : {}),
       },
     );
     // A run that ended before startRun returned (no class to run) is over.

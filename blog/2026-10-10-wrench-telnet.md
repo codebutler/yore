@@ -74,3 +74,17 @@ modal, even though it is part of the project. It now opens in a regular document
 tab beside form designers and code. Valid edits update the project immediately;
 the grid follows Undo and Record schema changes, and reopening the same Store
 focuses its existing tab. The tab uses the normal split, move, and restore paths.
+
+A later report caught a gap in that first visual check: the browser had window
+effects disabled. With `CanvasDrawElement` enabled, the Connect sheet really was
+invisible. The sheet trace showed six blank 1×1 captures. The compositor's one
+size check ran while the form was still hidden; after the form appeared, its
+controls laid out at 552×511 but the canvas host never adopted that size.
+
+The compositor now observes the window's own layout for dimensions that the
+host has not yet received. Once those dimensions arrive, it sizes the host and
+its bitmap; explicit sizes remain authoritative. The observation ends with the
+host's disposal. The same reproduction now shows the full sheet, accepts
+favorite selection, and survives Cancel and reopening with effects enabled.
+Geometry and sheet traces remain available behind `yore.canvas.hostDebug` and
+`yore.sheets.debug` for future reports.

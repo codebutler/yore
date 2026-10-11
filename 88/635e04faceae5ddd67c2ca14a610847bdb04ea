@@ -1,0 +1,25 @@
+docs/wren/SIGNATURES.md
+  s_051031cd3dc9bf::t_73b813656b52cd 1692,2120
+docs/wren/declarations/gui/lists.wren
+  s_051031cd3dc9bf::t_252970bb30ec7c 205-206,1340-1341
+sdk/wren/generated/gui/lists/DataTable.ts
+  s_051031cd3dc9bf::t_f357d7780a145f 145
+sdk/wren/generated/gui/lists/DataTableRowBuiltEvent.ts
+  s_051031cd3dc9bf::t_1d187b3038e0b0 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88635e04faceae5ddd67c2ca14a610847bdb04ea",
+  "prompts": {},
+  "sessions": {
+    "s_051031cd3dc9bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12867-4255-7632-adaf-3880f13fbb2b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -611,15 +611,6 @@
       ]
     },
     {
-      "app": "glider",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "C6",
-        "S4"
-      ]
-    },
-    {
       "app": "glyphs",
       "kind": "app",
       "bucket": "in-scope",

@@ -1426,6 +1426,10 @@ function paintScreenHost(host: HostCanvas) {
       ctx.globalAlpha = alpha;
       if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
       drawChild(ctx, child, x, y);
+      // drawElementImage misses canvases nested in the desktop, including
+      // Pro icons. Window hosts blit their descendants in paintWindowHost;
+      // the desktop is drawn directly into the screen host.
+      if (child.classList.contains("yore-desktop")) paintDescendantCanvases(ctx, host, child);
       ctx.globalAlpha = 1;
       if (winChild) drawn.push({ host: child as HostCanvas, alpha });
     }

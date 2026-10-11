@@ -1,5 +1,6 @@
 import { ICON_ASSETS } from "../icon-assets.ts";
 import { decodeIconCommands, paintIconCommands } from "../icon-commands.mjs";
+import { invalidateHostedDescendant } from "./compositor.ts";
 
 const proAssets = new Map(
   Object.entries(ICON_ASSETS)
@@ -98,6 +99,7 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
           width / rect.width,
           height / rect.height,
         );
+        invalidateHostedDescendant(icon.canvas);
       },
       (error: unknown) => console.error(`[pro-icons] Unable to load ${icon.path}`, error),
     );

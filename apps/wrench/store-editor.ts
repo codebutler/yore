@@ -9,13 +9,13 @@ import {
   Text,
   Toolbar,
   computed,
+  effect,
+  untrack,
   dangerColor,
   signal,
   transparentColor,
   type Widget,
-  type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { customDialog } from "../../sdk/system/dialog.ts";
 import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
@@ -70,75 +70,53 @@ function parseCell(field: RecordField, text: string): unknown {
   }
 }
 
-export async function openStoreEditor(
-  project: ProjectStore,
-  form: WrenchStore,
-  itemId: string,
-  parent: Window,
-  onRejected: (message: string) => void,
-): Promise<void> {
-  const item = form.doc.get().tray?.find((entry) => entry.id === itemId);
-  if (item?.kind !== "Store") return;
-  const record = project.records.get().find((entry) => entry.name === item.of);
-  if (!record) {
-    onRejected("Choose one of the project's Records in this Store's Of property first.");
-    return;
-  }
-  let initial: Record<string, unknown>[] = [];
-  try {
-    const parsed: unknown = JSON.parse(
-      typeof item.props.initial === "string" ? item.props.initial : "[]",
-    );
-    if (
-      !Array.isArray(parsed) ||
-      parsed.some((row) => !row || typeof row !== "object" || Array.isArray(row))
-    )
-      throw new Error("bad rows");
-    initial = parsed as Record<string, unknown>[];
-  } catch {
-    onRejected(`${item.name}'s default data is not a list of records.`);
-    return;
-  }
+export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId: string): Widget {
+  let record = project.records
+    .get()
+    .find((entry) => entry.name === form.doc.get().tray?.find((item) => item.id === itemId)?.of);
   let nextId = 0;
-  const rows = signal<DraftRow[]>(
-    initial.map((data) => ({
-      id: String(++nextId),
-      values: Object.fromEntries(
-        record.fields.map((field) => [
-          field.name,
-          data[field.name] === undefined ? newValue(field) : cellText(data[field.name], field.type),
-        ]),
-      ),
-    })),
+  let saved = "";
+  const rows = signal<DraftRow[]>([]);
+  const available = signal(false);
+  const locked = computed(
+    () => project.running.get() || project.readOnly.get() || !available.get(),
   );
   const selected = signal<string | null>(rows.get()[0]?.id ?? null);
   const problem = signal("");
-  let dialog: ReturnType<typeof customDialog> | null = null;
   let currentData: Record<string, unknown>[] = [];
   const validate = (): void => {
+    if (!record || locked.get()) return;
     try {
       currentData = rows
         .get()
         .map((row) =>
           Object.fromEntries(
-            record.fields.map((field) => [
+            record!.fields.map((field) => [
               field.name,
               parseCell(field, row.values[field.name] ?? ""),
             ]),
           ),
         );
       problem.set("");
-      dialog?.setPrimaryEnabled(true);
+      const serialized = JSON.stringify(currentData);
+      if (serialized !== saved) {
+        const previous = saved;
+        saved = serialized;
+        const refused = form.setStoreInitial(itemId, currentData);
+        if (refused) {
+          saved = previous;
+          problem.set(refused);
+        }
+      }
     } catch (error) {
       problem.set((error as Error).message);
-      dialog?.setPrimaryEnabled(false);
     }
   };
   const cells = new Map<string, readonly Widget[]>();
   const cellsFor = (row: DraftRow): readonly Widget[] => {
     const known = cells.get(row.id);
     if (known) return known;
-    const built = record.fields.map((field): Widget => {
+    const built = record!.fields.map((field): Widget => {
       if (field.type === "Bool")
         return new Select([
           { value: "false", label: "False" },
@@ -169,14 +147,6 @@ export async function openStoreEditor(
     return built;
   };
   const table = new DataTable()
-    .columns(
-      record.fields.map((field) => ({
-        id: field.name,
-        header: field.name,
-        width: Math.max(120, Math.floor(680 / Math.max(1, record.fields.length))),
-        sortable: false,
-      })),
-    )
     .bindData(
       computed(() =>
         rows.get().map((row) => ({
@@ -200,7 +170,7 @@ export async function openStoreEditor(
       tool("Add Row", "plus", () => {
         const row: DraftRow = {
           id: String(++nextId),
-          values: Object.fromEntries(record.fields.map((field) => [field.name, newValue(field)])),
+          values: Object.fromEntries(record!.fields.map((field) => [field.name, newValue(field)])),
         };
         rows.set([...rows.get(), row]);
         selected.set(row.id);
@@ -219,26 +189,69 @@ export async function openStoreEditor(
     .flexCol()
     .grow()
     .minH(0)
-    .w(700)
-    .h(380)
     .children([
-      toolbar,
-      table,
+      new Box().flexCol().grow().minH(0).bindInert(locked).children([toolbar, table]),
       new Text("")
         .bindText(problem)
         .bindVisible(computed(() => problem.get() !== ""))
         .foreground(dangerColor()),
     ]);
-  dialog = customDialog({
-    title: `${item.name} — Store Editor`,
-    body,
-    okLabel: "Save Data",
-    parent,
-    growBody: true,
-    resize: { width: 740, height: 480, minWidth: 480, minHeight: 320 },
+  // Own writes keep the current cell alive. Undo, reload, and Record schema
+  // changes refresh the grid from the project instead of retaining stale rows.
+  effect(() => {
+    const item = form.doc.get().tray?.find((entry) => entry.id === itemId);
+    const nextRecord = project.records.get().find((entry) => entry.name === item?.of);
+    const initial = typeof item?.props.initial === "string" ? item.props.initial : "[]";
+    untrack(() => {
+      available.set(item?.kind === "Store" && !!nextRecord);
+      if (item?.kind !== "Store" || !nextRecord) {
+        problem.set(
+          item ? "Choose a Record in this Store's Of property." : "This Store has been removed.",
+        );
+        rows.set([]);
+        saved = "";
+        return;
+      }
+      if (saved === initial && record === nextRecord) return;
+      record = nextRecord;
+      saved = initial;
+      cells.clear();
+      table.columns(
+        record.fields.map((field) => ({
+          id: field.name,
+          header: field.name,
+          width: Math.max(120, Math.floor(680 / Math.max(1, record!.fields.length))),
+          sortable: false,
+        })),
+      );
+      try {
+        const data: unknown = JSON.parse(initial);
+        if (
+          !Array.isArray(data) ||
+          data.some((row) => !row || typeof row !== "object" || Array.isArray(row))
+        )
+          throw new Error("bad rows");
+        rows.set(
+          data.map((data) => ({
+            id: String(++nextId),
+            values: Object.fromEntries(
+              record!.fields.map((field) => [
+                field.name,
+                data[field.name] === undefined
+                  ? newValue(field)
+                  : cellText(data[field.name], field.type),
+              ]),
+            ),
+          })),
+        );
+        selected.set(rows.get()[0]?.id ?? null);
+        problem.set("");
+      } catch {
+        rows.set([]);
+        available.set(false);
+        problem.set(`${item.name}'s default data is not a list of records.`);
+      }
+    });
   });
-  validate();
-  if ((await dialog.result()) !== true) return;
-  const refused = form.setStoreInitial(itemId, currentData);
-  if (refused) onRejected(refused);
+  return body;
 }

@@ -68,3 +68,9 @@ and a typed Telehack command.
 The lesson is practical: distinguish a successful socket connection from a
 working client, preserve bytes before interpreting text, and test a callback's
 lifetime across the dialogs that create it.
+
+The favorites also exposed a workflow mismatch: Store default data opened in a
+modal, even though it is part of the project. It now opens in a regular document
+tab beside form designers and code. Valid edits update the project immediately;
+the grid follows Undo and Record schema changes, and reopening the same Store
+focuses its existing tab. The tab uses the normal split, move, and restore paths.

@@ -82,9 +82,11 @@ export const PROJECT_PREFERENCES_TAB = "preferences:project";
  *  declaration. */
 export interface ProjectTab {
   readonly id: string;
-  readonly kind: "design" | "code" | "record" | "decl" | "resource" | "preferences";
+  readonly kind: "design" | "code" | "record" | "decl" | "resource" | "preferences" | "data";
   /** The form, module, or Record it shows; a declaration's class name or resource's name. */
   readonly unit: string;
+  /** Store component id for a default-data tab. */
+  readonly item?: string;
 }
 
 export function designTabId(formId: string): string {
@@ -102,6 +104,9 @@ export function declTabId(className: string): string {
 export function resourceTabId(name: string): string {
   return `resource:${name}`;
 }
+export function storeDataTabId(formId: string, itemId: string): string {
+  return `data:${formId}:${itemId}`;
+}
 export function parseTabId(id: string): ProjectTab | null {
   const at = id.indexOf(":");
   const kind = id.slice(0, at);
@@ -111,9 +116,15 @@ export function parseTabId(id: string): ProjectTab | null {
     kind !== "record" &&
     kind !== "decl" &&
     kind !== "resource" &&
+    kind !== "data" &&
     kind !== "preferences"
   )
     return null;
+  if (kind === "data") {
+    const split = id.indexOf(":", at + 1);
+    if (split < 0 || split === id.length - 1) return null;
+    return { id, kind, unit: id.slice(at + 1, split), item: id.slice(split + 1) };
+  }
   return { id, kind, unit: id.slice(at + 1) };
 }
 
@@ -187,6 +198,7 @@ export interface ProjectStore {
   openDesign(formId: string): void;
   openCode(unitId: string): void;
   openRecord(recordId: string): void;
+  openStoreData(formId: string, itemId: string): void;
   /** An embedded resource's editor tab. */
   openResource(name: string): void;
   openPreferences(): void;
@@ -637,6 +649,14 @@ export function createProjectStore(
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
     openPreferences: () =>
       open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" }),
+    openStoreData: (formId, itemId) => {
+      if (
+        storeOf(formId)
+          ?.doc.get()
+          .tray?.some((item) => item.id === itemId && item.kind === "Store")
+      )
+        open({ id: storeDataTabId(formId, itemId), kind: "data", unit: formId, item: itemId });
+    },
     openRecord: (recordId) => {
       if (records.get().some((record) => record.id === recordId))
         open({ id: recordTabId(recordId), kind: "record", unit: recordId });
@@ -667,6 +687,13 @@ export function createProjectStore(
         if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
           continue;
         if (tab.kind === "record" && !untrack(() => records.get()).some((r) => r.id === tab.unit))
+          continue;
+        if (
+          tab.kind === "data" &&
+          !storeOf(tab.unit)
+            ?.doc.get()
+            .tray?.some((item) => item.id === tab.item && item.kind === "Store")
+        )
           continue;
         if (!reopen.some((t) => t.id === id)) reopen.push(tab);
       }

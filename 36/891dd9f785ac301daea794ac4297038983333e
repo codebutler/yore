@@ -1,0 +1,19 @@
+blog/2026-10-11-cards-without-a-card-host.md
+  s_3840c244110441::t_8b604c12c77507 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36891dd9f785ac301daea794ac4297038983333e",
+  "prompts": {},
+  "sessions": {
+    "s_3840c244110441": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d0a-cfb2-7e90-a644-8ca03e25ea46",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

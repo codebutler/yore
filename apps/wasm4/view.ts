@@ -10,7 +10,6 @@ import {
   Text,
   Throbber,
   Toolbar,
-  Wasm4Console,
   hexColor,
   rgbColor,
   type Window,
@@ -18,6 +17,7 @@ import {
 import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createWasm4Store, type CatalogGame } from "./store.ts";
+import { Wasm4Console } from "./player.ts";
 const COLORS = [
   "#3b5dc9",
   "#257179",

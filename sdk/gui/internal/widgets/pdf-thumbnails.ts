@@ -53,7 +53,7 @@ interface Thumb {
  * const thumbs = new PdfThumbnails().pages(pdf);
  * ```
  *
- * @wren-control icon=copy size=140x300 min=60x80
+ * @wren-control icon=copy size=140x300 min=60x80 toolbox=hidden
  * @wren-category Content
  */
 export class PdfThumbnails extends Widget {

@@ -222,50 +222,6 @@ class CameraSource is Box {
   bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
 }
 
-// A WASM-4 cartridge player. File picking, catalogs and errors are the
-// program's UI.
-class Wasm4Console is Widget {
-  // An empty player.
-  construct new()
-
-  // Runs cartridge bytes; diskName selects the cartridge's save disk.
-  openCart(bytes as Bytes, diskName as String) as Wasm4Console
-
-  // Stops the cartridge and releases its input listeners.
-  stop() as Wasm4Console
-
-  // Reports the player lifecycle.
-  onState(fn as Fn(Wasm4ConsoleState))
-}
-
-// A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`.
-// Catalogs, file picking and navigation are composed by the program.
-class FlashConsole is Widget {
-  // An empty player.
-  construct new()
-
-  // Plays a movie (a `.swf` file's bytes) called `name`.
-  loadMovie(bytes as Bytes, name as String) as FlashConsole
-
-  // Stops the movie and releases its player.
-  stop() as FlashConsole
-
-  // Starts the movie over.
-  rewind() as FlashConsole
-
-  // Plays the movie.
-  play() as FlashConsole
-
-  // Pauses the movie.
-  pause() as FlashConsole
-
-  // The player reports what it is doing.
-  onStatus(fn as Fn(FlashConsoleStatusEvent))
-
-  // Reports the player lifecycle.
-  onState(fn as Fn(FlashConsoleState))
-}
-
 // An engine could not start because another one is running.
 class EngineSurfaceBusySample(of T as EngineSurface) {
   // The engine that could not start ("DOOM").
@@ -422,33 +378,6 @@ class TerminalKeySample(of T as TerminalSurface) {
   consume()
 }
 
-// The player lifecycle, including errors reported by the adapter.
-class Wasm4ConsoleState(of T as Wasm4Console) {
-  // Current lifecycle: "idle", "loading", "playing", or "error".
-  phase as "idle" or "loading" or "playing" or "error"
-
-  // Explanation of the player state, or null when none is provided.
-  message as String or Null
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Flash player is showing.
-class FlashConsoleState(of T as FlashConsole) {
-  // The movie's name; null while stopped.
-  name as String or Null
-
-  // The movie has started playing.
-  started as Bool
-
-  // The player failed to load the movie.
-  error as String or Null
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // Where an engine's page is: a YoreNet site (`yore`), a desktop file
 // (`file`), the web (`http`) or something else (`unknown`).
 class EngineSurfaceLocation {
@@ -551,15 +480,6 @@ class TerminalSurfaceClipboardRequestEvent(of T as TerminalSurface) {
 class TerminalSurfaceMarksChangeEvent(of T as TerminalSurface) {
   // The marked prompts changed.
   marks as List(of TerminalMark)
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a FlashConsole's Status event carries.
-class FlashConsoleStatusEvent(of T as FlashConsole) {
-  // The player reports what it is doing.
-  message as String
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

@@ -1419,28 +1419,6 @@ The computer's camera, live. `start()` asks the user for the camera and shows wh
 - `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
 
-## Wasm4Console (class is Widget, import "gui/engines")
-
-A WASM-4 cartridge player. File picking, catalogs and errors are the program's UI.
-
-- `static new()` (Wren) — `new()`. An empty player.
-- `openCart(_,_)` → `gui/engines.Wasm4Console.openCart` — `openCart(bytes as Bytes, diskName as String)`. Runs cartridge bytes; diskName selects the cartridge's save disk.
-- `stop()` → `gui/engines.Wasm4Console.stop` — `stop()`. Stops the cartridge and releases its input listeners.
-- `onState(_)` → `gui/engines.Wasm4Console.onState` — `onState(fn as Fn(Wasm4ConsoleState))`. Reports the player lifecycle.
-
-## FlashConsole (class is Widget, import "gui/engines")
-
-A Flash movie player. Give it a `.swf` file's bytes with `loadMovie`. Catalogs, file picking and navigation are composed by the program.
-
-- `static new()` (Wren) — `new()`. An empty player.
-- `loadMovie(_,_)` → `gui/engines.FlashConsole.loadMovie` — `loadMovie(bytes as Bytes, name as String)`. Plays a movie (a `.swf` file's bytes) called `name`.
-- `stop()` → `gui/engines.FlashConsole.stop` — `stop()`. Stops the movie and releases its player.
-- `rewind()` → `gui/engines.FlashConsole.rewind` — `rewind()`. Starts the movie over.
-- `play()` → `gui/engines.FlashConsole.play` — `play()`. Plays the movie.
-- `pause()` → `gui/engines.FlashConsole.pause` — `pause()`. Pauses the movie.
-- `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
-- `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. Reports the player lifecycle.
-
 ## EngineSurfaceBusySample (value, import "gui/engines")
 
 An engine could not start because another one is running.
@@ -1528,23 +1506,6 @@ A key pressed or released in a terminal.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `consume()` (Wren) — `consume()`. Takes the key: the terminal does not send it to its program.
 
-## Wasm4ConsoleState (value, import "gui/engines")
-
-The player lifecycle, including errors reported by the adapter.
-
-- `phase` — `phase as "idle" or "loading" or "playing" or "error"`. Current lifecycle: "idle", "loading", "playing", or "error".
-- `message` — `message as String or Null`. Explanation of the player state, or null when none is provided.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FlashConsoleState (value, import "gui/engines")
-
-What a Flash player is showing.
-
-- `name` — `name as String or Null`. The movie's name; null while stopped.
-- `started` — `started as Bool`. The movie has started playing.
-- `error` — `error as String or Null`. The player failed to load the movie.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## EngineSurfaceLocation (value, import "gui/engines")
 
 Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
@@ -1622,13 +1583,6 @@ What a TerminalSurface's ClipboardRequest event carries.
 What a TerminalSurface's MarksChange event carries.
 
 - `marks` — `marks as List(of TerminalMark)`. The marked prompts changed.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FlashConsoleStatusEvent (value, import "gui/engines")
-
-What a FlashConsole's Status event carries.
-
-- `message` — `message as String`. The player reports what it is doing.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Form (class is Window, import "gui/form")

@@ -49,7 +49,6 @@ describe("designer metadata", () => {
       "EmptyState",
       "EngineSurface",
       "FileList",
-      "FlashConsole",
       "FolderList",
       "FormRow",
       "Frame",
@@ -98,7 +97,6 @@ describe("designer metadata", () => {
       "Tree",
       "VectorCanvas",
       "VideoPlayer",
-      "Wasm4Console",
       "WebView",
     ]);
   });

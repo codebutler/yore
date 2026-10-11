@@ -466,16 +466,13 @@ describe("F3 controls", () => {
       "console1",
       "markdownView1",
       "pdfPages1",
-      "pdfThumbnails1",
       "richTextEditor1",
       "slide1",
       "videoPlayer1",
       "webView1",
       "cameraSource1",
       "engineSurface1",
-      "flashConsole1",
       "terminalSurface1",
-      "wasm4Console1",
       "artboard1",
       "dockLayout1",
       "documentLayout1",
@@ -505,7 +502,6 @@ describe("F3 controls", () => {
       "table1",
       "link1",
       "colorPicker1",
-      "colorPickerPanel1",
     ]);
     for (const c of doc.controls) {
       const kind = BUILTIN_CONTROLS.type(c.type);
@@ -582,16 +578,13 @@ describe("presentation", () => {
       "Console",
       "MarkdownView",
       "PdfPages",
-      "PdfThumbnails",
       "RichTextEditor",
       "Slide",
       "VideoPlayer",
       "WebView",
       "CameraSource",
       "EngineSurface",
-      "FlashConsole",
       "TerminalSurface",
-      "Wasm4Console",
       "Artboard",
       "DockLayout",
       "DocumentLayout",
@@ -621,7 +614,6 @@ describe("presentation", () => {
       "Table",
       "Link",
       "ColorPicker",
-      "ColorPickerPanel",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -668,12 +660,10 @@ describe("presentation", () => {
       Sheet: "CellCommit",
       CameraSource: "DragStart",
       EngineSurface: "Status",
-      FlashConsole: "State",
       PdfPages: "Load",
       PdfThumbnails: "DragStart",
       Slide: "PlayLink",
       TerminalSurface: "Data",
-      Wasm4Console: "State",
       Repeater: "SelectionChange",
     };
     for (const kind of CONTROL_TYPES) {

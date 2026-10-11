@@ -69,7 +69,12 @@ test("examples separate runnable apps, code-only apps and reusable libraries", (
     "Hello (Terminal)",
     "Tasks (Code)",
   ]);
-  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(33);
+  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(28);
+  expect(
+    SAMPLES.filter((s) => s.category === "games")
+      .map((s) => s.title)
+      .sort(),
+  ).toEqual(["20Q", "Minesweeper", "Reaction Test", "Serpent", "Tetris", "Tic-Tac-Toe"]);
   for (const entry of SAMPLES)
     for (const file of Object.values(entry.libraries ?? {}))
       expect(SAMPLES.find((s) => s.file === file)?.category).toBe("libraries");

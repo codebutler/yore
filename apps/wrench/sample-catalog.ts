@@ -15,6 +15,7 @@ export interface TemplateEntry {
 
 export const SAMPLE_CATEGORIES = [
   { id: "apps", label: "Example Apps" },
+  { id: "games", label: "Games" },
   { id: "code", label: "Code-Only Apps" },
   { id: "libraries", label: "Shared Libraries" },
 ] as const;
@@ -111,7 +112,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   },
   {
     file: "reaction-test.wrench",
-    category: "apps",
+    category: "games",
     title: "Reaction Test",
     description: "Wait for green, then click or press Space as fast as you can.",
     icon: "target",
@@ -141,8 +142,15 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "clock",
   },
   {
+    file: "tetris.wrench",
+    category: "games",
+    title: "Tetris",
+    description: "Seven-bag falling blocks, hold, ghost, classic scoring and MIDI music.",
+    icon: "blocks",
+  },
+  {
     file: "serpent.wrench",
-    category: "apps",
+    category: "games",
     title: "Serpent",
     description: "A game of snake on the whole desktop: the arrow keys steer, Escape leaves.",
     icon: "spiral",
@@ -177,14 +185,14 @@ export const SAMPLES: readonly SampleEntry[] = [
   },
   {
     file: "tic-tac-toe.wrench",
-    category: "apps",
+    category: "games",
     title: "Tic-Tac-Toe",
     description: "One board: play locally, or Host/Join a YoreLink game.",
     icon: "grid-2x2",
   },
   {
     file: "20q.wrench",
-    category: "apps",
+    category: "games",
     title: "20Q",
     description: "A computer guesses your thing in 20 questions using an embedded catalogue.",
     icon: "wrench-question",
@@ -208,7 +216,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   },
   {
     file: "minesweeper.wrench",
-    category: "apps",
+    category: "games",
     title: "Minesweeper",
     description: "The board is built at run time: one Button.new() per square.",
     icon: "flag",

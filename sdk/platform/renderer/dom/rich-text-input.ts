@@ -143,7 +143,24 @@ export class RichTextInputReceiver {
           { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
           platform,
         );
-        if (!command) return;
+        if (!command) {
+          // Chromium's nested html-in-canvas host can replay a printable
+          // keydown indefinitely without delivering beforeinput. Prevent its
+          // native text action and use the shared owner already responsible
+          // for the document. Composition still uses beforeinput below.
+          if (
+            this.#outsideCanvasHost &&
+            !input.readOnly &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            [...event.key].length === 1
+          ) {
+            event.preventDefault();
+            this.#send({ type: "insert-text", text: event.key });
+          }
+          return;
+        }
         if (command.type === "select-all") {
           event.preventDefault();
           this.#observe(

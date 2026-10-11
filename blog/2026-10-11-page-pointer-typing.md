@@ -82,9 +82,20 @@ canvas. Removing the flag restored typing in the deployed preview. I removed
 that capture listener and tried tracing the receiver's existing keydown
 handler. It recorded three normal inputs in the local dev server, but the
 service-worker preview still replayed keydown and stopped. Diagnostic logging
-is now disabled when the browser exposes `drawElementImage`; the preview's
-normal input path can be tested without the tracer changing it. The trace
-remains available in other browser modes, including Safari.
+is now disabled when the browser exposes `drawElementImage`. A fresh preview
+without the debug flag also failed, proving the tracer was not the root cause.
+Chromium was creating new, trusted keydown events with timestamp zero, no
+keyup, and no `beforeinput`. Preventing the native keydown action stopped the
+replay immediately. Sending an input command to Page's existing receiver then
+inserted text.
+
+Page now prevents the native action for ordinary printable keys while canvas
+hosting is active and sends their characters directly to the shared editing
+owner. The local flagged browser typed `abc`, then handled Backspace, Enter,
+and `d` as `ab` followed by a new line with `d`. It had zero residual
+keydown events during an idle half-second measurement. Composition and
+shortcuts continue through their existing handlers; the new direct path is
+limited to printable keys without command modifiers.
 
 The two failures had similar symptoms but different paths. The first fix
 discarded a stale pointer gesture. The second put the browser's text input on

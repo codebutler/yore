@@ -1,0 +1,30 @@
+blog/2026-10-10-wrench-telnet.md
+  s_11383f7e78b509::t_6714e2ebdf7be6 71-76
+apps/wrench/store-editor.ts
+  s_11383f7e78b509::t_6714e2ebdf7be6 12-13,73-76,78-82,88,94,101-110,119,173,193,199-254,256
+apps/wrench/project-store.test.ts
+  s_11383f7e78b509::t_d94048c5251adc 19-20,68-87
+  s_11383f7e78b509::t_24a43b0efb99a9 88-89
+apps/wrench/view.ts
+  s_11383f7e78b509::t_88effe17e54974 86,1445,1475,2915,3735,3751,3789-3790
+  s_11383f7e78b509::t_0878b5f9dd7634 2949,3736-3748,3791-3799
+apps/wrench/project-store.ts
+  s_11383f7e78b509::t_88effe17e54974 85,88-89,107-109,119,123-127,201,652,658-659
+  s_11383f7e78b509::t_0878b5f9dd7634 653-657,691-697
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54715bac70d061ccc67daa1fc8539c1c3c155578",
+  "prompts": {},
+  "sessions": {
+    "s_11383f7e78b509": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12835-a8a4-76c2-a382-d51000dc8953",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

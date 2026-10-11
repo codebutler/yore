@@ -73,11 +73,55 @@ forms:
         name: board
         x: 0
         y: 34
-        width: 420
+        width: 260
         height: 500
         tabIndex: 4
         handlers:
           Paint: boardPaint
+        props: {}
+      - id: c_nextframe
+        type: Frame
+        name: nextFrame
+        x: 270
+        y: 34
+        width: 140
+        height: 98
+        tabIndex: 5
+        props:
+          title: NEXT
+      - id: c_nextcanvas
+        type: Canvas
+        name: nextCanvas
+        x: 8
+        y: 24
+        width: 124
+        height: 66
+        tabIndex: 6
+        parent: c_nextframe
+        handlers:
+          Paint: nextPaint
+        props: {}
+      - id: c_holdframe
+        type: Frame
+        name: holdFrame
+        x: 270
+        y: 140
+        width: 140
+        height: 98
+        tabIndex: 7
+        props:
+          title: HOLD
+      - id: c_holdcanvas
+        type: Canvas
+        name: holdCanvas
+        x: 8
+        y: 24
+        width: 124
+        height: 66
+        tabIndex: 8
+        parent: c_holdframe
+        handlers:
+          Paint: holdPaint
         props: {}
       - id: c_statusbar
         type: StatusBar
@@ -86,14 +130,14 @@ forms:
         y: 534
         width: 420
         height: 26
-        tabIndex: 5
+        tabIndex: 9
         props: {}
       - id: c_score
         type: Text
         name: scoreText
         width: 130
         height: 20
-        tabIndex: 6
+        tabIndex: 10
         parent: c_statusbar
         props:
           text: SCORE 0
@@ -103,7 +147,7 @@ forms:
         name: linesText
         width: 120
         height: 20
-        tabIndex: 7
+        tabIndex: 11
         parent: c_statusbar
         props:
           text: LINES 0
@@ -113,7 +157,7 @@ forms:
         name: levelText
         width: 120
         height: 20
-        tabIndex: 8
+        tabIndex: 12
         parent: c_statusbar
         props:
           text: LEVEL 1
@@ -158,6 +202,7 @@ forms:
         _top as Num
         _synth as Synth or Null
         _music as Bool
+        _musicPaused as Bool
 
         formLoad(e as FormLoadEvent) {
           _shapes = [
@@ -180,6 +225,7 @@ forms:
           _top = 0
           _synth = null
           _music = false
+          _musicPaused = false
           reset_()
           Timers.every(50) { tick_() }
         }
@@ -202,8 +248,13 @@ forms:
             reset_()
           } else if (_phase == "play") {
             _phase = "paused"
+            if (_music) {
+              _synth.pauseSong()
+              _musicPaused = true
+            }
           } else {
             _phase = "play"
+            resumeMusic_()
           }
           syncHud_()
           board.refresh()
@@ -217,16 +268,28 @@ forms:
           if (_music) {
             _synth.stopSong()
             _music = false
+            _musicPaused = false
           } else {
-            if (_synth == null) _synth = Audio.synth()
-            _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
             _music = true
+            if (_phase == "play") resumeMusic_()
           }
           syncHud_()
           board.refresh()
         }
 
+        resumeMusic_() {
+          if (!_music) return
+          if (_musicPaused) {
+            _synth.resumeSong()
+          } else {
+            if (_synth == null) _synth = Audio.synth()
+            _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
+          }
+          _musicPaused = false
+        }
+
         reset_() {
+          var wasPaused = _phase == "paused"
           _well = List.filled(200, 0)
           _bag = []
           _queue = []
@@ -236,9 +299,12 @@ forms:
           _lines = 0
           _level = 1
           _phase = "play"
+          if (wasPaused) resumeMusic_()
           next_()
           syncHud_()
           board.refresh()
+          nextCanvas.refresh()
+          holdCanvas.refresh()
         }
 
         fillQueue_() {
@@ -260,6 +326,8 @@ forms:
         next_() {
           fillQueue_()
           spawn_(_queue.removeAt(0))
+          nextCanvas.refresh()
+          holdCanvas.refresh()
         }
 
         spawn_(id as Num) {
@@ -345,6 +413,7 @@ forms:
             _hold = old
           }
           _holdLocked = true
+          holdCanvas.refresh()
         }
 
         drop_() {
@@ -460,11 +529,23 @@ forms:
           }
         }
 
+        nextPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#ffffff", "#0f172a"))
+          preview_(p, _queue[0], 20, 6, 18, 1)
+        }
+
+        holdPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#ffffff", "#0f172a"))
+          preview_(p, _hold, 20, 6, 18, _holdLocked ? 0.45 : 1)
+        }
+
         boardPaint(e as CanvasPaintEvent(of Canvas)) {
           var p = e.painter
           p.clear(Color.adaptive("#f2f6fa", "#0b1220"))
-          _cell = (p.height / 20).min((p.width - 150) / 10).floor.max(8)
-          _left = ((p.width - (10 * _cell + 150)) / 2).floor
+          _cell = (p.height / 20).min(p.width / 10).floor.max(8)
+          _left = ((p.width - 10 * _cell) / 2).floor
           _top = ((p.height - 20 * _cell) / 2).floor
           var ink = Paint.new().color(Color.foreground)
           var ruleColor = Color.adaptive("#283c78", "#94a3b8")
@@ -488,17 +569,6 @@ forms:
             }
           }
           p.drawRect(_left, _top, 10 * _cell, 20 * _cell, Paint.new().stroke(1).color(ruleColor).alpha(0.35))
-          var side = _left + 10 * _cell + 10
-          var panelFill = Paint.new().color(Color.adaptive("#ffffff", "#0f172a")).alpha(0.85)
-          var panelRule = Paint.new().stroke(1).color(ruleColor).alpha(0.35)
-          p.drawRect(side, _top, 140, 98, panelFill)
-          p.drawRect(side, _top, 140, 98, panelRule)
-          p.drawText("NEXT", side + 8, _top + 14, ink)
-          preview_(p, _queue[0], side + 28, _top + 28, 18, 1)
-          p.drawRect(side, _top + 106, 140, 98, panelFill)
-          p.drawRect(side, _top + 106, 140, 98, panelRule)
-          p.drawText("HOLD", side + 8, _top + 120, ink)
-          preview_(p, _hold, side + 28, _top + 134, 18, _holdLocked ? 0.45 : 1)
           if (_phase != "play") {
             p.drawRect(_left, _top, 10 * _cell, 20 * _cell,
               Paint.new().color(Color.adaptive("#ffffff", "#020617")).alpha(0.65))

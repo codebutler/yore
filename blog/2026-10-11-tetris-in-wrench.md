@@ -16,9 +16,9 @@ The first version proved the rules but missed the app. It drew the well on a ful
 
 ## Finding the right Wrench pieces
 
-Wrench already had the controls the old window needed. `Toolbar` can hold icon buttons, and `StatusBar` can hold the three live readouts. Moving SCORE, LINES, and LEVEL into a real status bar also freed the Canvas to draw only the well and its NEXT and HOLD panels. The painter now uses the old piece colors, a faint grid, framed preview panels, and light and dark backgrounds. The new window uses an icon-only toolbar for New Game, Pause or Resume, and Music.
+Wrench already had the controls the old window needed. `Toolbar` can hold icon buttons, and `StatusBar` can hold the three live readouts. Moving SCORE, LINES, and LEVEL into a real status bar freed the main Canvas to draw the well. Native `Frame` controls title the NEXT and HOLD panels; small child canvases draw their pieces. The painter uses the old piece colors, a faint grid, and light and dark backgrounds. The new window uses an icon-only toolbar for New Game, Pause or Resume, and Music.
 
-The music took a different path from the old app's `audio.ts`. Wrench exposes the same synthesizer through `Audio.synth()` and `Synth.playSong()`. The project embeds the original 2 KB MIDI file as a resource, so a copied example still carries its tune. Music stays off until the user clicks its toolbar icon or presses M. Closing the form closes the synth.
+The music took a different path from the old app's `audio.ts`. Wrench exposes the same synthesizer through `Audio.synth()` and `Synth.playSong()`. The project embeds the original 2 KB MIDI file as a resource, so a copied example still carries its tune. Music stays off until the user clicks its toolbar icon or presses M. Pausing the game pauses the song at its current position, and resuming continues it. Closing the form closes the synth.
 
 ![Tetris running from its Wrench project with an icon toolbar and a status bar](./assets/tetris-in-wrench/run.png)
 

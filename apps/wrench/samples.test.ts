@@ -968,8 +968,18 @@ test("Tetris draws a well and responds to drop, hold, pause and restart", async 
   );
   const sample = await run(project);
   try {
-    const picture = await sample.paint("board", { width: 420, height: 490 });
+    expect(sample.get("nextFrame", "title")).toBe("NEXT");
+    expect(sample.get("holdFrame", "title")).toBe("HOLD");
+    const picture = await sample.paint("board", { width: 260, height: 500 });
     expect(picture.some((command) => command.op === "drawLine")).toBe(true);
+    expect(picture.some((command) => command.op === "drawText" && command.text === "NEXT")).toBe(
+      false,
+    );
+    expect(
+      (await sample.paint("nextCanvas", { width: 124, height: 66 })).some(
+        (command) => command.op === "drawRect",
+      ),
+    ).toBe(true);
     expect(sample.get("newButton", "iconName")).toBe("reload");
     expect(sample.get("scoreText", "text")).toBe("SCORE 0");
     expect(await sample.fire("Form", "KeyDown", { key: "c" })).toBe(0);

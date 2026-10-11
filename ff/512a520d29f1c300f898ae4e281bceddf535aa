@@ -1,0 +1,27 @@
+scripts/test.mjs
+  s_76966d161b7f19::t_c6f58821530a42 49-55
+sdk/platform/native/audio/task-fixture.ts
+  s_76966d161b7f19::t_c6f58821530a42 10,14-31
+sdk/platform/native/audio/tasks.test.ts
+  s_76966d161b7f19::t_c6f58821530a42 154,156,160
+AGENTS.md
+  s_76966d161b7f19::t_a9f409fc56450c 10
+CLAUDE.md
+  s_76966d161b7f19::t_a9f409fc56450c 177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff512a520d29f1c300f898ae4e281bceddf535aa",
+  "prompts": {},
+  "sessions": {
+    "s_76966d161b7f19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c43-44d7-7832-ae40-4b041f66d173",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

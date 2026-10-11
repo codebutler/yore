@@ -1,0 +1,25 @@
+shell/taskbar/start-menu-instance.ts
+  s_9b69c419002c77::t_0b16404e966bba 33
+  s_9b69c419002c77::t_081d044ffb85b5 34,82,117,399-416,794,802,817-820
+  s_9b69c419002c77::t_a9cff04a3afa13 821-822
+shell/taskbar/start-menu-instance.test.ts
+  s_9b69c419002c77::t_081d044ffb85b5 19
+shell/taskbar/start-menu.ts
+  s_9b69c419002c77::t_081d044ffb85b5 3,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74b67b771c680c941cd9684e1ed7e5547385e8cf",
+  "prompts": {},
+  "sessions": {
+    "s_9b69c419002c77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c9a-ca6b-70b2-a675-99b68136174c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

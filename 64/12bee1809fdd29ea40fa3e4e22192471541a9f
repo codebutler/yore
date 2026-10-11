@@ -1,0 +1,36 @@
+apps/wrench/samples/solitaire.wrench
+  s_3840c244110441::t_5479d386fd98c6 707-713
+  s_3840c244110441::t_e7f595c9725773 98-109,186,206-207,278-283,287-288,451-452,784
+apps/wrench/samples.test.ts
+  s_3840c244110441::t_f468010f7af864 2033,2059-2061
+  s_3840c244110441::t_db9327c1644e34 2046,2051
+  s_3840c244110441::t_23abb5e17fd29f 1954-2007
+blog/2026-10-11-cards-without-a-card-host.md
+  s_3840c244110441::t_04e92ff972eecf 29
+  s_3840c244110441::t_f5a23900271b82 31
+  s_09ecf671428318::t_09b5cd2496ee64 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6412bee1809fdd29ea40fa3e4e22192471541a9f",
+  "prompts": {},
+  "sessions": {
+    "s_09ecf671428318": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d5b-4da3-7bb1-8174-539c0dba1860",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_3840c244110441": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d0a-cfb2-7e90-a644-8ca03e25ea46",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

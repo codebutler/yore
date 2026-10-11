@@ -142,6 +142,7 @@ modules:
         _status as Any
         _drag as Any
         _dragIds as Any
+        _dropPoints as Any
         _raised as Any
         _selected as Any
         _covered as Any
@@ -167,6 +168,7 @@ modules:
           _status = ""
           _drag = null
           _dragIds = []
+          _dropPoints = {}
           _raised = []
           _selected = []
           _covered = []
@@ -193,6 +195,7 @@ modules:
           _motions = {}
           _shakes = {}
           _waterfall = {}
+          _dropPoints = {}
           for (pile in piles) _contents[pile["id"]] = []
           _canvas.refresh()
         }
@@ -204,6 +207,7 @@ modules:
           _motions = {}
           _shakes = {}
           _waterfall = {}
+          _dropPoints = {}
           _canvas.refresh()
         }
         place(id as Any, cards as Any) {
@@ -257,8 +261,9 @@ modules:
           var ends = positions()
           var now = Time.now()
           for (id in ids) {
-            if (starts[id] != null && ends[id] != null) _motions[id] = {"from": starts[id], "to": ends[id], "at": now, "duration": 200}
+            if (starts[id] != null && ends[id] != null) _motions[id] = {"from": _dropPoints[id] == null ? starts[id] : _dropPoints[id], "to": ends[id], "at": now, "duration": 200}
           }
+          _dropPoints = {}
           if (!ids.isEmpty) _canvas.animate(true)
           _drag = null
           _canvas.refresh()
@@ -354,8 +359,18 @@ modules:
         onCardPress(fn as Any) { _onCardPress = fn }
         onSound(fn as Any) { _onSound = fn }
         dragCards(ids as Any) { _dragIds = ids }
+        snapBack() {
+          var ends = positions()
+          var now = Time.now()
+          for (id in _dropPoints.keys) if (ends[id] != null) {
+            _motions[id] = {"from": _dropPoints[id], "to": ends[id], "at": now, "duration": 200}
+          }
+          if (_dropPoints.count > 0) _canvas.animate(true)
+          _dropPoints = {}
+        }
         rejectMove() {
           for (id in _dragIds) shake(id)
+          snapBack()
           _drag = null
           _dragIds = []
           if (_onSound != null) _onSound.call("invalid")
@@ -367,10 +382,12 @@ modules:
           var fan = pile.containsKey("fan") ? pile["fan"] : (pile["type"] == "tableau" ? 22 : (pile["type"] == "hand" ? 18 : 0))
           var fanX = pile.containsKey("fanX") ? pile["fanX"] : 0
           var cards = cardsIn(pile["id"])
+          var visibleIndex = index
+          if (pile.containsKey("fanVisible")) visibleIndex = (index - (cards.count - pile["fanVisible"]).max(0)).max(0)
           if (pile.containsKey("maxHeight") && cards.count > 1 && fan > 0) {
             fan = fan.min(((pile["maxHeight"] - 84) / (cards.count - 1)).max(4))
           }
-          for (i in 0...index) {
+          for (i in 0...visibleIndex) {
             x = x + fanX
             y = y + (cards[i]["faceUp"] ? fan : fan.min(8))
           }
@@ -425,9 +442,14 @@ modules:
             _canvas.refresh()
           } else if ((phase == "up" || phase == "cancel") && _drag != null) {
             var drag = _drag
-            _drag = null
             var dx = x - drag["fromX"]
             var dy = y - drag["fromY"]
+            _dropPoints = {}
+            if (dx * dx + dy * dy > 36) {
+              var starts = positions()
+              for (id in _dragIds) if (starts[id] != null) _dropPoints[id] = [starts[id][0] + dx, starts[id][1] + dy]
+            }
+            _drag = null
             if (phase == "up" && dx * dx + dy * dy > 36 && !_dragIds.isEmpty) {
               var to = pileAt(x, y)
               if (to != null && to != drag["tap"]["pile"] && _onMove != null) {
@@ -441,6 +463,7 @@ modules:
               _lastTap = drag["tap"]["card"]
               _lastTapAt = now
             }
+            snapBack()
             _dragIds = []
             _canvas.refresh()
           }
@@ -472,13 +495,19 @@ modules:
           p.clear(Color.adaptive("#dae8f6", "#1e2e44"))
           var outline = Paint.new().antialias(false).color(Color.adaptive("#83a1c1", "#44617f")).stroke(1)
           var dim = Paint.new().antialias(false).color(Color.adaptive("#415a78", "#9db1c8"))
-          for (pile in _piles) {
+          for (pass in 0..2) for (pile in _piles) {
             var x = pile["x"]
             var y = pile["y"]
-            p.drawRoundRect(x, y, 60, 84, 4, outline)
-            if (cardsIn(pile["id"]).isEmpty && pile.containsKey("label")) drawSuit(p, pile["label"], x + 30, y + 42, 22, dim)
+            if (pass == 0) {
+              p.drawRoundRect(x, y, 60, 84, 4, outline)
+              if (cardsIn(pile["id"]).isEmpty && pile.containsKey("label")) drawSuit(p, pile["label"], x + 30, y + 42, 22, dim)
+            }
             for (i in 0...cardsIn(pile["id"]).count) {
               var c = cardsIn(pile["id"])[i]
+              var dragging = _drag != null && _dragIds.contains(c["id"])
+              var moving = _motions[c["id"]] != null && _motions[c["id"]]["from"] != null
+              var layer = dragging ? 2 : (moving ? 1 : 0)
+              if (layer != pass) continue
               var pos = pilePosition(pile, i)
               var cx = pos[0]
               var cy = pos[1]

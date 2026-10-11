@@ -107,6 +107,18 @@ forms:
           Click: undoClick
         props:
           text: Undo
+      - id: c_hint
+        type: Button
+        name: hintButton
+        x: 440
+        y: 3
+        width: 76
+        height: 27
+        tabIndex: 10
+        handlers:
+          Click: hintClick
+        props:
+          text: Hint
       - id: c_new
         type: Button
         name: newButton
@@ -212,6 +224,7 @@ forms:
           if (e.key == "n" || e.key == "N") newGame()
           if ((e.key == "z" || e.key == "Z") && (e.ctrl || e.meta)) undo()
           if (e.key == "m" || e.key == "M") muteClick(null)
+          if (e.key == "h" || e.key == "H") hintClick(null)
           if (e.key == "1") switchTo("klondike")
           if (e.key == "2") switchTo("freecell")
           if (e.key == "3") switchTo("spider")
@@ -223,6 +236,7 @@ forms:
         pyramidClick(e as Any) { switchTo("pyramid") }
         newClick(e as Any) { newGame() }
         undoClick(e as Any) { undo() }
+        hintClick(e as Any) { _table.setStatus(hint()) }
         muteClick(e as Any) { PlayingCards.mute(!PlayingCards.muted) }
         difficultyClick(e as Any) {
           if (_mode != "spider") return
@@ -292,6 +306,7 @@ forms:
           _won = false
           _lost = false
           _selected = null
+          _table.setStatus("")
           if (_mode == "pyramid") refreshPyramid()
           save()
         }
@@ -310,7 +325,7 @@ forms:
           var piles = []
           if (_mode == "klondike") {
             piles.add({"id": "stock", "type": "stock", "x": 14, "y": 12})
-            piles.add({"id": "waste", "type": "waste", "x": 90, "y": 12, "fanX": 14})
+            piles.add({"id": "waste", "type": "waste", "x": 90, "y": 12, "fanX": 14, "fanVisible": 3})
             for (i in 0...4) piles.add({"id": "F%(i)", "type": "foundation", "x": 242 + i * 76, "y": 12, "label": PlayingCards.suits[i]})
             for (i in 0...7) piles.add({"id": "T%(i)", "type": "tableau", "x": 14 + i * 76, "y": 120})
           } else if (_mode == "freecell") {
@@ -399,6 +414,96 @@ forms:
           if (_mode == "spider") return other["rank"] == card["rank"] + 1
           return other["faceUp"] && PlayingCards.isRed(other) != PlayingCards.isRed(card) && other["rank"] == card["rank"] + 1
         }
+        cardName(card as Any) {
+          var rank = card["rank"] == 1 ? "Ace" : (card["rank"] == 11 ? "Jack" : (card["rank"] == 12 ? "Queen" : (card["rank"] == 13 ? "King" : "%(card["rank"])")))
+          var suit = card["suit"] == "♠" ? "spades" : (card["suit"] == "♥" ? "hearts" : (card["suit"] == "♦" ? "diamonds" : "clubs"))
+          return "%(rank) of %(suit)"
+        }
+        pileName(id as Any) {
+          if (id == "waste") return "waste"
+          if (id.startsWith("T")) return "column %(Num.fromString(id[1..-1]) + 1)"
+          if (id.startsWith("C")) return "free cell %(Num.fromString(id[1..-1]) + 1)"
+          if (id.startsWith("F")) return "foundation %(Num.fromString(id[1..-1]) + 1)"
+          return id
+        }
+        legalMove(ids as Any, to as Any) {
+          var card = _table.card(ids[0])
+          var legal = false
+          if (to.startsWith("F") && ids.count == 1 && _mode != "spider") legal = foundation(card, to)
+          if (to.startsWith("C") && ids.count == 1 && top(to) == null) legal = true
+          if (to.startsWith("T")) legal = tableau(card, to)
+          if (legal && _mode == "freecell" && ids.count > 1) {
+            var cells = 0
+            var empty = 0
+            for (i in 0...4) if (top("C%(i)") == null) cells = cells + 1
+            for (i in 0...8) if (top("T%(i)") == null && to != "T%(i)") empty = empty + 1
+            if (ids.count > (1 + cells) * 2.pow(empty)) legal = false
+          }
+          return legal
+        }
+        hint() {
+          if (_won) return "Game complete"
+          if (_mode == "pyramid") {
+            var choices = []
+            var waste = top("waste")
+            if (waste != null) choices.add({"card": waste, "pile": "waste"})
+            for (r in 0...7) for (c in 0..r) {
+              var id = "P%(r)-%(c)"
+              if (pyramidUncovered(id) && top(id) != null) choices.add({"card": top(id), "pile": id})
+            }
+            for (item in choices) if (item["card"]["rank"] == 13) return "Remove %(cardName(item["card"]))"
+            for (a in 0...choices.count) for (b in (a + 1)...choices.count) {
+              if (choices[a]["card"]["rank"] + choices[b]["card"]["rank"] == 13) return "Pair %(cardName(choices[a]["card"])) with %(cardName(choices[b]["card"]))"
+            }
+            return _table.cardsIn("stock").isEmpty ? "No move found" : "Draw from stock"
+          }
+          var sources = _mode == "klondike" ? ["waste"] : []
+          if (_mode == "freecell") for (i in 0...4) sources.add("C%(i)")
+          var columns = _mode == "spider" ? 10 : (_mode == "freecell" ? 8 : 7)
+          for (i in 0...columns) sources.add("T%(i)")
+          // A foundation move is the clearest useful hint when available.
+          if (_mode != "spider") for (from in sources) {
+            var card = top(from)
+            if (card != null && card["faceUp"]) for (i in 0...4) {
+              var to = "F%(i)"
+              if (legalMove([card["id"]], to)) return "Move %(cardName(card)) to %(pileName(to))"
+            }
+          }
+          for (from in sources) {
+            var cards = _table.cardsIn(from)
+            for (index in 0...cards.count) {
+              var tail = cards[index..-1].toList
+              var card = tail[0]
+              if (!card["faceUp"] || (from == "waste" || from.startsWith("C")) && index != cards.count - 1) continue
+              var run = true
+              for (j in 1...tail.count) {
+                var before = tail[j - 1]
+                var after = tail[j]
+                if (!after["faceUp"] || before["rank"] != after["rank"] + 1) run = false
+                if (_mode == "spider" && before["suit"] != after["suit"]) run = false
+                if (_mode != "spider" && PlayingCards.isRed(before) == PlayingCards.isRed(after)) run = false
+              }
+              if (!run) continue
+              for (i in 0...columns) {
+                var to = "T%(i)"
+                if (to == from || !legalMove(tail.map {|c as Any| c["id"] }.toList, to)) continue
+                // Moving a lone card to an empty column without uncovering a card gives no progress.
+                if (top(to) == null && from.startsWith("T") && index == 0 && tail.count == cards.count) continue
+                return "Move %(cardName(card)) from %(pileName(from)) to %(pileName(to))"
+              }
+              if (_mode == "freecell" && tail.count == 1) for (i in 0...4) {
+                var to = "C%(i)"
+                if (from.startsWith("T") && legalMove([card["id"]], to)) return "Move %(cardName(card)) to %(pileName(to))"
+              }
+            }
+          }
+          if (_mode == "spider" && !_table.cardsIn("stock").isEmpty) {
+            for (i in 0...10) if (_table.cardsIn("T%(i)").isEmpty) return "Fill each column before dealing"
+            return "Deal another row from stock"
+          }
+          if (_mode == "klondike" && (!_table.cardsIn("stock").isEmpty || !_table.cardsIn("waste").isEmpty)) return "Draw from stock"
+          return "No move found"
+        }
         dragRequest(tap as Any) {
           if (_mode == "pyramid" || tap["pile"] == "stock") return
           var cards = _table.cardsIn(tap["pile"])
@@ -420,19 +525,7 @@ forms:
         moveRequest(move as Any) {
           var ids = move["cards"]
           var to = move["to"]
-          var card = _table.card(ids[0])
-          var legal = false
-          if (to.startsWith("F") && ids.count == 1 && _mode != "spider") legal = foundation(card, to)
-          if (to.startsWith("C") && ids.count == 1 && top(to) == null) legal = true
-          if (to.startsWith("T")) legal = tableau(card, to)
-          if (legal && _mode == "freecell" && ids.count > 1) {
-            var cells = 0
-            var empty = 0
-            for (i in 0...4) if (top("C%(i)") == null) cells = cells + 1
-            for (i in 0...8) if (top("T%(i)") == null && to != "T%(i)") empty = empty + 1
-            if (ids.count > (1 + cells) * 2.pow(empty)) legal = false
-          }
-          if (!legal) {
+          if (!legalMove(ids, to)) {
             _table.rejectMove()
             return
           }
@@ -476,6 +569,7 @@ forms:
         }
         stockClick() {
           if (_mode == "freecell") return
+          _table.setStatus("")
           var stock = _table.cardsIn("stock")
           if (_mode == "spider") {
             if (stock.isEmpty) return
@@ -545,6 +639,7 @@ forms:
           return false
         }
         afterMove() {
+          _table.setStatus("")
           if (_mode == "spider") completeRuns()
           if (_mode == "pyramid") refreshPyramid()
           checkWin()

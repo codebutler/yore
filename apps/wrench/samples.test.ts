@@ -1951,6 +1951,111 @@ test("Solitaire's stock, undo and four variants run through the Wren card table"
   }
 });
 
+test("Solitaire hints describe moves in all four variants", async () => {
+  const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const hint = async () => {
+      await sample.fire("hintButton", "Click");
+      const labels = (await sample.paint("board"))
+        .filter((c) => c.op === "drawText")
+        .map((c) => c.text);
+      return labels.at(-1);
+    };
+    expect(await hint()).toMatch(/^(Move|Draw|No move found)/);
+    for (const button of ["freecellButton", "spiderButton", "pyramidButton"] as const) {
+      await sample.fire(button, "Click");
+      expect(await hint()).toMatch(/^(Move|Pair|Remove|Draw|Deal|Fill|No move found)/);
+    }
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Card Table paints dragged cards last and releases from the pointer position", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          form: { ...form.doc.form, handlers: { Load: "formLoad" } },
+          controls: form.doc.controls.filter((c) => c.name === "board"),
+          code: `import "gui/form" for Form
+import "gui/pictures" for CanvasPaintEvent
+import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable
+class Solitaire is Form {
+  _table as Any
+  formLoad(e as Any) {
+    _table = CardTable.new(board, 780, 636)
+    _table.setPiles([
+      {"id": "a", "type": "tableau", "x": 10, "y": 20},
+      {"id": "b", "type": "tableau", "x": 100, "y": 20},
+      {"id": "c", "type": "tableau", "x": 200, "y": 20},
+      {"id": "waste", "type": "waste", "x": 90, "y": 120, "fanX": 14, "fanVisible": 3}
+    ])
+    _table.place("a", [{"id": "drag", "suit": "♠", "rank": 1, "faceUp": true}])
+    _table.place("b", [{"id": "still", "suit": "♥", "rank": 2, "faceUp": true}])
+    var waste = []
+    for (i in 0...10) waste.add({"id": "w%(i)", "suit": "♦", "rank": i % 13 + 1, "faceUp": true})
+    _table.place("waste", waste)
+    _table.onDragRequest {|tap as Any| _table.dragCards(["drag"]) }
+    _table.onMove {|move as Any| _table.moveCards(move["cards"], move["to"]) }
+  }
+  boardPaint(e as CanvasPaintEvent) { _table.paint(e.painter) }
+  boardUpdate(e as Any) { _table.update(e.elapsed) }
+  boardMouseDown(e as Any) { _table.pointer("down", e.x, e.y, e.button) }
+  boardMouseMove(e as Any) { _table.pointer("move", e.x, e.y, e.button) }
+  boardMouseUp(e as Any) { _table.pointer("up", e.x, e.y, e.button) }
+}`,
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const faces = async () =>
+      (await sample.paint("board"))
+        .filter(
+          (c) => c.op === "drawRoundRect" && c.paint.color === Color.hex("#fdfdfb").toString(),
+        )
+        .filter((c) => c.y === 20)
+        .map((c) => c.x);
+    const wasteFaces = (await sample.paint("board"))
+      .filter(
+        (c) =>
+          c.op === "drawRoundRect" &&
+          c.paint.color === Color.hex("#fdfdfb").toString() &&
+          c.y === 120,
+      )
+      .map((c) => c.x);
+    expect(wasteFaces).toEqual([90, 90, 90, 90, 90, 90, 90, 90, 104, 118]);
+    await sample.fire("board", "MouseDown", { button: "left", x: 20, y: 30 });
+    await sample.fire("board", "MouseMove", { button: "left", x: 140, y: 30 });
+    expect(await faces()).toEqual([100, 130]);
+    await sample.fire("board", "MouseUp", { button: "left", x: 230, y: 30 });
+    const afterRelease = await faces();
+    expect(afterRelease[0]).toBe(100);
+    expect(afterRelease[1]).toBeGreaterThan(200);
+    expect(afterRelease[1]).toBeLessThanOrEqual(220);
+    await sample.frame("board", 0.3);
+    await sample.fire("board", "MouseDown", { button: "left", x: 210, y: 30 });
+    await sample.fire("board", "MouseMove", { button: "left", x: 310, y: 30 });
+    await sample.fire("board", "MouseUp", { button: "left", x: 310, y: 30 });
+    const snapback = await faces();
+    expect(snapback[1]).toBeGreaterThan(280);
+    expect(snapback[1]).toBeLessThanOrEqual(300);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
 test("Hearts selects three distinct cards, passes them, and starts the AI turn", async () => {
   const sample = await run(loadProject("hearts.wrench"), sampleOptions("hearts.wrench"));
   try {

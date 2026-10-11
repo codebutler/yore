@@ -9,6 +9,7 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { ColorFilter, Paint, Path } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { ICON_ASSETS } from "./icon-assets.ts";
@@ -28,9 +29,28 @@ const kit = await init({
 
 const ICON_RECT = { left: 0, top: 0, right: 48, bottom: 48, width: 48, height: 48 };
 const RED = { rgb: [255, 0, 0] as [number, number, number], opacity: 1 };
+const readIcon = (source: string): Promise<Uint8Array> =>
+  readFile(fileURLToPath(new URL(`../../../${source}`, import.meta.url)));
+// CanvasKit has no SVG decoder; the browser host supplies these pixels.
+// A distinctive sample exercises tint, luminance and image ownership here.
+const rasterizeSvg = async () => {
+  const data = new Uint8ClampedArray(48 * 48 * 4);
+  for (let y = 0; y < 48; y++)
+    for (let x = 0; x < 48; x++) {
+      const offset = (y * 48 + x) * 4;
+      const white = !(x === 24 && y === 24);
+      data[offset] = data[offset + 1] = data[offset + 2] = white ? 255 : 0;
+      data[offset + 3] = x === 32 && y === 14 ? 140 : 255;
+    }
+  return { width: 48, height: 48, data };
+};
+const makeIcons = () => new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg });
+const preload = (icons: SkiaIcons, ...names: string[]) =>
+  Promise.all(names.map((name) => icons.load(ICON_ASSETS[name as keyof typeof ICON_ASSETS])));
 
-test("a parsed path is released when native path setup fails", () => {
-  const icons = new SkiaIcons(kit);
+test("a parsed path is released when native path setup fails", async () => {
+  const icons = makeIcons();
+  await preload(icons, "pin");
   const surface = kit.MakeSurface(48, 48)!;
   const sample = kit.Path.MakeFromSVGString("M0 0h1v1z")!;
   const prototype = Object.getPrototypeOf(sample) as Pick<Path, "delete" | "setFillType">;
@@ -46,11 +66,11 @@ test("a parsed path is released when native path setup fails", () => {
     throw new Error("injected path setup failure");
   };
   try {
-    expect(() => icons.draw(surface.getCanvas(), "close", ICON_RECT, RED)).toThrow(
+    expect(() => icons.draw(surface.getCanvas(), "pin", ICON_RECT, RED)).toThrow(
       "injected path setup failure",
     );
     expect(deletes).toBe(1);
-    expect(icons.resourceCount).toBe(0);
+    expect(icons.resourceCount).toBe(1);
   } finally {
     prototype.setFillType = originalSetFillType;
     prototype.delete = originalDelete;
@@ -59,8 +79,9 @@ test("a parsed path is released when native path setup fails", () => {
   }
 });
 
-test("tint is released when luminance filter acquisition fails", () => {
-  const icons = new SkiaIcons(kit);
+test("tint is released when luminance filter acquisition fails", async () => {
+  const icons = makeIcons();
+  await preload(icons, "tic80");
   const surface = kit.MakeSurface(48, 48)!;
   const sample = kit.ColorFilter.MakeBlend(kit.RED, kit.BlendMode.SrcIn);
   const prototype = Object.getPrototypeOf(sample) as Pick<ColorFilter, "delete">;
@@ -88,8 +109,9 @@ test("tint is released when luminance filter acquisition fails", () => {
   }
 });
 
-test("filters and layer paint are released when layer setup fails", () => {
-  const icons = new SkiaIcons(kit);
+test("filters and layer paint are released when layer setup fails", async () => {
+  const icons = makeIcons();
+  await preload(icons, "tic80");
   const surface = kit.MakeSurface(48, 48)!;
   const sampleFilter = kit.ColorFilter.MakeBlend(kit.RED, kit.BlendMode.SrcIn);
   const filterPrototype = Object.getPrototypeOf(sampleFilter) as Pick<ColorFilter, "delete">;
@@ -131,10 +153,11 @@ test("filters and layer paint are released when layer setup fails", () => {
   }
 });
 
-test("every named icon paints and cached native paths are released", () => {
-  const icons = new SkiaIcons(kit),
+test("every named icon paints and cached native paths are released", async () => {
+  const icons = makeIcons(),
     surface = kit.MakeSurface(48, 48)!;
   try {
+    await Promise.all([...new Set(Object.values(ICON_ASSETS))].map((asset) => icons.load(asset)));
     for (const name of Object.keys(ICON_ASSETS)) {
       surface.getCanvas().clear(kit.TRANSPARENT);
       icons.draw(
@@ -168,9 +191,10 @@ test("every named icon paints and cached native paths are released", () => {
   expect(icons.resourceCount).toBe(0);
 });
 
-test("luminance icons preserve black cutouts and translucent white strokes and fills", () => {
-  const icons = new SkiaIcons(kit),
+test("luminance icons preserve black cutouts and translucent white strokes and fills", async () => {
+  const icons = makeIcons(),
     surface = kit.MakeSurface(48, 48)!;
+  await preload(icons, "tic80", "wasm4");
   const draw = (name: string) => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     icons.draw(
@@ -210,14 +234,23 @@ test("luminance icons preserve black cutouts and translucent white strokes and f
   }
 });
 
-test("mounted Icon uses em geometry, inherits tint, and updates its retained name", () => {
+test("mounted Icon uses em geometry, inherits tint, and updates its retained name", async () => {
   const surface = kit.MakeSurface(48, 48)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
+  const reads: Promise<Uint8Array>[] = [];
   const target = {
     kit,
     surface,
     text,
+    assets: {
+      read: (source: string) => {
+        const pending = readIcon(source);
+        reads.push(pending);
+        return pending;
+      },
+      rasterizeSvg,
+    },
     scale: 1,
     palette: themePalette("light"),
     environment: {
@@ -260,6 +293,8 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
     }
   };
   try {
+    renderer.draw(tree);
+    await Promise.all(reads);
     const before = pixels();
     expect(tree.rect(icon.id)).toMatchObject({ width: 24, height: 24 });
     expect(
@@ -267,6 +302,8 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
     ).toBe(true);
     icon.name("wasm4").size(32);
     mounted.flush();
+    renderer.draw(tree);
+    await Promise.all(reads);
     const after = pixels();
     expect(tree.rect(icon.id)).toMatchObject({ width: 32, height: 32 });
     expect(after).not.toEqual(before);
@@ -338,15 +375,24 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
   }
 });
 
-test("alias badge wins modifier precedence and retains theme-specific pixels", () => {
+test("alias badge wins modifier precedence and retains theme-specific pixels", async () => {
   for (const scheme of ["light", "dark"] as const) {
     const surface = kit.MakeSurface(48, 48)!;
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
+    const reads: Promise<Uint8Array>[] = [];
     const target = {
       kit,
       surface,
       text,
+      assets: {
+        read: (source: string) => {
+          const pending = readIcon(source);
+          reads.push(pending);
+          return pending;
+        },
+        rasterizeSvg,
+      },
       scale: 1,
       palette: themePalette("light"),
       environment: {
@@ -378,6 +424,8 @@ test("alias badge wins modifier precedence and retains theme-specific pixels", (
     });
     const tree = renderer.tree(glyph.id);
     try {
+      renderer.draw(tree);
+      await Promise.all(reads);
       renderer.draw(tree);
       const badge = glyphBadge(glyph.state.content.glyph!, tree.layout.get(glyph.id).contentRect)!;
       expect(badge.kind).toBe("alias");

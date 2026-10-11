@@ -61,7 +61,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Escape hatch B: same-origin Blossom fallback (PUT /media-upload).
-  if (req.method === "PUT" && (url.pathname.endsWith("/media-upload") || url.pathname.endsWith("media-upload"))) {
+  if (
+    req.method === "PUT" &&
+    (url.pathname.endsWith("/media-upload") || url.pathname.endsWith("media-upload"))
+  ) {
     event.respondWith(mediaUpload(req, url));
     return;
   }
@@ -133,7 +136,10 @@ async function mediaUpload(req, reqUrl) {
     out.set("Cross-Origin-Resource-Policy", "cross-origin");
     out.set("Cross-Origin-Embedder-Policy", "require-corp");
     out.set("Cross-Origin-Opener-Policy", "same-origin");
-    return new Response(JSON.stringify({ sha256: sha, url: mediaUrl }), { status: 200, headers: out });
+    return new Response(JSON.stringify({ sha256: sha, url: mediaUrl }), {
+      status: 200,
+      headers: out,
+    });
   } catch (e) {
     return new Response(String(e && e.message ? e.message : e), { status: 500 });
   }
@@ -171,10 +177,7 @@ async function mediaProxy(reqUrl) {
     const buf = await upstream.arrayBuffer();
     if (buf.byteLength > MAX) return new Response("too large", { status: 413 });
     const headers = new Headers();
-    headers.set(
-      "Content-Type",
-      upstream.headers.get("Content-Type") || "application/octet-stream",
-    );
+    headers.set("Content-Type", upstream.headers.get("Content-Type") || "application/octet-stream");
     headers.set("Cache-Control", "public, max-age=86400");
     headers.set("Cross-Origin-Resource-Policy", "cross-origin");
     headers.set("Cross-Origin-Embedder-Policy", "require-corp");

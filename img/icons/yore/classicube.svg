@@ -1,7 +1,0 @@
-<!-- Isometric voxel cube — ClassiCube app icon. A wireframe block (outer
-     hexagon + interior Y) drawn as an alpha mask (.px-classicube). -->
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M12 2.5 L20.5 7.25 L20.5 16.75 L12 21.5 L3.5 16.75 L3.5 7.25 Z"/>
-  <path d="M3.5 7.25 L12 12 L20.5 7.25"/>
-  <path d="M12 12 L12 21.5"/>
-</svg>

@@ -1,0 +1,19 @@
+apps/text/view.test.ts
+  s_7c9b2be652dd6e::t_2dd96f481a3f4c 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1eacf1c8a0d1db389eb9f7542eb55e69dfc42cbb",
+  "prompts": {},
+  "sessions": {
+    "s_7c9b2be652dd6e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b3c-4a64-71f0-ad19-7786fec8d981",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

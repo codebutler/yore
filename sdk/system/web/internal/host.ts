@@ -32,6 +32,7 @@ import { renderWebDocument } from "../document.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { postDebug, verifyPost, type PostSignature } from "../post-signature.ts";
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -88,12 +89,29 @@ async function serve(payload: WebReqPayload): Promise<WebResp> {
       return servePage(payload.path, { method: "HEAD" });
     case KIND_GET:
       return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
-    case KIND_POST:
+    case KIND_POST: {
+      postDebug("host-receive", {
+        path: payload.path,
+        fields: Object.keys(payload.body || {}),
+        auth: !!payload.auth,
+      });
+      // Only the host can populate Req's identity fields. A caller's form
+      // fields never count as proof.
+      const signer = await verifyPost(
+        (await getWebIdentity()).pubkey,
+        payload.path,
+        payload.query || {},
+        payload.body || {},
+        payload.auth,
+      );
+      if (!signer) return { ok: false, error: "EAUTH" };
       return servePage(payload.path, {
         query: payload.query || {},
         method: "POST",
         post: payload.body || {},
+        signer,
       });
+    }
     default:
       return { ok: false, error: "EINVAL" };
   }
@@ -214,7 +232,12 @@ async function doInfo(): Promise<WebResp> {
 // yore://host/blog/ both land on a page.
 async function servePage(
   relPath: string,
-  reqCtx: { query?: Record<string, string>; method?: string; post?: Record<string, string> },
+  reqCtx: {
+    query?: Record<string, string>;
+    method?: string;
+    post?: Record<string, string>;
+    signer?: PostSignature | null;
+  },
 ): Promise<WebResp> {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };

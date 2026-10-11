@@ -24,7 +24,7 @@ import {
 } from "../sdk/system/files.ts";
 import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
 import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
-import { SITE_ROOT } from "../sdk/system/web/config.ts";
+import { SITE_ROOT, PUBLIC_ROOT } from "../sdk/system/web/config.ts";
 import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
 import { formerAppPathRewrites } from "../sdk/system/files/internal/entries.ts";
@@ -55,7 +55,7 @@ const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "yore.shared-seed-version";
-const SITE_SEED_VERSION = 3;
+const SITE_SEED_VERSION = 4;
 const SITE_SEED_VERSION_KEY = "yore.site-seed-version";
 const STARTUP_SEED_VERSION = 5;
 const STARTUP_SEED_VERSION_KEY = "yore.startup-seed-version";
@@ -504,8 +504,9 @@ for (ch in padded) {
 
 var book = Store.get("guestbook") || ""
 var entry = Req.post("entry")
-if (entry != null && entry != "") {
-  book = book + "- " + entry + "\\n"
+if (Req.signed && entry != null && entry != "" && !book.contains(Req.signature)) {
+  book = book + "- **" + Req.markdown(Req.screenName) + "**: " + Req.markdown(entry) + "  \\n"
+  book = book + "  Signed by \`" + Req.signer + "\` at \`" + Req.signedAt + "\` · \`" + Req.signature + "\`\\n"
   Store.set("guestbook", book)
 }
 var signatures = book == "" ? "_No signatures yet — be the first!_" : book
@@ -541,7 +542,7 @@ var signatures = book == "" ? "_No signatures yet — be the first!_" : book
     <small>YOU WERE HERE · LEAVE YOUR MARK</small>
   </div>
   <div class="guestbook-body">
-    <p>Leave a note — it's saved right here on this machine, and everyone who visits sees it.</p>
+    <p>Leave a note — your screen name and signature are saved here for everyone to verify.</p>
     <form method="post" class="guestbook-form">
       <label for="guestbook-entry">Your message
         <input id="guestbook-entry" name="entry" placeholder="Greetings from the web…" autocomplete="off" maxlength="140" required>
@@ -561,6 +562,28 @@ var signatures = book == "" ? "_No signatures yet — be the first!_" : book
 machine — reading and writing a sandboxed store. Served by Surf's built-in
 web server.*
 `;
+  // Upgrade the starter guestbook in both the editable and published copy
+  // without replacing any other page edits or the entries in its Store.
+  const newScript = body
+    .slice(body.indexOf("if (Req.signed"), body.indexOf("var signatures"))
+    .trimEnd();
+  for (const path of [indexPath, PUBLIC_ROOT + "/index.md"]) {
+    const existing = await stat(path).catch(() => null);
+    if (
+      !existing ||
+      typeof existing.body !== "string" ||
+      !existing.body.includes('var book = Store.get("guestbook") || ""') ||
+      !existing.body.includes('if (entry != null && entry != "")')
+    )
+      continue;
+    const upgraded = existing.body
+      .replace(/if \(entry != null && entry != ""\) \{\n[\s\S]*?\n\}/, newScript)
+      .replace(
+        "Leave a note — it's saved right here on this machine, and everyone who visits sees it.",
+        "Leave a note — your screen name and signature are saved here for everyone to verify.",
+      );
+    if (upgraded !== existing.body) await patch(path, { body: upgraded });
+  }
   try {
     if (!(await stat(indexPath).catch(() => null))) {
       await write(indexPath, {

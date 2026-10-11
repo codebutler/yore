@@ -118,6 +118,30 @@ test("original default manifests use host assets, retry failed reads and preserv
     await seedSystemDefaults(assets);
     expect(await vfs.stat("/Home/Library/Startup/Buzz")).toBeNull();
     expect((await vfs.stat("/Home/Desktop/Buzz"))?.target).toBe("/Apps/Internet/Buzz.app");
+
+    // Existing starter pages gain request identity without losing authored text.
+    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+      const current = (await vfs.stat(path))?.body as string;
+      const legacy = current
+        .replace(
+          /if \(Req.signed[\s\S]*?\n\}/,
+          'if (entry != null && entry != "") {\n  book = book + "- " + entry + "\\\\n"\n  Store.set("guestbook", book)\n}',
+        )
+        .replace(
+          "Leave a note — your screen name and signature are saved here for everyone to verify.",
+          "Leave a note — it's saved right here on this machine, and everyone who visits sees it.",
+        );
+      await vfs.patch(path, { body: legacy + "\nCustom footer" });
+    }
+    local.setItem("yore.site-seed-version", "3");
+    await seedSystemDefaults(assets);
+    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+      const migrated = (await vfs.stat(path))?.body as string;
+      expect(migrated).toContain("Req.signed");
+      expect(migrated).toContain("Req.screenName");
+      expect(migrated).toContain("Custom footer");
+      expect(migrated).not.toContain('if (entry != null && entry != "")');
+    }
   } finally {
     await owner.dispose();
     host.environment.dispose();

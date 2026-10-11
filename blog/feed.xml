@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-10T23:55:00Z</updated>
+  <updated>2026-10-11T13:43:43Z</updated>
+  <entry>
+    <title>Choosing a binding before writing an expression</title>
+    <id>2026-10-11-wrench-binding-picker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-wrench-binding-picker.md"/>
+    <published>2026-10-11T13:43:43Z</published>
+    <updated>2026-10-11T13:43:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="bindings"/>
+    <category term="gui"/>
+    <summary>Wrench gains a form-wide bindings list and an object-and-property picker with an optional transform, while retaining free-form Wren expressions.</summary>
+    <link rel="related" href="codex://thread/01a12b23-4570-7293-87df-69f3784aa0ec" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-wrench-binding-picker.md"/>
+  </entry>
   <entry>
     <title>Ten doors into the text internet</title>
     <id>2026-10-10-wrench-telnet</id>

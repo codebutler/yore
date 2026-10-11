@@ -46,6 +46,22 @@ forms:
       // game's. The
       // board is the canvas's size in cells of twice the desktop's grid.
       class Serpent is Form {
+        _cell as Num
+        _random as Random
+        _cols as Num
+        _rows as Num
+        _snake as List(of List(of Num))
+        _body as Paint
+        _food as Paint
+        _text as Paint
+        _dead as Bool
+        _waiting as Bool
+        _paused as Bool
+        _dy as Num
+        _turn as List(of Num) or Null
+        _dx as Num
+        _meal as List(of Num)
+
         formLoad(e as FormLoadEvent) {
           _cell = Screen.cell() * 2
           _random = Random.new()
@@ -111,7 +127,7 @@ forms:
         place_() {
           while (true) {
             var spot = [_random.int(_cols), _random.int(_rows)]
-            if (!_snake.any {|s| s[0] == spot[0] && s[1] == spot[1] }) {
+            if (!_snake.any {|s as List(of Num)| s[0] == spot[0] && s[1] == spot[1] }) {
               _meal = spot
               return
             }
@@ -129,7 +145,7 @@ forms:
           var head = _snake[-1]
           var next = [head[0] + _dx, head[1] + _dy]
           var out = next[0] < 0 || next[1] < 0 || next[0] >= _cols || next[1] >= _rows
-          if (out || _snake.any {|s| s[0] == next[0] && s[1] == next[1] }) {
+          if (out || _snake.any {|s as List(of Num)| s[0] == next[0] && s[1] == next[1] }) {
             _dead = true
           } else {
             _snake.add(next)

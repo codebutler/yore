@@ -330,7 +330,7 @@ forms:
         formLoad(e as FormLoadEvent(of Connect)) as Null {
           // Edit the Store component's Default Data to change these destinations.
           _favorites = favoriteStore.items.value
-          favorites.options = _favorites.map {|f| f.name.value }.toList
+          favorites.options = _favorites.map {|f as Favorite| f.name.value }.toList
           var index = _favorites.count > 0 ? 0 : null
           if (e.arg != null) {
             index = null
@@ -407,7 +407,7 @@ modules:
           _rows = 24
         }
 
-        static bytes(values as List(of Num)) as Bytes { values.map {|b| String.fromByte(b) }.join() }
+        static bytes(values as List(of Num)) as Bytes { values.map {|b as Num| String.fromByte(b) }.join() }
         static escape(bytes as Bytes) as Bytes {
           var out as List(of Bytes) = []
           for (b in bytes.bytes) {

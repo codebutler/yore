@@ -332,7 +332,12 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       expect.arrayContaining(["addPerson", "split", "summary", "people"]),
     );
     const add = cell(svc, p, "f_1", "_bill.addPerson(name)", "_bill.addPerson");
-    expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
+    expect(add.definition).toEqual({
+      kind: "source",
+      unit: "m_1",
+      line: at(p, "m_1", "addPerson(name as String)", "addPerson").line,
+      col: 3,
+    });
     // A getter's declared result types what it gives.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
     expect(people.hover?.text).toBe("(variable) people as List(of String)");
@@ -341,8 +346,8 @@ describe("Bill Splitter: fields, closures and handler events", () => {
   test("closures see the enclosing names; block parameters are locals", () => {
     const f = cell(svc, p, "f_1", "var f = Fiber.new(fn)", "f");
     expect(f.hover?.text).toBe("(variable) f as Fiber");
-    const s = cell(svc, p, "f_1", '|s| "%(s[', "s");
-    expect(s.hover?.text).toBe("(parameter) s");
+    const s = cell(svc, p, "f_1", '|s as Map(of String, Any)| "%(s[', "s");
+    expect(s.hover?.text).toBe("(parameter) s as Map(of String, Any)");
     // `_bill` inside a closure body is still the form's field.
     const inside = cell(
       svc,
@@ -416,7 +421,11 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       member: "abort",
     });
     const money = cell(svc, p, "m_1", "money(sum)", "money");
-    expect(money.definition).toMatchObject({ kind: "source", unit: "m_1", line: 174 });
+    expect(money.definition).toMatchObject({
+      kind: "source",
+      unit: "m_1",
+      line: at(p, "m_1", "static money(cents as Num)", "money").line,
+    });
   });
 });
 
@@ -461,14 +470,16 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const svc = serviceFor(bill);
     expect(
       signatureAt(svc, bill, "f_1", '_bill.addItem("Wine", 3200, "shares", [1, 1, 0])', "3200, "),
-    ).toBe("Bill.addItem(name, cents, [split], parts)");
+    ).toBe(
+      "Bill.addItem(name as String, cents as Num, [split as String], parts as List(of Num) or Null)",
+    );
   });
 
   test("a bare call inside the class: the form's own method", () => {
     const svc = serviceFor(bill);
     expect(
       signatureAt(svc, bill, "f_1", 'return say_("Pick someone in the list to remove.")', "say_("),
-    ).toBe("BillSplitter.say_([text])");
+    ).toBe("BillSplitter.say_([text as String])");
   });
 
   test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
@@ -517,13 +528,13 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const svc = serviceFor(bill);
     const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
     expect(name.hover?.text).toBe("(variable) name as String");
-    const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
+    const i = cell(svc, bill, "f_1", "(0...people.count).map {|i as Num| i == who", "i");
     expect(i.hover?.text).toBe("(parameter) i as Num");
-    // fromJson declares its result: `static fromJson(text) as Bill`.
+    // fromJson declares its result: `static fromJson(text as String) as Bill`.
     const fromJson = svc.resolve(
       "m_1",
       "Bill.fromJson",
-      at(bill, "m_1", "static fromJson(text)", "fromJson"),
+      at(bill, "m_1", "static fromJson(text as String)", "fromJson"),
     );
     expect(fromJson?.type).toEqual({ kind: "class", name: "Bill" });
   });

@@ -138,6 +138,7 @@ forms:
         text: "Save as PDF…"
         handler: savePdfClick
     code: |
+      import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent, Button
       import "gui/lists" for ListViewChangeEvent, ListView
@@ -151,6 +152,8 @@ forms:
       // a question card, then its answer — played in the window or presented full
       // screen; its buttons ask the program where to go.
       class Flashcards is Form {
+        _presented as Num or Null
+
         formLoad(e as FormLoadEvent) {
           if (document.isDraft && document.value.count == 0) document.set(Deck.starter, "New deck")
           _presented = null
@@ -158,7 +161,7 @@ forms:
           player.onPlayLink {|l as SlidePlayLink(of Slide)| link_(l) }
           player.onPlayNavigation {|n as SlidePlayNavigation(of Slide)| _presented = n.card }
           player.onPlayStop {|s as SlidePlayStopEvent(of Slide)| stop_() }
-          document.onChange {|change|
+          document.onChange {|change as DocumentChange|
             if (!change.local) show_(deck.selectedIndex)
           }
           show_(0)
@@ -166,12 +169,12 @@ forms:
 
         // The list shows every question; `index` is the open card, which the
         // player shows too.
-        show_(index) {
+        show_(index as Num or Null) {
           var value = document.value
           var ids = Deck.ids(value)
           if (index != null && index >= ids.count) index = ids.count - 1
           if (ids.count == 0) index = null
-          deck.options = ids.map {|id| value[id]["q"] }.toList
+          deck.options = ids.map {|id as String| value[id]["q"] }.toList
           open_(index)
           player.document = Deck.stack(value)
           player.activeCard = index == null ? 0 : index * 2
@@ -180,7 +183,7 @@ forms:
 
         // The list's row and the fields show card `index` (the player is moved
         // by whoever calls).
-        open_(index) {
+        open_(index as Num or Null) {
           var value = document.value
           var ids = Deck.ids(value)
           var card = index == null || index >= ids.count ? null : value[ids[index]]
@@ -218,20 +221,20 @@ forms:
         questionInput(e as TextControlInputEvent(of Input)) { edit_("q", questionText.value) }
         answerInput(e as TextControlInputEvent(of Input)) { edit_("a", answerText.value) }
 
-        edit_(field, text) {
+        edit_(field as String, text as String) {
           var index = deck.selectedIndex
           if (index == null) return
           var value = document.value
           value[Deck.ids(value)[index]][field] = text
           document.set(value, "Typing")
-          deck.options = Deck.ids(value).map {|id| value[id]["q"] }.toList
+          deck.options = Deck.ids(value).map {|id as String| value[id]["q"] }.toList
           deck.selectedIndex = index
           player.document = Deck.stack(value)
         }
 
         // "Show answer" turns the card over; "Next card" goes on (round to the
         // first), in the window or full screen.
-        link_(l) {
+        link_(l as SlidePlayLink(of Slide)) {
           var count = Deck.stack(document.value)["cards"].count
           var at = _presented == null ? player.activeCard : _presented
           var to = l.id == "flip" ? at + 1 : (l.id == "next" ? (at + 1) % count : at)
@@ -273,25 +276,25 @@ modules:
         }
 
         // The cards' ids, in their order.
-        static ids(value) {
-          var ids = value.keys.where {|k| k.startsWith("c") }.toList
-          ids.sort {|a, b| value[a]["n"] < value[b]["n"] }
+        static ids(value as Map(of String, Any)) {
+          var ids = value.keys.where {|k as String| k.startsWith("c") }.toList
+          ids.sort {|a as String, b as String| value[a]["n"] < value[b]["n"] }
           return ids
         }
 
-        static next(value) {
+        static next(value as Map(of String, Any)) {
           var n = 0
           for (id in ids(value)) n = n.max(value[id]["n"])
           return n + 1
         }
 
-        static newId(value) {
+        static newId(value as Map(of String, Any)) {
           var i = 1
           while (value.containsKey("c%(i)")) i = i + 1
           return "c%(i)"
         }
 
-        static stack(value) {
+        static stack(value as Map(of String, Any)) {
           var cards = []
           for (id in ids(value)) {
             var c = value[id]
@@ -306,7 +309,7 @@ modules:
           }
         }
 
-        static card_(id, heading, text, button, label) {
+        static card_(id as String, heading as String, text as String, button as String or Null, label as String or Null) {
           var objects = [
             {"id": "heading", "kind": "text", "x": 24, "y": 20, "width": 372, "height": 28, "text": heading},
             {"id": "body", "kind": "text", "x": 24, "y": 70, "width": 372, "height": 130, "text": text,

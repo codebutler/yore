@@ -172,20 +172,23 @@ forms:
           widthSizing: fill
     menus: []
     code: |
+      import "gui/document" for DocumentChange, DocumentShare
       import "gui/form" for Form, FormLoadEvent
-      import "gui/content" for RichTextEditor, RichTextInputSample
+      import "gui/content" for RichTextEditor, RichTextInputSample, RichTextSelection
       import "gui/toolkit" for PressSample, Button, TextControlInputEvent, TextArea
       import "system/dialog" for Dialog
 
       // Both editors edit one document. The document service supplies saving,
       // drafts, one window per file, undo, recents, export and YoreLink.
       class Note is Form {
+        _ready as Bool or Null
+
         formLoad(e as FormLoadEvent) {
           if (document.value.count == 0) document.set(NoteFiles.value(""), "New note")
-          document.onChange {|change|
+          document.onChange {|change as DocumentChange|
             if (!change.local) show_()
           }
-          document.onShareChange {|share| editable_() }
+          document.onShareChange {|share as DocumentShare| editable_() }
           NotesHub.attach(this)
           show_()
         }
@@ -210,8 +213,8 @@ forms:
           document.set(NoteFiles.value(plain.value), "Typing")
         }
         pageInput(e as RichTextInputSample) { saveRich_("Typing") }
-        pageSelectionChange(e) { showFormat() }
-        saveRich_(label) {
+        pageSelectionChange(e as RichTextSelection(of RichTextEditor)) { showFormat() }
+        saveRich_(label as String) {
           var html = page.checkpointHtml()
           document.set({"text": page.plainText(), "html": html, "rich": true}, label)
         }
@@ -237,10 +240,10 @@ forms:
       }
 
       class Exports {
-        static txt(value) { value["text"] }
-        static md(value) { value["text"] }
-        static pdf(value) { value["text"] }
-        static html(value) { "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Note</title>\n%(value["html"])\n" }
+        static txt(value as Map(of String, Any)) { value["text"] }
+        static md(value as Map(of String, Any)) { value["text"] }
+        static pdf(value as Map(of String, Any)) { value["text"] }
+        static html(value as Map(of String, Any)) { "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Note</title>\n%(value["html"])\n" }
       }
   - id: f_board
     form:
@@ -292,10 +295,12 @@ forms:
       import "system/program" for Program
 
       class Board is Form {
+        _paths as List(of String)
+
         formLoad(e as FormLoadEvent) { refresh() }
         refresh() {
           _paths = NoteFiles.all
-          notes.options = _paths.map {|path| NoteFiles.title(path) }.toList
+          notes.options = _paths.map {|path as String| NoteFiles.title(path) }.toList
           status.text = "%(_paths.count) notes"
         }
         newButtonClick(e as PressSample(of Button)) {
@@ -311,24 +316,26 @@ modules:
   - id: m_notes
     name: NotesHub
     code: |
-      import "system/program" for Program
-      import "system/files" for Files
-      import "system/tray" for Tray
-      import "gui/toolkit" for Menu
+      import "system/program" for Program, UrlEvent
+      import "system/files" for Files, FileEntry
+      import "system/tray" for Tray, TrayClickSample
+      import "gui/toolkit" for Menu, MenuClickEvent
       import "std/json" for JSON
 
       // The tray belongs to the running app, and survives closing its documents.
       class NotesHub {
-        static attach(note) {
+        __ready as Bool or Null
+
+        static attach(note as Note) {
           if (__ready == true) return
           __ready = true
           var menu = Menu.new()
-            .add(Menu.new("New Note").onClick {|e| Verbs.newNote({}) })
-            .add(Menu.new("Show Notes").onClick {|e| show() })
-            .add(Menu.new("Quit").onClick {|e| Program.end() })
+            .add(Menu.new("New Note").onClick {|e as MenuClickEvent| Verbs.newNote({}) })
+            .add(Menu.new("Show Notes").onClick {|e as MenuClickEvent| show() })
+            .add(Menu.new("Quit").onClick {|e as MenuClickEvent| Program.end() })
           Tray.add({"id": "notes", "icon": "px-note", "label": "Notes", "menu": menu})
-          Tray.onClick("notes") {|e| show() }
-          Program.onUrl {|e|
+          Tray.onClick("notes") {|e as TrayClickSample| show() }
+          Program.onUrl {|e as UrlEvent|
             if (e.rest == "new") Verbs.newNote({})
           }
         }
@@ -339,7 +346,7 @@ modules:
       }
 
       class Verbs {
-        static newNote(args) {
+        static newNote(args as Map(of String, Any)) {
           var text = args.containsKey("text") ? args["text"] : ""
           var path = NoteFiles.create(text)
           Program.openFile(path)
@@ -351,12 +358,12 @@ modules:
         static folder { "/Home/Documents/Notes" }
         static all {
           if (!Files.exists(folder)) return []
-          return Files.list(folder).where {|e| e.type == "wrennote" }.map {|e| "%(folder)/%(e.name)" }.toList
+          return Files.list(folder).where {|e as FileEntry| e.type == "wrennote" }.map {|e as FileEntry| "%(folder)/%(e.name)" }.toList
         }
-        static title(path) { path.split("/")[-1].replace(".wrennote", "") }
-        static escaped(text) { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
-        static value(text) { {"text": text, "html": "<pre>%(escaped(text))</pre>", "rich": false} }
-        static create(text) {
+        static title(path as String) { path.split("/")[-1].replace(".wrennote", "") }
+        static escaped(text as String) { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+        static value(text as String) { {"text": text, "html": "<pre>%(escaped(text))</pre>", "rich": false} }
+        static create(text as String) {
           if (!Files.exists(folder)) Files.mkdir(folder)
           var n = 1
           while (Files.exists("%(folder)/Note %(n).wrennote")) n = n + 1

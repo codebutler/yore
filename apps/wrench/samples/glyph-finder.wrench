@@ -70,6 +70,9 @@ forms:
       // icon set to its file names. Http.fetch reads it the way any page's
       // fetch would; its reply is read once, here as JSON.
       class Glyphs is Form {
+        _all as List(of String)
+        _shown as List(of String)
+
         formLoad(e as FormLoadEvent) {
           var reply = Http.fetch("img/icons/manifest.json")
           if (!reply.ok) {
@@ -89,7 +92,7 @@ forms:
         // Up to 200 names holding the search text.
         show_() {
           var text = query.value.trim()
-          var found = _all.where {|name| text == "" || name.contains(text) }.toList
+          var found = _all.where {|name as String| text == "" || name.contains(text) }.toList
           _shown = found.take(200).toList
           results.options = _shown
           var count = found.count

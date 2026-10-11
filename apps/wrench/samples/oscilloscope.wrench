@@ -32,6 +32,12 @@ forms:
       import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
 
       class Oscilloscope is Form {
+        _t as Num
+        _grid as Paint
+        _axis as Paint
+        _dot as Paint
+        _label as Paint
+
         // Update moves time on; Paint draws the trace for that time only, so
         // a theme change repaints the same moment in the new accent.
         formLoad(e as FormLoadEvent) {

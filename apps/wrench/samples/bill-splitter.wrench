@@ -445,7 +445,7 @@ forms:
       import "system/files" for Files
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
-      import "gui/toolkit" for PressSample, Button, KeySample, Input
+      import "gui/toolkit" for PressSample, Button, KeySample, Input, TextControlInputEvent, Radio, Checkbox
       import "gui/lists" for SelectChangeEvent, Select
 
       class BillSplitter is Form {
@@ -513,7 +513,7 @@ forms:
 
         // The item's parts, one per person; false (and a message) when they can't
         // be read.
-        parts_(split) {
+        parts_(split as String) {
           var people = _bill.people
           if (split == "even") return null
           if (split == "person") {
@@ -522,9 +522,9 @@ forms:
               say_("Pick who had it in the list on the left.")
               return false
             }
-            return (0...people.count).map {|i| i == who ? 1 : 0 }.toList
+            return (0...people.count).map {|i as Num| i == who ? 1 : 0 }.toList
           }
-          var words = splitParts.value.split(",").map {|w| w.trim() }.toList
+          var words = splitParts.value.split(",").map {|w as String| w.trim() }.toList
           if (words.count != people.count) {
             say_("Type one %(split == "shares" ? "share" : "amount") per person, in order, with commas: %(people.join(", ")).")
             return false
@@ -556,7 +556,7 @@ forms:
 
         // ── Tax and tip: every control here shares one handler ──────────────────
 
-        settingsChanged(e) {
+        settingsChanged(e as TextControlInputEvent(of Input) or SelectChangeEvent(of Select) or PressSample(of Radio) or PressSample(of Checkbox)) {
           var tax = taxMode.selectedIndex == 0 ? Num.fromString(taxValue.value.trim()) : Bill.cents(taxValue.value)
           if (taxValue.value.trim() == "") tax = 0
           if (tax == null) return say_("The tax is a %(taxMode.selectedIndex == 0 ? "percent, like 8.875" : "dollar amount, like 4.50").")
@@ -626,34 +626,34 @@ forms:
           var shares = []
           if (!_bill.people.isEmpty) shares = _bill.split()
           var at = totals.selectedIndex
-          totals.options = shares.map {|s| "%(s["name"]): %(Bill.money(s["total"]))" }.toList
+          totals.options = shares.map {|s as Map(of String, Any)| "%(s["name"]): %(Bill.money(s["total"]))" }.toList
           if (at != null && at < shares.count) totals.selectedIndex = at
-          itemList.options = _bill.items.map {|item| describe_(item) }.toList
+          itemList.options = _bill.items.map {|item as Map(of String, Any)| describe_(item) }.toList
           summary.text = "Items %(Bill.money(_bill.subtotal))  ·  Tax %(Bill.money(_bill.taxCents))  ·  Tip %(Bill.money(_bill.tipCents))  ·  Total %(Bill.money(_bill.total))"
           say_(_bill.people.isEmpty ? "Add the people who are paying." : "")
         }
 
-        describe_(item) {
+        describe_(item as Map(of String, Any)) {
           var people = _bill.people
           var split = item["split"]
           var who = ""
           if (split == "even") {
-            var sharing = (0...people.count).where {|i| item["parts"][i] != 0 }.map {|i| people[i] }.toList
+            var sharing = (0...people.count).where {|i as Num| item["parts"][i] != 0 }.map {|i as Num| people[i] }.toList
             who = sharing.count == people.count ? "everyone" : sharing.join(", ")
           } else if (split == "person") {
             who = people[item["parts"].indexOf(1)]
           } else if (split == "shares") {
             who = "shares " + item["parts"].join(":")
           } else {
-            who = "fixed " + item["parts"].map {|c| Bill.money(c) }.join(" / ")
+            who = "fixed " + item["parts"].map {|c as Num| Bill.money(c) }.join(" / ")
           }
           return "%(item["name"]) — %(Bill.money(item["cents"])) — %(who)"
         }
 
-        say_(text) { status.text = text }
+        say_(text as String) { status.text = text }
 
         // Runs fn; a Bill refusal becomes the status line. True when it worked.
-        try_(fn) {
+        try_(fn as Fn()) {
           var f = Fiber.new(fn)
           f.try()
           if (f.error == null) return true
@@ -680,6 +680,11 @@ modules:
       import "std/json" for JSON
 
       class Bill {
+        _people as List(of String)
+        _items as List(of Map(of String, Any))
+        _tax as Map(of String, Any)
+        _tip as Map(of String, Any)
+
         construct new() {
           _people = []
           _items = []
@@ -694,19 +699,19 @@ modules:
 
         // Tax is a percent of the items ("percent", 8.875) or an amount in cents
         // ("amount", 450).
-        setTax(mode, value) {
+        setTax(mode as String, value as Num) {
           if (mode != "percent" && mode != "amount") Fiber.abort("Tax is a percent or an amount.")
           if (!(value is Num) || value < 0) Fiber.abort("Tax can't be less than nothing.")
           _tax = {"mode": mode, "value": value}
         }
 
         // Tip is a percent of the items, or of the items plus tax.
-        setTip(percent, afterTax) {
+        setTip(percent as Num, afterTax as Bool) {
           if (!(percent is Num) || percent < 0) Fiber.abort("A tip can't be less than nothing.")
           _tip = {"percent": percent, "afterTax": afterTax == true}
         }
 
-        addPerson(name) {
+        addPerson(name as String) {
           name = name.trim()
           if (name == "") Fiber.abort("A person needs a name.")
           if (_people.contains(name)) Fiber.abort("%(name) is already on the bill.")
@@ -717,7 +722,7 @@ modules:
 
         // Someone with an item of their own, or a share or amount of one, can't
         // leave until those are sorted out; an even share just spreads wider.
-        removePerson(index) {
+        removePerson(index as Num) {
           var name = _people[index]
           for (item in _items) {
             if (item["split"] != "even" && item["parts"][index] != 0) {
@@ -729,16 +734,17 @@ modules:
         }
 
         // Adds an item. `parts` as described above; null for "even" means everyone.
-        addItem(name, cents, split, parts) {
+        addItem(name as String, cents as Num, split as String, parts as List(of Num) or Null) {
           name = name.trim()
           if (name == "") Fiber.abort("An item needs a name.")
           if (!(cents is Num) || cents < 0 || cents != cents.floor) {
             Fiber.abort("%(name) needs an amount.")
           }
-          if (split == "even" && parts == null) parts = _people.map {|p| 1 }.toList
+          if (split == "even" && parts == null) parts = _people.map {|p as String| 1 }.toList
           if (!["person", "even", "shares", "fixed"].contains(split)) {
             Fiber.abort("%(split) is not a way to split an item.")
           }
+          if (parts == null) Fiber.abort("%(name) needs one part per person.")
           if (!(parts is List) || parts.count != _people.count) {
             Fiber.abort("%(name) needs one part per person.")
           }
@@ -749,10 +755,10 @@ modules:
           return item
         }
 
-        removeItem(index) { _items.removeAt(index) }
+        removeItem(index as Num) { _items.removeAt(index) }
 
         // What is wrong with an item, or null.
-        static problemWith(item, people) {
+        static problemWith(item as Map(of String, Any), people as List(of String)) {
           var name = item["name"]
           var parts = item["parts"]
           var sum = 0
@@ -789,7 +795,7 @@ modules:
         // person, whose parts add up to the bill exactly.
         split() {
           if (_people.isEmpty) Fiber.abort("Add the people who are paying.")
-          var items = _people.map {|p| 0 }.toList
+          var items = _people.map {|p as String| 0 }.toList
           for (item in _items) {
             var problem = Bill.problemWith(item, _people)
             if (problem != null) Fiber.abort(problem)
@@ -797,12 +803,12 @@ modules:
             for (i in 0...items.count) items[i] = items[i] + shares[i]
           }
           // Tax and tip follow what each person ate. Nothing eaten: evenly.
-          var even = _people.map {|p| 1 }.toList
+          var even = _people.map {|p as String| 1 }.toList
           var byItems = subtotal > 0 ? items : even
           var tax = Bill.allocate(taxCents, byItems)
-          var tipBase = _tip["afterTax"] ? (0...items.count).map {|i| items[i] + tax[i] }.toList : items
+          var tipBase = _tip["afterTax"] ? (0...items.count).map {|i as Num| items[i] + tax[i] }.toList : items
           var tip = Bill.allocate(tipCents, subtotal > 0 ? tipBase : even)
-          return (0...items.count).map {|i|
+          return (0...items.count).map {|i as Num|
             return {
               "name": _people[i],
               "items": items[i],
@@ -815,7 +821,7 @@ modules:
 
         // `total` cents in parts proportional to `weights`, largest remainder first
         // (ties to the earlier person), so the parts add up to `total` exactly.
-        static allocate(total, weights) {
+        static allocate(total as Num, weights as List(of Num)) {
           var sum = 0
           for (w in weights) sum = sum + w
           if (sum <= 0) Fiber.abort("Nothing to split %(money(total)) by.")
@@ -829,7 +835,7 @@ modules:
             left = left - whole
             remainders.add([exact - whole, i])
           }
-          remainders.sort {|a, b| a[0] > b[0] || (a[0] == b[0] && a[1] < b[1]) }
+          remainders.sort {|a as List(of Num), b as List(of Num)| a[0] > b[0] || (a[0] == b[0] && a[1] < b[1]) }
           for (k in 0...left) {
             var i = remainders[k][1]
             parts[i] = parts[i] + 1
@@ -838,7 +844,7 @@ modules:
         }
 
         // "$12.34" for 1234 cents.
-        static money(cents) {
+        static money(cents as Num) {
           var sign = cents < 0 ? "-" : ""
           cents = cents.abs
           var dollars = (cents / 100).floor
@@ -847,7 +853,7 @@ modules:
         }
 
         // Cents from what someone typed ("12.5", "$12.50", "12"), or null.
-        static cents(text) {
+        static cents(text as String) {
           text = text.trim()
           if (text.startsWith("$")) text = text[1..-1].trim()
           if (text == "" || text.contains("-")) return null
@@ -860,7 +866,7 @@ modules:
           return Num.fromString(whole) * 100 + Num.fromString(frac)
         }
 
-        static digits_(text) {
+        static digits_(text as String) {
           for (c in text) {
             if (!"0123456789".contains(c)) return false
           }
@@ -888,7 +894,7 @@ modules:
         }
 
         // A bill saved with toJson. A file that isn't one aborts with why.
-        static fromJson(text) as Bill {
+        static fromJson(text as String) as Bill {
           var data = JSON.parse(text)
           if (!(data is Map) || !(data["people"] is List) || !(data["items"] is List)) {
             Fiber.abort("That is not a saved bill.")

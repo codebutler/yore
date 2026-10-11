@@ -61,7 +61,7 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "system/nostr" for Nostr
+      import "system/nostr" for Nostr, NostrNote
       import "gui/toolkit" for PressSample, Button
 
       // Every note on Nostr tagged #yore, newest first. The subscription
@@ -69,9 +69,11 @@ forms:
       // anyone — Chirp included. A post is a kind-1 note tagged "t: yore",
       // signed with your key.
       class HashtagWall is Form {
+        _lines as List(of String)
+
         formLoad(e as FormLoadEvent) {
           _lines = []
-          Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n|
+          Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n as NostrNote|
             _lines.insert(0, "%(Nostr.encodeNpub(n.pubkey)[0...12])…: %(n.content)")
             wall.options = _lines
           }

@@ -202,9 +202,8 @@ class DataTable is Box {
   // Runs when the table's empty area is right-clicked.
   onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))
 
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   onRowBuilt(fn as Fn(DataTableRowBuiltEvent))
 }
 
@@ -1338,9 +1337,8 @@ class DataTableRowDblClickEvent(of T as DataTable) {
 
 // What a DataTable's RowBuilt event carries.
 class DataTableRowBuiltEvent(of T as DataTable) {
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   id as String
 
   // The object the event happened to: the one whose handler or block it is.

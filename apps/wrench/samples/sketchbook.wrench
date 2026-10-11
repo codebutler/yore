@@ -222,6 +222,7 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, MouseSample, Button
       import "gui/pictures" for Canvas, CanvasPaintEvent
@@ -238,6 +239,15 @@ forms:
       // paints every stroke on each Paint; the Artboard around it is the page, and
       // its handles resize it, one step of Undo.
       class Sketchbook is Form {
+        _tool as String
+        _color as String
+        _current as Map(of String, Any) or Null
+        _selected as String or Null
+        _drag as Map(of String, Num) or Null
+        _draft as List(of Num) or Null
+        _editing as String or Null
+        _value as Map(of String, Any)
+
         formLoad(e as FormLoadEvent) {
           if (document.isDraft && document.value.count == 0) document.set(Pages.starter, "New sketch")
           _tool = "pencil"
@@ -253,7 +263,7 @@ forms:
           swatch.onChange {|c as ColorChange(of ColorPicker)| colorChange_(c) }
           board.resizable({"snap": 10, "min": {"width": 120, "height": 80}, "max": {"width": 1200, "height": 900}})
           board.onSurfaceResize {|r as ArtboardResize(of Artboard)| resize_(r) }
-          document.onChange {|change|
+          document.onChange {|change as DocumentChange|
             if (!change.local) {
               if (_selected != null && !document.value.containsKey(_selected)) _selected = null
               show_()
@@ -310,7 +320,7 @@ forms:
           Scene.paint(p, _value)
         }
 
-        colorChange_(c) {
+        colorChange_(c as ColorChange(of ColorPicker)) {
           if (c.phase != "commit") return
           _color = c.value.toString
           if (_selected != null && _tool == "pointer") {
@@ -322,7 +332,7 @@ forms:
         }
 
         // A handle dragged: the page follows it, and letting go resizes the page.
-        resize_(r) {
+        resize_(r as ArtboardResize(of Artboard)) {
           if (r.phase == "preview") {
             board.surfaceSize = {"width": r.width, "height": r.height}
           } else if (r.phase == "commit") {
@@ -391,7 +401,7 @@ forms:
           show_()
         }
 
-        doubleClick_(d) {
+        doubleClick_(d as VectorCanvasDoubleClick(of VectorCanvas)) {
           var id = hit_(d.x, d.y)
           if (id == null || document.value[id]["kind"] != "text") return
           _selected = id
@@ -399,7 +409,7 @@ forms:
           show_()
         }
 
-        textEdit_(t) {
+        textEdit_(t as VectorCanvasTextEdit(of VectorCanvas)) {
           _editing = null
           if (t.reason != "escape" && document.value.containsKey(t.key)) {
             var value = document.value
@@ -409,7 +419,7 @@ forms:
           show_()
         }
 
-        add_(shape, label) {
+        add_(shape as Map(of String, Any), label as String) {
           var value = document.value
           var id = Scene.newId(value)
           shape["color"] = _color
@@ -424,7 +434,7 @@ forms:
 
         // The shape under a point: the topmost whose drawn bounds hold it (its
         // stored box until the canvas has drawn it).
-        hit_(x, y) {
+        hit_(x as Num, y as Num) {
           var ids = Scene.order(document.value)
           for (i in ids.count - 1..0) {
             if (ids.count == 0) break
@@ -467,13 +477,13 @@ forms:
 
       // Export ▸ SVG (Project Properties ▸ Document): the strokes as polylines.
       class Exports {
-        static svg(value) { Pages.svg(value) }
+        static svg(value as Map(of String, Any)) { Pages.svg(value) }
       }
 modules:
   - id: m_pages
     name: Pages
     code: |
-      import "gui/drawing" for Paint
+      import "gui/drawing" for Paint, Painter
       import "std/color" for Color
 
       // Sketchbook's pages: what a new one is, its strokes in the order they were
@@ -482,26 +492,26 @@ modules:
         static starter { {"page": {"width": 400, "height": 280, "paper": "#fffdf7"}} }
 
         // The strokes' ids ("k1", "k2"…), oldest first.
-        static strokes(value) {
-          var ids = value.keys.where {|k| k.startsWith("k") }.toList
-          ids.sort {|a, b| Num.fromString(a[1..-1]) < Num.fromString(b[1..-1]) }
+        static strokes(value as Map(of String, Any)) {
+          var ids = value.keys.where {|k as String| k.startsWith("k") }.toList
+          ids.sort {|a as String, b as String| Num.fromString(a[1..-1]) < Num.fromString(b[1..-1]) }
           return ids
         }
 
-        static newId(value) {
+        static newId(value as Map(of String, Any)) {
           var n = 0
           for (id in strokes(value)) n = n.max(Num.fromString(id[1..-1]))
           return "k%(n + 1)"
         }
 
-        static draw(p, stroke) {
+        static draw(p as Painter, stroke as Map(of String, Any)) {
           var paint = Paint.new().stroke(stroke["width"]).color(Color.parse(stroke["color"])).cap("round").join("round")
           var points = stroke["points"]
           p.drawPoints(points.count == 2 ? "points" : "polygon", points, paint)
         }
 
         // The page as an SVG document: its paper, then each stroke.
-        static svg(value) {
+        static svg(value as Map(of String, Any)) {
           var page = value["page"]
           var out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%(page["width"])\" height=\"%(page["height"])\" viewBox=\"0 0 %(page["width"]) %(page["height"])\">\n"
           out = out + "<rect width=\"100\%\" height=\"100\%\" fill=\"%(page["paper"])\"/>\n"
@@ -526,41 +536,41 @@ modules:
     name: Scene
     code: |
       import "std/color" for Color
-      import "gui/drawing" for Paint
+      import "gui/drawing" for Paint, Painter
       import "std/font" for Font
 
       // Shapes share a page with pencil strokes; selection is a separate overlay.
       class Scene {
         // The shapes' ids, back to front.
-        static order(value) {
-          var ids = value.keys.where {|k| k.startsWith("s") }.toList
-          ids.sort {|a, b| value[a]["z"] < value[b]["z"] }
+        static order(value as Map(of String, Any)) {
+          var ids = value.keys.where {|k as String| k.startsWith("s") }.toList
+          ids.sort {|a as String, b as String| value[a]["z"] < value[b]["z"] }
           return ids
         }
 
-        static top(value) {
+        static top(value as Map(of String, Any)) {
           var z = 0
           for (id in order(value)) z = z.max(value[id]["z"])
           return z
         }
 
-        static newId(value) {
+        static newId(value as Map(of String, Any)) {
           var n = 1
           while (value.containsKey("s%(n)")) n = n + 1
           return "s%(n)"
         }
 
         // "rectangle", "ellipse" or "text": what the Undo step calls a shape.
-        static label(shape) { shape["kind"] == "rect" ? "rectangle" : shape["kind"] }
+        static label(shape as Map(of String, Any)) { shape["kind"] == "rect" ? "rectangle" : shape["kind"] }
 
         // [x, y, width, height] of a drag from one corner to the other.
-        static rect(d) {
+        static rect(d as List(of Num)) {
           return [d[0].min(d[2]), d[1].min(d[3]), (d[2] - d[0]).abs, (d[3] - d[1]).abs]
         }
 
         // The value with one shape moved by dx, dy (a new Map; the document keeps
         // its own).
-        static moved(value, id, dx, dy) {
+        static moved(value as Map(of String, Any), id as String or Null, dx as Num, dy as Num) {
           if (id == null || !value.containsKey(id)) return value
           var shape = {}
           for (k in value[id].keys) shape[k] = value[id][k]
@@ -572,7 +582,7 @@ modules:
           return out
         }
 
-        static node(id, shape) {
+        static node(id as String, shape as Map(of String, Any)) {
           var paint = {"type": "solid", "color": Color.parse(shape["color"])}
           var kind = shape["kind"]
           if (kind == "ellipse") {
@@ -588,7 +598,7 @@ modules:
             "x": shape["x"], "y": shape["y"], "width": shape["w"], "height": shape["h"]}
         }
 
-        static outline(x, y, w, h) {
+        static outline(x as Num, y as Num, w as Num, h as Num) {
           return {"kind": "rectangle", "x": x - 3, "y": y - 3, "width": w + 6, "height": h + 6,
             "paint": {"type": "none"},
             "stroke": {"color": Color.accent, "width": 1.5, "dash": [5, 3]}}
@@ -596,7 +606,7 @@ modules:
 
         // The canvas's scene: the artwork, and in its overlay the selection and a
         // shape being drawn; an open text field while a text is edited.
-        static state(value, view) {
+        static state(value as Map(of String, Any), view as Map(of String, Any)) {
           var poster = value["page"]
           var content = [{"kind": "rectangle", "key": "poster", "x": 0, "y": 0,
             "width": poster["width"], "height": poster["height"],
@@ -642,7 +652,7 @@ modules:
         }
         // The drawing surface paints the objects too, so changing tools never
         // hides part of the artwork. Objects sit above the freehand strokes.
-        static paint(p, value) {
+        static paint(p as Painter, value as Map(of String, Any)) {
           for (id in order(value)) {
             var s = value[id]
             var ink = Paint.new().color(Color.parse(s["color"]))
@@ -655,9 +665,9 @@ modules:
             }
           }
         }
-        static escape(text) { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
+        static escape(text as String) { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
         // Export from the document so the result excludes selection and draft overlays.
-        static svg(value) {
+        static svg(value as Map(of String, Any)) {
           var out = ""
           for (id in order(value)) {
             var s = value[id]

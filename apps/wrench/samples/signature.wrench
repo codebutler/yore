@@ -124,7 +124,7 @@ forms:
           status.text = error == null ? "Signed." : error
         }
 
-        sign_(path) {
+        sign_(path as String) {
           var d = Date.now()
           var line = "Made by %(authorText.value) on %(d.year)-%(pad_(d.month))-%(pad_(d.day))"
           Wrench.open({"path": path})
@@ -135,6 +135,6 @@ forms:
           if (runCheck.checked) Wrench.run({})
         }
 
-        pad_(n) { n < 10 ? "0%(n)" : "%(n)" }
+        pad_(n as Num) { n < 10 ? "0%(n)" : "%(n)" }
       }
 modules: []

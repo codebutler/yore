@@ -139,8 +139,8 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button
-      import "system/sharing" for Sharing
+      import "gui/toolkit" for PressSample, Button, Checkbox
+      import "system/sharing" for Sharing, FileSharingChangeEvent, SharedFoldersChangeEvent, WebServingChangeEvent, ShellServingChangeEvent
       import "system/network" for Network
       import "system/dialog" for Dialog
 
@@ -152,10 +152,10 @@ forms:
       class FrontPorch is Form {
         formLoad(e as FormLoadEvent) {
           nameBox.value = Sharing.computerName()
-          Sharing.onFileSharingChange {|e| show_() }
-          Sharing.onSharedFoldersChange {|e| show_() }
-          Sharing.onWebServingChange {|e| show_() }
-          Sharing.onShellServingChange {|e| show_() }
+          Sharing.onFileSharingChange {|e as FileSharingChangeEvent| show_() }
+          Sharing.onSharedFoldersChange {|e as SharedFoldersChangeEvent| show_() }
+          Sharing.onWebServingChange {|e as WebServingChangeEvent| show_() }
+          Sharing.onShellServingChange {|e as ShellServingChangeEvent| show_() }
           show_()
         }
 
@@ -170,7 +170,7 @@ forms:
         }
 
         // A change you say no to is an error: report it and put the form back.
-        change_(fn) {
+        change_(fn as Fn()) {
           var f = Fiber.new(fn)
           f.try()
           if (f.error != null) status.text = "Not changed: you said no."
@@ -187,7 +187,7 @@ forms:
           status.text = result == "empty" ? "Give it a name." : "Neighbors now see %(nameBox.value.trim())."
         }
 
-        sharingBoxClick(e) {
+        sharingBoxClick(e as PressSample(of Checkbox)) {
           change_ { Sharing.setFileSharing(sharingBox.checked) }
         }
 
@@ -207,7 +207,7 @@ forms:
         }
 
         // Both serving boxes share this handler.
-        servingChanged(e) {
+        servingChanged(e as PressSample(of Checkbox)) {
           change_ {
             Sharing.setWebServing(webBox.checked)
             Sharing.setShellServing(shellBox.checked)

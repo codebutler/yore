@@ -116,8 +116,8 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, Button
-      import "system/packages" for Packages
-      import "system/sync" for Sync
+      import "system/packages" for Packages, PackageInfo
+      import "system/sync" for Sync, SyncShare
       import "system/clipboard" for Clipboard
 
       // What this desktop keeps on its shelf: the packages it can install
@@ -125,6 +125,9 @@ forms:
       // desktops. Installing, removing and reading an invite ask you once;
       // listing and pausing do not.
       class Shelf is Form {
+        _packages as List(of PackageInfo)
+        _shares as List(of SyncShare)
+
         formLoad(e as FormLoadEvent) { refresh_() }
 
         // Rebuilding a list clears its selection: keep the one you had.
@@ -132,12 +135,12 @@ forms:
           var pickedPackage = packageList.selectedIndex
           var pickedShare = shareList.selectedIndex
           _packages = Packages.packages()
-          packageList.options = _packages.map {|p|
+          packageList.options = _packages.map {|p as PackageInfo|
             var state = p.state == "current" ? "installed" : p.state == "stale" ? "update available" : "not installed"
             return "%(p.title) — %(state)"
           }.toList
           _shares = Sync.shares()
-          shareList.options = _shares.count == 0 ? ["(no synced folders)"] : _shares.map {|s|
+          shareList.options = _shares.count == 0 ? ["(no synced folders)"] : _shares.map {|s as SyncShare|
             return "%(s.name)%(s.paused ? " (paused)" : "") — %(s.localRoot)"
           }.toList
           packageList.selectedIndex = pickedPackage

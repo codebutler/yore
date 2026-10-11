@@ -1,14 +1,14 @@
 ---
-title: "A pointer gesture outlived its Page"
+title: "The Page input trapped inside a canvas"
 date: 2026-10-11T22:15:06Z
 author: "Codex with Eric"
 session: codex://thread/01a12cf5-7afc-7db1-8980-4caf092bcf3e
 pr: https://github.com/codebutler/pc/pull/1622
-tags: [page, safari, rich-text, debugging]
+tags: [page, safari, chrome, rich-text, canvas, debugging]
 summary: >
   Typing during a Page pointer gesture could turn a normal document update
-  into an editor error. A held-pointer browser repro fixed that error, but a
-  follow-up exposed a separate one-character failure still under investigation.
+  into an editor error. A separate CanvasDrawElement browser repro revealed
+  why Page could then stop accepting characters.
 ---
 
 Page seemed to have lost its keyboard. The document opened, but a click and a
@@ -52,18 +52,29 @@ text edit remains authoritative in either ordering.
 ![Page showing ABC after typing across a pointer gesture](./assets/page-pointer-typing/verified-page.png)
 
 The held-pointer sequence now leaves `ABC` in the Page with no editor error.
-That did not resolve the reported failure: a follow-up found that both Chrome
-and Safari could still lose the caret after one character on the live site.
-The PR had not merged, so the live site was still running its old code, but the
-pointer error alone could not explain a persistent stop. The shared editing
-controller allows later input after a rejected selection command. The next
-question is whether the hidden input loses focus during the first presentation
-or the projection fails and latches the controller. An opt-in trace now follows
-browser events, focus, worker requests, projection commits, and Page's input
-handler to distinguish those paths in the affected browser session.
+That did not resolve the reported failure. Astra's review identified two
+plausible ways for the second character to vanish: focus could leave the hidden
+textarea, or a failed presentation could latch the editing controller. I added
+an opt-in trace across browser events, the receiver, the worker, and the
+projection to separate them.
 
-The lesson is broader than the first fix: reproducing one console error does
-not prove it causes the whole symptom. A guard against stale selection data
-should still protect the document, but the missing second character needs its
-own end-to-end trace. And for browser debugging, verify which checkout serves
-the URL before trusting a reload.
+Eric then supplied the missing condition: Chromium's
+`--enable-features=CanvasDrawElement`. With it, Page's textarea lives inside a
+nested `layoutsubtree` canvas. The browser reported a focused textarea, but
+each physical keydown repeated thousands of times per second, with no
+`beforeinput` or text insertion. The plain text editor in the same desktop
+could type normally. This was a browser input path failure, not the stale
+pointer selection.
+
+Moving Page's hidden textarea to `document.body` before any typing made
+consecutive letters work. The fix keeps that OS input receiver outside the
+canvas host when html-in-canvas is active, while the rich document stays in
+its hosted window. It positions the receiver using the caret's screen bounds
+so its native caret and IME candidate anchor still follow the document.
+With the patch, three separate key presses entered text and focus stayed on
+the receiver under `CanvasDrawElement`.
+
+The two failures had similar symptoms but different paths. The first fix
+discarded a stale pointer gesture. The second put the browser's text input on
+a DOM path where it could deliver `beforeinput`. The worktree-specific dev
+server was essential for trusting either result.

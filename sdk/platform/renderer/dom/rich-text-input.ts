@@ -1,5 +1,6 @@
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
+import { hostsEnabled } from "./compositor.ts";
 import {
   richEditorKeyCommand,
   richEditorNavigation,
@@ -20,6 +21,7 @@ import type {
 export class RichTextInputReceiver {
   readonly #input: HTMLTextAreaElement;
   readonly #layer: HTMLDivElement;
+  readonly #outsideCanvasHost: boolean;
   readonly #listeners = new AbortController();
   readonly #retired = new Error("Rich text input is retired");
   #composing = false;
@@ -96,9 +98,18 @@ export class RichTextInputReceiver {
     });
     const layer = host.ownerDocument.createElement("div");
     this.#layer = layer;
-    Object.assign(layer.style, { position: "absolute", pointerEvents: "none" });
+    // Chromium's drawElementImage host replays trusted keydown events on a
+    // focused textarea inside a nested layoutsubtree canvas, without sending
+    // beforeinput. Keep the OS receiver outside that canvas while the rich
+    // document and its visible caret remain in the hosted window.
+    this.#outsideCanvasHost = hostsEnabled();
+    Object.assign(layer.style, {
+      position: this.#outsideCanvasHost ? "fixed" : "absolute",
+      pointerEvents: "none",
+    });
     layer.append(input);
-    host.append(layer);
+    if (this.#outsideCanvasHost) host.ownerDocument.body.append(layer);
+    else host.append(layer);
     const options = { signal: this.#listeners.signal };
     if (richTextDebugEnabled()) {
       for (const type of ["keydown", "keyup", "beforeinput", "input", "focusin", "focusout"])
@@ -422,12 +433,12 @@ export class RichTextInputReceiver {
     const right = left + this.viewport.clientWidth;
     const lower = upper + this.viewport.clientHeight;
     Object.assign(this.#layer.style, {
-      left: `${left}px`,
-      top: `${upper}px`,
-      width: `${this.viewport.clientWidth}px`,
-      height: `${this.viewport.clientHeight}px`,
-      overflowX: clipX ? "clip" : "visible",
-      overflowY: clipY ? "clip" : "visible",
+      left: this.#outsideCanvasHost ? "0px" : `${left}px`,
+      top: this.#outsideCanvasHost ? "0px" : `${upper}px`,
+      width: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientWidth}px`,
+      height: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientHeight}px`,
+      overflowX: this.#outsideCanvasHost ? "visible" : clipX ? "clip" : "visible",
+      overflowY: this.#outsideCanvasHost ? "visible" : clipY ? "clip" : "visible",
     });
     if (reveal && this.#input.matches(":focus")) {
       const x = this.viewport.scrollLeft,
@@ -462,9 +473,16 @@ export class RichTextInputReceiver {
         : range.startContainer.parentElement;
     if (!element) throw new Error("Rich caret has no style context");
     const style = getComputedStyle(element);
+    const viewportBounds = this.#outsideCanvasHost ? this.viewport.getBoundingClientRect() : null;
+    const screenX = viewportBounds
+      ? Math.max(viewportBounds.left, Math.min(bounds.left, viewportBounds.right - 1))
+      : 0;
+    const screenY = viewportBounds
+      ? Math.max(viewportBounds.top, Math.min(bounds.top, viewportBounds.bottom - 1))
+      : 0;
     Object.assign(this.#input.style, {
-      left: `${x - left}px`,
-      top: `${y - upper}px`,
+      left: this.#outsideCanvasHost ? `${screenX}px` : `${x - left}px`,
+      top: this.#outsideCanvasHost ? `${screenY}px` : `${y - upper}px`,
       clipPath: `inset(${clipTop}px ${clipRight}px ${clipBottom}px ${clipLeft}px)`,
       height: `${bottom.y - top.y}px`,
       fontFamily: style.fontFamily,

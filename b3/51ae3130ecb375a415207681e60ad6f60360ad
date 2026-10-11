@@ -1,0 +1,21 @@
+sdk/platform/renderer/icon-assets.ts
+  s_0cccf66a5ef1a1::t_0111e16f5bff02 182
+apps/atlas/manifest.ts
+  s_0cccf66a5ef1a1::t_0111e16f5bff02 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b351ae3130ecb375a415207681e60ad6f60360ad",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

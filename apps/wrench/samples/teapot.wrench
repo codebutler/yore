@@ -3,6 +3,13 @@ project:
   name: Teapot
   description: ""
   startup: f_1
+  app:
+    entries:
+      - id: teapot
+        label: Teapot
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

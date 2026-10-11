@@ -3,6 +3,13 @@ project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.
   startup: f_1
+  app:
+    entries:
+      - id: tic-tac-toe
+        label: Tic-Tac-Toe
+        kind: app
+        category: game
+        startup: f_1
 forms:
   - id: f_1
     form:

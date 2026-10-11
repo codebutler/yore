@@ -107,3 +107,9 @@ test("every built-in made app in the app table agrees with its project", async (
     expect(existsSync(fileURLToPath(new URL(`../${manifest.help}`, import.meta.url)))).toBe(true);
   }
 });
+
+test("Serpent remains a desktop toy without a Start menu listing", () => {
+  expect(APP_TABLE.serpent?.kind).toBe("wallpaper");
+  expect(APP_TABLE.serpent?.category).toBe("wallpaper");
+  expect(APP_TABLE["serpent-app"]?.category).toBe("hidden");
+});

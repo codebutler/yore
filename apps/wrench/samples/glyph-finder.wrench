@@ -3,6 +3,13 @@ project:
   name: Glyph Finder
   description: Http.fetch the desktop's icon catalogue; search it; copy a name.
   startup: f_1
+  app:
+    entries:
+      - id: glyph-finder
+        label: Glyph Finder
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

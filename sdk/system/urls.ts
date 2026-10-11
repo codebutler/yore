@@ -2,8 +2,8 @@
 // claims a scheme matching its id (so `notes:foo`, `paint:foo`,
 // `mail:foo` all route to their respective apps for free). An app
 // entry can also declare `scheme: 'name'` (or `schemes: [...]`) to
-// claim additional / friendlier names — e.g. `snake-app` claims
-// `scheme: 'snake'` to take the short name from its wallpaper twin.
+// claim additional / friendlier names — e.g. `serpent-app` claims
+// `scheme: 'serpent'` to take the short name from its wallpaper twin.
 //
 // Apps that want to consume the URL payload export an `openUrl(url,
 // parsed)` hook. Apps that don't get a default fall-through: the
@@ -58,8 +58,8 @@ export function parseSchemeUrl(raw: unknown) {
 //      Cross-app explicit collisions warn; first wins.
 //   2. Implicit `scheme = id` claims fill the remaining slots. An id
 //      whose name was already taken by an explicit declaration loses
-//      silently — that's the whole point of letting `snake-app` claim
-//      `snake:` from the wallpaper twin.
+//      silently — that's the whole point of letting `serpent-app` claim
+//      `serpent:` from the wallpaper twin.
 function schemeIndex() {
   const idx = new Map();
   const explicit = new Set();

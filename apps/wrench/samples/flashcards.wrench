@@ -17,6 +17,12 @@ project:
       icon: card
       content: json
       share: true
+    entries:
+      - id: flashcards
+        label: Flashcards
+        kind: app
+        category: app
+        startup: f_flash
 forms:
   - id: f_flash
     form:

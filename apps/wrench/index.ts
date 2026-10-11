@@ -104,11 +104,15 @@ import {
 import {
   blankProject,
   codeOnlyProject,
+  documentProject,
+  emptyProject,
+  formAppProject,
   locateLine,
   projectFromRead,
   projectSource,
   serializeProject,
   appSpecRecord,
+  type AppEntry,
   type ProjectDoc,
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -836,6 +840,15 @@ export function create() {
         const entry = entryOf();
         if (entry) run(entry, mode === "step-into");
       },
+      onRunEntry: (id) => {
+        const entry = entryOf();
+        const project = entry?.store.snapshot().project;
+        const target =
+          id === null
+            ? project && { kind: project.app.kind, startup: project.startup }
+            : project?.app.entries.find((item) => item.id === id);
+        if (entry && target) run(entry, false, target);
+      },
       onEnd: () => entryOf()?.run?.end(),
       onRestart: () => {
         const entry = entryOf();
@@ -999,12 +1012,18 @@ export function create() {
     bindLifecycleListeners();
     if (choice.kind === "file") return openProject(choice.path);
     let body = "";
+    if (choice.kind === "template" && choice.id === "blank")
+      body = serializeProject(emptyProject());
+    if (choice.kind === "template" && choice.id === "form")
+      body = serializeProject(formAppProject());
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
     if (choice.kind === "template" && choice.id === "terminal") {
       const { terminalProject } = await import("../../sdk/wren/runtime/project-model.ts");
       body = serializeProject(terminalProject());
     }
+    if (choice.kind === "template" && choice.id === "document")
+      body = serializeProject(documentProject());
     if (choice.kind === "sample") {
       body = await sampleText(choice.file);
       await installSampleLibraries(choice.file);
@@ -1191,8 +1210,13 @@ export function create() {
         icon: project.project.icon || made?.icon || "",
         startMenu: made?.startMenu ?? true,
         desktop: made?.desktop ?? false,
+        target: project.project.app.entries[0]?.id ?? null,
       },
-      { updating: !!made, validate: (name) => madeAppNameProblem(name, taken) },
+      {
+        updating: !!made,
+        validate: (name) => madeAppNameProblem(name, taken),
+        targets: project.project.app.entries,
+      },
     );
     const pending = customDialog({
       title: "Make App",
@@ -1225,16 +1249,28 @@ export function create() {
       const problem = libraries.problems[0];
       if (problem) throw new Error(`The app could not be made: ${problem.message}`);
       entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
+      const source = entry.store.snapshot();
+      const target = source.project.app.entries.find((item) => item.id === picked.target);
+      const packaged = target
+        ? {
+            ...source,
+            project: {
+              ...source.project,
+              startup: target.startup,
+              app: { ...source.project.app, kind: target.kind },
+            },
+          }
+        : source;
       const { updated } = await droplets.makeApp({
         sourcePath: entry.path,
         libraries: libraries.texts,
         sourceId: entry.id,
         name: picked.name,
-        body: serializeProject(entry.store.snapshot()),
+        body: serializeProject(packaged),
         icon,
         startMenu: picked.startMenu,
         desktop: picked.desktop,
-        app: appSpecRecord(entry.store.snapshot().project.app),
+        app: appSpecRecord(packaged.project.app),
       });
       entry.view.output({
         kind: "info",
@@ -1601,7 +1637,11 @@ export function create() {
 
   /** Start (F5). One run per designer window: a second Start raises its
    *  windows. */
-  function run(entry: WrenchEntry, breakAtFirstLine = false): void {
+  function run(
+    entry: WrenchEntry,
+    breakAtFirstLine = false,
+    target?: Pick<AppEntry, "kind" | "startup">,
+  ): void {
     if (entry.run) {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
@@ -1655,7 +1695,7 @@ export function create() {
       });
       return;
     }
-    startIdeRun(entry, breakAtFirstLine);
+    startIdeRun(entry, breakAtFirstLine, undefined, target);
   }
 
   function startIdeRun(
@@ -1666,6 +1706,7 @@ export function create() {
       stderr: { write(bytes: Uint8Array): void };
       onError(): void;
     },
+    target?: Pick<AppEntry, "kind" | "startup">,
   ): RunHandle | null {
     // Output (the run log) and the Immediate window (System.print) share the
     // bottom group; the Immediate window is in front while the program runs,
@@ -1675,7 +1716,10 @@ export function create() {
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
-    const snapshot = entry.store.snapshot();
+    const saved = entry.store.snapshot();
+    const snapshot = target
+      ? { ...saved, project: { ...saved.project, startup: target.startup } }
+      : saved;
     entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
@@ -1741,6 +1785,16 @@ export function create() {
         page: settings.get().page,
         ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
+        ...(target &&
+        (target.kind === "game" || target.kind === "wallpaper" || target.kind === "saver")
+          ? {
+              desktop: {
+                kind: target.kind,
+                pointer: snapshot.project.app.pointer,
+                onExit: () => entry.run?.end(),
+              },
+            }
+          : {}),
       },
     );
     // A run that ended before startRun returned (no class to run) is over.

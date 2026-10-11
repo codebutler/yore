@@ -1,5 +1,5 @@
-// Built-in made apps: apps that ship as a Wrench project in their own folder
-// (apps/<id>/<id>.wrench) instead of TypeScript code. The app's manifest is
+// Built-in made apps: apps that ship as a committed Wrench project instead
+// of TypeScript code. The app's manifest is
 // data (BuiltInAppManifest); `builtInApp` gives it the made-app runtime as
 // its module, so it launches into run mode like a made app from the
 // Droplets folder — under exactly the id the app table gives it, with the

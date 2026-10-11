@@ -11,6 +11,7 @@ import {
   Checkbox,
   FormRow,
   Input,
+  Select,
   ToolPalette,
   computed,
   dangerColor,
@@ -72,6 +73,7 @@ export interface MakeAppChoice {
   readonly icon: string;
   readonly startMenu: boolean;
   readonly desktop: boolean;
+  readonly target: string | null;
 }
 
 export interface MakeAppBody {
@@ -85,10 +87,15 @@ export interface MakeAppBody {
  *  app already appears. `validate` names what is wrong with a name. */
 export function makeAppBody(
   initial: MakeAppChoice,
-  opts: { updating: boolean; validate: (name: string) => string | null },
+  opts: {
+    updating: boolean;
+    validate: (name: string) => string | null;
+    targets: readonly { id: string; label: string }[];
+  },
 ): MakeAppBody {
   const name = signal(initial.name);
   const icon = signal(initial.icon || MADE_APP_ICONS[0]!.id);
+  const target = signal(initial.target ?? opts.targets[0]?.id ?? "");
   let startMenu = initial.startMenu;
   let desktop = initial.desktop;
   const problem = computed(() => opts.validate(name.get()));
@@ -127,6 +134,19 @@ export function makeAppBody(
     .gap(10)
     .minW(440)
     .children([
+      ...(opts.targets.length
+        ? [
+            row(
+              "Run target",
+              new Select()
+                .entries(opts.targets.map((entry) => ({ value: entry.id, label: entry.label })))
+                .bindValue(target)
+                .w(240)
+                .ariaLabel("App run target")
+                .onChange((value) => target.set(value)),
+            ),
+          ]
+        : []),
       row("Name", new Box().flexCol().gap(4).children([nameField, error])),
       row("Icon", icons),
       row("Show in", where),
@@ -135,6 +155,12 @@ export function makeAppBody(
   return {
     body,
     problem,
-    value: () => ({ name: name.get().trim(), icon: icon.get(), startMenu, desktop }),
+    value: () => ({
+      name: name.get().trim(),
+      icon: icon.get(),
+      startMenu,
+      desktop,
+      target: target.get() || null,
+    }),
   };
 }

@@ -3,6 +3,13 @@ project:
   name: Note to Self
   description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."
   startup: f_1
+  app:
+    entries:
+      - id: note-to-self
+        label: Note to Self
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

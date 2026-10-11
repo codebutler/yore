@@ -476,8 +476,8 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
-/** A built-in made app (an app that ships as a Wrench project in its own
- *  folder, shell/built-in-apps.ts): its project fetched from `url` at each
+/** A built-in made app (an app that ships as a committed Wrench project,
+ *  shell/built-in-apps.ts): its project fetched from `url` at each
  *  launch, titled with its label. `path` is Program.path, the /Apps folder
  *  it is listed in. A project with entries (`AppSpec.entries`) runs as the
  *  entry `entry` names: from that entry's startup form. */

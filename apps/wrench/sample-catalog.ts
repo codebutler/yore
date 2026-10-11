@@ -44,14 +44,19 @@ export const SAMPLE_LIBRARIES = "/Home/Library/Wrench/Libraries";
  *  UserControls of the packs in it. */
 export const SAMPLE_CONTROLS = "/Home/Library/Wrench/Controls";
 
-/** The New tab: a blank project (one empty Form1), or a project of code
- *  only (no forms; Main.run() builds its window). */
+/** The New tab's project starters. */
 export const TEMPLATES: readonly TemplateEntry[] = [
   {
     id: "blank",
     title: "Blank Project",
-    description: "One empty form, ready for controls and code.",
+    description: "An empty project. Add a form, module, or run target when you need it.",
     icon: "plus-box",
+  },
+  {
+    id: "form",
+    title: "Form App",
+    description: "One empty form, ready for controls and code.",
+    icon: "window-frame",
   },
   {
     id: "code",
@@ -63,7 +68,13 @@ export const TEMPLATES: readonly TemplateEntry[] = [
     id: "terminal",
     title: "Terminal App",
     description: "A command that reads input and prints to its terminal.",
-    icon: "command",
+    icon: "terminal",
+  },
+  {
+    id: "document",
+    title: "Document App",
+    description: "An editable text document with Save, drafts, and one window per file.",
+    icon: "files",
   },
 ];
 
@@ -80,7 +91,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     category: "apps",
     title: "Telnet",
     description: "A terminal, TCP sockets, and ten favorites from the live text internet.",
-    icon: "terminal",
+    icon: "modem",
   },
   {
     file: "teapot.wrench",
@@ -152,7 +163,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "serpent.wrench",
     category: "games",
     title: "Serpent",
-    description: "A game of snake on the whole desktop: the arrow keys steer, Escape leaves.",
+    description: "Play Serpent on the desktop or in a window; desktop windows become obstacles.",
     icon: "spiral",
   },
   {

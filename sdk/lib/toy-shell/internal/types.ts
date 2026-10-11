@@ -13,8 +13,8 @@ import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 // callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
 // `PointerEvent`), and an obstacle is a plain `Rect` (no `.el` — the survey
 // backing the design doc found no consumer that needs the element itself).
-// `apps/snake/{app,game}.ts` is the reference consumer (nodom); the other
-// 7 toy games port against this same contract in the next stage.
+// The remaining TypeScript toy games use this contract; Serpent now lives
+// in a Wrench project.
 //
 // Each game's own `./game.ts` stays pure nodom logic, so `createGame`'s
 // inferred signature is too loose to rely on directly — `CreateGameFn` /

@@ -3,6 +3,13 @@ project:
   name: Review Controls
   description: Reusable Rating, Scale and slotted Card controls, used by Dinner Review.
   startup: f_try
+  app:
+    entries:
+      - id: review-controls
+        label: Review Controls
+        kind: app
+        category: hidden
+        startup: f_try
 forms:
   - id: f_try
     form:

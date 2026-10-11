@@ -18,6 +18,8 @@ import {
   addModule,
   blankProject,
   codeOnlyProject,
+  emptyProject,
+  formAppProject,
   terminalProject,
   hasMainRun,
   locateLine,
@@ -51,6 +53,16 @@ function twoForms(): ProjectDoc {
 }
 
 describe("blank project / parse / serialize", () => {
+  test("the empty project starts with no forms or modules", () => {
+    const p = emptyProject();
+    expect(p.forms).toEqual([]);
+    expect(p.modules).toEqual([]);
+    expect(p.project.app.entries).toEqual([]);
+    expect(parseProject(serializeProject(p))).toEqual(p);
+    const withForm = addForm(p, "f_first").project;
+    expect(withForm.project.startup).toBe("f_first");
+  });
+
   test("a blank project is one Form1, the startup form", () => {
     const p = blankProject();
     expect(p.version).toBe(PROJECT_VERSION);
@@ -281,6 +293,34 @@ describe("forms and modules", () => {
     expect(removeForm(p, "f_2").project.startup).toBe("f_1");
     expect(removeModule(p, "m_1").modules).toEqual([]);
     expect(removeModule(p, "m_x")).toBe(p);
+    const withTargets = {
+      ...p,
+      project: {
+        ...p.project,
+        app: {
+          ...p.project.app,
+          entries: [
+            {
+              id: "desk",
+              label: "Desk",
+              kind: "game" as const,
+              category: "wallpaper",
+              startup: "f_1",
+            },
+            {
+              id: "window",
+              label: "Window",
+              kind: "app" as const,
+              category: "hidden",
+              startup: "f_2",
+            },
+          ],
+        },
+      },
+    };
+    expect(removeForm(withTargets, "f_1").project.app.entries.map((entry) => entry.id)).toEqual([
+      "window",
+    ]);
   });
 
   test("renaming a module renames its class line; class names are project-wide", () => {
@@ -373,6 +413,7 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   const p = codeOnlyProject();
   expect(p.forms).toEqual([]);
   expect(p.project.startup).toBe(STARTUP_MAIN);
+  expect(p.project.app.entries[0]?.startup).toBe(STARTUP_MAIN);
   expect(hasMainRun(p)).toBe(true);
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
@@ -383,7 +424,14 @@ test("a new terminal project is a code-only command with a persisted app type", 
   expect(project.forms).toEqual([]);
   expect(project.project.startup).toBe(STARTUP_MAIN);
   expect(project.project.app.kind).toBe("terminal");
+  expect(project.project.app.entries[0]?.kind).toBe("terminal");
   expect(project.modules[0]?.code).toContain("Terminal.readLine()");
+  expect(parseProject(serializeProject(project))).toEqual(project);
+});
+
+test("a form app starter has one form and a matching run target", () => {
+  const project = formAppProject();
+  expect(project.project.app.entries[0]?.startup).toBe(project.forms[0]?.id);
   expect(parseProject(serializeProject(project))).toEqual(project);
 });
 

@@ -6,6 +6,12 @@ project:
   icon: bug
   app:
     kind: wallpaper
+    entries:
+      - id: life
+        label: Life
+        kind: wallpaper
+        category: wallpaper
+        startup: f_1
 forms:
   - id: f_1
     form:

@@ -3,6 +3,13 @@ project:
   name: Contacts
   description: Reusable contact search, JSON import/export and directory printing; used by Address Book.
   startup: f_try
+  app:
+    entries:
+      - id: contacts-library
+        label: Contacts Library
+        kind: app
+        category: hidden
+        startup: f_try
 forms:
   - id: f_try
     form:

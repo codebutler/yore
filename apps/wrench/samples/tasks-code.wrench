@@ -3,6 +3,13 @@ project:
   name: Tasks (Code)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
   startup: Main.run()
+  app:
+    entries:
+      - id: tasks-code
+        label: Tasks (Code)
+        kind: app
+        category: app
+        startup: Main.run()
 forms: []
 modules:
   - id: m_model

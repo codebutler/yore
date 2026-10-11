@@ -183,10 +183,10 @@ export interface AppManifest {
   _dynamic?: boolean;
 }
 
-/** An app that ships as a Wrench project in its own folder (a built-in
+/** An app that ships as a committed Wrench project (a built-in
  *  made app). Its manifest is the usual data — label, kind, category,
  *  icon, scheme, help, keywords — plus `wrench`, the project's URL
- *  (`new URL("./tetris.wrench", import.meta.url).href`); the shell gives it
+ *  (`new URL("../wrench/samples/serpent.wrench", import.meta.url).href`); the shell gives it
  *  the made-app runtime as its module, so the app has no code of its own.
  *  The registration claims must agree with the project's app block
  *  (shell/built-in-apps.ts checks it). */

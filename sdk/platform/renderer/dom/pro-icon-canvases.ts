@@ -95,6 +95,8 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
             }
             context.fill(path);
           },
+          width / rect.width,
+          height / rect.height,
         );
       },
       (error: unknown) => console.error(`[pro-icons] Unable to load ${icon.path}`, error),

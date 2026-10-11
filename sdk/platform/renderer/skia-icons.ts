@@ -168,8 +168,12 @@ export class SkiaIcons {
           paint.setStyle(kit.PaintStyle.Fill);
           paint.setAntiAlias(true);
           const pathPaint = paint;
-          paintIconCommands(artwork, canvas, rect, (source) =>
-            canvas.drawPath(this.#path(source), pathPaint),
+          paintIconCommands(
+            artwork,
+            canvas,
+            rect,
+            (source) => canvas.drawPath(this.#path(source), pathPaint),
+            1,
           );
         }
       } finally {

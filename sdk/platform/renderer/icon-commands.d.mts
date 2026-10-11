@@ -9,4 +9,6 @@ export function paintIconCommands(
   },
   box: { left: number; top: number; width: number; height: number },
   fillPath: (source: string) => void,
+  pixelsPerUnitX?: number,
+  pixelsPerUnitY?: number,
 ): void;

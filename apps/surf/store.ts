@@ -22,6 +22,7 @@ export interface ServerInfo {
 
 export interface HistoryStore {
   current(): Current | null;
+  snapshot(): HistorySnapshot;
   canBack(): boolean;
   canForward(): boolean;
   /** Push the current page (if any) onto back, clear forward, and make
@@ -39,6 +40,11 @@ export interface HistoryStore {
   patchCurrent(patch: Partial<Current>): void;
 }
 
+export interface HistorySnapshot {
+  readonly entries: readonly Current[];
+  readonly currentIndex: number;
+}
+
 export function createHistory(): HistoryStore {
   const back: Current[] = [];
   const forward: Current[] = [];
@@ -46,6 +52,12 @@ export function createHistory(): HistoryStore {
 
   return {
     current: () => current,
+    snapshot: () => ({
+      entries: [...back, ...(current ? [current] : []), ...[...forward].reverse()].map((entry) => ({
+        ...entry,
+      })),
+      currentIndex: current ? back.length : -1,
+    }),
     canBack: () => back.length > 0,
     canForward: () => forward.length > 0,
     navigate(url: string): Current {

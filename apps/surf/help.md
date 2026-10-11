@@ -25,8 +25,13 @@ open in Surf.
 
 - The **back** and **forward** arrows walk your history.
 - The **reload** button re-fetches the current page.
-- The sidebar lists peers whose sites you can browse; toggle it with the
-  sidebar button.
+- The **Bookmarks** panel lists saved links, My Site, and discovered servers.
+  Use its `+` button to save the current page. Right-click a row to add any
+  address, or right-click a saved link to edit or remove it. The **History** panel lists
+  the front tab's visited pages; select an entry to return to it.
+  History starts closed. Use **Panels** at the right end of the status bar or
+  **View** in the window menu to show, hide, or reset panels. You can also dock,
+  pin, or float them.
 
 ## Tabs
 

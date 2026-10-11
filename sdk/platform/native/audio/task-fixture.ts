@@ -7,9 +7,28 @@ export async function create(options: {
   delay?: number;
   failDispose?: boolean;
   asset?: string;
+  pendingDownload?: SharedArrayBuffer;
 }): Promise<AudioTaskDefinition> {
   if (options.delay) await new Promise((resolve) => setTimeout(resolve, options.delay));
   if (options.asset) await readAudioAsset(options.asset);
+  if (options.pendingDownload) {
+    const started = new Int32Array(options.pendingDownload);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (_url, init) => {
+      Atomics.store(started, 0, 1);
+      Atomics.notify(started, 0);
+      return new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), {
+          once: true,
+        });
+      });
+    };
+    try {
+      await readAudioAsset("https://audio-test.invalid/pending");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
   if (options.fail) throw new Error("fixture initialization failed");
   const context = getAudioCtx()!,
     master = getMasterGain()!;

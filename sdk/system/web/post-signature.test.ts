@@ -21,6 +21,12 @@ test("POST identity proof binds site, path, query, fields, name, and time", asyn
   expect(await verifyPost(site, "/", query, { entry: "Changed" }, auth)).toBeNull();
   expect(await verifyPost(site, "/", query, body, { ...auth, screenName: "Mallory" })).toBeNull();
   expect(await verifyPost(site, "/", query, body, { ...auth, time: "2000-01-01" })).toBeNull();
+  expect(
+    await verifyPost(site, "/", query, body, {
+      ...auth,
+      time: `${auth.time}" data-extra="unsafe`,
+    }),
+  ).toBeNull();
 });
 
 test("a page sees verified identity separate from its form fields", async () => {

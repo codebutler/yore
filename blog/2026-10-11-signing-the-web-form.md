@@ -31,7 +31,7 @@ invalid proof rejects the POST. Wren sees verified values through
 `Req.screenName`, `Req.signer`, `Req.signedAt`, and `Req.signature`.
 
 This also leaves the guestbook with a simple job: take the verified identity,
-escape the message for Markdown, save it, and show the proof. The signing
+escape the message for Markdown, save it, and offer the proof on hover. The signing
 mechanism knows nothing about guestbooks.
 
 ## The empty entry that wasn't a crypto failure
@@ -42,9 +42,10 @@ from signing, to host receipt, to successful verification, to Wren rendering.
 The form field named `entry` was present and had length zero. The browser
 driver's text helper had focused Gecko's canvas input without entering a
 character. A physical keypress did enter text, and the same POST path then
-saved an entry with Alice's name, public key, time, and signature.
+saved an entry with Alice's name, public key, time, and signature. The page
+shows a compact Signed badge; hovering it reveals the full proof.
 
-![Surf showing a guestbook entry with Alice's screen name and its full cryptographic proof](./assets/signed-web-posts/guestbook.png)
+![Surf showing the guestbook's signed entry with its public key, signature, and time in a hover panel](./assets/signed-web-posts/guestbook.png)
 
 The useful lesson was not just about that browser driver. When a form passes
 through a browser engine, an HTTP proxy, a network envelope, a host verifier,
@@ -53,6 +54,6 @@ handoffs gave a concrete answer and kept the cryptography from acquiring a
 workaround it never needed.
 
 The starter page migration edits only the original guestbook script in the
-authoring and published copies. Existing entries remain in their store. New
-entries carry the proof; older unsigned lines stay visible as the history
-they are.
+authoring and published copies. Existing entries remain in their store, and
+previously signed entries use the same hover panel. Older unsigned lines stay
+visible as the history they are.

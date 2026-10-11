@@ -14,6 +14,7 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
+import { renderPage } from "../sdk/system/web/render.ts";
 
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
@@ -142,6 +143,30 @@ test("original default manifests use host assets, retry failed reads and preserv
       expect(migrated).toContain("Custom footer");
       expect(migrated).not.toContain('if (entry != null && entry != "")');
     }
+    const page = (await vfs.stat("/Home/Site/index.md"))?.body as string;
+    const key = "a".repeat(64);
+    const signature = "b".repeat(128);
+    const saved = `- **Alice**: Hello  \n  Signed by \`${key}\` at \`2026-10-11T12:00:00Z\` · \`${signature}\`\n`;
+    const storeOverlay = new Map<string, unknown>([["guestbook", saved]]);
+    const rendered = await renderPage(page, { storeOverlay, preview: true });
+    expect(rendered).toContain("✓ Signed</span>");
+    expect(rendered).toContain(`data-key="${key}" data-signature="${signature}"`);
+    expect(rendered).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
+    expect(rendered).not.toContain("Signed by `");
+    expect(storeOverlay.get("guestbook")).toBe(saved);
+
+    // A profile that already had signed entries gains the hover view on upgrade.
+    const oldSignedPage = page
+      .replace(/\/\/ Keep the saved proof intact[\s\S]*?\n\}\n/, "")
+      .replace(/\.guestbook-proof[^\n]*\n/g, "")
+      .replace(" Hover over “Signed” to see the key.", "");
+    await vfs.patch("/Home/Site/index.md", { body: oldSignedPage });
+    local.setItem("yore.site-seed-version", "4");
+    await seedSystemDefaults(assets);
+    const upgradedSignedPage = (await vfs.stat("/Home/Site/index.md"))?.body as string;
+    const upgradedRender = await renderPage(upgradedSignedPage, { storeOverlay, preview: true });
+    expect(upgradedRender).toContain(`data-key="${key}" data-signature="${signature}"`);
+    expect(upgradedSignedPage).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
   } finally {
     await owner.dispose();
     host.environment.dispose();

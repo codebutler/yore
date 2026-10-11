@@ -1,0 +1,29 @@
+apps/wrench/samples/serpent.wrench
+  s_03ec25e974df9b::t_4b0a2012d36bf3 456
+sdk/system/apps/internal/app-runtime.ts
+  s_03ec25e974df9b::t_633437bb3ffb79 1589-1590
+sdk/gui/internal/widgets/select.ts
+  s_03ec25e974df9b::t_57a24e358d7776 23
+  s_03ec25e974df9b::t_8bf21896032d25 63,98
+  s_03ec25e974df9b::t_8833a12e8adc30 62,81
+sdk/gui/internal/widgets/select.test.ts
+  s_03ec25e974df9b::t_cef9fdb83015fb 42,47-52,56-57
+apps/wrench/samples.test.ts
+  s_03ec25e974df9b::t_633437bb3ffb79 995
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f1f7b3f69ed4fd2687bcde75ad4aa71ca33c3b5",
+  "prompts": {},
+  "sessions": {
+    "s_03ec25e974df9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c86-f00c-7b81-991c-c3900e6313e7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

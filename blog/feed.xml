@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-10T23:21:52Z</updated>
+  <updated>2026-10-10T23:55:00Z</updated>
+  <entry>
+    <title>Ten doors into the text internet</title>
+    <id>2026-10-10-wrench-telnet</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-telnet.md"/>
+    <published>2026-10-10T23:55:00Z</published>
+    <updated>2026-10-10T23:55:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="networking"/>
+    <category term="telnet"/>
+    <summary>A Wrench telnet example connects the existing terminal control to real public servers. Its Connect dialog also uncovered a callback ownership bug in Wrench.</summary>
+    <content type="text/markdown" src="2026-10-10-wrench-telnet.md"/>
+  </entry>
   <entry>
     <title>A DataTable that Wrench can actually design</title>
     <id>2026-10-10-wrench-designer-datatable</id>

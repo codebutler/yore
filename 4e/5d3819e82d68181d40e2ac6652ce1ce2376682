@@ -1,0 +1,26 @@
+scripts/wrench-coverage/ledger.test.ts
+  s_622b39c8f2af13::t_af117dafaa8bf3 54-55,65
+docs/native-desktop-completion-plan.md
+  s_622b39c8f2af13::t_af117dafaa8bf3 45-46
+  s_622b39c8f2af13::t_8417bc8f62857c 47
+sdk/wren/runtime/tone-noise.test.ts
+  s_622b39c8f2af13::t_5d61b0f5902bbe 1-2
+scripts/e2e/cut1-driver-smoke.mjs
+  s_622b39c8f2af13::t_362cb6f5907ea9 14,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e5d3819e82d68181d40e2ac6652ce1ce2376682",
+  "prompts": {},
+  "sessions": {
+    "s_622b39c8f2af13": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c91-375a-7293-b56b-d8cc4bf239ac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

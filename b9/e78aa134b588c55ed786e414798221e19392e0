@@ -1,0 +1,58 @@
+sdk/platform/renderer/widget-defaults.ts
+  s_25f83d36bc5fd6::t_c7b1beed709cf3 115
+  s_25f83d36bc5fd6::t_cfc51936592be3 114
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_25f83d36bc5fd6::t_6b38580f024dff 191,197,201,207
+apps/surf/bookmarks.test.ts
+  s_25f83d36bc5fd6::t_c705480697e2eb 1-5,11-21
+  s_25f83d36bc5fd6::t_10d7378b20dfa0 6-10
+apps/surf/bookmarks.ts
+  s_25f83d36bc5fd6::t_c705480697e2eb 1-62,69-70
+  s_25f83d36bc5fd6::t_10d7378b20dfa0 63-68
+apps/surf/store.ts
+  s_25f83d36bc5fd6::t_cab213d3ff3ea0 25,43-47,55,57-60
+  s_25f83d36bc5fd6::t_e79d1d921fbe8f 56
+apps/surf/view.ts
+  s_25f83d36bc5fd6::t_1047675d7cf771 61,564
+  s_25f83d36bc5fd6::t_9e74d133ce0fca 2,42-43,55-57,64,136,235,241-245,248-282,284-317,343,382-383,398,560-563,565-569,575-578
+  s_25f83d36bc5fd6::t_2dfa26476a2b71 350-354,387,394-396,570-574
+  s_25f83d36bc5fd6::t_2cc8c404b341cf 15,591
+  s_25f83d36bc5fd6::t_514e46f79b550f 16-21,59-60,62-63,65,537-557,559,579-590,592-594
+  s_25f83d36bc5fd6::t_3419125765c188 4-5
+  s_25f83d36bc5fd6::t_15ff280b37e125 328-338,384-386,388-393,401-402,407
+  s_25f83d36bc5fd6::t_99953365d03a2e 536,597
+  s_25f83d36bc5fd6::t_a4ad9a6db62edc 397
+  s_25f83d36bc5fd6::t_a9146413e085ee 400,409-412
+  s_25f83d36bc5fd6::t_63fd64108bbdce 403-406
+  s_25f83d36bc5fd6::t_ed51a468587066 534
+  s_25f83d36bc5fd6::t_d1996e43e5022c 283
+  s_25f83d36bc5fd6::t_10d7378b20dfa0 377-381
+  s_25f83d36bc5fd6::t_44e58b8522777b 3
+  s_25f83d36bc5fd6::t_3c14cb0e38e692 58,535
+apps/surf/tab-view.ts
+  s_25f83d36bc5fd6::t_cab213d3ff3ea0 55,84,94,124,143,242,333,345,387,404,411-417,454,461
+apps/surf/help.md
+  s_25f83d36bc5fd6::t_64ff6b35543ed9 29-30
+  s_25f83d36bc5fd6::t_9bf13b3f838bd2 32-34
+  s_25f83d36bc5fd6::t_ae5106c12da2f4 28,31
+sdk/platform/renderer/widget-defaults.test.ts
+  s_25f83d36bc5fd6::t_6b38580f024dff 188
+apps/surf/tab-view.test.ts
+  s_25f83d36bc5fd6::t_538be843da18ae 80-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9e78aa134b588c55ed786e414798221e19392e0",
+  "prompts": {},
+  "sessions": {
+    "s_25f83d36bc5fd6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b55-a845-7153-bdd2-be517b3d620c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

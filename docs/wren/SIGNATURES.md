@@ -246,6 +246,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `lineNumbers(_)` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers(lineNumbers as Bool)`. Shows line numbers in a gutter.
 - `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
 - `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on as Bool)`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
+- `transparentBackground()` → `gui/content.CodeEditor.transparentBackground` — `transparentBackground()`. Let a surrounding prompt row supply the editor's background.
+- `transparentBackground(_)` → `gui/content.CodeEditor.transparentBackground` — `transparentBackground(on as Bool)`. Let a surrounding prompt row supply the editor's background.
 - `placeholder()` → `gui/content.CodeEditor.placeholder` — `placeholder()`. Text shown while the document is empty; null for none.
 - `placeholder(_)` → `gui/content.CodeEditor.placeholder` — `placeholder(text as String)`. Text shown while the document is empty; null for none.
 - `fitContent()` → `gui/content.CodeEditor.fitContent` — `fitContent()`. A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.
@@ -325,7 +327,7 @@ An output transcript and an optional command line. Evaluation, continuation pars
 - `setHistory(_)` → `gui/content.Console.setHistory` — `setHistory(history as List(of String))`. Replaces the history (a saved session's, say).
 - `promptEditor()` → `gui/content.Console.promptEditor` — `promptEditor() as CodeEditor or Null`. The prompt's editor, for a language service to wire (completion, hover, signature help); null for a print sink.
 - `focusPrompt()` → `gui/content.Console.focusPrompt` — `focusPrompt()`. Puts the keyboard in the prompt.
-- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value as Bool)`. Marks the prompt as continuing an unfinished entry (it shows … instead of >).
+- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value as Bool)`. Marks the prompt as continuing an unfinished entry.
 - `clear()` → `gui/content.Console.clear` — `clear()`. Empties the transcript.
 - `onSubmit(_)` → `gui/content.Console.onSubmit` — `onSubmit(fn as Fn(ConsoleSubmission))`. The user entered a line at the prompt.
 - `onLinkActivate(_)` → `gui/content.Console.onLinkActivate` — `onLinkActivate(fn as Fn(ConsoleEntry))`. A linked entry (`ConsoleEntry.link`) was clicked.

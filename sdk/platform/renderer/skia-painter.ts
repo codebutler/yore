@@ -1105,11 +1105,13 @@ export class SkiaPainter {
           if (editor) {
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
-              size: 14,
-              lineHeight: 1.4,
+              size: node.state.content.codeEditor?.transparentBackground ? 12 : 14,
+              lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
               align: style.typography?.align,
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.transparentBackground =
+              node.state.content.codeEditor?.transparentBackground === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
             editor.codeActions = node.state.content.codeEditor?.codeActions != null;

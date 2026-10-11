@@ -3899,7 +3899,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
     prompt: {
-      placeholder: "Wren to run in the running program — e.g. Forms.Form1.input1.value",
+      placeholder: "Run Wren in this program…",
       language: "wren",
     },
   })

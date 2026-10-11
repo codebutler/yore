@@ -1,0 +1,22 @@
+sdk/platform/renderer/dom/pro-icon-canvases.ts
+  s_9b69c419002c77::t_cc288b5e2fc9bb 3,102
+sdk/platform/renderer/dom/compositor.ts
+  s_9b69c419002c77::t_8e03bba8bde3cd 1432
+  s_9b69c419002c77::t_c6397cb6579fb4 1429-1431
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3ed1ddf5cbcdb70ef7f8bb4c7333f8e7c50924d",
+  "prompts": {},
+  "sessions": {
+    "s_9b69c419002c77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c9a-ca6b-70b2-a675-99b68136174c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

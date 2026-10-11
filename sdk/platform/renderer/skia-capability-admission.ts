@@ -210,7 +210,7 @@ export function requireSkiaSnapshots(
 //
 // Admission above refuses what Skia cannot draw at all. The cases below Skia
 // does draw, only incompletely: a recipe whose look exists only as DOM CSS
-// paints as a plain box. Link activation and form submission are shared policy.
+// paints as a plain box. Link activation is shared policy.
 // Refusing them would refuse whole windows (admission is per window, and the
 // native desktop's own chrome and first-boot sticky use these recipes), so
 // each is reported once, by name, instead of passing silently

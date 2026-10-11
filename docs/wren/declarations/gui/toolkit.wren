@@ -358,15 +358,6 @@ class Toolkit {
   static windowColor() as Color
 }
 
-// Fields that submit together: Enter in one of them raises onSubmit.
-class FieldGroup is Widget {
-  // Makes an empty group.
-  construct new()
-
-  // The user submitted the group (Enter in one of its fields).
-  onSubmit(fn as Fn(FieldGroupSubmitEvent))
-}
-
 // A box with a border and a title that groups related widgets. Its `look`
 // says how: a titled group box (the default), a tinted panel, a settings
 // page's section, or plain. What it holds flows inside, below the title; a
@@ -4331,12 +4322,6 @@ class TextSelection {
 
   // Which end the caret is at: "forward", "backward" or "none".
   direction as "forward" or "backward" or "none" or Null
-}
-
-// What a FieldGroup's Submit event carries.
-class FieldGroupSubmitEvent(of T as FieldGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
 }
 
 // What a Widget's Link event carries.

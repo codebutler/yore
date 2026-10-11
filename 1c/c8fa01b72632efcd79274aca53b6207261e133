@@ -1,0 +1,66 @@
+apps/wrench/samples/address-book.wrench
+  s_78677fdd6f7855::t_8d4df7c511f841 83,116-117
+  s_78677fdd6f7855::t_8ff41588912e1f 4,74-76,80,84-85,87-114,233-234,245-247,266-269,445-447
+  s_78677fdd6f7855::t_c2927cf0e1ea8f 448-449
+apps/wrench/cords-worker.ts
+  s_78677fdd6f7855::t_7a7e4aad06b06a 116,168,276-279
+apps/wrench/view.ts
+  s_78677fdd6f7855::t_308baa18e7c8fb 128-130,400,425,1247-1260,1285-1297,1311,1358,1364,1371,1382,4453-4464,4551-4556
+  s_78677fdd6f7855::t_7a7e4aad06b06a 3175
+  s_78677fdd6f7855::t_6afb9e9d84ce87 1365-1367
+  s_78677fdd6f7855::t_1f61d49fedac57 4557
+apps/wrench/bindings-view.test.ts
+  s_78677fdd6f7855::t_169f930278c4cf 17-30
+  s_78677fdd6f7855::t_7bae9987758e6a 1-16,31-40
+apps/wrench/binding-selector.ts
+  s_78677fdd6f7855::t_b25799d9e1d726 1-80
+apps/wrench/binding-editor.test.ts
+  s_78677fdd6f7855::t_8b6b2cf38f9d3c 1-90
+apps/wrench/sample-catalog.ts
+  s_78677fdd6f7855::t_8ff41588912e1f 117
+apps/wrench/cords-physics.ts
+  s_78677fdd6f7855::t_7a7e4aad06b06a 80-81
+apps/wrench/binding-selector.test.ts
+  s_78677fdd6f7855::t_6e2d79ead154b3 1-13,16-96,98-110
+  s_78677fdd6f7855::t_fd4d4f0a0cf145 14-15,97
+blog/2026-10-11-wrench-binding-picker.md
+  s_78677fdd6f7855::t_60657046afaa1a 82-97
+  s_78677fdd6f7855::t_10e02189b44af1 1-81
+apps/wrench/samples.test.ts
+  s_78677fdd6f7855::t_60657046afaa1a 713-719,722,1597-1599
+  s_78677fdd6f7855::t_c3637e22afc507 689
+  s_78677fdd6f7855::t_808f114b5e20ef 1595,1601
+  s_78677fdd6f7855::t_a974c49d1779f3 701,709-712,723-724,729-731,738,741,757-758,760,763,1596,1605,1612-1613,1620-1621
+  s_78677fdd6f7855::t_8f173ffd2cf190 686,691-697
+apps/wrench/cords-physics.test.ts
+  s_78677fdd6f7855::t_7a7e4aad06b06a 53-64,68,100
+  s_78677fdd6f7855::t_64b030134a89dd 161
+apps/wrench/bindings-view.ts
+  s_78677fdd6f7855::t_02a3cee3073915 1-4,7,9-38,40-50,52,54-56,59-62,66-70,72-89,91,93-94
+  s_78677fdd6f7855::t_a0edd86771c40d 5-6,8,39,51,53,57-58,63-65,71,90,92
+apps/wrench/help.md
+  s_78677fdd6f7855::t_7a7e4aad06b06a 362
+  s_78677fdd6f7855::t_57feaa14302401 1309-1321,1411-1417
+apps/wrench/binding-editor.ts
+  s_78677fdd6f7855::t_b25799d9e1d726 1-145
+  s_78677fdd6f7855::t_5c96877583069d 146
+apps/wrench/view.test.ts
+  s_78677fdd6f7855::t_7a7e4aad06b06a 212
+  s_78677fdd6f7855::t_fc47b35bddcbd5 873-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cc8fa01b72632efcd79274aca53b6207261e133",
+  "prompts": {},
+  "sessions": {
+    "s_78677fdd6f7855": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b23-4570-7293-87df-69f3784aa0ec",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

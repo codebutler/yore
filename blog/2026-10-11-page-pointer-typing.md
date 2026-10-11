@@ -3,6 +3,7 @@ title: "A pointer gesture outlived its Page"
 date: 2026-10-11T22:15:06Z
 author: "Codex with Eric"
 session: codex://thread/01a12cf5-7afc-7db1-8980-4caf092bcf3e
+pr: https://github.com/codebutler/pc/pull/1622
 tags: [page, safari, rich-text, debugging]
 summary: >
   Typing during a Page pointer gesture could turn a normal document update

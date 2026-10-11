@@ -52,6 +52,7 @@ import {
   createHistory,
   resolveSurfHost,
   resolveSurfUrl,
+  type HistorySnapshot,
 } from "./store.ts";
 
 function dbg(...values: unknown[]): void {
@@ -80,6 +81,7 @@ export interface SurfTabView {
   readonly loading: ReadSignal<boolean>;
   readonly canBack: ReadSignal<boolean>;
   readonly canForward: ReadSignal<boolean>;
+  readonly history: ReadSignal<HistorySnapshot>;
   /** What an address bar shows while it is not being edited. */
   readonly address: ReadSignal<string>;
   /** The sidebar row for the page's server (a pubkey), when it has one. */
@@ -89,6 +91,7 @@ export interface SurfTabView {
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
+  goToHistory(index: number): Promise<void>;
   reload(): Promise<void>;
   currentUrl(): string | null;
   setShown(shown: boolean): void;
@@ -118,6 +121,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   const loading = signal(false);
   const canBack = signal(false);
   const canForward = signal(false);
+  const historySnapshot = signal<HistorySnapshot>(history.snapshot());
   const address = signal("");
   const host = signal<string | null>(null);
   const showingPage = signal(false);
@@ -136,6 +140,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   function updateNavButtons(): void {
     canBack.set(history.canBack() || (!showingPage.get() && !!history.current()));
     canForward.set(history.canForward());
+    historySnapshot.set(history.snapshot());
   }
 
   const messageHeading = new Text().size(22).weight(600);
@@ -234,6 +239,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
         history.patchCurrent({ url, pubkey: null, hostname: null, path: null });
       }
       paintAddress();
+      updateNavButtons();
       return;
     }
     // Already synced (e.g. Surf Back popped the stack, then engine.back fired).
@@ -324,6 +330,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
           path: resolved.pathWithQuery,
           hostname: resolved.hostname,
         });
+        updateNavButtons();
         paintAddress();
         setLabel(resolved.hostname || resolved.authority);
         await loadInEngine(
@@ -335,6 +342,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     }
     if (isHttp(url) || fileUrlToVfs(url)) {
       history.navigate(url);
+      updateNavButtons();
       await loadInEngine(url);
       return;
     }
@@ -376,6 +384,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     }
     const next = history.goBack();
     if (!next) return;
+    updateNavButtons();
     requestedUrl = next.url;
     showPage();
     paintAddress();
@@ -392,10 +401,18 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     pendingReload = null;
     const next = history.goForward();
     if (!next) return;
+    updateNavButtons();
     requestedUrl = next.url;
     showPage();
     paintAddress();
     engineView.forward();
+  }
+
+  async function goToHistory(index: number): Promise<void> {
+    const { entries, currentIndex } = history.snapshot();
+    if (index < 0 || index >= entries.length || currentIndex < 0) return;
+    while (history.snapshot().currentIndex > index) await goBack();
+    while (history.snapshot().currentIndex < index) await goForward();
   }
 
   async function reload(): Promise<void> {
@@ -434,12 +451,14 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     loading,
     canBack,
     canForward,
+    history: historySnapshot,
     address,
     host,
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url) => load(normalizeInput(url)),
     goBack,
     goForward,
+    goToHistory,
     reload,
     currentUrl: () => (showingPage.get() ? history.current()?.url || null : requestedUrl),
     setShown(next) {

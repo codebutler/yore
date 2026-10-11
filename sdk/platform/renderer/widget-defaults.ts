@@ -111,7 +111,8 @@ export const TOOL_BUTTON_DEFAULTS = {
   },
   disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
   disabledDirectIcon: {
-    background: { token: "button" },
+    // Keep the borderless icon face clear while dimming its glyph.
+    background: { rgb: [0, 0, 0], opacity: 0 },
     linearGradient: undefined,
     repeatingLinearGradient: undefined,
     radialGradient: undefined,

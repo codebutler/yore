@@ -1,8 +1,8 @@
 // Surf: one browser window. Gecko webpages with native YoreUI navigation,
-// sidebar and status screens. The pages are TABS (tab-view.ts, one page
-// each) in a DocumentLayout: they split, tear off into new Surf windows and
-// move between them. This file is the window's chrome — the sidebar, the
-// toolbar and address bar, the status bar — bound to the focused tab, plus
+// dockable bookmark and history panels, and status screens. The pages are TABS
+// (tab-view.ts, one page each) in a DocumentLayout: they split, tear off into
+// new Surf windows and move between them. This file is the window's chrome:
+// panels, toolbar, address bar and status bar bound to the focused tab, plus
 // the window's tab list (tabs.ts). YoreNet and local files reach Gecko
 // through the HTTP gateways; the engine owns page rendering, links, forms,
 // and session history.
@@ -12,8 +12,13 @@ import {
   Input,
   Icon,
   StatusBar,
-  StatusToggle,
-  SplitView,
+  Spacer,
+  DockLayout,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   Toolbar,
   NavGroup,
   FieldGroup,
@@ -34,6 +39,8 @@ import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/st
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
+import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { getServers, onServersChanged } from "../../sdk/system/web.ts";
 import type { ServerInfo } from "./store.ts";
 import { createSurfTabs } from "./tabs.ts";
@@ -45,12 +52,17 @@ import {
 } from "../../sdk/gui/document-layout.ts";
 import { createSurfTab, type SurfTabView } from "./tab-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { displayUrl, fileUrlToVfs, isHttp, isSurf, normalizeInput } from "./address.ts";
+import { surfBookmarks } from "./bookmarks.ts";
 
-// Sidebar visibility and drag width both persist on the splitter's own
-// `persistKey`, so they are global across Surf's windows (it is multi-
-// instance). This pre-widget key is read once to carry an existing
-// preference over.
-const SIDEBAR_SHOWN_KEY = "yore.surf.sidebarShown";
+function initialDockLayout() {
+  const base = closePanel(
+    dockLayout(dockSplit("x", [dockTabs(["bookmarks", "history"]), dockCenter()], [200, 1])),
+    "history",
+  );
+  return isMobile() ? closePanel(base, "bookmarks") : base;
+}
 
 /** The window a tab is in, and how to open a tab beside it there. A record
  *  moving to another window gets that window's home. */
@@ -121,10 +133,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   let editing = false;
   let addressBeforeBlur: string | null = null;
   const serversTick = signal(0);
-  // No stored preference: shown on desktop, hidden on mobile. The 168px rail
-  // crowds out the address bar on a phone; the toggle reveals it. The split
-  // restores a stored preference over this (see bindShowA below).
-  const sidebarShown = signal(!isMobile());
+  const bookmarks = surfBookmarks();
   // The sidebar's selection: the focused tab's server.
   const activeValue = signal<string | null>(null);
 
@@ -223,17 +232,89 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     void navigate(value);
   }
 
-  // The window title and the sidebar highlight: the focused tab's.
+  // The window title and the bookmark highlight: the focused tab's.
   effect(() => {
     const label = focused.get()?.view.label.get() || "Surf";
     untrack(() => cx.window.title(label));
   });
   effect(() => {
-    const host = focused.get()?.view.host.get() ?? null;
-    untrack(() => activeValue.set(host));
+    const view = focused.get()?.view;
+    view?.address.get();
+    const host = view?.host.get() ?? null;
+    const saved = bookmarks.entries.get().find((entry) => entry.url === view?.currentUrl());
+    untrack(() => activeValue.set(host ?? (saved ? `bookmark:${saved.url}` : null)));
   });
 
-  // ── Sidebar (server discovery) ──────────────────────────────────────
+  // ── Bookmarks (saved links and discovered servers) ──────────────────
+
+  const bookmarkUrl = (input: string): string | null => {
+    const url = normalizeInput(input);
+    return isSurf(url) || isHttp(url) || !!fileUrlToVfs(url) ? url : null;
+  };
+
+  async function addBookmark(url = "", title = ""): Promise<void> {
+    const raw = await promptDialog("Address to bookmark:", {
+      title: "Add Bookmark",
+      defaultValue: url,
+      parent: cx.window,
+      okLabel: "Next",
+    });
+    if (raw === null) return;
+    const normalized = bookmarkUrl(raw);
+    if (!normalized) {
+      void alertDialog("Enter a yore://, file://, or http(s):// address.", {
+        title: "Add Bookmark",
+        parent: cx.window,
+      });
+      return;
+    }
+    const label = await promptDialog("Name for this bookmark:", {
+      title: "Add Bookmark",
+      defaultValue: title || normalized,
+      parent: cx.window,
+      okLabel: "Save",
+    });
+    if (label?.trim()) bookmarks.save(normalized, label);
+  }
+
+  function bookmarkCurrent(): void {
+    const tab = untrack(() => focused.get());
+    const url = tab?.view.currentUrl();
+    if (!tab || !url) {
+      void addBookmark();
+      return;
+    }
+    bookmarks.save(url, tab.title.get() === "New Tab" ? url : tab.title.get());
+  }
+
+  async function editBookmark(url: string): Promise<void> {
+    const bookmark = bookmarks.entries.get().find((entry) => entry.url === url);
+    if (!bookmark) return;
+    const title = await promptDialog("Name for this bookmark:", {
+      title: "Edit Bookmark",
+      defaultValue: bookmark.title,
+      parent: cx.window,
+      okLabel: "Next",
+    });
+    if (!title?.trim()) return;
+    const raw = await promptDialog("Bookmark address:", {
+      title: "Edit Bookmark",
+      defaultValue: bookmark.url,
+      parent: cx.window,
+      okLabel: "Save",
+    });
+    if (raw === null) return;
+    const next = bookmarkUrl(raw);
+    if (!next) {
+      void alertDialog("Enter a yore://, file://, or http(s):// address.", {
+        title: "Edit Bookmark",
+        parent: cx.window,
+      });
+      return;
+    }
+    if (next !== url) bookmarks.remove(url);
+    bookmarks.save(next, title);
+  }
 
   function makeItem(value: string, label: string): SidebarItemSpec {
     return {
@@ -244,16 +325,33 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     };
   }
 
+  function addBookmarkMenu(x: number, y: number): void {
+    openContextMenu(
+      x,
+      y,
+      new Menu()
+        .add(new Menu("Bookmark This Page").onClick(bookmarkCurrent))
+        .add(new Menu("Add Bookmark…").onClick(() => void addBookmark())),
+      desktopEnvironment(),
+    );
+  }
+
   // Rebuilds on server changes only; the current selection is a shared Signal
   // so a rebuild never loses the active highlight.
   const rail = bindWidget(() => {
     serversTick.get();
+    const saved = bookmarks.entries.get();
 
     const all = servers();
     const me = all.find((s) => s.isSelf);
     const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
 
     const groups: SidebarGroup[] = [];
+    if (saved.length)
+      groups.push({
+        header: "Saved",
+        items: saved.map((entry) => makeItem(`bookmark:${entry.url}`, entry.title)),
+      });
     if (me) groups.push({ header: "My Site", items: [makeItem(me.pubkey, me.hostname)] });
     groups.push({
       header: "Servers",
@@ -276,26 +374,42 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     return new Sidebar(groups)
       .bindValue(activeValue)
       .onChange((value) => activeValue.set(value))
-      .onChange((value) => void navigate("yore://" + value + "/"))
+      .onChange(
+        (value) =>
+          void navigate(
+            value.startsWith("bookmark:") ? value.slice("bookmark:".length) : `yore://${value}/`,
+          ),
+      )
+      .onItemContextMenu(({ id, clientX, clientY }) => {
+        if (!id.startsWith("bookmark:")) {
+          addBookmarkMenu(clientX, clientY);
+          return;
+        }
+        const items = new Menu();
+        const url = id.slice("bookmark:".length);
+        items
+          .add(new Menu("Edit Bookmark…").onClick(() => void editBookmark(url)))
+          .add(new Menu("Remove Bookmark").onClick(() => bookmarks.remove(url)))
+          .add(new Menu().separator());
+        items
+          .add(new Menu("Bookmark This Page").onClick(bookmarkCurrent))
+          .add(new Menu("Add Bookmark…").onClick(() => void addBookmark()));
+        openContextMenu(clientX, clientY, items, desktopEnvironment());
+      })
       .wFull()
-      .h(percent(100));
-  });
-
-  // Statusbar count of discovered servers (peers, excluding your own site),
-  // mirroring the sidebar's "Servers" section.
-  const serverCount = computed(() => {
-    serversTick.get();
-    return servers().filter((s) => !s.isSelf).length;
-  });
-
-  const toggleBtn = new StatusToggle({
-    icon: "sidebar",
-    tipOn: "Hide sidebar",
-    tipOff: "Show sidebar",
+      .grow()
+      .minH(0)
+      .child(
+        new Box()
+          .grow()
+          .minH(0)
+          .onRightClick(({ x, y }) => addBookmarkMenu(x, y)),
+      );
   })
-    .bindPressed(sidebarShown)
-    .onToggle((on) => sidebarShown.set(on))
-    .mR(6);
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0);
 
   // ── Pages ───────────────────────────────────────────────────────────
 
@@ -417,34 +531,70 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   // ── Assembly ────────────────────────────────────────────────────────
 
-  const statusText = new Text().bindText(
-    computed(() => {
-      const n = serverCount.get();
-      return `${n} server${n === 1 ? "" : "s"}`;
-    }),
-  );
-  const status = new StatusBar()
-    .selectable()
-    .tabularNums()
-    .flexNone()
-    .child(toggleBtn)
-    .child(statusText);
+  const status = new StatusBar().flexNone();
 
-  const main = new Box().grow().minW(0).flexCol().child(topbar).child(layout);
-  // The bindWidget wrapper `rail` is the flex item the splitter resizes
-  // (classic: flex 0 0 168px on the rail itself). yore-sidebar fills it.
-  const content = new SplitView(rail, main, {
-    persistKey: "surf.sidebar.w",
-    defaultPx: 168,
-    min: 120,
-    max: 360,
-    persistShown: true,
+  const main = new Box().grow().minW(0).minH(0).flexCol().child(layout);
+  const historyPanel = bindWidget(() => {
+    const tab = focused.get();
+    const snapshot = tab?.view.history.get();
+    const list = new Box().flexCol().grow().minH(0).overflow("auto");
+    if (!snapshot?.entries.length) return list.child(new EmptyState("No pages visited yet."));
+    snapshot.entries.forEach((entry, index) => {
+      const url = displayUrl(entry);
+      list.child(
+        new Button(url)
+          .look("ghost")
+          .wFull()
+          .justify("start")
+          .align("left")
+          .padX(8)
+          .padY(5)
+          .background(index === snapshot.currentIndex ? accent(0.12) : fg(0))
+          .tooltip(url)
+          .onClick(() => void tab?.view.goToHistory(index)),
+      );
+    });
+    return list;
   });
-  sidebarShown.set(content.storedShown("a", SIDEBAR_SHOWN_KEY) ?? sidebarShown.get());
-  content.bindShowA(sidebarShown);
+  const dock = new DockLayout({ persistKey: "surf.dock", defaultLayout: initialDockLayout() })
+    .panel({
+      id: "bookmarks",
+      title: "Bookmarks",
+      icon: "bookmark",
+      minWidth: 180,
+      content: rail,
+      headerTools: [
+        new Button("Bookmark this page")
+          .look("icon")
+          .iconName("plus")
+          .iconSize(11)
+          .w(18)
+          .h(18)
+          .padX(0)
+          .padY(0)
+          .tooltip("Bookmark this page")
+          .onClick(bookmarkCurrent),
+      ],
+    })
+    .panel({
+      id: "history",
+      title: "History",
+      icon: "clock",
+      minWidth: 150,
+      content: historyPanel,
+    })
+    .floating()
+    .center(main)
+    .grow()
+    .minW(0)
+    .minH(0);
+  status.child(new Spacer()).child(dock.panelsButton());
+  const viewMenu = new Menu("View");
+  viewMenu.onOpen(() => viewMenu.replaceItems(dock.viewMenuItems()));
+  titleMenu.add(new Menu().separator()).add(viewMenu);
 
   const root = cx.window;
-  root.fill().minW(320).minH(220).child(content).child(status);
+  root.fill().minW(320).minH(220).child(topbar).child(dock).child(status);
 
   // Live sidebar/server updates. Surf is multi-instance (each window has its
   // own subscription), so cleanup rides the view's own ownership root.

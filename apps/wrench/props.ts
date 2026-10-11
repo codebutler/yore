@@ -9,6 +9,7 @@
 // commit. `sectionsSignature` is what a caller keys its memo on: it changes
 // only when the selected TYPES, the form-vs-control choice, or the view do.
 
+import { ICON_NAMES } from "../../sdk/gui/icon-catalog.ts";
 import type {
   PropertySection,
   PropertySpec as GridSpec,
@@ -538,6 +539,10 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
     label: spec.label,
     description: spec.description,
   };
+  if (spec.key === "iconName" && spec.kind === "text")
+    return { ...base, kind: "icon", icons: ICON_NAMES };
+  if (spec.key === "icon" && spec.kind === "enum")
+    return { ...base, kind: "icon", icons: spec.options.map((option) => option.value) };
   // Width / Height: the number and its sizing mode, one row (Figma's W/H).
   if ((spec.key === "width" || spec.key === "height") && spec.kind === "number") {
     const modeKey = spec.key === "width" ? "widthSizing" : "heightSizing";

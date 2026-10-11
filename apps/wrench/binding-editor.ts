@@ -16,11 +16,14 @@ export function buildBindingEditor(opts: {
   readonly initial: string;
   readonly sources: readonly BindingSource[];
   readonly customEditor: CodeEditor;
+  readonly preferCustom?: boolean;
   onFormula(formula: string): void;
   submit(): void;
 }) {
   const picked = selectedBinding(opts.initial, opts.sources);
-  const mode = signal(picked || !opts.initial.trim() ? "source" : "custom");
+  const mode = signal(
+    opts.preferCustom ? "custom" : picked || !opts.initial.trim() ? "source" : "custom",
+  );
   const sourceId = signal(picked?.source.expression ?? "");
   const object = signal(picked?.source.object ?? "");
   const transform = signal(picked?.transform ?? "");

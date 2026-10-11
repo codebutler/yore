@@ -954,7 +954,7 @@ class Note is Form {
   the loaded copy with that key, or `null`. With StartUpPosition set to
   Remember, each key keeps its own place on the screen; otherwise a copy
   steps down and right of the last window of its form.
-- A made app whose **Launched again** (Project Preferences ▸ App) is **Open
+- A made app whose **Launched again** (Project Preferences ▸ Manifest) is **Open
   a new window** opens a new copy of its startup form each time it is
   launched while it runs, made as `Forms.<Name>` is (its `construct new()`
   runs, if it has one).
@@ -1681,12 +1681,12 @@ last form closes.
 
 ### What the app does for the desktop
 
-**Project Preferences ▸ App** says what the made app is to the rest of the
-desktop. Make App stamps it on the app, so the desktop offers it before the
-app has ever run:
+**Project Preferences ▸ Run Targets** chooses how each form or `Main.run()` launches.
+**Manifest** controls its files, URL scheme and lifecycle. Make App stamps
+the selected target and manifest on the app:
 
-- **Type**: an **App** shows its forms in windows. A **Terminal app** runs in
-  the calling terminal or opens a new one. A **Game** shows its
+- **Run mode**: **Window** shows forms or code-built windows. **Terminal** runs in
+  the calling terminal or opens a new one. **Game** shows its
   startup form over the whole desktop, taskbar included, until **Escape**
   ends it (the game never sees that Escape); it lists under **Start ▸
   Games**. While it is up the game has the keyboard: every key is its
@@ -1694,16 +1694,23 @@ app has ever run:
   typed into a text field. A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
-  Sizing** of Fill. Run in Wrench always shows the form in a window.
+  Sizing** of Fill. **Start** in Wrench uses the project's startup object;
+  **Preview Run Target** runs the selected target in its chosen mode.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
   windows, taskbar and icons standing on it (`import "system/screen" for
   Screen`), for a wallpaper that draws around them. The samples are
-  **Serpent** (a full-desktop game), **Tetris** (a windowed game),
+  **Serpent** (an interactive wallpaper), **Tetris** (a windowed game),
   **Life** (a wallpaper) and **Warp**
   (a screensaver).
-- **Opens types** and **Opens files**: file types (`memo`) and file-name
+- **Run targets**: add targets in Run Targets to choose different startup
+  forms or `Main.run()`, run modes and listings for one project. **Serpent** has a wallpaper
+  toy and a hidden windowed app. Each target's
+  **Preview Run Target** toolbar button runs that target. The project
+  panel marks the form used by each target; click a marker to preview it.
+  A wallpaper form is shown without a titlebar in the designer.
+- **Opens types** and **Opens files** (Manifest): file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
 - **URL scheme**: `memo` makes `memo:anything` (typed in Run, clicked in a
@@ -1813,7 +1820,7 @@ mark and the "Delete this draft?" prompt.
 - **YoreLink** in Project Preferences ▸ Document lets people share a
   document live: **YoreLink…** in its title menu (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
-  app's own **URL scheme** (App ▸ Scheme, which sharing needs). Whoever opens
+  app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
   it in the made app gets a window of the document form showing the same
   document, read only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
@@ -1850,9 +1857,11 @@ class Exports {
 The **New Project** dialog opens when Wrench starts with no drafts to bring
 back, and from **New…** in the title menu. Its tabs:
 
-- **New** — **Blank Project**: one empty form; **Code Only**: no forms, a
-  `Main` module whose `run()` builds its window in code; **Terminal App**:
-  no forms, with line input and output attached to Terminal.
+- **New** — **Blank Project**: no forms or modules; **Form App**: one empty
+  form; **Code Only**: no forms, a `Main` module whose `run()` builds its
+  window in code; **Terminal App**: no forms, with line input and output
+  attached to Terminal; **Document App**: a text editor with Save, drafts,
+  and one window per document.
 - **Examples** — the samples below, each a working program to run, read and
   change. Opening one makes a new draft that starts as a copy; the sample
   itself never changes.
@@ -1901,7 +1910,7 @@ separate complete apps, code-only apps, and reusable shared libraries.
 - **Hello**, **Bill Splitter**, **Stopwatch**, **Reaction Test** and
   **Countdown** cover input, dialogs, files, events and timers.
 - **Analog Clock**, **Bouncing Shapes** and **Oscilloscope** demonstrate
-  Canvas painting and animation. **Serpent** is a full-desktop game,
+  Canvas painting and animation. **Serpent** is an interactive wallpaper,
   **Life** a wallpaper, and **Warp** a screensaver.
 - **20Q** and **Minesweeper** demonstrate games; **Drag and Drop** moves
   items and accepts files; **Glyph Finder** fetches and filters a catalogue;

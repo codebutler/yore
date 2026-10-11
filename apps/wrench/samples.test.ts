@@ -10,6 +10,7 @@ import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
+  documentProject,
   parseProject,
   projectResource,
   serializeProject,
@@ -198,6 +199,19 @@ test("every sample carries its own name, so it never opens as its draft's", asyn
   const { SAMPLES } = await import("./sample-catalog.ts");
   const unnamed = SAMPLES.filter((s) => !loadProject(s.file).project.name).map((s) => s.file);
   expect(unnamed).toEqual([]);
+});
+
+test("every example exposes its launch mode in Run Targets", async () => {
+  const { SAMPLES } = await import("./sample-catalog.ts");
+  for (const sample of SAMPLES) {
+    const project = loadProject(sample.file);
+    expect(project.project.app.entries.length).toBeGreaterThan(0);
+    for (const target of project.project.app.entries) {
+      expect(
+        target.startup === "Main.run()" || project.forms.some((form) => form.id === target.startup),
+      ).toBe(true);
+    }
+  }
 });
 
 describe("Hello", () => {
@@ -948,14 +962,78 @@ describe("20Q", () => {
   }, 30_000);
 });
 
-describe("Serpent (a made game that takes the keyboard, G5)", () => {
-  test("a game; its form hears the keys, and Space pauses", async () => {
+describe("Serpent (desktop wallpaper and windowed app)", () => {
+  test("desktop obstacles outside the board do not index its wall grid", async () => {
+    const screen = await import("../../sdk/system/screen.ts");
+    const obstacles = spyOn(screen, "obstacles").mockResolvedValue([
+      { left: 900, top: 0, width: 100, height: 80, id: "off-right", kind: "window", window: null },
+      { left: 0, top: 800, width: 80, height: 100, id: "off-bottom", kind: "icon", window: null },
+    ]);
+    try {
+      const sample = await run(loadProject("serpent.wrench"));
+      await sample.paint("desktopBoard", { width: 640, height: 480 });
+      expect(sample.vm.errors()).toEqual([]);
+      sample.vm.dispose();
+    } finally {
+      obstacles.mockRestore();
+    }
+  });
+
+  test("one project registers both Serpent entries and paints the wallpaper toy", async () => {
     const project = loadProject("serpent.wrench");
-    expect(project.project.app.kind).toBe("game");
+    expect(project.project.app.kind).toBe("wallpaper");
+    expect(project.project.app.pointer).toBe("desktop");
+    expect(
+      project.project.app.entries.map((entry) => [entry.id, entry.kind, entry.startup]),
+    ).toEqual([
+      ["serpent", "wallpaper", "f_desk"],
+      ["serpent-app", "app", "f_window"],
+    ]);
     const sample = await run(project);
-    expect(sample.vm.errors()).toEqual([]);
-    expect(await sample.fire("Form", "KeyDown", { key: "ArrowUp" })).toBe(0);
+    const picture = await sample.paint("desktopBoard", { width: 640, height: 480 });
+    expect(
+      picture.some((command) => command.op === "drawText" && command.text === "SERPENT · SCORE 0"),
+    ).toBe(true);
     expect(await sample.fire("Form", "KeyDown", { key: " " })).toBe(0);
+    expect(
+      (await sample.paint("desktopBoard", { width: 640, height: 480 })).some(
+        (command) => command.op === "drawText" && command.text === "PAUSED",
+      ),
+    ).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("the windowed form uses a toolbar and status bar", async () => {
+    const project = loadProject("serpent.wrench");
+    const sample = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0");
+    expect(sample.get("restartButton", "iconName")).toBe("reload");
+    await sample.paint("windowBoard", { width: 640, height: 420 });
+    expect(await sample.fire("pauseButton", "Click")).toBe(0);
+    expect(sample.get("pauseButton", "iconName")).toBe("play");
+    expect(
+      (await sample.paint("windowBoard", { width: 640, height: 420 })).some(
+        (command) => command.op === "drawText" && command.text === "PAUSED",
+      ),
+    ).toBe(true);
+    // A small board puts the right wall two steps away from the spawn.
+    await sample.paint("windowBoard", { width: 100, height: 100 });
+    const timer = sample.timers().find((entry) => entry.kind === "every");
+    expect(timer?.ms).toBe(110);
+    expect(await sample.tick(timer!.id)).toBe(0);
+    expect(await sample.tick(timer!.id)).toBe(0);
+    expect(sample.get("pauseButton", "tooltip")).toBe("New Game");
+    expect(
+      (await sample.paint("windowBoard", { width: 100, height: 100 })).some(
+        (command) => command.op === "drawText" && command.text === "GAME OVER",
+      ),
+    ).toBe(true);
+    expect(await sample.fire("pauseButton", "Click")).toBe(0);
+    expect(sample.get("pauseButton", "tooltip")).toBe("Pause");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -1698,6 +1776,19 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
   } finally {
     sample.vm.dispose();
     receive.mockRestore();
+  }
+});
+
+test("Document App template edits a text document", async () => {
+  const project = documentProject();
+  expect(serializeProject(parseProject(serializeProject(project)))).toBe(serializeProject(project));
+  const sample = await run(project);
+  try {
+    await sample.input("editor", "Hello from a document");
+    expect(sample.document()?.value).toBe("Hello from a document");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
   }
 });
 

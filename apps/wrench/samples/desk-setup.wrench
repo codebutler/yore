@@ -3,6 +3,13 @@ project:
   name: Desk Setup
   description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."
   startup: f_1
+  app:
+    entries:
+      - id: desk-setup
+        label: Desk Setup
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

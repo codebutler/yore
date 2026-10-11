@@ -4,6 +4,13 @@ project:
   description: Seven-bag falling blocks with hold, ghost, next preview and classic line scoring.
   startup: f_1
   icon: blocks
+  app:
+    entries:
+      - id: tetris
+        label: Tetris
+        kind: app
+        category: game
+        startup: f_1
 forms:
   - id: f_1
     form:

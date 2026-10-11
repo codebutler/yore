@@ -35,9 +35,8 @@ export interface DesktopLayerOptions {
   /** The user asked to leave (a game's Escape). The owner stops: the layer
    *  does not dispose itself. */
   readonly onExit?: () => void;
-  /** A game's keys, down and up: while its layer is up it owns the
-   *  keyboard, wherever the focus is — except a key typed into a text field
-   *  (the game's own name entry). Return true for a key it used. */
+  /** Keys for a game or interactive wallpaper: while its layer is up it
+   *  hears keys outside text fields. Return true for a key it used. */
   readonly onKey?: (key: KeySample) => boolean;
   /** Overrides the kind's pointer: a toy game playing over the desktop
    *  leaves the pointer to the windows beneath it ("none"). */
@@ -82,9 +81,8 @@ export function mountDesktopLayer(content: Widget, options: DesktopLayerOptions)
   if (kind === "saver") root.background(Color.hex("#000000"));
   const mount = desktopEnvironment().mount(root);
   const cleanups: (() => void)[] = [];
-  if (kind === "game") {
-    // Escape is the desktop's, never the game's: it is consumed before the
-    // game hears it. Every other key is the game's while it is up.
+  if (kind === "game" || (kind === "wallpaper" && options.onKey)) {
+    // Escape ends an interactive desktop layer before its program hears it.
     cleanups.push(
       desktopEnvironment().services.keyboard.push("desktop-layer", (e) => {
         if (e.kind === "down" && e.key === "Escape") {

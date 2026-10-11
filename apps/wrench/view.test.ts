@@ -68,6 +68,7 @@ function setup() {
     appliedCode,
     onApplyCode: () => calls.push("apply"),
     onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
+    onRunEntry: (id) => calls.push(`run-entry:${id}`),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     library: signal(null),

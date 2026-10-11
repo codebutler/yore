@@ -1209,7 +1209,7 @@ answers. Each chosen for safer-default + cheap-to-revisit.
 
    ```
    mail                 → Mail
-   snake-app            → SnakeApp
+   serpent-app          → SerpentApp
    settings-screensaver → SettingsScreensaver
    ```
 

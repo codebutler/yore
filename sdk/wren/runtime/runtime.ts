@@ -1686,8 +1686,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       onExit: desktop.onExit,
       // A game that leaves the pointer to the desktop takes none itself.
       ...(desktop.pointer === "desktop" ? { pointer: "none" as const } : {}),
-      // A game hears every key as its form's KeyDown and KeyUp.
-      onKey: (sample) => onWindowKey(f, sample),
+      // A wallpaper only takes keys when its form explicitly handles them.
+      ...(desktop.kind === "game" || routeOf(f, null, "KeyDown") || routeOf(f, null, "KeyUp")
+        ? { onKey: (sample: KeyStrokeSample) => onWindowKey(f, sample) }
+        : {}),
     });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {

@@ -6,6 +6,12 @@ project:
   icon: moon
   app:
     kind: saver
+    entries:
+      - id: warp
+        label: Warp
+        kind: saver
+        category: saver
+        startup: f_1
 forms:
   - id: f_1
     form:

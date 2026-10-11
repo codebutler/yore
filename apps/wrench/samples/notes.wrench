@@ -32,6 +32,12 @@ project:
         - md
         - html
         - pdf
+    entries:
+      - id: notes
+        label: Notes
+        kind: app
+        category: app
+        startup: f_memo
 forms:
   - id: f_memo
     form:

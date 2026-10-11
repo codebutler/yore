@@ -280,6 +280,8 @@ export interface WrenchViewOpts {
   onApplyCode: () => void;
   /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
   onRun: (mode?: "step-into") => void;
+  /** Preview one shipped project entry with its desktop or window startup. */
+  onRunEntry: (id: string | null) => void;
   onEnd: () => void;
   onRestart: () => void;
   /** The Wren library (core, desktop, app classes) the language service
@@ -2009,9 +2011,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindLook(
           computed(() => {
             const doc = form.doc.get();
-            const documentConfig = project.project.get().project.app.document;
+            const info = project.project.get().project;
+            const documentConfig = info.app.document;
+            const wallpaper = info.app.entries.length
+              ? info.app.entries.some(
+                  (entry) => entry.startup === formId && entry.category === "wallpaper",
+                )
+              : info.app.kind === "wallpaper" && info.startup === formId;
             return {
               ...formFrameLook(doc.form, doc.menus.length > 0),
+              ...(wallpaper ? { border: "none" as const, titleMenu: false } : {}),
               ...(documentConfig?.form === formId
                 ? {
                     document: true,
@@ -3826,8 +3835,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const form = project.storeOf(info.unit);
         const pane: Widget =
           info.kind === "preferences"
-            ? projectPropertiesBody(project.snapshot(), opts.projectTitle.get(), (value) =>
-                project.setInfo(value),
+            ? projectPropertiesBody(
+                project.snapshot(),
+                opts.projectTitle.get(),
+                (value) => project.setInfo(value),
+                opts.onRunEntry,
+                computed(() =>
+                  project.forms.get().map((form) => ({
+                    value: form.id,
+                    label: form.store.doc.get().form.name,
+                  })),
+                ),
               )
                 .body.grow()
                 .minH(0)
@@ -4131,12 +4149,34 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               label: f.doc.form.name,
               icon: "window-frame",
               toggles: [
-                {
-                  id: "startup",
-                  icon: "play",
-                  label: "Startup form",
-                  on: p.project.startup === f.id,
-                },
+                ...(p.project.startup === f.id
+                  ? [{ id: "startup", icon: "play", label: "Startup form", on: true }]
+                  : []),
+                ...p.project.app.entries
+                  .filter((entry) => entry.startup === f.id)
+                  .map((entry) => ({
+                    id: `target:${entry.id}`,
+                    icon:
+                      entry.category === "wallpaper"
+                        ? "monitor"
+                        : entry.kind === "app"
+                          ? "window-frame"
+                          : "gamepad",
+                    label: `Run target: ${entry.label} (${entry.category})`,
+                    on: true,
+                  })),
+                ...(p.project.app.entries.length === 0 &&
+                p.project.startup === f.id &&
+                p.project.app.kind === "wallpaper"
+                  ? [
+                      {
+                        id: "target:default",
+                        icon: "monitor",
+                        label: "Wallpaper run target",
+                        on: true,
+                      },
+                    ]
+                  : []),
                 ...(p.project.app.document?.form === f.id
                   ? [{ id: "document", icon: "file-text", label: "Document form", on: true }]
                   : []),
@@ -4285,6 +4325,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     })
     .onRowToggle((id, toggle, on) => {
       if (toggle === "startup" && on) setStartup(id);
+      if (toggle.startsWith("target:") && !locked.get())
+        opts.onRunEntry(toggle === "target:default" ? null : toggle.slice("target:".length));
       if (toggle === "document") project.openPreferences();
     })
     .onKeys(({ key, preventDefault }) => {
@@ -4443,7 +4485,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ]),
           )
           .bindEnabled(computed(() => !locked.get())),
-        explorerTool("delete", "Remove", () => {
+        explorerTool("minus", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
         }).bindEnabled(computed(() => !(running.get() || !isUnit(pickedUnit())))),

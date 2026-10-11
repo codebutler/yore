@@ -3,6 +3,13 @@ project:
   name: Shelf
   description: "Packages and synced folders from Wren: Packages.install/remove, Sync.shares, an invite."
   startup: f_1
+  app:
+    entries:
+      - id: shelf
+        label: Shelf
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

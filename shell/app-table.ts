@@ -15,6 +15,7 @@
 // (file-opener's type → app) walk it in this order.
 
 import type { AppManifest } from "../sdk/system/apps.ts";
+import { builtInApp } from "./built-in-apps.ts";
 import { manifest as surfManifest } from "../apps/surf/manifest.ts";
 import { manifest as spinManifest } from "../apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
@@ -80,9 +81,9 @@ import { manifest as tipsManifest } from "../apps/tips/manifest.ts";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
-  wallpaperManifest as snakeManifest,
-  appManifest as snakeAppManifest,
-} from "../apps/snake/manifest.ts";
+  wallpaperManifest as serpentManifest,
+  appManifest as serpentAppManifest,
+} from "../apps/serpent/manifest.ts";
 import {
   wallpaperManifest as arkanoidManifest,
   appManifest as arkanoidAppManifest,
@@ -173,21 +174,20 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   reversi: reversiManifest,
   retro: retroManifest,
 
-  // Games-as-wallpapers — interactive full-screen takeover. Same
-  // launch semantics as ambient wallpapers (start/stop, mutually
-  // exclusive). Each has a windowed twin below ('<name>-app') that
+  // Games-as-wallpapers — interactive desktop toys. Same launch semantics
+  // as ambient wallpapers (start/stop, mutually exclusive). Each has a
+  // windowed twin below ('<name>-app') that
   // runs the same game logic inside a yore-window.
-  snake: snakeManifest,
+  serpent: builtInApp("serpent", serpentManifest),
   arkanoid: arkanoidManifest,
   chomp: chompManifest,
   invaders: invadersManifest,
   mines: minesManifest,
   walls: wallsManifest,
 
-  // Toys-as-apps — same game logic, windowed. category:'game-beta'
-  // places them in /Apps/Games/Beta alongside the other
-  // homegrown games (the wasm ports of real games stay in /Apps/Games).
-  "snake-app": snakeAppManifest,
+  // Toys-as-apps — same game logic, windowed. Most use category:'game-beta'
+  // in /Apps/Games/Beta; Serpent's hidden entry is available through serpent:.
+  "serpent-app": builtInApp("serpent-app", serpentAppManifest),
   "arkanoid-app": arkanoidAppManifest,
   "chomp-app": chompAppManifest,
   "invaders-app": invadersAppManifest,

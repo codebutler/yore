@@ -3,6 +3,13 @@ project:
   name: Bouncing Shapes
   description: ""
   startup: f_1
+  app:
+    entries:
+      - id: bouncing-shapes
+        label: Bouncing Shapes
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

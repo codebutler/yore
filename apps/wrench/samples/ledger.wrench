@@ -19,6 +19,12 @@ project:
       share: true
       exports:
         - csv
+    entries:
+      - id: ledger
+        label: Ledger
+        kind: app
+        category: app
+        startup: f_ledger
 forms:
   - id: f_ledger
     form:

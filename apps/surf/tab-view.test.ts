@@ -77,6 +77,35 @@ test("a bare web domain loads as HTTPS", async () => {
   view.dispose();
 });
 
+test("history lists a tab's pages and selecting an entry uses engine session navigation", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root");
+  view.setShown(true);
+  for (const path of ["one", "two", "three"]) {
+    await view.navigate(`https://example.test/${path}`);
+  }
+  expect(view.history.get()).toEqual({
+    entries: ["one", "two", "three"].map((path) => ({ url: `https://example.test/${path}` })),
+    currentIndex: 2,
+  });
+  await view.goToHistory(0);
+  expect(view.history.get().currentIndex).toBe(0);
+  expect(view.currentUrl()).toBe("https://example.test/one");
+  expect(
+    renderer.commands.filter(
+      (command) => command.type === "engine-surface" && command.action.type === "back",
+    ),
+  ).toHaveLength(2);
+  await view.goToHistory(2);
+  expect(view.history.get().currentIndex).toBe(2);
+  expect(
+    renderer.commands.filter(
+      (command) => command.type === "engine-surface" && command.action.type === "forward",
+    ),
+  ).toHaveLength(2);
+  view.dispose();
+});
+
 test("Gecko location updates preserve the peer key separately from the friendly address", async () => {
   const { view, renderer } = tab();
   view.pane.mount(renderer, "root");

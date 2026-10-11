@@ -185,7 +185,7 @@ describe("shared widget defaults", () => {
       enabled: false,
       directIconChild: true,
     });
-    expect(disabledIcon.paint.background).toEqual({ token: "button" });
+    expect(disabledIcon.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
     expect(disabledIcon.paint.linearGradient).toBeUndefined();
     expect(disabledIcon.paint.border).toEqual(paint.border);
     expect(disabledIcon.paint).toMatchObject({

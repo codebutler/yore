@@ -21,6 +21,23 @@
     <content type="text/markdown" src="2026-10-11-wrench-properties-need-room.md"/>
   </entry>
   <entry>
+    <title>Signing the Web Form</title>
+    <id>2026-10-11-signing-the-web-form</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-signing-the-web-form.md"/>
+    <published>2026-10-11T15:20:56Z</published>
+    <updated>2026-10-11T15:20:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="web"/>
+    <category term="identity"/>
+    <category term="cryptography"/>
+    <category term="buzz"/>
+    <category term="mail"/>
+    <summary>Yore web forms now carry a verifiable sender identity, and Surf, Buzz, and Mail share an inspector for durable signed proofs.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-signing-the-web-form.md"/>
+  </entry>
+  <entry>
     <title>Choosing a binding before writing an expression</title>
     <id>2026-10-11-wrench-binding-picker</id>
     <link rel="alternate" type="text/markdown" href="2026-10-11-wrench-binding-picker.md"/>

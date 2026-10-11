@@ -3,6 +3,7 @@ import { ManualUiScheduler } from "../ui-scheduler.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
@@ -43,6 +44,7 @@ function fixture(
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
+  const iconReads: Promise<Uint8Array>[] = [];
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -52,9 +54,19 @@ function fixture(
     clock,
     scale: 1,
     assets: {
-      read: async (path) => {
-        if (path === "bad") throw new Error("missing");
-        return bytes;
+      read: (path) => {
+        if (path === "bad") return Promise.reject(new Error("missing"));
+        if (path.startsWith("img/icons/")) {
+          const pending = readFile(fileURLToPath(new URL(`../../../${path}`, import.meta.url)));
+          iconReads.push(pending);
+          return pending;
+        }
+        return Promise.resolve(bytes);
+      },
+      rasterizeSvg: async () => {
+        const data = new Uint8ClampedArray(32 * 32 * 4);
+        for (let y = 2; y < 8; y++) for (let x = 3; x < 13; x++) data[(y * 32 + x) * 4 + 3] = 255;
+        return { width: 32, height: 32, data };
       },
     },
     invalidate: () => {
@@ -80,6 +92,7 @@ function fixture(
     renderer,
     mounted,
     invalidations: () => invalidations,
+    iconsReady: () => Promise.all(iconReads),
     frame() {
       renderer.draw(tree);
       const shot = surface.makeImageSnapshot();
@@ -319,11 +332,13 @@ test("shared badge chrome covers raster content in both themes", async () => {
   }
 });
 
-test("syncing glyph follows the host clock and releases animation state", () => {
+test("syncing glyph follows the host clock and releases animation state", async () => {
   const clock = new ManualUiScheduler();
   const glyph = new Icon(null, { box: 28, icon: 24, isSyncing: true });
   const host = fixture(glyph, "light", 32, clock);
   try {
+    host.frame();
+    await host.iconsReady();
     const initial = host.frame();
     expect(host.tree.painter.animating).toBe(true);
     clock.advance(300);

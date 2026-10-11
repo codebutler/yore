@@ -108,6 +108,7 @@ import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
+import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
 import {
@@ -658,6 +659,7 @@ function applySurfaceStyles(attachment: Attachment): void {
     ...sheets,
     ...(!sheets.includes(rendererSheet) ? [rendererSheet] : []),
   ];
+  observeProIconCanvases(root);
 }
 
 function applyWindowBodyStyles(attachment: Attachment): void {
@@ -665,6 +667,7 @@ function applyWindowBodyStyles(attachment: Attachment): void {
   if (attachment.kind !== "window-body" || !root) return;
   const sheets = layeredBaseSheets();
   root.adoptedStyleSheets = [...sheets];
+  observeProIconCanvases(root);
 }
 
 function isWebViewMessage(value: unknown): value is WebViewMessage {

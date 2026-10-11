@@ -158,9 +158,9 @@ export class CodeEditorSurface {
       minHeight: "0",
       overflow: "auto",
       color: "rgb(var(--c-fg))",
-      background: "var(--bg-input, var(--bg-window))",
+      background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
       fontFamily: MONO_FONT_STACK,
-      fontSize: "13px",
+      fontSize: state.transparentBackground ? "12px" : "13px",
       lineHeight: "1.5",
       letterSpacing: "0",
     });
@@ -190,7 +190,7 @@ export class CodeEditorSurface {
     Object.assign(this.#input.style, {
       position: "absolute",
       width: "1px",
-      height: "20px",
+      height: state.transparentBackground ? "16px" : "20px",
       padding: "0",
       border: "0",
       opacity: "0",
@@ -420,6 +420,11 @@ export class CodeEditorSurface {
 
   update(state: CodeEditorState): void {
     this.#state = state;
+    this.#viewport.style.fontSize = state.transparentBackground ? "12px" : "13px";
+    this.#input.style.height = state.transparentBackground ? "16px" : "20px";
+    this.#viewport.style.background = state.transparentBackground
+      ? "transparent"
+      : "var(--bg-input, var(--bg-window))";
     this.#render();
   }
   refresh(): void {
@@ -1111,7 +1116,12 @@ export class CodeEditorSurface {
         (this.#state.codeActions !== null ? 16 : 0) +
         (this.#state.foldRanges !== null ? 14 : 0) +
         (this.#state.lineNumbers ? String(view.state.text.split("\n").length).length * 8 + 18 : 0);
-      this.#text.style.paddingLeft = `${14 + gutter}px`;
+      // Compact command lines use 2px above and below each line.
+      // Keep the content padding in step or even an empty prompt scrolls.
+      const commandPad = this.#state.transparentBackground ? "2px" : "3px";
+      this.#text.style.paddingTop = this.#state.commandLine ? commandPad : "12px";
+      this.#text.style.paddingBottom = this.#state.commandLine ? commandPad : "12px";
+      this.#text.style.paddingLeft = `${(this.#state.transparentBackground ? 6 : 14) + gutter}px`;
       const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
       const visible =
         !this.#state.wrap && !view.hiddenFolds.length && !view.inlayHints.length
@@ -1156,7 +1166,10 @@ export class CodeEditorSurface {
         this.#text.style.whiteSpace = this.#state.wrap ? "break-spaces" : "pre";
         this.#text.style.overflowWrap = this.#state.wrap ? "anywhere" : "normal";
         this.#text.style.wordBreak = this.#state.wrap ? "break-word" : "normal";
-        this.#text.style.width = this.#state.wrap ? "100%" : "max-content";
+        this.#text.style.width =
+          this.#state.wrap || (this.#state.commandLine && !view.state.text)
+            ? "100%"
+            : "max-content";
         const boundaries = new Set([0, view.state.text.length]);
         for (const range of syntax) {
           boundaries.add(range.start);
@@ -1243,6 +1256,13 @@ export class CodeEditorSurface {
           const placeholder = document.createElement("span");
           placeholder.textContent = this.#state.placeholder;
           placeholder.style.opacity = "0.5";
+          if (this.#state.commandLine) {
+            placeholder.style.display = "inline-block";
+            placeholder.style.overflow = "hidden";
+            placeholder.style.textOverflow = "ellipsis";
+            placeholder.style.maxWidth = "100%";
+            placeholder.style.verticalAlign = "top";
+          }
           this.#text.append(placeholder);
         }
       }
@@ -1311,7 +1331,7 @@ export class CodeEditorSurface {
         }
         this.#marks.append(element);
       };
-      for (const line of view.activeLines) {
+      for (const line of this.#state.transparentBackground ? [] : view.activeLines) {
         const first = caretAt(line.from),
           last = caretAt(line.to);
         mark(

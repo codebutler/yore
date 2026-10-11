@@ -212,6 +212,12 @@ class CodeEditor is Widget {
   // outline while focused) and is as tall as its lines, up to six.
   commandLine(on as Bool) as CodeEditor
 
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground() as CodeEditor
+
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground(on as Bool) as CodeEditor
+
   // Text shown while the document is empty; null for none.
   placeholder() as CodeEditor
 
@@ -519,8 +525,7 @@ class Console is Box {
   // Puts the keyboard in the prompt.
   focusPrompt() as Console
 
-  // Marks the prompt as continuing an unfinished entry (it shows … instead of
-  // >).
+  // Marks the prompt as continuing an unfinished entry.
   continuation(value as Bool) as Console
 
   // Empties the transcript.

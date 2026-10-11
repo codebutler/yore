@@ -1,0 +1,69 @@
+sdk/gui/internal/widgets/console.ts
+  s_7c9b2be652dd6e::t_a8d3829cc3a359 86,155,157,165-166,169-172,281,283-284
+  s_7c9b2be652dd6e::t_fb76946ffa3325 148
+  s_7c9b2be652dd6e::t_1bd71911637837 156,160,167-168
+  s_7c9b2be652dd6e::t_b2381f176ffa05 9-15,17
+  s_7c9b2be652dd6e::t_eaf70b49007384 146
+  s_7c9b2be652dd6e::t_c088f0a1662b69 149
+apps/wrench/view.ts
+  s_7c9b2be652dd6e::t_82f0fb9f160540 3902
+sdk/wren/generated/gui/content/Console.ts
+  s_7c9b2be652dd6e::t_fc5dfc3c5404fd 108
+sdk/platform/renderer/skia-editor.ts
+  s_7c9b2be652dd6e::t_f3ffefede94a0c 159,1186
+docs/wren/declarations/gui/content.wren
+  s_7c9b2be652dd6e::t_fc5dfc3c5404fd 528
+  s_7c9b2be652dd6e::t_980d6ef4c07ccc 215-220
+docs/wren/SIGNATURES.md
+  s_7c9b2be652dd6e::t_fc5dfc3c5404fd 330
+  s_7c9b2be652dd6e::t_980d6ef4c07ccc 249-250
+sdk/platform/renderer/skia-painter.ts
+  s_7c9b2be652dd6e::t_e444adee2f2932 1108-1109
+  s_7c9b2be652dd6e::t_f3ffefede94a0c 1113-1114
+sdk/wren/generated/gui/content/host.ts
+  s_7c9b2be652dd6e::t_980d6ef4c07ccc 47-49
+sdk/platform/renderer/dom/code-editor.ts
+  s_7c9b2be652dd6e::t_b4aa24028acc95 193,424
+  s_7c9b2be652dd6e::t_98e67cbde64913 1119
+  s_7c9b2be652dd6e::t_bbb4919b9e5d06 1170-1172
+  s_7c9b2be652dd6e::t_7b544359588567 1334
+  s_7c9b2be652dd6e::t_d65bb7d5dd02bb 1260,1263-1264
+  s_7c9b2be652dd6e::t_950af772de9964 161,425-427
+  s_7c9b2be652dd6e::t_e444adee2f2932 163,423,1121-1124
+  s_7c9b2be652dd6e::t_967af65a1ff39e 1169,1259,1261-1262,1265
+  s_7c9b2be652dd6e::t_e7f93091bbd8e0 1120
+sdk/gui/internal/widgets/code-editor.ts
+  s_7c9b2be652dd6e::t_1bd71911637837 44
+  s_7c9b2be652dd6e::t_950af772de9964 87,216
+  s_7c9b2be652dd6e::t_e444adee2f2932 43,140-144,150-155
+  s_7c9b2be652dd6e::t_fb76946ffa3325 214-215
+  s_e226a9249226dc::t_2835634d4d5608 217-218
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_7c9b2be652dd6e::t_980d6ef4c07ccc 57-62
+sdk/platform/renderer/code-editor-contract.ts
+  s_7c9b2be652dd6e::t_950af772de9964 397-398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5bfc0c0750969f3340e195f54197d8f134f07c82",
+  "prompts": {},
+  "sessions": {
+    "s_7c9b2be652dd6e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b3c-4a64-71f0-ad19-7786fec8d981",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e226a9249226dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b4e-0dc0-7982-af13-a5b354194535",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

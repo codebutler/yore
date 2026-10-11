@@ -16,7 +16,7 @@ import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { isNarrowViewport } from "./responsive.ts";
-import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { fxEnabled } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
@@ -47,7 +47,7 @@ export const startMenuDependencies = {
   getIdentity,
   isNarrowViewport,
   prefersReducedMotion,
-  cyberFx,
+  menuBlink: () => fxEnabled("menuBlink"),
   controlBounds,
   scheduleFrame,
   onStartMenuCloseRequest,

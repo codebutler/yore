@@ -22,6 +22,11 @@ export const Appearance = defineService("Appearance", {
       t.list(t.enum(["fade", "burn", "dust", "wipe"])),
       "The close effects a window can play (`fade` is the plain close).",
     ),
+    openEffects: method(
+      {},
+      t.list(t.enum(["fade", "interlace"])),
+      "The effects a window can play as it opens.",
+    ),
     effectsAvailable: method(
       {},
       t.bool,
@@ -40,20 +45,51 @@ export const Appearance = defineService("Appearance", {
     closeEffect: method(
       {},
       t.enum(["fade", "burn", "dust", "wipe"]),
-      "Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade — as does everyone else, since fade is the default now (wipe while Cyber FX is on).",
+      "Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade. The old Cyber FX setting supplies wipe as the initial choice until a close effect is selected.",
+    ),
+    openEffect: method(
+      {},
+      t.enum(["fade", "interlace"]),
+      "Which effect plays as a window opens: a plain fade or interlaced bands.",
     ),
     fxEnabled: method(
-      { name: t.enum(["wobbly", "genie", "cyber", "cyberSounds"]) },
+      {
+        name: t.enum([
+          "wobbly",
+          "genie",
+          "scanlines",
+          "sweep",
+          "bootReadout",
+          "menuBlink",
+          "uiSounds",
+        ]),
+      },
       t.bool,
-      'Stored `"1"`/`"0"` wins; anything else is the effect\'s default. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.',
+      'Stored `"1"`/`"0"` wins; otherwise an old Cyber FX choice or the effect\'s default applies. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.',
     ),
     setCloseEffect: method(
       { style: t.enum(["fade", "burn", "dust", "wipe"]) },
       t.enum(["fade", "burn", "dust", "wipe"]),
       "Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.",
     ),
+    setOpenEffect: method(
+      { style: t.enum(["fade", "interlace"]) },
+      t.enum(["fade", "interlace"]),
+      "Chooses the window opening effect (remembered); an unknown one becomes fade.",
+    ),
     setFxEnabled: method(
-      { name: t.enum(["wobbly", "genie", "cyber", "cyberSounds"]), on: t.bool },
+      {
+        name: t.enum([
+          "wobbly",
+          "genie",
+          "scanlines",
+          "sweep",
+          "bootReadout",
+          "menuBlink",
+          "uiSounds",
+        ]),
+        on: t.bool,
+      },
       t.bool,
       "Turns the effect `name` on or off (remembered); it answers the setting it stored.",
     ),

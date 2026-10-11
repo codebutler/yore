@@ -1,6 +1,6 @@
 // Appearance settings a program may read or change: the accent colour, the
-// desktop effects (wobbly windows, genie, Cyber FX and its sounds), the close
-// effect, snap-to-grid, a collaborator's cursor colour, and the pointer's
+// desktop effects (wobbly windows, genie, ambience and sounds), the opening
+// and closing effects, snap-to-grid, a collaborator's cursor colour, and the pointer's
 // position. Settings ▸ Appearance is the panel over the same calls; Wren's
 // Appearance is generated from this file. Implementation lives under
 // appearance/internal/ (and the snap preference under windows/internal/).
@@ -34,18 +34,25 @@
  */
 
 import { ACCENT_SWATCHES, type AccentId } from "./appearance/internal/accent-prefs.ts";
-import { CLOSE_EFFECTS, type CloseEffect } from "./appearance/internal/window-effects.ts";
+import {
+  CLOSE_EFFECTS,
+  OPEN_EFFECTS,
+  type CloseEffect,
+  type OpenEffect,
+} from "./appearance/internal/window-effects.ts";
 import { windowEffects } from "../platform/renderer/window-effects.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
 export { cursorPosition, type CursorPosition } from "./appearance/internal/cursor.ts";
 export {
   closeEffect,
+  openEffect,
   fxEnabled,
   setCloseEffect,
+  setOpenEffect,
   setFxEnabled,
 } from "./appearance/internal/window-effects.ts";
-export type { CloseEffect, FxName } from "./appearance/internal/window-effects.ts";
+export type { CloseEffect, OpenEffect, FxName } from "./appearance/internal/window-effects.ts";
 export { accentId, setAccent } from "./appearance/internal/accent-prefs.ts";
 export type { AccentId } from "./appearance/internal/accent-prefs.ts";
 export { snapEnabled, setSnapEnabled } from "./windows/internal/window-snap-prefs.ts";
@@ -74,6 +81,11 @@ export function accentSwatches(): AccentSwatch[] {
 /** The close effects a window can play (`fade` is the plain close). */
 export function closeEffects(): CloseEffect[] {
   return [...CLOSE_EFFECTS];
+}
+
+/** The effects a window can play as it opens. */
+export function openEffects(): OpenEffect[] {
+  return [...OPEN_EFFECTS];
 }
 
 /** Whether the window effects can play on this desktop (they need windows drawn as textures). */

@@ -38,7 +38,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     findPinByTarget: async () => null,
     isNarrowViewport: () => false,
     prefersReducedMotion: () => false,
-    cyberFx: () => true,
+    menuBlink: () => true,
     controlBounds: () => null,
     scheduleFrame: (callback) => host.scheduler.frame(callback),
     onStartMenuCloseRequest: () => () => {},

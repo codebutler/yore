@@ -10,7 +10,7 @@ import {
   TOPIC_WINDOW_REVEALED,
 } from "../../sdk/system/windows.ts";
 import { TOPIC_START_MENU_OPENED } from "../taskbar/start-menu.ts";
-import { cyberSounds } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { fxEnabled } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { CUES, type CueKind } from "./cues.ts";
 import { acceptCue, createThrottle } from "./throttle.ts";
 
@@ -24,7 +24,7 @@ export function installCyberSounds(openCuesReady: () => boolean = () => true): (
     // Gate before priming and before the throttle. A cue dropped for a
     // missing gesture, or an open cue still inside the boot reveal, must
     // not consume the 80 ms window.
-    if (!cyberSounds()) return;
+    if (!fxEnabled("uiSounds")) return;
     if (kind === "open" && !openCuesReady()) return;
     if (!acceptCue(kind, { enabled: true, openReady: true, primed: primeAudioForGesture() }, allow))
       return;

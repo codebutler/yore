@@ -3,7 +3,10 @@
 // the prefs and drives renderer-owned realizations.
 import { screenAmbienceAvailable, setScreenAmbience } from "../../sdk/platform/screen-ambience.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
-import { cyberFx, TOPIC_FX_CHANGED } from "../../sdk/system/appearance/internal/window-effects.ts";
+import {
+  fxEnabled,
+  TOPIC_FX_CHANGED,
+} from "../../sdk/system/appearance/internal/window-effects.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { installCyberSounds } from "./sounds.ts";
 
@@ -12,16 +15,18 @@ export function applyCyberFx(): void {
   // The Skia hosts have no ambience overlay yet; the rest of Cyber FX
   // (sounds, the boot readout) does not depend on it.
   if (!screenAmbienceAvailable()) return;
-  const on = cyberFx();
-  setScreenAmbience({ scanlines: on, sweep: on && !prefersReducedMotion() });
+  setScreenAmbience({
+    scanlines: fxEnabled("scanlines"),
+    sweep: fxEnabled("sweep") && !prefersReducedMotion(),
+  });
 }
 
-/** Overlay on as early as the taskbar exists; it follows the Cyber FX
- *  setting from then on, whoever changes it (the panel or a program). */
+/** Overlay on as early as the taskbar exists; it follows the scanline and
+ *  sweep settings from then on, whoever changes them. */
 export function installCyberFx(): () => void {
   applyCyberFx();
   return busOn<{ name: string }>(TOPIC_FX_CHANGED, ({ name }) => {
-    if (name === "cyber") applyCyberFx();
+    if (name === "scanlines" || name === "sweep") applyCyberFx();
   });
 }
 

@@ -10,13 +10,10 @@
 //     yoreFx.set("wobbly", true)    // persists across reloads
 //     yoreFx.get("genie")           // → true
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust" | "wipe"
-//     yoreFx.list()                 // → { wobbly, genie, cyber, cyberSounds, close }
-//     yoreFx.cyber()                // → Cyber FX master (yore.fx.cyber)
+//     yoreFx.setOpen("interlace")   // "fade" | "interlace"
 //
-// Cyber FX (`yore.fx.cyber`, default off) is the 2advanced-style ambient
-// layer — scanlines, boot readout, transitions, UI sounds. Unlike the
-// Compiz extras most of it works in plain DOM. `yore.fx.cyberSounds`
-// (default on) gates its sound scheme and only counts while the master is on.
+// The ambient effects work independently, including in plain DOM. An old
+// Cyber FX preference supplies their initial values until each is changed.
 //
 // The desktop cube (virtual-desktop switch) has no toggle — it always plays
 // when the browser supports the permanent hosts (`hostsEnabled()`), same as
@@ -25,7 +22,7 @@
 //
 // The close effect is a CHOICE, not a toggle — fade, burn, dust and wipe are
 // mutually exclusive looks for the same moment — so it has its own key. With
-// no stored choice, Cyber FX makes the default wipe. Kept DOM-light
+// no stored choice, the old Cyber FX preference makes the default wipe. Kept DOM-light
 // so it imports clean under `bun test`.
 
 import { setDevHook } from "../../../platform/dev-hooks.ts";
@@ -33,30 +30,51 @@ import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.t
 import type { WindowCloseEffect } from "../../../platform/renderer/window-effects-contract.ts";
 import { emit } from "../../bus.ts";
 
-/** Emitted with `{ name, on }` after an effect is switched (Cyber FX follows it). */
+/** Emitted with `{ name, on }` after an effect is switched. */
 export const TOPIC_FX_CHANGED = "yore.appearance.fx";
 
-export type FxName = "wobbly" | "genie" | "cyber" | "cyberSounds";
+export type FxName =
+  | "wobbly"
+  | "genie"
+  | "scanlines"
+  | "sweep"
+  | "bootReadout"
+  | "menuBlink"
+  | "uiSounds";
 export type CloseEffect = WindowCloseEffect;
+export type OpenEffect = "fade" | "interlace";
 
 const KEY_PREFIX = "yore.fx.";
-const NAMES: FxName[] = ["wobbly", "genie", "cyber", "cyberSounds"];
+const NAMES: FxName[] = [
+  "wobbly",
+  "genie",
+  "scanlines",
+  "sweep",
+  "bootReadout",
+  "menuBlink",
+  "uiSounds",
+];
 const DEFAULTS: Record<FxName, boolean> = {
   wobbly: false,
   genie: true,
-  cyber: false,
-  cyberSounds: true,
+  scanlines: false,
+  sweep: false,
+  bootReadout: false,
+  menuBlink: false,
+  uiSounds: false,
 };
 
 const CLOSE_KEY = "yore.fx.close";
+const OPEN_KEY = "yore.fx.open";
+const LEGACY_CYBER_KEY = "yore.fx.cyber";
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */
 const LEGACY_BURN_KEY = "yore.fx.burn";
 export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust", "wipe"];
 const DEFAULT_CLOSE: CloseEffect = "fade";
 
 /**
- * Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from
- * storage each time (like `closeEffect`) so the panel, the console and
+ * Stored `"1"`/`"0"` wins; otherwise an old Cyber FX choice or the effect's
+ * default applies. Read from storage each time (like `closeEffect`) so the panel, the console and
  * another tab always agree — the reads happen at gesture starts, not per
  * frame.
  */
@@ -64,6 +82,14 @@ export function fxEnabled(name: FxName): boolean {
   const raw = readLocalStorage(KEY_PREFIX + name);
   if (raw === "1") return true;
   if (raw === "0") return false;
+  if (name === "uiSounds") {
+    const oldSounds = readLocalStorage("yore.fx.cyberSounds");
+    if (oldSounds === "0") return false;
+  }
+  if (name !== "wobbly" && name !== "genie") {
+    const oldCyber = readLocalStorage(LEGACY_CYBER_KEY);
+    if (oldCyber === "1") return true;
+  }
   return DEFAULTS[name];
 }
 
@@ -75,14 +101,20 @@ export function setFxEnabled(name: FxName, on: boolean): boolean {
   return v;
 }
 
-/** The Cyber FX master switch (scanlines, boot readout, transitions). */
-export function cyberFx(): boolean {
-  return fxEnabled("cyber");
+export const OPEN_EFFECTS: readonly OpenEffect[] = ["fade", "interlace"];
+
+/** Which effect plays as a window opens: a plain fade or interlaced bands. */
+export function openEffect(): OpenEffect {
+  const raw = readLocalStorage(OPEN_KEY);
+  if (raw === "fade" || raw === "interlace") return raw;
+  return readLocalStorage(LEGACY_CYBER_KEY) === "1" ? "interlace" : "fade";
 }
 
-/** UI sounds play only while the master is on. */
-export function cyberSounds(): boolean {
-  return cyberFx() && fxEnabled("cyberSounds");
+/** Chooses the window opening effect (remembered); an unknown one becomes fade. */
+export function setOpenEffect(style: OpenEffect): OpenEffect {
+  const value = OPEN_EFFECTS.includes(style) ? style : "fade";
+  writeLocalStorage(OPEN_KEY, value);
+  return value;
 }
 
 function isCloseEffect(v: unknown): v is CloseEffect {
@@ -94,14 +126,14 @@ function isCloseEffect(v: unknown): v is CloseEffect {
  * Reads storage each time (a close is rare and the read is trivial) so the
  * panel, the console and another tab always agree. Migrates the old
  * `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one
- * who had switched it off gets the plain fade — as does everyone else, since
- * fade is the default now (wipe while Cyber FX is on).
+ * who had switched it off gets the plain fade. The old Cyber FX setting
+ * supplies wipe as the initial choice until a close effect is selected.
  */
 export function closeEffect(): CloseEffect {
   const raw = readLocalStorage(CLOSE_KEY);
   if (isCloseEffect(raw)) return raw;
   if (readLocalStorage(LEGACY_BURN_KEY) === "1") return "burn";
-  return cyberFx() ? "wipe" : DEFAULT_CLOSE;
+  return readLocalStorage(LEGACY_CYBER_KEY) === "1" ? "wipe" : DEFAULT_CLOSE;
 }
 
 /** Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`. */
@@ -111,9 +143,10 @@ export function setCloseEffect(style: CloseEffect): CloseEffect {
   return v;
 }
 
-export function fxList(): Record<FxName, boolean> & { close: CloseEffect } {
-  const out = {} as Record<FxName, boolean> & { close: CloseEffect };
+export function fxList(): Record<FxName, boolean> & { open: OpenEffect; close: CloseEffect } {
+  const out = {} as Record<FxName, boolean> & { open: OpenEffect; close: CloseEffect };
   for (const n of NAMES) out[n] = fxEnabled(n);
+  out.open = openEffect();
   out.close = closeEffect();
   return out;
 }
@@ -121,8 +154,9 @@ export function fxList(): Record<FxName, boolean> & { close: CloseEffect } {
 setDevHook("yoreFx", {
   get: fxEnabled,
   set: setFxEnabled,
+  open: openEffect,
+  setOpen: setOpenEffect,
   close: closeEffect,
   setClose: setCloseEffect,
   list: fxList,
-  cyber: cyberFx,
 });

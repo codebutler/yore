@@ -99,7 +99,7 @@ export function desktopSessionFixture(
       getIdentity: async () => ({}),
       isNarrowViewport,
       prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
-      cyberFx: () => false,
+      menuBlink: () => false,
       controlBounds: (id) => {
         const find = (node: WidgetNode): WidgetNode | undefined =>
           node.state.content.elementId === id ? node : node.childNodes.map(find).find(Boolean);

@@ -35,7 +35,7 @@ export function showWindowGroup(
 
 /**
  * The arrival animation — the close fade's tilt in reverse, or the
- * interlaced bands while Cyber FX is on — for windows that just became
+ * interlaced bands when selected in Appearance — for windows that just became
  * visible (a fresh mount, or a re-show). Under hosts the effects host plays
  * it from a snapshot; elsewhere the frame's own `.fade-in` transition
  * already draws the plain arrival, so this is a no-op.

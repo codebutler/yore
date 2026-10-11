@@ -11,15 +11,19 @@ and window placement.
 
 ## Window effects
 
-Compiz-style extras that warp live window textures. They need html-in-canvas
+Wobbly windows, Genie minimize, and close effects need html-in-canvas
 (Canvas2D `drawElementImage` / nested `layoutsubtree` canvases). When the
-browser doesn’t support that, the toggles are disabled.
+browser doesn’t support that, those controls are disabled.
 
 - **Wobbly windows** — jelly mesh while dragging or resizing (off by default).
+- **On open** — **Fade** or **Interlace**.
 - **On close** — what happens to a window as it closes: **Fade** (the plain
-  fade-out, the default), **Burn** (fire dissolve), or **Dust** (it crumbles
-  to dust that blows away).
+  fade-out, the default), **Burn** (fire dissolve), **Dust** (it crumbles
+  to dust that blows away), or **Wipe**.
 - **Genie minimize** — warp to/from the taskbar (and sheet dialogs).
+- **Scanlines**, **Screen sweep**, **Boot readout**, **Start menu blink**, and
+  **UI sounds** can each be switched independently. These controls work even
+  when the browser cannot draw window textures.
 
 Virtual-desktop switches always play the 3D desktop cube when the browser
 supports html-in-canvas — there's no toggle for it.

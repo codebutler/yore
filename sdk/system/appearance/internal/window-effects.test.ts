@@ -18,8 +18,9 @@ const {
   closeEffect,
   setCloseEffect,
   CLOSE_EFFECTS,
-  cyberFx,
-  cyberSounds,
+  openEffect,
+  setOpenEffect,
+  OPEN_EFFECTS,
 } = await import("./window-effects.ts");
 
 describe("window-effects/prefs", () => {
@@ -109,25 +110,52 @@ describe("window-effects/prefs close effect", () => {
   });
 });
 
-describe("window-effects/prefs cyber", () => {
+describe("window-effects/prefs independent effects", () => {
   beforeEach(() => memStore.clear());
 
-  test("cyber defaults off, cyberSounds on", () => {
-    expect(cyberFx()).toBe(false);
-    expect(fxEnabled("cyberSounds")).toBe(true);
+  test("ambient effects default off and can be set independently", () => {
+    expect(fxEnabled("scanlines")).toBe(false);
+    expect(fxEnabled("sweep")).toBe(false);
+    expect(fxEnabled("uiSounds")).toBe(false);
+    setFxEnabled("scanlines", true);
+    expect(fxEnabled("scanlines")).toBe(true);
+    expect(fxEnabled("sweep")).toBe(false);
   });
 
-  test("cyberSounds requires the master", () => {
-    expect(cyberSounds()).toBe(false);
-    setFxEnabled("cyber", true);
-    expect(cyberSounds()).toBe(true);
-    setFxEnabled("cyberSounds", false);
-    expect(cyberSounds()).toBe(false);
+  test("open effect has its own picker and persists", () => {
+    expect(OPEN_EFFECTS).toEqual(["fade", "interlace"]);
+    expect(openEffect()).toBe("fade");
+    setOpenEffect("interlace");
+    expect(openEffect()).toBe("interlace");
+    expect(closeEffect()).toBe("fade");
   });
 
-  test("fxList reports both", () => {
+  test("an old Cyber FX choice seeds each preference without coupling them", () => {
+    memStore.set("yore.fx.cyber", "1");
+    expect(openEffect()).toBe("interlace");
+    expect(fxEnabled("scanlines")).toBe(true);
+    expect(fxEnabled("bootReadout")).toBe(true);
+    expect(fxEnabled("uiSounds")).toBe(true);
+    setFxEnabled("scanlines", false);
+    setOpenEffect("fade");
+    expect(fxEnabled("scanlines")).toBe(false);
+    expect(fxEnabled("sweep")).toBe(true);
+    expect(openEffect()).toBe("fade");
+    expect(closeEffect()).toBe("wipe");
+  });
+
+  test("old sound choice survives migration", () => {
+    memStore.set("yore.fx.cyber", "1");
+    memStore.set("yore.fx.cyberSounds", "0");
+    expect(fxEnabled("uiSounds")).toBe(false);
+    setFxEnabled("uiSounds", true);
+    expect(fxEnabled("uiSounds")).toBe(true);
+  });
+
+  test("fxList reports independent effects", () => {
     const list = fxList();
-    expect(list.cyber).toBe(false);
-    expect(list.cyberSounds).toBe(true);
+    expect(list.scanlines).toBe(false);
+    expect(list.uiSounds).toBe(false);
+    expect(list.open).toBe("fade");
   });
 });

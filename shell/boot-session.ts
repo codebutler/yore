@@ -41,7 +41,7 @@ import {
   type BootCurtain,
 } from "../sdk/platform/boot-presentation.ts";
 import { bootFloorRemaining, phaseFraction, phaseLabel, type BootPhaseId } from "./boot-readout.ts";
-import { cyberFx } from "../sdk/system/appearance/internal/window-effects.ts";
+import { fxEnabled } from "../sdk/system/appearance/internal/window-effects.ts";
 import { prefersReducedMotion } from "../sdk/platform/preferences.ts";
 import {
   readLocalStorage,
@@ -96,7 +96,7 @@ function clearLoggedOut() {
 // the bootstrap so the desktop builds behind it with no flash.
 export function mountBootCurtain() {
   bootCurtain = mountBootCurtainSurface();
-  if (cyberFx()) {
+  if (fxEnabled("bootReadout")) {
     readoutActive = true;
     setBootCurtainReadout(bootCurtain, { label: "STANDING BY", fraction: 0 });
   }

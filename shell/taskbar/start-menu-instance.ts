@@ -101,7 +101,7 @@ export interface StartMenuDependencies {
   findPinByTarget: typeof findPinByTarget;
   isNarrowViewport: () => boolean;
   prefersReducedMotion: () => boolean;
-  cyberFx: () => boolean;
+  menuBlink: () => boolean;
   controlBounds: (
     id: string,
   ) => { left: number; top: number; right: number; bottom: number } | null;
@@ -136,7 +136,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     findPinByTarget,
     isNarrowViewport,
     prefersReducedMotion,
-    cyberFx,
+    menuBlink,
     controlBounds,
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
@@ -206,7 +206,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     };
   }
 
-  /** Emitted each time the Start menu opens (Cyber FX plays its click on it). */
+  /** Emitted each time the Start menu opens (the optional UI sound plays its click on it). */
 
   let disposed = false;
   const surfaces = new Set<StartMenuSurface>();
@@ -1024,7 +1024,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
     outsideOff = wireOutside(surface);
     surface.enter(rootSlideTransform(), 180);
-    if (cyberFx() && !prefersReducedMotion()) {
+    if (menuBlink() && !prefersReducedMotion()) {
       // CRT "power-on" blink as the slide lands. The slide transitions
       // transform only, so these opacity steps are instant, not faded.
       delay(() => {

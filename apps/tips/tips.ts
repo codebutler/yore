@@ -45,7 +45,6 @@ export const TIPS = [
   "Read the story behind the desktop. Beacon includes Yore’s Development Blog. Search it for an app or feature to find the story of how it was made.",
   "Ask Butler to lend a hand. Butler can answer questions and control apps. Try asking it to open something; its settings also let you turn proactive tips on or off.",
   "Give your windows some personality. Settings → Appearance offers accent colors, wobbly windows, and close effects such as Burn and Dust. Available effects depend on your platform.",
-  "A pet that waits for you. Tama runs the original Tamagotchi program. Its state saves automatically, and closing the app pauses your pet’s time until you return.",
   "Revisit the Flash web. Flash has a searchable catalog of preserved games. You can also open your own .swf files straight from Filer.",
   "Travel through map editions. Atlas’s edition menu offers road maps from 1992, 2000, and 2006. Install an edition once, then explore it offline.",
   "Follow a word down a rabbit hole. In Omnia, double-click a word in an article to look it up in the dictionary. Once its reference disc is installed, you can explore offline.",

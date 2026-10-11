@@ -16,18 +16,18 @@ function anchor(left: number, width: number, lifecycle = "mounted"): Widget {
 const win = () => ({}) as Window;
 
 test("a window minimizes to its task button, else its tray icon, else nowhere", () => {
-  const egg = win();
-  expect(minimizeAnchorRect(egg)).toBeNull();
-  setWindowTrayAnchor(egg, "egg");
-  expect(minimizeAnchorRect(egg)).toBeNull();
-  const releaseTray = publishTrayAnchor("egg", anchor(900, 18));
-  expect(minimizeAnchorRect(egg)).toEqual({ left: 900, top: 700, width: 18, height: 28 });
-  const releaseButton = publishWindowAnchor(egg, anchor(40, 160));
-  expect(minimizeAnchorRect(egg)?.left).toBe(40);
+  const trayWindow = win();
+  expect(minimizeAnchorRect(trayWindow)).toBeNull();
+  setWindowTrayAnchor(trayWindow, "tray-app");
+  expect(minimizeAnchorRect(trayWindow)).toBeNull();
+  const releaseTray = publishTrayAnchor("tray-app", anchor(900, 18));
+  expect(minimizeAnchorRect(trayWindow)).toEqual({ left: 900, top: 700, width: 18, height: 28 });
+  const releaseButton = publishWindowAnchor(trayWindow, anchor(40, 160));
+  expect(minimizeAnchorRect(trayWindow)?.left).toBe(40);
   releaseButton();
-  expect(minimizeAnchorRect(egg)?.left).toBe(900);
+  expect(minimizeAnchorRect(trayWindow)?.left).toBe(900);
   releaseTray();
-  expect(minimizeAnchorRect(egg)).toBeNull();
+  expect(minimizeAnchorRect(trayWindow)).toBeNull();
 });
 
 test("a collapsed or unmounted anchor is passed over, and a stale release changes nothing", () => {

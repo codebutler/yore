@@ -277,11 +277,6 @@ export const SKIA_RECIPE_DISPOSITION = {
   "playing-card": "unrealized",
   "playing-card-back": "unrealized",
   "card-status": "unrealized",
-  "lcd-device-shell": "unrealized",
-  "lcd-bezel": "unrealized",
-  "lcd-glow": "unrealized",
-  "lcd-button": "unrealized",
-  "lcd-brand": "unrealized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */

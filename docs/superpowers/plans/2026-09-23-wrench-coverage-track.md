@@ -111,9 +111,9 @@ New From Template (F10), and the real app keeps its place in the registry.
 
 | Bucket | Count | Apps | Why |
 |---|---|---|---|
-| **Impossible in principle** | 18 | classicube, doom, dosbox, executor, flash, linux, machines, retro, scummvm, tama, tic80, tuxracer, wasm4, wine (wasm engines over worker + SAB bridges); terminal (WASI kernel + byte-duplex terminal); teapot (WebGL on a transferred canvas); cam (getUserMedia + segmenter); butler (in-browser LLM) | The app **is** a host for something a Wren VM cannot be. Their engine widgets are `@wren-hidden`. |
+| **Impossible in principle** | 17 | classicube, doom, dosbox, executor, flash, linux, machines, retro, scummvm, tic80, tuxracer, wasm4, wine (wasm engines over worker + SAB bridges); terminal (WASI kernel + byte-duplex terminal); teapot (WebGL on a transferred canvas); cam (getUserMedia + segmenter); butler (in-browser LLM) | The app **is** a host for something a Wren VM cannot be. Their engine widgets are `@wren-hidden`. |
 | **Out of scope by design** | 5 | wrench, scribe (VM-in-VM); filer (`category: "shell"`); installer (a passive view over a host state machine); internals (reads host-only records) | Nothing forbids them; nothing recommends them. Not counted. |
-| **In scope** | 64 | everything else: 2 feasible now (clock, reversi) + 62 blocked (65 and 63 until Chopper was removed, § 0.3) | Each is a real gap, closed by a phase below. |
+| **In scope** | 62 | everything else: 2 feasible now (clock, reversi) + 60 blocked | Each is a real gap, closed by a phase below. |
 
 ### 1.2 What a made app can and cannot be after this track
 
@@ -286,7 +286,7 @@ for `TreeNode`/`DataTableColumn`/`ConsoleEntry`).
 **Gaps:** C1 Toolbar/StatusBar · C2 SplitView/Sidebar · C3 Tabs/Segmented ·
 C4 Tree · C5 DataTable · C7 virtual lists/IconGrid · C8 HtmlView/WebView ·
 C9 CodeEditor · C11 media · C12 CardTable (pending § 5.2 #1) · C13 Console ·
-C14 LcdDevice/AssistantCharacter.
+C14 AssistantCharacter.
 
 **Design.** `@wren-control` + JSDoc on: `Toolbar` (`@wren-container flow`),
 `ToolButton`, `ToolbarSeparator`, `Spacer`, `StatusBar` (container),
@@ -296,7 +296,7 @@ C14 LcdDevice/AssistantCharacter.
 `IconGrid`+`IconGridLabel`, `HtmlView`/`HtmlDocument`, `WebView` (yore://
 and same-origin), `CodeEditor` (the language service answers `language ==
 "wren"` for free), `Console`, `MediaPlayer`/`AudioPlayer`/`VideoPlayer`,
-`LcdDevice`, `AssistantCharacter`, **`DocumentTabs` and `Link`** (Decision
+`AssistantCharacter`, **`DocumentTabs` and `Link`** (Decision
 6). `@wren-hidden` on the system-owned, IDE-class and engine widgets (the
 list in bindings plan § 8 G2). Members with synchronous-return callbacks
 (`rowClass`, `configureRow`, `canDrag`/`canDrop`) are left out pending
@@ -1082,9 +1082,9 @@ half of `apps/{snake,arkanoid,chomp,invaders,mines,walls}/` (their
 above: this is a drawing port, not just a mount repoint. Migrated (stage 3,
 the scene retirement — full list and batching below): the windowed half of
 the same 6 toy-shell twins, `apps/{asteroids,tetris}/` (toy-shell games with
-no wallpaper twin), `apps/{amp,atlas,brush,burst,cam,chopper,egg,glider,
-internals,machines,pinball,tama,usage}/`, `sdk/gui/internal/widgets/
-{drawn,picture-box,lcd-device,design-surface}.ts`, `sdk/lib/fancytext.ts`,
+no wallpaper twin), `apps/{amp,atlas,brush,burst,cam,chopper,glider,
+internals,machines,pinball,usage}/`, `sdk/gui/internal/widgets/
+{drawn,picture-box,design-surface}.ts`, `sdk/lib/fancytext.ts`,
 `shell/taskbar/tray.ts`. Deleted (end of stage 2): `sdk/system/wallpaper/
 internal/canvas-grid.ts` (and `registerLayer`/`GridDrawState` from
 `sdk/system/wallpaper.ts`'s public surface), `sdk/lib/toy-shell.ts`'s
@@ -1098,7 +1098,7 @@ types from `sdk/platform/renderer/types.ts`, `renderCanvasScene` from
 wallpapers, 4 savers, 6 toy-shell wallpaper-twin games — the corrected,
 exact set; see the ledger fix above). **Stage 3's scene retirement is a
 separate axis, not a coverage number** — it reaches apps the ledger doesn't
-count at all (`cam`, `machines`, `tama`, `internals` are "impossible in
+count at all (`cam`, `machines`, `internals` are "impossible in
 principle" / "out of scope by design" per § 1.1 and will never be
 Wrench-buildable; `asteroids`/`tetris` have no `L6` gap after the ledger fix
 in this plan). It's purely "one drawing model ships," motivated by the
@@ -1333,11 +1333,11 @@ risk — static/trivial first, continuously-animated/interactive last:
 
 **Names after G1 engines part 3a:** the scene API is no longer a Canvas
 method. It is TypeScript-only in `sdk/gui/canvas-surface.ts` — `canvasScene`,
-`bindCanvasScene`, `canvasResolution`, `lcdDeviceScene`, plus the
+`bindCanvasScene`, `canvasResolution`, plus the
 scene-sizing reads `canvasMeasureText`/`canvasClientBox`/`canvasDpr`/
 `fitCanvasBacking` — toy-shell's `surfaceOf` adapts it to the games'
 `CanvasSurface.scene`, and toolkit internals call `canvasModes(canvas).scene`.
-Re-list callers with `git grep -n 'canvasScene\|bindCanvasScene\|lcdDeviceScene\|canvasModes(.*)\.scene\|surface\.scene('`.
+Re-list callers with `git grep -n 'canvasScene\|bindCanvasScene\|canvasModes(.*)\.scene\|surface\.scene('`.
 Deleting the scene path also deletes those functions and `canvasModes`'
 scene members.
 
@@ -1357,14 +1357,8 @@ scene members.
    on a different widget that merely shares the method name; confirmed via
    the grep this stage's survey was built from (`'\.scene(\|bindScene('`)
    being too broad. Nothing to migrate there.
-10. **Static-ish displays — low/moderate risk.** `apps/egg/render.ts` (the
-    LCD scene builder — already named by Eric), `sdk/gui/internal/widgets/
-    lcd-device.ts` (the `LcdDevice` widget itself — also named by Eric;
-    porting the widget once covers every app placing one), `apps/tama/
-    view.ts` (its own fixed-backing LCD canvas, reactive off a signal, not
-    through the shared `LcdDevice` widget — ported separately), `apps/
-    brush/share.ts` (a narrow share-status indicator, not Brush's main
-    canvas).
+10. **Static-ish displays — low/moderate risk.** `apps/brush/share.ts`
+    (a narrow share-status indicator, not Brush's main canvas).
 11. **Periodic/interactive, not continuously animated — moderate risk.**
     `apps/internals/view-performance.ts` (a sampling graph, rAF-driven but
     simple bars), `apps/usage/view.ts` (the sunburst treemap, redraws on
@@ -1470,7 +1464,7 @@ scene members.
     time this slice runs, since it's on a separate, earlier track; if it
     hasn't, this slice's deletion subsumes it.
     **Done (slice 14).** The scene mode is gone end to end: `canvasScene`,
-    `bindCanvasScene`, `lcdDeviceScene`, `canvasResolution`,
+    `bindCanvasScene`, `canvasResolution`,
     `canvasMeasureText`, `canvasClientBox`, `canvasDpr` and
     `fitCanvasBacking` (sdk/gui/canvas-surface.ts); the Canvas's `scene`
     mode, its `measure-text`/`client-box`/`fit-backing` actions and the
@@ -1660,9 +1654,9 @@ properties under Wren names; the YoreNet panel's sharing store hoisted in,
 two ledger rows gone). Sample `front-porch.wrench`. The Network panel's
 form helpers stay ledgered (`vnet/internal/config.ts`, providers, DNS).
 
-**Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
-flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
-mail, spin, surf), G6c 6 (amp, chopper, egg, glider, groove, tetris), G6d 8
+**Apps (G6 together):** needs 39 / unlocks 28 — G6a 6 (archiver, atlas,
+glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
+mail, spin, surf), G6c 5 (amp, chopper, glider, groove, tetris), G6d 8
 (the settings panels). Files are the stdlib `generated/` tree plus the
 modules named; nothing under `js/wrench-runtime/`.
 
@@ -2025,9 +2019,9 @@ ambiguity; no bespoke per-API code.
 | 5 | **G4** drawing v2 + Frame | runtime + worker-placed modules | G1 | M | 27 | 2 (pinball, usage) | 11 |
 | 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 19 (every wallpaper, saver and game; asteroids, snake…) | 30 |
 | 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 30 |
-| 8 | **G6a** identity, fetch, formats | annotation + `sdk/net/http.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |
+| 8 | **G6a** identity, fetch, formats | annotation + `sdk/net/http.ts` | G0 | S | 13 | 6 (archiver, atlas, glyphs, help, omnia, viewer) | 37 |
 | 9 | **G6b** YoreNet | `js/network/rooms.ts` + annotation | G6a | M | 10 | 7 (beacon, buzz, calendar, chirp, mail, spin, surf) | 44 |
-| 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 6 (amp, chopper, egg, glider, groove, tetris) | 50 |
+| 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 5 (amp, chopper, glider, groove, tetris) | 50 |
 | 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 8 (the eight settings panels) | 58 |
 | 12 | **F16** bindings + Document view | — | G2 | M | — | 0 | 58 |
 | 13 | **F15** UserControls | — | G2, F12 | M | — | 0 | 58 |

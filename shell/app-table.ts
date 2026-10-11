@@ -25,7 +25,6 @@ import { manifest as beaconManifest } from "../apps/beacon/manifest.ts";
 import { manifest as ampManifest } from "../apps/amp/manifest.ts";
 import { manifest as camManifest } from "../apps/cam/manifest.ts";
 import { manifest as grooveManifest } from "../apps/groove/manifest.ts";
-import { manifest as flickManifest } from "../apps/flick/manifest.ts";
 import { manifest as viewerManifest } from "../apps/viewer/manifest.ts";
 import { manifest as calcManifest } from "../apps/calc/manifest.ts";
 import { manifest as installerManifest } from "../apps/installer/manifest.ts";
@@ -62,10 +61,8 @@ import { manifest as settingsYoreNetManifest } from "../apps/settings-yorenet/ma
 import { manifest as settingsSyncManifest } from "../apps/settings-sync/manifest.ts";
 import { manifest as filerManifest } from "../apps/filer/manifest.ts";
 import { manifest as archiverManifest } from "../apps/archiver/manifest.ts";
-import { manifest as eggManifest } from "../apps/egg/manifest.ts";
 import { manifest as reversiManifest } from "../apps/reversi/manifest.ts";
 import { manifest as retroManifest } from "../apps/retro/manifest.ts";
-import { manifest as tamaManifest } from "../apps/tama/manifest.ts";
 import { manifest as pinballManifest } from "../apps/pinball/manifest.ts";
 import { manifest as gliderManifest } from "../apps/glider/manifest.ts";
 import { manifest as classicubeManifest } from "../apps/classicube/manifest.ts";
@@ -137,7 +134,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,
-  flick: flickManifest,
   viewer: viewerManifest,
   calc: calcManifest,
   installer: installerManifest,
@@ -176,10 +172,8 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "settings-sync": settingsSyncManifest,
   filer: filerManifest,
   archiver: archiverManifest,
-  egg: eggManifest,
   reversi: reversiManifest,
   retro: retroManifest,
-  tama: tamaManifest,
 
   // Games-as-wallpapers — interactive full-screen takeover. Same
   // launch semantics as ambient wallpapers (start/stop, mutually
@@ -193,7 +187,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   walls: wallsManifest,
 
   // Toys-as-apps — same game logic, windowed. category:'game-beta'
-  // places them in /Apps/Games/Beta alongside Egg and the other
+  // places them in /Apps/Games/Beta alongside the other
   // homegrown games (the wasm ports of real games stay in /Apps/Games).
   "snake-app": snakeAppManifest,
   "arkanoid-app": arkanoidAppManifest,

@@ -101,8 +101,7 @@ app directories import the module, "js" how many non-app files do.
 Messy parts: the file names carry no layer (`state.ts` is "shared
 cross-module state", imported by five apps); `ui-environment.ts` is a
 19-line shim over the platform that 22 apps import to hand a dialog its
-environment; `app-state.ts` imports three app modules (`apps/egg/state`,
-`apps/egg/graveyard`, `apps/groove/store`); `app-registry.ts` imports every
+environment; `app-state.ts` imports an app module (`apps/groove/store`); `app-registry.ts` imports every
 manifest, so the *service* every app calls is also the shell's app table.
 
 ### 1.2 `js/` service and library directories
@@ -496,7 +495,7 @@ Each is a real upward or cross-tier import the map cannot hide.
    `shell/app-table.ts` imports the manifests and calls
    `registerApps(table)` at boot. `sdk/system/apps.ts` then imports nothing
    from `apps/`.
-2. **`app-state.ts` stops importing `apps/egg/*` and `apps/groove/store`.**
+2. **`app-state.ts` stops importing `apps/groove/store`.**
    Whatever it reads from them (a migration or a schema) moves into those
    apps, calling the storage API.
 3. **Service dirs stop reaching into app stores.** `js/chirp/*` and

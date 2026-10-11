@@ -1,0 +1,25 @@
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_b446ac0600c553::t_80c60723938912 59,271,282
+  s_b446ac0600c553::t_29bf39bfaabad9 284-286
+  s_b446ac0600c553::t_a700eb3bd724eb 27,57-58,60,83-85,143,145-146,148,182-184,237-238,241,264-266,299,307,319,322,333,354,372-374
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_b446ac0600c553::t_662c1aee34fb88 298-336
+sdk/gui/internal/widgets/dock-layout.ts
+  s_b446ac0600c553::t_6916232d78e7af 1476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8736fc52d30127b9b4d133f0240d951fe1e5e62a",
+  "prompts": {},
+  "sessions": {
+    "s_b446ac0600c553": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12b22-0ada-74a2-b9f4-c8a1ec258a51",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

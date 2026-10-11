@@ -16,6 +16,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     appsById: {},
     vfsList: async () => [],
     vfsStat: async () => null,
+    mkAlias: async () => ({}) as Awaited<ReturnType<StartMenuDependencies["mkAlias"]>>,
     isSharedPath: () => false,
     appContextItems: () => [],
     glyphForEntry: () => "px-folder",

@@ -30,7 +30,8 @@ import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { KeyInput as KeySample } from "../../sdk/platform/keyboard.ts";
 import type { OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { glyphFromName } from "../../sdk/system/icons/policy.ts";
+import { fileIconForGlyph, glyphFromName } from "../../sdk/system/icons/policy.ts";
+import type { mkAlias } from "../../sdk/system/files.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -78,6 +79,7 @@ export interface StartMenuDependencies {
   appsById: Record<string, AppInfo | undefined>;
   vfsList: (path: string) => Promise<unknown[]>;
   vfsStat: (path: string) => Promise<unknown>;
+  mkAlias: typeof mkAlias;
   isSharedPath: (path: string) => boolean;
   appContextItems: typeof appContextItems;
   glyphForEntry: (entry: FileEntry) => GlyphSpec | null;
@@ -112,6 +114,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     appsById,
     vfsList,
     vfsStat,
+    mkAlias,
     isSharedPath,
     appContextItems,
     glyphForEntry,
@@ -391,6 +394,24 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     )
       return null;
     return e.type === "alias" ? e.target || e.path : e.path;
+  }
+
+  async function addToDesktop(entry: FileEntry) {
+    if (!entry.path) return;
+    const desktop = "/Home/Desktop";
+    const label = entry.label || entry.name || "Item";
+    try {
+      const names = new Set(
+        ((await vfsList(desktop)) as FileEntry[]).map((item) => item.name || item.label),
+      );
+      let name = label;
+      for (let n = 2; names.has(name); n++) name = `${label} ${n}`;
+      await mkAlias(`${desktop}/${name}`, entry.path, {
+        icon: fileIconForGlyph(glyphForEntry(entry)),
+      });
+    } catch (error) {
+      console.error("[start-menu] Add to desktop failed:", error);
+    }
   }
 
   function hasSubItems(entry: FileEntry) {
@@ -770,7 +791,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     });
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
-    // The app's own right-click verbs (manifest `contextItems`) follow Pin.
+    // The app's own right-click verbs (manifest `contextItems`) follow the shortcuts.
     const appItems = appContextItems(pinEntry?.appId);
     if (pinEntry && (target || appItems.length))
       row.onRightClick((event) => {
@@ -778,7 +799,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           const menu = new Menu();
           if (target)
             menu.add(
-              new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+              new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(() => {
                 void (async () => {
                   if (pinned) {
                     const pin = await findPinByTarget(target);
@@ -791,6 +812,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
                     });
                   }
                 })();
+              }),
+            );
+          if (target)
+            menu.add(
+              new Menu("Add to desktop").onClick(() => {
+                void addToDesktop(pinEntry);
               }),
             );
           if (target && appItems.length) menu.add(new Menu().separator());

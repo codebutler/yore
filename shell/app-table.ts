@@ -104,7 +104,6 @@ import {
   wallpaperManifest as wallsManifest,
   appManifest as wallsAppManifest,
 } from "../apps/walls/manifest.ts";
-import { appManifest as tetrisAppManifest } from "../apps/tetris/manifest.ts";
 import { appManifest as asteroidsAppManifest } from "../apps/asteroids/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
@@ -195,7 +194,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "invaders-app": invadersAppManifest,
   "mines-app": minesAppManifest,
   "walls-app": wallsAppManifest,
-  "tetris-app": tetrisAppManifest,
   "asteroids-app": asteroidsAppManifest,
 
   pinball: pinballManifest,

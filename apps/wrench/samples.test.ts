@@ -160,6 +160,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "tasks-form.wrench",
     "teapot.wrench",
     "telnet.wrench",
+    "tetris.wrench",
     "tic-tac-toe.wrench",
     "warp.wrench",
   ]);
@@ -957,6 +958,36 @@ describe("Serpent (a made game that takes the keyboard, G5)", () => {
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
+});
+
+test("Tetris draws a well and responds to drop, hold, pause and restart", async () => {
+  const project = loadProject("tetris.wrench");
+  expect(project.project.app.kind).toBe("app");
+  expect(projectResource(project, "tetris-theme-a.mid")).toEqual(
+    new Uint8Array(readFileSync(new URL("../../music/tetris-theme-a.mid", import.meta.url))),
+  );
+  const sample = await run(project);
+  try {
+    const picture = await sample.paint("board", { width: 420, height: 490 });
+    expect(picture.some((command) => command.op === "drawLine")).toBe(true);
+    expect(sample.get("newButton", "iconName")).toBe("reload");
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0");
+    expect(await sample.fire("Form", "KeyDown", { key: "c" })).toBe(0);
+    expect(await sample.fire("Form", "KeyDown", { key: " " })).toBe(0);
+    expect(sample.get("scoreText", "text")).not.toBe("SCORE 0");
+    expect(await sample.fire("pauseButton", "Click")).toBe(0);
+    expect(sample.get("pauseButton", "iconName")).toBe("play");
+    expect(
+      (await sample.paint("board", { width: 420, height: 500 })).some(
+        (command) => command.op === "drawText" && command.text === "PAUSED",
+      ),
+    ).toBe(true);
+    expect(await sample.fire("newButton", "Click")).toBe(0);
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
 });
 
 describe("Life and Warp (a made wallpaper and screensaver, G5)", () => {

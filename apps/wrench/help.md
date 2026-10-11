@@ -1676,7 +1676,8 @@ app has ever run:
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
   windows, taskbar and icons standing on it (`import "system/screen" for
   Screen`), for a wallpaper that draws around them. The samples are
-  **Serpent** (a game), **Life** (a wallpaper) and **Warp**
+  **Serpent** (a full-desktop game), **Tetris** (a windowed game),
+  **Life** (a wallpaper) and **Warp**
   (a screensaver).
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,

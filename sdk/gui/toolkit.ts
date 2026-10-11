@@ -58,7 +58,6 @@ export * from "./engines.ts";
 export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";

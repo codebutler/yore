@@ -22,7 +22,6 @@ import { DocumentLayoutDesign } from "./DocumentLayout.ts";
 import { DocumentTabsDesign } from "./DocumentTabs.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
-import { FieldGroupDesign } from "./FieldGroup.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
@@ -98,7 +97,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   DocumentTabsDesign,
   EmptyStateDesign,
   EngineSurfaceDesign,
-  FieldGroupDesign,
   FileListDesign,
   FlashConsoleDesign,
   FolderListDesign,

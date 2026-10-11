@@ -27,22 +27,6 @@ import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
-export const membersFieldGroup = (o: M.FieldGroup): ClassImpl<typeof D.FieldGroup> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: { ...base.methods },
-    events: {
-      ...base.events,
-      Submit: (fire) => {
-        o.onSubmit(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapFieldGroup = handleClass(D.FieldGroup, M.FieldGroup, membersFieldGroup);
 export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
   const base = membersWidget(o);
   return {
@@ -2476,7 +2460,6 @@ export const bindings: readonly ServiceBinding[] = [
     warningColor: (a, _c) => M.warningColor(opt(a.opacity)),
     windowColor: (_a, _c) => M.windowColor(),
   }),
-  constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Frame, { new: (a, _c) => wrapFrame.wrap(new M.Frame(opt(a.title))) }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
   constructorsOf(D.Widget, {}),

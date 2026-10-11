@@ -3,6 +3,7 @@ title: "Spin gives preview a desk of its own"
 date: 2026-10-11T22:09:24Z
 author: "Codex with Eric"
 session: "codex:01a12cf6-d9e0-74a2-b3d4-ec9cda8f2456"
+pr: https://github.com/codebutler/pc/pull/1621
 tags: [spin, toolkit, interface]
 summary: >
   Spin now opens source and preview side by side as document tabs, while its

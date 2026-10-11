@@ -1,7 +1,7 @@
 version: 10
 project:
   name: Address Book
-  description: Contacts, notes, validation and undo in a resizable split, with an editor dialog and printing.
+  description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.
   startup: f_1
 forms:
   - id: f_1
@@ -71,169 +71,50 @@ forms:
         parent: c_bar
         props:
           placeholder: Search contacts and notes
-      - id: c_split
-        type: SplitView
-        name: split
+      - id: c_contacts
+        type: DataTable
+        name: contacts
         x: 0
         y: 34
         width: 680
-        height: 376
+        height: 380
         tabIndex: 5
-        props:
-          heightSizing: fill
-          position: 220
-          widthSizing: fill
-      - id: c_list
-        type: ListView
-        name: list
-        x: 0
-        y: 0
-        width: 210
-        height: 354
-        tabIndex: 6
-        parent: c_split
-        slot: a
-        handlers:
-          Change: listChange
-        props:
-          empty: No contacts yet. Click Add.
-          heightSizing: fill
-          widthSizing: fill
-      - id: c_nameCaption
-        type: Text
-        name: nameCaption
-        x: 16
-        y: 20
-        width: 70
-        height: 24
-        tabIndex: 8
-        parent: c_split
-        slot: b
-        props:
-          text: Name
-          verticalAlignment: middle
-      - id: c_nameBox
-        type: Input
-        name: nameBox
-        x: 92
-        y: 20
-        width: 326
-        height: 26
-        tabIndex: 9
-        parent: c_split
-        slot: b
         binds:
-          enabled: rolodex.selection.value != null
-          value:
-            formula: rolodex.selection.value.name
+          items: "search.value == \"\" ? rolodex : Contacts.matching(rolodex, search.value)"
+          selected:
+            formula: rolodex.selection
             twoWay: true
+        table:
+          source: items
+          columns:
+            - id: name
+              header: Name
+              cell: item.name.value
+              width: 160
+              align: left
+              sortable: true
+            - id: phone
+              header: Phone
+              cell: item.phone.value
+              width: 120
+              align: left
+              sortable: true
+            - id: email
+              header: Email
+              cell: item.email.value
+              width: 190
+              align: left
+              sortable: true
+            - id: notes
+              header: Notes
+              cell: item.notes.value
+              width: 200
+              align: left
+              sortable: true
+          rows: []
         props:
-          widthSizing: fill
-      - id: c_phoneCaption
-        type: Text
-        name: phoneCaption
-        x: 16
-        y: 56
-        width: 70
-        height: 24
-        tabIndex: 10
-        parent: c_split
-        slot: b
-        props:
-          text: Phone
-          verticalAlignment: middle
-      - id: c_phoneBox
-        type: Input
-        name: phoneBox
-        x: 92
-        y: 56
-        width: 326
-        height: 26
-        tabIndex: 11
-        parent: c_split
-        slot: b
-        binds:
-          enabled: rolodex.selection.value != null
-          value:
-            formula: rolodex.selection.value.phone
-            twoWay: true
-        props:
-          widthSizing: fill
-      - id: c_emailCaption
-        type: Text
-        name: emailCaption
-        x: 16
-        y: 92
-        width: 70
-        height: 24
-        tabIndex: 12
-        parent: c_split
-        slot: b
-        props:
-          text: Email
-          verticalAlignment: middle
-      - id: c_emailBox
-        type: Input
-        name: emailBox
-        x: 92
-        y: 92
-        width: 326
-        height: 26
-        tabIndex: 13
-        parent: c_split
-        slot: b
-        binds:
-          enabled: rolodex.selection.value != null
-          value:
-            formula: rolodex.selection.value.email
-            twoWay: true
-        props:
-          widthSizing: fill
-      - id: c_problems
-        type: Text
-        name: problems
-        x: 16
-        y: 290
-        width: 420
-        height: 60
-        tabIndex: 14
-        parent: c_split
-        slot: b
-        binds:
-          text: "rolodex.selection.value.problems.value.join(\"\\n\")"
-          visible: rolodex.selection.value != null && !rolodex.selection.value.valid
-        props:
-          foreground: "#b03030"
-      - id: c_notesCaption
-        type: Text
-        name: notesCaption
-        x: 16
-        y: 126
-        width: 100
-        height: 20
-        tabIndex: 15
-        parent: c_split
-        slot: b
-        props:
-          text: Notes
-      - id: c_notesBox
-        type: TextArea
-        name: notesBox
-        x: 16
-        y: 152
-        width: 420
-        height: 128
-        tabIndex: 16
-        parent: c_split
-        slot: b
-        binds:
-          enabled: rolodex.selection.value != null
-          value:
-            formula: rolodex.selection.value.notes
-            twoWay: true
-        props:
-          placeholder: Notes
-          widthSizing: fill
+          anchor: top bottom left right
+          empty: No matching contacts. Click Add to create one.
       - id: c_statusBar
         type: StatusBar
         name: statusBar
@@ -346,35 +227,25 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, PressSample, Menu, MenuClickEvent, MouseSample, WidgetResizeEvent
-      import "gui/lists" for ListView, ListViewChangeEvent
-      import "std/signal" for Signal
       import "system/dialog" for Dialog
       import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 
-      // One Store owns the records. Both the inline detail fields and the modal
-      // editor edit it; the library provides search, import/export and printing.
+      // The table binds to the Store and its selection; the separate editor
+      // returns a draft, applied as one undoable change only when accepted.
       class Book is Form {
         _path as String
 
         formLoad(e as FormLoadEvent) {
           _path = Contacts.file
-          list.rows = Signal.computed {
-            return Contacts.matching(rolodex, search.value).map {|c as Contact|
-              return {"id": rolodex.items.value.indexOf(c), "label": c.name.value == "" ? "(no name)" : c.name.value}
-            }.toList
-          }
-          list.value = Signal.computed {
-            return rolodex.selection.value == null ? null : rolodex.items.value.indexOf(rolodex.selection.value)
-          }
         }
         formResize(e as WidgetResizeEvent) { sizeLabel.text = "%(this.width) × %(this.height)" }
-        listChange(e as ListViewChangeEvent(of ListView)) { rolodex.selection.set(rolodex.items.value[e.id]) }
         addClick(e as PressSample(of Button)) { add_() }
         fileNewClick(e as MenuClickEvent) { add_() }
         add_() {
-          var contact = rolodex.add(Contact.new(""))
+          var data = Forms.Card.showDialog({"contact": Contact.new("").data, "title": "Add Contact"})
+          if (data == null) return
+          var contact = rolodex.add(Contact.from(data))
           rolodex.selection.set(contact)
-          nameBox.focus()
         }
         editClick(e as PressSample(of Button)) {
           var contact = rolodex.selection.value
@@ -392,7 +263,10 @@ forms:
           var contact = rolodex.selection.value
           if (contact != null && Dialog.confirm("Delete %(contact.name.value)?")) rolodex.remove(contact)
         }
-        printContactClick(e as MenuClickEvent) { this.print() }
+        printContactClick(e as MenuClickEvent) {
+          var contact = rolodex.selection.value
+          if (contact != null) Contacts.printDirectory([contact.data])
+        }
         printDirectoryClick(e as MenuClickEvent) {
           Contacts.printDirectory(rolodex.items.value.map {|c as Contact| c.data }.toList)
         }
@@ -566,6 +440,11 @@ forms:
           if (nameText.value.trim() == "") {
             Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
             nameText.focus()
+            return
+          }
+          if (emailText.value.trim() != "" && !emailText.value.contains("@")) {
+            Dialog.show("An email needs an @.", {"title": "Address Book", "icon": "warning"})
+            emailText.focus()
             return
           }
           close({

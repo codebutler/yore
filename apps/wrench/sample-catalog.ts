@@ -114,7 +114,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "address-book.wrench",
     category: "apps",
     title: "Address Book",
-    description: "Contacts, notes, undo and printing. Uses Contacts Library.",
+    description: "Store-bound DataTable, contact editor, undo and printing. Uses Contacts Library.",
     icon: "contact",
     libraries: {
       "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",

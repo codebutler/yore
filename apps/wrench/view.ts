@@ -41,7 +41,6 @@ import {
   SearchField,
   Select,
   Spacer,
-  StatusToggle,
   Canvas,
   StatusBar,
   Toolbar,
@@ -126,6 +125,9 @@ import {
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
+import { buildBindingEditor } from "./binding-editor.ts";
+import { bindingSources } from "./binding-selector.ts";
+import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
@@ -395,6 +397,7 @@ const WRENCH_DEFAULT_LAYOUT = [
   "history",
   "menus",
   "references",
+  "bindings",
   "problems",
   "output",
   "immediate",
@@ -419,6 +422,7 @@ const WRENCH_DEFAULT_LAYOUT = [
               "locals",
               "callstack",
               "references",
+              "bindings",
               "problems",
             ]),
           ],
@@ -1240,14 +1244,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const className = controlShape(control.type).label;
     // A widget row links when its class has link<Stem>; a formula-only row
     // (a Repeater's Selected) says so itself.
-    const linkable =
-      spec.kind === "formula"
-        ? spec.linkable === true
-        : (opts.library
-            .get()
-            ?.classes.get(className)
-            ?.members.some((m) => m.name === `link${stem}`) ?? false);
-    const draft = signal(request.typed ?? was?.formula ?? "");
+    let linkable = spec.kind === "formula" && spec.linkable === true;
+    if (spec.kind !== "formula") {
+      const library = opts.library.get();
+      for (let name: string | null = className; name; ) {
+        const cls: LangClass | undefined = library?.classes.get(name);
+        if (!cls) break;
+        if (cls.members.some((m) => m.name === `link${stem}`)) {
+          linkable = true;
+          break;
+        }
+        name = cls.superclass;
+      }
+    }
+    const draft = signal(request.typed === "=" ? "" : (request.typed ?? was?.formula ?? ""));
     const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
       formulaDraft = { id: unit, source: text };
@@ -1262,10 +1272,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       draft.get();
       return untrack(() => language.diagnostics(unit)[0] ?? null);
     });
-    const canLink = computed(() => {
-      const t = typeOf.get();
-      return linkable && t?.kind === "class" && t.name === "Signal";
-    });
     const editor = new CodeEditor()
       .language("wren")
       .commandLine()
@@ -1274,9 +1280,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .flexNone()
       .minH(28)
       .minW(0)
-      .onChange((text) => setDraft(text))
       .onSubmit(() => commit());
     scratchLanguage(editor, unit);
+    const bindingEditor = buildBindingEditor({
+      initial: draft.get(),
+      sources: bindingSources(store.doc.get(), language.completionScope(unit)),
+      customEditor: editor,
+      onFormula: setDraft,
+      submit: () => commit(),
+    });
+    const canLink = computed(() => {
+      const t = typeOf.get();
+      return (
+        bindingEditor.canWriteBack.get() && linkable && t?.kind === "class" && t.name === "Signal"
+      );
+    });
     editor.onKeyStroke((k) => {
       if (k.kind === "down" && k.key === "Escape" && !k.composing) {
         close();
@@ -1290,6 +1308,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       formulaPopover = null;
     };
     const commit = () => {
+      if (!bindingEditor.ready.get()) return;
       const refusal = store.bindFormula(key, draft.get(), twoWay.get() && canLink.get());
       if (refusal) {
         opts.onRejected(refusal);
@@ -1336,17 +1355,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           : []),
         new Spacer(),
         new Button("Cancel").onClick(() => close()),
-        new Button("OK").onClick(() => commit()),
+        new Button("OK").bindEnabled(bindingEditor.ready).onClick(() => commit()),
       ]);
     const body = new Box()
       .flexCol()
       .gap(6)
       .p(8)
-      .w(360)
+      .w(420)
+      .boxBorder()
+      .border(accent(0.55))
+      .shadow(accent(0.2), 2, 2, 0)
       .background(bgWindow())
       .children([
         new Box().flexRow().items("center").gap(6).children([target, new Spacer(), link]),
-        editor,
+        bindingEditor.root,
         status,
         buttons,
       ]);
@@ -1357,7 +1379,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       formulaDraft = null;
       formulaPopover = null;
     });
-    editor.focus();
+    bindingEditor.focus();
   }
   const selectedTable = computed(() => {
     const selected = store.selected.get();
@@ -3150,6 +3172,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         commandButton("numbered-list", "Tab Order", "tab-order")
           .bindPressed(tabOrderMode)
           .bindEnabled(computed(() => !locked.get())),
+        commandButton("link", "Show Bindings", "show-bindings").bindPressed(showBindings),
         commandButton("script", "View Code", "view-code"),
         new ToolbarSeparator(),
         formatButton("wrench-bring-front", "Order", orderMenuItems),
@@ -4427,6 +4450,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     locked,
   });
 
+  const bindingsPanel = buildBindingsPanel({
+    formId: project.activeForm,
+    doc: store.doc,
+    hasForms: project.hasForms,
+    reveal(row) {
+      project.openDesign(project.activeForm.get());
+      store.selectObject(row.objectId);
+      store.propertyKey.set(row.key);
+      dock.show("properties").activatePanel("properties");
+    },
+  });
+
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
       id: "toolbox",
@@ -4512,6 +4547,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       icon: "bulletlist",
       minWidth: 200,
       content: references.root,
+    })
+    .panel({
+      id: "bindings",
+      title: "Bindings",
+      icon: "link",
+      minWidth: 240,
+      content: bindingsPanel,
     })
     .panel({
       id: "problems",
@@ -4831,12 +4873,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
-  // Show Bindings (F16 § 8.1): the View row's state, in the status bar.
-  statusbar.child(
-    new StatusToggle({ icon: "link", tipOn: "Hide bindings", tipOff: "Show bindings" })
-      .bindPressed(showBindings)
-      .onToggle((on) => opts.saveSettings({ ...opts.settings.get(), showBindings: on })),
-  );
   // Panels▾: every dock panel, checked while it is open.
   statusbar.child(dock.panelsButton());
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.

@@ -10,6 +10,7 @@ import {
   environmentDesktopWindowComposition,
 } from "./semantic-window-mounts.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 function deferred<T>() {
@@ -73,7 +74,7 @@ test("a hidden singleton remains cached for its exact process scope", async () =
   }
 });
 
-function fixture() {
+function fixture(transients = false) {
   const host = recordingEnvironment();
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged: () => {},
@@ -83,12 +84,47 @@ function fixture() {
   });
   const lateErrors: unknown[] = [];
   const mounts = createSemanticWindowMounts(
-    environmentDesktopWindowComposition(host.environment),
+    { ...environmentDesktopWindowComposition(host.environment), transients },
     system,
     (error) => lateErrors.push(error),
   );
   return { ...host, system, mounts, lateErrors };
 }
+
+test("prebuilt windows receive the same titlebar-free sheet chrome as new windows", async () => {
+  const host = fixture(true);
+  try {
+    const parent = await host.mounts.mountWindow({ app: "probe", title: "Parent" }, null);
+    const content = new Box();
+    const prebuilt = new Window({ frame: { name: "Prebuilt", label: "Dialog" } }).child(content);
+    const frame = windowFrameNode(prebuilt);
+    expect(frame.childNodes.some((node) => node.kind === "window-titlebar")).toBe(true);
+    const sheet = await host.mounts.mountWindow(
+      { app: "probe", title: "Dialog", sheet: parent },
+      null,
+      prebuilt,
+    );
+    expect(sheet).toBe(prebuilt);
+    expect(frame.childNodes.some((node) => node.kind === "window-titlebar")).toBe(false);
+    expect(frame.state.content.windowFrame).toMatchObject({ sheet: true, noTitlebar: true });
+    expect(sheet.childNodes).toContain(content);
+    expect(windowFrameNode(parent).childNodes.some((node) => node.kind === "window-titlebar")).toBe(
+      true,
+    );
+    const created = await host.mounts.mountWindow(
+      { app: "probe", title: "Created", sheet: parent },
+      null,
+    );
+    expect(
+      windowFrameNode(created).childNodes.some((node) => node.kind === "window-titlebar"),
+    ).toBe(false);
+    expect(() => windowSystem(sheet).prepareSheet()).toThrow("before mounting");
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
+});
 
 test("a late old-record mount cannot displace the relaunched record's root", async () => {
   const host = fixture();

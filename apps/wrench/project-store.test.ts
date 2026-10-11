@@ -16,6 +16,8 @@ import {
   designTabId,
   codeTabId,
   resourceTabId,
+  storeDataTabId,
+  parseTabId,
 } from "./project-store.ts";
 
 describe("project store", () => {
@@ -61,6 +63,28 @@ describe("project store", () => {
     expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
     store.openResource("missing.json");
     expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
+  });
+
+  test("Store data tabs are unique, belong to their form, and restore only existing Stores", () => {
+    const project = createProjectStore(blankProject());
+    const first = project.activeForm.get();
+    const form = project.storeOf(first)!;
+    const item = form.addTrayItem("Store")!;
+    const id = storeDataTabId(first, item);
+    project.addForm();
+    project.openStoreData(first, item);
+    project.openStoreData(first, item);
+    expect(project.tabs.get().filter((tab) => tab.id === id)).toHaveLength(1);
+    expect(project.activeTab.get()).toBe(id);
+    expect(project.activeForm.get()).toBe(first);
+    expect(parseTabId(id)).toEqual({ id, kind: "data", unit: first, item });
+    expect(project.restoreTabs([id, storeDataTabId(first, "gone")])).toEqual([id]);
+    project.closeTab(id);
+    project.openStoreData(first, "gone");
+    expect(project.tabs.get()).toEqual([]);
+    project.openStoreData(first, item);
+    project.removeForm(first);
+    expect(project.tabs.get().some((tab) => tab.id === id)).toBe(false);
   });
 
   test("starts on the startup form's designer; the panels follow the active form", () => {

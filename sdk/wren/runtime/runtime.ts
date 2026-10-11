@@ -1887,6 +1887,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (m.formId === f.id && !m.done) {
         dbg("modal finished", f.form.name);
         m.done = true;
+        // showDialog resumes its caller. Subsequent subscriptions belong to
+        // that form, not the dialog whose last event closed it.
+        current = m.owner;
+        dbg("modal resumes", current?.form.name ?? "program");
         m.waiter = null;
         m.finish();
       }
@@ -2366,6 +2370,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const owner = blockOwners.get(id);
     if (op === "release") blockOwners.delete(id);
     const f = (owner != null ? forms.get(owner) : null) ?? current;
+    dbg("block", op, id, { owner, form: f?.form.name, loaded: !!f?.view });
     const loop = activeModal();
     if (loop) {
       deliverModal(
@@ -3682,7 +3687,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
             release: (id) => deliverBlock("release", id, null),
-            adopt: (id) => blockOwners.set(id, current?.id ?? null),
+            adopt: (id) => {
+              blockOwners.set(id, current?.id ?? null);
+              dbg("block adopted", id, current?.form.name ?? "program");
+            },
           },
         },
         write: (text) => {

@@ -83,7 +83,7 @@ import {
   ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
-import { openStoreEditor } from "./store-editor.ts";
+import { storeEditorView } from "./store-editor.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
@@ -1442,7 +1442,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         )
         .onClick(() => {
           const id = store.selectedTray.get();
-          if (id) void openStoreEditor(project, store, id, window, opts.onRejected);
+          if (id) project.openStoreData(project.activeForm.get(), id);
         }),
       new Button("Edit Columns and Rows…")
         .marginX(6)
@@ -1472,7 +1472,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindVisible(computed(() => tableStore.get() !== null))
         .onClick(() => {
           const item = tableStore.get();
-          if (item) void openStoreEditor(project, store, item.id, window, opts.onRejected);
+          if (item) project.openStoreData(project.activeForm.get(), item.id);
         }),
       grid,
     ]);
@@ -2912,7 +2912,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const item = trayItemById(form.doc.get(), id);
       if (!item) return;
       if (item.kind === "Store") {
-        void openStoreEditor(project, form, id, window, opts.onRejected);
+        project.openStoreData(formId, id);
         return;
       }
       const kind = trayKind(item.kind);
@@ -2946,9 +2946,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Menu().replaceItems([
         ...(trayItemById(form.doc.get(), id)?.kind === "Store"
           ? [
-              new Menu("Edit Default Data…").onClick(
-                () => void openStoreEditor(project, form, id, window, opts.onRejected),
-              ),
+              new Menu("Edit Default Data…").onClick(() => project.openStoreData(formId, id)),
               new Menu().separator(),
             ]
           : []),
@@ -3734,16 +3732,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           title: computed(() =>
             tab.kind === "preferences"
               ? "Project Preferences"
-              : tab.kind === "record"
-                ? `${recordName(tab.unit)} [Record]`
-                : tab.kind === "decl"
-                  ? `${tab.unit} [Declaration]`
-                  : tab.kind === "resource"
-                    ? tab.unit
-                    : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+              : tab.kind === "data"
+                ? `${unitName(tab.unit)}.${
+                    project
+                      .storeOf(tab.unit)
+                      ?.doc.get()
+                      .tray?.find((item) => item.id === tab.item)?.name ?? "Store"
+                  } [Default Data]`
+                : tab.kind === "record"
+                  ? `${recordName(tab.unit)} [Record]`
+                  : tab.kind === "decl"
+                    ? `${tab.unit} [Declaration]`
+                    : tab.kind === "resource"
+                      ? tab.unit
+                      : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
-            tab.kind === "record"
+            tab.kind === "record" || tab.kind === "data"
               ? "card-text"
               : tab.kind === "design"
                 ? "window-frame"
@@ -3781,15 +3786,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .minH(0)
                 .scrollY()
                 .bindInert(locked)
-            : info.kind === "record"
-              ? recordView(project, info.unit)
-              : info.kind === "design" && form
-                ? buildDesigner(info.unit, form)
-                : info.kind === "decl"
-                  ? buildDeclaration(info.unit)
-                  : info.kind === "resource"
-                    ? buildResource(info.unit)
-                    : buildCode(info.unit).pane;
+            : info.kind === "data" && form
+              ? storeEditorView(project, form, info.item!)
+              : info.kind === "record"
+                ? recordView(project, info.unit)
+                : info.kind === "design" && form
+                  ? buildDesigner(info.unit, form)
+                  : info.kind === "decl"
+                    ? buildDeclaration(info.unit)
+                    : info.kind === "resource"
+                      ? buildResource(info.unit)
+                      : buildCode(info.unit).pane;
         pane.own(dispose);
         return pane;
       }),

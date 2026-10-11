@@ -157,6 +157,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "tasks-code.wrench",
     "tasks-form.wrench",
     "teapot.wrench",
+    "telnet.wrench",
     "tic-tac-toe.wrench",
     "warp.wrench",
   ]);

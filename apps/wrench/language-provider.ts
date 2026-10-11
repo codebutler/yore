@@ -202,6 +202,44 @@ function formsClass(project: ProjectDoc): LangClass {
   };
 }
 
+function terminalClass(): LangClass {
+  return {
+    name: "Terminal",
+    origin: "model",
+    superclass: "Object",
+    description: "The terminal attached to this program: arguments, line input and output.",
+    members: [
+      {
+        name: "args",
+        kind: "getter",
+        isStatic: true,
+        display: "args",
+        typed: "args: List<String>",
+        description: "Arguments after the app name when opened from a terminal.",
+        returns: { kind: "class", name: "List", args: [{ kind: "class", name: "String" }] },
+      },
+      {
+        name: "readLine",
+        kind: "method",
+        isStatic: true,
+        display: "readLine()",
+        typed: "readLine() → String or Null",
+        description: "Wait for a line of input; null means end of input.",
+        params: [],
+      },
+      {
+        name: "write",
+        kind: "method",
+        isStatic: true,
+        display: "write(text)",
+        typed: "write(text: String)",
+        description: "Write text to the terminal without adding a newline.",
+        params: [{ name: "text", type: { kind: "class", name: "String" } }],
+      },
+    ],
+  };
+}
+
 /** `UserControl`: what a UserControl's class is (`class Rating is
  *  UserControl`). Each placed one is an object of its class, embedded in the
  *  form that places it (F15). */
@@ -614,6 +652,7 @@ export function wrenchLanguageProvider(
       const units = userControls();
       return [
         formsClass(project()),
+        ...(project().project.app.kind === "terminal" ? [terminalClass()] : []),
         ...(units.length ? [userControlClass()] : []),
         ...userControlEventClasses(units),
         ...recordLangClasses(project().records),
@@ -730,6 +769,17 @@ export function wrenchLanguageProvider(
     },
     globals(unit): LangGlobal[] {
       return [
+        ...(project().project.app.kind === "terminal"
+          ? [
+              {
+                name: "Terminal",
+                kind: "class" as const,
+                type: { kind: "class" as const, name: "Terminal", static: true as const },
+                detail: "Terminal",
+                description: "The attached terminal's input and output.",
+              },
+            ]
+          : []),
         {
           name: "Forms",
           kind: "class",

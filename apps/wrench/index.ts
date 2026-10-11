@@ -28,6 +28,7 @@ import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
+import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
@@ -65,7 +66,7 @@ import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Menu, Text } from "../../sdk/gui/toolkit.ts";
-import { APPS, getProc } from "../../sdk/system/apps.ts";
+import { APPS, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting.ts";
@@ -1000,6 +1001,10 @@ export function create() {
     let body = "";
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
+    if (choice.kind === "template" && choice.id === "terminal") {
+      const { terminalProject } = await import("../../sdk/wren/runtime/project-model.ts");
+      body = serializeProject(terminalProject());
+    }
     if (choice.kind === "sample") {
       body = await sampleText(choice.file);
       await installSampleLibraries(choice.file);
@@ -1601,6 +1606,67 @@ export function create() {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
     }
+    if (entry.store.snapshot().project.app.kind === "terminal") {
+      if (entry.runState.get() === "starting") return;
+      entry.runState.set("starting");
+      void (async () => {
+        const terminal = (await loadAppModule("terminal")) as {
+          openWith?: (options: {
+            command: {
+              title: string;
+              run: (context: {
+                stdin: { read(): Promise<Uint8Array | null> };
+                stdout: { write(bytes: Uint8Array): void };
+                stderr: { write(bytes: Uint8Array): void };
+                signal: AbortSignal;
+              }) => Promise<number>;
+            };
+          }) => Promise<unknown>;
+        };
+        await terminal.openWith?.({
+          command: {
+            title: projectTitle(entry.store.snapshot(), entry.path),
+            run: async (context) => {
+              let status = 0;
+              const handle = startIdeRun(entry, breakAtFirstLine, {
+                ...terminalIO([], context.stdin, context.stdout),
+                stdout: context.stdout,
+                stderr: context.stderr,
+                onError: () => {
+                  status = 1;
+                },
+              });
+              if (!handle) return 1;
+              const stop = () => handle.end();
+              context.signal.addEventListener("abort", stop, { once: true });
+              if (context.signal.aborted) stop();
+              try {
+                await handle.ended;
+              } finally {
+                context.signal.removeEventListener("abort", stop);
+              }
+              return context.signal.aborted ? 130 : status;
+            },
+          },
+        });
+      })().catch((error) => {
+        entry.runState.set("idle");
+        entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
+      });
+      return;
+    }
+    startIdeRun(entry, breakAtFirstLine);
+  }
+
+  function startIdeRun(
+    entry: WrenchEntry,
+    breakAtFirstLine = false,
+    terminal?: ReturnType<typeof terminalIO> & {
+      stdout: { write(bytes: Uint8Array): void };
+      stderr: { write(bytes: Uint8Array): void };
+      onError(): void;
+    },
+  ): RunHandle | null {
     // Output (the run log) and the Immediate window (System.print) share the
     // bottom group; the Immediate window is in front while the program runs,
     // and an error brings Output forward.
@@ -1623,9 +1689,16 @@ export function create() {
       {
         output: (line) => {
           entry.view.output(line);
-          if (line.kind === "error") entry.view.dock.show("output").activatePanel("output");
+          if (line.kind === "error") {
+            entry.view.dock.show("output").activatePanel("output");
+            terminal?.onError();
+            terminal?.stderr.write(new TextEncoder().encode(`${line.text}\n`));
+          }
         },
-        print: (line) => entry.view.print(line),
+        print: (line) => {
+          entry.view.print(line);
+          terminal?.write(`${line.text}\n`);
+        },
         settled: () => refreshWatches(entry),
         paused: (stop) => {
           entry.pause.set(stop);
@@ -1666,6 +1739,7 @@ export function create() {
         file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,
+        ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
       },
     );
@@ -1674,6 +1748,7 @@ export function create() {
       entry.run = handle;
       handle.debug.setBreakpoints(entry.breakpoints.lines.get());
     }
+    return handle;
   }
 
   /** Watches: re-read every expression in the running program. One pass at

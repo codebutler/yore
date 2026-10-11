@@ -6,7 +6,16 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { openApp, quitApp, APPS } from "../../../../system/apps.ts";
+import { openApp, quitApp, APPS, loadAppModule } from "../../../../system/apps.ts";
+
+interface TerminalCommandContext {
+  stdin?: { read(): Promise<Uint8Array | null> };
+  stdout: { write(bytes: Uint8Array): void };
+  stderr: { write(bytes: Uint8Array): void };
+  signal?: AbortSignal;
+  cwd?: string;
+  env?: Record<string, string>;
+}
 import { listMounts, isEjectable, stat } from "../../../../system/files.ts";
 import {
   listMounters,
@@ -17,8 +26,18 @@ import {
 } from "../../../../system/files/internal/mounters.ts";
 
 export const desktop = {
-  async open(target: string | number) {
-    if ((APPS as Record<string | number, unknown>)[target]) return openApp(target as string);
+  async open(target: string | number, args: string[] = [], context?: TerminalCommandContext) {
+    if ((APPS as Record<string | number, unknown>)[target]) {
+      const module = (await loadAppModule(target as string)) as {
+        runInTerminal?: (context: TerminalCommandContext, args: string[]) => Promise<number>;
+      };
+      if (context && module.runInTerminal) {
+        const code = await module.runInTerminal(context, args);
+        if (code !== 0) throw new Error(`${target} exited with status ${code}`);
+        return;
+      }
+      return openApp(target as string);
+    }
     throw new Error(`${target}: not an app`);
   },
   async quit(target: string | number) {

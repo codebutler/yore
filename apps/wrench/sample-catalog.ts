@@ -58,9 +58,22 @@ export const TEMPLATES: readonly TemplateEntry[] = [
     description: "No forms: Main.run() builds its windows in code.",
     icon: "file-text",
   },
+  {
+    id: "terminal",
+    title: "Terminal App",
+    description: "A command that reads input and prints to its terminal.",
+    icon: "command",
+  },
 ];
 
 export const SAMPLES: readonly SampleEntry[] = [
+  {
+    file: "hello-terminal.wrench",
+    category: "code",
+    title: "Hello (Terminal)",
+    description: "A command-line greeting that accepts an argument or asks for a name.",
+    icon: "script",
+  },
   {
     file: "telnet.wrench",
     category: "apps",

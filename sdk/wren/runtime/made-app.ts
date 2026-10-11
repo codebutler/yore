@@ -37,11 +37,12 @@ import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./run
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { pathFor, readById } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
-import { quitApp } from "../../system/apps.ts";
+import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import { YoreError } from "../../std/errors.ts";
+import { terminalIO } from "./terminal-io.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
 export interface MadeAppProgram {
@@ -359,6 +360,110 @@ function textRecord(value: unknown): Record<string, string> {
  *  read fresh at each launch so a re-made app runs its new build. */
 export function madeAppFileModule(id: string, inode: string) {
   return madeAppModule(id, fileProgram(inode), (entry) => entry.appId === id || entry.id === inode);
+}
+
+/** A terminal project runs as a command when `open` is called from a shell.
+ * Desktop launch opens a Terminal tab attached directly to the command. */
+export function madeTerminalFileModule(id: string, inode: string) {
+  const load = fileProgram(inode);
+  const encoder = new TextEncoder();
+  return {
+    create() {
+      const runs = new Set<RunHandle>();
+      return {
+        async show() {
+          const terminal = (await import("../../system/apps.ts").then((apps) =>
+            apps.loadAppModule("terminal"),
+          )) as {
+            openWith?: (options: {
+              command: {
+                title: string;
+                run: (context: {
+                  stdin: { read(): Promise<Uint8Array | null> };
+                  stdout: { write(bytes: Uint8Array): void };
+                  stderr: { write(bytes: Uint8Array): void };
+                  signal: AbortSignal;
+                }) => Promise<number>;
+              };
+            }) => Promise<unknown>;
+          };
+          await terminal.openWith?.({
+            command: {
+              title: id.slice("droplet:".length),
+              run: (context) => this.runInTerminal(context, []),
+            },
+          });
+        },
+        hide() {},
+        isVisible: () => false,
+        onQuit() {
+          for (const run of runs) run.end();
+          runs.clear();
+        },
+        async openFile() {
+          await this.show();
+        },
+        async runInTerminal(
+          context: {
+            stdin?: { read(): Promise<Uint8Array | null> };
+            stdout: { write(bytes: Uint8Array): void };
+            stderr: { write(bytes: Uint8Array): void };
+            signal?: AbortSignal;
+          },
+          args: string[],
+        ): Promise<number> {
+          const program = await load();
+          if (program.project.project.app.kind !== "terminal")
+            throw new Error("This is not a terminal app.");
+          const io = terminalIO(args, context.stdin, context.stdout);
+          let status = 0;
+          const write = (sink: typeof context.stdout, line: string) =>
+            sink.write(encoder.encode(line));
+          const run = startRun(
+            program.project,
+            {
+              output(entry) {
+                if (entry.kind === "error") {
+                  status = 1;
+                  write(context.stderr, `${entry.text}\n`);
+                }
+              },
+              print(entry) {
+                write(context.stdout, `${entry.text}\n`);
+              },
+              state() {},
+              diagnostics() {},
+              showCode() {},
+              code: (unit) => codeOf(program.project, unit),
+              projectName: () => program.title,
+            },
+            {
+              app: id,
+              mode: "app",
+              title: program.title,
+              path: program.path,
+              placeKey: id,
+              terminal: io,
+              ...(program.file ? { file: program.file } : {}),
+              readLibrary: async (path) => program.libraries?.[path] ?? null,
+            },
+          );
+          runs.add(run);
+          const stop = () => run.end();
+          context.signal?.addEventListener("abort", stop, { once: true });
+          if (context.signal?.aborted) stop();
+          try {
+            await run.ended;
+          } finally {
+            context.signal?.removeEventListener("abort", stop);
+            runs.delete(run);
+            if (!runs.size) queueMicrotask(() => maybeQuit(id));
+          }
+          return context.signal?.aborted ? 130 : status;
+        },
+      };
+    },
+  };
 }
 
 /** A made visual whose project is a file (G5): see madeAppFileModule. */

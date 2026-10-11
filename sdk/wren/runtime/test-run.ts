@@ -134,6 +134,8 @@ function localFields(ms: number) {
 }
 
 export interface TestRunOptions {
+  /** Input and arguments for a terminal project under the in-memory runner. */
+  readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
   /** What the Dialog calls that ask return, in order: confirm (true once
    *  they run out), prompt / show / openFile / saveFile / pickColor /
    *  pickFont (null once they run out; show's default is its first button).
@@ -336,6 +338,7 @@ interface TestControl {
 
 /** Compile the project, boot every form, run the startup object. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
+  const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
   if (circular)
@@ -870,6 +873,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
+      "wrench.terminalArgs": json(() => opts.terminal?.args ?? []),
+      "wrench.terminalReadLine": json(() => terminalLines.shift() ?? null),
+      "wrench.terminalWrite": json(() => null),
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);

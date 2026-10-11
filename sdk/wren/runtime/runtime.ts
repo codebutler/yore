@@ -408,6 +408,12 @@ export interface RunInfo {
   /** The registry app the run belongs to: its windows, timers and process
    *  record ("wrench" in the IDE, the made app's own id). */
   readonly app: string;
+  /** A terminal app's attached process streams. */
+  readonly terminal?: {
+    readonly args: readonly string[];
+    readLine(): Promise<string | null>;
+    write(text: string): void;
+  };
   readonly mode: RunMode;
   /** Program.title — the project's name. */
   readonly title: string;
@@ -2415,6 +2421,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
+    "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
+    "wrench.terminalReadLine": json(() => info.terminal?.readLine() ?? null),
+    "wrench.terminalWrite": json((text: string) => {
+      info.terminal?.write(String(text));
+      return null;
+    }),
     // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
       if (typeof serial !== "number") return null;

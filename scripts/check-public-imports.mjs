@@ -42,6 +42,7 @@ const PUBLIC_WREN = new Set(
     "runtime/menu-model",
     "runtime/print-model",
     "runtime/print-view",
+    "runtime/terminal-io",
     "runtime/object-model",
     "runtime/prelude",
     "runtime/layout",

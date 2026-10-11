@@ -142,6 +142,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "front-porch.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
+    "hello-terminal.wrench",
     "hello.wrench",
     "ledger.wrench",
     "life.wrench",

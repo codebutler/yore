@@ -202,6 +202,7 @@ export function projectPropertiesBody(
   const kindChoice = new Select()
     .entries([
       { value: "app", label: "App (in windows)" },
+      { value: "terminal", label: "Terminal app" },
       { value: "game", label: "Game (the whole screen)" },
       { value: "wallpaper", label: "Wallpaper (behind the windows)" },
       { value: "saver", label: "Screensaver" },
@@ -469,7 +470,7 @@ export function projectPropertiesBody(
       row("Disc packages", packages),
       row("Type", kindChoice),
       note(
-        "A game, wallpaper or screensaver shows its startup form on the whole desktop once made (Escape ends a game). Run shows it in a window.",
+        "A terminal app runs in the calling terminal, or opens a new Terminal window from the desktop. Games, wallpapers and screensavers show their startup form on the desktop.",
       ),
       row("Pointer", pointerChoice).bindVisible(isGame),
       row("Launched again", launchChoice),

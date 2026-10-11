@@ -66,6 +66,7 @@ test("examples separate runnable apps, code-only apps and reusable libraries", (
       .sort(),
   ).toEqual(["Contacts Library", "Review Controls"]);
   expect(SAMPLES.filter((s) => s.category === "code").map((s) => s.title)).toEqual([
+    "Hello (Terminal)",
     "Tasks (Code)",
   ]);
   expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(33);

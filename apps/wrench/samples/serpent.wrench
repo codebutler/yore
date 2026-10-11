@@ -453,7 +453,7 @@ modules:
               Paint.new().color(Color.adaptive("#f2f6fa", "#141e32")).alpha(0.9))
             p.drawRect(20, 20, 180, 36,
               Paint.new().stroke(1).color(Color.adaptive("#28468c", "#8cc3ff")).alpha(0.55))
-            p.drawText("SNAKE · SCORE %(_score)", 32, 43,
+            p.drawText("SERPENT · SCORE %(_score)", 32, 43,
               Paint.new().color(ink), Font.new("", 20))
           }
           if (_dead || _paused) {

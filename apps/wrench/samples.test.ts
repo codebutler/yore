@@ -992,7 +992,7 @@ describe("Serpent (desktop wallpaper and windowed app)", () => {
     const sample = await run(project);
     const picture = await sample.paint("desktopBoard", { width: 640, height: 480 });
     expect(
-      picture.some((command) => command.op === "drawText" && command.text === "SNAKE · SCORE 0"),
+      picture.some((command) => command.op === "drawText" && command.text === "SERPENT · SCORE 0"),
     ).toBe(true);
     expect(await sample.fire("Form", "KeyDown", { key: " " })).toBe(0);
     expect(

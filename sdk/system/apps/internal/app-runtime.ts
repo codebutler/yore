@@ -1586,8 +1586,8 @@ export function createAppRuntime({
   }
 
   // True when a `kind: 'game'` toy is the active full-screen visual. Used
-  // by the desktop's arrow-key icon nav to step aside — while Snake is
-  // running, arrows steer the snake, not the icon selection.
+  // by the desktop's arrow-key icon nav to step aside — while a game is
+  // running, arrows steer the game, not the icon selection.
   function isGameActive() {
     const id = currentVisualId();
     return id != null && APPS[id].kind === "game";

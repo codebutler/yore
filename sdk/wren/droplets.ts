@@ -311,17 +311,19 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
     ...row,
     // A made game, wallpaper or screensaver is a desktop visual (G5): the
     // registry starts and stops it instead of showing windows.
-    kind: appKind,
+    kind: appKind === "terminal" ? "app" : appKind,
     module:
       kind === "wrench"
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
-          appKind === "app"
-          ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
-          : () =>
-              import("./runtime/made-app.ts").then((m) =>
-                m.madeVisualFileModule(id, appKind, inode),
-              )
+          appKind === "terminal"
+          ? () => import("./runtime/made-app.ts").then((m) => m.madeTerminalFileModule(id, inode))
+          : appKind === "app"
+            ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+            : () =>
+                import("./runtime/made-app.ts").then((m) =>
+                  m.madeVisualFileModule(id, appKind, inode),
+                )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).

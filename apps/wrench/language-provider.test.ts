@@ -14,7 +14,11 @@ import {
   type WrenLanguageService,
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
-import { parseProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  parseProject,
+  terminalProject,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
 import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -65,6 +69,13 @@ function cell(
   const members = completionMembersAt(svc.completionScope(unit), expr.split("."), pos.line);
   return { definition, hover, members: members?.map((m) => m.name) ?? null, pos };
 }
+
+test("terminal projects complete their attached console API", () => {
+  const project = terminalProject();
+  const svc = serviceFor(project);
+  const members = completionMembersAt(svc.completionScope("m_main"), ["Terminal"], 3);
+  expect(members?.slice(0, 3).map((m) => m.name)).toEqual(["args", "readLine", "write"]);
+});
 
 describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   let p: ProjectDoc;

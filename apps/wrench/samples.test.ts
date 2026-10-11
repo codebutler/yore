@@ -1951,22 +1951,149 @@ test("Solitaire's stock, undo and four variants run through the Wren card table"
   }
 });
 
-test("Solitaire hints describe moves in all four variants", async () => {
+test("Solitaire highlights playable hints in all four variants", async () => {
   const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
   try {
     await sample.fire("Form", "Load");
     const hint = async () => {
       await sample.fire("hintButton", "Click");
-      const labels = (await sample.paint("board"))
-        .filter((c) => c.op === "drawText")
-        .map((c) => c.text);
-      return labels.at(-1);
+      return (await sample.paint("board")).filter(
+        (c) =>
+          c.op === "drawRoundRect" &&
+          [Color.hex("#f4d35e").toString(), Color.hex("#62d9b5").toString()].includes(
+            c.paint.color,
+          ),
+      );
     };
-    expect(await hint()).toMatch(/^(Move|Draw|No move found)/);
+    expect((await hint()).length).toBeGreaterThan(0);
     for (const button of ["freecellButton", "spiderButton", "pyramidButton"] as const) {
       await sample.fire(button, "Click");
-      expect(await hint()).toMatch(/^(Move|Pair|Remove|Draw|Deal|Fill|No move found)/);
+      expect((await hint()).length).toBeGreaterThan(0);
     }
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("every generated Klondike deal has a legal foundation win", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditDeals() {
+          for (run in 0...25) {
+            if (run > 0) {
+              build()
+              deal()
+            }
+            if (_dealSolution.count != 52) return false
+            for (id in _dealSolution) {
+              var from = null
+              for (col in 0...7) if (top("T%(col)") != null && top("T%(col)")["id"] == id) from = "T%(col)"
+              if (from == null && top("waste") != null && top("waste")["id"] == id) from = "waste"
+              if (from == null) {
+                var stock = _table.cardsIn("stock")
+                for (draw in 0...3) {
+                  if (stock.isEmpty) return false
+                  var card = stock.removeAt(stock.count - 1)
+                  card["faceUp"] = true
+                  _table.cardsIn("waste").add(card)
+                }
+                if (top("waste") == null || top("waste")["id"] != id) return false
+                from = "waste"
+              }
+              var card = top(from)
+              var foundationPile = null
+              for (s in 0...4) if (PlayingCards.suits[s] == card["suit"]) foundationPile = "F%(s)"
+              if (!foundation(card, foundationPile)) return false
+              _table.moveCards([id], foundationPile)
+              if (from.startsWith("T") && top(from) != null) _table.flip(top(from)["id"], true)
+            }
+            if (!isWon() || !_table.cardsIn("stock").isEmpty || !_table.cardsIn("waste").isEmpty) return false
+          }
+          return true
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeals())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Solitaire reports proven dead ends without hiding possible moves", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditDeadEnds() {
+          _mode = "klondike"
+          build()
+          _table.place("T0", [PlayingCards.card("♠", 7, 0, true)])
+          _table.place("T1", [PlayingCards.card("♠", 9, 1, true)])
+          _table.place("stock", [PlayingCards.card("♠", 2, 2, false)])
+          checkUnwinnable()
+          if (!_lost) return false
+          build()
+          _table.place("T0", [PlayingCards.card("♠", 7, 0, true)])
+          _table.place("stock", [PlayingCards.card("♥", 1, 1, false)])
+          checkUnwinnable()
+          if (_lost) return false
+          _mode = "freecell"
+          build()
+          for (i in 0...8) _table.place("T%(i)", [PlayingCards.card("♠", 7, i, true)])
+          for (i in 0...4) _table.place("C%(i)", [PlayingCards.card("♠", 7, 8 + i, true)])
+          checkUnwinnable()
+          if (!_lost) return false
+          _mode = "spider"
+          build()
+          for (i in 0...10) _table.place("T%(i)", [PlayingCards.card("♠", 7, i, true)])
+          checkUnwinnable()
+          if (!_lost) return false
+          _mode = "pyramid"
+          build()
+          _table.place("P0-0", [PlayingCards.card("♠", 1, 0, true)])
+          _table.place("stock", [PlayingCards.card("♠", 2, 1, false)])
+          checkUnwinnable()
+          return _lost
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeadEnds())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     sample.vm.dispose();

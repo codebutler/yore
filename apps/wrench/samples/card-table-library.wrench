@@ -146,6 +146,8 @@ modules:
         _raised as Any
         _selected as Any
         _covered as Any
+        _hintCards as Any
+        _hintPiles as Any
         _onDragRequest as Any
         _onMove as Any
         _onTap as Any
@@ -172,6 +174,8 @@ modules:
           _raised = []
           _selected = []
           _covered = []
+          _hintCards = []
+          _hintPiles = []
           _onDragRequest = null
           _onMove = null
           _onTap = null
@@ -192,6 +196,8 @@ modules:
           _raised = []
           _selected = []
           _covered = []
+          _hintCards = []
+          _hintPiles = []
           _motions = {}
           _shakes = {}
           _waterfall = {}
@@ -204,6 +210,8 @@ modules:
           _raised = []
           _selected = []
           _covered = []
+          _hintCards = []
+          _hintPiles = []
           _motions = {}
           _shakes = {}
           _waterfall = {}
@@ -246,6 +254,8 @@ modules:
           return snap
         }
         moveCards(ids as Any, to as Any) {
+          _hintCards = []
+          _hintPiles = []
           var starts = positions()
           var moving = []
           for (id in ids) {
@@ -279,6 +289,8 @@ modules:
           _canvas.refresh()
         }
         removeCards(ids as Any) {
+          _hintCards = []
+          _hintPiles = []
           for (pile in _piles) {
             var kept = []
             for (c in cardsIn(pile["id"])) if (!ids.contains(c["id"])) kept.add(c)
@@ -351,6 +363,12 @@ modules:
           _status = text
           _canvas.refresh()
         }
+        setHint(cards as Any, piles as Any) {
+          _hintCards = cards
+          _hintPiles = piles
+          _canvas.refresh()
+        }
+        clearHint() { setHint([], []) }
         onDragRequest(fn as Any) { _onDragRequest = fn }
         onMove(fn as Any) { _onMove = fn }
         onTap(fn as Any) { _onTap = fn }
@@ -426,6 +444,7 @@ modules:
         }
         pointer(phase as Any, x as Any, y as Any, button as Any) {
           if (phase == "down" && button == "left") {
+            clearHint()
             var tap = hit(x, y)
             if (tap == null) {
               var pile = pileAt(x, y)
@@ -555,6 +574,26 @@ modules:
               }
               if (motion != null && motion["from"] == null) p.restore()
             }
+          }
+          var sourceInk = Paint.new().antialias(false).color(Color.hex("#f4d35e")).stroke(3)
+          var targetInk = Paint.new().antialias(false).color(Color.hex("#62d9b5")).stroke(3)
+          for (pile in _piles) {
+            var cards = cardsIn(pile["id"])
+            for (i in 0...cards.count) {
+              var card = cards[i]
+              if (!_hintCards.contains(card["id"]) && !(_hintPiles.contains(pile["id"]) && i == cards.count - 1)) continue
+              var pos = pilePosition(pile, i)
+              var hx = pos[0]
+              var hy = pos[1]
+              var motion = _motions[card["id"]]
+              if (motion != null && motion["from"] != null) {
+                var t = ((Time.now() - motion["at"]) / motion["duration"]).max(0).min(1)
+                hx = motion["from"][0] + (motion["to"][0] - motion["from"][0]) * t
+                hy = motion["from"][1] + (motion["to"][1] - motion["from"][1]) * t
+              }
+              p.drawRoundRect(hx - 2, hy - 2, 64, 88, 4, _hintCards.contains(card["id"]) ? sourceInk : targetInk)
+            }
+            if (cards.isEmpty && _hintPiles.contains(pile["id"])) p.drawRoundRect(pile["x"] - 2, pile["y"] - 2, 64, 88, 4, targetInk)
           }
           if (_status != "") p.drawText(_status, 14, _height - 12, dim, Font.new("", 18))
         }

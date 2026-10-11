@@ -1,0 +1,150 @@
+blog/2026-07-16-let-the-compiler-convert-itself.md
+  s_76966d161b7f19::t_4703f62dd171fc 85
+README.md
+  s_76966d161b7f19::t_8c659abf717947 40
+  s_76966d161b7f19::t_18eb320ec360ab 39
+shell/file-manager/external-drop.ts
+  s_76966d161b7f19::t_8c659abf717947 17,186
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_76966d161b7f19::t_ce7966b66730af 129,162
+docs/native-rich-text-editing.md
+  s_76966d161b7f19::t_7883b8db293777 4070
+blog/2026-10-08-one-boot-two-hosts.md
+  s_76966d161b7f19::t_4703f62dd171fc 169
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_76966d161b7f19::t_ce7966b66730af 691
+blog/2026-05-17-an-app-is-running-or-it-is-not.md
+  s_76966d161b7f19::t_4703f62dd171fc 91
+  s_76966d161b7f19::t_e6d7d14ebec9fa 7-8,24,45-46
+blog/2026-09-23-monaspace-krypton.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 184
+blog/2026-07-30-the-checkpointed-marathon.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 80
+sdk/gui/pictures.ts
+  s_76966d161b7f19::t_5d35ee7b775af0 7
+blog/2026-07-22-the-fleet-and-the-dead-gate.md
+  s_76966d161b7f19::t_4703f62dd171fc 127,130
+  s_76966d161b7f19::t_66ffab2ff4ffb7 125,134-135
+blog/2026-07-08-ten-apps-zero-pixels.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 21
+docs/renderer-capability-matrix.md
+  s_76966d161b7f19::t_5345689f057066 114
+blog/2026-07-17-any-ledger-burndown.md
+  s_76966d161b7f19::t_4703f62dd171fc 218
+blog/2026-09-18-the-pageerror-that-belonged-to-filer.md
+  s_76966d161b7f19::t_4703f62dd171fc 16,38
+blog/2026-10-07-making-skia-say-no.md
+  s_76966d161b7f19::t_4703f62dd171fc 108
+sdk/system/windows/internal/minimize-anchors.ts
+  s_76966d161b7f19::t_f229293e3bfc52 3
+scripts/wrench-coverage/ledger.test.ts
+  s_76966d161b7f19::t_fabcae54ff77fa 54-55,65
+apps/wire/transfer.ts
+  s_76966d161b7f19::t_8c659abf717947 543
+blog/2026-08-13-unknown-is-not-abstraction.md
+  s_76966d161b7f19::t_4703f62dd171fc 97,220,228
+sdk/system/files/internal/user-fs.ts
+  s_76966d161b7f19::t_8c659abf717947 73
+shell/app-table.ts
+  s_76966d161b7f19::t_f229293e3bfc52 190
+blog/2026-09-20-dialogs-become-sheets.md
+  s_76966d161b7f19::t_4703f62dd171fc 86
+blog/2026-05-17-ascii-star-wars-and-one-icon-api.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 5,27
+blog/2026-05-26-sealing-forty-apps-into-shadow-roots.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 58
+docs/renderer-boundary-audit.md
+  s_76966d161b7f19::t_7883b8db293777 315,538
+  s_76966d161b7f19::t_5345689f057066 152
+shell/boot.ts
+  s_76966d161b7f19::t_f229293e3bfc52 138
+  s_76966d161b7f19::t_18eb320ec360ab 183-184
+blog/feed.xml
+  s_76966d161b7f19::t_9dc5e9bdcc205e 8747
+  s_76966d161b7f19::t_cf4b8cbe85e90a 6799
+sdk/system/windows/internal/minimize-anchors.test.ts
+  s_76966d161b7f19::t_e41ba0c153c90b 19-26,28,30
+docs/superpowers/specs/2026-07-22-627-phase3-capability-hosts.md
+  s_76966d161b7f19::t_5345689f057066 159,202
+sdk/system/files/internal/vfs-instance.ts
+  s_76966d161b7f19::t_8c659abf717947 168-169
+docs/superpowers/plans/2026-09-23-wrench-app-coverage-gaps.md
+  s_76966d161b7f19::t_ce7966b66730af 198,227,248
+  s_76966d161b7f19::t_5345689f057066 214
+shell/system-defaults.test.ts
+  s_76966d161b7f19::t_4954abf080b543 69,73,83-84,88,91-93
+  s_76966d161b7f19::t_b6e34767b0a9c2 82
+shell/system-defaults.ts
+  s_76966d161b7f19::t_8c659abf717947 588-589,677
+sdk/system/awareness/internal/game-activity.ts
+  s_76966d161b7f19::t_f229293e3bfc52 20
+docs/superpowers/plans/2026-10-01-wrench-game-rewrite-readiness.md
+  s_76966d161b7f19::t_ce7966b66730af 62
+  s_76966d161b7f19::t_7883b8db293777 23,156,263,355,405
+img/icons/manifest.json
+  s_76966d161b7f19::t_01dc7f81207677 1979,2009
+sdk/system/apps/internal/app-runtime.ts
+  s_76966d161b7f19::t_f229293e3bfc52 1224
+docs/wren/declarations/gui/toolkit.wren
+  s_76966d161b7f19::t_d261dddbebaa35 2012
+docs/superpowers/specs/2026-08-14-627-delete-the-coercion-seams.md
+  s_76966d161b7f19::t_5345689f057066 367
+docs/buzz-scripting.md
+  s_76966d161b7f19::t_7883b8db293777 308
+sdk/platform/renderer/skia-degradation.test.ts
+  s_76966d161b7f19::t_5d35ee7b775af0 91,96,101,111,116
+sdk/wren/generated/gui/pictures/index.ts
+  s_76966d161b7f19::t_a8e681f16638bf 28
+sdk/platform/renderer/types.ts
+  s_76966d161b7f19::t_d261dddbebaa35 938
+blog/2026-07-16-typing-a-vendored-terminal-renderer.md
+  s_76966d161b7f19::t_66ffab2ff4ffb7 9,25,136,167
+docs/wren/SIGNATURES.md
+  s_76966d161b7f19::t_a8e681f16638bf 3354
+blog/2026-10-01-retiring-canvas-scene.md
+  s_76966d161b7f19::t_4703f62dd171fc 57,60
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_76966d161b7f19::t_e6d7d14ebec9fa 48-49
+  s_76966d161b7f19::t_ce7966b66730af 77
+docs/superpowers/plans/2026-10-01-g2-handoff.md
+  s_76966d161b7f19::t_ce7966b66730af 67
+blog/2026-09-20-the-canvas-that-ate-the-card.md
+  s_76966d161b7f19::t_e6d7d14ebec9fa 146-147
+  s_76966d161b7f19::t_4703f62dd171fc 150
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_76966d161b7f19::t_5345689f057066 1657-1658,2022
+  s_76966d161b7f19::t_ce7966b66730af 114,289,299,1085-1087,1101,1336,1340,1360-1361,1467,1659,2024
+  s_76966d161b7f19::t_fabcae54ff77fa 116
+docs/superpowers/plans/2026-10-07-toolkit-consolidation.md
+  s_76966d161b7f19::t_5345689f057066 107
+blog/2026-10-11-what-an-app-leaves-behind.md
+  s_76966d161b7f19::t_ec6208f74990f8 1-50
+docs/superpowers/plans/2026-09-24-ts-tree-reorg.md
+  s_76966d161b7f19::t_ce7966b66730af 104,498
+sdk/gui/internal/widgets/media-player.test.ts
+  s_76966d161b7f19::t_4954abf080b543 13,56
+scripts/wrench-coverage/detectors.test.ts
+  s_76966d161b7f19::t_ce7966b66730af 6
+sdk/lib/emscripten/internal/engine-boot-gate.ts
+  s_76966d161b7f19::t_5d35ee7b775af0 8
+docs/native-desktop-completion-plan.md
+  s_76966d161b7f19::t_5345689f057066 687
+apps/help/sdk-index.json
+  s_76966d161b7f19::t_b337dad8606b22 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0fbd2eed5c9f6eadfb9aece26b6c5b0fac832a3",
+  "prompts": {},
+  "sessions": {
+    "s_76966d161b7f19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c43-44d7-7832-ae40-4b041f66d173",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

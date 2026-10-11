@@ -1,0 +1,53 @@
+apps/wrench/help.md
+  s_03ec25e974df9b::t_8bb6a9138b8ab6 1707-1712
+  s_03ec25e974df9b::t_299c0d5f2a8ac3 1697-1698
+sdk/wren/runtime/project-model.test.ts
+  s_03ec25e974df9b::t_631904577de6fa 284-290,305-311
+  s_03ec25e974df9b::t_d714ac03f3b76c 291-304
+apps/wrench/view.test.ts
+  s_03ec25e974df9b::t_893154246c8a8b 71
+apps/wrench/samples/serpent.wrench
+  s_03ec25e974df9b::t_f5188059651510 284-288
+apps/wrench/index.ts
+  s_03ec25e974df9b::t_995671db649039 112,840-841,847-848,1672,1693-1696,1764-1771
+  s_03ec25e974df9b::t_737023fcb14bc6 843-846,1614-1618
+  s_03ec25e974df9b::t_44638a633ae190 1762-1763
+  s_03ec25e974df9b::t_5ba410dd52a63f 842,1683
+apps/wrench/project-properties-view.ts
+  s_03ec25e974df9b::t_ef837da38de5dd 97,100-102,332
+  s_03ec25e974df9b::t_73170d444e237e 615
+  s_03ec25e974df9b::t_8549f5ee02e45f 96,595-597,605-607
+  s_03ec25e974df9b::t_90c629ff84210e 594,601-602,608-613,617-620
+  s_03ec25e974df9b::t_737023fcb14bc6 598-600,603-604
+  s_03ec25e974df9b::t_0a9f7955e8dd42 34,77-84,271-290,295-299,342-345,349-371
+  s_03ec25e974df9b::t_3d814b0c419c06 291-294,300-331,333-341,346-348,614,616
+  s_03ec25e974df9b::t_b68952d0a5b374 139-147,637
+  s_03ec25e974df9b::t_fe4245b79f1d6a 372
+apps/wrench/view.ts
+  s_03ec25e974df9b::t_7f2bfb9e57b50a 283,3838-3842
+  s_03ec25e974df9b::t_61cdf8a30b943e 3843-3848
+  s_03ec25e974df9b::t_e8d36048cff162 4152-4158,4165-4170,4179,4328-4329
+  s_03ec25e974df9b::t_010a3525bb1678 284
+  s_03ec25e974df9b::t_3df3c3f3992365 2014-2016,2020,2023
+  s_03ec25e974df9b::t_3d814b0c419c06 2017-2019,4159-4164,4171-4178
+apps/wrench/samples.test.ts
+  s_03ec25e974df9b::t_01ee6bc02cd840 952-967
+sdk/wren/runtime/project-model.ts
+  s_03ec25e974df9b::t_55495acfa4b282 946-951
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2999c3767dba2c42495d2cb20d954fa29fb522ff",
+  "prompts": {},
+  "sessions": {
+    "s_03ec25e974df9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c86-f00c-7b81-991c-c3900e6313e7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

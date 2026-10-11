@@ -1,0 +1,54 @@
+sdk/wren/generated/gui/engines/index.ts
+  s_18649f2736984f::t_fc2c73bb5ddf7a 54
+sdk/wren/bindings/designer.ts
+  s_18649f2736984f::t_00ee18d11f3c52 95-96
+sdk/wren/generated/designer/PdfThumbnails.ts
+  s_18649f2736984f::t_e4fcff80b70282 11
+apps/flash/view.ts
+  s_18649f2736984f::t_a399ece886a2a7 24
+.claude/rules/wren.md
+  s_18649f2736984f::t_23b46259387296 999,1001-1002,1004-1006,1013-1015
+apps/wasm4/player.ts
+  s_18649f2736984f::t_a399ece886a2a7 1-11
+  s_18649f2736984f::t_f4589b552517c1 40
+sdk/wren/gen/designer.ts
+  s_18649f2736984f::t_00ee18d11f3c52 219-223,275
+sdk/gui/internal/widgets/pdf-thumbnails.ts
+  s_18649f2736984f::t_00ee18d11f3c52 56
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_18649f2736984f::t_00ee18d11f3c52 238
+sdk/wren/runtime/controls/registry.ts
+  s_18649f2736984f::t_00ee18d11f3c52 50-52,63-68,71
+apps/flash/player.ts
+  s_18649f2736984f::t_a399ece886a2a7 1-2,4-9,11-15
+  s_18649f2736984f::t_f4589b552517c1 69
+sdk/wren/generated/designer/ColorPickerPanel.ts
+  s_18649f2736984f::t_e4fcff80b70282 11
+apps/flash/flash-window.ts
+  s_18649f2736984f::t_a399ece886a2a7 9
+sdk/gui/engines.ts
+  s_18649f2736984f::t_81655f93b43df5 6,10
+sdk/gui/values.ts
+  s_18649f2736984f::t_81655f93b43df5 6
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_18649f2736984f::t_23b46259387296 113-116,136,139-141,144-149,151-155
+  s_18649f2736984f::t_81655f93b43df5 150
+apps/wasm4/view.ts
+  s_18649f2736984f::t_a399ece886a2a7 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f8fdd57ac7758b03eb031ac3ee6875aacb4b9f0",
+  "prompts": {},
+  "sessions": {
+    "s_18649f2736984f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c9e-6c04-7ff1-8559-6cab89242b00",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

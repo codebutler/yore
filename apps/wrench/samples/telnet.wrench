@@ -3,6 +3,13 @@ project:
   name: Telnet
   description: A terminal, TCP sockets, and ten doors into the text internet.
   startup: f_client
+  app:
+    entries:
+      - id: telnet
+        label: Telnet
+        kind: app
+        category: app
+        startup: f_client
 forms:
   - id: f_client
     form:

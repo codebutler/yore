@@ -201,6 +201,19 @@ test("every sample carries its own name, so it never opens as its draft's", asyn
   expect(unnamed).toEqual([]);
 });
 
+test("every example exposes its launch mode in Run Targets", async () => {
+  const { SAMPLES } = await import("./sample-catalog.ts");
+  for (const sample of SAMPLES) {
+    const project = loadProject(sample.file);
+    expect(project.project.app.entries.length).toBeGreaterThan(0);
+    for (const target of project.project.app.entries) {
+      expect(
+        target.startup === "Main.run()" || project.forms.some((form) => form.id === target.startup),
+      ).toBe(true);
+    }
+  }
+});
+
 describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");

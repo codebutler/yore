@@ -106,6 +106,7 @@ import {
   codeOnlyProject,
   documentProject,
   emptyProject,
+  formAppProject,
   locateLine,
   projectFromRead,
   projectSource,
@@ -1013,7 +1014,8 @@ export function create() {
     let body = "";
     if (choice.kind === "template" && choice.id === "blank")
       body = serializeProject(emptyProject());
-    if (choice.kind === "template" && choice.id === "form") body = serializeProject(blankProject());
+    if (choice.kind === "template" && choice.id === "form")
+      body = serializeProject(formAppProject());
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
     if (choice.kind === "template" && choice.id === "terminal") {

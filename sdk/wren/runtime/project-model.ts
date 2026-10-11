@@ -682,6 +682,29 @@ export function blankProject(formId = "f_1"): ProjectDoc {
   };
 }
 
+/** A one-form app starter with a visible window run target. */
+export function formAppProject(): ProjectDoc {
+  const base = blankProject();
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      app: {
+        ...base.project.app,
+        entries: [
+          {
+            id: "form-app",
+            label: "Form App",
+            kind: "app",
+            category: "app",
+            startup: base.project.startup,
+          },
+        ],
+      },
+    },
+  };
+}
+
 /** A project with no forms, modules or run targets. */
 export function emptyProject(): ProjectDoc {
   return {
@@ -704,7 +727,18 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
       description: "",
       startup: STARTUP_MAIN,
       icon: "",
-      app: DEFAULT_APP_SPEC,
+      app: {
+        ...DEFAULT_APP_SPEC,
+        entries: [
+          {
+            id: "code-app",
+            label: "Code App",
+            kind: "app",
+            category: "app",
+            startup: STARTUP_MAIN,
+          },
+        ],
+      },
     },
     forms: [],
     modules: [
@@ -737,7 +771,22 @@ export function terminalProject(): ProjectDoc {
   const base = codeOnlyProject();
   return {
     ...base,
-    project: { ...base.project, app: { ...base.project.app, kind: "terminal" } },
+    project: {
+      ...base.project,
+      app: {
+        ...base.project.app,
+        kind: "terminal",
+        entries: [
+          {
+            id: "terminal-app",
+            label: "Terminal App",
+            kind: "terminal",
+            category: "app",
+            startup: STARTUP_MAIN,
+          },
+        ],
+      },
+    },
     modules: [
       {
         id: "m_main",

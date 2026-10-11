@@ -3,6 +3,13 @@ project:
   name: Oscilloscope
   description: ""
   startup: f_1
+  app:
+    entries:
+      - id: oscilloscope
+        label: Oscilloscope
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

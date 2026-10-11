@@ -19,6 +19,7 @@ import {
   blankProject,
   codeOnlyProject,
   emptyProject,
+  formAppProject,
   terminalProject,
   hasMainRun,
   locateLine,
@@ -412,6 +413,7 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   const p = codeOnlyProject();
   expect(p.forms).toEqual([]);
   expect(p.project.startup).toBe(STARTUP_MAIN);
+  expect(p.project.app.entries[0]?.startup).toBe(STARTUP_MAIN);
   expect(hasMainRun(p)).toBe(true);
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
@@ -422,7 +424,14 @@ test("a new terminal project is a code-only command with a persisted app type", 
   expect(project.forms).toEqual([]);
   expect(project.project.startup).toBe(STARTUP_MAIN);
   expect(project.project.app.kind).toBe("terminal");
+  expect(project.project.app.entries[0]?.kind).toBe("terminal");
   expect(project.modules[0]?.code).toContain("Terminal.readLine()");
+  expect(parseProject(serializeProject(project))).toEqual(project);
+});
+
+test("a form app starter has one form and a matching run target", () => {
+  const project = formAppProject();
+  expect(project.project.app.entries[0]?.startup).toBe(project.forms[0]?.id);
   expect(parseProject(serializeProject(project))).toEqual(project);
 });
 

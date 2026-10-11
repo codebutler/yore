@@ -3,6 +3,13 @@ project:
   name: Reaction Test
   description: ""
   startup: f_1
+  app:
+    entries:
+      - id: reaction-test
+        label: Reaction Test
+        kind: app
+        category: game
+        startup: f_1
 forms:
   - id: f_1
     form:

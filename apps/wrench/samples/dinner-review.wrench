@@ -3,6 +3,13 @@ project:
   name: Dinner Review
   description: Ratings and scales inside slotted Cards from the Review Controls library.
   startup: f_1
+  app:
+    entries:
+      - id: dinner-review
+        label: Dinner Review
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

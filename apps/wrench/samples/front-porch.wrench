@@ -3,6 +3,13 @@ project:
   name: Front Porch
   description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."
   startup: f_1
+  app:
+    entries:
+      - id: front-porch
+        label: Front Porch
+        kind: app
+        category: app
+        startup: f_1
 forms:
   - id: f_1
     form:

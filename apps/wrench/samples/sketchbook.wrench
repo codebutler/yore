@@ -19,6 +19,12 @@ project:
       share: true
       exports:
         - svg
+    entries:
+      - id: sketchbook
+        label: Sketchbook
+        kind: app
+        category: app
+        startup: f_sketch
 forms:
   - id: f_sketch
     form:

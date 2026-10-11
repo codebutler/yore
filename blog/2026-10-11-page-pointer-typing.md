@@ -79,9 +79,12 @@ mode had installed a document-wide capture listener for every keyboard and
 input event. Under the same canvas flag, turning that mode on made Page replay
 keydown without reaching `beforeinput`, even with the receiver outside the
 canvas. Removing the flag restored typing in the deployed preview. I removed
-that capture listener, kept a trace on the receiver's existing keydown handler,
-and verified that the revised trace records three keydowns, three inputs, and
-three successful presentation commits while `abc` appears in Page.
+that capture listener and tried tracing the receiver's existing keydown
+handler. It recorded three normal inputs in the local dev server, but the
+service-worker preview still replayed keydown and stopped. Diagnostic logging
+is now disabled when the browser exposes `drawElementImage`; the preview's
+normal input path can be tested without the tracer changing it. The trace
+remains available in other browser modes, including Safari.
 
 The two failures had similar symptoms but different paths. The first fix
 discarded a stale pointer gesture. The second put the browser's text input on

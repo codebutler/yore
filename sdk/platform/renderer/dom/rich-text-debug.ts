@@ -1,6 +1,14 @@
 /** Persistent, opt-in trace for the browser side of shared rich editing. */
 export function richTextDebugEnabled(): boolean {
   try {
+    // Console work in Chromium's experimental html-in-canvas keyboard path
+    // can replay a focused receiver's keydown instead of delivering text.
+    // The opt-in trace must not perturb the mode it is meant to diagnose.
+    if (
+      typeof CanvasRenderingContext2D !== "undefined" &&
+      "drawElementImage" in CanvasRenderingContext2D.prototype
+    )
+      return false;
     return localStorage.getItem("yore.richText.inputDebug") === "1";
   } catch {
     return false;

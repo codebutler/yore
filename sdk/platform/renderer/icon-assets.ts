@@ -179,6 +179,7 @@ export const ICON_ASSETS = {
   "library-2": "img/icons/pixelarticons-pro/library-2.picon",
   castle: "img/icons/pixelarticons/castle.svg",
   globe: "img/icons/pixelarticons/globe.svg",
+  earth: "img/icons/pixelarticons/earth.svg",
   "external-link": "img/icons/pixelarticons/external-link.svg",
   server: "img/icons/pixelarticons/server.svg",
   "cloud-server": "img/icons/pixelarticons/cloud-server.svg",

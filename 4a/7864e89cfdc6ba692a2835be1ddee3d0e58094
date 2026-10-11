@@ -1,0 +1,140 @@
+sdk/system/apps/internal/app-service-test-fixture.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 3-34
+apps/wrench/samples.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 7,43-65,174,930,946,1209
+apps/mail/view.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 46,100-106,112
+docs/wren/SIGNATURES.md
+  s_76966d161b7f19::t_35e82e3467a0a2 5704,6580,6982-6988
+  s_76966d161b7f19::t_7f05b402c3ba70 6989
+sdk/system/web/internal/client.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 26,139-141
+blog/feed.xml
+  s_76966d161b7f19::t_a6d782c9a64188 8-22,37
+  s_76966d161b7f19::t_35e82e3467a0a2 38-53
+sdk/system/proof-inspector.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-46
+shell/system-defaults.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 27,58,505-507,509,512-522,546-549,559,579-618
+blog/2026-10-11-signing-the-web-form.md
+  s_76966d161b7f19::t_35e82e3467a0a2 1-95
+docs/wren/declarations/system/proof.wren
+  s_76966d161b7f19::t_35e82e3467a0a2 1-16
+apps/mail/index.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 42,88,207-218
+  s_76966d161b7f19::t_70f59da066a2c6 219-220
+docs/wren/declarations/net/chat.wren
+  s_76966d161b7f19::t_35e82e3467a0a2 176-178
+sdk/system/web/render.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 14-17,43-44,59-64,93,100-104,112-118,133-134,187-191,228,251,298
+sdk/system/proof.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-150
+docs/wren/declarations/system/mail.wren
+  s_76966d161b7f19::t_35e82e3467a0a2 28-31
+sdk/system/proof.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-37
+apps/surf/tab-view.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 41,186-188,194-213
+  s_76966d161b7f19::t_45cbecb6f573da 214
+sdk/system/web/post-signature.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-90
+sdk/system/web/protocol.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 16,67
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 37-38,144,146,151,169-187,373-374,387,395-410
+sdk/wren/generated/system/mail/host.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 38-41
+sdk/wren/bindings/bindings.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 63-67
+sdk/system/web/internal/local-gateway.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 12,45,86-96,102,132,157
+sdk/wren/generated/index.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 54,116
+sdk/system/web/internal/host.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 35-36,92-93,95-110,115,117,123-138,254-259
+sdk/wren/generated/net/chat/ChatLine.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 7,25,38
+shell/taskbar/tray.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-2,10
+apps/buzz/chat-room-view.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 40,220-229
+sdk/wren/language/diagnostics.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 112
+apps/tic80/index.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-6,8-9,11-12,14,18,22,25-26,29-31,36,40-41,50,57,65
+apps/buzz/store.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 29-30,60,63,68,75,164,270,277,288,292,410,412,428-431,440,452,462,466,470-477,501-502,548,660,666,688,698
+shell/system-defaults.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 17,117-171
+sdk/wren/tray-vm.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 4-5,10
+apps/buzz/im-window-view.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 32,143-152
+apps/tic80/index.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 21-34,43,60-61
+scripts/native/native-desktop-brush-cpu.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 106
+sdk/system/web/internal/proxy.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 42,228-236,241-242
+sdk/system/mail/internal/protocol.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-30
+sdk/system/mail/internal/protocol.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 4,24-59,107-108
+sdk/system/mail/internal/mail-model.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 7-8,25
+sdk/net/chat.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 33,95-96,153,244
+sdk/system/chat-proof.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-85
+sdk/system/tray.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1,6-7
+sdk/net/chat/internal/rooms.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 19-20,63,122,124,136,421,426-427,431,438-442,452,460,601-640,677-680,689,791,794-795,810,819
+sdk/wren/generated/system/mail/Mail.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 11,33-36
+  s_76966d161b7f19::t_955c4bf18f2634 37
+sdk/wren/generated/system/proof/SignedProof.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-18
+sdk/wren/generated/system/proof/index.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-13
+apps/spin/help.md
+  s_76966d161b7f19::t_35e82e3467a0a2 23-34
+sdk/system/mail.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 34,36-41,181-188,246,260
+sdk/net/chat/internal/protocol.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 19,100,109
+apps/help/wren-examples.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 24-25,37,158-166,170-171,174-176
+sdk/net/chat/internal/storage.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 13,31-32,132-133
+sdk/system/files/internal/open-write.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 161,164
+sdk/wren/generated/net/chat/host.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 68
+docs/signature-proofs.md
+  s_76966d161b7f19::t_35e82e3467a0a2 1-54
+apps/buzz/index.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 75-77,428,431-457,502-503,506-532,860,868-872,886
+sdk/system/chat-proof.test.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-34
+sdk/system/web/post-signature.ts
+  s_76966d161b7f19::t_35e82e3467a0a2 1-138
+apps/help/sdk-index.json
+  s_76966d161b7f19::t_d5b477ec358ff1 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a7864e89cfdc6ba692a2835be1ddee3d0e58094",
+  "prompts": {},
+  "sessions": {
+    "s_76966d161b7f19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c43-44d7-7832-ae40-4b041f66d173",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

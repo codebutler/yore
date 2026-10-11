@@ -612,7 +612,6 @@ export class SkiaTree {
       },
       () => target.invalidate?.(),
       {
-        readRawIcon: target.assets?.readRawIcon,
         rasterizeSvg: target.assets?.rasterizeSvg,
         makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       },

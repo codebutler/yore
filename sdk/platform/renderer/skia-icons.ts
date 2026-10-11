@@ -8,14 +8,14 @@ import type {
   SkiaSvgDocument,
 } from "./skia-api.ts";
 import { iconAsset, LUMINANCE_ICONS } from "./icon-assets.ts";
-import { decodeIconCommands } from "./icon-commands.mjs";
+import { decodeIconCommands, paintIconCommands } from "./icon-commands.mjs";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { Rect, RgbColor } from "./types.ts";
 
 type Artwork =
   | {
       readonly kind: "commands";
-      readonly viewBox: readonly number[];
+      readonly viewBox: string;
       readonly paths: readonly string[];
     }
   | { readonly kind: "svg"; readonly document: SkiaSvgDocument }
@@ -34,7 +34,6 @@ export class SkiaIcons {
     private readonly read: (source: string, signal: AbortSignal) => Promise<Uint8Array>,
     private readonly invalidate: () => void = () => {},
     private readonly host: {
-      readRawIcon?: (source: string, signal: AbortSignal) => Promise<Uint8Array>;
       rasterizeSvg?: (bytes: Uint8Array, signal: AbortSignal) => Promise<CanvasPixels>;
       makeSvg?: (bytes: Uint8Array) => SkiaSvgDocument;
     } = {},
@@ -49,17 +48,14 @@ export class SkiaIcons {
     if (pending) return pending;
     const task = (async () => {
       const packed = asset.endsWith(".picon");
-      const bytes = await (packed ? (this.host.readRawIcon ?? this.read) : this.read)(
-        asset,
-        this.#abort.signal,
-      );
+      const bytes = await this.read(asset, this.#abort.signal);
       if (this.#disposed) return;
       let artwork: Artwork;
       if (packed) {
         const commands = decodeIconCommands(new TextDecoder().decode(bytes));
         artwork = {
           kind: "commands",
-          viewBox: commands.viewBox.split(" ").map(Number),
+          viewBox: commands.viewBox,
           paths: commands.paths,
         };
       } else if (this.host.makeSvg) {
@@ -168,18 +164,13 @@ export class SkiaIcons {
             paint,
           );
         } else {
-          const [x, y, width, height] = artwork.viewBox;
-          const scale = Math.min(rect.width / width, rect.height / height);
-          canvas.translate(
-            rect.left + (rect.width - width * scale) / 2,
-            rect.top + (rect.height - height * scale) / 2,
-          );
-          canvas.scale(scale, scale);
-          canvas.translate(-x, -y);
           paint.setColor(kit.BLACK);
           paint.setStyle(kit.PaintStyle.Fill);
           paint.setAntiAlias(true);
-          for (const source of artwork.paths) canvas.drawPath(this.#path(source), paint);
+          const pathPaint = paint;
+          paintIconCommands(artwork, canvas, rect, (source) =>
+            canvas.drawPath(this.#path(source), pathPaint),
+          );
         }
       } finally {
         canvas.restore();

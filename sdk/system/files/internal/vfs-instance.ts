@@ -209,7 +209,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           "/Internet": { icon: appFolderIcon("px-cloud") },
           "/Media": { icon: appFolderIcon("px-image") },
           "/Accessories": { icon: appFolderIcon("px-toolcase") },
-          "/Reference": { icon: appFolderIcon("px-library") },
+          "/Reference": { icon: appFolderIcon("px-library-2") },
           "/Personal": { icon: appFolderIcon("px-avatar-square") },
           "/System": { icon: appFolderIcon("px-cpu") },
           "/Studio": { icon: appFolderIcon("px-easel") },

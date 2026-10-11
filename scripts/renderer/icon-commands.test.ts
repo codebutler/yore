@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { iconCommandsToSvg } from "../../sdk/platform/renderer/icon-commands.mjs";
-import { decodeIconCommands } from "../../sdk/platform/renderer/icon-commands.mjs";
+import {
+  decodeIconCommands,
+  paintIconCommands,
+} from "../../sdk/platform/renderer/icon-commands.mjs";
 
 const directory = fileURLToPath(new URL("../../img/icons/pixelarticons-pro/", import.meta.url));
 
@@ -17,6 +19,16 @@ test("each Pro icon is individually licensed and decodes into drawable artwork",
     expect(source).toContain("purchased Pixelarticons Pro license");
     const commands = decodeIconCommands(source);
     expect(commands.paths.length, name).toBeGreaterThan(0);
-    expect(iconCommandsToSvg(source)).toContain("<path");
+    const painted: string[] = [];
+    const canvas = {
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      scale: () => {},
+    };
+    paintIconCommands(commands, canvas, { left: 0, top: 0, width: 24, height: 24 }, (path) =>
+      painted.push(path),
+    );
+    expect(painted).toEqual(commands.paths);
   }
 });

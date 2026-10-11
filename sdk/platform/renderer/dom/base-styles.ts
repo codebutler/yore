@@ -1124,6 +1124,15 @@ const ICONS_CSS = `
   height: 22px;
 }
 
+.px-icon[data-pro-icon] {
+  background-color: transparent;
+}
+.px-icon[data-pro-icon] > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Menu caret — an icon-only tool button whose press opens a menu
    (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
    bottom-right corner (clear of the centred icon), in the button's own
@@ -1169,7 +1178,7 @@ const ICONS_CSS = `
 ${Object.entries(ICON_ASSETS)
   .map(
     ([name, path]) =>
-      `.px-${name} { --icon: url(../../../../../${path}); ${LUMINANCE_ICONS.has(name) ? "mask-mode: luminance; -webkit-mask-source-type: luminance;" : ""} }`,
+      `.px-${name} { --icon: ${path.endsWith(".picon") ? "none" : `url(../../../../../${path})`}; ${LUMINANCE_ICONS.has(name) ? "mask-mode: luminance; -webkit-mask-source-type: luminance;" : ""} }`,
   )
   .join("\n")}
 

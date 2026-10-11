@@ -3,6 +3,7 @@ import { themeAccent, themePreferences } from "../../theme-palette.ts";
 import { DomUiScheduler } from "../dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "../browser-keyboard-composition.ts";
 import { openLink } from "../../link-opener.ts";
+import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -16,6 +17,7 @@ export function createBrowserUiServices(
   const document = target.ownerDocument;
   const view = document.defaultView;
   if (!view) throw new Error("UI target has no browser window");
+  observeProIconCanvases(document);
   const scheduler = new DomUiScheduler(view);
   const geometryListeners = new Set<() => void>();
   const preferenceListeners = new Set<() => void>();
@@ -116,7 +118,6 @@ export function createBrowserUiServices(
       keyboard: bindings.keyboard.registrations,
       assets: {
         read: readAsset,
-        readRawIcon: (path, signal) => readAsset(`${path}?raw`, signal),
         rasterizeSvg: async (bytes, signal) => {
           assertLive();
           signal?.throwIfAborted();

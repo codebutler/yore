@@ -25,7 +25,6 @@
 // imports are NOT remapped by the page's import map — so "/vendor/…" would 404
 // off the origin root. "./vendor/…" resolves against the SW's location.
 import { transform } from "./vendor/sucrase/sucrase.mjs";
-import { iconCommandsToSvg } from "./sdk/platform/renderer/icon-commands.mjs";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -93,14 +92,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(transpileAndServe(req, url.pathname));
     return;
   }
-  if (url.pathname.endsWith(".picon")) {
-    event.respondWith(
-      url.searchParams.has("raw")
-        ? fetch(req, { cache: "no-cache" }).then(withIsolationHeaders)
-        : serveIconCommands(req),
-    );
-    return;
-  }
   // The vendored linux-wasm ENGINE modules are the one exception to the
   // revalidate-everything rule. They are stable per deploy, and the kernel
   // spawns a fresh module Worker per guest task — each re-importing the same
@@ -119,19 +110,6 @@ self.addEventListener("fetch", (event) => {
   }
   event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
 });
-
-async function serveIconCommands(req) {
-  const response = await fetch(req, { cache: "no-cache" });
-  if (!response.ok) return withIsolationHeaders(response);
-  try {
-    const svg = iconCommandsToSvg(await response.text());
-    return withIsolationHeaders(
-      new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8" } }),
-    );
-  } catch (error) {
-    return withIsolationHeaders(new Response(String(error), { status: 500 }));
-  }
-}
 
 async function mediaUpload(req, reqUrl) {
   // Same-origin upload escape hatch when public Blossom CORS fails.

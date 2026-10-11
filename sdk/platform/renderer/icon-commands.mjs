@@ -32,9 +32,20 @@ export function decodeIconCommands(source) {
   return { viewBox: viewBox.slice(1).join(" "), paths };
 }
 
-export function iconCommandsToSvg(source) {
-  const { viewBox, paths } = decodeIconCommands(source);
-  const escape = (value) =>
-    value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" fill="currentColor">${paths.map((path) => `<path d="${escape(path)}"/>`).join("")}</svg>`;
+/** Draw packed artwork through the host canvas's path primitive. */
+export function paintIconCommands(commands, canvas, box, fillPath) {
+  const [x, y, width, height] = commands.viewBox.split(" ").map(Number);
+  const scale = Math.min(box.width / width, box.height / height);
+  canvas.save();
+  try {
+    canvas.translate(
+      box.left + (box.width - width * scale) / 2,
+      box.top + (box.height - height * scale) / 2,
+    );
+    canvas.scale(scale, scale);
+    canvas.translate(-x, -y);
+    for (const path of commands.paths) fillPath(path);
+  } finally {
+    canvas.restore();
+  }
 }

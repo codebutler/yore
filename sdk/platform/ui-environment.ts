@@ -35,8 +35,6 @@ export interface UiEnvironmentServices {
   readonly scheduler: UiScheduler;
   readonly assets: {
     read(path: string, signal?: AbortSignal): Promise<Uint8Array>;
-    /** Read an encoded icon file without the browser's SVG response. */
-    readRawIcon?(path: string, signal?: AbortSignal): Promise<Uint8Array>;
     /** Browser SVG decoder for a CanvasKit host without SkSVGDOM. */
     rasterizeSvg?(
       bytes: Uint8Array,

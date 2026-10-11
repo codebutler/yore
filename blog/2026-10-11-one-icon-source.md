@@ -23,10 +23,11 @@ second checked-in copy of the path data.
 
 The first cleanup removed the generated vector catalog. A runtime SVG parser
 then stood in for it, but that recreated the same complexity in a new place.
-Packed icons now decode straight to Skia paths. Ordinary SVGs use Skia's SVG
-document renderer on native hosts and the browser's image decoder on the web.
-The service worker translates packed commands to SVG for DOM image use. The
-artwork still lives in one file per icon.
+Packed icons now use one painter for their geometry and path order. It fills
+paths on a visible browser canvas in the DOM renderer and on a Skia canvas in
+the native renderer. Ordinary SVGs still use their hosts' SVG decoders. A
+`.picon` URL serves the licensed packed file itself; no SVG or bitmap is
+generated as a network response. The artwork still lives in one file per icon.
 
 The browser decoder produced one last surprise. Chromium rejected these SVGs
 through `createImageBitmap(Blob)` with `InvalidStateError`, leaving empty desktop

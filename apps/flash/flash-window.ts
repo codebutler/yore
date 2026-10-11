@@ -6,7 +6,7 @@ import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
-import type { FlashConsole, FlashConsoleState } from "../../sdk/gui/toolkit.ts";
+import type { FlashConsole, FlashConsoleState } from "./player.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];

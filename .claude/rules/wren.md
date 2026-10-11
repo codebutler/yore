@@ -996,20 +996,23 @@ name). `designRows`/`designProps` (`sdk/wren/bindings/model.ts`) read it;
 Wrench's `control()` derives a control type's rows, defaults and Events rows
 from it, so a Properties row cannot disagree with the setter's checks.
 
-**Every public widget is a Wrench control (G1.5, opt-out).** A public
+**Every public widget has Wrench designer metadata (G1.5).** A public
 (non-`internal/`) `Widget` subclass with a public constructor that is not a
-window is a Toolbox control with no step: its `@wren-control` tag gives its
-Toolbox facts — `icon=<a px- glyph, unique in the Toolbox> size=WxH` (both
+window has metadata with no step: its `@wren-control` tag gives its
+designer facts — `icon=<a px- glyph, unique in the Toolbox when visible> size=WxH` (both
 required: the generator fails the build without them), `min=`, `rows=`,
-`omit=`, `event=` — `@wren-category` its group (else "General"),
+`omit=`, `event=` and optional `toolbox=hidden` for a specialized control that
+existing forms may still load but the Toolbox does not offer for new placement.
+`@wren-category` gives its group (else "General"),
 `@wren-container` whether it holds others, and `@wren-design`/
 `@wren-default` its Properties and Events rows. The generic
 `widgetControlType` builds it from `generated/designer/<Widget>.ts`, found
 in the toolkit by name; `TOOLBOX_ORDER` (registry.ts) only orders the
 classic controls first, the rest follow by group and name. A widget that
 must not be a control (system-owned) moves under `internal/`.
-`widget-control.test.ts` is the gate: every placeable generated widget is
-in the Toolbox, each glyph unique.
+`widget-control.test.ts` is the gate: every placeable generated widget has
+designer metadata, every visible one is in the Toolbox, and visible glyphs
+are unique.
 
 **Rules the lint enforces** (`sdk/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params
@@ -1044,4 +1047,3 @@ numbered, when the stdlib is assembled. `bun run report:wrench-coverage`
 in-scope apps (docs/superpowers/plans/2026-09-23-wrench-coverage-track.md)
 could be rebuilt as Wrench projects today, against the checked-in ledger
 `docs/wrench/app-coverage.json` — informational only, never a gate.
-

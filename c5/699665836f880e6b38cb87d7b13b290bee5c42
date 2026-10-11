@@ -1,0 +1,122 @@
+apps/wrench/references.test.ts
+  s_051031cd3dc9bf::t_4f3bb6b82c77d9 260
+apps/wrench/wrap.ts
+  s_051031cd3dc9bf::t_acf153a7e88049 36,42-46
+  s_051031cd3dc9bf::t_6555efc7e08b40 1-35,37-41,47-53,59-62,66-95
+  s_051031cd3dc9bf::t_975f0bd782d169 54-58,63-65
+apps/wrench/sample-annotations.test.ts
+  s_051031cd3dc9bf::t_62d95c20820ece 1-35
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_051031cd3dc9bf::t_4779db93d7cfbc 107-108,4607
+  s_051031cd3dc9bf::t_25b154797267cc 2616-2621
+apps/wrench/wrap.test.ts
+  s_051031cd3dc9bf::t_39a8f5445f5218 93-99
+  s_051031cd3dc9bf::t_3d2219f993457b 82-84
+  s_051031cd3dc9bf::t_206874cf45c5b4 28,37,48,65,71-72,86,112-141
+  s_051031cd3dc9bf::t_ba702d518e83e3 11,87-92,100-111
+  s_051031cd3dc9bf::t_10abe19887cf72 1-10,12-27,29-36,38-47,49-64,66-70,73-81,85
+apps/wrench/language-provider.test.ts
+  s_051031cd3dc9bf::t_4f3bb6b82c77d9 335-340,349-350,424-428,473-475,482,531,533,537
+sdk/gui/internal/widgets/data-table.test.ts
+  s_051031cd3dc9bf::t_e15ed85a6f35c1 479,485-495,497-498
+  s_051031cd3dc9bf::t_fe7f76111dca99 5,449-478,480-484,496,499-533
+apps/wrench/view.ts
+  s_051031cd3dc9bf::t_8790b55215aac5 540-541,4690,4694-4695
+  s_051031cd3dc9bf::t_975f0bd782d169 4687-4689
+  s_051031cd3dc9bf::t_a1e3f83bc813a2 119
+  s_051031cd3dc9bf::t_97e2b2cc202236 4696
+sdk/gui/internal/widgets/data-table.ts
+  s_051031cd3dc9bf::t_618fa42d17bf18 342-343,420-424,428,433-436,438-441,538
+  s_051031cd3dc9bf::t_4f8c7d3414f4ab 472-486,488-489,491
+  s_051031cd3dc9bf::t_74e057c75d5286 469-471
+  s_051031cd3dc9bf::t_b9a69614900028 535-537
+  s_051031cd3dc9bf::t_9d96d430c11e97 539-540
+  s_051031cd3dc9bf::t_86bfad4539bbda 19,152,166-167,203,444-455,458-460,462,467-468,505-506,510,520-525,527-528,532-534,542-545,550-555,720
+apps/wrench/refactor.test.ts
+  s_051031cd3dc9bf::t_4f3bb6b82c77d9 180-182
+apps/wrench/store.ts
+  s_051031cd3dc9bf::t_8790b55215aac5 59,400,424,1136-1142,1600,1694-1700
+  s_051031cd3dc9bf::t_ec75026f030709 1701
+apps/wrench/project-store.ts
+  s_051031cd3dc9bf::t_8e16e400f5adcf 1057
+apps/wrench/samples/20q.wrench
+  s_051031cd3dc9bf::t_7bf36d205017ad 129-137,158,244,263
+apps/wrench/samples/address-book.wrench
+  s_051031cd3dc9bf::t_d0f2ab8ec16d3a 357-358,362,397,403,414,417,422,439
+apps/wrench/samples/analog-clock.wrench
+  s_051031cd3dc9bf::t_a9af040d45535a 47,81,87
+apps/wrench/samples/beat-box.wrench
+  s_051031cd3dc9bf::t_465197b6457d67 83,91-101,115,127,130,139,145,150,202
+apps/wrench/samples/bill-splitter.wrench
+  s_051031cd3dc9bf::t_7d32f15ff28aae 448,516,525,527,559,629,631,636,641,648,653,656,683-687,702,709,714,725,737,743,747,758,761,798,806,809,811,824,838,847,856,869,897
+apps/wrench/samples/bouncing-shapes.wrench
+  s_051031cd3dc9bf::t_aa4f81b0d7c6a4 36-43,57,72-80
+apps/wrench/samples/chat-room.wrench
+  s_051031cd3dc9bf::t_6ed28138fdf7ce 9,99-100,106-113,134,137,140,147,150,153,156,159,182,186
+apps/wrench/samples/contacts-library.wrench
+  s_051031cd3dc9bf::t_3821047c4f369c 30,37,47-48,50,52,54-56
+apps/wrench/samples/countdown.wrench
+  s_051031cd3dc9bf::t_b2b623fa13fc12 49,53-55
+apps/wrench/samples/desk-setup.wrench
+  s_051031cd3dc9bf::t_e2cd04b3c5ae58 157,159,169-171,174-175,193,208
+apps/wrench/samples/drag-and-drop.wrench
+  s_051031cd3dc9bf::t_c4c63a575563c4 146-147,157,159,169,171,182,187,189,204,210,222,226
+apps/wrench/samples/flashcards.wrench
+  s_051031cd3dc9bf::t_3d37d2d644e669 141,155-156,164,172,177,186,224,230,237,279-281,285,291,297,312
+apps/wrench/samples/front-porch.wrench
+  s_051031cd3dc9bf::t_c5cba120a20aca 142-143,155-158,173,190,210
+apps/wrench/samples/glyph-finder.wrench
+  s_051031cd3dc9bf::t_88d20264efb09d 73-75,95
+apps/wrench/samples/hashtag-wall.wrench
+  s_051031cd3dc9bf::t_f343c2c2dc0127 64,72-73,76
+apps/wrench/samples/ledger.wrench
+  s_051031cd3dc9bf::t_243966ceee0a89 56,74,117,123,128,131,140,164,170,192,214,229,257-263,271,284-285,287,292,355,357,365-369,393,395
+apps/wrench/samples/life.wrench
+  s_051031cd3dc9bf::t_be9cb3df61a8f6 47-56,83
+apps/wrench/samples/minesweeper.wrench
+  s_051031cd3dc9bf::t_4e7efb3546d741 106,108,112-123,138,193,197,200,211,219,235,249,265,268,287,298
+apps/wrench/samples/note-to-self.wrench
+  s_051031cd3dc9bf::t_6576bc3e08b49c 86,89,96-97,100,122
+apps/wrench/samples/notes.wrench
+  s_051031cd3dc9bf::t_3ef4a44e26c448 175,177,184-185,188,191,216-217,243-246,298-299,303,319-322,327-329,333-335,337-338,349,361,363-366
+apps/wrench/samples/oscilloscope.wrench
+  s_051031cd3dc9bf::t_4fdf177308c817 35-40
+apps/wrench/samples/reaction-test.wrench
+  s_051031cd3dc9bf::t_c946ee1710cc2e 75,79-83,114,125
+apps/wrench/samples/review-controls.wrench
+  s_051031cd3dc9bf::t_e7bbb6377b4537 138-139
+apps/wrench/samples/serpent.wrench
+  s_051031cd3dc9bf::t_c6e60b7d774d73 49-64,130,148
+apps/wrench/samples/shelf.wrench
+  s_051031cd3dc9bf::t_781ca1cabf38c7 119-120,128-130,138,143
+apps/wrench/samples/signature.wrench
+  s_051031cd3dc9bf::t_4a80f60edc9ec0 127,138
+apps/wrench/samples/sketchbook.wrench
+  s_051031cd3dc9bf::t_a05efb7e65bd4b 225,242-250,266,323,335,404,412,422,437,480,486,495-497,501,507,514,539,545-547,551,557,564,567,573,585,601,609,655,668,670
+apps/wrench/samples/tasks-code.wrench
+  s_051031cd3dc9bf::t_c3c5728c973d59 15,18,23-28,39-41,43-44,54,58,64,66,72,79,82,86,130-134,140-141,157,163,167,172,179,182
+apps/wrench/samples/tasks-form.wrench
+  s_051031cd3dc9bf::t_e164e6388f359b 203,206,211-216,227-229,231-232,242,246,252,254,260,267,270,274,318-322
+apps/wrench/samples/telnet.wrench
+  s_051031cd3dc9bf::t_462e8a26ec582a 333,410
+apps/wrench/samples/tic-tac-toe.wrench
+  s_051031cd3dc9bf::t_2243e9457a0b7a 303,313-316,359,363-365,382,391,420
+apps/wrench/samples/warp.wrench
+  s_051031cd3dc9bf::t_f354bbd2745711 44-49,55,61,70-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c5699665836f880e6b38cb87d7b13b290bee5c42",
+  "prompts": {},
+  "sessions": {
+    "s_051031cd3dc9bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12867-4255-7632-adaf-3880f13fbb2b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

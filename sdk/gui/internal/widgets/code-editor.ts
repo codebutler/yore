@@ -40,6 +40,8 @@ const FIT_PAD = 24 + 2;
  *  COMMAND_MAX_ROWS, then scrolls. */
 const COMMAND_LINE = 19.5;
 const COMMAND_PAD = 6 + 2;
+const COMPACT_COMMAND_LINE = 18;
+const COMPACT_COMMAND_PAD = 4;
 const COMMAND_MAX_ROWS = 6;
 
 /**
@@ -82,6 +84,7 @@ export class CodeEditor extends Widget {
     inlayHints: [],
     codeActions: null,
     commandLine: false,
+    transparentBackground: false,
     placeholder: null,
     collaboration: null,
   };
@@ -134,13 +137,22 @@ export class CodeEditor extends Widget {
   #setState(changes: Partial<CodeEditorState>): this {
     this.#state = { ...this.#state, ...changes };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
-    if (this.#commandLine && changes.document !== undefined) this.#commandHeight();
+    if (
+      this.#commandLine &&
+      (changes.document !== undefined || changes.transparentBackground !== undefined)
+    )
+      this.#commandHeight();
     return this.content({ codeEditor: this.#state });
   }
 
   #commandHeight(): void {
     const lines = Math.min(Math.max(1, this.#state.document.split("\n").length), COMMAND_MAX_ROWS);
-    this.h(Math.ceil(lines * COMMAND_LINE + COMMAND_PAD));
+    this.h(
+      Math.ceil(
+        lines * (this.#state.transparentBackground ? COMPACT_COMMAND_LINE : COMMAND_LINE) +
+          (this.#state.transparentBackground ? COMPACT_COMMAND_PAD : COMMAND_PAD),
+      ),
+    );
   }
 
   #fitHeight(): void {
@@ -197,6 +209,11 @@ export class CodeEditor extends Widget {
       this.#commandHeight();
     }
     return this.#setState({ commandLine: on });
+  }
+
+  /** Let a surrounding prompt row supply the editor's background. */
+  transparentBackground(on = true): this {
+    return this.#setState({ transparentBackground: on });
   }
 
   /** Text shown while the document is empty; null for none. */

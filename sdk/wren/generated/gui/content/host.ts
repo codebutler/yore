@@ -44,6 +44,9 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       commandLine: (a, _c) => {
         o.commandLine(opt(a.on));
       },
+      transparentBackground: (a, _c) => {
+        o.transparentBackground(opt(a.on));
+      },
       placeholder: (a, _c) => {
         o.placeholder(nul(a.text));
       },

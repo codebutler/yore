@@ -1,0 +1,26 @@
+apps/wrench/samples/telnet.wrench
+  s_11383f7e78b509::t_49e47316fbda48 300-306,313-316,321,337-339,508-521
+apps/wrench/telnet.test.ts
+  s_11383f7e78b509::t_28b1c3ceb57263 67-97,142,174
+  s_11383f7e78b509::t_a02a60b876c49d 140-141,143-173,175
+apps/wrench/samples/telnet-FAVORITES.md
+  s_11383f7e78b509::t_28b1c3ceb57263 7
+blog/2026-10-10-wrench-telnet.md
+  s_11383f7e78b509::t_28b1c3ceb57263 16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "315c55b9268ca30984291247e326742ddf373335",
+  "prompts": {},
+  "sessions": {
+    "s_11383f7e78b509": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12835-a8a4-76c2-a382-d51000dc8953",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

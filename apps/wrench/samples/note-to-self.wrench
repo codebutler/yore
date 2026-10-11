@@ -83,19 +83,21 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "system/mail" for Mail
+      import "system/mail" for Mail, MailChange
       import "system/identity" for Identity
       import "gui/toolkit" for PressSample, Button
-      import "system/security" for Security
+      import "system/security" for Security, ProgramGrant
 
       // Your mail address is your public key. A letter to it is signed,
       // queued in the Outbox, delivered back to this desktop over YoreNet,
       // and lands in the Inbox — Mail.watch hears it arrive. Sending as you
       // asks first; Security lists what you answered and can forget it.
       class NoteToSelf is Form {
+        _me as String
+
         formLoad(e as FormLoadEvent) {
           _me = Identity.me().pubkey
-          Mail.watch {|c|
+          Mail.watch {|c as MailChange|
             if (c.kind == "received") {
               status.text = "Arrived: " + c.item.envelope.subject
               showInbox_()
@@ -117,7 +119,7 @@ forms:
         }
 
         forgetButtonClick(e as PressSample(of Button)) {
-          var saved = Security.grants().where {|g| g.action == "mail" }.toList
+          var saved = Security.grants().where {|g as ProgramGrant| g.action == "mail" }.toList
           if (saved.count == 0) {
             status.text = "Nothing saved (Once, or never asked)."
           } else {

@@ -1054,6 +1054,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     paste: () => now().paste(),
     canPaste: () => now().canPaste(),
     duplicate: () => now().duplicate(),
+    wrapSelection: (direction) => now().wrapSelection(direction),
     bringToFront: () => now().bringToFront(),
     sendToBack: () => now().sendToBack(),
     format: (id) => now().format(id),

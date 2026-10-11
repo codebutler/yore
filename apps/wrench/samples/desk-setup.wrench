@@ -154,9 +154,9 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Checkbox
       import "gui/lists" for SelectChangeEvent, Select
-      import "system/appearance" for Appearance
+      import "system/appearance" for Appearance, AccentSwatch
       import "system/screensaver" for Screensaver
       import "system/speech" for Speech
       import "system/dialog" for Dialog
@@ -166,10 +166,13 @@ forms:
       // Each change applies at once and is remembered; Settings shows the
       // same values, so change one there and reopen this to see it.
       class DeskSetup is Form {
+        _swatches as List(of AccentSwatch)
+        _waits as List(of Num or Null)
+
         formLoad(e as FormLoadEvent) {
           _swatches = Appearance.accentSwatches()
-          accent.options = _swatches.map {|s| s.label }.toList
-          accent.selectedIndex = _swatches.map {|s| s.id }.toList.indexOf(Appearance.accentId())
+          accent.options = _swatches.map {|s as AccentSwatch| s.label }.toList
+          accent.selectedIndex = _swatches.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
           wobbly.checked = Appearance.fxEnabled("wobbly")
           genie.checked = Appearance.fxEnabled("genie")
           cyber.checked = Appearance.fxEnabled("cyber")
@@ -187,7 +190,7 @@ forms:
         }
 
         // Every effect checkbox shares this handler.
-        effectsChanged(e) {
+        effectsChanged(e as PressSample(of Checkbox)) {
           Appearance.setFxEnabled("wobbly", wobbly.checked)
           Appearance.setFxEnabled("genie", genie.checked)
           Appearance.setFxEnabled("cyber", cyber.checked)
@@ -202,7 +205,7 @@ forms:
           Screensaver.lockScreen()
         }
 
-        alertsChanged(e) {
+        alertsChanged(e as PressSample(of Checkbox)) {
           Speech.setAlertPrefs({"phraseOn": speakAlerts.checked, "textOn": speakAlerts.checked})
         }
 

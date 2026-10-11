@@ -300,7 +300,7 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "net/yorelink" for YoreLink
+      import "net/yorelink" for YoreLink, Session, SharedMap, SharedMapChange, SessionMembersChangeEvent, SessionStatus, SessionMember
       import "std/color" for Color
       import "gui/toolkit" for PressSample, Button, Text
 
@@ -310,6 +310,10 @@ forms:
       // guest plays O. The board is the session's shared map "board", one
       // key per taken cell, and both sides redraw whenever it changes.
       class Match is Form {
+        _session as Session or Null
+        _board as Map(of String, String) or SharedMap
+        _me as String or Null
+
         formLoad(e as FormLoadEvent) {
           _session = null
           _board = {}
@@ -352,13 +356,13 @@ forms:
         cell7Click(e as PressSample(of Text)) { play_(7) }
         cell8Click(e as PressSample(of Text)) { play_(8) }
 
-        start_(session, mark) {
+        start_(session as Session, mark as String) {
           _session = session
           _me = mark
           _board = session.map("board")
-          _board.onChange {|e| draw_() }
-          _session.onMembersChange {|e| draw_() }
-          _session.onStatusChange {|e| draw_() }
+          _board.onChange {|e as SharedMapChange| draw_() }
+          _session.onMembersChange {|e as SessionMembersChangeEvent| draw_() }
+          _session.onStatusChange {|e as SessionStatus| draw_() }
           hostButton.enabled = false
           joinButton.enabled = false
         }
@@ -375,7 +379,7 @@ forms:
 
         cells_ { [cell0, cell1, cell2, cell3, cell4, cell5, cell6, cell7, cell8] }
 
-        mark_(i) {
+        mark_(i as Num) {
           if (_session == null) return _board.containsKey("%(i)") ? _board["%(i)"] : ""
           var mark = _board.get("%(i)")
           return mark == null ? "" : mark
@@ -384,7 +388,7 @@ forms:
         // X moves first, so an even number of marks is X's turn.
         turn_ { _board.count % 2 == 0 ? "X" : "O" }
 
-        play_(i) {
+        play_(i as Num) {
           if (winner_ != null || mark_(i) != "") return
           if (_session == null) {
             _board["%(i)"] = turn_
@@ -413,7 +417,7 @@ forms:
             people.text = "Local game · Host or Join to play over YoreLink"
             return
           }
-          var names = _session.members().map {|m| "%(m.name) (%(m.role))" }.toList
+          var names = _session.members().map {|m as SessionMember| "%(m.name) (%(m.role))" }.toList
           people.text = names.join(", ")
           if (_session.state == "connecting") {
             status.text = "Waiting for the host"

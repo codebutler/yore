@@ -6,7 +6,7 @@ project:
 forms:
   - id: f_1
     form:
-      name: ChatRoom
+      name: ChatWindow
       text: Chat Room
       width: 380
       height: 384
@@ -96,14 +96,21 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "net/chat" for Chat
-      import "net/rooms" for Rooms
+      import "net/chat" for Chat, ChatRoom, ChatLine, ChatMember, ChatRoomMembersChangeEvent, ChatTopic
+      import "net/rooms" for Rooms, Room, RoomChannel, RoomMessage, RoomJoinEvent, RoomLeaveEvent
       import "system/identity" for Identity
       import "gui/toolkit" for PressSample, Button
 
       // Two transports, one window. Buzz supplies history, signed messages and
       // topics. A Rooms channel supplies raw messages and peer membership.
-      class ChatRoom is Form {
+      class ChatWindow is Form {
+        _room as Room or ChatRoom or Null
+        _generation as Num
+        _lines as List(of String)
+        _raw as Bool
+        _name as String or Null
+        _chat as RoomChannel
+
         formLoad(e as FormLoadEvent) {
           _room = null
           _generation = 0
@@ -124,32 +131,32 @@ forms:
             if (_name == null) _name = "Someone"
             _room = Rooms.join("wrench-chat")
             _chat = _room.channel("chat")
-            _chat.onMessage {|e|
+            _chat.onMessage {|e as RoomMessage(of RoomChannel)|
               if (generation == _generation) note_("%(e.data["name"]): %(e.data["text"])")
             }
-            _room.onJoin {|e|
+            _room.onJoin {|e as RoomJoinEvent(of Room)|
               if (generation == _generation) showMembers_()
             }
-            _room.onLeave {|e|
+            _room.onLeave {|e as RoomLeaveEvent(of Room)|
               if (generation == _generation) showMembers_()
             }
             topicLabel.text = "YoreNet channel: wrench-chat"
           } else {
             _room = Chat.join("wren-lounge")
             for (line in _room.history(50)) show_(line)
-            _room.onMessage {|e|
+            _room.onMessage {|e as ChatLine(of ChatRoom)|
               if (generation == _generation) show_(e)
             }
-            _room.onJoin {|e|
+            _room.onJoin {|e as ChatMember(of ChatRoom)|
               if (generation == _generation) note_("— %(e.screenName) came in")
             }
-            _room.onLeave {|e|
+            _room.onLeave {|e as ChatMember(of ChatRoom)|
               if (generation == _generation) note_("— %(e.screenName) left")
             }
-            _room.onMembersChange {|e|
+            _room.onMembersChange {|e as ChatRoomMembersChangeEvent(of ChatRoom)|
               if (generation == _generation) showMembers_()
             }
-            _room.onTopic {|e|
+            _room.onTopic {|e as ChatTopic(of ChatRoom)|
               if (generation == _generation) topicLabel.text = "Topic: " + e.text
             }
             topicLabel.text = _room.topic == "" ? "(no topic)" : "Topic: " + _room.topic
@@ -172,11 +179,11 @@ forms:
           message.value = ""
         }
 
-        show_(line) {
+        show_(line as ChatLine) {
           note_(line.action ? "* %(line.screenName) %(line.text)" : "%(line.screenName): %(line.text)")
         }
 
-        note_(text) {
+        note_(text as String) {
           _lines.add(text)
           log.options = _lines
         }

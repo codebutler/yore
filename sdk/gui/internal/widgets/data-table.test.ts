@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
+import { Input } from "./input.ts";
 import { DataTable, type DataTableRow } from "./data-table.ts";
 
 const NAME = [{ id: "name", header: "Name" }] as const;
@@ -444,4 +445,89 @@ test("DataTable keeps a cell widget across renders and disposes it when its row 
   expect(kept.lifecycle).toBe("mounted");
   expect(dropped.lifecycle).toBe("disposed");
   mounted.dispose();
+});
+
+test("DataTable retains the focused cell and its row when selection and data refresh", () => {
+  const input = new Input().value("Ada");
+  const table = new DataTable().columns(NAME).rowSelection();
+  const data = (selected = false) => [{ id: "a", cells: [input], selected }];
+  table.data(data()).onRowClick(() => table.data(data(true)));
+  input.onInput(() => table.data(data(true)));
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0].inputs;
+  const row = table.rowWidget("a")!;
+  const cell = input.parent;
+  inputs.observeFocus({ id: input.id, focused: true });
+  const commands = renderer.commands.length;
+  renderer.emit({
+    type: "press",
+    id: input.id,
+    button: 0,
+    clientX: 10,
+    clientY: 30,
+    clickCount: 1,
+    bounds: { left: 0, top: 20, right: 100, bottom: 40, width: 100, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  for (const value of ["Adam", "Adam Lovelace"]) {
+    renderer.emit({ type: "input", id: input.id, value });
+    expect(input.getValue()).toBe(value);
+    expect(input.parent).toBe(cell);
+    expect(table.rowWidget("a")).toBe(row);
+  }
+  expect(row.state.semantics.selected).toBe(true);
+  expect(renderer.commands.slice(commands).filter((c) => c.type === "focus")).toEqual([]);
+  expect(
+    renderer.commands.slice(commands).some((c) => c.type === "release" && c.id === input.id),
+  ).toBe(false);
+  for (const key of ["Home", "ArrowDown"]) {
+    expect(
+      renderer.emit({
+        type: "key",
+        id: input.id,
+        kind: "down",
+        key,
+        code: key,
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "ignored" });
+  }
+  mounted.dispose();
+});
+
+test("DataTable retains existing editors when another row is added or removed", () => {
+  const first = new Input();
+  const second = new Input();
+  const a = { id: "a", cells: [first] };
+  const b = { id: "b", cells: [second] };
+  const table = new DataTable().columns(NAME).data([a]);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const cell = first.parent;
+  const row = table.rowWidget("a");
+  table.data([a, b]);
+  table.data([a]);
+  expect(first.parent).toBe(cell);
+  expect(table.rowWidget("a")).toBe(row);
+  expect(first.lifecycle).toBe("mounted");
+  expect(second.lifecycle).toBe("disposed");
+  mounted.dispose();
+});
+
+test("DataTable keeps the column widths as its horizontal scrolling minimum", () => {
+  const table = new DataTable()
+    .columns([
+      { id: "a", header: "A", width: 180 },
+      { id: "b", header: "B", width: 220 },
+    ])
+    .data([{ id: "row", cells: ["one", "two"] }]);
+  const rendered = table.childNodes[0]!;
+  expect(rendered.state.layout.minWidth).toEqual({ unit: "px", value: 400 });
+  table.columns([{ id: "b", header: "B", width: 500 }]);
+  expect(table.childNodes[0]).toBe(rendered);
+  expect(rendered.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
 });

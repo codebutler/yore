@@ -56,6 +56,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
+import { wrapControls, type BoxDirection, type MeasuredControl } from "./wrap.ts";
 import {
   FORM_OBJECT,
   ensureMember,
@@ -396,7 +397,7 @@ export interface WrenchStore {
   hugContents(id: string, axes: readonly Axis[]): void;
   /** Where the designer lays a control out (its Hug/Fill size; null before
    *  it is on screen). Set by the form's designer; null when it closes. */
-  setLaidOut(fn: LaidOut | null): void;
+  setLaidOut(fn: MeasuredControl | null): void;
   /** The designer laid the controls out again: the Properties Width/Height of
    *  a Hug or Fill control re-read their laid-out size. */
   layoutChanged(): void;
@@ -420,6 +421,7 @@ export interface WrenchStore {
   paste(): boolean;
   canPaste(): boolean;
   duplicate(): boolean;
+  wrapSelection(direction: BoxDirection): boolean;
   bringToFront(): boolean;
   sendToBack(): boolean;
   format(id: FormatCommandId): boolean;
@@ -1131,7 +1133,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   // so the grid re-seeds its editors from the (unchanged) values.
   const refresh = signal(0);
   const layoutTick = signal(0);
-  let laidOut: LaidOut | undefined;
+  let measured: MeasuredControl | undefined;
+  const laidOut: LaidOut = (id) => {
+    const rect = measured?.(id);
+    return rect?.width !== undefined && rect.height !== undefined
+      ? { width: rect.width, height: rect.height }
+      : null;
+  };
   const gridState = computed(() => {
     refresh.get();
     layoutTick.get();
@@ -1589,7 +1597,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
     },
     setLaidOut(fn) {
-      laidOut = fn ?? undefined;
+      measured = fn ?? undefined;
       layoutTick.set(layoutTick.get() + 1);
     },
     layoutChanged() {
@@ -1682,6 +1690,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     duplicate() {
       const out = duplicateControls(doc.get(), selectedIds.get(), gridStep());
       return recordAndSelect(out.doc, out.ids, "Duplicate");
+    },
+    wrapSelection(direction) {
+      if (running.get() || readOnly.get()) return false;
+      const wrapped = wrapControls(doc.get(), selectedIds.get(), direction, measured);
+      if (!wrapped) return false;
+      record(wrapped.doc, `Wrap in ${direction === "row" ? "Horizontal" : "Vertical"} Box`);
+      selection.set([wrapped.id]);
+      return true;
     },
     bringToFront() {
       const next = bringToFront(doc.get(), selectedIds.get());

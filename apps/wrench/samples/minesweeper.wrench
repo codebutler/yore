@@ -103,12 +103,24 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, MouseSample
       import "std/color" for Color
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "std/time" for Date
 
       class Minesweeper is Form {
+        _cells as List(of Button)
+        _cols as Num
+        _mines as Num
+        _seconds as Num
+        _clock as Timer or Null
+        _mine as List(of Bool)
+        _open as List(of Bool)
+        _flagged as List(of Bool)
+        _started as Bool
+        _over as Bool
+        _flags as Num
+
         // The board is made at run time: one Button.new() per square, each with
         // its own closures. The three level buttons share ONE handler, levelClick,
         // picked for their Click in the designer's Events rows; they are also the
@@ -123,7 +135,7 @@ forms:
 
         // The three level buttons share this handler: e.source is the one
         // that was clicked, and its Tag is "columns mines".
-        levelClick(e) {
+        levelClick(e as PressSample(of Button)) {
           var parts = e.source.tag.split(" ")
           _cols = Num.fromString(parts[0])
           _mines = Num.fromString(parts[1])
@@ -178,14 +190,14 @@ forms:
         }
 
         // One square. Its closures remember which square it is.
-        makeCell(at) {
+        makeCell(at as Num) {
           var cell = Button.new()
           cell.font = cell.font.withBold(true)
           // A right-click or a Shift-click flags; a click opens.
-          cell.onMouseDown {|e|
+          cell.onMouseDown {|e as MouseSample(of Button)|
             if (e.button == "right") flag(at)
           }
-          cell.onClick {|e|
+          cell.onClick {|e as PressSample(of Button)|
             if (e.shift) {
               flag(at)
             } else {
@@ -196,7 +208,7 @@ forms:
           return cell
         }
 
-        flag(at) {
+        flag(at as Num) {
           if (_over || _open[at]) return
           _flagged[at] = !_flagged[at]
           _cells[at].text = _flagged[at] ? "F" : ""
@@ -204,7 +216,7 @@ forms:
           showCounts()
         }
 
-        open(at) {
+        open(at as Num) {
           if (_over || _flagged[at] || _open[at]) return
           if (!_started) {
             placeMines(at)
@@ -220,7 +232,7 @@ forms:
         }
 
         // The first click is never a mine: the mines go down after it.
-        placeMines(safe) {
+        placeMines(safe as Num) {
           var now = Date.now()
           var seed = now.second * 1000 + now.minute * 60 + safe + 1
           var placed = 0
@@ -234,7 +246,7 @@ forms:
           }
         }
 
-        neighbours(i) {
+        neighbours(i as Num) {
           var out = []
           var row = (i / _cols).floor
           var col = i % _cols
@@ -250,10 +262,10 @@ forms:
           return out
         }
 
-        minesAround(i) { neighbours(i).where {|j| _mine[j] }.count }
+        minesAround(i as Num) { neighbours(i).where {|j as Num| _mine[j] }.count }
 
         // Open a square; an empty one opens its neighbours too.
-        reveal(start) {
+        reveal(start as Num) {
           var todo = [start]
           while (todo.count > 0) {
             var i = todo.removeAt(-1)
@@ -272,7 +284,7 @@ forms:
           }
         }
 
-        lose(at) {
+        lose(at as Num) {
           _over = true
           stopClock()
           for (i in 0..._mine.count) {
@@ -283,7 +295,7 @@ forms:
         }
 
         checkWin() {
-          var opened = _open.where {|o| o }.count
+          var opened = _open.where {|o as Bool| o }.count
           if (opened != _mine.count - _mines) return
           _over = true
           stopClock()

@@ -257,7 +257,7 @@ describe("Bill Splitter", () => {
     expect(refs.references.some((r) => r.unit === mod && r.declaration)).toBe(true);
     expect(refs.references.filter((r) => r.unit === form).length).toBeGreaterThanOrEqual(2);
     const plan = svc.rename(form, at(p, form, "_bill.addPerson(name)", "addPerson"), "addGuest");
-    expect(after(plan, mod)).toContain("addGuest(name) {");
+    expect(after(plan, mod)).toContain("addGuest(name as String) {");
     expect(after(plan, form)).toContain("_bill.addGuest(name)");
     expect(after(plan, form)).not.toContain("addPerson(");
   });

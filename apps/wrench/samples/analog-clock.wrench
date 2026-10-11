@@ -44,7 +44,7 @@ forms:
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
-      import "gui/drawing" for Paint
+      import "gui/drawing" for Paint, Painter
       import "gui/pictures" for CanvasPaintEvent, Canvas
 
       class AnalogClock is Form {
@@ -78,12 +78,12 @@ forms:
           digital.text = pad_(h) + ":" + pad_(m) + ":" + pad_(s)
         }
 
-        hand_(p, cx, cy, angle, length, width, color) {
+        hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
           var x = cx + length * angle.sin
           var y = cy - length * angle.cos
           p.drawLine(cx, cy, x, y, Paint.new().stroke(width).color(color))
         }
 
-        pad_(n) { n < 10 ? "0%(n)" : "%(n)" }
+        pad_(n as Num) { n < 10 ? "0%(n)" : "%(n)" }
       }
 modules: []

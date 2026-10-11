@@ -135,6 +135,8 @@ userControls:
       // its own score; value is a property the form sets in its Properties, and
       // every change is raised as Changed for the form to hear.
       class Rating is UserControl {
+        _value as Num or Null
+
         starClick(e as PressSample(of Icon)) {
           value = stars_.indexOf(e.source) + 1
         }

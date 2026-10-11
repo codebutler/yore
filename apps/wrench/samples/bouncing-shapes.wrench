@@ -33,7 +33,14 @@ forms:
       import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
 
       class Ball {
-        construct new(x, y, dx, dy, r, color) {
+        _x as Num
+        _y as Num
+        _dx as Num
+        _dy as Num
+        _r as Num
+        _paint as Paint
+
+        construct new(x as Num, y as Num, dx as Num, dy as Num, r as Num, color as Color) {
           _x = x
           _y = y
           _dx = dx
@@ -47,7 +54,7 @@ forms:
         paint { _paint }
 
         // Moves on by `dt` seconds, bouncing off the edges of a w × h box.
-        step(dt, w, h) {
+        step(dt as Num, w as Num, h as Num) {
           _x = _x + _dx * dt
           _y = _y + _dy * dt
           if (_x < _r || _x > w - _r) {
@@ -62,6 +69,15 @@ forms:
       }
 
       class BouncingShapes is Form {
+        _balls as List(of Ball)
+        _spin as Num
+        _frames as Num
+        _w as Num
+        _h as Num
+        _grid as Paint
+        _square as Paint
+        _text as Paint
+
         // Update moves the world; Paint only draws it, so the desktop may ask
         // for a Paint again (a theme change, a resize) without moving a thing.
         formLoad(e as FormLoadEvent) {

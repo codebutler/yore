@@ -1,0 +1,31 @@
+blog/2026-10-11-spin-editor-layout.md
+  s_07e7ca2d30656b::t_e76d37a15d133b 1-22
+apps/spin/view.ts
+  s_07e7ca2d30656b::t_e793154aa208ad 30,32-35,52,89,108,120-122,152-164
+  s_07e7ca2d30656b::t_3732da7bf5e799 927-928
+  s_07e7ca2d30656b::t_224101e0165f3f 178
+  s_07e7ca2d30656b::t_8104dc2c69b3fa 53,124,165
+  s_07e7ca2d30656b::t_012d06947845ba 31,90-105,107,119,922-926,929-934
+  s_07e7ca2d30656b::t_46de46ad6f7c31 378-384,386-404,408,470-485,492,496,506
+  s_07e7ca2d30656b::t_cb213c5173d37a 106,385
+  s_07e7ca2d30656b::t_bfad1d0e202ba9 705,770,780,784,787-800
+  s_07e7ca2d30656b::t_a26d3b5a78a339 734
+  s_07e7ca2d30656b::t_cca096b99a24be 540,557-566,568,574,578-590,600,603-604,607-615,650
+  s_07e7ca2d30656b::t_8eaf7cc9ffa5df 704,706,710,735-740,751,769,771,776-779,781-783,785-786,843-844,848,916
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f38268ec8b8ce91e13fe82c87c145fba58454331",
+  "prompts": {},
+  "sessions": {
+    "s_07e7ca2d30656b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12cf6-d9e0-74a2-b3d4-ec9cda8f2456",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

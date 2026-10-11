@@ -359,7 +359,7 @@ its corner opens a menu.
   title menu's, its submenus' and a few that are only keys, each with its
   key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
   straight on the commands.
-- **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
+- **A Design tab** has its own toolbar: **Tab Order**, **Show Bindings**, **View Code** (F7),
   **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
   Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
   the right-click menu (with Order, the Format menus, Tab Order and View
@@ -1306,6 +1306,19 @@ binds. A formula is checked as code is: a name the form does not have, a
 type the row cannot take, and a cycle (`a` reads `b` reads `a`) show in
 Problems before you run.
 
+The binding editor offers **Source and transform**: choose a **Source
+object** and **Property** from the form's controls, components or current
+repeater item. A Signal or Computed offers its **Value**. Turn on
+**Transform value** to apply an expression such as `value * 2` or
+`"%(value) items"`; `value` is the selected source's current value.
+Transforms are one-way; direct bindings to writable signals can be two-way.
+
+Choose **Custom expression** for a formula involving several sources or
+other Wren code. Existing custom expressions open in that mode unchanged.
+Bindings made with the picker reopen with their source and transform
+selected. **OK** saves, **Cancel** leaves the binding unchanged, and
+**Unbind** restores the property's default.
+
 ### Components (the tray)
 
 The strip under the form holds the form's **components** — objects it
@@ -1394,6 +1407,13 @@ here; formulas follow the Share's cells — `share.state.value`,
 the program may share as them.
 
 ### Cords
+
+Open **View ▸ Bindings** (or **Panels ▸ Bindings**) for a live list of the
+current form's property bindings, computed formulas and table-column
+expressions. Each row shows its target and formula; **↔** marks a two-way
+binding. Select a row to reveal its control or component in Properties.
+The list includes formulas that have no drawable source wire and updates
+as you edit or switch forms.
 
 Select a control or a chip and its bindings draw as **cords** — ropes from
 the bound control to each value its formula reads, labelled `Text ← left`

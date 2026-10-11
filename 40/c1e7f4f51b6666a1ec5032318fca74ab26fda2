@@ -1,0 +1,21 @@
+apps/sheet/index.ts
+  s_0cccf66a5ef1a1::t_0af00f369f2c32 125-126
+apps/sheet/manifest.ts
+  s_0cccf66a5ef1a1::t_0af00f369f2c32 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40c1e7f4f51b6666a1ec5032318fca74ab26fda2",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

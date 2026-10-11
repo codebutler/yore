@@ -88,3 +88,10 @@ host's disposal. The same reproduction now shows the full sheet, accepts
 favorite selection, and survives Cancel and reopening with effects enabled.
 Geometry and sheet traces remain available behind `yore.canvas.hostDebug` and
 `yore.sheets.debug` for future reports.
+
+The Connect sheet also kept its own titlebar: Wrench passes a prebuilt Form,
+while the sheet-chrome rules had only run for windows constructed by the mount
+service. Sheet preparation now applies to both paths before mounting, removing
+the semantic titlebar and preserving the content. A regression test checks both
+paths and confirms the parent keeps its titlebar. ListView's focus outline is
+now solid, matching the favorites list's intended treatment.

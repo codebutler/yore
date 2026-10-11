@@ -62,10 +62,7 @@ export function buildApplicationWindow(
       .maxH("none");
   }
   if (options.sheet) {
-    frame
-      .absolute()
-      .maxW(calculatedLength(viewportWidth(100), "subtract", px(24)))
-      .maxH(calculatedLength(viewportHeight(100), "subtract", px(24)));
+    applySheetLayout(frame);
   } else if (options.mobile && options.dialog && options.dialog !== "floating") {
     frame
       .fixed()
@@ -84,6 +81,14 @@ export function buildApplicationWindow(
   if (resizeHandle) frame.append(resizeHandle);
   applyWindowGroupPresentation(frame, options);
   return frame;
+}
+
+/** A sheet stays within the working viewport, including prebuilt windows. */
+export function applySheetLayout(frame: WindowFrameNode): void {
+  frame
+    .absolute()
+    .maxW(calculatedLength(viewportWidth(100), "subtract", px(24)))
+    .maxH(calculatedLength(viewportHeight(100), "subtract", px(24)));
 }
 
 /** Group role is mutable; preserve the controls so promotion can reveal them. */

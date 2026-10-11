@@ -10,6 +10,7 @@ import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
+  applySheetLayout,
   applyWindowGroupPresentation,
 } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
@@ -41,6 +42,7 @@ import type {
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import { WindowTitleBar } from "../window-frame/title-bar.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
@@ -195,6 +197,8 @@ export interface WindowSystem {
   onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
   /** Sets the window's identity in the desktop's policy: its app and instance. */
   configure(identity: WindowFrameIdentity): Window;
+  /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
+  prepareSheet(): Window;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -266,6 +270,7 @@ export class Window extends WindowBody {
       if (!(#system in w)) return w as unknown as WindowSystem;
       return (w.#system ??= {
         frameId: () => w.frameId(),
+        prepareSheet: () => w.prepareSheet(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -312,7 +317,7 @@ export class Window extends WindowBody {
   #label: string;
   #app: string | null = null;
   #instanceKey: string | number | null = null;
-  readonly #frameOptions: WindowFrameOptions;
+  #frameOptions: WindowFrameOptions;
   #groupLead: boolean;
   #independentClose: boolean;
   #independentStack = false;
@@ -1029,6 +1034,19 @@ export class Window extends WindowBody {
 
   private onFrameEvent(event: WindowFrameEventSink): Dispose {
     return this.#policy.onEvent(event);
+  }
+
+  private prepareSheet(): this {
+    if (this.#frame.lifecycle !== "detached")
+      throw new Error("Sheet presentation must be configured before mounting");
+    if (this.#frameOptions.sheet) return this;
+    this.#frameOptions = Object.freeze({ ...this.#frameOptions, sheet: true, noTitlebar: true });
+    widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
+    this.#frame.replaceChildren(
+      this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
+    );
+    applySheetLayout(this.#frame);
+    return this;
   }
 
   private configure(identity: WindowFrameIdentity): this {

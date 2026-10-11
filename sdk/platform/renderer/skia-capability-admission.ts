@@ -268,15 +268,8 @@ export const SKIA_RECIPE_DISPOSITION = {
   "paper-window": "unrealized",
   "ruled-note": "unrealized",
   "empty-state": "unrealized",
-  "card-table-scene": "unrealized",
-  "card-table-felt": "unrealized",
-  "card-pile": "unrealized",
-  "card-pile-clear": "unrealized",
   "icon-grid": "unrealized",
   "icon-grid-tile": "unrealized",
-  "playing-card": "unrealized",
-  "playing-card-back": "unrealized",
-  "card-status": "unrealized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */

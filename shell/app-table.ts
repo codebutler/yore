@@ -38,8 +38,6 @@ import { manifest as pageManifest } from "../apps/page/manifest.ts";
 import { manifest as sheetManifest } from "../apps/sheet/manifest.ts";
 import { manifest as slideManifest } from "../apps/slide/manifest.ts";
 import { manifest as mailManifest } from "../apps/mail/manifest.ts";
-import { manifest as solitaireManifest } from "../apps/solitaire/manifest.ts";
-import { manifest as heartsManifest } from "../apps/hearts/manifest.ts";
 import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
@@ -147,8 +145,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   sheet: sheetManifest,
   slide: slideManifest,
   mail: mailManifest,
-  solitaire: solitaireManifest,
-  hearts: heartsManifest,
   brush: brushManifest,
   burst: burstManifest,
   wrench: wrenchManifest,

@@ -1,0 +1,726 @@
+version: 10
+project:
+  name: Solitaire
+  description: Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.
+  startup: f_game
+  app:
+    entries:
+      - id: solitaire-example
+        label: Solitaire
+        kind: app
+        category: game
+        startup: f_game
+forms:
+  - id: f_game
+    form:
+      name: Solitaire
+      width: 780
+      height: 670
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 780
+        height: 636
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          MouseUp: boardMouseUp
+          Paint: boardPaint
+          Update: boardUpdate
+        props: {}
+      - id: c_klondike
+        type: Button
+        name: klondikeButton
+        x: 6
+        y: 3
+        width: 80
+        height: 27
+        tabIndex: 1
+        handlers:
+          Click: klondikeClick
+        props:
+          text: Klondike
+      - id: c_freecell
+        type: Button
+        name: freecellButton
+        x: 88
+        y: 3
+        width: 76
+        height: 27
+        tabIndex: 2
+        handlers:
+          Click: freecellClick
+        props:
+          text: FreeCell
+      - id: c_spider
+        type: Button
+        name: spiderButton
+        x: 166
+        y: 3
+        width: 70
+        height: 27
+        tabIndex: 3
+        handlers:
+          Click: spiderClick
+        props:
+          text: Spider
+      - id: c_pyramid
+        type: Button
+        name: pyramidButton
+        x: 238
+        y: 3
+        width: 78
+        height: 27
+        tabIndex: 4
+        handlers:
+          Click: pyramidClick
+        props:
+          text: Pyramid
+      - id: c_difficulty
+        type: Button
+        name: difficultyButton
+        x: 328
+        y: 3
+        width: 94
+        height: 27
+        tabIndex: 5
+        handlers:
+          Click: difficultyClick
+        props:
+          text: "1 suit"
+      - id: c_undo
+        type: Button
+        name: undoButton
+        x: 518
+        y: 3
+        width: 60
+        height: 27
+        tabIndex: 6
+        handlers:
+          Click: undoClick
+        props:
+          text: Undo
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 580
+        y: 3
+        width: 60
+        height: 27
+        tabIndex: 7
+        handlers:
+          Click: newClick
+        props:
+          text: New
+      - id: c_mute
+        type: Button
+        name: muteButton
+        x: 642
+        y: 3
+        width: 60
+        height: 27
+        tabIndex: 8
+        handlers:
+          Click: muteClick
+        props:
+          text: Mute
+      - id: c_stats
+        type: Button
+        name: statsButton
+        x: 704
+        y: 3
+        width: 70
+        height: 27
+        tabIndex: 9
+        handlers:
+          Click: statsClick
+        props:
+          text: Stats
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent
+      import "gui/toolkit" for KeySample, Toolkit, Box, Text
+      import "system/prefs" for Prefs
+      import "system/notify" for Notify
+      import "std/timers" for Timers
+      import "random" for Random
+      import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable, PlayingCards, CardHistory
+
+      class Solitaire is Form {
+        _random as Any
+        _history as Any
+        _mode as Any
+        _suits as Any
+        _table as Any
+        _selected as Any
+        _completed as Any
+        _won as Any
+        _lost as Any
+        _auto as Any
+        _epoch as Any
+        _resumeToast as Any
+        formLoad(e as Any) {
+          _random = Random.new()
+          _history = CardHistory.new(200)
+          _mode = Prefs.get("solitaire-example", "lastGame")
+          if (!["klondike", "freecell", "spider", "pyramid"].contains(_mode)) _mode = "klondike"
+          _suits = Prefs.get("solitaire-example", "spiderSuits")
+          if (_suits != 1 && _suits != 2 && _suits != 4) _suits = 1
+          _table = CardTable.new(board, 780, 636)
+          _table.onDragRequest {|tap as Any| dragRequest(tap) }
+          _table.onMove {|move as Any| moveRequest(move) }
+          _table.onDoubleTap {|tap as Any| doubleTap(tap) }
+          _table.onTap {|tap as Any| cardTap(tap) }
+          _table.onCardPress {|tap as Any| cardPress(tap) }
+          _table.onPileTap {|pile as Any| pileTap(pile) }
+          _table.onSound {|cue as Any| PlayingCards.sound(cue) }
+          _selected = null
+          _completed = 0
+          _won = false
+          _lost = false
+          _auto = false
+          _epoch = 0
+          _resumeToast = null
+          showDifficulty()
+          build()
+          var saved = Prefs.get("solitaire-example", _mode)
+          if (saved != null && saved["piles"] != null) {
+            PlayingCards.restore(_table, saved)
+            _completed = saved["extra"] == null ? 0 : saved["extra"]
+            showResumeToast()
+            // Completed Spider runs are part of the saved state. Restoring
+            // only the piles made eight removed runs impossible to reach.
+          } else {
+            deal()
+          }
+          if (_mode == "pyramid") refreshPyramid()
+        }
+        boardPaint(e as CanvasPaintEvent) { _table.paint(e.painter) }
+        boardUpdate(e as Any) { _table.update(e.elapsed) }
+        boardMouseDown(e as Any) { _table.pointer("down", e.x * 780 / board.width, e.y * 636 / board.height, e.button) }
+        boardMouseMove(e as Any) { _table.pointer("move", e.x * 780 / board.width, e.y * 636 / board.height, e.button) }
+        boardMouseUp(e as Any) { _table.pointer("up", e.x * 780 / board.width, e.y * 636 / board.height, e.button) }
+        formKeyDown(e as KeySample) {
+          if (e.key == "n" || e.key == "N") newGame()
+          if ((e.key == "z" || e.key == "Z") && (e.ctrl || e.meta)) undo()
+          if (e.key == "m" || e.key == "M") muteClick(null)
+          if (e.key == "1") switchTo("klondike")
+          if (e.key == "2") switchTo("freecell")
+          if (e.key == "3") switchTo("spider")
+          if (e.key == "4") switchTo("pyramid")
+        }
+        klondikeClick(e as Any) { switchTo("klondike") }
+        freecellClick(e as Any) { switchTo("freecell") }
+        spiderClick(e as Any) { switchTo("spider") }
+        pyramidClick(e as Any) { switchTo("pyramid") }
+        newClick(e as Any) { newGame() }
+        undoClick(e as Any) { undo() }
+        muteClick(e as Any) { PlayingCards.mute(!PlayingCards.muted) }
+        difficultyClick(e as Any) {
+          if (_mode != "spider") return
+          _suits = _suits == 1 ? 2 : (_suits == 2 ? 4 : 1)
+          Prefs.set("solitaire-example", "spiderSuits", _suits)
+          showDifficulty()
+          newGame()
+        }
+        showDifficulty() {
+          difficultyButton.visible = _mode == "spider"
+          difficultyButton.text = "%(_suits) suit%(_suits == 1 ? "" : "s")"
+        }
+        statsClick(e as Any) {
+          var stats = Prefs.get("playing-cards", "stats")
+          if (stats == null) stats = {}
+          var lines = []
+          for (name in ["klondike", "freecell", "spider", "pyramid"]) {
+            var row = stats[name]
+            var wins = row == null ? 0 : row["wins"]
+            var losses = row == null ? 0 : row["losses"]
+            var streak = row == null ? 0 : row["streak"]
+            lines.add("%(name): %(wins)W / %(losses)L%(streak > 0 ? " · streak %(streak)" : "")")
+          }
+          var content = Box.new("paper-window").flow("column")
+          content.child(Text.new("Game statistics").style("heading3"))
+          for (line in lines) content.child(Text.new(line))
+          Toolkit.openPopover({"anchor": {"left": e.left, "top": e.top, "right": e.right, "bottom": e.bottom}, "content": content, "placement": "bottom-end", "trigger": statsButton})
+        }
+        dismissResumeToast() {
+          if (_resumeToast != null) _resumeToast.dismiss()
+          _resumeToast = null
+        }
+        showResumeToast() {
+          dismissResumeToast()
+          _resumeToast = Notify.show("Resumed last game", {"timeout": 5000, "actions": ["New deal"]}) {|action as Any|
+            if (action == "New deal") newGame()
+          }
+        }
+        switchTo(mode as Any) {
+          if (_mode == mode) return
+          dismissResumeToast()
+          save()
+          _mode = mode
+          Prefs.set("solitaire-example", "lastGame", mode)
+          _history.clear()
+          _won = false
+          _lost = false
+          showDifficulty()
+          build()
+          var saved = Prefs.get("solitaire-example", mode)
+          if (saved != null && saved["piles"] != null) {
+            PlayingCards.restore(_table, saved)
+            _completed = saved["extra"] == null ? 0 : saved["extra"]
+            showResumeToast()
+          } else {
+            deal()
+          }
+          if (_mode == "pyramid") refreshPyramid()
+        }
+        save() { Prefs.set("solitaire-example", _mode, PlayingCards.snapshot(_table, _completed)) }
+        remember() { _history.commit(PlayingCards.snapshot(_table, _completed)) }
+        undo() {
+          var snap = _history.undo()
+          if (snap == null) return
+          PlayingCards.restore(_table, snap)
+          _completed = snap["extra"]
+          _won = false
+          _lost = false
+          _selected = null
+          if (_mode == "pyramid") refreshPyramid()
+          save()
+        }
+        newGame() {
+          dismissResumeToast()
+          build()
+          deal()
+        }
+        build() {
+          _epoch = _epoch + 1
+          _auto = false
+          _selected = null
+          _completed = 0
+          _won = false
+          _lost = false
+          var piles = []
+          if (_mode == "klondike") {
+            piles.add({"id": "stock", "type": "stock", "x": 14, "y": 12})
+            piles.add({"id": "waste", "type": "waste", "x": 90, "y": 12, "fanX": 14})
+            for (i in 0...4) piles.add({"id": "F%(i)", "type": "foundation", "x": 242 + i * 76, "y": 12, "label": PlayingCards.suits[i]})
+            for (i in 0...7) piles.add({"id": "T%(i)", "type": "tableau", "x": 14 + i * 76, "y": 120})
+          } else if (_mode == "freecell") {
+            for (i in 0...4) piles.add({"id": "C%(i)", "type": "cell", "x": 14 + i * 76, "y": 12, "label": "○"})
+            for (i in 0...4) piles.add({"id": "F%(i)", "type": "foundation", "x": 318 + i * 76, "y": 12, "label": PlayingCards.suits[i]})
+            for (i in 0...8) piles.add({"id": "T%(i)", "type": "tableau", "x": 14 + i * 76, "y": 120})
+          } else if (_mode == "spider") {
+            piles.add({"id": "stock", "type": "stock", "x": 662, "y": 12})
+            piles.add({"id": "done", "type": "foundation", "x": 14, "y": 12})
+            for (i in 0...10) piles.add({"id": "T%(i)", "type": "tableau", "x": 14 + i * 72, "y": 120, "maxHeight": 480})
+          } else {
+            for (r in 0...7) {
+              for (c in 0..r) piles.add({"id": "P%(r)-%(c)", "type": "pyramid", "x": 375 + (c - r / 2) * 66 - 30, "y": 30 + r * 30, "zBase": 100 + r * 10 + c})
+            }
+            piles.add({"id": "stock", "type": "stock", "x": 310, "y": 360})
+            piles.add({"id": "waste", "type": "waste", "x": 408, "y": 360})
+          }
+          _table.setPiles(piles)
+          _history.clear()
+          _table.setStatus("")
+        }
+        deal() {
+          _completed = 0
+          var suits = _mode == "spider" ? (_suits == 1 ? ["♠"] : (_suits == 2 ? ["♠", "♥"] : PlayingCards.suits)) : PlayingCards.suits
+          var deck = PlayingCards.shuffle(PlayingCards.deck(_mode == "spider" ? 2 : 1, suits), _random)
+          var order = []
+          if (_mode == "klondike") {
+            var index = 0
+            for (col in 0...7) {
+              var cards = []
+              for (row in 0..col) {
+                var c = deck[index]
+                c["faceUp"] = row == col
+                cards.add(c)
+                order.add(c["id"])
+                index = index + 1
+              }
+              _table.place("T%(col)", cards)
+            }
+            _table.place("stock", deck[index..-1].toList)
+          } else if (_mode == "freecell") {
+            for (col in 0...8) _table.place("T%(col)", [])
+            for (i in 0...52) {
+              deck[i]["faceUp"] = true
+              _table.cardsIn("T%(i % 8)").add(deck[i])
+              order.add(deck[i]["id"])
+            }
+          } else if (_mode == "spider") {
+            var index = 0
+            for (col in 0...10) {
+              var cards = []
+              var n = col < 4 ? 6 : 5
+              for (row in 0...n) {
+                var c = deck[index]
+                c["faceUp"] = row == n - 1
+                cards.add(c)
+                order.add(c["id"])
+                index = index + 1
+              }
+              _table.place("T%(col)", cards)
+            }
+            _table.place("stock", deck[index..-1].toList)
+          } else {
+            for (r in 0...7) for (c in 0..r) {
+              var card = deck.removeAt(deck.count - 1)
+              card["faceUp"] = true
+              _table.place("P%(r)-%(c)", [card])
+              order.add(card["id"])
+            }
+            _table.place("stock", deck)
+          }
+          board.refresh()
+          _table.dealAnimate(_mode == "freecell" ? "C0" : "stock", order, _mode == "spider" ? 25 : 35)
+          if (_mode == "pyramid") refreshPyramid()
+          PlayingCards.sound("deal")
+          save()
+        }
+        top(id as Any) { _table.topCardOf(id) }
+        foundation(card as Any, id as Any) {
+          var other = top(id)
+          return other == null ? card["rank"] == 1 : (other["suit"] == card["suit"] && other["rank"] + 1 == card["rank"])
+        }
+        tableau(card as Any, id as Any) {
+          var other = top(id)
+          if (other == null) return _mode != "klondike" || card["rank"] == 13
+          if (_mode == "spider") return other["rank"] == card["rank"] + 1
+          return other["faceUp"] && PlayingCards.isRed(other) != PlayingCards.isRed(card) && other["rank"] == card["rank"] + 1
+        }
+        dragRequest(tap as Any) {
+          if (_mode == "pyramid" || tap["pile"] == "stock") return
+          var cards = _table.cardsIn(tap["pile"])
+          var tail = cards[tap["index"]..-1].toList
+          if (tail.isEmpty || !tail[0]["faceUp"]) return
+          if (tap["pile"].startsWith("F") || tap["pile"].startsWith("C") || tap["pile"] == "waste") {
+            if (tap["index"] == cards.count - 1) _table.dragCards([tap["card"]])
+            return
+          }
+          for (i in 1...tail.count) {
+            var before = tail[i - 1]
+            var after = tail[i]
+            if (!after["faceUp"] || before["rank"] != after["rank"] + 1) return
+            if (_mode == "spider" && before["suit"] != after["suit"]) return
+            if (_mode != "spider" && PlayingCards.isRed(before) == PlayingCards.isRed(after)) return
+          }
+          _table.dragCards(tail.map {|c as Any| c["id"] }.toList)
+        }
+        moveRequest(move as Any) {
+          var ids = move["cards"]
+          var to = move["to"]
+          var card = _table.card(ids[0])
+          var legal = false
+          if (to.startsWith("F") && ids.count == 1 && _mode != "spider") legal = foundation(card, to)
+          if (to.startsWith("C") && ids.count == 1 && top(to) == null) legal = true
+          if (to.startsWith("T")) legal = tableau(card, to)
+          if (legal && _mode == "freecell" && ids.count > 1) {
+            var cells = 0
+            var empty = 0
+            for (i in 0...4) if (top("C%(i)") == null) cells = cells + 1
+            for (i in 0...8) if (top("T%(i)") == null && to != "T%(i)") empty = empty + 1
+            if (ids.count > (1 + cells) * 2.pow(empty)) legal = false
+          }
+          if (!legal) {
+            _table.rejectMove()
+            return
+          }
+          remember()
+          _table.moveCards(ids, to)
+          var exposed = top(move["from"])
+          if (exposed != null && !exposed["faceUp"]) _table.flip(exposed["id"], true)
+          PlayingCards.sound("place")
+          afterMove()
+        }
+        doubleTap(tap as Any) { autoFoundation(tap["card"]) }
+        cardTap(tap as Any) {
+          if (tap["pile"] == "stock") {
+            stockClick()
+            return
+          }
+          if (_mode == "pyramid") {
+            pyramidSelect(tap)
+            return
+          }
+          var cards = _table.cardsIn(tap["pile"])
+          if (tap["index"] != cards.count - 1) return
+          if (_mode == "freecell") {
+            if (!autoFoundation(tap["card"]) && tap["pile"].startsWith("T")) {
+              for (i in 0...4) if (top("C%(i)") == null) {
+                remember()
+                _table.moveCards([tap["card"]], "C%(i)")
+                afterMove()
+                return
+              }
+            }
+          } else if (_mode == "klondike") {
+            autoFoundation(tap["card"])
+          }
+        }
+        cardPress(tap as Any) {
+          if (_mode == "pyramid") pyramidSelect(tap)
+        }
+        pileTap(pile as Any) {
+          if (pile == "stock") stockClick()
+        }
+        stockClick() {
+          if (_mode == "freecell") return
+          var stock = _table.cardsIn("stock")
+          if (_mode == "spider") {
+            if (stock.isEmpty) return
+            for (i in 0...10) if (_table.cardsIn("T%(i)").isEmpty) {
+              PlayingCards.sound("invalid")
+              return
+            }
+            remember()
+            for (i in 0...10) {
+              var card = stock.removeAt(stock.count - 1)
+              card["faceUp"] = true
+              _table.cardsIn("T%(i)").add(card)
+            }
+            board.refresh()
+            afterMove()
+            return
+          }
+          if (_mode == "pyramid") {
+            if (stock.isEmpty) {
+              checkPyramidLoss()
+              return
+            }
+            remember()
+            var card = stock.removeAt(stock.count - 1)
+            card["faceUp"] = true
+            _table.cardsIn("waste").add(card)
+          } else if (stock.isEmpty) {
+            var waste = _table.cardsIn("waste")
+            if (waste.isEmpty) return
+            remember()
+            while (!waste.isEmpty) {
+              var card = waste.removeAt(waste.count - 1)
+              card["faceUp"] = false
+              stock.add(card)
+            }
+          } else {
+            remember()
+            for (i in 0...3) {
+              if (stock.isEmpty) break
+              var card = stock.removeAt(stock.count - 1)
+              card["faceUp"] = true
+              _table.cardsIn("waste").add(card)
+            }
+          }
+          board.refresh()
+          PlayingCards.sound("flip")
+          save()
+        }
+        autoFoundation(id as Any) {
+          if (_mode == "spider" || _mode == "pyramid") return false
+          var card = _table.card(id)
+          if (card == null) return false
+          for (i in 0...4) {
+            var f = "F%(i)"
+            if (!foundation(card, f)) continue
+            remember()
+            var from = null
+            for (pile in ["waste", "C0", "C1", "C2", "C3", "T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"]) if (_table.cardsIn(pile).any {|c as Any| c["id"] == id }) from = pile
+            _table.moveCards([id], f)
+            if (from != null) {
+              var exposed = top(from)
+              if (exposed != null && !exposed["faceUp"]) _table.flip(exposed["id"], true)
+            }
+            afterMove()
+            return true
+          }
+          return false
+        }
+        afterMove() {
+          if (_mode == "spider") completeRuns()
+          if (_mode == "pyramid") refreshPyramid()
+          checkWin()
+          save()
+          maybeAutoFinish()
+        }
+        canAutoFinish() {
+          if (_mode == "klondike") {
+            if (!_table.cardsIn("stock").isEmpty || !_table.cardsIn("waste").isEmpty) return false
+            for (i in 0...7) if (_table.cardsIn("T%(i)").any {|c as Any| !c["faceUp"] }) return false
+            return true
+          }
+          if (_mode != "freecell") return false
+          var piles = {}
+          for (i in 0...8) piles["T%(i)"] = _table.cardsIn("T%(i)").toList
+          for (i in 0...4) {
+            piles["C%(i)"] = _table.cardsIn("C%(i)").toList
+            piles["F%(i)"] = _table.cardsIn("F%(i)").toList
+          }
+          var remaining = 0
+          for (i in 0...8) remaining = remaining + piles["T%(i)"].count
+          for (i in 0...4) remaining = remaining + piles["C%(i)"].count
+          while (remaining > 0) {
+            var moved = false
+            for (source in ["T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "C0", "C1", "C2", "C3"]) {
+              var list = piles[source]
+              if (list.isEmpty) continue
+              var card = list[list.count - 1]
+              for (i in 0...4) {
+                var target = piles["F%(i)"]
+                var topCard = target.isEmpty ? null : target[target.count - 1]
+                if ((topCard == null && card["rank"] == 1) || (topCard != null && topCard["suit"] == card["suit"] && topCard["rank"] + 1 == card["rank"])) {
+                  target.add(list.removeAt(list.count - 1))
+                  remaining = remaining - 1
+                  moved = true
+                  break
+                }
+              }
+              if (moved) break
+            }
+            if (!moved) return false
+          }
+          return true
+        }
+        autoStep() {
+          for (source in ["T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "C0", "C1", "C2", "C3"]) {
+            var card = top(source)
+            if (card == null) continue
+            for (i in 0...4) if (foundation(card, "F%(i)")) {
+              _table.moveCards([card["id"]], "F%(i)")
+              return true
+            }
+          }
+          return false
+        }
+        maybeAutoFinish() {
+          if (_auto || _won || !canAutoFinish()) return
+          _auto = true
+          var epoch = _epoch
+          autoTick(epoch)
+        }
+        autoTick(epoch as Any) {
+          if (epoch != _epoch || _won) {
+            _auto = false
+            return
+          }
+          if (!autoStep()) {
+            _auto = false
+            checkWin()
+            save()
+            return
+          }
+          save()
+          Timers.after(_mode == "freecell" ? 100 : 120) { autoTick(epoch) }
+        }
+        completeRuns() {
+          for (i in 0...10) {
+            while (_table.cardsIn("T%(i)").count >= 13) {
+              var cards = _table.cardsIn("T%(i)")
+              var run = cards[(cards.count - 13)..-1].toList
+              var suit = run[0]["suit"]
+              var valid = true
+              for (j in 0...13) if (!run[j]["faceUp"] || run[j]["suit"] != suit || run[j]["rank"] != 13 - j) valid = false
+              if (!valid) break
+              _table.removeCards(run.map {|c as Any| c["id"] }.toList)
+              _completed = _completed + 1
+              var exposed = top("T%(i)")
+              if (exposed != null && !exposed["faceUp"]) _table.flip(exposed["id"], true)
+              PlayingCards.sound("win")
+            }
+          }
+        }
+        pyramidUncovered(id as Any) {
+          var parts = id[1..-1].split("-")
+          var row = Num.fromString(parts[0])
+          var col = Num.fromString(parts[1])
+          if (row == 6) return true
+          return top("P%(row + 1)-%(col)") == null && top("P%(row + 1)-%(col + 1)") == null
+        }
+        refreshPyramid() {
+          for (r in 0...7) for (c in 0..r) {
+            var id = "P%(r)-%(c)"
+            var card = top(id)
+            if (card != null) {
+              _table.setCardState(card["id"], "covered", !pyramidUncovered(id))
+              _table.setCardState(card["id"], "selected", card["id"] == _selected)
+            }
+          }
+          var waste = top("waste")
+          if (waste != null) _table.setCardState(waste["id"], "selected", waste["id"] == _selected)
+        }
+        pyramidSelect(tap as Any) {
+          if (tap["pile"] == "stock") {
+            stockClick()
+            return
+          }
+          if (tap["pile"] != "waste" && !pyramidUncovered(tap["pile"])) return
+          var card = _table.card(tap["card"])
+          if (card == null) return
+          if (card["rank"] == 13) {
+            remember()
+            _table.removeCards([card["id"]])
+            _selected = null
+            afterMove()
+            return
+          }
+          if (_selected != null && _selected != card["id"]) {
+            var other = _table.card(_selected)
+            if (other != null && other["rank"] + card["rank"] == 13) {
+              remember()
+              _table.removeCards([other["id"], card["id"]])
+              _selected = null
+              afterMove()
+              return
+            }
+          }
+          _selected = card["id"]
+          refreshPyramid()
+        }
+        checkPyramidLoss() {
+          if (!_table.cardsIn("stock").isEmpty) return
+          // A remaining exposed king or pair keeps the hand alive.
+          var candidates = []
+          var waste = top("waste")
+          if (waste != null) candidates.add(waste)
+          for (r in 0...7) for (c in 0..r) {
+            var id = "P%(r)-%(c)"
+            if (pyramidUncovered(id) && top(id) != null) candidates.add(top(id))
+          }
+          for (card in candidates) if (card["rank"] == 13) return
+          for (a in 0...candidates.count) for (b in (a + 1)...candidates.count) if (candidates[a]["rank"] + candidates[b]["rank"] == 13) return
+          _lost = true
+          _table.setStatus("No more moves")
+          PlayingCards.record(_mode, false)
+        }
+        checkWin() {
+          if (_won) return
+          var won = false
+          if (_mode == "spider") won = _completed == 8
+          if (_mode == "pyramid") {
+            won = true
+            for (r in 0...7) for (c in 0..r) if (top("P%(r)-%(c)") != null) won = false
+          }
+          if (_mode == "klondike" || _mode == "freecell") {
+            won = true
+            for (i in 0...4) if (_table.cardsIn("F%(i)").count != 13) won = false
+          }
+          if (won) {
+            _won = true
+            _table.setStatus("You won!")
+            if (_mode == "klondike") _table.winWaterfall(_table.allCards())
+            PlayingCards.sound("win")
+            PlayingCards.record(_mode, true)
+          } else if (_mode == "pyramid" && !_lost) {
+            checkPyramidLoss()
+          }
+        }
+      }
+modules: []

@@ -1611,8 +1611,8 @@ export function createAppRuntime({
   // /System/Savers.
   //
   // `category` defaults to `kind` but can be overridden per entry to place
-  // a windowed app elsewhere (e.g. Solitaire is kind:'app' for launch
-  // semantics but category:'game-beta' so it sits in /Apps/Games/Beta).
+  // a windowed app elsewhere (e.g. kind:'app' for launch semantics but
+  // category:'game-beta' so it sits in /Apps/Games/Beta).
   function appsByKind(kind: string) {
     const out = [];
     for (const [id, entry] of Object.entries(APPS)) {

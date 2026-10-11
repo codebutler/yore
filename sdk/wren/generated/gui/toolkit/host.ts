@@ -583,9 +583,6 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       backgroundPulse: (a, _c) => {
         o.backgroundPulse(a.on);
       },
-      feltSurface: (_a, _c) => {
-        o.feltSurface();
-      },
       checkerboardSurface: (_a, _c) => {
         o.checkerboardSurface();
       },

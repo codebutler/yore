@@ -160,6 +160,33 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "blocks",
   },
   {
+    file: "solitaire.wrench",
+    category: "games",
+    title: "Solitaire",
+    description: "Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.",
+    icon: "spade",
+    libraries: {
+      "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
+    },
+  },
+  {
+    file: "hearts.wrench",
+    category: "games",
+    title: "Hearts",
+    description: "Pass, play and score against three computer players. Uses Card Table Library.",
+    icon: "heart",
+    libraries: {
+      "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
+    },
+  },
+  {
+    file: "card-table-library.wrench",
+    category: "libraries",
+    title: "Card Table Library",
+    description: "Shared canvas card table, deck, history, sound and stats for card games.",
+    icon: "card-text",
+  },
+  {
     file: "serpent.wrench",
     category: "games",
     title: "Serpent",

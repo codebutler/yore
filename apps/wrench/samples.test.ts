@@ -104,10 +104,17 @@ const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
 // Where Dinner Review imports the Review Controls pack from (opening it
 // installs the pack there, in the Controls folder).
 const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
+const CARD_TABLE_LIBRARY = "/Home/Library/Wrench/Libraries/Card Table.wrench";
 
 /** What a sample needs to run: Address Book, its library; Dinner Review, its
  *  pack. */
 function sampleOptions(file: string): TestRunOptions {
+  if (file === "solitaire.wrench" || file === "hearts.wrench")
+    return {
+      libraries: new Map([
+        [CARD_TABLE_LIBRARY, readFileSync(new URL("card-table-library.wrench", DIR), "utf8")],
+      ]),
+    };
   if (file === "dinner-review.wrench")
     return {
       file: "/Home/Documents/Dinner Review.wrench",
@@ -133,6 +140,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
+    "card-table-library.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
@@ -143,6 +151,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "front-porch.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
+    "hearts.wrench",
     "hello-terminal.wrench",
     "hello.wrench",
     "ledger.wrench",
@@ -157,6 +166,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "shelf.wrench",
     "signature.wrench",
     "sketchbook.wrench",
+    "solitaire.wrench",
     "stopwatch.wrench",
     "tasks-code.wrench",
     "tasks-form.wrench",
@@ -1911,3 +1921,51 @@ test("Teapot loads its embedded OBJ through the TypeScript MeshView", async () =
     vm.vm.dispose();
   }
 }, 30000);
+
+test("Solitaire's stock, undo and four variants run through the Wren card table", async () => {
+  const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const faceCount = async () =>
+      (await sample.paint("board")).filter((c) => c.op === "drawPath").length;
+    const before = await faceCount();
+    for (const event of ["MouseDown", "MouseUp"])
+      await sample.fire("board", event, { button: "left", x: 35, y: 54 });
+    expect(await faceCount()).toBeGreaterThan(before);
+    await sample.fire("undoButton", "Click");
+    expect(await faceCount()).toBe(before);
+    for (const [button, minimum] of [
+      ["freecellButton", 52],
+      ["spiderButton", 10],
+      ["pyramidButton", 28],
+      ["klondikeButton", 7],
+    ] as const) {
+      await sample.fire(button, "Click");
+      expect(
+        (await sample.paint("board")).filter((c) => c.op === "drawText").length,
+      ).toBeGreaterThanOrEqual(minimum);
+    }
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Hearts selects three distinct cards, passes them, and starts the AI turn", async () => {
+  const sample = await run(loadProject("hearts.wrench"), sampleOptions("hearts.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    expect(sample.get("passButton", "enabled")).toBe(false);
+    for (const x of [80, 102, 124]) {
+      await sample.fire("board", "MouseDown", { button: "left", x, y: 400 });
+      await sample.fire("board", "MouseUp", { button: "left", x, y: 400 });
+    }
+    expect(sample.get("passButton", "enabled")).toBe(true);
+    await sample.fire("passButton", "Click");
+    expect(sample.get("passButton", "visible")).toBe(false);
+    expect(sample.timers().some((t) => t.ms === 450)).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});

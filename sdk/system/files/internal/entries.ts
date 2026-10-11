@@ -128,8 +128,8 @@ const CATEGORY_PATHS: Record<string, string> = {
 
 export function appEntry(row: RegistryRow) {
   // type carries launch semantics ('app' or 'game'); category controls
-  // placement in the VFS tree. Solitaire is type:'app' (windowed) but
-  // category:'game-beta' so it lives in /Apps/Games/Beta.
+  // placement in the VFS tree. A windowed app can use type:'app' but
+  // category:'game-beta' to live in /Apps/Games/Beta.
   const cat = row.category || row.kind;
   const name = basename(row.label, ".app");
   const base = (cat && CATEGORY_PATHS[cat]) || CATEGORY_PATHS.app;

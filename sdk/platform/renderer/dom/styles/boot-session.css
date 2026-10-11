@@ -5,7 +5,7 @@
 .boot-curtain {
   position: fixed;
   inset: 0;
-  z-index: var(--z-curtain); /* above the z-index:10000 full-window game/effect layer */
+  z-index: var(--z-curtain);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -163,13 +163,12 @@ function toObstacle(r: {
 }
 
 // ── Wallpaper host ─────────────────────────────────────────────────────
-// Fullscreen canvas on the desktop layer (G5), as a game. The layer is
+// Fullscreen canvas on the wallpaper layer. The layer is
 // pointer-events:none by default so windows underneath stay draggable —
-// games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
+// toys that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
 export function makeWallpaperHost({
   id,
-  kind = "game",
   pointerEvents = "none",
   painter,
 }: MakeWallpaperHostOpts): ToyHost {
@@ -177,13 +176,10 @@ export function makeWallpaperHost({
     .controlId(id + "-canvas")
     .widthSizing("fill")
     .heightSizing("fill");
-  // Over the desktop on its layer, the pointer left to the windows beneath
-  // unless the game asks for it. Escape is the layer's: it asks the game to
-  // quit (its owner sets requestQuit after building the host).
+  // Behind the windows, leaving their pointer input alone unless requested.
   const layer = mountDesktopLayer(canvas, {
-    kind,
+    kind: "wallpaper",
     pointer: pointerEvents,
-    onExit: () => host.requestQuit?.(),
   });
   const surface = surfaceOf(canvas);
   const paint = painterOf(canvas, painter);

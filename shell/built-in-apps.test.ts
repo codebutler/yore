@@ -41,8 +41,8 @@ describe("builtInApp", () => {
   });
 
   test("a manifest that disagrees with its project says where", async () => {
-    expect(await builtInAppProblems("greeter", { ...GREETER, kind: "game" })).toEqual([
-      'greeter: the manifest\'s kind is "game", the project\'s is "app"',
+    expect(await builtInAppProblems("greeter", { ...GREETER, kind: "wallpaper" })).toEqual([
+      'greeter: the manifest\'s kind is "wallpaper", the project\'s is "app"',
     ]);
     expect(await builtInAppProblems("greeter", { ...GREETER, scheme: "hello" })).toEqual([
       'greeter: the manifest\'s scheme is "hello", the project\'s is "greeter"',
@@ -56,7 +56,7 @@ describe("a project with two entries (B2)", () => {
   const TWINS = new URL("../test-fixtures/built-in-app/twins.wrench", import.meta.url).href;
   const desk: BuiltInAppManifest = {
     label: "Twin",
-    kind: "game",
+    kind: "wallpaper",
     category: "wallpaper",
     icon: "px-spiral",
     help: "test-fixtures/built-in-app/help.md",

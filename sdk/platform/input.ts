@@ -358,9 +358,8 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
   return () => window.removeEventListener("contextmenu", guard, true);
 }
 
-/** Observe the pointer anywhere on the desktop: what a game playing over
- *  the desktop with its layer pointer-transparent watches (B4 of the
- *  game-rewrite readiness plan; sdk/system/screen.ts's onPointer). Passive
+/** Observe the pointer anywhere on the desktop: what an interactive
+ *  wallpaper watches through sdk/system/screen.ts's onPointer. Passive
  *  capture listeners: nothing is taken from the windows, icons and taskbar
  *  beneath. */
 export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {

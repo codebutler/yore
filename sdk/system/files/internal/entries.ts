@@ -72,7 +72,7 @@ export interface FileRecord {
   mime?: string;
   /** Its size in bytes. */
   size?: number;
-  /** An app entry's kind ("app", "game", "wallpaper", "saver"). */
+  /** An app entry's kind ("app", "wallpaper", "saver"). */
   kind?: string;
   /** The name it arrived with (a dropped file). */
   origName?: string;

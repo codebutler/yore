@@ -7,7 +7,6 @@ project:
   app:
     kind: wallpaper
     scheme: serpent
-    pointer: desktop
     entries:
       - id: serpent
         label: Serpent

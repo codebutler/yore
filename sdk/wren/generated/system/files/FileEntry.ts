@@ -50,7 +50,7 @@ export const FileEntry = defineValue("FileEntry", {
     file: "A seeded file's static asset URL.",
     mime: 'Its media type ("image/png").',
     size: "Its size in bytes.",
-    kind: 'An app entry\'s kind ("app", "game", "wallpaper", "saver").',
+    kind: 'An app entry\'s kind ("app", "wallpaper", "saver").',
     origName: "The name it arrived with (a dropped file).",
     originalPath: "In the Trash: where it came from.",
     x: "Its position on the desktop, left.",

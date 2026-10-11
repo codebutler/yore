@@ -212,22 +212,6 @@ export function projectPropertiesBody(
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
 
-  // A game on the desktop takes the pointer, or leaves it to the windows
-  // beneath it and watches it with Screen.onPointer (B4).
-  const pointer = signal<string>(current.app.pointer);
-  const pointerChoice = new Select()
-    .entries([
-      { value: "own", label: "The game's (it is on top)" },
-      { value: "desktop", label: "The desktop's (Screen.onPointer)" },
-    ])
-    .bindValue(pointer)
-    .w(240)
-    .ariaLabel("Who gets the pointer while the game plays")
-    .onChange((value) => {
-      pointer.set(value);
-      setApp({ pointer: value === "desktop" ? "desktop" : "own" });
-    });
-
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
     .entries([
@@ -252,7 +236,6 @@ export function projectPropertiesBody(
   const entryRows = signal<readonly EntryRow[]>(
     current.app.entries.map((entry) => ({ ...entry, rowKey: String(++nextEntryKey) })),
   );
-  const isGame = computed(() => app.get().entries.some((entry) => entry.kind === "game"));
   const selectedEntry = signal<string | null>(entryRows.get()[0]?.rowKey ?? null);
   const syncEntries = () =>
     setApp({
@@ -282,7 +265,6 @@ export function projectPropertiesBody(
   const RUN_MODE_LABELS: Record<AppEntry["kind"], string> = {
     app: "Window",
     terminal: "Terminal",
-    game: "Game",
     wallpaper: "Wallpaper",
     saver: "Screensaver",
   };
@@ -606,15 +588,7 @@ export function projectPropertiesBody(
   const runTargetsTab = new Box()
     .flexCol()
     .gap(0)
-    .children([
-      entryToolbar,
-      entryTable,
-      new Box()
-        .p(10)
-        .children([row("Pointer", pointerChoice)])
-        .bindVisible(isGame),
-      new Box().p(10).children([error()]),
-    ]);
+    .children([entryToolbar, entryTable, new Box().p(10).children([error()])]);
   const manifestTab = new Box()
     .flexCol()
     .gap(10)

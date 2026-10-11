@@ -111,9 +111,6 @@ export interface ToyShellFrame {
 
 export interface MakeWallpaperHostOpts {
   id: string;
-  /** What it is on the desktop layer: a game over everything (default), or a
-   *  wallpaper behind the windows (Turing). */
-  kind?: "game" | "wallpaper";
   pointerEvents?: "auto" | "none";
   /** The game's painter worker module, which draws the frames `paint` posts
    *  (none: the game blits pixels). */

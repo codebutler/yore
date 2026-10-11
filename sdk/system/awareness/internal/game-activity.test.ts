@@ -23,7 +23,7 @@ test("owned activity observer preserves game selection and music, ignores minimi
       normal: { label: "Normal", kind: "app" },
       game: { label: "Game", category: "game" },
       beta: { label: "Beta", category: "game-beta" },
-      wallpaper: { label: "Wallpaper", kind: "game", category: "wallpaper" },
+      wallpaper: { label: "Wallpaper", kind: "wallpaper", category: "wallpaper" },
     },
     listSemanticWindows: () => windows,
     onWindowsChanged: (callback) => {

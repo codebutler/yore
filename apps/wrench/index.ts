@@ -1785,13 +1785,10 @@ export function create() {
         page: settings.get().page,
         ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
-        ...(target &&
-        (target.kind === "game" || target.kind === "wallpaper" || target.kind === "saver")
+        ...(target && (target.kind === "wallpaper" || target.kind === "saver")
           ? {
               desktop: {
                 kind: target.kind,
-                pointer: snapshot.project.app.pointer,
-                onExit: () => entry.run?.end(),
               },
             }
           : {}),

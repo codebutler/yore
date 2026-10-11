@@ -1,0 +1,80 @@
+sdk/wren/generated/system/appearance/host.ts
+  s_8be141c3b143a7::t_7b19d74f72b22f 19-22,27,30
+sdk/platform/dev-hooks.ts
+  s_8be141c3b143a7::t_ceb24322a30427 15,17-19,21-23,26-30
+  s_8be141c3b143a7::t_bd51b9d7c46206 16,20
+apps/wrench/samples/desk-setup.wrench
+  s_8be141c3b143a7::t_cf95fc94717297 70,72,81,185,203
+apps/settings-display/view.ts
+  s_8be141c3b143a7::t_cf95fc94717297 4
+  s_8be141c3b143a7::t_0b982aa61e15c2 2,5
+  s_8be141c3b143a7::t_9aad1fd69a6219 26,29,32,43-55,154,161,173,178,188-202,204,214,234-238,240-242
+  s_8be141c3b143a7::t_7b2696606bb04e 172
+  s_8be141c3b143a7::t_ad390120dbdb6d 239
+apps/settings-display/help.md
+  s_8be141c3b143a7::t_0b982aa61e15c2 14,16
+  s_8be141c3b143a7::t_cf95fc94717297 19,21-22,24-26
+shell/desktop-session-fixture.test.ts
+  s_8be141c3b143a7::t_cd78a5a17dcae2 102
+shell/taskbar/start-menu.ts
+  s_8be141c3b143a7::t_cd78a5a17dcae2 50
+  s_8be141c3b143a7::t_fca4bf817b813f 19
+sdk/system/appearance.ts
+  s_8be141c3b143a7::t_054cae00bc33a0 2-3
+  s_8be141c3b143a7::t_ceb24322a30427 37-40,42,49,52,55,86-88
+  s_8be141c3b143a7::t_57b7281fc3828c 41,89-90
+docs/wren/declarations/system/appearance.wren
+  s_8be141c3b143a7::t_7b19d74f72b22f 14-16,32-33,36-38,43,49-52,55
+  s_8be141c3b143a7::t_f86e5673d6fd10 39-42
+shell/desktop/context-menu.ts
+  s_8be141c3b143a7::t_a44f11e07f4928 2,10,79
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_8be141c3b143a7::t_7b19d74f72b22f 25-29,48-53,56-66,75-79,81-92
+  s_8be141c3b143a7::t_f86e5673d6fd10 68
+sdk/system/appearance/internal/window-effects.ts
+  s_8be141c3b143a7::t_dbec85e85cd16d 106,113
+  s_8be141c3b143a7::t_32dd1b552176dd 129-130
+  s_8be141c3b143a7::t_abddcf9aba5adf 76-77
+  s_8be141c3b143a7::t_0276424fca13e4 13,15-16,25,33,36-43,45,48-54,56,60-64,68-69,85-92,104-105,107-110,114-117,136,146-147,149,157-158
+  s_8be141c3b143a7::t_d5c1dd7ac5982c 55
+shell/cyber-fx/sounds.ts
+  s_8be141c3b143a7::t_fca4bf817b813f 13,27
+shell/boot-session.ts
+  s_8be141c3b143a7::t_fca4bf817b813f 44,99
+shell/cyber-fx/index.ts
+  s_8be141c3b143a7::t_fca4bf817b813f 6-7,9,18-21,29
+  s_8be141c3b143a7::t_32dd1b552176dd 24-25
+  s_8be141c3b143a7::t_47a8d2051df18d 8
+sdk/system/windows/internal/window-actions.ts
+  s_8be141c3b143a7::t_fca4bf817b813f 11,121
+  s_8be141c3b143a7::t_32dd1b552176dd 103
+sdk/system/appearance/internal/window-effects.test.ts
+  s_8be141c3b143a7::t_32dd1b552176dd 113
+  s_8be141c3b143a7::t_4591a107aef437 21-23,116-122,125-152,155,157-159
+shell/taskbar/start-menu-instance.ts
+  s_8be141c3b143a7::t_cd78a5a17dcae2 104,139,1027
+  s_8be141c3b143a7::t_7e0d86cb94a585 209
+shell/taskbar/start-menu-instance.test.ts
+  s_8be141c3b143a7::t_cd78a5a17dcae2 41
+sdk/system/windows.ts
+  s_8be141c3b143a7::t_7e0d86cb94a585 38
+docs/wren/SIGNATURES.md
+  s_8be141c3b143a7::t_7b19d74f72b22f 6090,6094-6095,6098-6099
+  s_8be141c3b143a7::t_f86e5673d6fd10 6096
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d625a5f649f9d8388631383d5404d95611a41fb9",
+  "prompts": {},
+  "sessions": {
+    "s_8be141c3b143a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d22-ee3f-75f0-bc4d-c87140caed0a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

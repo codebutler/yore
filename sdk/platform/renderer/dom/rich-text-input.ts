@@ -6,6 +6,7 @@ import {
   type RichEditorNavigation,
 } from "../rich-editor-key.ts";
 import { richInputSample } from "../rich-text-input-type.ts";
+import { richTextActiveElement, richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
 import type {
@@ -26,6 +27,7 @@ export class RichTextInputReceiver {
   #shiftHeld = false;
   #pending: Promise<void> = Promise.resolve();
   #pendingInputs = 0;
+  #inputSeq = 0;
   #lastCaret: { range: Range; collapsed: boolean } | null = null;
   readonly #probes: HTMLElement[];
   readonly #restorePosition: () => void;
@@ -98,6 +100,30 @@ export class RichTextInputReceiver {
     layer.append(input);
     host.append(layer);
     const options = { signal: this.#listeners.signal };
+    if (richTextDebugEnabled()) {
+      for (const type of ["keydown", "keyup", "beforeinput", "input", "focusin", "focusout"])
+        host.ownerDocument.addEventListener(
+          type,
+          (event) => {
+            const inputEvent = event as InputEvent;
+            richTextDebug(`document:${type}`, {
+              target: (event.composedPath()[0] as Element | undefined)?.tagName ?? "unknown",
+              receiver: event.composedPath().includes(input),
+              active: richTextActiveElement(host.ownerDocument),
+              key: event instanceof KeyboardEvent ? event.key : undefined,
+              inputType: inputEvent.inputType,
+              dataLength: inputEvent.data?.length,
+              prevented: event.defaultPrevented,
+              cancelable: event.cancelable,
+              composing: this.#composing,
+              readOnly: input.readOnly,
+              connected: input.isConnected,
+              valueLength: input.value.length,
+            });
+          },
+          { capture: true, signal: this.#listeners.signal },
+        );
+    }
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
       "keydown",
@@ -263,6 +289,11 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "blur",
       () => {
+        richTextDebug("receiver:blur", {
+          active: richTextActiveElement(host.ownerDocument),
+          connected: input.isConnected,
+          pending: this.#pendingInputs,
+        });
         this.#shiftHeld = false;
         if (!this.#composing) return;
         this.#composing = false;
@@ -275,6 +306,12 @@ export class RichTextInputReceiver {
 
   #accept(event: InputEvent): void {
     const type = event.inputType;
+    richTextDebug("receiver:accept", {
+      inputType: type,
+      dataLength: event.data?.length,
+      composing: this.#composing,
+      pending: this.#pendingInputs,
+    });
     if (type === "insertText" && event.data !== null)
       this.#send({ type: "insert-text", text: event.data });
     else if (type === "insertParagraph" || type === "insertLineBreak")
@@ -297,9 +334,21 @@ export class RichTextInputReceiver {
   }
 
   #send(command: RichEditingInput): void {
+    const seq = ++this.#inputSeq;
+    richTextDebug("receiver:send", {
+      seq,
+      command: command.type,
+      pending: this.#pendingInputs,
+      active: richTextActiveElement(this.#input.ownerDocument),
+    });
     const sample = richInputSample(command);
     this.#observe(
       this.owner.input(command).then(() => {
+        richTextDebug("receiver:accepted", {
+          seq,
+          command: command.type,
+          active: richTextActiveElement(this.#input.ownerDocument),
+        });
         // Only acknowledged, presented input reaches application dirty/save hooks.
         // Provisional composition is not a persistence event.
         if (sample && !this.#listeners.signal.aborted) this.notifyInput(sample);
@@ -318,9 +367,15 @@ export class RichTextInputReceiver {
     void presented.then(
       () => {
         this.#pendingInputs--;
+        richTextDebug("receiver:settled", { pending: this.#pendingInputs, ok: true });
       },
-      () => {
+      (error) => {
         this.#pendingInputs--;
+        richTextDebug("receiver:settled", {
+          pending: this.#pendingInputs,
+          ok: false,
+          error: String(error),
+        });
       },
     );
     this.#pending = Promise.all([this.#pending, presented]).then(() => {});
@@ -460,6 +515,11 @@ export class RichTextInputReceiver {
   focus(reveal = true): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#input.focus({ preventScroll: true });
+    richTextDebug("receiver:focus", {
+      active: richTextActiveElement(this.#input.ownerDocument),
+      connected: this.#input.isConnected,
+      readOnly: this.#input.readOnly,
+    });
     if (reveal && this.#lastCaret)
       this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed, true);
   }

@@ -1,5 +1,6 @@
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
+import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
 import {
   RICH_TEXT_COLOR_INPUT_TYPE,
@@ -418,6 +419,12 @@ export class RichTextSurface {
     };
     const presses = new EditorClicks();
     const down = (event: PointerEvent) => {
+      richTextDebug("pointer:down", {
+        id: event.pointerId,
+        button: event.button,
+        revision: this.sharedView?.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (event.button !== 0 || !this.sharedView) return;
       try {
         const focus = hit(event);
@@ -465,6 +472,12 @@ export class RichTextSurface {
       }
     };
     const up = (event: PointerEvent) => {
+      richTextDebug("pointer:up", {
+        id: event.pointerId,
+        pending: pointer?.id,
+        revision: this.sharedView?.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (!pointer || pointer.id !== event.pointerId) return;
       const captured = pointer;
       pointer = null;
@@ -521,6 +534,10 @@ export class RichTextSurface {
     value: RichTextTreePresentation,
     signal: AbortSignal,
   ): Promise<() => void> {
+    richTextDebug("projection:prepare", {
+      revision: value.revision,
+      active: richTextActiveElement(this.editor.ownerDocument),
+    });
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich text surface requires a shared owner attachment");
     const projection = await buildRichTextProjection(this.editor.ownerDocument, value.root, {
@@ -528,11 +545,19 @@ export class RichTextSurface {
     });
     if (this.disposed) throw this.retiredError;
     return () => {
+      richTextDebug("projection:commit-start", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (this.disposed) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
       const selection = rootSelection(this.root);
       if (!selection) throw new Error("Rich text host has no selection service");
       projection.install(this.editor);
+      richTextDebug("projection:installed", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       this.paintSharedHighlights();
       this.editor.setAttribute("contenteditable", "false");
       this.hitSpans = [];
@@ -540,6 +565,10 @@ export class RichTextSurface {
       this.embedIds = new WeakMap();
       this.clearEmbedSelection();
       projection.select(selection, value.selection);
+      richTextDebug("projection:selected", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       const caret = projection.caret(value.selection.focus);
       const anchor = projection.caret(value.selection.anchor);
       const selected = this.editor.ownerDocument.createRange();
@@ -562,6 +591,18 @@ export class RichTextSurface {
       };
       this.paintSharedSelection(selected);
       this.refreshSharedCaret(true);
+      richTextDebug("projection:committed", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
+      setTimeout(
+        () =>
+          richTextDebug("projection:next-task", {
+            revision: value.revision,
+            active: richTextActiveElement(this.editor.ownerDocument),
+          }),
+        0,
+      );
     };
   }
 

@@ -295,6 +295,45 @@ test("activating a tab that was inactive when the frame was built shows its tool
   mounted.dispose();
 });
 
+test("grouped panels keep an active titlebar above the body and tabs below it", () => {
+  const tool = new Box();
+  const frame = new DockPanelFrame(
+    [
+      { id: "props", title: "Properties", icon: "settings" },
+      { id: "layers", title: "Layers", tools: [tool] },
+    ],
+    "props",
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = frame.mount(renderer, "root");
+  const header = band(frame);
+  const strip = frame.childNodes[2]!;
+  const tabs = strip.childNodes[0]!;
+  expect(frame.childNodes[1]).toBe(frame.body);
+  expect(header.state.semantics.role).toBe("heading");
+  expect(header.state.semantics.label).toBe("Properties");
+  expect(tabs.state.semantics.role).toBe("tablist");
+
+  renderer.emit(key(tabs.childNodes[1]!.id, "Enter"));
+  expect(frame.activePanel()).toBe("layers");
+  expect(header.state.semantics.label).toBe("Layers");
+  expect(within(tool, header)).toBe(true);
+
+  const grips: { panel: string; fromTab: boolean }[] = [];
+  frame.onGrip(({ panel, fromTab }) => grips.push({ panel, fromTab }));
+  renderer.emit(pointer(header.id, "down", 10, 10));
+  renderer.emit(pointer(header.id, "up", 10, 10));
+  renderer.emit(pointer(tabs.childNodes[0]!.id, "down", 10, 290));
+  renderer.emit(pointer(tabs.childNodes[0]!.id, "up", 10, 290));
+  expect(grips).toEqual([
+    { panel: "layers", fromTab: false },
+    { panel: "layers", fromTab: false },
+    { panel: "props", fromTab: true },
+    { panel: "props", fromTab: true },
+  ]);
+  mounted.dispose();
+});
+
 test("tabbing two panels shows a tab strip; the inactive pane stays laid out", () => {
   const { dock, props, layers, tool } = fixture();
   const renderer = new RecordingRenderer();

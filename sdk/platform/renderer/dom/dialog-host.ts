@@ -67,7 +67,7 @@ function sheetDbgOn() {
   return _sheetDbg;
 }
 function sheetDbg(msg: string, data?: unknown) {
-  if (sheetDbgOn()) console.log(`[sheets] ${msg}`, data ?? "");
+  if (sheetDbgOn()) console.log(`[sheets] ${msg}`, JSON.stringify(data ?? ""));
 }
 
 function nextFrame(): Promise<void> {

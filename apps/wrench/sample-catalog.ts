@@ -62,6 +62,13 @@ export const TEMPLATES: readonly TemplateEntry[] = [
 
 export const SAMPLES: readonly SampleEntry[] = [
   {
+    file: "telnet.wrench",
+    category: "apps",
+    title: "Telnet",
+    description: "A terminal, TCP sockets, and ten favorites from the live text internet.",
+    icon: "terminal",
+  },
+  {
     file: "teapot.wrench",
     category: "apps",
     title: "Teapot",

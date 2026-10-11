@@ -396,6 +396,7 @@ export function createSemanticWindowMounts(
         for (const part of body) if (part) appWindow.child(part);
       } else if (body) appWindow.child(body);
 
+      if (manifest.sheet) frameSystem(appWindow).prepareSheet();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
       if (disposed || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");

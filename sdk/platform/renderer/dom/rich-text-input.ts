@@ -7,7 +7,7 @@ import {
   type RichEditorNavigation,
 } from "../rich-editor-key.ts";
 import { richInputSample } from "../rich-text-input-type.ts";
-import { richTextActiveElement, richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
+import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
 import type {
@@ -111,34 +111,16 @@ export class RichTextInputReceiver {
     if (this.#outsideCanvasHost) host.ownerDocument.body.append(layer);
     else host.append(layer);
     const options = { signal: this.#listeners.signal };
-    if (richTextDebugEnabled()) {
-      for (const type of ["keydown", "keyup", "beforeinput", "input", "focusin", "focusout"])
-        host.ownerDocument.addEventListener(
-          type,
-          (event) => {
-            const inputEvent = event as InputEvent;
-            richTextDebug(`document:${type}`, {
-              target: (event.composedPath()[0] as Element | undefined)?.tagName ?? "unknown",
-              receiver: event.composedPath().includes(input),
-              active: richTextActiveElement(host.ownerDocument),
-              key: event instanceof KeyboardEvent ? event.key : undefined,
-              inputType: inputEvent.inputType,
-              dataLength: inputEvent.data?.length,
-              prevented: event.defaultPrevented,
-              cancelable: event.cancelable,
-              composing: this.#composing,
-              readOnly: input.readOnly,
-              connected: input.isConnected,
-              valueLength: input.value.length,
-            });
-          },
-          { capture: true, signal: this.#listeners.signal },
-        );
-    }
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
       "keydown",
       (event) => {
+        richTextDebug("receiver:keydown", {
+          key: event.key,
+          repeat: event.repeat,
+          active: richTextActiveElement(host.ownerDocument),
+          readOnly: input.readOnly,
+        });
         this.#shiftHeld = event.shiftKey;
         if (event.defaultPrevented || this.#composing || event.isComposing) return;
         const navigation = richEditorNavigation(

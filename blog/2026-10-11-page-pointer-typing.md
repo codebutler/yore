@@ -74,6 +74,15 @@ so its native caret and IME candidate anchor still follow the document.
 With the patch, three separate key presses entered text and focus stayed on
 the receiver under `CanvasDrawElement`.
 
+The first preview retest exposed an instrumentation mistake. My diagnostic
+mode had installed a document-wide capture listener for every keyboard and
+input event. Under the same canvas flag, turning that mode on made Page replay
+keydown without reaching `beforeinput`, even with the receiver outside the
+canvas. Removing the flag restored typing in the deployed preview. I removed
+that capture listener, kept a trace on the receiver's existing keydown handler,
+and verified that the revised trace records three keydowns, three inputs, and
+three successful presentation commits while `abc` appears in Page.
+
 The two failures had similar symptoms but different paths. The first fix
 discarded a stale pointer gesture. The second put the browser's text input on
 a DOM path where it could deliver `beforeinput`. The worktree-specific dev

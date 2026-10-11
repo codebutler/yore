@@ -192,6 +192,12 @@ export interface FontPropertySpec extends PropertySpecBase {
   readonly maxSize?: number;
 }
 
+/** A named glyph chosen from the host's available icon names. */
+export interface IconPropertySpec extends PropertySpecBase {
+  readonly kind: "icon";
+  readonly icons: readonly string[];
+}
+
 /** A list of strings — an item count plus a "…" button opening a text area
  *  with one item per line. The value is the items joined with `\n`. */
 export interface ListPropertySpec extends PropertySpecBase {
@@ -258,6 +264,7 @@ export type PropertySpec =
   | ReadonlyPropertySpec
   | FormulaPropertySpec
   | FontPropertySpec
+  | IconPropertySpec
   | ListPropertySpec
   | PathPropertySpec;
 
@@ -314,6 +321,8 @@ export interface PropertyFormulaRequest {
   readonly bounds: Bounds;
   /** A character typed on the selected row that started the edit (`=`), if one did. */
   readonly typed?: string;
+  /** Start the host editor in its expression mode. */
+  readonly preferCustom?: boolean;
 }
 
 /** A `path` row's "…" asking for a file (`onPickPath`). */
@@ -374,6 +383,7 @@ export class PropertyGrid extends Box {
     ReadonlyMap<string, PropertyBinding>
   >(new Map());
   #onEditFormula: ((request: PropertyFormulaRequest) => void) | null = null;
+  #onRowContext: ((key: string, x: number, y: number) => void) | null = null;
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #collapsed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #selected: Signal<string | null> = signal<string | null>(null);
@@ -548,12 +558,23 @@ export class PropertyGrid extends Box {
     return this;
   }
 
+  /** Report a context press on a property row to the host. */
+  onRowContext(handler: (key: string, x: number, y: number) => void): this {
+    this.#onRowContext = handler;
+    return this;
+  }
+
   /** Ask the host to edit `key`'s formula (Edit Formula… from a menu). */
-  editFormula(key: string, typed?: string): boolean {
+  editFormula(key: string, typed?: string, preferCustom?: boolean): boolean {
     const cell = this.#cells.get(key);
     if (!cell || !this.#onEditFormula) return false;
     this.#select(key);
-    this.#onEditFormula({ key, bounds: cell.measure(), ...(typed !== undefined ? { typed } : {}) });
+    this.#onEditFormula({
+      key,
+      bounds: cell.measure(),
+      ...(typed !== undefined ? { typed } : {}),
+      ...(preferCustom ? { preferCustom } : {}),
+    });
     return true;
   }
 
@@ -810,7 +831,7 @@ export class PropertyGrid extends Box {
     // Selecting on pointer-down, never with onClick: a press handler on the
     // row would make the ROW the renderer's press target for every click
     // inside it, starving the value cell's own controls.
-    return widgetKernel(
+    const row = widgetKernel(
       widgetKernel(new Box().flexRow().items("stretch").padL(GUTTER).background(shade()))
         .semantics({ role: "row", label: spec.label })
         .children([name, value])
@@ -820,6 +841,13 @@ export class PropertyGrid extends Box {
     ).onFocusEvent((event) => {
       if (event.focused) this.#select(key);
     });
+    widgetKernel(row).onContextPressEvent((event) => {
+      if (!this.#onRowContext) return;
+      this.#select(key);
+      this.#onRowContext(key, event.clientX, event.clientY);
+      return { type: "prevent-default" };
+    });
+    return row;
   }
 
   /** The draggable line between the name and value columns, repeated on every
@@ -1004,6 +1032,8 @@ export class PropertyGrid extends Box {
         return this.#formulaValue(spec);
       case "font":
         return this.#fontEditor(spec);
+      case "icon":
+        return this.#iconEditor(spec);
       case "list":
         return this.#listEditor(spec);
       case "path":
@@ -1347,6 +1377,14 @@ export class PropertyGrid extends Box {
     );
   }
 
+  #iconEditor(spec: IconPropertySpec): readonly Widget[] {
+    return this.#popoverRow(
+      spec,
+      (value) => value || "(none)",
+      (start, preview) => iconPanel(spec.icons, start, preview),
+    );
+  }
+
   #listEditor(spec: ListPropertySpec): readonly Widget[] {
     return this.#popoverRow(
       spec,
@@ -1567,6 +1605,60 @@ function fontPanel(
         ]),
     ]);
   return { content, value: () => formatPropertyFont(font), focus: () => family.focus() };
+}
+
+/** A searchable palette of the names the host supplied for an icon row. */
+function iconPanel(
+  icons: readonly string[],
+  start: string,
+  preview: (value: string) => void,
+): { content: Widget; value: () => string; focus: () => void } {
+  const chosen = signal(start);
+  const query = signal("");
+  const search = new Input({ bare: true })
+    .ariaLabel("Search icons")
+    .placeholder("Search icons")
+    .w(360)
+    .onInput((value) => query.set(value.trim().toLowerCase()));
+  const choices = ["", ...icons.filter((name) => name !== "")];
+  const palette = new Box()
+    .flexRow()
+    .wrap()
+    .gap(4)
+    .w(360)
+    .maxH(230)
+    .scrollY()
+    .children(
+      choices.map((name) =>
+        new Button()
+          .look("ghost")
+          .w(68)
+          .h(48)
+          .flexNone()
+          .flexCol()
+          .items("center")
+          .justify("center")
+          .gap(2)
+          .padX(3)
+          .ariaLabel(name ? `Choose ${name}` : "Choose no icon")
+          .tooltip(name || "No icon")
+          .bindPressed(computed(() => chosen.get() === name))
+          .bindVisible(computed(() => !query.get() || name.toLowerCase().includes(query.get())))
+          .children([
+            ...(name ? [new Icon(name).w(18).h(18).flexNone()] : []),
+            new Text(name || "None").size(11).ellipsis().w(62),
+          ])
+          .onClick(() => {
+            chosen.set(name);
+            preview(name);
+          }),
+      ),
+    );
+  return {
+    content: new Box().flexCol().gap(6).children([search, palette]),
+    value: () => chosen.get(),
+    focus: () => search.focus(),
+  };
 }
 
 /** A widget's box, or an empty one when it is unmounted or the renderer

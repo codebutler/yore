@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CodeEditor, type Widget } from "../../sdk/gui/toolkit.ts";
+import { CodeEditor, Select, type Widget } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { root } from "../../sdk/std/signal.ts";
 import { buildBindingEditor } from "./binding-editor.ts";
@@ -12,11 +12,12 @@ const source: BindingSource = {
   valueExpression: "count.value",
   writable: true,
 };
-function setup(initial: string) {
+function setup(initial: string, preferCustom = false) {
   return root((dispose) => {
     const { environment, renderer } = recordingEnvironment();
     const editor = buildBindingEditor({
       initial,
+      preferCustom,
       sources: [source],
       customEditor: new CodeEditor().doc(initial),
       onFormula() {},
@@ -32,6 +33,7 @@ function setup(initial: string) {
     };
     return {
       editor,
+      mode: find("Binding mode") as Select,
       change(label: string, value: string, checked: boolean | null = null) {
         renderer.emit({ type: "change", id: find(label).id, value, checked });
       },
@@ -42,6 +44,16 @@ function setup(initial: string) {
     };
   });
 }
+
+test("an expression action opens a new binding in custom mode", () => {
+  const s = setup("", true);
+  try {
+    expect(s.mode.getValue()).toBe("custom");
+    expect(s.editor.canWriteBack.get()).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
 
 test("source selection requires a source, transforms disable write-back and empty transforms cannot commit", () => {
   const s = setup("");

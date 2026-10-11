@@ -119,6 +119,7 @@ class ItemRow<K extends ListKey> extends Box {
     super();
     this.#item.set(item);
     this.flexRow()
+      .flexNone()
       .gap(6)
       .padX(10)
       .padY(3)

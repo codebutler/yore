@@ -1190,6 +1190,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindMixed(store.mixed)
     .bindBound(store.bound)
     .onEditFormula((request) => openFormulaPopover(request))
+    .onRowContext((key, x, y) => {
+      if (store.readOnly.get() || store.running.get() || store.selected.get().length !== 1) return;
+      const spec = store.sections
+        .get()
+        .flatMap((section) => section.specs ?? [])
+        .find((candidate) => candidate.key === key);
+      if (!spec || spec.kind === "readonly" || key === "name" || eventOfKey(key) !== null) return;
+      const bound = store.bound.get().some((binding) => binding.key === key);
+      openContextMenu(
+        x,
+        y,
+        new Menu().add(
+          new Menu(bound ? "Edit Expression…" : "Set Expression…")
+            .icon("script")
+            .onClick(() => grid.editFormula(key, undefined, true)),
+        ),
+        environment(),
+      );
+    })
     .bindSelectedKey(store.propertyKey)
     .onSelect((key) => store.propertyKey.set(key))
     .onEdit((edit) => {
@@ -1284,6 +1303,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     scratchLanguage(editor, unit);
     const bindingEditor = buildBindingEditor({
       initial: draft.get(),
+      preferCustom: request.preferCustom,
       sources: bindingSources(store.doc.get(), language.completionScope(unit)),
       customEditor: editor,
       onFormula: setDraft,
@@ -1362,6 +1382,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .gap(6)
       .p(8)
       .w(420)
+      .flexNone()
       .boxBorder()
       .border(accent(0.55))
       .shadow(accent(0.2), 2, 2, 0)

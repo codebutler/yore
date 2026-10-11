@@ -4549,6 +4549,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `bindBound(_)` (Wren) — `bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding)))`. Follows a signal of bindings (see `bound`).
 - `editFormula(_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `editFormula(_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+- `editFormula(_,_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String, preferCustom as Bool) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key as String, path as String)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
 - `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys as List(of String))`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
 - `bindMixed(_)` (Wren) — `bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of mixed keys (see `mixed`).
@@ -4563,6 +4564,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `focusRow(_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `focusRow(_,_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String, typed as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `onEditFormula(_)` → `gui/tools.PropertyGrid.onEditFormula` — `onEditFormula(fn as Fn(PropertyFormulaRequest))`. The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.
+- `onRowContext(_)` → `gui/tools.PropertyGrid.onRowContext` — `onRowContext(fn as Fn(PropertyGridRowContextEvent))`. Report a context press on a property row to the host.
 - `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn as Fn(PropertyEdit))`. A value was previewed, committed or cancelled in a row's editor.
 - `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn as Fn(PropertyPathRequest))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
@@ -4871,6 +4873,7 @@ The grid asking its host to edit a row's formula: a click on a bound cell, `=` t
 - `key` — `key as String`. The row's key: the property whose formula is asked for.
 - `bounds` — `bounds as ScreenBounds`. The value cell's box, where a popover anchors.
 - `typed` — `typed as String or Null`. A character typed on the selected row that started the edit (`=`), if one did.
+- `preferCustom` — `preferCustom as Bool or Null`. Start the host editor in its expression mode.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")
@@ -5027,6 +5030,15 @@ One node of a document arrangement: a split or a group.
 - `id` — `id as String or Null`. The group's id, stable while it exists.
 - `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
 - `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
+
+## PropertyGridRowContextEvent (value, import "gui/tools")
+
+What a PropertyGrid's RowContext event carries.
+
+- `key` — `key as String`. Report a context press on a property row to the host.
+- `x` — `x as Num`. Report a context press on a property row to the host.
+- `y` — `y as Num`. Report a context press on a property row to the host.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyGridSelectEvent (value, import "gui/tools")
 

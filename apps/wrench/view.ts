@@ -1034,7 +1034,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
       ];
     return [
-      menuRow("View Object", "view-object", { icon: "wrench" }),
+      menuRow("View Object", "view-object", { icon: "window-frame" }),
       menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),
       menuRow("Find All References", "find-references", { icon: "bulletlist" }),
       menuRow("Rename Symbol…", "rename-symbol", { icon: "pencil" }),
@@ -1055,7 +1055,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The document menu's View: which window the unit shows, then panels. */
   const viewMenuItems = (): Menu[] => [
     menuRow("Code", "view-code", { icon: "script" }),
-    menuRow("Object", "view-object", { icon: "wrench" }),
+    menuRow("Object", "view-object", { icon: "window-frame" }),
     menuRow("Tab Order", "tab-order", {
       icon: "numbered-list",
       current: tabOrderMode.get(),
@@ -4387,7 +4387,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 ]
               : [new Menu("View Code").icon("script").onClick(() => project.openCode(unit))]),
             ...(form
-              ? [new Menu("View Object").icon("wrench").onClick(() => project.openDesign(unit))]
+              ? [
+                  new Menu("View Object")
+                    .icon("window-frame")
+                    .onClick(() => project.openDesign(unit)),
+                ]
               : []),
             new Menu().separator(),
           ]
@@ -4450,7 +4454,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const unit = pickedUnit();
           if (unit && !isRecord(unit)) project.openCode(unit);
         }).bindEnabled(computed(() => isUnit(pickedUnit()) && !isRecord(pickedUnit()))),
-        explorerTool("wrench", "View Object", () => {
+        explorerTool("window-frame", "View Object", () => {
           const unit = pickedUnit();
           if (isForm(unit)) project.openDesign(unit!);
         }).bindEnabled(computed(() => isForm(pickedUnit()))),

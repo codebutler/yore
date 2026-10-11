@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-11T18:52:13Z</updated>
+  <updated>2026-10-11T19:56:32Z</updated>
+  <entry>
+    <title>Terminal apps without a shell in the middle</title>
+    <id>2026-10-11-terminal-apps-without-a-shell</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-terminal-apps-without-a-shell.md"/>
+    <published>2026-10-11T19:56:32Z</published>
+    <updated>2026-10-11T19:56:32Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="terminal"/>
+    <category term="apps"/>
+    <summary>Wrench projects can now run in an existing Terminal or open their own attached tab. A BusyBox banner exposed an extra shell in the first desktop launch path.</summary>
+    <link rel="related" href="01a12c7c-f5c2-7a63-8e45-e4c027c67630" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-terminal-apps-without-a-shell.md"/>
+  </entry>
   <entry>
     <title>What an app leaves behind</title>
     <id>2026-10-11-what-an-app-leaves-behind</id>

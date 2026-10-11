@@ -61,6 +61,22 @@ export function createBrowserUiServices(
   const pointerTarget = wholeDocument ? view : target;
   pointerTarget.addEventListener("pointermove", pointerMoved, true);
   pointerTarget.addEventListener("pointerdown", pointerMoved, true);
+  const readAsset = async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
+    assertLive();
+    const controller = new AbortController();
+    requests.add(controller);
+    try {
+      const response = await view.fetch(new URL(path, document.baseURI), {
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+      });
+      if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assertLive();
+      return bytes;
+    } finally {
+      requests.delete(controller);
+    }
+  };
 
   return {
     services: {
@@ -99,20 +115,45 @@ export function createBrowserUiServices(
       scheduler,
       keyboard: bindings.keyboard.registrations,
       assets: {
-        read: async (path, signal) => {
+        read: readAsset,
+        readRawIcon: (path, signal) => readAsset(`${path}?raw`, signal),
+        rasterizeSvg: async (bytes, signal) => {
           assertLive();
-          const controller = new AbortController();
-          requests.add(controller);
+          signal?.throwIfAborted();
+          const blob = new Blob([new Uint8Array(bytes)], { type: "image/svg+xml" });
+          const url = URL.createObjectURL(blob);
+          const image = document.createElement("img");
           try {
-            const response = await view.fetch(new URL(path, document.baseURI), {
-              signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+            await new Promise<void>((resolve, reject) => {
+              const cleanup = () => {
+                image.onload = null;
+                image.onerror = null;
+                signal?.removeEventListener("abort", aborted);
+              };
+              const aborted = () => {
+                cleanup();
+                reject(signal?.reason);
+              };
+              image.onload = () => {
+                cleanup();
+                resolve();
+              };
+              image.onerror = () => {
+                cleanup();
+                reject(new Error("Browser could not decode SVG icon"));
+              };
+              signal?.addEventListener("abort", aborted, { once: true });
+              image.src = url;
             });
-            if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
-            const bytes = new Uint8Array(await response.arrayBuffer());
-            assertLive();
-            return bytes;
+            signal?.throwIfAborted();
+            const canvas = new OffscreenCanvas(96, 96);
+            const context = canvas.getContext("2d", { willReadFrequently: true });
+            if (!context) throw new Error("Browser SVG rasterizer is unavailable");
+            context.drawImage(image, 0, 0, 96, 96);
+            return { width: 96, height: 96, data: context.getImageData(0, 0, 96, 96).data };
           } finally {
-            requests.delete(controller);
+            image.src = "";
+            URL.revokeObjectURL(url);
           }
         },
       },

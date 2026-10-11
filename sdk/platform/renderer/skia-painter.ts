@@ -82,8 +82,12 @@ export class SkiaPainter {
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
     readonly canvasImage?: (id: WidgetId) => Image | null,
+    readonly readIcon: (source: string, signal: AbortSignal) => Promise<Uint8Array> = () =>
+      Promise.reject(new Error("Skia target has no asset service")),
+    readonly invalidateIcons: () => void = () => {},
+    readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit);
+    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost);
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM

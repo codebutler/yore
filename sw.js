@@ -25,6 +25,7 @@
 // imports are NOT remapped by the page's import map — so "/vendor/…" would 404
 // off the origin root. "./vendor/…" resolves against the SW's location.
 import { transform } from "./vendor/sucrase/sucrase.mjs";
+import { iconCommandsToSvg } from "./sdk/platform/renderer/icon-commands.mjs";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -61,7 +62,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Escape hatch B: same-origin Blossom fallback (PUT /media-upload).
-  if (req.method === "PUT" && (url.pathname.endsWith("/media-upload") || url.pathname.endsWith("media-upload"))) {
+  if (
+    req.method === "PUT" &&
+    (url.pathname.endsWith("/media-upload") || url.pathname.endsWith("media-upload"))
+  ) {
     event.respondWith(mediaUpload(req, url));
     return;
   }
@@ -89,6 +93,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(transpileAndServe(req, url.pathname));
     return;
   }
+  if (url.pathname.endsWith(".picon")) {
+    event.respondWith(
+      url.searchParams.has("raw")
+        ? fetch(req, { cache: "no-cache" }).then(withIsolationHeaders)
+        : serveIconCommands(req),
+    );
+    return;
+  }
   // The vendored linux-wasm ENGINE modules are the one exception to the
   // revalidate-everything rule. They are stable per deploy, and the kernel
   // spawns a fresh module Worker per guest task — each re-importing the same
@@ -107,6 +119,19 @@ self.addEventListener("fetch", (event) => {
   }
   event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
 });
+
+async function serveIconCommands(req) {
+  const response = await fetch(req, { cache: "no-cache" });
+  if (!response.ok) return withIsolationHeaders(response);
+  try {
+    const svg = iconCommandsToSvg(await response.text());
+    return withIsolationHeaders(
+      new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8" } }),
+    );
+  } catch (error) {
+    return withIsolationHeaders(new Response(String(error), { status: 500 }));
+  }
+}
 
 async function mediaUpload(req, reqUrl) {
   // Same-origin upload escape hatch when public Blossom CORS fails.
@@ -133,7 +158,10 @@ async function mediaUpload(req, reqUrl) {
     out.set("Cross-Origin-Resource-Policy", "cross-origin");
     out.set("Cross-Origin-Embedder-Policy", "require-corp");
     out.set("Cross-Origin-Opener-Policy", "same-origin");
-    return new Response(JSON.stringify({ sha256: sha, url: mediaUrl }), { status: 200, headers: out });
+    return new Response(JSON.stringify({ sha256: sha, url: mediaUrl }), {
+      status: 200,
+      headers: out,
+    });
   } catch (e) {
     return new Response(String(e && e.message ? e.message : e), { status: 500 });
   }
@@ -171,10 +199,7 @@ async function mediaProxy(reqUrl) {
     const buf = await upstream.arrayBuffer();
     if (buf.byteLength > MAX) return new Response("too large", { status: 413 });
     const headers = new Headers();
-    headers.set(
-      "Content-Type",
-      upstream.headers.get("Content-Type") || "application/octet-stream",
-    );
+    headers.set("Content-Type", upstream.headers.get("Content-Type") || "application/octet-stream");
     headers.set("Cache-Control", "public, max-age=86400");
     headers.set("Cross-Origin-Resource-Policy", "cross-origin");
     headers.set("Cross-Origin-Embedder-Policy", "require-corp");

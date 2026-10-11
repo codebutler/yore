@@ -50,6 +50,7 @@ import type {
   WidgetState,
 } from "./types.ts";
 import type { DesktopPointerSample, DesktopWheelSample } from "../desktop-input-routing.ts";
+import type { UiEnvironmentServices } from "../ui-environment.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -155,7 +156,7 @@ export interface SkiaTarget {
     | "frameCollapsed"
     | "frameUnsaved"
   >;
-  readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
+  readonly assets?: UiEnvironmentServices["assets"];
   readonly invalidate?: () => void;
   readonly retire?: (retirement: Promise<void>) => void;
   /** Hosts that can give a worker a GPU surface (native WebGL). Without it a
@@ -605,6 +606,16 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? this.workerCanvases.get(id)?.image ?? null,
+      (source, signal) => {
+        if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
+        return target.assets.read(source, signal);
+      },
+      () => target.invalidate?.(),
+      {
+        readRawIcon: target.assets?.readRawIcon,
+        rasterizeSvg: target.assets?.rasterizeSvg,
+        makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+      },
     );
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);

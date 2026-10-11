@@ -1068,10 +1068,10 @@ const ICONS_CSS = `
 /* Icon-set mask helper. An inline icon sized to 1em that picks up the
    surrounding text color via \`currentColor\`. Use:
        <span class="px-icon px-play"></span>
-   To add a new icon, update icon-assets.ts and regenerate icon-vectors.ts.
+   To add a new icon, update icon-assets.ts and add its artwork asset.
 
    ── Conventions ──────────────────────────────────────────────────────
-   1. Icons live in img/icons/<set>/ with per-set LICENSE alongside.
+   1. Icons live in img/icons/<set>/ with their license terms visible.
    2. Source preference: Pixelarticons FIRST. Reach for HackerNoon only
       when Pixelarticons doesn't have the icon you need (brand glyphs,
       B/I/U formatting, etc.). This keeps the visual language coherent.

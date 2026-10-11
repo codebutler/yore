@@ -18,7 +18,20 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildTic80View } from "./view.ts";
 import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
 
-export function create(context: AppFactoryContext) {
+interface Tic80Dependencies {
+  readonly toolkitApp: typeof toolkitApp;
+  readonly buildView: typeof buildTic80View;
+  readonly createDriver: typeof createTic80Driver;
+}
+
+export function create(
+  context: AppFactoryContext,
+  dependencies: Tic80Dependencies = {
+    toolkitApp,
+    buildView: buildTic80View,
+    createDriver: createTic80Driver,
+  },
+) {
   // Held in the create() closure (not module-level) so openFile / onQuit reach
   // the live driver without touching the DOM, and so teardown runs even after
   // the registry drops the singleton window from appWindows() (toolkitApp's own
@@ -27,7 +40,7 @@ export function create(context: AppFactoryContext) {
   let driver: Tic80Driver | null = null;
   let pendingFileOpen = 0;
 
-  const app = toolkitApp<{ driver: () => Tic80Driver }>(
+  const app = dependencies.toolkitApp<{ driver: () => Tic80Driver }>(
     context,
     {
       app: "tic80",
@@ -44,8 +57,8 @@ export function create(context: AppFactoryContext) {
       minHeight: 165,
     },
     (window) => {
-      const view = buildTic80View(window);
-      driver = createTic80Driver(view.host);
+      const view = dependencies.buildView(window);
+      driver = dependencies.createDriver(view.host);
       return { driver: () => driver! };
     },
     {

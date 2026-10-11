@@ -16,6 +16,8 @@ import {
 import { currentIdentity } from "../../../system/identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import { passwordKey, encryptWithKey, decryptWithKey, signAsMe } from "./protocol.ts";
+import { createRoomProof, verifyRoomProof } from "../../../system/chat-proof.ts";
+import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../../system/presence.ts";
@@ -58,6 +60,7 @@ export type RoomEventData = {
   targetPubkey?: string;
   reason?: string;
   signerPubkey?: string;
+  proof?: SignedProof;
 };
 
 type RoomListener = (event: string, data: RoomEventData) => void;
@@ -116,8 +119,9 @@ type RoomChatInner = {
   screenName: string;
   body: MessageBody;
   ts: number;
+  proofVersion?: number;
 };
-type RoomChatPayload = Signed<RoomChatInner>;
+type RoomChatPayload = Signed<RoomChatInner> & { proof?: SignedProof };
 
 type RoomTopicInner = { text: string; ts: number; setterPubkey: string };
 type RoomTopicPayload = Signed<RoomTopicInner>;
@@ -129,7 +133,7 @@ type RoomBackfillReqInner = { sinceTs: number; requesterPubkey: string; ts: numb
 type RoomBackfillReqPayload = Signed<RoomBackfillReqInner>;
 
 type RoomBackfillRespPayload = {
-  messages: RoomChatInner[];
+  messages: (RoomChatInner & { proof?: SignedProof })[];
   roomMeta: { founderPubkey: string; ops: string[]; createdTs: number | null } | null;
   topic: string | null;
   ts: number;
@@ -414,22 +418,28 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
     if (!decrypted || typeof decrypted !== "object") return; // can't decrypt
     plain = decrypted;
   }
-  const { sig, ...rest } = plain as Partial<RoomChatPayload>;
+  const { sig, proof, ...rest } = plain as Partial<RoomChatPayload>;
   if (!sig || !rest.fromPubkey) return;
   const inner = rest as RoomChatInner;
   const ok = await verify(inner, sig, inner.fromPubkey);
   if (!ok) return;
+  if ((inner.proofVersion === 1) !== !!proof) return;
+  if (proof && !(await verifyRoomProof(proof, state.slug, inner))) return;
   // Honor mute list.
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
 
-  await ingestRoomChat(state, inner);
+  await ingestRoomChat(state, inner, proof);
 }
 
 /** Persist + emit a room chat line (shared by wire recv and proxy ingest).
  *  The body is sanitized here, AFTER the caller verified the signature over
  *  the bytes the peer sent: unknown keys and malformed style values are
  *  dropped, and the text still shows. */
-async function ingestRoomChat(state: RoomState, inner: RoomChatInner): Promise<void> {
+async function ingestRoomChat(
+  state: RoomState,
+  inner: RoomChatInner,
+  proof?: SignedProof,
+): Promise<void> {
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
   const body = sanitizeMessageBody(inner.body);
   const sc = scopeFor(state.slug);
@@ -439,6 +449,7 @@ async function ingestRoomChat(state: RoomState, inner: RoomChatInner): Promise<v
     fromPubkey: inner.fromPubkey,
     body,
     screenName: inner.screenName,
+    proof,
   });
   emit(state, "message", {
     fromPubkey: inner.fromPubkey,
@@ -446,6 +457,7 @@ async function ingestRoomChat(state: RoomState, inner: RoomChatInner): Promise<v
     body,
     ts: inner.ts,
     msgId: inner.msgId,
+    proof,
   });
   await messageDing();
 }
@@ -586,20 +598,46 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
   const cutoff = Date.now() - 24 * 3_600_000;
   const recent = all.filter((m) => m.ts >= cutoff && m.ts > (inner.sinceTs || 0));
   const resp: RoomBackfillRespPayload = {
-    messages: recent.map((m) => ({
-      msgId: m.msgId,
-      ts: m.ts,
-      fromPubkey: m.fromPubkey,
-      screenName: m.screenName || "",
-      // A stored line may hold a token in `color` (a build between the Color
-      // value and the hex fallback sent one); the backfill goes to peers that
-      // may paint `color` with a hex-only parser, so it leaves as a send does.
-      body: {
-        text: m.body.text || "",
-        action: m.body.action,
-        style: outgoingMessageStyle(m.body.style),
-      },
-    })),
+    messages: await Promise.all(
+      recent.map(async (m) => {
+        if (m.proof) {
+          const verified = await verifyProof(m.proof);
+          const p = verified.payload;
+          if (
+            verified.valid &&
+            p?.type === "yore.buzz.room" &&
+            p.room === state.slug &&
+            p.msgId === m.msgId &&
+            p.fromPubkey === m.fromPubkey &&
+            (p.body as MessageBody | undefined)?.text === m.body.text
+          ) {
+            return {
+              msgId: p.msgId as string,
+              ts: p.ts as number,
+              fromPubkey: p.fromPubkey as string,
+              screenName: p.screenName as string,
+              body: p.body as MessageBody,
+              proofVersion: 1,
+              proof: m.proof,
+            };
+          }
+        }
+        return {
+          msgId: m.msgId,
+          ts: m.ts,
+          fromPubkey: m.fromPubkey,
+          screenName: m.screenName || "",
+          // A stored line may hold a token in `color` (a build between the Color
+          // value and the hex fallback sent one); the backfill goes to peers that
+          // may paint `color` with a hex-only parser, so it leaves as a send does.
+          body: {
+            text: m.body.text || "",
+            action: m.body.action,
+            style: outgoingMessageStyle(m.body.style),
+          },
+        };
+      }),
+    ),
     roomMeta: state.meta.founderPubkey
       ? {
           founderPubkey: state.meta.founderPubkey,
@@ -636,6 +674,10 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
   const have = new Set(existing.map((m) => m.msgId));
   for (const m of resp.messages || []) {
     if (have.has(m.msgId)) continue;
+    if (m.proof) {
+      const { proof, ...fields } = m;
+      if (!(await verifyRoomProof(proof, state.slug, fields))) continue;
+    }
     await addMessage(sc, m.ts, {
       msgId: m.msgId,
       direction: "in",
@@ -644,6 +686,7 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
       // reduced to the fields Buzz draws.
       body: sanitizeMessageBody(m.body),
       screenName: m.screenName,
+      proof: m.proof,
     });
   }
   emit(state, "history-loaded");
@@ -745,9 +788,11 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     fromPubkey: id.pubkey,
     screenName: id.screenName!,
     body,
+    proofVersion: 1,
   };
   const sig = await signAsMe(inner);
-  const signed: RoomChatPayload = { ...inner, sig };
+  const proof = await createRoomProof(state.slug, inner);
+  const signed: RoomChatPayload = { ...inner, sig, proof };
   let payload: RoomChatPayload | InvitePayload = signed;
   if (state.password) {
     // Encrypt the SIGNED line: handleChat decrypts and then verifies, so a
@@ -762,6 +807,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     fromPubkey: id.pubkey,
     body,
     screenName: id.screenName!,
+    proof,
   });
   emit(state, "message", {
     fromPubkey: id.pubkey,
@@ -770,6 +816,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     ts,
     msgId,
     fromSelf: true,
+    proof,
   });
   // The local Buzz app and IRC/OSCAR proxies share a Trystero room, whose
   // broadcasts have no self-echo. Complete that local delivery leg directly

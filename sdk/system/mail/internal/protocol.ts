@@ -1,6 +1,7 @@
 import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { createProof, verifyProof, type SignedProof } from "../../proof.ts";
 
 const enc = new TextEncoder();
 
@@ -18,6 +19,42 @@ function canonicalSigned(envelope: StoredEnvelope): string {
   const subset: Record<string, unknown> = {};
   for (const k of SIGNED_FIELDS) subset[k] = envelope[k];
   return JSON.stringify(subset, Object.keys(subset).sort());
+}
+
+export function mailProofPayload(
+  envelope: StoredEnvelope,
+): Record<string, unknown> & { signer: string } {
+  return {
+    v: 1,
+    type: "yore.mail.letter",
+    signer: envelope.from || "",
+    msgId: envelope.msgId || "",
+    from: envelope.from || "",
+    fromName: envelope.fromName || "",
+    to: envelope.to || "",
+    toName: envelope.toName || "",
+    subject: envelope.subject || "",
+    body: envelope.body || "",
+    sentAt: envelope.sentAt || 0,
+    kind: envelope.kind || "",
+  };
+}
+
+export async function createMailProof(
+  envelope: StoredEnvelope,
+  signingPrivateKey: Uint8Array,
+): Promise<SignedProof> {
+  return createProof(mailProofPayload(envelope), async (bytes) =>
+    bytesToHex(await signBytes(signingPrivateKey, bytes)),
+  );
+}
+
+export async function verifyMailProof(envelope: StoredEnvelope): Promise<boolean> {
+  if (!envelope.proof) return false;
+  const result = await verifyProof(envelope.proof);
+  return (
+    result.valid && JSON.stringify(result.payload) === JSON.stringify(mailProofPayload(envelope))
+  );
 }
 
 export async function signEnvelope(
@@ -67,7 +104,8 @@ export async function verifyEnvelope(envelope: SignedMailEnvelope): Promise<bool
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
-    return await verifyBytes(envelope.from, bytes, sig);
+    if (!(await verifyBytes(envelope.from, bytes, sig))) return false;
+    return envelope.v === 2 ? verifyMailProof(envelope) : !envelope.proof;
   } catch {
     return false;
   }

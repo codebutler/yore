@@ -65,6 +65,7 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
               ts: p0.ts,
               fromSelf: p0.fromSelf,
               local: p0.local,
+              proof: nul(p0.proof),
             },
           });
         });

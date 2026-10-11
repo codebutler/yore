@@ -23,6 +23,7 @@ import {
   type WebInfoData,
   type WebPageData,
 } from "../protocol.ts";
+import { signPost } from "../post-signature.ts";
 
 const INFO_TTL_MS = 5000;
 
@@ -135,7 +136,9 @@ export async function post(
   body: Record<string, string>,
   query: Record<string, string> = {},
 ): Promise<WebPageData> {
-  const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {}, query });
+  const fields = body || {};
+  const auth = await signPost(pubkey, path, query, fields);
+  const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: fields, query, auth });
   if (!resp.ok) throw new YoreError(`Unable to post to ${path}`, resp.error || "EIO");
   return resp.data as WebPageData;
 }

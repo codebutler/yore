@@ -95,3 +95,10 @@ service. Sheet preparation now applies to both paths before mounting, removing
 the semantic titlebar and preserving the content. A regression test checks both
 paths and confirms the parent keeps its titlebar. ListView's focus outline is
 now solid, matching the favorites list's intended treatment.
+
+The example now carries explicit types throughout: event arguments, fields,
+method results, callback and loop parameters, and local variables. Named map
+shapes describe dialog destinations and the protocol/input results. Every code
+unit passes Wrench's Strict checker; a regression test preserves that result.
+The protocol tests also enable runtime annotation checks, and the browser run
+connected to Telehack with Wrench's runtime type checking turned on.

@@ -8,7 +8,10 @@ const project = parseProject(
 );
 let vm: TestVM;
 beforeAll(async () => {
-  vm = await createTestVM({ library: project.modules.map((m) => m.code).join("\n") });
+  vm = await createTestVM({
+    library: project.modules.map((m) => m.code).join("\n"),
+    checkAnnotations: true,
+  });
 });
 afterAll(() => vm.dispose());
 async function run(source: string) {
@@ -171,5 +174,27 @@ test("editing Store default data changes the dialog, including an empty favorite
     } finally {
       sample.vm.dispose();
     }
+  }
+});
+
+test("every Telnet code unit passes Strict type checking", async () => {
+  const { loadWrenLibrary } = await import("../../sdk/wren/language/library.ts");
+  const { createWrenLanguageService } = await import("../../sdk/wren/language/service.ts");
+  const { wrenchLanguageProvider } = await import("./language-provider.ts");
+  const { APP_TABLE } = await import("../../shell/app-table.ts");
+  const library = await loadWrenLibrary(
+    (path) => Bun.file(new URL(`../../${path}`, import.meta.url)).text(),
+    APP_TABLE,
+  );
+  const service = createWrenLanguageService({
+    library: () => library,
+    provider: wrenchLanguageProvider(() => project),
+    typing: () => "strict",
+  });
+  for (const unit of [...project.forms, ...project.modules]) {
+    expect({ unit: unit.id, diagnostics: service.diagnostics(unit.id) }).toEqual({
+      unit: unit.id,
+      diagnostics: [],
+    });
   }
 });

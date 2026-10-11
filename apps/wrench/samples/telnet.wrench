@@ -103,18 +103,18 @@ forms:
           disconnectClick(null)
           _last = target
           _attempt = _attempt + 1
-          var attempt as Num = _attempt
+          var attempt = _attempt
           _protocol = Telnet.new()
-          var size as TerminalSurfaceSize = terminal.fit()
+          var size = terminal.fit()
           _protocol.resize(size.cols, size.rows)
           _input = InputLine.new()
-          var address as String = "%(target["host"]):%(target["port"])"
+          var address = "%(target["host"]):%(target["port"])"
           status.text = "Connecting to %(address)..."
           connectButton.enabled = false
           disconnectButton.enabled = false
           terminal.write("\x1bcConnecting to %(address)...\r\n")
           var opened as Connection or Null = null
-          var task as Fiber = Fiber.new { opened = Socket.connect(target["host"], target["port"]) }
+          var task = Fiber.new { opened = Socket.connect(target["host"], target["port"]) }
           task.try()
           if (attempt != _attempt) {
             if (opened != null) opened.close()
@@ -126,13 +126,13 @@ forms:
             status.text = "Connection failed: %(task.error)"
             return
           }
-          var connection as Connection = opened
+          var connection = opened
           disconnectButton.enabled = true
           _connection = connection
           status.text = "Connected to %(address)"
           connection.onData {|event as SocketData|
             if (_connection == connection) {
-              var received as TelnetOutput = _protocol.feed(event.bytes)
+              var received = _protocol.feed(event.bytes)
               if (received["reply"] != "") connection.send(received["reply"])
               if (received["data"] != "") terminal.write(received["data"])
             }
@@ -150,7 +150,7 @@ forms:
 
         disconnectClick(e as PressSample(of Button) or Null) as Null {
           _attempt = _attempt + 1
-          var old as Connection or Null = _connection
+          var old = _connection
           _connection = null
           if (old != null) old.close()
           connectButton.enabled = true
@@ -172,7 +172,7 @@ forms:
             _connection.send(_protocol.encode(e.bytes))
             return
           }
-          var edited as InputOutput = _input.feed(e.bytes)
+          var edited = _input.feed(e.bytes)
           if (edited["send"] != "") _connection.send(_protocol.encode(edited["send"]))
           if (edited["echo"] != "") terminal.write(edited["echo"])
         }
@@ -330,12 +330,12 @@ forms:
         formLoad(e as FormLoadEvent(of Connect)) as Null {
           // Edit the Store component's Default Data to change these destinations.
           _favorites = favoriteStore.items.value
-          favorites.options = _favorites.map {|f as Favorite| f.name.value }.toList
-          var index as Num or Null = _favorites.count > 0 ? 0 : null
+          favorites.options = _favorites.map {|f| f.name.value }.toList
+          var index = _favorites.count > 0 ? 0 : null
           if (e.arg != null) {
             index = null
-            for (i as Num in 0..._favorites.count) {
-              var f as Favorite = _favorites[i]
+            for (i in 0..._favorites.count) {
+              var f = _favorites[i]
               if (f.host.value == e.arg["host"] && f.port.value == e.arg["port"]) index = i
             }
           }
@@ -349,9 +349,9 @@ forms:
         }
 
         selected(e as ListViewChangeEvent(of ListView) or Null) as Null {
-          var i as Num or Null = favorites.selectedIndex
+          var i = favorites.selectedIndex
           if (i == null) return
-          var target as Favorite = _favorites[i]
+          var target = _favorites[i]
           host.value = target.host.value
           port.value = target.port.value.toString
           detail.text = target.description.value
@@ -359,8 +359,8 @@ forms:
         }
 
         connect(e as PressSample(of Button) or ListViewItemDoubleClickEvent(of ListView)) as Null {
-          var address as String = host.value.trim()
-          var number as Num or Null = Num.fromString(port.value.trim())
+          var address = host.value.trim()
+          var number = Num.fromString(port.value.trim())
           if (address == "" || address.contains(" ") || address.contains("://")) {
             error.text = "Enter a hostname, without a URL scheme."
             host.focus()
@@ -407,10 +407,10 @@ modules:
           _rows = 24
         }
 
-        static bytes(values as List(of Num)) as Bytes { values.map {|b as Num| String.fromByte(b) }.join() }
+        static bytes(values as List(of Num)) as Bytes { values.map {|b| String.fromByte(b) }.join() }
         static escape(bytes as Bytes) as Bytes {
           var out as List(of Bytes) = []
-          for (b as Num in bytes.bytes) {
+          for (b in bytes.bytes) {
             out.add(String.fromByte(b))
             if (b == 255) out.add(String.fromByte(b))
           }
@@ -422,14 +422,14 @@ modules:
           _cols = cols.max(1).min(65535).floor
           _rows = rows.max(1).min(65535).floor
           if (_local[31] != true) return ""
-          var size as Bytes = Telnet.bytes([(_cols / 256).floor, _cols % 256, (_rows / 256).floor, _rows % 256])
+          var size = Telnet.bytes([(_cols / 256).floor, _cols % 256, (_rows / 256).floor, _rows % 256])
           return Telnet.bytes([255, 250, 31]) + Telnet.escape(size) + Telnet.bytes([255, 240])
         }
 
         encode(bytes as Bytes) as Bytes {
           var out as List(of Bytes) = []
-          var previous as Num = -1
-          for (b as Num in bytes.bytes) {
+          var previous = -1
+          for (b in bytes.bytes) {
             if (_local[0] == true || b != 10 || previous != 13) {
               out.add(String.fromByte(b))
               if (b == 255) out.add(String.fromByte(b))
@@ -443,7 +443,7 @@ modules:
         feed(bytes as Bytes) as TelnetOutput {
           var data as List(of Bytes) = []
           var reply as List(of Bytes) = []
-          for (b as Num in bytes.bytes) {
+          for (b in bytes.bytes) {
             if (_state == 0) {
               if (b == 255) { _state = 1 } else { data.add(String.fromByte(b)) }
             } else if (_state == 1) {
@@ -458,17 +458,17 @@ modules:
                 _state = 3
               } else { _state = 0 }
             } else if (_state == 2) {
-              var ours as Bool = _command == 253 || _command == 254
-              var enabled as Bool = _command == 253 || _command == 251
-              var options as Map(of Num, Bool) = ours ? _local : _remote
-              var supported as Bool = ours ? [0, 3, 24, 31].contains(b) : [0, 1, 3].contains(b)
-              var accept as Bool = enabled && supported
+              var ours = _command == 253 || _command == 254
+              var enabled = _command == 253 || _command == 251
+              var options = ours ? _local : _remote
+              var supported = ours ? [0, 3, 24, 31].contains(b) : [0, 1, 3].contains(b)
+              var accept = enabled && supported
               if (enabled && (!accept || options[b] != true)) {
                 reply.add(Telnet.bytes([255, ours ? (accept ? 251 : 252) : (accept ? 253 : 254), b]))
               } else if (!enabled && options[b] == true) {
                 reply.add(Telnet.bytes([255, ours ? 252 : 254, b]))
               }
-              var was as Bool or Null = options[b]
+              var was = options[b]
               options[b] = accept
               if (ours && b == 31 && accept && was != true) reply.add(resize(_cols, _rows))
               _state = 0
@@ -506,8 +506,8 @@ modules:
         feed(bytes as Bytes) as InputOutput {
           var sent as List(of Bytes) = []
           var echo as List(of String) = []
-          for (ch as String in bytes) {
-            var b as Num = ch.bytes[0]
+          for (ch in bytes) {
+            var b = ch.bytes[0]
             if (_escape != 0) {
               if (_escape == 1 && (ch == "[" || ch == "O")) {
                 _escape = 2

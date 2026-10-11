@@ -96,8 +96,10 @@ the semantic titlebar and preserving the content. A regression test checks both
 paths and confirms the parent keeps its titlebar. ListView's focus outline is
 now solid, matching the favorites list's intended treatment.
 
-The example now carries explicit types throughout: event arguments, fields,
-method results, callback and loop parameters, and local variables. Named map
+The example declares types for event arguments, fields, and method results,
+while letting initializers and collection types infer locals and loop variables.
+Explicit local types remain for dialog results, nullable connection state, and
+empty collections where the initializer does not supply the intended type. Named map
 shapes describe dialog destinations and the protocol/input results. Every code
 unit passes Wrench's Strict checker; a regression test preserves that result.
 The protocol tests also enable runtime annotation checks, and the browser run

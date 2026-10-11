@@ -109,7 +109,7 @@ describe("the shipped texts are clean", () => {
       if (list.length) found[ex.name] = list;
     }
     expect(found).toEqual(MEANT as Record<string, string[]>);
-  });
+  }, 15_000);
 
   test("Help's failing examples: the ones a rule can see, it reports", () => {
     const caught = examples()

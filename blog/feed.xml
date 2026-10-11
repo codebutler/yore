@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-11T18:06:42Z</updated>
+  <updated>2026-10-11T18:52:13Z</updated>
+  <entry>
+    <title>What an app leaves behind</title>
+    <id>2026-10-11-what-an-app-leaves-behind</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-what-an-app-leaves-behind.md"/>
+    <published>2026-10-11T18:52:13Z</published>
+    <updated>2026-10-11T18:52:13Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="app-model"/>
+    <category term="cleanup"/>
+    <category term="toolkit"/>
+    <category term="catalogs"/>
+    <summary>Removing three desktop apps exposed the places where an app can survive its registry entry: starter files, generated controls, file metadata, and docs.</summary>
+    <content type="text/markdown" src="2026-10-11-what-an-app-leaves-behind.md"/>
+  </entry>
   <entry>
     <title>Properties need room to speak</title>
     <id>2026-10-11-wrench-properties-need-room</id>
@@ -19,6 +33,23 @@
     <summary>Wrench&#39;s completion and property editors now give choices enough space, keep binding dialogs on screen, and offer expressions and icons directly from property rows.</summary>
     <link rel="related" href="https://claude.ai/code" title="Session"/>
     <content type="text/markdown" src="2026-10-11-wrench-properties-need-room.md"/>
+  </entry>
+  <entry>
+    <title>Signing the Web Form</title>
+    <id>2026-10-11-signing-the-web-form</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-signing-the-web-form.md"/>
+    <published>2026-10-11T15:20:56Z</published>
+    <updated>2026-10-11T15:20:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="web"/>
+    <category term="identity"/>
+    <category term="cryptography"/>
+    <category term="buzz"/>
+    <category term="mail"/>
+    <summary>Yore web forms now carry a verifiable sender identity, and Surf, Buzz, and Mail share an inspector for durable signed proofs.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-signing-the-web-form.md"/>
   </entry>
   <entry>
     <title>Choosing a binding before writing an expression</title>

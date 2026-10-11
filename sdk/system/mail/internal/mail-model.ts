@@ -4,6 +4,8 @@
 // service's store/protocol (the envelope shape), and exercised headless by
 // mail-model.test.ts.
 
+import type { SignedProof } from "../../proof.ts";
+
 /** A message as it is stored and travels: flat, with the transport's own
  *  fields (sig, attempts, lastAttemptAt) beside the letter's. Programs see
  *  `MailEnvelope` (publicEnvelope). */
@@ -20,6 +22,7 @@ export interface StoredEnvelope {
   readAt?: number;
   attempts?: number;
   kind?: string;
+  proof?: SignedProof;
   [k: string]: unknown;
 }
 

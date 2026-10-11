@@ -9,6 +9,7 @@ import { mimeForName } from "../../files/internal/mime.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
+import { verifyPost, type PostSignature } from "../post-signature.ts";
 
 export {
   matchLocalFileHost,
@@ -41,6 +42,7 @@ export async function serveLocalFileRequest(opts: {
   method: string;
   query?: Record<string, string>;
   post?: Record<string, string>;
+  auth?: PostSignature;
   /** The Host header that matched this gateway (`local.<zone>`) — the
    *  expected same-origin target for `origin`/`referer` below. */
   host?: string;
@@ -81,11 +83,23 @@ export async function serveLocalFileRequest(opts: {
   }
 
   if (entry.type === "webpage" || entry.type === "note") {
+    const signer =
+      method === "POST"
+        ? await verifyPost(
+            (await (await import("../config.ts")).getWebIdentity()).pubkey,
+            opts.path,
+            opts.query || {},
+            opts.post || {},
+            opts.auth,
+          )
+        : null;
+    if (method === "POST" && !signer) return { status: 403, body: "Invalid POST signature" };
     return await servePage(entry, {
       method,
       path: vfsPath,
       query: opts.query || {},
       post: opts.post || {},
+      signer,
     });
   }
 
@@ -115,6 +129,7 @@ async function servePage(
     path: string;
     query: Record<string, string>;
     post: Record<string, string>;
+    signer: PostSignature | null;
   },
 ): Promise<LocalFileResponse> {
   let text = "";
@@ -139,6 +154,7 @@ async function servePage(
       method: opts.method,
       query: opts.query,
       post: opts.post,
+      signer: opts.signer,
     });
   }
   // Use the shared document wrapper and gateway fonts for Markdown. Preserve

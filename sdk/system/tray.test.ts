@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { add, flashActivity, has, onClick, remove, setPixels, update } from "./tray.ts";
 import { trayIcons } from "./tray/internal/model.ts";
 import { makeProgram } from "./program/internal/program.ts";
 
-import "./apps/internal/app-service-test-fixture.ts";
+import { installAppRuntimeFixture } from "./apps/internal/app-service-test-fixture.ts";
+installAppRuntimeFixture(beforeAll, afterAll);
 
 test("the tray model keeps one icon per id, in insertion order", () => {
   try {

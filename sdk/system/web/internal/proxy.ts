@@ -39,6 +39,7 @@ import {
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
 import { matchLocalFileHost } from "./local-gateway-host.ts";
+import { signPost } from "../post-signature.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
@@ -224,11 +225,21 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
     const { serveLocalFileRequest } = await import("./local-gateway.ts");
+    const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
+    const auth = post
+      ? await signPost(
+          (await (await import("../config.ts")).getWebIdentity()).pubkey,
+          req.path,
+          req.query,
+          post,
+        )
+      : undefined;
     const local = await serveLocalFileRequest({
       path: req.path,
       method: req.method,
       query: req.query,
-      post: req.method === "POST" ? bodyToPostFields(req.body) : undefined,
+      post,
+      auth,
       host: req.headers.host,
       origin: req.headers.origin,
       referer: req.headers.referer,

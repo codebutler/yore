@@ -26,6 +26,8 @@ import {
 } from "../../sdk/net/chat/lobby.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { createImProof } from "../../sdk/system/chat-proof.ts";
+import type { SignedProof } from "../../sdk/system/proof.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
 import {
@@ -55,18 +57,22 @@ export interface ImMsg {
   screenName: string;
   body: Body;
   ts: number;
+  signedTs?: number;
   state?: string; // outgoing only: sending | pending | delivered | read
   system?: string; // system row (status flip); no who/body
+  proof?: SignedProof;
 }
 
 export interface RoomMsg {
   key: number;
+  msgId?: string;
   fromPubkey?: string;
   screenName?: string;
   body: Body;
   ts: number;
   fromSelf: boolean;
   system?: string;
+  proof?: SignedProof;
 }
 
 export interface RosterRec {
@@ -155,6 +161,7 @@ export interface BuzzStore {
     msgId: string;
     body: Body;
     ts: number;
+    proof?: SignedProof;
   }): Promise<{ isNew: boolean }>;
   ackIm(pubkey: string, msgId: string): Promise<void>;
   readIm(pubkey: string, msgIds: string[]): Promise<void>;
@@ -260,12 +267,14 @@ export function createBuzzStore(): BuzzStore {
     ts: number;
     peerId: PeerTarget;
     toPubkey: string;
+    proof?: SignedProof;
   }): Promise<void> {
     const payload = {
       msgId: opts.msgId,
       body: opts.body,
       ts: opts.ts,
       toPubkey: opts.toPubkey,
+      proofVersion: 1,
     };
     // Local IRC/OSCAR guest — deliver in-process (no Trystero peer).
     if (typeof opts.peerId === "string" && isProxyPeerId(opts.peerId)) {
@@ -276,10 +285,11 @@ export function createBuzzStore(): BuzzStore {
       return;
     }
     const sig = await signAsMe(payload);
+    const proof = opts.proof ?? (await createImProof(payload, current()!.pubkey));
     const actions = getLobbyActions();
     if (!actions) return;
     try {
-      await actions.sendIm?.({ ...payload, sig }, opts.peerId);
+      await actions.sendIm?.({ ...payload, sig, proof }, opts.peerId);
     } catch (e) {
       console.warn("[Buzz] im send failed", e);
     }
@@ -397,7 +407,9 @@ export function createBuzzStore(): BuzzStore {
           m.direction === "out" ? mine?.screenName || "" : convo.screenName.get() || "(unknown)",
         body: m.body,
         ts: m.ts,
+        signedTs: m.signedTs ?? m.ts,
         state: m.state,
+        proof: m.proof,
       }));
       convo.messages.set(out);
       for (const m of out) if (m.direction === "in") convo.pendingRead.add(m.msgId);
@@ -413,6 +425,10 @@ export function createBuzzStore(): BuzzStore {
       const msgId = newMsgId();
       const ts = Date.now();
       const body: Body = { text, style: outgoingMessageStyle(style) };
+      const proof = await createImProof(
+        { msgId, body, ts, toPubkey: pubkey, proofVersion: 1 },
+        id.pubkey,
+      );
       const sc = imScope(pubkey);
       const initialState = peerId ? "sending" : "pending";
       await addMessage(sc, ts, {
@@ -421,6 +437,7 @@ export function createBuzzStore(): BuzzStore {
         fromPubkey: id.pubkey,
         body,
         state: initialState,
+        proof,
       });
       convo.messages.set([
         ...convo.messages.get(),
@@ -432,6 +449,7 @@ export function createBuzzStore(): BuzzStore {
           body,
           ts,
           state: initialState,
+          proof,
         },
       ]);
       if (!peerId) return; // offline: stays pending, flushed on reconnect
@@ -441,14 +459,22 @@ export function createBuzzStore(): BuzzStore {
         ts,
         peerId,
         toPubkey: pubkey,
+        proof,
       });
     },
 
-    async receiveIm({ pubkey, screenName, msgId, body, ts }) {
+    async receiveIm({ pubkey, screenName, msgId, body, ts, proof }) {
       const sc = imScope(pubkey);
       let storeTs = ts;
       while (await getMessage(sc, storeTs)) storeTs += 1;
-      await addMessage(sc, storeTs, { msgId, direction: "in", fromPubkey: pubkey, body });
+      await addMessage(sc, storeTs, {
+        msgId,
+        direction: "in",
+        fromPubkey: pubkey,
+        body,
+        proof,
+        signedTs: ts,
+      });
       await messageDing();
       const existed = imConvos.has(pubkey);
       const convo = store.imConvo(pubkey);
@@ -472,6 +498,8 @@ export function createBuzzStore(): BuzzStore {
             screenName: screenName || convo.screenName.get(),
             body,
             ts: storeTs,
+            signedTs: ts,
+            proof,
           },
         ]);
       }
@@ -517,6 +545,7 @@ export function createBuzzStore(): BuzzStore {
           ts: m.ts,
           peerId,
           toPubkey: pubkey,
+          proof: m.proof,
         });
         if (m.state === "pending") {
           await updateMessage(sc, m.ts, { state: "sending" });
@@ -628,11 +657,13 @@ export function createBuzzStore(): BuzzStore {
         convo.messages.set(
           msgs.map((m) => ({
             key: m.ts,
+            msgId: m.msgId,
             fromPubkey: m.fromPubkey,
             screenName: m.screenName,
             body: m.body,
             ts: m.ts,
             fromSelf: m.fromPubkey === myPub,
+            proof: m.proof,
           })),
         );
       };
@@ -654,6 +685,7 @@ export function createBuzzStore(): BuzzStore {
           ...convo.messages.get(),
           {
             key: line.ts + Math.random() * 0.001,
+            msgId: line.msgId,
             fromPubkey: line.from,
             screenName: line.screenName,
             body: {
@@ -663,6 +695,7 @@ export function createBuzzStore(): BuzzStore {
             },
             ts: line.ts,
             fromSelf: line.fromSelf,
+            proof: line.proof,
           },
         ]);
       });

@@ -1,5 +1,5 @@
 // One page of an open PDF, drawn at a scale: the renderer capability under
-// PdfPages and PdfThumbnails (renderer/pdf-page-contract.ts). Its box is the
+// PdfPages (renderer/pdf-page-contract.ts). Its box is the
 // caller's (page size × scale); the realization rasterizes the page into it,
 // lays its text out for selection and marks the ranges it is given. It is the
 // toolkit's own part, not a program widget.

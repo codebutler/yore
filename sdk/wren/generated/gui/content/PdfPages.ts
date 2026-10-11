@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { PdfDocumentInfo } from "./PdfDocumentInfo.ts";
 import { PdfFindResults } from "./PdfFindResults.ts";
 import { PdfLoadError } from "./PdfLoadError.ts";
+import { PdfPageSize } from "./PdfPageSize.ts";
 import { PdfPagesPageChangeEvent } from "./PdfPagesPageChangeEvent.ts";
 import { PdfPagesZoomChangeEvent } from "./PdfPagesZoomChangeEvent.ts";
 import { PdfPasswordRequest } from "./PdfPasswordRequest.ts";
@@ -15,7 +16,7 @@ export const PdfPages = defineClass("PdfPages", {
   module: "gui/content",
   wire: "gui/content.PdfPages",
   description:
-    "A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.",
+    "A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own page navigation without access to the PDF engine's document handle.",
   docs: '```wren\nimport "gui/content" for PdfPages\nvar pdf = PdfPages.new().fit("page")\npdf.onLoad {|doc| System.print("%(doc.pages) pages") }\npdf.onPageChange {|page| System.print("page %(page + 1)") }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Pages with no document, fitted to their width.", { host: true }) },
@@ -106,6 +107,16 @@ export const PdfPages = defineClass("PdfPages", {
       { fluent: true },
     ),
     pageCount: method({}, t.num, "How many pages the open document has (0 before it opens)."),
+    pageSizes: method(
+      {},
+      t.optional(t.list(t.value(PdfPageSize))),
+      "Page dimensions of the loaded document, or null while none is ready. A reactive caller follows document changes by reading this in an effect.",
+    ),
+    pagePreview: method(
+      { page: t.num, width: t.num },
+      t.handle(Widget),
+      "A page picture at `width` pixels, without selectable text. It goes blank when this document closes. The caller owns the returned widget.",
+    ),
     find: method(
       { query: t.string },
       t.void,

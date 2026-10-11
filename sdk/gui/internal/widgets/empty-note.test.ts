@@ -2,7 +2,6 @@
 // text, then a note that shows exactly while the widget has nothing.
 
 import { describe, expect, test } from "bun:test";
-import { bindPdfEngine } from "../../../platform/pdf.ts";
 import { CardTable } from "../../card-table.ts";
 import { DataTable } from "./data-table.ts";
 import { makeDesignSurface } from "./design-surface.ts";
@@ -14,7 +13,6 @@ import { Text } from "./text.ts";
 import { PropertyGrid } from "./property-grid.ts";
 import { Sidebar } from "./sidebar.ts";
 import { PdfPages } from "./pdf-pages.ts";
-import { PdfThumbnails } from "./pdf-thumbnails.ts";
 import { EngineSurface } from "./engine-surface.ts";
 import { CameraSource } from "./camera-source.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
@@ -59,7 +57,6 @@ describe("a record-driven widget's empty note", () => {
       new TabbedPane(),
       new Sidebar(),
       new PdfPages(),
-      new PdfThumbnails(),
       new EngineSurface(),
       new CameraSource(),
     ]) {
@@ -109,19 +106,5 @@ describe("a record-driven widget's empty note", () => {
     const dock = new DockLayout().empty("No panels");
     dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
-  });
-
-  test("PdfThumbnails follows its PdfPages: shown until a document is open", () => {
-    // An engine whose documents never finish opening: the note follows `open`.
-    const release = bindPdfEngine({ open: () => new Promise(() => {}) });
-    const pdf = new PdfPages();
-    const thumbs = new PdfThumbnails().empty("No document").pages(pdf);
-    expect(shown(thumbs)).toBe("No document");
-    pdf.open(new Uint8Array([37, 80, 68, 70]));
-    expect(shown(thumbs)).toBeNull();
-    expect(shown(pdf.empty("No document"))).toBeNull();
-    pdf.close();
-    expect(shown(thumbs)).toBe("No document");
-    release();
   });
 });

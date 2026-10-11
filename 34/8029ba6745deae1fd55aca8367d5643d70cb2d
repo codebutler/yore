@@ -1,0 +1,29 @@
+img/icons/pixelarticons-pro/microsoft.picon
+  s_0cccf66a5ef1a1::t_1b794db5a51276 1-7
+img/icons/pixelarticons-pro/minecraft.picon
+  s_0cccf66a5ef1a1::t_ca2ba498f24982 1-7
+apps/settings-security/manifest.ts
+  s_0cccf66a5ef1a1::t_0ea024e85d455b 5
+sdk/platform/renderer/icon-assets.ts
+  s_0cccf66a5ef1a1::t_77f6d7c105aec1 319
+  s_0cccf66a5ef1a1::t_0ea024e85d455b 55
+  s_0cccf66a5ef1a1::t_8e9e2b809d8068 318
+img/icons/pixelarticons-pro/vpn.picon
+  s_0cccf66a5ef1a1::t_ee695edc453fde 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "348029ba6745deae1fd55aca8367d5643d70cb2d",
+  "prompts": {},
+  "sessions": {
+    "s_0cccf66a5ef1a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c1d-3ae6-7670-9c30-384454d1f05b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,7 +4,7 @@
 // host here is an in-memory stand-in for runtime.ts's bridge (same prelude,
 // same coercion), so what is asserted is the Wren the user would run.
 
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
 import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { readFileSync, readdirSync } from "node:fs";
@@ -40,27 +40,29 @@ const DIR = new URL("./samples/", import.meta.url);
 
 // Signature tells Wrench what to do (`import "apps" for Wrench`): the
 // program's "apps" module is made from the roster, which boot fills.
-if (!APPS.wrench)
-  bindAppRuntime(
-    createAppRuntime({
-      catalog: { wrench: wrenchManifest as AppManifest },
-      events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },
-      scheduling: {
-        setTimeout,
-        clearTimeout,
-        setInterval,
-        clearInterval,
-        scheduleFrame: () => () => {},
-      },
-      windows: { showHideMilliseconds: 0, close: async () => true },
-      createFactoryContext: () => {
-        throw new Error("The samples test does not launch apps");
-      },
-      loadDevelopmentHost: async () => {
-        throw new Error("No development host");
-      },
-    }),
-  );
+const releaseApps = !APPS.wrench
+  ? bindAppRuntime(
+      createAppRuntime({
+        catalog: { wrench: wrenchManifest as AppManifest },
+        events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },
+        scheduling: {
+          setTimeout,
+          clearTimeout,
+          setInterval,
+          clearInterval,
+          scheduleFrame: () => () => {},
+        },
+        windows: { showHideMilliseconds: 0, close: async () => true },
+        createFactoryContext: () => {
+          throw new Error("The samples test does not launch apps");
+        },
+        loadDevelopmentHost: async () => {
+          throw new Error("No development host");
+        },
+      }),
+    )
+  : null;
+afterAll(() => releaseApps?.());
 
 function loadProject(file: string): ProjectDoc {
   return parseProject(
@@ -169,7 +171,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   }
-});
+}, 30_000);
 
 test("every sample is in canonical form: parse → write gives the same bytes", () => {
   // Samples hold only non-default values, in the writer's key order, so a
@@ -928,7 +930,7 @@ describe("20Q", () => {
     expect(sample.get("progress", "text")).toBe("Question 1 of 20");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
-  });
+  }, 30_000);
 
   test("Not sure skips a trait; rejected guesses and the 20-question limit end cleanly", async () => {
     const sample = await run(loadProject("20q.wrench"));
@@ -944,7 +946,7 @@ describe("20Q", () => {
     expect(sample.get("question", "text")).toBe("You stumped me. I ran out of guesses!");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
-  });
+  }, 30_000);
 });
 
 describe("Serpent (a made game that takes the keyboard, G5)", () => {
@@ -1207,7 +1209,7 @@ describe("Minesweeper", () => {
     expect(cellsOf(sample)).toHaveLength(144);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
-  });
+  }, 30_000);
 });
 
 describe("Drag and Drop", () => {

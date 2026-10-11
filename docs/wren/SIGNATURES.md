@@ -5702,6 +5702,7 @@ A line said in a room.
 - `ts` — `ts as Num`. When it was said, in milliseconds since 1970.
 - `fromSelf` — `fromSelf as Bool`. Whether this desktop's user said it.
 - `local` — `local as Bool`. Whether it was only shown here (`echo`), never sent.
+- `proof` — `proof as SignedProof or Null`. Signed proof of the original line, when retained.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ChatTopic (value, import "net/chat")
@@ -6577,6 +6578,7 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 
 - `static list(_)` → `system/mail.Mail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The messages in `folder`, newest first.
 - `static read(_)` → `system/mail.Mail.read` — `read(id as String) as MailItem or Null`. The message with mailbox id `id`, or null when there is none.
+- `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.
 - `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id as String)`. Marks the message `id` read (a message already read keeps its first time).
 - `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft, id as String) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
@@ -6977,6 +6979,14 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
 - `static disc(_)` → `system/program.Program.disc` — `disc(id as String) as String`. Installs a disc package if it is not installed yet, mounts it, and returns where.
+
+## SignedProof (value, import "system/proof")
+
+A flattened JWS carrying one signed payload.
+
+- `protected` — `protected as String`. Encoded integrity-protected algorithm and key identifier.
+- `payload` — `payload as String`. Encoded original payload bytes.
+- `signature` — `signature as String`. Encoded BIP-340 signature.
 
 ## Screen (service, import "system/screen")
 

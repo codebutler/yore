@@ -3,12 +3,36 @@
 import { hexToBytes } from "../../std/hex.ts";
 import { verifyBytes } from "../identity/internal/keys.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
+import { createProof, verifyProof, type SignedProof } from "../proof.ts";
 
 export interface PostSignature {
   pubkey: string;
   screenName: string;
   time: string;
   signature: string;
+  proofVersion?: number;
+  proof?: SignedProof;
+}
+
+export function webPostProofPayload(
+  site: string,
+  path: string,
+  query: Record<string, string>,
+  body: Record<string, string>,
+  auth: Pick<PostSignature, "pubkey" | "screenName" | "time" | "proofVersion">,
+): Record<string, unknown> & { signer: string } {
+  return {
+    v: 1,
+    type: "yore.web.post",
+    signer: auth.pubkey.toLowerCase(),
+    screenName: auth.screenName,
+    time: auth.time,
+    ...(auth.proofVersion === 1 ? { proofVersion: 1 } : {}),
+    site: site.toLowerCase(),
+    path,
+    query,
+    body,
+  };
 }
 
 const encoder = new TextEncoder();
@@ -25,22 +49,22 @@ export function postMessage(
   path: string,
   query: Record<string, string>,
   body: Record<string, string>,
-  auth: Pick<PostSignature, "pubkey" | "screenName" | "time">,
+  auth: Pick<PostSignature, "pubkey" | "screenName" | "time" | "proofVersion">,
 ): Uint8Array {
   const sorted = (record: Record<string, string>) =>
     Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return encoder.encode(
-    JSON.stringify([
-      "yore-web-post-v1",
-      site.toLowerCase(),
-      path,
-      sorted(query),
-      sorted(body),
-      auth.pubkey.toLowerCase(),
-      auth.screenName,
-      auth.time,
-    ]),
-  );
+  const parts: unknown[] = [
+    "yore-web-post-v1",
+    site.toLowerCase(),
+    path,
+    sorted(query),
+    sorted(body),
+    auth.pubkey.toLowerCase(),
+    auth.screenName,
+    auth.time,
+  ];
+  if (auth.proofVersion === 1) parts.push(1);
+  return encoder.encode(JSON.stringify(parts));
 }
 
 export async function signPost(
@@ -56,10 +80,12 @@ export async function signPost(
     pubkey: me.pubkey,
     screenName: me.screenName || "Guest",
     time: new Date().toISOString(),
+    proofVersion: 1,
   };
   const signed = {
     ...auth,
     signature: await sign(postMessage(site, path, query, body, auth)),
+    proof: await createProof(webPostProofPayload(site, path, query, body, auth)),
   };
   postDebug("signed", { site, path, name: signed.screenName, pubkey: signed.pubkey });
   return signed;
@@ -93,7 +119,18 @@ export async function verifyPost(
       hexToBytes(auth.signature),
     );
     postDebug("verify-result", { okay, site, path, pubkey: auth.pubkey });
-    return okay ? auth : null;
+    if (!okay) return null;
+    if ((auth.proofVersion === 1) !== !!auth.proof) return null;
+    if (auth.proof) {
+      const result = await verifyProof(auth.proof);
+      if (
+        !result.valid ||
+        JSON.stringify(result.payload) !==
+          JSON.stringify(webPostProofPayload(site, path, query, body, auth))
+      )
+        return null;
+    }
+    return auth;
   } catch {
     postDebug("verify-error", { site, path });
     return null;

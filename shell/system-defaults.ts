@@ -55,7 +55,7 @@ const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "yore.shared-seed-version";
-const SITE_SEED_VERSION = 5;
+const SITE_SEED_VERSION = 7;
 const SITE_SEED_VERSION_KEY = "yore.site-seed-version";
 const STARTUP_SEED_VERSION = 5;
 const STARTUP_SEED_VERSION_KEY = "yore.startup-seed-version";
@@ -508,6 +508,7 @@ if (Req.signed && entry != null && entry != "" && !book.contains(Req.signature))
   book = book + "- **" + Req.markdown(Req.screenName) + "**: " + Req.markdown(entry) + "  \\n"
   book = book + "  Signed by \`" + Req.signer + "\` at \`" + Req.signedAt + "\` · \`" + Req.signature + "\`\\n"
   Store.set("guestbook", book)
+  if (Req.proof != "") Store.set("proof-" + Req.signature, Req.proof)
 }
 var signatures = book == "" ? "_No signatures yet — be the first!_" : book
 // Keep the saved proof intact, but show it only when a visitor hovers the badge.
@@ -515,7 +516,10 @@ for (line in book.split("\\n")) {
   if (!line.startsWith("  Signed by \`")) continue
   var proof = line.split("\`")
   if (proof.count != 7 || proof[2] != " at " || proof[4] != " · ") continue
-  var badge = "  <span class=\\"guestbook-proof\\" tabindex=\\"0\\" data-key=\\"" + proof[1] + "\\" data-signature=\\"" + proof[5] + "\\" data-signed-at=\\"" + proof[3] + "\\">✓ Signed</span>"
+  var badge = "  <span class=\\"guestbook-proof\\" tabindex=\\"0\\" aria-label=\\"Signature recorded; proof unavailable\\" data-key=\\"" + proof[1] + "\\" data-signature=\\"" + proof[5] + "\\" data-signed-at=\\"" + proof[3] + "\\">✍</span>"
+  if (Store.get("proof-" + proof[5]) != null) {
+    badge = "  <a class=\\"guestbook-proof\\" aria-label=\\"View signature\\" data-key=\\"" + proof[1] + "\\" data-signature=\\"" + proof[5] + "\\" data-signed-at=\\"" + proof[3] + "\\" href=\\"/.yore/proof/" + proof[5] + "\\" target=\\"_blank\\">✍</a>"
+  }
   signatures = signatures.replace(line, badge)
 }
 ?>
@@ -541,7 +545,9 @@ for (line in book.split("\\n")) {
 .guestbook-entries + ul, .guestbook-entries + p { margin: 0 0 20px; padding: 12px 15px 14px 36px; border: 2px inset rgb(var(--c-accent) / 0.5); border-top: 1px dashed rgb(var(--c-accent) / 0.5); background: var(--bg-input); color: rgb(var(--c-fg)); font: 13px 'Courier New', monospace; overflow-wrap: anywhere; }
 .guestbook-entries + p { padding-left: 15px; }
 .guestbook-entries + ul li { margin: 0 0 5px; }
-.guestbook-proof { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
+.guestbook-proof { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border: 1px solid rgb(var(--c-accent) / 0.55); color: rgb(var(--c-accent)); background: var(--bg-window); font-size: 15px; line-height: 1; text-decoration: none; cursor: pointer; }
+.guestbook-proof:not(a) { cursor: help; opacity: 0.65; }
+.guestbook-proof:focus-visible { outline: 2px dotted rgb(var(--c-accent)); outline-offset: 2px; }
 .guestbook-proof:is(:hover, :focus-visible)::after { content: "Public key: " attr(data-key) "\\A Signature: " attr(data-signature) "\\A Signed at: " attr(data-signed-at); position: absolute; z-index: 1; top: 100%; left: 0; width: 320px; max-width: 70vw; padding: 8px; border: 2px solid rgb(var(--c-accent)); background: var(--bg-window); color: rgb(var(--c-fg)); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; text-decoration: none; box-shadow: 3px 3px 0 rgb(var(--c-accent) / 0.25); }
 </style>
 <div class="hit-counter"><span class="label">You are visitor</span><span class="screen"><?= digits ?></span></div>
@@ -552,7 +558,7 @@ for (line in book.split("\\n")) {
     <small>YOU WERE HERE · LEAVE YOUR MARK</small>
   </div>
   <div class="guestbook-body">
-    <p>Leave a note — your screen name and signature are saved here for everyone to verify. Hover over “Signed” to see the key.</p>
+    <p>Leave a note — your signed message is saved here. Hover over its signature to see the key.</p>
     <form method="post" class="guestbook-form">
       <label for="guestbook-entry">Your message
         <input id="guestbook-entry" name="entry" placeholder="Greetings from the web…" autocomplete="off" maxlength="140" required>
@@ -590,19 +596,20 @@ web server.*
     )
       continue;
     const upgraded = existing.body
-      .replace(/if \(entry != null && entry != ""\) \{\n[\s\S]*?\n\}/, newScript)
+      .replace(/if \((?:Req\.signed && )?entry != null && entry != ""[\s\S]*?\n\}/, newScript)
       .replace(
         'var signatures = book == "" ? "_No signatures yet — be the first!_" : book',
         newDisplay,
       )
       .replace(
         "Leave a note — it's saved right here on this machine, and everyone who visits sees it.",
-        "Leave a note — your screen name and signature are saved here for everyone to verify. Hover over “Signed” to see the key.",
+        "Leave a note — your signed message is saved here. Hover over its signature to see the key.",
       )
       .replace(
-        "Leave a note — your screen name and signature are saved here for everyone to verify.</p>",
-        "Leave a note — your screen name and signature are saved here for everyone to verify. Hover over “Signed” to see the key.</p>",
+        /Leave a note — your screen name and signature are saved here for everyone to verify\.(?: Hover over “Signed” to see the key\.)*(?=<\/p>)/,
+        "Leave a note — your signed message is saved here. Hover over its signature to see the key.",
       )
+      .replace(/\.guestbook-proof[^\n]*\n/g, "")
       .replace(
         ".guestbook-entries + ul li { margin: 0 0 5px; }",
         body

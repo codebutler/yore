@@ -149,11 +149,18 @@ test("original default manifests use host assets, retry failed reads and preserv
     const saved = `- **Alice**: Hello  \n  Signed by \`${key}\` at \`2026-10-11T12:00:00Z\` · \`${signature}\`\n`;
     const storeOverlay = new Map<string, unknown>([["guestbook", saved]]);
     const rendered = await renderPage(page, { storeOverlay, preview: true });
-    expect(rendered).toContain("✓ Signed</span>");
+    expect(rendered).toContain('aria-label="Signature recorded; proof unavailable"');
+    expect(rendered).toContain("✍</span>");
     expect(rendered).toContain(`data-key="${key}" data-signature="${signature}"`);
     expect(rendered).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
     expect(rendered).not.toContain("Signed by `");
     expect(storeOverlay.get("guestbook")).toBe(saved);
+    storeOverlay.set(`proof-${signature}`, "stored-proof");
+    const inspectable = await renderPage(page, { storeOverlay, preview: true });
+    expect(inspectable).toContain('aria-label="View signature"');
+    expect(inspectable).toContain(`href="/.yore/proof/${signature}"`);
+    expect(inspectable).toContain("✍</a>");
+    storeOverlay.delete(`proof-${signature}`);
 
     // A profile that already had signed entries gains the hover view on upgrade.
     const oldSignedPage = page

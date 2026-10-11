@@ -90,7 +90,7 @@ class Store {
   }
 }
 class Req {
-  static prime(p, mth, qk, qv, bk, bv, who, name, sig, at) {
+  static prime(p, mth, qk, qv, bk, bv, who, name, sig, at, proof) {
     __p = p
     __m = mth
     __q = {}
@@ -101,6 +101,7 @@ class Req {
     __name = name
     __sig = sig
     __at = at
+    __proof = proof
   }
   static path { __p }
   static method { __m }
@@ -113,6 +114,7 @@ class Req {
   static screenName { __name }
   static signature { __sig }
   static signedAt { __at }
+  static proof { __proof }
   static markdown(value) { Host.call("markdown", value.toString) }
 }
 class Console {
@@ -246,7 +248,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     await vm.interpret(
       RUNTIME +
         `\nStore.prime(${kv.keys}, ${kv.vals})` +
-        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")})\n`,
+        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")}, ${wrenStrExpr(ctx.signer?.proof ? JSON.stringify(ctx.signer.proof) : "")})\n`,
     );
     for (let i = 0; i < codes.length; i++) {
       buf = "";

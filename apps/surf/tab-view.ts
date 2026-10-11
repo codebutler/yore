@@ -38,7 +38,7 @@ import {
   type ReadSignal,
 } from "../../sdk/std/signal.ts";
 import { getAppValue } from "../../sdk/system/prefs.ts";
-import { hostnameFor, onReady } from "../../sdk/system/web.ts";
+import { hostnameFor, onReady, fetchPage } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
@@ -178,11 +178,34 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
-    .onNewWindow((url) => options.openTab(url))
+    .onNewWindow((url) => {
+      void openRequestedLink(url);
+    })
     .park();
 
   const pane = new Box().grow().minH(0).minW(0).relative().child(messageView).child(engineView);
   pane.own(() => api.dispose());
+
+  async function openRequestedLink(url: string): Promise<void> {
+    if (!isSurf(url)) return options.openTab(url);
+    let path: string;
+    try {
+      path = new URL(url).pathname;
+    } catch {
+      return options.openTab(url);
+    }
+    if (!/^\/\.yore\/proof\/[a-f0-9]{128}$/.test(path)) return options.openTab(url);
+    const resolved = resolveSurfUrl(url);
+    if (resolved.kind !== "resolved") return options.openTab(url);
+    try {
+      const response = await fetchPage(resolved.pubkey, path, {});
+      const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+      await inspectProof(response.body);
+    } catch {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof could not be loaded.", { title: "Signature Inspector" });
+    }
+  }
 
   // Only a shown page's engine is unparked (laid out and on screen).
   effect(() => {

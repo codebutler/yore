@@ -33,6 +33,7 @@ import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { postDebug, verifyPost, type PostSignature } from "../post-signature.ts";
+import { kvGet } from "../storage.ts";
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -88,6 +89,8 @@ async function serve(payload: WebReqPayload): Promise<WebResp> {
     case KIND_HEAD:
       return servePage(payload.path, { method: "HEAD" });
     case KIND_GET:
+      if (/^\/\.yore\/proof\/[a-f0-9]{128}$/.test(payload.path))
+        return serveProof(payload.path.slice("/.yore/proof/".length));
       return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
     case KIND_POST: {
       postDebug("host-receive", {
@@ -115,6 +118,22 @@ async function serve(payload: WebReqPayload): Promise<WebResp> {
     default:
       return { ok: false, error: "EINVAL" };
   }
+}
+
+async function serveProof(signature: string): Promise<WebResp> {
+  const proof = await kvGet(`proof-${signature}`);
+  if (typeof proof !== "string" || proof.length > MAX_BYTES) return { ok: false, error: "ENOENT" };
+  const { hostname } = await getWebIdentity();
+  return {
+    ok: true,
+    data: {
+      type: "webpage",
+      name: "Signed proof",
+      path: `/.yore/proof/${signature}`,
+      body: proof,
+      hostname,
+    },
+  };
 }
 
 async function handleRequest(payload: WebReqPayload, peerId: string | typeof SELF) {

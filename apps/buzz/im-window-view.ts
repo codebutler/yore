@@ -29,6 +29,7 @@ export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
   onBlock: (pubkey: string) => void;
   onGetInfo: (pubkey: string) => void;
+  onInspectSignature: (message: ImMsg, peer: string) => void;
 }
 
 export interface ImViewOpts {
@@ -139,6 +140,16 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));
+    if (m.proof) {
+      row.child(
+        new Button()
+          .look("tool")
+          .icon("lock")
+          .tooltip("View Signature")
+          .mL(5)
+          .onClick(() => cb.onInspectSignature(m, pubkey)),
+      );
+    }
     if (fromSelf) {
       row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).foreground(receiptColor(m.state)));
     }

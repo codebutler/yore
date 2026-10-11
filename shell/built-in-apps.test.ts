@@ -108,7 +108,8 @@ test("every built-in made app in the app table agrees with its project", async (
   }
 });
 
-test("Snake remains a desktop toy without a Start menu listing", () => {
-  expect(APP_TABLE.snake?.category).toBe("wallpaper");
-  expect(APP_TABLE["snake-app"]?.category).toBe("hidden");
+test("Serpent remains a desktop toy without a Start menu listing", () => {
+  expect(APP_TABLE.serpent?.kind).toBe("wallpaper");
+  expect(APP_TABLE.serpent?.category).toBe("wallpaper");
+  expect(APP_TABLE["serpent-app"]?.category).toBe("hidden");
 });

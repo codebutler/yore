@@ -4485,7 +4485,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ]),
           )
           .bindEnabled(computed(() => !locked.get())),
-        explorerTool("delete", "Remove", () => {
+        explorerTool("minus", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
         }).bindEnabled(computed(() => !(running.get() || !isUnit(pickedUnit())))),

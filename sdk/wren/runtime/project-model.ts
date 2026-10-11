@@ -175,7 +175,7 @@ export interface AppSpec {
 /** One app a project registers as (`AppSpec.entries`). Which form started
  *  is how the program knows which one it is running as. */
 export interface AppEntry {
-  /** Its registry id (`snake`, `snake-app`): lowercase letters, digits, -. */
+  /** Its registry id (`serpent`, `serpent-app`): lowercase letters, digits, -. */
   readonly id: string;
   /** Its Start-menu and window label. */
   readonly label: string;
@@ -682,6 +682,18 @@ export function blankProject(formId = "f_1"): ProjectDoc {
   };
 }
 
+/** A project with no forms, modules or run targets. */
+export function emptyProject(): ProjectDoc {
+  return {
+    version: PROJECT_VERSION,
+    project: { name: "", description: "", startup: STARTUP_MAIN, icon: "", app: DEFAULT_APP_SPEC },
+    forms: [],
+    modules: [],
+    userControls: [],
+    records: [],
+  };
+}
+
 /** A new project with no forms: one module whose `Main.run()` builds its
  *  window in code, the startup object. */
 export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
@@ -741,6 +753,90 @@ export function terminalProject(): ProjectDoc {
           "}",
           "",
         ].join("\n"),
+      },
+    ],
+  };
+}
+
+/** A text document app: one editable document form, with Save, drafts,
+ *  recents and one window per file supplied by the document runtime. */
+export function documentProject(): ProjectDoc {
+  const base = blankProject();
+  const form = base.forms[0]!;
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      name: "Document App",
+      icon: "note",
+      app: {
+        ...base.project.app,
+        opens: ["wrench-doc"],
+        creates: [{ label: "Document", type: "wrench-doc", defaultName: "Untitled Document" }],
+        entries: [
+          {
+            id: "document-app",
+            label: "Document App",
+            kind: "app",
+            category: "app",
+            startup: form.id,
+          },
+        ],
+        document: {
+          form: form.id,
+          label: "Documents",
+          type: "wrench-doc",
+          icon: "note",
+          content: "text",
+          share: false,
+          exports: [],
+        },
+      },
+    },
+    forms: [
+      {
+        id: form.id,
+        doc: {
+          ...form.doc,
+          form: {
+            ...form.doc.form,
+            name: "DocumentForm",
+            text: "Document",
+            width: 640,
+            height: 480,
+            handlers: { Load: "formLoad" },
+          },
+          controls: [
+            {
+              id: "c_editor",
+              type: "TextArea",
+              name: "editor",
+              x: 0,
+              y: 0,
+              width: 640,
+              height: 480,
+              tabIndex: 0,
+              handlers: { Input: "editorInput" },
+              props: { widthSizing: "fill", heightSizing: "fill" },
+            },
+          ],
+          code: [
+            'import "gui/form" for Form, FormLoadEvent',
+            'import "gui/toolkit" for TextArea, TextControlInputEvent',
+            'import "gui/document" for DocumentChange',
+            "",
+            "class DocumentForm is Form {",
+            "  formLoad(e as FormLoadEvent) {",
+            "    editor.value = document.value",
+            "    document.onChange {|change as DocumentChange| editor.value = document.value }",
+            "  }",
+            "  editorInput(e as TextControlInputEvent(of TextArea)) {",
+            '    document.set(editor.value, "Typing")',
+            "  }",
+            "}",
+            "",
+          ].join("\n"),
+        },
       },
     ],
   };
@@ -817,7 +913,17 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
     form: { ...base.form, name, text: name },
     code: defaultCode(name),
   };
-  return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };
+  return {
+    project: {
+      ...p,
+      project:
+        p.forms.length === 0 && p.project.startup === STARTUP_MAIN && !hasMainRun(p)
+          ? { ...p.project, startup: id }
+          : p.project,
+      forms: [...p.forms, { id, doc }],
+    },
+    id,
+  };
 }
 
 export function addUserControl(

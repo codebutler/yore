@@ -104,6 +104,8 @@ import {
 import {
   blankProject,
   codeOnlyProject,
+  documentProject,
+  emptyProject,
   locateLine,
   projectFromRead,
   projectSource,
@@ -1009,12 +1011,17 @@ export function create() {
     bindLifecycleListeners();
     if (choice.kind === "file") return openProject(choice.path);
     let body = "";
+    if (choice.kind === "template" && choice.id === "blank")
+      body = serializeProject(emptyProject());
+    if (choice.kind === "template" && choice.id === "form") body = serializeProject(blankProject());
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
     if (choice.kind === "template" && choice.id === "terminal") {
       const { terminalProject } = await import("../../sdk/wren/runtime/project-model.ts");
       body = serializeProject(terminalProject());
     }
+    if (choice.kind === "template" && choice.id === "document")
+      body = serializeProject(documentProject());
     if (choice.kind === "sample") {
       body = await sampleText(choice.file);
       await installSampleLibraries(choice.file);
@@ -1201,8 +1208,13 @@ export function create() {
         icon: project.project.icon || made?.icon || "",
         startMenu: made?.startMenu ?? true,
         desktop: made?.desktop ?? false,
+        target: project.project.app.entries[0]?.id ?? null,
       },
-      { updating: !!made, validate: (name) => madeAppNameProblem(name, taken) },
+      {
+        updating: !!made,
+        validate: (name) => madeAppNameProblem(name, taken),
+        targets: project.project.app.entries,
+      },
     );
     const pending = customDialog({
       title: "Make App",
@@ -1235,16 +1247,28 @@ export function create() {
       const problem = libraries.problems[0];
       if (problem) throw new Error(`The app could not be made: ${problem.message}`);
       entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
+      const source = entry.store.snapshot();
+      const target = source.project.app.entries.find((item) => item.id === picked.target);
+      const packaged = target
+        ? {
+            ...source,
+            project: {
+              ...source.project,
+              startup: target.startup,
+              app: { ...source.project.app, kind: target.kind },
+            },
+          }
+        : source;
       const { updated } = await droplets.makeApp({
         sourcePath: entry.path,
         libraries: libraries.texts,
         sourceId: entry.id,
         name: picked.name,
-        body: serializeProject(entry.store.snapshot()),
+        body: serializeProject(packaged),
         icon,
         startMenu: picked.startMenu,
         desktop: picked.desktop,
-        app: appSpecRecord(entry.store.snapshot().project.app),
+        app: appSpecRecord(packaged.project.app),
       });
       entry.view.output({
         kind: "info",

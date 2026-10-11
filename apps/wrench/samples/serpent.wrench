@@ -1,28 +1,28 @@
 version: 10
 project:
   name: Serpent
-  description: "Snake on the desktop or in a window: dodge the walls, eat, grow, and beat your score."
+  description: "Serpent on the desktop or in a window: dodge the walls, eat, grow, and beat your score."
   startup: f_desk
   icon: spiral
   app:
-    kind: game
-    scheme: snake
+    kind: wallpaper
+    scheme: serpent
     pointer: desktop
     entries:
-      - id: snake
-        label: Snake
-        kind: game
+      - id: serpent
+        label: Serpent
+        kind: wallpaper
         category: wallpaper
         startup: f_desk
-      - id: snake-app
-        label: Snake
+      - id: serpent-app
+        label: Serpent
         kind: app
         category: hidden
         startup: f_window
 forms:
   - id: f_desk
     form:
-      name: SnakeDesktop
+      name: SerpentDesktop
       width: 640
       height: 480
       handlers:
@@ -50,11 +50,11 @@ forms:
       import "std/timers" for Timers
       import "system/program" for Program
 
-      class SnakeDesktop is Form {
-        _game as SnakeGame
+      class SerpentDesktop is Form {
+        _game as SerpentGame
 
         formLoad(e as FormLoadEvent) {
-          _game = SnakeGame.new(true)
+          _game = SerpentGame.new(true)
           Timers.every(110) {
             _game.tick()
             desktopBoard.refresh()
@@ -77,8 +77,8 @@ forms:
       }
   - id: f_window
     form:
-      name: SnakeWindow
-      text: Snake
+      name: SerpentWindow
+      text: Serpent
       width: 640
       height: 480
       handlers:
@@ -163,11 +163,11 @@ forms:
       import "gui/toolkit" for KeySample, PressSample, Button
       import "std/timers" for Timers
 
-      class SnakeWindow is Form {
-        _game as SnakeGame
+      class SerpentWindow is Form {
+        _game as SerpentGame
 
         formLoad(e as FormLoadEvent) {
-          _game = SnakeGame.new(false)
+          _game = SerpentGame.new(false)
           sync_()
           Timers.every(110) {
             if (_game.tick()) sync_()
@@ -212,7 +212,7 @@ forms:
       }
 modules:
   - id: m_snake
-    name: SnakeGame
+    name: SerpentGame
     code: |
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
@@ -222,7 +222,7 @@ modules:
       import "random" for Random
 
       // One set of rules and one painter serve both the desktop and window forms.
-      class SnakeGame {
+      class SerpentGame {
         _desktop as Bool
         _cell as Num
         _width as Num

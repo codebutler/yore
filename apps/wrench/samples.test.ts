@@ -10,6 +10,7 @@ import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
+  documentProject,
   parseProject,
   projectResource,
   serializeProject,
@@ -948,7 +949,7 @@ describe("20Q", () => {
   }, 30_000);
 });
 
-describe("Serpent (desktop and windowed Snake)", () => {
+describe("Serpent (desktop wallpaper and windowed app)", () => {
   test("desktop obstacles outside the board do not index its wall grid", async () => {
     const screen = await import("../../sdk/system/screen.ts");
     const obstacles = spyOn(screen, "obstacles").mockResolvedValue([
@@ -965,15 +966,15 @@ describe("Serpent (desktop and windowed Snake)", () => {
     }
   });
 
-  test("one project registers both Snake entries and paints the desktop game", async () => {
+  test("one project registers both Serpent entries and paints the wallpaper toy", async () => {
     const project = loadProject("serpent.wrench");
-    expect(project.project.app.kind).toBe("game");
+    expect(project.project.app.kind).toBe("wallpaper");
     expect(project.project.app.pointer).toBe("desktop");
     expect(
       project.project.app.entries.map((entry) => [entry.id, entry.kind, entry.startup]),
     ).toEqual([
-      ["snake", "game", "f_desk"],
-      ["snake-app", "app", "f_window"],
+      ["serpent", "wallpaper", "f_desk"],
+      ["serpent-app", "app", "f_window"],
     ]);
     const sample = await run(project);
     const picture = await sample.paint("desktopBoard", { width: 640, height: 480 });
@@ -1762,6 +1763,19 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
   } finally {
     sample.vm.dispose();
     receive.mockRestore();
+  }
+});
+
+test("Document App template edits a text document", async () => {
+  const project = documentProject();
+  expect(serializeProject(parseProject(serializeProject(project)))).toBe(serializeProject(project));
+  const sample = await run(project);
+  try {
+    await sample.input("editor", "Hello from a document");
+    expect(sample.document()?.value).toBe("Hello from a document");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
   }
 });
 

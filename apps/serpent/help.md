@@ -1,8 +1,8 @@
-# Snake
+# Serpent
 
 Steer a growing snake around the desktop, eating food without crashing. Choose
-Snake in the wallpaper picker to play. Its Serpent Wrench example also includes
-a windowed form; `snake:` opens that version without a Start menu shortcut.
+Serpent in the wallpaper picker to play. Its Wrench example also includes
+a windowed form; `serpent:` opens that version without a Start menu shortcut.
 
 ## How to play
 

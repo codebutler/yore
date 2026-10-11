@@ -5,6 +5,12 @@ project:
   startup: Main.run()
   app:
     kind: terminal
+    entries:
+      - id: hello-terminal
+        label: Hello (Terminal)
+        kind: terminal
+        category: app
+        startup: Main.run()
 forms: []
 modules:
   - id: m_main

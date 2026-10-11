@@ -18,6 +18,7 @@ import {
   addModule,
   blankProject,
   codeOnlyProject,
+  emptyProject,
   terminalProject,
   hasMainRun,
   locateLine,
@@ -51,6 +52,16 @@ function twoForms(): ProjectDoc {
 }
 
 describe("blank project / parse / serialize", () => {
+  test("the empty project starts with no forms or modules", () => {
+    const p = emptyProject();
+    expect(p.forms).toEqual([]);
+    expect(p.modules).toEqual([]);
+    expect(p.project.app.entries).toEqual([]);
+    expect(parseProject(serializeProject(p))).toEqual(p);
+    const withForm = addForm(p, "f_first").project;
+    expect(withForm.project.startup).toBe("f_first");
+  });
+
   test("a blank project is one Form1, the startup form", () => {
     const p = blankProject();
     expect(p.version).toBe(PROJECT_VERSION);

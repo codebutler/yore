@@ -42,8 +42,9 @@ The original static roster was frozen to the 92 `APPS` entries in `sdk/system/ap
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
 the final branch regress changes that landed meanwhile. The reviewed integration
-inventory now contains 92 apps (94 until Chopper was removed by Eric's decision
-on 2026-10-01, then 93 until Teapot moved into Wrench's examples on 2026-10-10); the original 92-row matrix below remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
+inventory now contains 91 apps (94 until Chopper was removed by Eric's decision
+on 2026-10-01, then 93 until Teapot moved into Wrench's examples on 2026-10-10,
+then 92 until Glider was removed on 2026-10-11); the original 92-app baseline remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
 droplets are not extra frozen roster entries, but their registration, launch,
 persistence, and teardown behavior is part of the shell acceptance suite.
 
@@ -847,7 +848,6 @@ content is provisioned according to its current package/user-content policy.
 | `asteroids-app` | Windowed Canvas game/input/timing/audio, pause/restart/close, capture/focus and complete play flow. |
 | `teapot` | Worker-owned Canvas/display pacing, semantic suspension, resize/scale, input if present, worker failure/restart and teardown. |
 | `pinball` | Canvas game, pointer/keyboard including global key-up semantics, physics/timing/audio, pause/restart/close and focus loss. |
-| `glider` | Canvas game, pointer/keyboard, sprites/audio, level/state lifecycle, resize/scale and complete play flow. |
 | `classicube` | EngineSurface, packaged/provisioned engine assets, worker/WASM, Canvas/input/pointer lock/audio/network, failure/restart and offline provisioned boot. |
 | `doom` | EngineSurface, worker/WASM, Canvas/input/pointer lock/audio and multiplayer/network path, package policy, restart and teardown. |
 | `wine` | Wine/BoxedWine engines, workers/SAB/futex, rootless multiwindow Canvas, guest chrome/menu/input/IME/clipboard, audio/network/VFS overlays, packages, freeze diagnostics, save/restart and crash recovery. |

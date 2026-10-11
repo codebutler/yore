@@ -64,7 +64,6 @@ import { manifest as archiverManifest } from "../apps/archiver/manifest.ts";
 import { manifest as reversiManifest } from "../apps/reversi/manifest.ts";
 import { manifest as retroManifest } from "../apps/retro/manifest.ts";
 import { manifest as pinballManifest } from "../apps/pinball/manifest.ts";
-import { manifest as gliderManifest } from "../apps/glider/manifest.ts";
 import { manifest as classicubeManifest } from "../apps/classicube/manifest.ts";
 import { manifest as doomManifest } from "../apps/doom/manifest.ts";
 import { manifest as wineManifest } from "../apps/wine/manifest.ts";
@@ -199,7 +198,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "asteroids-app": asteroidsAppManifest,
 
   pinball: pinballManifest,
-  glider: gliderManifest,
   classicube: classicubeManifest,
   doom: doomManifest,
   // wine before dosbox: both could claim .exe — wine takes it by registration

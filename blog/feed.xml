@@ -21,6 +21,20 @@
     <content type="text/markdown" src="2026-10-11-what-an-app-leaves-behind.md"/>
   </entry>
   <entry>
+    <title>One source for every icon</title>
+    <id>2026-10-11-one-icon-source</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-one-icon-source.md"/>
+    <published>2026-10-11T18:45:45Z</published>
+    <updated>2026-10-11T18:45:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="icons"/>
+    <category term="rendering"/>
+    <category term="skia"/>
+    <summary>Bringing Pixelarticons Pro into Yore exposed a duplicated icon pipeline. Each icon now has one artwork file, and the browser and Skia render it directly.</summary>
+    <link rel="related" href="paseo://agent/f54fc3c2-7fe3-4d23-986b-98ef19397a10" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-one-icon-source.md"/>
+  </entry>
+  <entry>
     <title>Properties need room to speak</title>
     <id>2026-10-11-wrench-properties-need-room</id>
     <link rel="alternate" type="text/markdown" href="2026-10-11-wrench-properties-need-room.md"/>

@@ -59,9 +59,10 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const { store, driver, cb } = opts;
 
   // ── display grid ──────────────────────────────────────────────────────────
+  // Bitcount's colored glyphs ignore foreground, so the time uses a tintable face.
   const timeCur = new Text()
     .bindText(store.timeCur)
-    .displayFont()
+    .technicalFont()
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
@@ -86,7 +87,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindText(store.timeTot)
     .uiFont()
     .size(12)
-    .foreground(fg(0.55))
+    .foreground(accent(0.65))
     .letterSpacing(0.05);
   const metaRow = new Box().flexRow().items("center").gap(4).child(stateBox).child(timeTot);
 

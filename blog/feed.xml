@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-11T19:56:32Z</updated>
+  <updated>2026-10-11T20:04:32Z</updated>
+  <entry>
+    <title>Tetris moves into Wrench</title>
+    <id>2026-10-11-tetris-in-wrench</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-tetris-in-wrench.md"/>
+    <published>2026-10-11T20:04:32Z</published>
+    <updated>2026-10-11T20:04:32Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="audio"/>
+    <summary>Tetris became an editable Wrench example. Carrying over the rules was only half the move; its toolbar, status bar, colors, and MIDI theme mattered too.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1614" title="Pull request"/>
+    <link rel="related" href="paseo://agent/507c7087-c3e3-4722-86fa-a06ca85a27db" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-tetris-in-wrench.md"/>
+  </entry>
   <entry>
     <title>Terminal apps without a shell in the middle</title>
     <id>2026-10-11-terminal-apps-without-a-shell</id>

@@ -1,0 +1,36 @@
+blog/2026-10-11-tetris-in-wrench.md
+  s_03ec25e974df9b::t_7792f78446b954 19,21
+apps/wrench/samples/tetris.wrench
+  s_03ec25e974df9b::t_22ba5b662514a0 292,302
+  s_03ec25e974df9b::t_24d08ce180ca6c 205,228,251-254,257,271,274,280-288
+  s_03ec25e974df9b::t_d798f61ceba1e5 76,82-125,133,140,150,160
+  s_03ec25e974df9b::t_9331b9d2abc601 289,306-307,329-330,416,532-543,547-548
+  s_622b39c8f2af13::t_03ed68b7020a90 290
+apps/wrench/samples.test.ts
+  s_03ec25e974df9b::t_bff6652420661f 971-972
+  s_03ec25e974df9b::t_5a720a440945a4 973,975-982
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe379b695106de281bd83eac41d8f10dae279b73",
+  "prompts": {},
+  "sessions": {
+    "s_03ec25e974df9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c86-f00c-7b81-991c-c3900e6313e7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_622b39c8f2af13": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12c91-375a-7293-b56b-d8cc4bf239ac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

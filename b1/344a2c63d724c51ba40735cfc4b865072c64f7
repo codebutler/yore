@@ -1,0 +1,23 @@
+boot.js
+  s_ca5e0d1a8ed1f3::t_38b6ac56bb3251 63-65,77-79,130-135,142-146,165-169,177-182,187-193
+  s_ca5e0d1a8ed1f3::t_3acbdeaac3aa3e 49-60,136-141,147-150,161-164,170-176,183-186,194-212,238,263
+sdk/wren/index.ts
+  s_ca5e0d1a8ed1f3::t_17f4c9813a816d 24,74-80,90
+  s_ca5e0d1a8ed1f3::t_94835678374f61 70-73,81-89,91-98,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1344a2c63d724c51ba40735cfc4b865072c64f7",
+  "prompts": {},
+  "sessions": {
+    "s_ca5e0d1a8ed1f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13163-f4e7-7a02-9f13-e26259d48680",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,11 +1,10 @@
-version: 10
+version: 11
 project:
   name: Chomp
   description: Eat pellets while dodging ghosts; desktop windows reshape the maze.
-  startup: f_desktop
+  defaultTarget: chomp-app
   icon: px-ghost
   app:
-    kind: wallpaper
     scheme: chomp
     entries:
       - id: chomp

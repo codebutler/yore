@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Countdown
   description: ""
-  startup: f_1
+  defaultTarget: countdown
   app:
     entries:
       - id: countdown

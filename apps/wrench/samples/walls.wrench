@@ -1,11 +1,10 @@
-version: 10
+version: 11
 project:
   name: Walls
   description: Grow walls, capture territory, and dodge bouncing balls.
-  startup: f_desktop
+  defaultTarget: walls-app
   icon: px-volleyball
   app:
-    kind: wallpaper
     scheme: walls
     entries:
       - id: walls

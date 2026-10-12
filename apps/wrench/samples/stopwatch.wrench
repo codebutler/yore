@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Stopwatch
   description: ""
-  startup: f_1
+  defaultTarget: stopwatch
   app:
     entries:
       - id: stopwatch

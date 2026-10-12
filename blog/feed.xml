@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T01:29:12Z</updated>
+  <updated>2026-10-12T02:03:38Z</updated>
+  <entry>
+    <title>Filer tabs that travel</title>
+    <id>2026-10-12-filer-tabs-that-travel</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-filer-tabs-that-travel.md"/>
+    <published>2026-10-12T02:03:38Z</published>
+    <updated>2026-10-12T02:03:38Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="filer"/>
+    <category term="tabs"/>
+    <category term="desktop"/>
+    <summary>Filer could open tabs but could not move them between windows or onto the desktop. Wiring the shared document drag model exposed a pane lifetime problem and a misleading TypeScript failure in an incomplete checkout.</summary>
+    <link rel="related" href="codex:01a12dd0-0bad-7f51-9804-3ed74433892b" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-filer-tabs-that-travel.md"/>
+  </entry>
   <entry>
     <title>When idle peers filled the browser</title>
     <id>2026-10-12-when-idle-peers-filled-the-browser</id>

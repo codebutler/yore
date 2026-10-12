@@ -1,11 +1,10 @@
-version: 10
+version: 11
 project:
   name: Mines
   description: Clear a minefield in a window or across the desktop.
-  startup: f_desktop
+  defaultTarget: mines-app
   icon: px-bomb
   app:
-    kind: wallpaper
     scheme: mines
     entries:
       - id: mines

@@ -134,7 +134,6 @@ import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   projectResource,
-  startupLabel,
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -278,8 +277,8 @@ export interface WrenchViewOpts {
   appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
   /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
   onApplyCode: () => void;
-  /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
-  onRun: (mode?: "step-into") => void;
+  /** Start the selected target, or the project's startup object. */
+  onRun: (mode?: "step-into", targetId?: string | null) => void;
   /** Preview one shipped project entry with its desktop or window startup. */
   onRunEntry: (id: string | null) => void;
   onEnd: () => void;
@@ -338,6 +337,7 @@ export interface WrenchDebugActions {
 
 export interface WrenchViewHandle {
   root: Window;
+  selectedRunTarget(): string | null;
   dock: DockLayout;
   /** The active form's designer surface, while its Design tab is built. */
   surface(): DesignSurface<WrenchDesignItem> | null;
@@ -458,6 +458,12 @@ const OUTLINE_FORM = "*form";
 const OUTLINE_MENUS = "*menus";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
+const RUN_MODE_LABELS = {
+  app: "Window",
+  terminal: "Terminal",
+  wallpaper: "Wallpaper",
+  saver: "Screensaver",
+} as const;
 
 /** The designer's picture of a form's titlebar menu: every item as the run
  *  will show it (checks, shortcuts, submenus), plus the ones the run hides
@@ -558,13 +564,29 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("print", () => opts.onPrint());
   // In break mode Start is Continue (VB6's F5).
   const paused = computed(() => opts.pause.get() !== null);
+  const hasRunTargets = computed(() => project.project.get().project.app.entries.length > 0);
+  const runTarget = signal("");
+  const runTargetEntries = computed(() => [
+    { value: "", label: hasRunTargets.get() ? "Default" : "No run targets" },
+    ...project.project.get().project.app.entries.map((entry) => ({
+      value: entry.id,
+      label: `${entry.label} (${RUN_MODE_LABELS[entry.kind]})`,
+    })),
+  ]);
+  effect(() => {
+    const selected = runTarget.get();
+    if (selected && !runTargetEntries.get().some((entry) => entry.value === selected))
+      runTarget.set("");
+  });
+  const startSelected = (mode?: "step-into") => opts.onRun(mode, runTarget.get() || null);
   cx.action("run", () => {
+    if (!hasRunTargets.get()) return;
     if (paused.get()) {
       opts.debug.resume("continue");
       return;
     }
     if (opts.runState.get() === "running") return;
-    opts.onRun();
+    startSelected();
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
@@ -601,37 +623,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (id) project.openRecord(id);
   });
   cx.action("make-app", () => {
-    if (!running.get() && !opts.isPeer) opts.onMakeApp();
+    if (hasRunTargets.get() && !running.get() && !opts.isPeer) opts.onMakeApp();
   });
-  /** The startup object (a form id or `Main.run()`) as one named, undoable
-   *  step. Project-level changes have no history of their own, so the step
-   *  is anchored in the active form's history and linked to the value — the
-   *  way a rename that touched only closed files is (refactor.ts). The
-   *  project store's edit carries it to a YoreLink session. */
-  function setStartup(startup: string): void {
-    const before = untrack(() => project.info.get().startup);
-    if (startup === before || untrack(() => running.get() || project.readOnly.get())) return;
-    const p = untrack(() => project.project.get());
-    const label = `Startup Object → ${startupLabel({ ...p, project: { ...p.project, startup } })}`;
-    project.setInfo({ startup });
-    const anchor = untrack(() => project.active.get().history);
-    const was = lastStepId(anchor);
-    anchor.record(label);
-    const step = lastStepId(anchor);
-    linked.link(label, [
-      {
-        value: {
-          get: () => untrack(() => project.info.get().startup),
-          set: (value) => project.setInfo({ startup: value }),
-        },
-        before,
-        after: startup,
-        label: "Startup Object",
-        order: 0,
-      },
-      ...(step !== null && step !== was ? [{ history: anchor, stepId: step, order: 1 }] : []),
-    ]);
-  }
   /** Make UserControl… (F15.4): the selection becomes a new UserControl
    *  placed where it was, as ONE undo step — the form's change in its
    *  history, linked to the UserControl's existence (as setStartup links
@@ -924,13 +917,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("debug-break", () => opts.debug.breakNow());
   cx.action("debug-step-into", () => {
     if (paused.get()) opts.debug.resume("stepInto");
-    else if (!running.get()) opts.onRun("step-into");
+    else if (!running.get() && hasRunTargets.get()) startSelected("step-into");
   });
   // From design, Step Over starts stopped at the first line too (VB6's
   // Shift+F8): there is no call yet to step over. Step Out needs a frame.
   cx.action("debug-step-over", () => {
     if (paused.get()) opts.debug.resume("stepOver");
-    else if (!running.get()) opts.onRun("step-into");
+    else if (!running.get() && hasRunTargets.get()) startSelected("step-into");
   });
   cx.action("debug-step-out", () => {
     if (paused.get()) opts.debug.resume("stepOut");
@@ -4149,9 +4142,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               label: f.doc.form.name,
               icon: "window-frame",
               toggles: [
-                ...(p.project.startup === f.id
-                  ? [{ id: "startup", icon: "play", label: "Startup form", on: true }]
-                  : []),
                 ...p.project.app.entries
                   .filter((entry) => entry.startup === f.id)
                   .map((entry) => ({
@@ -4162,21 +4152,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                         : entry.kind === "app"
                           ? "window-frame"
                           : "gamepad",
-                    label: `Run target: ${entry.label} (${entry.category})`,
+                    label: `${entry.id === p.project.defaultTarget ? "Default run target" : "Run target"}: ${entry.label} (${entry.category})`,
                     on: true,
                   })),
-                ...(p.project.app.entries.length === 0 &&
-                p.project.startup === f.id &&
-                p.project.app.kind === "wallpaper"
-                  ? [
-                      {
-                        id: "target:default",
-                        icon: "monitor",
-                        label: "Wallpaper run target",
-                        on: true,
-                      },
-                    ]
-                  : []),
                 ...(p.project.app.document?.form === f.id
                   ? [{ id: "document", icon: "file-text", label: "Document form", on: true }]
                   : []),
@@ -4269,8 +4247,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   };
   /** A form or a UserControl: it has a designer. */
   const isForm = (id: string | null) => id !== null && !!project.storeOf(id);
-  /** A form: it can be the startup object. */
-  const isStartupCandidate = (id: string) => project.forms.get().some((f) => f.id === id);
   /** A Libraries row: the library, and the module when it is one. */
   function libraryRow(id: string): { path: string; moduleId: string | null } | null {
     const unit = parseLibraryUnit(id);
@@ -4323,10 +4299,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onRename((id, name) => {
       if (isUnit(id)) renameUnit(id, name);
     })
-    .onRowToggle((id, toggle, on) => {
-      if (toggle === "startup" && on) setStartup(id);
+    .onRowToggle((_id, toggle) => {
       if (toggle.startsWith("target:") && !locked.get())
-        opts.onRunEntry(toggle === "target:default" ? null : toggle.slice("target:".length));
+        opts.onRunEntry(toggle.slice("target:".length));
       if (toggle === "document") project.openPreferences();
     })
     .onKeys(({ key, preventDefault }) => {
@@ -4423,15 +4398,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               .icon("delete")
               .enabled(!running.get())
               .onClick(() => opts.onRemove(unit)),
-            ...(form && isStartupCandidate(unit)
-              ? [
-                  new Menu("Set as Startup")
-                    .icon("play")
-                    .indicator("check" as const)
-                    .checked(!!(project.info.get().startup === unit))
-                    .onClick(() => setStartup(unit)),
-                ]
-              : []),
           ]
         : []),
       new Menu().separator(),
@@ -4713,9 +4679,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Start is Continue in break mode (VB6's F5).
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
-        .bindEnabled(computed(() => !(running.get() && !paused.get()))),
+        .bindEnabled(computed(() => hasRunTargets.get() && !(running.get() && !paused.get()))),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
       commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
+      new Select()
+        .bindEntries(runTargetEntries)
+        .bindValue(runTarget)
+        .onChange((value) => runTarget.set(value))
+        .bindEnabled(computed(() => hasRunTargets.get() && !running.get()))
+        .ariaLabel("Run target")
+        .tooltip("Run target for Start (F5)")
+        .w(150)
+        .flexNone(),
       new Button()
         .look("tool")
         .icon("settings-cog")
@@ -4740,7 +4715,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
       new ToolbarSeparator(),
       commandButton("archive", "Make App", "make-app").bindEnabled(
-        computed(() => !(running.get() || opts.isPeer)),
+        computed(() => hasRunTargets.get() && !(running.get() || opts.isPeer)),
       ),
       new Spacer(),
       search,
@@ -4958,6 +4933,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   return {
     root,
+    selectedRunTarget: () => runTarget.get() || null,
     dock,
     surface: () => designers.get(project.activeForm.get()) ?? null,
     tabs,

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Tasks (Form)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
-  startup: f_1
+  defaultTarget: tasks-form
   app:
     entries:
       - id: tasks-form

@@ -150,7 +150,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
     expect(await vfs.stat(oldHello)).toBeNull();
     expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("4");
+    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("5");
 
     // Version 3 profiles receive the eight newly shipped games, while a
     // previously removed example remains removed and an edit survives.
@@ -161,6 +161,43 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect(await vfs.stat(examplePath(newGame))).not.toBeNull();
     expect(await vfs.stat(examplePath(bill))).toBeNull();
     expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
+
+    // Preview profiles may hold v10 copies. Upgrade their metadata without
+    // replacing edits, changing file identity, or restoring removed examples.
+    const oldGameCopies = [
+      ["arkanoid.wrench", "arkanoid-app", "f_desktop"],
+      ["asteroids.wrench", "asteroids-app", "f_window"],
+      ["chomp.wrench", "chomp-app", "f_desktop"],
+      ["invaders.wrench", "invaders-app", "f_desktop"],
+      ["mines.wrench", "mines-app", "f_desktop"],
+      ["pinball.wrench", "pinball", "f_game"],
+      ["reversi.wrench", "reversi", "f_game"],
+      ["walls.wrench", "walls-app", "f_desktop"],
+    ] as const;
+    const gameIds = new Map<string, string | undefined>();
+    for (const [file, target, startup] of oldGameCopies) {
+      const sample = SAMPLES.find((item) => item.file === file)!;
+      const path = examplePath(sample);
+      const entry = await vfs.stat(path);
+      gameIds.set(file, entry?.id);
+      let body = (entry!.body as string)
+        .replace("version: 11", "version: 10")
+        .replace(`  defaultTarget: ${target}`, `  startup: ${startup}`);
+      if (startup === "f_desktop") body = body.replace("  app:\n", "  app:\n    kind: wallpaper\n");
+      if (file === "arkanoid.wrench") body = body.replace("Bounce a ball", "My edited ball");
+      await vfs.patch(path, { body });
+    }
+    local.setItem("yore.wrench.examples-seed-version", "4");
+    await seedSystemDefaults(assets);
+    for (const [file, target] of oldGameCopies) {
+      const sample = SAMPLES.find((item) => item.file === file)!;
+      const entry = await vfs.stat(examplePath(sample));
+      expect(entry?.id).toBe(gameIds.get(file));
+      expect(entry?.body).toContain(`defaultTarget: ${target}`);
+      expect(entry?.body).toStartWith("version: 11\n");
+    }
+    expect((await vfs.stat(examplePath(newGame)))?.body).toContain("My edited ball");
+    expect(await vfs.stat(examplePath(bill))).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
     local.removeItem("yore.buzz-startup-migration-version");

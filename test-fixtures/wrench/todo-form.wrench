@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Todo (Form)
   description: ""
-  startup: f_1
 forms:
   - id: f_1
     form:

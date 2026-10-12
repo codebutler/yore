@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Card Table Library
   description: Shared deck, table, undo, sound and statistics for Hearts and Solitaire.
-  startup: f_try
+  defaultTarget: card-table-library
   app:
     entries:
       - id: card-table-library

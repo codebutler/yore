@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Signature
   description: "An add-in: signs another project through Wrench's own verbs."
-  startup: f_sig
+  defaultTarget: signature
   app:
     entries:
       - id: signature

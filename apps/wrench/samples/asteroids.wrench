@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Asteroids
   description: Pilot a ship through splitting rocks and hostile UFOs.
-  startup: f_window
+  defaultTarget: asteroids-app
   icon: px-asteroid
   app:
     scheme: asteroids

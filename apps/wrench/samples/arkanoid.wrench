@@ -1,11 +1,10 @@
-version: 10
+version: 11
 project:
   name: Arkanoid
   description: Bounce a ball through bricks or into desktop windows.
-  startup: f_desktop
+  defaultTarget: arkanoid-app
   icon: px-gamepad
   app:
-    kind: wallpaper
     scheme: arkanoid
     entries:
       - id: arkanoid

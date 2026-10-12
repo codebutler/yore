@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Pinball
   description: Three balls, chargeable plunger, bumpers, slingshots, and live flippers.
-  startup: f_game
+  defaultTarget: pinball
   icon: px-zap
   app:
     entries:

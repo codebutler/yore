@@ -204,14 +204,15 @@ describe("project store", () => {
     store.follow.applyChange({ type: "create", token: "Text", x: 0, y: 0, dragged: false });
     const mod = store.addModule();
     store.setModuleCode(mod, "class Main {\n  static run() {}\n}\n");
-    store.setInfo({ startup: STARTUP_MAIN, name: "Demo" });
+    store.setInfo({ name: "Demo" });
     expect(seen.length).toBe(4);
     const text = store.serialize();
     expect(serializeProject(parseProject(text))).toBe(text);
     expect(parseProject(text).project).toEqual({
       name: "Demo",
       description: "",
-      startup: STARTUP_MAIN,
+      defaultTarget: "",
+      startup: "f_1",
       icon: "",
       app: DEFAULT_APP_SPEC,
     });

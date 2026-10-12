@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Address Book
   description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.
-  startup: f_1
+  defaultTarget: address-book
   app:
     entries:
       - id: address-book

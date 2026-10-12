@@ -232,6 +232,26 @@ test("every example exposes its launch mode in Run Targets", async () => {
   }
 });
 
+test("converted games start in their window target by default", () => {
+  for (const [file, targetId] of [
+    ["arkanoid.wrench", "arkanoid-app"],
+    ["asteroids.wrench", "asteroids-app"],
+    ["chomp.wrench", "chomp-app"],
+    ["invaders.wrench", "invaders-app"],
+    ["mines.wrench", "mines-app"],
+    ["pinball.wrench", "pinball"],
+    ["reversi.wrench", "reversi"],
+    ["walls.wrench", "walls-app"],
+  ]) {
+    const project = loadProject(file);
+    expect(project.project.defaultTarget).toBe(targetId);
+    expect(project.project.app.kind).toBe("app");
+    expect(project.project.startup).toBe(
+      project.project.app.entries.find((entry) => entry.id === targetId)?.startup,
+    );
+  }
+});
+
 describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
@@ -1310,7 +1330,10 @@ describe("Mines", () => {
       ["mines", "wallpaper"],
       ["mines-app", "app"],
     ]);
-    const desktop = await run(project);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
     await desktop.paint("desktopBoard", { width: 640, height: 480 });
     await desktop.fire("desktopBoard", "MouseDown", { x: 300, y: 200, button: "left" });
     expect(desktop.vm.errors()).toEqual([]);
@@ -1333,7 +1356,10 @@ describe("Mines", () => {
 describe("Arkanoid", () => {
   test("both launch targets paint, launch, move the paddle, and pause", async () => {
     const project = loadProject("arkanoid.wrench");
-    const desktop = await run(project);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
     await desktop.paint("desktopBoard", { width: 640, height: 480 });
     await desktop.fire("desktopBoard", "MouseMove", { x: 320, y: 300 });
     await desktop.fire("desktopBoard", "MouseDown", { x: 320, y: 300, button: "left" });
@@ -1359,7 +1385,10 @@ describe("Arkanoid", () => {
 describe("Invaders", () => {
   test("paints the fleet, fires one shot, and updates on both targets", async () => {
     const project = loadProject("invaders.wrench");
-    const desktop = await run(project);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
     const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
     expect(picture.filter((command) => command.op === "drawRect").length).toBeGreaterThan(100);
     await desktop.fire("desktopBoard", "MouseMove", { x: 320, y: 300 });
@@ -1387,7 +1416,10 @@ describe("Invaders", () => {
 describe("Chomp", () => {
   test("both targets paint pellets and ghosts; movement, pause, and restart run", async () => {
     const project = loadProject("chomp.wrench");
-    const desktop = await run(project);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
     const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
     expect(picture.filter((command) => command.op === "drawCircle").length).toBe(3);
     await desktop.fire("Form", "KeyDown", { key: "ArrowRight" });
@@ -1413,7 +1445,10 @@ describe("Chomp", () => {
 describe("Walls", () => {
   test("both targets spawn balls, switch direction, and grow a wall", async () => {
     const project = loadProject("walls.wrench");
-    const desktop = await run(project);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
     const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
     expect(picture.filter((command) => command.op === "drawCircle")).toHaveLength(2);
     await desktop.fire("Form", "KeyDown", { key: " " });

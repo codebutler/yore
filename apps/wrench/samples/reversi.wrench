@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Reversi
   description: Flip discs against a corner-seeking computer player.
-  startup: f_game
+  defaultTarget: reversi
   icon: px-target
   app:
     entries:

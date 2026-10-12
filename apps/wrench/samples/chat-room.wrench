@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Chat Room
   description: One chat window, using either Buzz chat rooms or a raw YoreNet Rooms channel.
-  startup: f_1
+  defaultTarget: chat-room
   app:
     entries:
       - id: chat-room

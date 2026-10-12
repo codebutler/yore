@@ -1,0 +1,28 @@
+apps/wrench/sample-files.ts
+  s_6e14a536df9991::t_d2b8d2cad716f8 19-21,87-100,104-107,118
+  s_6e14a536df9991::t_4b490ab0d56099 101-103
+apps/wrench/help.md
+  s_6e14a536df9991::t_dcc3c23e15c648 1920,1936
+blog/2026-10-12-games-back-in-start.md
+  s_6e14a536df9991::t_5657d24a37e98e 10,25
+  s_6e14a536df9991::t_36895566980f1b 9,19,27
+  s_6e14a536df9991::t_fdbbdec238c9da 26
+shell/system-defaults.test.ts
+  s_6e14a536df9991::t_6659fd31b18bed 153-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2df52ff98bbefef16c0b16f9c8b8743a4b74f621",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

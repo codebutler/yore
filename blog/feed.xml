@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T13:24:09Z</updated>
+  <updated>2026-10-12T14:13:40Z</updated>
+  <entry>
+    <title>Games on Retro&#39;s shelf</title>
+    <id>2026-10-12-retro-games-on-the-shelf</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-retro-games-on-the-shelf.md"/>
+    <published>2026-10-12T14:13:40Z</published>
+    <updated>2026-10-12T14:13:40Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="retro"/>
+    <category term="games"/>
+    <category term="gallery"/>
+    <category term="files"/>
+    <category term="toolkit"/>
+    <summary>Retro traded its drop-down menus and empty launch screen for an icon toolbar and a gallery that follows the games in Home/Games. A fresh-browser test exposed a race between launching the app and seeding the bundled ROMs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1645" title="Pull request"/>
+    <link rel="related" href="https://chatgpt.com/codex/tasks/01a13068-6e75-7e22-bff2-0687af0ec917" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-retro-games-on-the-shelf.md"/>
+  </entry>
   <entry>
     <title>Scribe’s panels find their place</title>
     <id>2026-10-12-scribe-panels-find-their-place</id>

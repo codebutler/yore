@@ -1,0 +1,19 @@
+blog/2026-10-12-a-shortcut-needs-a-folder.md
+  s_73174e4a6a66c6::t_fb60a247290fc1 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cd9db047646180d6741c6010037bfb76db21714",
+  "prompts": {},
+  "sessions": {
+    "s_73174e4a6a66c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12da3-0ffe-7320-815c-d7ae425b689b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

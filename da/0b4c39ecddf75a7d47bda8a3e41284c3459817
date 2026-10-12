@@ -1,0 +1,36 @@
+blog/2026-10-12-scribe-panels-find-their-place.md
+  s_d2d52a46a37164::t_f108e201809ec1 1-51
+apps/scribe/index.ts
+  s_d2d52a46a37164::t_029eb0b2ef4579 142-145,220,332
+  s_d2d52a46a37164::t_e01bf916ecc46c 21-24
+apps/scribe/help.md
+  s_d2d52a46a37164::t_e01bf916ecc46c 4,8,16,28-41
+  s_d2d52a46a37164::t_7bc5613a1a462d 27
+apps/scribe/view.ts
+  s_d2d52a46a37164::t_3cbc848289e9f0 44,218,223-224,227-241,289,293,295-299,589-592,594-602,605-610,648-697,703-705
+  s_d2d52a46a37164::t_7bc5613a1a462d 200,202,207,306-309,576-578
+  s_d2d52a46a37164::t_72d59a913e46c9 219-222
+  s_d2d52a46a37164::t_029eb0b2ef4579 1-2,19-24,78,192,216-217,225-226,242,244,248,300,317,405,460,604,611-614,646-647,698-702,713,737-738,740,746-747,785-786
+apps/scribe/store.test.ts
+  s_d2d52a46a37164::t_e01bf916ecc46c 1
+apps/scribe/store.ts
+  s_d2d52a46a37164::t_e01bf916ecc46c 1
+sdk/system/documents/history.ts
+  s_d2d52a46a37164::t_e01bf916ecc46c 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da0b4c39ecddf75a7d47bda8a3e41284c3459817",
+  "prompts": {},
+  "sessions": {
+    "s_d2d52a46a37164": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1303b-f5e4-7e11-920e-26491bbdad6f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

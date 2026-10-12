@@ -1692,7 +1692,7 @@ the selected target and manifest on the app:
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
   Sizing** of Fill. The toolbar's **Run target** list chooses what **Start**
-  (F5) runs; **Project startup** uses the project's startup object.
+  (F5) runs; **Default** uses the project's startup object and run mode.
   **Preview Run Target** runs the selected target in its chosen mode.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size

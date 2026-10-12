@@ -670,7 +670,7 @@ test("the toolbar target picker follows project edits and directs Start and Step
   const picker = descendants(s.view.root).find(
     (node): node is Select => node instanceof Select && node.state.semantics.label === "Run target",
   )!;
-  expect(picker.getEntries()).toEqual([{ value: "", label: "Project startup" }]);
+  expect(picker.getEntries()).toEqual([{ value: "", label: "Default" }]);
   s.project.setInfo({
     app: {
       ...s.project.project.get().project.app,

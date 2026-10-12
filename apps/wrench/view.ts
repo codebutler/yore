@@ -567,7 +567,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const paused = computed(() => opts.pause.get() !== null);
   const runTarget = signal("");
   const runTargetEntries = computed(() => [
-    { value: "", label: "Project startup" },
+    { value: "", label: "Default" },
     ...project.project.get().project.app.entries.map((entry) => ({
       value: entry.id,
       label: `${entry.label} (${RUN_MODE_LABELS[entry.kind]})`,

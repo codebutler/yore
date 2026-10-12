@@ -1,0 +1,109 @@
+apps/wrench/samples/arkanoid.wrench
+  s_6e14a536df9991::t_79701453af4744 398-423
+  s_6e14a536df9991::t_9a6c0367738457 396-397
+apps/wrench/samples/serpent.wrench
+  s_6e14a536df9991::t_9a6c0367738457 471-472
+  s_6e14a536df9991::t_79701453af4744 473-498
+apps/wrench/help.md
+  s_6e14a536df9991::t_011438fb265c12 2030-2032
+  s_6e14a536df9991::t_d983609f26abce 2033-2034
+  s_6e14a536df9991::t_40478952dfb20d 2029
+shell/system-defaults.test.ts
+  s_6e14a536df9991::t_40478952dfb20d 178-181,183-192
+  s_6e14a536df9991::t_cd9110900c11cc 159-177
+  s_6e14a536df9991::t_86d117f9506ee9 182
+  s_6e14a536df9991::t_0ed5438f0280e5 19-23
+  s_6e14a536df9991::t_cb9a718aa23847 158,193-210
+apps/wrench/view.ts
+  s_6e14a536df9991::t_69c8ccd664037b 30,45,3753-3754,3756,3758,3765,3768-3789,4296-4306,4494-4497
+  s_6e14a536df9991::t_c17704641f0ad0 3718-3719
+apps/wrench/sample-files.ts
+  s_6e14a536df9991::t_cb9a718aa23847 19,115,123-125,127,129-130,132,141-142,197
+  s_6e14a536df9991::t_6f62f764f1d5d5 128
+  s_6e14a536df9991::t_5fd3927a1295f3 108-114,117-122,143-152,172,177,182-183,194-196
+  s_6e14a536df9991::t_0ed5438f0280e5 116,167
+  s_6e14a536df9991::t_86eca2fc1cfe97 126,131,133-140
+apps/wrench/samples/reversi.wrench
+  s_6e14a536df9991::t_79701453af4744 253-280
+  s_6e14a536df9991::t_9a6c0367738457 251-252
+apps/wrench/samples/20q.wrench
+  s_6e14a536df9991::t_9a6c0367738457 286
+  s_6e14a536df9991::t_79701453af4744 287-292
+apps/wrench/project-store.test.ts
+  s_6e14a536df9991::t_1aa72c6c818fde 51-60
+shell/built-in-apps.test.ts
+  s_6e14a536df9991::t_d399943e2fba24 111-113
+  s_6e14a536df9991::t_1cdb27aaf76cde 13
+sdk/system/apps/internal/app-registry-types.ts
+  s_6e14a536df9991::t_88e05e8a468ae9 190
+apps/wrench/samples/tic-tac-toe.wrench
+  s_6e14a536df9991::t_79701453af4744 447-452
+  s_6e14a536df9991::t_9a6c0367738457 445-446
+apps/wrench/samples/hearts.wrench
+  s_6e14a536df9991::t_79701453af4744 435-440
+  s_6e14a536df9991::t_9a6c0367738457 433-434
+apps/wrench/view.test.ts
+  s_6e14a536df9991::t_c5bad598632f45 775-782,787,795
+  s_6e14a536df9991::t_3314cace637e22 792-794
+apps/help/store.ts
+  s_6e14a536df9991::t_3f64da629699b7 142-151,309
+apps/wrench/samples/walls.wrench
+  s_6e14a536df9991::t_9a6c0367738457 481-482
+  s_6e14a536df9991::t_79701453af4744 483-509
+apps/wrench/project-store.ts
+  s_6e14a536df9991::t_a6b073da5c3665 903-904
+  s_6e14a536df9991::t_539e3a9cffb615 67,77-90,886-889,906-907
+  s_6e14a536df9991::t_65fff22ff610d0 905,910
+apps/wrench/samples/asteroids.wrench
+  s_6e14a536df9991::t_79701453af4744 585-616
+  s_6e14a536df9991::t_9a6c0367738457 583-584
+apps/wrench/samples/pinball.wrench
+  s_6e14a536df9991::t_9a6c0367738457 372-373
+  s_6e14a536df9991::t_79701453af4744 374-397
+apps/wrench/samples/invaders.wrench
+  s_6e14a536df9991::t_9a6c0367738457 404-405
+  s_6e14a536df9991::t_79701453af4744 406-430
+apps/wrench/samples/chomp.wrench
+  s_6e14a536df9991::t_9a6c0367738457 475-476
+  s_6e14a536df9991::t_79701453af4744 477-500
+blog/2026-10-12-games-back-in-start.md
+  s_6e14a536df9991::t_96bc2ed6beca1a 11,20
+  s_6e14a536df9991::t_d983609f26abce 26
+  s_6e14a536df9991::t_abced7d671c991 27
+sdk/wren/runtime/project-model.ts
+  s_6e14a536df9991::t_88e05e8a468ae9 565
+  s_6e14a536df9991::t_a34f086a496d78 33-35,86-88,552-556,569,583-584,586-591,1304-1305,1309-1310,1536-1539
+  s_6e14a536df9991::t_65fff22ff610d0 585,1306-1308
+sdk/wren/runtime/project-model.test.ts
+  s_6e14a536df9991::t_826522f4bcef9b 99-114
+apps/wrench/samples/solitaire.wrench
+  s_6e14a536df9991::t_9a6c0367738457 1028-1029
+  s_6e14a536df9991::t_79701453af4744 1030-1035
+apps/wrench/samples/mines.wrench
+  s_6e14a536df9991::t_9a6c0367738457 382-383
+  s_6e14a536df9991::t_79701453af4744 384-410
+apps/wrench/samples/tetris.wrench
+  s_6e14a536df9991::t_9a6c0367738457 601
+  s_6e14a536df9991::t_79701453af4744 602-607
+apps/help/content.ts
+  s_6e14a536df9991::t_1cdb27aaf76cde 62
+shell/built-in-apps.ts
+  s_6e14a536df9991::t_3f64da629699b7 62-64,136-137
+  s_6e14a536df9991::t_88e05e8a468ae9 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97c996a8343c0d8ed4dda183635b7c6dcabb4251",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

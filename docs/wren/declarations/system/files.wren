@@ -412,7 +412,7 @@ class FileEntry {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "game", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver").
   kind as String or Null
 
   // The name it arrived with (a dropped file).
@@ -642,7 +642,7 @@ class StoredRecord {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "game", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver").
   kind as String or Null
 
   // The name it arrived with (a dropped file).

@@ -111,7 +111,7 @@ export interface DropletRecord {
  *  registry fields the desktop offers without loading the runtime. */
 export interface MadeAppDecl {
   /** What it is to the desktop (G5): absent is an app in windows. */
-  readonly kind?: "app" | "terminal" | "game" | "wallpaper" | "saver";
+  readonly kind?: "app" | "terminal" | "wallpaper" | "saver";
   readonly scheme?: string;
   readonly opens?: readonly string[];
   readonly openExts?: readonly string[];
@@ -275,11 +275,9 @@ function iconBase(icon: unknown): string {
 
 /** What a made app's stamp says it is to the desktop (G5): its `kind`, or
  *  an app in windows when it says nothing it means. */
-export function madeAppKind(app: unknown): "app" | "terminal" | "game" | "wallpaper" | "saver" {
+export function madeAppKind(app: unknown): "app" | "terminal" | "wallpaper" | "saver" {
   const kind = app && typeof app === "object" ? (app as { kind?: unknown }).kind : undefined;
-  return kind === "terminal" || kind === "game" || kind === "wallpaper" || kind === "saver"
-    ? kind
-    : "app";
+  return kind === "terminal" || kind === "wallpaper" || kind === "saver" ? kind : "app";
 }
 
 /** A made app with no icon of its own wears Wrench's. */

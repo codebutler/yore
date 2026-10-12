@@ -1,11 +1,11 @@
 // Chomp ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'game', full-screen takeover (index.js).
+//   wallpaperManifest — kind:'wallpaper', desktop playfield (index.js).
 //   appManifest       — kind:'app',  windowed (app.js). Claims the
 //                       short URL scheme `chomp:` for the windowed
 //                       app. See sdk/system/urls.js.
 export const wallpaperManifest = {
   label: "Chomp",
-  kind: "game",
+  kind: "wallpaper",
   category: "wallpaper",
   icon: "px-ghost",
   module: () => import("./index.ts"),

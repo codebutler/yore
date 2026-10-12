@@ -35,7 +35,7 @@
 import { APPS, loadAppModule, startApp } from "./apps.ts";
 import { alertDialog } from "./dialog.ts";
 
-const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
+const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
 
 // RFC 3986 scheme grammar.
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;

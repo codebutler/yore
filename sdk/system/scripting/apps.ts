@@ -64,7 +64,7 @@ export interface AppInfo {
   readonly id: string;
   /** Its name as the Start menu shows it (`Calculator`). */
   readonly label: string;
-  /** "app", "game", "wallpaper" or "saver". */
+  /** "app", "wallpaper" or "saver". */
   readonly kind: string;
   /** Its Start-menu category. */
   readonly category: string;

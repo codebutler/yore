@@ -242,7 +242,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         .tooltip(model.name)
         .ariaLabel(model.name)
         .children([glyph, label]);
-      // Wallpapers and desktop games keep clear of the icons.
+      // Interactive wallpapers keep clear of the icons.
       tile.own(publishDesktopObstacle("icon", tile));
       tile.onClick((event) => {
         select(model.id);

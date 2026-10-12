@@ -1,4 +1,4 @@
-// What a wallpaper toy or desktop game must not draw over, and the window
+// What a wallpaper toy must not draw over, and the window
 // "punch" a ball game lands on one. The window system's windows are read
 // from the window system; the shell publishes the taskbar and the desktop
 // icons. Every rectangle is a measurement of a widget, so the same code

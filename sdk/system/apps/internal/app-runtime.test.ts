@@ -846,7 +846,7 @@ describe("application runtime ownership", () => {
               },
             }),
           }),
-          "game",
+          "wallpaper",
         ),
       },
       { scheduler },
@@ -925,9 +925,9 @@ describe("launch transactions", () => {
     const launchers = [
       { kind: "app", launch: (runtime: AppRuntime) => runtime.openApp("probe") },
       { kind: "app", launch: (runtime: AppRuntime) => runtime.toggleAppVisibility("probe") },
-      { kind: "game", launch: (runtime: AppRuntime) => runtime.openApp("probe") },
-      { kind: "game", launch: (runtime: AppRuntime) => runtime.toggleAppVisibility("probe") },
-      { kind: "game", launch: (runtime: AppRuntime) => runtime.startApp("probe") },
+      { kind: "wallpaper", launch: (runtime: AppRuntime) => runtime.openApp("probe") },
+      { kind: "wallpaper", launch: (runtime: AppRuntime) => runtime.toggleAppVisibility("probe") },
+      { kind: "wallpaper", launch: (runtime: AppRuntime) => runtime.startApp("probe") },
     ];
     for (const { kind, launch } of launchers) {
       let runtime!: AppRuntime;

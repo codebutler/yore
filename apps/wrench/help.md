@@ -1685,13 +1685,10 @@ last form closes.
 **Manifest** controls its files, URL scheme and lifecycle. Make App stamps
 the selected target and manifest on the app:
 
-- **Run mode**: **Window** shows forms or code-built windows. **Terminal** runs in
-  the calling terminal or opens a new one. **Game** shows its
-  startup form over the whole desktop, taskbar included, until **Escape**
-  ends it (the game never sees that Escape); it lists under **Start ▸
-  Games**. While it is up the game has the keyboard: every key is its
-  form's **KeyDown** and **KeyUp**, whatever has the focus, except a key
-  typed into a text field. A **Wallpaper** or **Screensaver** shows its startup form on the
+- **Run mode**: **Window** shows forms or code-built windows. Games use this
+  mode too; choose **Games** under **Listed in** to put one in the Start menu's
+  Games folder. **Terminal** runs in the calling terminal or opens a new one.
+  A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
   Sizing** of Fill. **Start** in Wrench uses the project's startup object;

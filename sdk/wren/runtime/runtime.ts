@@ -437,15 +437,11 @@ export interface RunInfo {
    *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
    *  app has none unless it ships with the desktop (made-app.ts). */
   readonly readResource?: (name: string) => Promise<Uint8Array>;
-  /** A made game, wallpaper or screensaver (G5): the first form shown is
+  /** A made wallpaper or screensaver: the first form shown is
    *  put full-desktop as that kind's layer instead of in a window, sized to
-   *  the desktop (its anchored controls follow). `onExit` is the user
-   *  leaving it (a game's Escape). Other forms show in windows. */
+   *  the desktop (its anchored controls follow). Other forms show in windows. */
   readonly desktop?: {
     readonly kind: DesktopLayerKind;
-    readonly onExit: () => void;
-    /** A game's pointer: its own forms', or (B4) the desktop's beneath it. */
-    readonly pointer?: "own" | "desktop";
   };
 }
 
@@ -1677,17 +1673,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const host = new Box().widthSizing("fill").heightSizing("fill");
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // A wallpaper or screensaver lets the desktop show where it draws
-    // nothing, and so does a game that leaves the pointer to the windows
-    // beneath it: they must be seen to be used.
-    view.attach(host, { seeThrough: desktop.kind !== "game" || desktop.pointer === "desktop" });
+    // Desktop visuals let their background show where they draw nothing.
+    view.attach(host, { seeThrough: true });
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
-      onExit: desktop.onExit,
-      // A game that leaves the pointer to the desktop takes none itself.
-      ...(desktop.pointer === "desktop" ? { pointer: "none" as const } : {}),
       // A wallpaper only takes keys when its form explicitly handles them.
-      ...(desktop.kind === "game" || routeOf(f, null, "KeyDown") || routeOf(f, null, "KeyUp")
+      ...(routeOf(f, null, "KeyDown") || routeOf(f, null, "KeyUp")
         ? { onKey: (sample: KeyStrokeSample) => onWindowKey(f, sample) }
         : {}),
     });

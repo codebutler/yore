@@ -16,11 +16,11 @@ import { madeAppRegistryFields } from "../sdk/system/scripting/internal/droplet-
 
 export type { BuiltInAppManifest };
 
-type MadeKind = "app" | "game" | "wallpaper" | "saver";
+type MadeKind = "app" | "wallpaper" | "saver";
 
 function madeKind(id: string, kind: string): MadeKind {
-  if (kind === "app" || kind === "game" || kind === "wallpaper" || kind === "saver") return kind;
-  throw new Error(`${id}: a built-in made app is an app, game, wallpaper or saver, not ${kind}`);
+  if (kind === "app" || kind === "wallpaper" || kind === "saver") return kind;
+  throw new Error(`${id}: a built-in made app is an app, wallpaper or saver, not ${kind}`);
 }
 
 /** The folder an app is listed in (Program.path), or /Apps. */

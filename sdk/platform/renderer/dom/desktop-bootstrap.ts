@@ -11,9 +11,12 @@ export function notifyDesktopHostLayoutChanged(): void {
 
 /** Publish the browser font-ready presentation gate after document fonts settle. */
 export function installFontReadyReveal(onReady: () => void): void {
+  // DOM boot adopts this surface (and clears its early-only id). Canvas boot
+  // mounts a retained curtain instead, so retire the unclaimed DOM surface.
+  document.getElementById("yore-boot")?.remove();
   void document.fonts.ready.then(() => {
     document.getElementById("content")?.classList.add("fonts-loaded");
-    setTimeout(onReady, 500);
+    requestAnimationFrame(onReady);
   });
 }
 

@@ -59,7 +59,13 @@
     return true;
   };
 
+  const progress = async (label) => {
+    const { showEarlyBootProgress } = await import(new URL("sdk/platform/renderer/dom/boot-progress.js", base).href);
+    await showEarlyBootProgress(label);
+  };
+
   const boot = async () => {
+    await progress("Preparing the runtime…");
     const sw = navigator.serviceWorker;
     if (viteDev) {
       // Vite serves and transforms the TypeScript graph itself. A production
@@ -84,6 +90,7 @@
         return;
       }
       sessionStorage.removeItem(VITE_SW_RELOAD_FLAG);
+      await progress("Loading the desktop system…");
       await import(/* @vite-ignore */ mainUrl);
       return;
     }
@@ -165,6 +172,7 @@
     }
 
     sessionStorage.removeItem(RELOAD_FLAG);
+    await progress("Loading the desktop system…");
     await import(/* @vite-ignore */ mainUrl);
   };
 

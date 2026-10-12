@@ -4,7 +4,7 @@
 // with). The browser (shell/main.ts) and native (scripts/native/desktop.ts)
 // hosts call this; neither repeats the sequence.
 
-import { runBootSession, revealDesktop } from "./boot-session.ts";
+import { runBootSession, revealDesktop, reportBootProgress } from "./boot-session.ts";
 import { startDesktop, type DesktopBootOptions } from "./boot.ts";
 import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
@@ -44,9 +44,11 @@ export async function runDesktop(
     throw error;
   }
   if (signal?.aborted) return;
-  const desktop = await startDesktop(owner);
+  const desktop = await startDesktop(owner, reportBootProgress);
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
+  await options.bootRevealed;
+  reportBootProgress("Ready", 1);
   await revealDesktop();
   await owner.ownShell(armUiSounds(options.bootRevealed ?? Promise.resolve()));
   const link = owner.platform.launchLink();

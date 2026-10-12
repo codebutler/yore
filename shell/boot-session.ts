@@ -35,6 +35,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import {
   dismissBootCurtain,
+  setBootCurtainReadout,
   mountBootCurtain as mountBootCurtainSurface,
   mountEnteringBootCurtain,
   type BootCurtain,
@@ -87,6 +88,10 @@ function clearLoggedOut() {
 export function mountBootCurtain() {
   bootCurtain = mountBootCurtainSurface();
   return bootCurtain;
+}
+
+export function reportBootProgress(label: string, fraction: number) {
+  if (bootCurtain) setBootCurtainReadout(bootCurtain, { label, fraction });
 }
 
 function makeCurtain() {
@@ -610,7 +615,9 @@ export async function runBootSession(
   options: { user?: string; loggedOut?: boolean; signal?: AbortSignal } = {},
 ) {
   const c = bootCurtain || mountBootCurtain();
+  reportBootProgress("Preparing your profile…", 0.25);
   if (isMobile() && !mobileWarningDismissed()) {
+    setBootCurtainReadout(c, null);
     await showMobileWarning();
   }
   const id = await loadOrCreate();
@@ -633,6 +640,7 @@ export async function runBootSession(
   // Show Log On when there's no name yet (first run) OR when the previous
   // session logged off (the flag survives the reload in sessionStorage).
   if (id && (!id.screenName || options.loggedOut || isLoggedOut())) {
+    setBootCurtainReadout(c, null);
     await showLogin({ required: true, curtain: c, signal: options.signal });
   }
   options.signal?.throwIfAborted();

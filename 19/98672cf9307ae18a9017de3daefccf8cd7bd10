@@ -1,0 +1,63 @@
+shell/taskbar/start-menu-instance.ts
+  s_8be141c3b143a7::t_31c717820b2e73 103,137,766
+shell/taskbar/start-menu-instance.test.ts
+  s_8be141c3b143a7::t_31c717820b2e73 40,68-80
+sdk/gui/internal/menu-engine.ts
+  s_8be141c3b143a7::t_9f8324752a55d3 382-394,916-917,919
+  s_8be141c3b143a7::t_b2a61dcf4288b3 918
+sdk/gui/menu.ts
+  s_8be141c3b143a7::t_9f8324752a55d3 23
+apps/wrench/samples/desk-setup.wrench
+  s_8be141c3b143a7::t_65516fba7068ad 70,72,81,185,203
+sdk/platform/dev-hooks.ts
+  s_8be141c3b143a7::t_191c581ed5100a 15-16,21
+shell/taskbar/start-menu.ts
+  s_8be141c3b143a7::t_31c717820b2e73 18,48
+shell/boot-session.ts
+  s_8be141c3b143a7::t_ba94805023badf 48,643
+apps/settings-display/view.ts
+  s_8be141c3b143a7::t_65516fba7068ad 4,230-233
+shell/desktop-session-fixture.test.ts
+  s_8be141c3b143a7::t_31c717820b2e73 102
+shell/ui-sounds/sounds.ts
+  s_8be141c3b143a7::t_b2a61dcf4288b3 14-17,27,34-40,53-55
+  s_8be141c3b143a7::t_a0d11f7e0f27c1 1,13,25,52
+shell/ui-sounds/cues.ts
+  s_8be141c3b143a7::t_a0d11f7e0f27c1 1,5,29
+shell/run-desktop.ts
+  s_8be141c3b143a7::t_a0d11f7e0f27c1 3,9,51
+sdk/system/appearance.ts
+  s_8be141c3b143a7::t_191c581ed5100a 2
+sdk/system/appearance/internal/window-effects.ts
+  s_8be141c3b143a7::t_65516fba7068ad 15-16,36,41,57,70
+sdk/system/appearance/internal/window-effects.test.ts
+  s_8be141c3b143a7::t_191c581ed5100a 116,118-120,135,137
+apps/settings-display/help.md
+  s_8be141c3b143a7::t_65516fba7068ad 24-25
+shell/ui-sounds/index.ts
+  s_8be141c3b143a7::t_a0d11f7e0f27c1 1-2,10,16
+shell/browser-rollback.test.ts
+  s_8be141c3b143a7::t_a0d11f7e0f27c1 169
+docs/wren/SIGNATURES.md
+  s_8be141c3b143a7::t_48ccae1b01c31f 6096,6099
+docs/wren/declarations/system/appearance.wren
+  s_8be141c3b143a7::t_ebcbc83a22ad37 39-43,55
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_8be141c3b143a7::t_804a8009e67c94 56,58,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1998672cf9307ae18a9017de3daefccf8cd7bd10",
+  "prompts": {},
+  "sessions": {
+    "s_8be141c3b143a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12d22-ee3f-75f0-bc4d-c87140caed0a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

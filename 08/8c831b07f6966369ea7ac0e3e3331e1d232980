@@ -1,0 +1,65 @@
+shell/built-in-apps.ts
+  s_6e14a536df9991::t_72c040cf0d0745 67
+apps/wrench/sample-game-manifests.ts
+  s_6e14a536df9991::t_4cc9894c67e21d 1-34,38-47,51-71
+  s_6e14a536df9991::t_72c040cf0d0745 35-37,48-50
+apps/tuxracer/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 9
+apps/wrench/game-help/reaction-test.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+apps/wrench/game-help/solitaire.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+apps/serpent/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 2,19
+sdk/wren/runtime/made-app.ts
+  s_6e14a536df9991::t_72c040cf0d0745 489,501-518
+apps/wrench/game-help/tetris.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+blog/2026-10-12-games-back-in-start.md
+  s_6e14a536df9991::t_f5cad8d64a44f6 1-26
+apps/wrench/game-help/hearts.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+sdk/system/apps/internal/app-registry-types.ts
+  s_6e14a536df9991::t_72c040cf0d0745 200-201
+shell/built-in-apps.test.ts
+  s_6e14a536df9991::t_f98cc816cfcdd2 114,117-130,137-145
+  s_6e14a536df9991::t_230e6c60974df6 33
+  s_6e14a536df9991::t_06972c71aae232 11,131-136,146-149,153-155,159
+  s_6e14a536df9991::t_fff57ddb7f6ebf 150-152
+  s_6e14a536df9991::t_736f39712f1581 12,160-173
+  s_6e14a536df9991::t_9f4af69363081a 156-158
+shell/app-table.ts
+  s_6e14a536df9991::t_42a0c6cda2404f 44-51,203-208
+apps/classicube/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 10
+apps/scummvm/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 9
+apps/wrench/game-help/20q.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+apps/doom/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 9
+apps/wasm4/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 9
+apps/wrench/samples/serpent.wrench
+  s_6e14a536df9991::t_230e6c60974df6 18
+apps/tic80/manifest.ts
+  s_6e14a536df9991::t_230e6c60974df6 10
+apps/wrench/game-help/tic-tac-toe.md
+  s_6e14a536df9991::t_f3ce92a4012b60 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "088c831b07f6966369ea7ac0e3e3331e1d232980",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

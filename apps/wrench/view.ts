@@ -278,8 +278,8 @@ export interface WrenchViewOpts {
   appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
   /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
   onApplyCode: () => void;
-  /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
-  onRun: (mode?: "step-into") => void;
+  /** Start the selected target, or the project's startup object. */
+  onRun: (mode?: "step-into", targetId?: string | null) => void;
   /** Preview one shipped project entry with its desktop or window startup. */
   onRunEntry: (id: string | null) => void;
   onEnd: () => void;
@@ -338,6 +338,7 @@ export interface WrenchDebugActions {
 
 export interface WrenchViewHandle {
   root: Window;
+  selectedRunTarget(): string | null;
   dock: DockLayout;
   /** The active form's designer surface, while its Design tab is built. */
   surface(): DesignSurface<WrenchDesignItem> | null;
@@ -458,6 +459,12 @@ const OUTLINE_FORM = "*form";
 const OUTLINE_MENUS = "*menus";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
+const RUN_MODE_LABELS = {
+  app: "Window",
+  terminal: "Terminal",
+  wallpaper: "Wallpaper",
+  saver: "Screensaver",
+} as const;
 
 /** The designer's picture of a form's titlebar menu: every item as the run
  *  will show it (checks, shortcuts, submenus), plus the ones the run hides
@@ -558,13 +565,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("print", () => opts.onPrint());
   // In break mode Start is Continue (VB6's F5).
   const paused = computed(() => opts.pause.get() !== null);
+  const runTarget = signal("");
+  const runTargetEntries = computed(() => [
+    { value: "", label: "Project startup" },
+    ...project.project.get().project.app.entries.map((entry) => ({
+      value: entry.id,
+      label: `${entry.label} (${RUN_MODE_LABELS[entry.kind]})`,
+    })),
+  ]);
+  effect(() => {
+    const selected = runTarget.get();
+    if (selected && !runTargetEntries.get().some((entry) => entry.value === selected))
+      runTarget.set("");
+  });
+  const startSelected = (mode?: "step-into") => opts.onRun(mode, runTarget.get() || null);
   cx.action("run", () => {
     if (paused.get()) {
       opts.debug.resume("continue");
       return;
     }
     if (opts.runState.get() === "running") return;
-    opts.onRun();
+    startSelected();
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
@@ -924,13 +945,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("debug-break", () => opts.debug.breakNow());
   cx.action("debug-step-into", () => {
     if (paused.get()) opts.debug.resume("stepInto");
-    else if (!running.get()) opts.onRun("step-into");
+    else if (!running.get()) startSelected("step-into");
   });
   // From design, Step Over starts stopped at the first line too (VB6's
   // Shift+F8): there is no call yet to step over. Step Out needs a frame.
   cx.action("debug-step-over", () => {
     if (paused.get()) opts.debug.resume("stepOver");
-    else if (!running.get()) opts.onRun("step-into");
+    else if (!running.get()) startSelected("step-into");
   });
   cx.action("debug-step-out", () => {
     if (paused.get()) opts.debug.resume("stepOut");
@@ -4714,6 +4735,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
         .bindEnabled(computed(() => !(running.get() && !paused.get()))),
+      new Select()
+        .bindEntries(runTargetEntries)
+        .bindValue(runTarget)
+        .onChange((value) => runTarget.set(value))
+        .bindEnabled(computed(() => !running.get()))
+        .ariaLabel("Run target")
+        .tooltip("Run target for Start (F5)")
+        .w(150)
+        .flexNone(),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
       commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
       new Button()
@@ -4958,6 +4988,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   return {
     root,
+    selectedRunTarget: () => runTarget.get() || null,
     dock,
     surface: () => designers.get(project.activeForm.get()) ?? null,
     tabs,

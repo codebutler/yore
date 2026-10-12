@@ -67,7 +67,8 @@ function setup() {
     runState,
     appliedCode,
     onApplyCode: () => calls.push("apply"),
-    onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
+    onRun: (mode, targetId) =>
+      calls.push(`${mode ? `run:${mode}` : "run"}${targetId ? `:${targetId}` : ""}`),
     onRunEntry: (id) => calls.push(`run-entry:${id}`),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
@@ -661,6 +662,50 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   expect(texts(s.view.root).some((t) => t.startsWith("Running —"))).toBe(false);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+  s.view.dispose();
+});
+
+test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
+  const s = setup();
+  const picker = descendants(s.view.root).find(
+    (node): node is Select => node instanceof Select && node.state.semantics.label === "Run target",
+  )!;
+  expect(picker.getEntries()).toEqual([{ value: "", label: "Project startup" }]);
+  s.project.setInfo({
+    app: {
+      ...s.project.project.get().project.app,
+      entries: [
+        { id: "window", label: "Window", kind: "app", category: "app", startup: "f_1" },
+        {
+          id: "wall",
+          label: "Wallpaper",
+          kind: "wallpaper",
+          category: "wallpaper",
+          startup: "f_1",
+        },
+      ],
+    },
+  });
+  expect(picker.getEntries().map((entry) => "value" in entry && entry.value)).toEqual([
+    "",
+    "window",
+    "wall",
+  ]);
+  s.renderer.emit({ type: "change", id: picker.id, value: "wall", checked: null });
+  expect(picker.getValue()).toBe("wall");
+  s.key("F5");
+  s.key("F8");
+  expect(s.calls).toContain("run:wall");
+  expect(s.calls).toContain("run:step-into:wall");
+  s.runState.set("running");
+  expect(picker.state.semantics.disabled).toBe(true);
+  s.runState.set("idle");
+  s.project.setInfo({
+    app: { ...s.project.project.get().project.app, entries: [] },
+  });
+  expect(picker.getValue()).toBe("");
+  s.key("F5");
+  expect(s.calls.at(-1)).toBe("run");
   s.view.dispose();
 });
 

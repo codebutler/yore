@@ -1,13 +1,13 @@
 version: 10
 project:
   name: Twin
-  description: "One project, two apps: a game on the desktop and the same game in a window."
+  description: "One project, two apps: a wallpaper on the desktop and the same project in a window."
   startup: f_win
   app:
     entries:
       - id: twin
         label: Twin
-        kind: game
+        kind: wallpaper
         category: wallpaper
         startup: f_desk
       - id: twin-app

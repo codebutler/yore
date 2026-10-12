@@ -309,7 +309,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
   const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
   registerDynamicApp(id, {
     ...row,
-    // A made game, wallpaper or screensaver is a desktop visual (G5): the
+    // A made wallpaper or screensaver is a desktop visual: the
     // registry starts and stops it instead of showing windows.
     kind: appKind === "terminal" ? "app" : appKind,
     module:

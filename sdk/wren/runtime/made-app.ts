@@ -215,7 +215,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
   };
 }
 
-/** A made game, wallpaper or screensaver (G5): a desktop visual the
+/** A made wallpaper or screensaver: a desktop visual the
  *  registry starts and stops. Its first form shown is put full-desktop as
  *  that kind's layer (runtime.ts `RunInfo.desktop`).
  *
@@ -225,7 +225,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
  *   isActive()  true from start() until the run ends or stops — at once,
  *               not when the project has loaded, so a second start() and
  *               the wallpaper picker's poll see it.
- *   run ends    (Program.end(), the last form unloaded, a game's Escape)
+ *   run ends    (Program.end(), the last form unloaded)
  *               → quitApp(id), which stops it.
  */
 export interface MadeVisualInstance {
@@ -289,7 +289,7 @@ export function madeVisualInstance(
         readLibrary: async (path) => program.libraries?.[path] ?? null,
         ...(program.resource ? { readResource: program.resource } : {}),
         // Escape leaves through the registry, which stops it.
-        desktop: { kind, onExit: () => deps.quit(), pointer: program.project.project.app.pointer },
+        desktop: { kind },
       },
     );
     if (!over) handle = run;
@@ -519,7 +519,7 @@ async function fetchResource(projectUrl: string, name: string): Promise<Uint8Arr
 }
 
 /** The registry module of a built-in made app: an app in windows, or a
- *  desktop visual for a game, wallpaper or screensaver. */
+ *  desktop visual for a wallpaper or screensaver. */
 export function builtInAppModule(
   id: string,
   kind: "app" | DesktopLayerKind,

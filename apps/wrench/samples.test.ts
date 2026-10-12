@@ -982,7 +982,6 @@ describe("Serpent (desktop wallpaper and windowed app)", () => {
   test("one project registers both Serpent entries and paints the wallpaper toy", async () => {
     const project = loadProject("serpent.wrench");
     expect(project.project.app.kind).toBe("wallpaper");
-    expect(project.project.app.pointer).toBe("desktop");
     expect(
       project.project.app.entries.map((entry) => [entry.id, entry.kind, entry.startup]),
     ).toEqual([

@@ -39,7 +39,6 @@ import {
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { isGameActive } from "../../sdk/system/apps.ts";
 import {
   glyphForEntry,
   glyphForPath,
@@ -597,21 +596,19 @@ function createDesktop() {
     surface.install();
 
     // Arrow keys move the selection between desktop icons — but only
-    // when no window is active (otherwise the active app owns arrows),
-    // no game toy is running (Snake/Chomp/etc. own arrows full-screen),
+    // when no window is active (otherwise the active app owns arrows)
     // and no text input is focused. Global-tier so semantic window
     // input and transient menus preempt.
     stops.push(
       pushHandler(
         "desktop-icons",
         (e) => {
-          if (isGameActive()) return false;
           if (isTextInput(e)) return false;
           // Presentation flag, not the focus-history handle: a desktop click
           // strips `.active` while history may still name the last window.
           if (listSemanticWindows().some((w) => windowSystem(w).frameState().active)) return false;
           // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
-          // desktop's handler, behind the same no-active-window / no-game /
+          // desktop's handler, behind the same no-active-window /
           // no-text-input guards as the rest of the desktop keys — so a `?`
           // typed into a terminal, game, or dialog never opens it.
           if (e.key === "?" && !e.meta && !e.ctrl && !e.alt) {

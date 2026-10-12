@@ -36,9 +36,8 @@ export interface AppRow extends AppManifestLike {
   id: string;
 }
 
-// Apps that take over the whole screen / desktop chrome aren't documented as
-// windowed apps in the index.
-const DOC_KINDS = new Set(["app", "game"]);
+// Desktop visuals aren't documented as windowed apps in the index.
+const DOC_KINDS = new Set(["app"]);
 
 function byLabel(a: AppRow, b: AppRow): number {
   return String(a.label || a.id).localeCompare(String(b.label || b.id));
@@ -72,7 +71,7 @@ function escapeCell(s: unknown): string {
     .replace(/\n/g, " ");
 }
 
-// A reference table of every windowed app + game: name, id, what it's for.
+// A reference table of every windowed app: name, id, what it's for.
 export function appIndexMarkdown(apps: AppsMapLike): string {
   const rows = listedApps(apps);
   const lines = [
@@ -85,10 +84,7 @@ export function appIndexMarkdown(apps: AppsMapLike): string {
     "| --- | --- | --- |",
   ];
   for (const a of rows) {
-    const kind = a.kind === "game" ? "Game" : "App";
-    lines.push(
-      `| ${escapeCell(a.label || a.id)} | ${kind} | ${escapeCell(a.description || "—")} |`,
-    );
+    lines.push(`| ${escapeCell(a.label || a.id)} | App | ${escapeCell(a.description || "—")} |`);
   }
   return lines.join("\n") + "\n";
 }

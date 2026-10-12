@@ -78,7 +78,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
 
   const root = createTaskbarSurface();
   try {
-    // Wallpapers and desktop games keep clear of the bar.
+    // Interactive wallpapers keep clear of the bar.
     root.own(publishDesktopObstacle("taskbar", root));
     // A taskbar in a renderer-owned frame fills that frame.
     if (taskbarOwnsFrame()) root.absolute();

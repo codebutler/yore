@@ -125,8 +125,6 @@ export const startApp: AppRuntime["startApp"] = (...args) => currentRuntime().st
 export const stopApp: AppRuntime["stopApp"] = (...args) => currentRuntime().stopApp(...args);
 export const currentVisualId: AppRuntime["currentVisualId"] = (...args) =>
   currentRuntime().currentVisualId(...args);
-export const isGameActive: AppRuntime["isGameActive"] = (...args) =>
-  currentRuntime().isGameActive(...args);
 export const eligibleSaverIds: AppRuntime["eligibleSaverIds"] = (...args) =>
   currentRuntime().eligibleSaverIds(...args);
 export const appsByKind: AppRuntime["appsByKind"] = (...args) =>

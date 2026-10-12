@@ -6371,7 +6371,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "game", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
@@ -6471,7 +6471,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "game", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
@@ -7033,7 +7033,7 @@ One app on the desktop, as `Apps.list` reports it.
 
 - `id` — `id as String`. Its id (`calc`).
 - `label` — `label as String`. Its name as the Start menu shows it (`Calculator`).
-- `kind` — `kind as String`. "app", "game", "wallpaper" or "saver".
+- `kind` — `kind as String`. "app", "wallpaper" or "saver".
 - `category` — `category as String`. Its Start-menu category.
 - `icon` — `icon as String or Null`. Its icon's `px-*` class, if it has one.
 - `isRunning` — `isRunning as Bool`. Whether it is running now.

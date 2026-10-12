@@ -247,7 +247,7 @@ export function createAppRuntime({
               openUrl?(url: string | URL, params?: unknown): unknown;
               onQuit: () => void;
             }
-          // A visual kind (game, wallpaper, saver): started and stopped.
+          // A visual kind (wallpaper or saver): started and stopped.
           | { start: () => void; stop: () => void; isActive: () => boolean };
       }>;
       contextItems?: () => readonly AppContextItem[];
@@ -274,7 +274,7 @@ export function createAppRuntime({
   // Full-screen-visual kinds: any of these takes over the desktop layer.
   // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
   // spans this whole set — they can't coexist visually.
-  const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
+  const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
 
   // ── Process records ──────────────────────────────────────────────────
   //
@@ -1467,7 +1467,7 @@ export function createAppRuntime({
   }
 
   // Toggle visibility: show ↔ hide for app windows; start ↔ stop for
-  // visuals (with mutual exclusion across game / wallpaper / saver).
+  // visuals (with mutual exclusion across wallpaper and saver).
   // Args forwarded to mod.start() / mod.show(). Use for tray icon
   // onClick — launchers (Start menu, Run dialog, file open, Quick
   // Launch) must call openApp instead so they never accidentally close
@@ -1535,7 +1535,7 @@ export function createAppRuntime({
       const entry = APPS[id];
       if (!entry) throw new Error("Unknown app: " + id);
       if (!VISUAL_KINDS.has(entry.kind)) {
-        throw new Error("startApp only valid for visual kinds (game/wallpaper/saver): " + id);
+        throw new Error("startApp only valid for visual kinds (wallpaper/saver): " + id);
       }
       mod = await raceOperation(operation, loadApp(id, operation));
       assertOperation(operation);
@@ -1573,9 +1573,9 @@ export function createAppRuntime({
     if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
   }
 
-  // id of the currently-active visual (game/wallpaper/saver), or null.
+  // id of the currently-active visual (wallpaper/saver), or null.
   // Used by the screensaver orchestrator to honour the "saver replaces
-  // wallpaper / game" rule.
+  // wallpaper" rule.
   function currentVisualId() {
     for (const [id, entry] of Object.entries(APPS)) {
       if (!VISUAL_KINDS.has(entry.kind)) continue;
@@ -1585,18 +1585,10 @@ export function createAppRuntime({
     return null;
   }
 
-  // True when a `kind: 'game'` toy is the active full-screen visual. Used
-  // by the desktop's arrow-key icon nav to step aside — while a game is
-  // running, arrows steer the game, not the icon selection.
-  function isGameActive() {
-    const id = currentVisualId();
-    return id != null && APPS[id].kind === "game";
-  }
-
   // All ids eligible for the screensaver pool — only `kind: 'saver'`.
-  // Games and wallpapers stay out of the saver rotation, but the visual
+  // Wallpapers stay out of the saver rotation, but the visual
   // mutual exclusion in launchApp/startApp/currentVisualId still spans
-  // all three because they share the full-desktop layer (one at a time).
+  // both because they share the full-desktop layer (one at a time).
   function eligibleSaverIds() {
     return Object.entries(APPS)
       .filter(([, entry]) => entry.kind === "saver")
@@ -1853,7 +1845,6 @@ export function createAppRuntime({
     startApp,
     stopApp,
     currentVisualId,
-    isGameActive,
     eligibleSaverIds,
     appsByKind,
     appsByCategory,

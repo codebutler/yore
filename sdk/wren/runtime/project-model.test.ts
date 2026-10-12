@@ -217,13 +217,13 @@ describe("blank project / parse / serialize", () => {
       ].join("\n");
     expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
     expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
-    expect(() => parseProject(bad("kind: widget"))).toThrow(
-      "app, terminal, game, wallpaper, saver",
-    );
+    expect(() => parseProject(bad("kind: widget"))).toThrow("app, terminal, wallpaper, saver");
     expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
     // An app says nothing; a visual says what it is.
     expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();
-    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "game" })).toEqual({ kind: "game" });
+    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "wallpaper" })).toEqual({
+      kind: "wallpaper",
+    });
     const doc = parseAppSpec({ document: { form: "f_1", label: "Notes", type: "note" } }).document;
     expect(appSpecProblem({ ...DEFAULT_APP_SPEC, kind: "wallpaper", document: doc })).toContain(
       "Type must be App",
@@ -234,20 +234,15 @@ describe("blank project / parse / serialize", () => {
     expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
-  test("pointer: a game on the desktop may leave the pointer to the windows beneath", () => {
-    expect(DEFAULT_APP_SPEC.pointer).toBe("own");
+  test("retired game run targets open in windows", () => {
     const spec = parseAppSpec({ kind: "game", pointer: "desktop" });
-    expect(spec.pointer).toBe("desktop");
-    expect(appSpecRecord(spec)).toEqual({ kind: "game", pointer: "desktop" });
-    expect(appSpecRecord({ ...spec, pointer: "own" })).toEqual({ kind: "game" });
-    expect(() => parseAppSpec({ pointer: "mouse" })).toThrow(
-      "project.app.pointer must be own or desktop.",
-    );
+    expect(spec.kind).toBe("app");
+    expect(appSpecRecord(spec)).toBeNull();
   });
 
-  test("entries: one project registered as several apps (a twin's desktop game and window)", () => {
+  test("entries: one project registered as several apps (a twin's wallpaper and window)", () => {
     const entries = [
-      { id: "twin", label: "Twin", kind: "game", category: "wallpaper", startup: "f_desk" },
+      { id: "twin", label: "Twin", kind: "wallpaper", category: "wallpaper", startup: "f_desk" },
       { id: "twin-app", label: "Twin", kind: "app", category: "game-beta", startup: "f_win" },
     ];
     const spec = parseAppSpec({ entries });
@@ -261,7 +256,7 @@ describe("blank project / parse / serialize", () => {
       '"Twin App" is not an app id (lowercase letters, digits and -).',
     );
     expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
-      "project.app.entries[0].kind must be one of app, terminal, game, wallpaper, saver.",
+      "project.app.entries[0].kind must be one of app, terminal, wallpaper, saver.",
     );
   });
 
@@ -303,7 +298,7 @@ describe("forms and modules", () => {
             {
               id: "desk",
               label: "Desk",
-              kind: "game" as const,
+              kind: "wallpaper" as const,
               category: "wallpaper",
               startup: "f_1",
             },

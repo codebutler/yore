@@ -8,7 +8,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-bomb",
-  help: "apps/mines/help.md",
   wrench,
 };
 
@@ -19,7 +18,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-bomb",
   description: "Minesweeper puzzle game.",
   keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],
-  help: "apps/mines/help.md",
   scheme: "mines",
   wrench,
 };

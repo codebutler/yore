@@ -8,7 +8,6 @@ export const manifest: BuiltInAppManifest = {
   icon: "px-asteroid",
   description: "Asteroids spaceship shooter.",
   keywords: ["asteroids", "shooter", "arcade", "spaceship", "space", "game"],
-  help: "apps/asteroids/help.md",
   scheme: "asteroids",
   wrench: new URL("../wrench/samples/asteroids.wrench", import.meta.url).href,
 };

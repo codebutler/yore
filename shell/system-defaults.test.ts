@@ -16,6 +16,11 @@ import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
 import { EXAMPLES_FOLDER, examplePath } from "../apps/wrench/sample-files.ts";
+import {
+  parseProject,
+  projectResource,
+  serializeProject,
+} from "../sdk/wren/runtime/project-model.ts";
 import { renderPage } from "../sdk/system/web/render.ts";
 
 function store(): KeyValueStorage {
@@ -150,7 +155,66 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
     expect(await vfs.stat(oldHello)).toBeNull();
     expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("5");
+    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("8");
+
+    // Existing game examples gain their embedded Help without losing edits.
+    const tetris = SAMPLES.find((sample) => sample.file === "tetris.wrench")!;
+    const tetrisPath = examplePath(tetris);
+    const oldTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
+    await vfs.patch(tetrisPath, {
+      body: serializeProject({
+        ...oldTetris,
+        project: { ...oldTetris.project, description: "My edited Tetris" },
+        resources: oldTetris.resources?.filter((resource) => resource.name !== "Help.md"),
+      }),
+    });
+    local.setItem("yore.wrench.examples-seed-version", "6");
+    await seedSystemDefaults(assets);
+    const updatedTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
+    expect(updatedTetris.project.description).toBe("My edited Tetris");
+    expect(new TextDecoder().decode(projectResource(updatedTetris, "Help.md")!)).toStartWith(
+      "# Tetris",
+    );
+    await vfs.patch(tetrisPath, {
+      body: serializeProject({
+        ...updatedTetris,
+        resources: updatedTetris.resources?.map((resource) =>
+          resource.name === "Help.md" ? { name: "Help.md", text: "# My Tetris guide\n" } : resource,
+        ),
+      }),
+    });
+    local.setItem("yore.wrench.examples-seed-version", "6");
+    await seedSystemDefaults(assets);
+    expect(
+      new TextDecoder().decode(
+        projectResource(parseProject((await vfs.stat(tetrisPath))!.body as string), "Help.md")!,
+      ),
+    ).toBe("# My Tetris guide\n");
+    const customTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
+    await vfs.patch(tetrisPath, {
+      body: serializeProject({
+        ...customTetris,
+        resources: customTetris.resources?.map((resource) =>
+          resource.name === "Help.md"
+            ? { name: "Help.md", base64: btoa("# My Tetris guide\n") }
+            : resource,
+        ),
+      }),
+    });
+    local.setItem("yore.wrench.examples-seed-version", "7");
+    await seedSystemDefaults(assets);
+    expect(
+      parseProject((await vfs.stat(tetrisPath))!.body as string).resources?.find(
+        (resource) => resource.name === "Help.md",
+      ),
+    ).toEqual({ name: "Help.md", text: "# My Tetris guide\n" });
+
+    // Retiring Reaction Test does not delete a project someone has edited.
+    const editedReaction = `${EXAMPLES_FOLDER}/Games/Reaction Test.wrench`;
+    await vfs.write(editedReaction, { type: "wrench", creator: "wrench", body: "My version" });
+    local.setItem("yore.wrench.examples-seed-version", "5");
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat(editedReaction))?.body).toBe("My version");
 
     // Version 3 profiles receive the eight newly shipped games, while a
     // previously removed example remains removed and an edit survives.

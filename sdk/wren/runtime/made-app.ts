@@ -486,6 +486,7 @@ export function builtInProgram(
   title: string,
   path: string,
   entry?: string,
+  libraries?: Readonly<Record<string, string>>,
 ): () => Promise<MadeAppProgram> {
   return async () => {
     const response = await fetch(url);
@@ -497,7 +498,24 @@ export function builtInProgram(
       if (!own) throw new Error(`it has no entry "${entry}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
-    return { project, title, path, resource: (name) => fetchResource(url, name) };
+    const bundledLibraries = Object.fromEntries(
+      await Promise.all(
+        Object.entries(libraries ?? {}).map(async ([importPath, file]) => {
+          const libraryUrl = new URL(file, url);
+          const response = await fetch(libraryUrl);
+          if (!response.ok)
+            throw new Error(`${libraryUrl.href} is not there (${response.status}).`);
+          return [importPath, await response.text()];
+        }),
+      ),
+    );
+    return {
+      project,
+      title,
+      path,
+      libraries: bundledLibraries,
+      resource: (name) => fetchResource(url, name),
+    };
   };
 }
 

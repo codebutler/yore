@@ -96,6 +96,22 @@ describe("blank project / parse / serialize", () => {
     expect(() => parseProject(text.replace("AAECAw==", "not base64"))).toThrow(/valid base64/);
   });
 
+  test("text resources stay readable in YAML and return UTF-8 bytes", () => {
+    const help = "# Café\n\nPress **Start**.\n";
+    const text = serializeProject({
+      ...blankProject(),
+      resources: [{ name: "Help.md", text: help }],
+    });
+    expect(text).toContain("name: Help.md\n    text: |\n      # Café");
+    const saved = parseProject(text);
+    expect(saved.resources).toEqual([{ name: "Help.md", text: help }]);
+    expect(new TextDecoder().decode(projectResource(saved, "Help.md")!)).toBe(help);
+    expect(serializeProject(saved)).toBe(text);
+    expect(() => parseProject(text.replace("text: |", "base64: AA==\n    text: |"))).toThrow(
+      /either text or base64/,
+    );
+  });
+
   test("a file of any other version is refused, never upgraded", () => {
     for (const version of [1, 2, 3, PROJECT_VERSION - 1, PROJECT_VERSION + 1, "4", undefined])
       expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);

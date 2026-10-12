@@ -3,7 +3,8 @@
 // data (BuiltInAppManifest); `builtInApp` gives it the made-app runtime as
 // its module, so it launches into run mode like a made app from the
 // Droplets folder — under exactly the id the app table gives it, with the
-// category, scheme and help its manifest declares. The project is read
+// category and scheme its manifest declares. Help can come from the project
+// itself. The project is read
 // fresh at each launch and never written: "Open in Wrench" opens a copy.
 //
 // `builtInAppProblems` is the check that the manifest's claims (kind,
@@ -58,14 +59,16 @@ export function builtInApp(id: string, manifest: BuiltInAppManifest): AppManifes
   const verbNames = Object.keys(manifest.verbs ?? {});
   return {
     ...manifest,
-    startMenu: false,
+    // A project can carry its own Help.md resource. Explicit manifest help
+    // still wins for older built-in apps that keep a separate document.
+    help: manifest.help ?? manifest.wrench,
     // Lazy: the Wrench runtime loads on the app's first launch.
     module: () =>
       import("../sdk/wren/runtime/made-app.ts").then((m) =>
         m.builtInAppModule(
           id,
           kind,
-          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id), id),
+          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id), id, manifest.libraries),
         ),
       ),
     contextItems: () => [{ label: "Open in Wrench", action: () => openCopyInWrench(manifest) }],
@@ -130,6 +133,7 @@ export async function builtInAppProblems(
       );
   }
   if (!manifest.category) problems.push(`${id}: no category`);
-  if (!manifest.help) problems.push(`${id}: no help page`);
+  if (!manifest.help && !project.resources?.some((resource) => resource.name === "Help.md"))
+    problems.push(`${id}: no help page`);
   return problems;
 }

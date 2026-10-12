@@ -30,6 +30,9 @@
 //         class Rating is UserControl {
 //         }
 //   resources:               (left out when there are none)
+//     - name: Help.md
+//       text: |
+//         # Help
 //     - name: catalogue.json
 //       base64: eyJ...
 //
@@ -80,8 +83,9 @@ import {
   validateClassName,
 } from "./form-model.ts";
 
-/** The project format. A change to the stored shape changes this number; the
- *  parser refuses every other one (it never branches on it). */
+/** The project format. A breaking change to the stored shape changes this
+ * number; the parser refuses every other one (it never branches on it).
+ * Optional text resources are a compatible spelling of resource bytes. */
 export const PROJECT_VERSION = 11 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
@@ -545,12 +549,11 @@ export interface ModuleDoc {
   readonly code: string;
 }
 
-/** Bytes carried by the project itself. Base64 makes binary data safe in YAML
- * and keeps a renamed, moved, or made project self-contained. */
-export interface ProjectResource {
-  readonly name: string;
-  readonly base64: string;
-}
+/** Bytes carried by the project itself. Text stays readable in YAML; base64
+ * keeps binary data safe. Both travel with a renamed, moved, or made project. */
+export type ProjectResource =
+  | { readonly name: string; readonly text: string; readonly base64?: never }
+  | { readonly name: string; readonly base64: string; readonly text?: never };
 
 function resourceName(name: string): boolean {
   const parts = name.split("/");
@@ -559,10 +562,11 @@ function resourceName(name: string): boolean {
   );
 }
 
-/** Decode one embedded resource for Program.resource. */
+/** Read embedded resource bytes for Program.resource and project Help. */
 export function projectResource(p: ProjectDoc, name: string): Uint8Array | null {
   const resource = p.resources?.find((entry) => entry.name === name);
   if (!resource) return null;
+  if (resource.text !== undefined) return new TextEncoder().encode(resource.text);
   return Uint8Array.from(atob(resource.base64), (character) => character.charCodeAt(0));
 }
 
@@ -573,10 +577,18 @@ export function parseProjectResources(raw: unknown): ProjectResource[] {
     const at = `resources[${i}]`;
     if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
     const name = str(entry.name, `${at}.name`);
-    const base64 = str(entry.base64, `${at}.base64`);
     if (!resourceName(name))
       throw new FormParseError(`${at}.name is not a relative resource path.`);
     if (resourceNames.has(name)) throw new FormParseError(`Two resources are named "${name}".`);
+    const hasText = entry.text !== undefined;
+    const hasBase64 = entry.base64 !== undefined;
+    if (hasText === hasBase64) throw new FormParseError(`${at} must have either text or base64.`);
+    if (hasText) {
+      const text = str(entry.text, `${at}.text`);
+      resourceNames.add(name);
+      return { name, text };
+    }
+    const base64 = str(entry.base64, `${at}.base64`);
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
       throw new FormParseError(`${at}.base64 is not valid base64.`);
     resourceNames.add(name);
@@ -1289,7 +1301,13 @@ export function serializeProject(p: ProjectDoc): string {
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
     ...(p.resources?.length
-      ? { resources: p.resources.map((r) => ({ name: r.name, base64: r.base64 })) }
+      ? {
+          resources: p.resources.map((r) =>
+            r.text !== undefined
+              ? { name: r.name, text: r.text }
+              : { name: r.name, base64: r.base64 },
+          ),
+        }
       : {}),
     ...(p.userControls.length
       ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
@@ -1515,7 +1533,10 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
   const resources =
     newResources.length === oldResources.length &&
     newResources.every(
-      (r, i) => r.name === oldResources[i]?.name && r.base64 === oldResources[i]?.base64,
+      (r, i) =>
+        r.name === oldResources[i]?.name &&
+        r.base64 === oldResources[i]?.base64 &&
+        r.text === oldResources[i]?.text,
     )
       ? prev.resources
       : next.resources;

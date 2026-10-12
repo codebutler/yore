@@ -8,7 +8,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-alien",
-  help: "apps/invaders/help.md",
   wrench,
 };
 
@@ -19,7 +18,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-alien",
   description: "Space Invaders shoot-em-up.",
   keywords: ["invaders", "space invaders", "shooter", "arcade", "aliens", "game"],
-  help: "apps/invaders/help.md",
   scheme: "invaders",
   wrench,
 };

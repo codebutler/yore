@@ -1,4 +1,4 @@
-// Scribe layout/path helpers and Wren error presentation (headless, no DOM).
+// Scribe path helpers and Wren error presentation (headless, no DOM).
 
 import { describe, expect, test } from "bun:test";
 import {
@@ -10,11 +10,8 @@ import {
   WREN_ERROR_STACK_TRACE,
 } from "../../sdk/wren/diagnostics.ts";
 import {
-  clampSplit,
   pathLabel,
   dropDeadVM,
-  SPLIT_MIN,
-  SPLIT_MAX,
   stackRows,
   variableRows,
   toggleBreakpoint,
@@ -31,18 +28,6 @@ describe("dropDeadVM", () => {
     expect(dropDeadVM(live)).toBe(live);
     expect(dropDeadVM(dead)).toBeNull();
     expect(dropDeadVM(null)).toBeNull();
-  });
-});
-
-describe("clampSplit", () => {
-  test("passes through values inside the range", () => {
-    expect(clampSplit(0.5)).toBe(0.5);
-  });
-  test("clamps below SPLIT_MIN", () => {
-    expect(clampSplit(0)).toBe(SPLIT_MIN);
-  });
-  test("clamps above SPLIT_MAX", () => {
-    expect(clampSplit(1)).toBe(SPLIT_MAX);
   });
 });
 

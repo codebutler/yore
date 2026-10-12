@@ -1,11 +1,11 @@
 # Scribe
 
 An editor and REPL for Wren scripts in one window — write a script on the
-left, run it, and try expressions interactively on the right.
+editor, run it, and try expressions interactively in the Console.
 
 ## Using it
 
-- Type your script in the editor pane on the left. Syntax errors are marked
+- Type your script in the editor pane. Syntax errors are marked
   after a short pause, without running your code. Fixing the source clears
   the marks and error gutter.
 - **Run** errors take precedence until you edit again. Live checks use fresh
@@ -13,7 +13,7 @@ left, run it, and try expressions interactively on the right.
   commands or Runs. Imports and foreign bindings are resolved only on Run.
   Live checks do not preflight bytecode capacity limits.
 - **Run** executes the editor source against the shared VM (`Ctrl-R`).
-- The REPL on the right runs single Wren expressions: type one at the prompt
+- The Console below the editor runs single Wren expressions: type one at the prompt
   and press `Enter`. It shares the same VM as the editor, so values and classes
   you defined are available there too. The prompt is a Wren editor with
   completion, hover and signature help: `Shift+Enter` starts another line, and
@@ -24,7 +24,21 @@ left, run it, and try expressions interactively on the right.
   The next Run starts fresh; other Scribe windows keep their state.
 - **Reset VM** clears every defined variable and class to start fresh.
 - **Clear** empties the REPL output.
-- **Dictionary** toggles a reference panel of available script API.
+- **Dictionary** in the Panels menu opens a reference of available script API.
+
+## Panels
+
+Use **Panels** at the end of the status bar, or the title menu's **View**
+submenu, to show Console, Outline, Dictionary, Call Stack, Locals,
+References, Problems, and History. Console starts below the editor;
+other panels open when requested. The debugger reveals Call Stack and
+Locals when execution pauses.
+
+Drag a panel header or tab to dock it on another edge or combine it with
+another panel as tabs. Drag outside the window to float it. Right-click
+its header for **Float**, **Auto Hide**, or **Close**. Your arrangement is
+remembered; **Reset Layout** in the Panels or View menu restores the defaults.
+The document menu's **History** command opens the dockable History panel.
 
 ## Code navigation
 

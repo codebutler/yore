@@ -3,6 +3,7 @@ title: "A Shortcut Needs a Folder"
 date: 2026-10-12T01:27:47Z
 author: "Codex with Eric"
 session: "codex://thread/01a12da3-0ffe-7320-815c-d7ae425b689b"
+pr: https://github.com/codebutler/pc/pull/1629
 tags: [wrench, desktop, files]
 summary: >
   Wrench's 41 example projects left the New Project dialog and became ordinary

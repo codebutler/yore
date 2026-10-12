@@ -8,7 +8,12 @@ import {
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
 } from "../../sdk/system/files.ts";
-import { showWindowGroup, minimizeAllWindows, closeWindow } from "../../sdk/system/windows.ts";
+import {
+  showWindowGroup,
+  minimizeAllWindows,
+  closeWindow,
+  windowWorkArea,
+} from "../../sdk/system/windows.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import {
@@ -22,6 +27,7 @@ import { PathBar } from "../../shell/file-manager/path-bar.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
+import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import {
   createNav,
@@ -34,6 +40,36 @@ import {
 } from "./store.ts";
 
 const FIND_DEBOUNCE_MS = 180;
+let tabSequence = 0;
+const tabOwners = new Map<string, { detach: (id: string) => FolderTab | null }>();
+
+const windowHost: DocumentWindowHost = {
+  async open(request) {
+    const source = tabOwners.get(request.tab);
+    if (!source) return;
+    const tab = source.detach(request.tab);
+    if (!tab) return;
+    // Tear-off crosses an async window mount. The layout's parked pane only
+    // lives for one microtask, so the new window needs a fresh content host.
+    tab.pane = new Box().flexCol().grow().minW(0).minH(0);
+    // The toolkit measures the document group; Filer also has Places and
+    // Preview rails, so account for them when sizing the whole window.
+    const area = windowWorkArea();
+    const width = Math.min(area.width, Math.max(700, request.rect.width + 400));
+    const height = request.rect.height;
+    const rect = {
+      x: Math.max(area.left, Math.min(request.rect.x, area.right - width)),
+      y: request.rect.y,
+      width,
+      height,
+    };
+    const opened = await openFiler(tab.currentPath, { transferred: tab, rect });
+    if (!opened) {
+      // A failed mount must not leave a tab without an owner.
+      console.error("[filer] Could not open a window for a detached tab");
+    }
+  },
+};
 
 interface FilerEntry {
   type?: string;
@@ -42,6 +78,7 @@ interface FilerEntry {
 }
 
 interface FolderTab extends FilerDocumentTab {
+  pane: Box;
   readonly title: Signal<string>;
   readonly icon: Signal<string>;
   currentId: string;
@@ -76,9 +113,19 @@ function sizeLabel(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// A desktop open still makes a separate window for a different folder. Tabs
-// belong only to the window in which the user opens them.
-export async function openFiler(path = "/"): Promise<unknown> {
+// A desktop open still makes a separate window for a different folder.
+export async function openFiler(
+  path = "/",
+  transfer?: {
+    transferred: FolderTab;
+    rect: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+  },
+): Promise<unknown> {
   path = normalizePath(path);
   const start = await vfsStat(path).catch(() => null);
   if (!start || start.type !== "folder" || !start.id || !start.path) {
@@ -87,7 +134,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   }
   const startId = start.id;
   const startPath = start.path;
-  const existing = findFilerForId(startId);
+  const existing = transfer ? null : findFilerForId(startId);
   if (existing) {
     if (existing.isMinimized()) showWindowGroup(existing);
     else existing.activate();
@@ -98,7 +145,6 @@ export async function openFiler(path = "/"): Promise<unknown> {
   let view: ReturnType<typeof buildFilerView> | null = null;
   let pathBar: PathBar | null = null;
   let presented: FolderTab | null = null;
-  let sequence = 0;
   let previewToken = 0;
   let switching = false;
   const tabs = signal<readonly FolderTab[]>([]);
@@ -309,31 +355,38 @@ export async function openFiler(path = "/"): Promise<unknown> {
       .catch((error: unknown) => console.error("[filer/find] walk failed:", error));
   }
 
-  function addTab(id: string, path: string): FolderTab {
-    let tab!: FolderTab;
-    const title = signal(pathLabel(path));
-    const icon = signal(path === "/" ? "px-computer" : "px-folder");
-    const nav = createNav(id, path, {
-      onNavigate: (nextPath, nextId, changed) => {
-        if (changed) {
-          tab.selectedPaths = new Set();
-          stopFind(tab);
-          tab.findResults = null;
-          tab.currentId = nextId;
-          bindFollow(tab);
-        }
-        void refresh(tab, nextPath, nextId);
-        if (tab.findVisible && tab.findQuery.trim()) search(tab);
+  function connectTab(tab: FolderTab, restored?: { ids: string[]; index: number }): void {
+    tab.nav = createNav(
+      tab.currentId,
+      tab.currentPath,
+      {
+        onNavigate: (nextPath, nextId, changed) => {
+          if (changed) {
+            tab.selectedPaths = new Set();
+            stopFind(tab);
+            tab.findResults = null;
+            tab.currentId = nextId;
+            bindFollow(tab);
+          }
+          void refresh(tab, nextPath, nextId);
+          if (tab.findVisible && tab.findQuery.trim()) search(tab);
+        },
       },
-    });
-    tab = {
-      id: `filer-tab-${++sequence}`,
-      title,
-      icon,
+      restored,
+    );
+    bindFollow(tab);
+    tabOwners.set(tab.id, { detach: detachTab });
+  }
+
+  function addTab(id: string, path: string): FolderTab {
+    const tab: FolderTab = {
+      id: `filer-tab-${++tabSequence}`,
+      title: signal(pathLabel(path)),
+      icon: signal(path === "/" ? "px-computer" : "px-folder"),
       pane: new Box().flexCol().grow().minW(0).minH(0),
       currentId: id,
       currentPath: path,
-      nav,
+      nav: null!,
       selectedPaths: new Set(),
       folderView: null,
       lastEntries: [],
@@ -345,10 +398,47 @@ export async function openFiler(path = "/"): Promise<unknown> {
       refreshToken: 0,
       unfollow: null,
     };
+    connectTab(tab);
     tabs.set([...tabs.get(), tab]);
     active.set(tab.id);
-    bindFollow(tab);
     void refresh(tab, path, id);
+    return tab;
+  }
+
+  function adoptTab(tab: FolderTab): void {
+    const history = tab.nav.historyState();
+    tab.folderView = null;
+    tab.pane.replaceChildren([]);
+    connectTab(tab, history);
+    tabs.set([...tabs.get(), tab]);
+    active.set(tab.id);
+    void refresh(tab, tab.currentPath, tab.currentId);
+    if (tab.findVisible && tab.findQuery.trim()) search(tab);
+  }
+
+  function detachTab(id: string): FolderTab | null {
+    const old = tabs.get();
+    const index = old.findIndex((item) => item.id === id);
+    if (index < 0) return null;
+    const tab = old[index]!;
+    if (tab === presented && view) {
+      tab.findVisible = view.findVisible.get();
+      tab.findQuery = view.findQuery.get();
+    }
+    stopFind(tab);
+    tab.refreshToken++;
+    tab.unfollow?.();
+    tab.unfollow = null;
+    tab.folderView?.destroy();
+    tab.folderView = null;
+    tabOwners.delete(id);
+    const remaining = old.filter((item) => item !== tab);
+    tabs.set(remaining);
+    if (!remaining.length) {
+      if (win) void closeWindow(win);
+    } else if (active.get() === id) {
+      active.set(remaining[Math.min(index, remaining.length - 1)]!.id);
+    }
     return tab;
   }
 
@@ -364,6 +454,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     if (index < 0) return;
     const tab = old[index]!;
     stopFind(tab);
+    tabOwners.delete(id);
     tab.unfollow?.();
     tab.folderView?.destroy();
     const remaining = old.filter((item) => item !== tab);
@@ -404,6 +495,11 @@ export async function openFiler(path = "/"): Promise<unknown> {
         activeTab: active,
         onNewTab: () => void addCurrentTab(),
         onCloseTab: closeTab,
+        onAdoptTab: ({ tab }) => {
+          const moved = tabOwners.get(tab)?.detach(tab);
+          if (moved) adoptTab(moved);
+        },
+        windowHost,
         preview,
       }),
   );
@@ -439,7 +535,15 @@ export async function openFiler(path = "/"): Promise<unknown> {
     if (tab) search(tab);
   });
 
-  addTab(startId, startPath);
+  if (transfer) {
+    win.setGeometry({
+      left: transfer.rect.x,
+      top: transfer.rect.y,
+      width: transfer.rect.width,
+      height: transfer.rect.height,
+    });
+    adoptTab(transfer.transferred);
+  } else addTab(startId, startPath);
 
   win.onKey((key) => {
     const tab = current();
@@ -517,6 +621,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     folderWatch.cancel();
     for (const tab of tabs.get()) {
       stopFind(tab);
+      tabOwners.delete(tab.id);
       tab.unfollow?.();
       tab.folderView?.destroy();
     }

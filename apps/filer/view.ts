@@ -17,6 +17,8 @@ import {
   dockSplit,
   dockTabs,
   DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentWindowHost,
   buttonColor as bgButton,
   accentColor,
   foregroundColor as fg,
@@ -69,6 +71,8 @@ interface FilerViewOptions {
   activeTab: Signal<string | null>;
   onNewTab: () => void;
   onCloseTab: (id: string) => void;
+  onAdoptTab: (request: DocumentAdoptRequest) => void;
+  windowHost: DocumentWindowHost;
   preview: Box;
 }
 
@@ -190,11 +194,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .tooltip("New tab (Ctrl/⌘+T)")
     .ariaLabel("New tab")
     .onClick(opts.onNewTab);
-  const documents = new DocumentLayout<FilerDocumentTab>()
+  const documents = new DocumentLayout<FilerDocumentTab>({ key: "filer" })
     .bindTabs(opts.tabs)
     .bindActiveTab(opts.activeTab)
     .pane((tab) => tab.pane)
     .onClose(opts.onCloseTab)
+    .onAdopt(opts.onAdoptTab)
+    .windowHost(opts.windowHost)
     .trailing(newTabButton)
     .grow()
     .minW(0)

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Telnet
   description: A terminal, TCP sockets, and ten doors into the text internet.
-  startup: f_client
+  defaultTarget: telnet
   app:
     entries:
       - id: telnet

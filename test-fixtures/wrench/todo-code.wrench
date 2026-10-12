@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Todo (Code)
   description: ""
-  startup: Main.run()
 forms: []
 modules:
   - id: m_main

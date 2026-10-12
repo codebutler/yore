@@ -1,11 +1,10 @@
-version: 10
+version: 11
 project:
   name: Life
   description: "A wallpaper: Conway's Game of Life on the desktop's own grid, its windows walls of living cells."
-  startup: f_1
+  defaultTarget: life
   icon: bug
   app:
-    kind: wallpaper
     entries:
       - id: life
         label: Life

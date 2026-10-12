@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Shelf
   description: "Packages and synced folders from Wren: Packages.install/remove, Sync.shares, an invite."
-  startup: f_1
+  defaultTarget: shelf
   app:
     entries:
       - id: shelf

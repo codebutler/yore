@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Flashcards
   description: A document app for decks of question cards, played by a Slide in the window or full screen, shared card by card, saved as PDF.
-  startup: f_flash
+  defaultTarget: flashcards
   icon: card
   app:
     scheme: flashcards

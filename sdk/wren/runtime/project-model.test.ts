@@ -129,12 +129,32 @@ describe("blank project / parse / serialize", () => {
     expect(() => parseProject(dupId)).toThrow(/have the id "f_2"/);
   });
 
-  test("a startup naming no form falls back to the first form, or Main.run()", () => {
-    const p = twoForms();
-    const text = serializeProject(setProjectInfo(p, { startup: "f_gone" }));
-    expect(parseProject(text).project.startup).toBe("f_1");
-    const main = serializeProject(setProjectInfo(p, { startup: STARTUP_MAIN }));
-    expect(parseProject(main).project.startup).toBe(STARTUP_MAIN);
+  test("the file stores one default target reference and derives its startup and run mode", () => {
+    const p = formAppProject();
+    const entries = [
+      ...p.project.app.entries,
+      {
+        id: "wall",
+        label: "Wallpaper",
+        kind: "wallpaper" as const,
+        category: "wallpaper",
+        startup: "f_1",
+      },
+    ];
+    const changed = setProjectInfo(p, {
+      defaultTarget: "wall",
+      app: { ...p.project.app, entries },
+    });
+    expect(changed.project.startup).toBe("f_1");
+    expect(changed.project.app.kind).toBe("wallpaper");
+    const file = readFile(serializeProject(changed));
+    expect(file.project.defaultTarget).toBe("wall");
+    expect(file.project).not.toHaveProperty("startup");
+    expect(file.project.app).not.toHaveProperty("kind");
+    expect(parseProject(serializeProject(changed))).toEqual(changed);
+    expect(() =>
+      parseProject(serializeProject(changed).replace("defaultTarget: wall", "defaultTarget: gone")),
+    ).toThrow("must name a Run Target");
   });
 
   test("the made app's icon round-trips, and a project without one writes no key", () => {
@@ -210,14 +230,14 @@ describe("blank project / parse / serialize", () => {
         `version: ${PROJECT_VERSION}`,
         "project:",
         "  name: X",
-        "  startup: f_1",
         "  app:",
         ...app.split("\n").map((l) => "    " + l),
         "forms: []",
       ].join("\n");
     expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
     expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
-    expect(() => parseProject(bad("kind: widget"))).toThrow("app, terminal, wallpaper, saver");
+    expect(() => parseProject(bad("kind: widget"))).toThrow("determined by the default Run Target");
+    expect(() => parseAppSpec({ kind: "widget" })).toThrow("app, terminal, wallpaper, saver");
     expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
     // An app says nothing; a visual says what it is.
     expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();

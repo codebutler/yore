@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Glyph Finder
   description: Http.fetch the desktop's icon catalogue; search it; copy a name.
-  startup: f_1
+  defaultTarget: glyph-finder
   app:
     entries:
       - id: glyph-finder

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Note to Self
   description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."
-  startup: f_1
+  defaultTarget: note-to-self
   app:
     entries:
       - id: note-to-self

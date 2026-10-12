@@ -14,6 +14,7 @@ import {
   Button,
   Checkbox,
   DataTable,
+  Icon,
   Toolbar,
   computed,
   dangerColor,
@@ -88,9 +89,7 @@ interface EntryRow {
 
 const NOTE_WIDTH = 560;
 
-/** Name (Program.title; blank = the file's name), Description, the Startup
- *  Object (a form, or `Main.run()` when a module declares it), and the App
- *  tab. */
+/** Name, description, Run Targets, manifest and scripting settings. */
 export function projectPropertiesBody(
   project: ProjectDoc,
   fileTitle: string,
@@ -136,23 +135,12 @@ export function projectPropertiesBody(
     changed();
   });
   const mainReady = hasMainRun(project);
-  const startup = signal(current.startup);
   const startupChoices = computed(() => [
     ...forms.get(),
     ...(mainReady || current.startup === STARTUP_MAIN
       ? [{ value: STARTUP_MAIN, label: STARTUP_MAIN }]
       : []),
   ]);
-  const choose = new Select()
-    .bindEntries(startupChoices)
-    .bindValue(startup)
-    .w(240)
-    .ariaLabel("Startup object")
-    .onChange((value) => {
-      startup.set(value);
-      current = { ...current, startup: value };
-      changed();
-    });
   const checkTypes = new Checkbox(
     "Check types while running in Wrench",
     current.checkTypes === true,
@@ -168,12 +156,6 @@ export function projectPropertiesBody(
     .children([
       row("Project Name", name),
       row("Description", description),
-      row("Startup Object", choose),
-      note(
-        mainReady
-          ? "Main.run() starts the program from a module; it shows a form, or builds its windows in code."
-          : "To start from code instead of a form, add a module that declares class Main with static run().",
-      ),
       checkTypes,
       note(
         "Each annotated parameter and result is tested as the program runs (as Contact, as List(of Item)): a value that does not fit stops it with a TypeError at that call. A made app never checks.",
@@ -237,16 +219,28 @@ export function projectPropertiesBody(
     current.app.entries.map((entry) => ({ ...entry, rowKey: String(++nextEntryKey) })),
   );
   const selectedEntry = signal<string | null>(entryRows.get()[0]?.rowKey ?? null);
-  const syncEntries = () =>
-    setApp({
-      entries: entryRows.get().map(({ id, label, kind, category, startup }) => ({
-        id,
-        label,
-        kind,
-        category,
-        startup,
-      })),
-    });
+  const defaultRowKey = signal<string | null>(
+    entryRows.get().find((entry) => entry.id === current.defaultTarget)?.rowKey ?? null,
+  );
+  const syncEntries = () => {
+    const entries = entryRows.get().map(({ id, label, kind, category, startup }) => ({
+      id,
+      label,
+      kind,
+      category,
+      startup,
+    }));
+    const chosen = entryRows.get().find((entry) => entry.rowKey === defaultRowKey.get());
+    const nextApp = { ...app.get(), entries, kind: chosen?.kind ?? "app" };
+    app.set(nextApp);
+    current = {
+      ...current,
+      defaultTarget: chosen?.id ?? "",
+      startup: chosen?.startup ?? current.startup,
+      app: nextApp,
+    };
+    changed();
+  };
   const entryInput = (entry: EntryRow, key: "id" | "label" | "category", label: string) =>
     new Input({ bare: true })
       .value(entry[key])
@@ -283,6 +277,12 @@ export function projectPropertiesBody(
     const entryCategory = signal(entry.category);
     const entryStartup = signal(entry.startup);
     const cells: readonly Widget[] = [
+      new Icon("target")
+        .w(16)
+        .h(16)
+        .tooltip("Default run target")
+        .ariaLabel("Default run target")
+        .bindVisible(computed(() => defaultRowKey.get() === entry.rowKey)),
       entryInput(entry, "id", "Run target ID"),
       entryInput(entry, "label", "Run target label"),
       new Select()
@@ -326,10 +326,11 @@ export function projectPropertiesBody(
   };
   const entryTable = new DataTable()
     .columns([
-      { id: "id", header: "ID", width: 80, sortable: false, resizable: false },
-      { id: "label", header: "Name", width: 95, sortable: false, resizable: false },
-      { id: "kind", header: "Run mode", width: 100, sortable: false, resizable: false },
-      { id: "category", header: "Listed in", width: 110, sortable: false, resizable: false },
+      { id: "default", header: "Default", width: 74, sortable: false, resizable: false },
+      { id: "id", header: "ID", width: 75, sortable: false, resizable: false },
+      { id: "label", header: "Name", width: 90, sortable: false, resizable: false },
+      { id: "kind", header: "Run mode", width: 95, sortable: false, resizable: false },
+      { id: "category", header: "Listed in", width: 100, sortable: false, resizable: false },
       { id: "startup", header: "Starts at", width: 100, sortable: false, resizable: false },
     ])
     .bindData(
@@ -344,8 +345,8 @@ export function projectPropertiesBody(
     .onRowClick(({ id }) => selectedEntry.set(id))
     .rowSelection()
     .empty("No run targets")
-    .h(150)
-    .flexNone();
+    .grow()
+    .minH(0);
   const addEntry = () => {
     const used = new Set(entryRows.get().map((entry) => entry.id));
     let number = 1;
@@ -363,6 +364,7 @@ export function projectPropertiesBody(
       },
     ]);
     selectedEntry.set(rowKey);
+    if (defaultRowKey.get() === null) defaultRowKey.set(rowKey);
     syncEntries();
   };
   const removeEntry = () => {
@@ -371,6 +373,7 @@ export function projectPropertiesBody(
     const remaining = entryRows.get().filter((row) => row.rowKey !== key);
     entryCells.delete(key);
     entryRows.set(remaining);
+    if (defaultRowKey.get() === key) defaultRowKey.set(remaining[0]?.rowKey ?? null);
     selectedEntry.set(remaining[0]?.rowKey ?? null);
     syncEntries();
   };
@@ -383,6 +386,12 @@ export function projectPropertiesBody(
       entryTool("Add Run Target", "plus", addEntry),
       entryTool("Remove Run Target", "minus", removeEntry).bindEnabled(
         computed(() => selectedEntry.get() !== null),
+      ),
+      entryTool("Set Default", "target", () => {
+        defaultRowKey.set(selectedEntry.get());
+        syncEntries();
+      }).bindEnabled(
+        computed(() => selectedEntry.get() !== null && selectedEntry.get() !== defaultRowKey.get()),
       ),
       ...(onRunEntry
         ? [
@@ -587,8 +596,23 @@ export function projectPropertiesBody(
     ]);
   const runTargetsTab = new Box()
     .flexCol()
+    .grow()
+    .minH(0)
     .gap(0)
-    .children([entryToolbar, entryTable, new Box().p(10).children([error()])]);
+    .children([
+      entryToolbar,
+      entryTable,
+      new Box()
+        .p(10)
+        .children([
+          note(
+            mainReady
+              ? "Choose a form or Main.run() for each target, then set the target Start uses by default."
+              : "Choose a form for each target. To start from code, add a module with class Main and static run().",
+          ),
+          error(),
+        ]),
+    ]);
   const manifestTab = new Box()
     .flexCol()
     .gap(10)

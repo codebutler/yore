@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Notes
   description: "Plain or formatted notes: documents, drafts, undo, sharing, a tray, and one window per file."
-  startup: f_memo
+  defaultTarget: notes
   icon: book
   app:
     scheme: notes

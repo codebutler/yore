@@ -1,10 +1,8 @@
-version: 10
+version: 11
 project:
   name: Greeter
   description: "A built-in made app the tests ship: one form that says hello."
-  startup: f_1
   app:
-    kind: app
     scheme: greeter
 forms:
   - id: f_1

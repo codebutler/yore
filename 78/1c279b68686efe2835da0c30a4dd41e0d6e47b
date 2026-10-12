@@ -1,0 +1,30 @@
+scripts/build-wrench-20q-catalog.py
+  s_cabc4ee76d51cd::t_9346d74e857d21 5,106-114,119-120
+apps/wrench/refactor.test.ts
+  s_cabc4ee76d51cd::t_fde0e54b165ab2 173-175,177-178,180-181,186-187
+apps/wrench/samples.test.ts
+  s_cabc4ee76d51cd::t_9346d74e857d21 934-937
+apps/wrench/samples/20q.wrench
+  s_cabc4ee76d51cd::t_e9293d98b598de 282-285
+apps/wrench/help.md
+  s_cabc4ee76d51cd::t_5fb07683d2efa9 1925,1936
+apps/wrench/semantic.test.ts
+  s_cabc4ee76d51cd::t_fde0e54b165ab2 106,112
+  s_cabc4ee76d51cd::t_0a1f09055044bc 105,113-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "781c279b68686efe2835da0c30a4dd41e0d6e47b",
+  "prompts": {},
+  "sessions": {
+    "s_cabc4ee76d51cd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13025-d98a-7b42-96cd-724a858b6807",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

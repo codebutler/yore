@@ -1,0 +1,277 @@
+apps/wrench/samples/tasks-code.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/signature.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/help/wren-store.test.ts
+  s_6e14a536df9991::t_71c2715a9ed8af 8
+apps/wrench/language-provider.test.ts
+  s_6e14a536df9991::t_71c2715a9ed8af 9
+apps/wrench/samples/tic-tac-toe.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+sdk/wren/language/diagnostics.test.ts
+  s_6e14a536df9991::t_47bb4e0839fde5 10,30
+shell/wrap-app-manifest.test.ts
+  s_6e14a536df9991::t_56b502d3e0957c 1-3,6,8-13,15,32-34,36-47,49-50,54-57,59-60
+sdk/system/apps/internal/app-categories.ts
+  s_6e14a536df9991::t_a6263a4dbb0c4b 22-23
+  s_6e14a536df9991::t_4fc80202d8b1cc 28-41
+  s_6e14a536df9991::t_2bdf412605dc59 26-27,42-45
+  s_6e14a536df9991::t_fac94b6bc68568 24-25
+apps/wrench/manifest.ts
+  s_6e14a536df9991::t_82439aaaf9b0f4 10
+docs/superpowers/plans/2026-10-12-wrench-installed-apps.md
+  s_6e14a536df9991::t_461d612a2606bc 16-22,30-32,34,50-51,61
+  s_6e14a536df9991::t_1bccc55b2f33c5 1,3,7-15,23-29,33,35-49,52-60,62-84
+  s_6e14a536df9991::t_58c6e2b98e025a 2,4-6
+sdk/system/apps/internal/desktop-runtime-composition.ts
+  s_6e14a536df9991::t_ebce34f27b89a6 280
+sdk/system/files/internal/file-opener.ts
+  s_6e14a536df9991::t_82439aaaf9b0f4 184-186
+  s_6e14a536df9991::t_94f82ec5aeca98 50,121,183,264-267,350
+apps/wrench/samples/bouncing-shapes.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 4,6
+sdk/system/files/internal/native-vfs.ts
+  s_6e14a536df9991::t_de8cc70531ab90 6
+  s_6e14a536df9991::t_cf13bd6a9a6dd8 7-8,12,24,26-27
+sdk/system/apps/internal/app-volumes.ts
+  s_6e14a536df9991::t_09865db69ab207 1-25
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_56b502d3e0957c 8
+  s_6e14a536df9991::t_441ededa217ec0 140
+  s_6e14a536df9991::t_1f1b973d7d1a1d 54-55
+  s_6e14a536df9991::t_94f82ec5aeca98 18,79,158,164
+  s_6e14a536df9991::t_62c403f5ac3802 10,50-53,56-59,62,74,86,88
+  s_6e14a536df9991::t_1343c4c8745668 25,60
+  s_6e14a536df9991::t_6b83074e0c2ee5 42-47,67,69-70
+  s_6e14a536df9991::t_6c2ad9b7207ef6 1-7,9,11-12,22-24,40-41,61,63-66,68,75-77,85,87,93-139,141-145,154-155,168-184
+  s_6e14a536df9991::t_4fc80202d8b1cc 13-17,19-21,26-39,71-73,78,80-84,146-153,156-157,159-163,165-167
+  s_6e14a536df9991::t_04d46940ffefb3 48-49,89-92,186-190
+  s_6e14a536df9991::t_276467ced0e9e3 185
+apps/wrench/samples/teapot.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 4,6
+sdk/system/apps/internal/desktop-runtime-composition.test.ts
+  s_6e14a536df9991::t_276c8e1289bc69 7-9
+sdk/system/apps/internal/native-file-volume.ts
+  s_6e14a536df9991::t_a6263a4dbb0c4b 23-26
+  s_6e14a536df9991::t_e30042f7decef6 1-3,5-22,27-75
+  s_6e14a536df9991::t_8670fff9704084 4
+shell/boot.ts
+  s_6e14a536df9991::t_724d43dbc82f94 128-133,136
+apps/wrench/samples/address-book.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/desk-setup.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+sdk/wren/language/annotations.test.ts
+  s_6e14a536df9991::t_71c2715a9ed8af 10
+sdk/system/files/internal/browser-file-operations.ts
+  s_6e14a536df9991::t_2ac583ead3eb20 4
+  s_6e14a536df9991::t_cf13bd6a9a6dd8 5,65
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6e14a536df9991::t_7a84479a508327 24-29,35-38,40,42-48
+  s_6e14a536df9991::t_cf13bd6a9a6dd8 11-13,22,190
+  s_6e14a536df9991::t_2395d7ffe53535 154
+  s_6e14a536df9991::t_7d1927030505bf 39
+  s_6e14a536df9991::t_1f1b973d7d1a1d 30-34,41
+  s_6e14a536df9991::t_e23789dfc054a8 23
+apps/wrench/sample-files.ts
+  s_6e14a536df9991::t_472194c2e580bb 1,9,11-12,16-19
+  s_6e14a536df9991::t_1804d18b863810 3-4
+  s_6e14a536df9991::t_4fc80202d8b1cc 6,14-15
+  s_6e14a536df9991::t_92b989395f0998 13,20
+apps/wrench/index.ts
+  s_6e14a536df9991::t_f362c7b1fd329d 69,1185,1188,1192,1194-1197,1203,1221,1223,1231-1232,1238-1239,1247-1250,1253-1254,1267-1284,1286-1292,1297-1301,1308,1315
+  s_6e14a536df9991::t_4fc80202d8b1cc 1198-1202,1206-1209,1213,1241-1246,1251-1252,1255-1262,1293,1295-1296,1302-1306,1309-1310,1313
+  s_6e14a536df9991::t_9587b62e8adeb4 1240,1263-1266,1285,1307
+  s_6e14a536df9991::t_6608a38d5c2b26 938
+  s_6e14a536df9991::t_cab9a727a008b8 123
+  s_6e14a536df9991::t_057062573ea2e4 928,939-957,961,1009
+  s_6e14a536df9991::t_702ae8a1320d53 1294
+apps/help/content.ts
+  s_6e14a536df9991::t_19dd4164dc6f89 57
+  s_6e14a536df9991::t_f756c861542e54 33,48-49
+shell/file-manager/icon-menu.ts
+  s_6e14a536df9991::t_f84d44f2c4e22f 345-349
+  s_6e14a536df9991::t_94f82ec5aeca98 67,308
+  s_6e14a536df9991::t_a2ad708a8303af 22-23,207-211,271,276,340
+  s_6e14a536df9991::t_6aa09672a0328b 341-342
+  s_6e14a536df9991::t_93e84da8d2a61f 277-279
+apps/wrench/samples/telnet.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+sdk/wren/language/imports.test.ts
+  s_6e14a536df9991::t_71c2715a9ed8af 13
+apps/wrench/samples/hearts.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/hello-terminal.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/oscilloscope.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 4,6
+apps/wrench/new-project-view.ts
+  s_6e14a536df9991::t_0103d16a85e9bc 2-3,27,34,50,81-82,91,147,149,152,154,156-162,171-174,228,334,341-342
+  s_6e14a536df9991::t_be312580484618 155
+apps/wrench/samples/bill-splitter.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 4,6
+sdk/system/apps/internal/desktop-runtime-skia.test.ts
+  s_6e14a536df9991::t_276c8e1289bc69 18-20
+sdk/system/files/internal/union-fs.ts
+  s_6e14a536df9991::t_059c7489f9dfde 54
+  s_6e14a536df9991::t_719c001b159f16 1-53,55-142
+sdk/wren/runtime/project-model.ts
+  s_6e14a536df9991::t_5c5e1ef78f7582 188-189,414
+  s_6e14a536df9991::t_0e81111c0414bc 425-428
+  s_6e14a536df9991::t_aa2d90e4c99edf 102-103,1307,1453-1456
+  s_6e14a536df9991::t_4fc80202d8b1cc 527-529
+sdk/wren/runtime/made-app.test.ts
+  s_6e14a536df9991::t_93065e3cdda283 5
+sdk/wren/typing/reserved.test.ts
+  s_6e14a536df9991::t_71c2715a9ed8af 9
+shell/desktop-runtime.test.ts
+  s_6e14a536df9991::t_ff316f6e52849d 51,151
+sdk/system/apps/internal/app-runtime.ts
+  s_6e14a536df9991::t_2ac583ead3eb20 1610,1615,1839
+  s_6e14a536df9991::t_991c38c5e6a036 51-52,89,96,233-238,1811
+  s_6e14a536df9991::t_a6263a4dbb0c4b 1611-1614
+  s_6e14a536df9991::t_4fc80202d8b1cc 239
+  s_6e14a536df9991::t_19dd4164dc6f89 1672
+apps/wrench/samples/countdown.wrench
+  s_6e14a536df9991::t_3ef8dc520d95b3 4
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+shell/desktop-runtime.ts
+  s_6e14a536df9991::t_991c38c5e6a036 153
+  s_6e14a536df9991::t_35f710c38dede2 6,10,261
+  s_6e14a536df9991::t_276467ced0e9e3 9,152
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_077d1ad5045fc1 5
+  s_6e14a536df9991::t_8c06b64dedc95c 56-58,183,186
+  s_6e14a536df9991::t_922a7cb4b92863 148-149
+  s_6e14a536df9991::t_8c9856efd862d6 1-4,6-55,59-147,150-157,159-182,184-185,187-195,198-227
+  s_6e14a536df9991::t_1ee6ee6a978307 158
+  s_6e14a536df9991::t_f8e30c1618a616 196-197
+sdk/system/apps/internal/app-registry-types.ts
+  s_6e14a536df9991::t_a26417eaab8c97 182
+  s_6e14a536df9991::t_666197e943469f 183
+test-fixtures/test-app-table.ts
+  s_6e14a536df9991::t_56b502d3e0957c 6
+  s_6e14a536df9991::t_a92e9f2b7441d4 9-13,15-18
+  s_6e14a536df9991::t_71c2715a9ed8af 1-5,7-8,14
+sdk/system/apps/internal/native-file-entries.ts
+  s_6e14a536df9991::t_8670fff9704084 1-12,14-37,39-101,103-114,116-117
+  s_6e14a536df9991::t_a6263a4dbb0c4b 13,38,102,115
+sdk/system/files/internal/entries.test.ts
+  s_6e14a536df9991::t_287eb9e35e6fae 2-6
+apps/wrench/samples/front-porch.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/text/index.ts
+  s_6e14a536df9991::t_82439aaaf9b0f4 16,587
+sdk/wren/runtime/made-app.ts
+  s_6e14a536df9991::t_3b4b6fd83b3eb2 500
+  s_6e14a536df9991::t_93065e3cdda283 493-495
+  s_6e14a536df9991::t_36f26d2d97289c 38
+  s_6e14a536df9991::t_fd1c13493fea37 39
+  s_6e14a536df9991::t_4411baca978688 502
+  s_6e14a536df9991::t_37fff540e67b10 474-476,482,485,489-490,492,496
+apps/wrench/samples/20q.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/hashtag-wall.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+sdk/system/files/internal/vfs-instance.ts
+  s_6e14a536df9991::t_4076fc1eb00a97 474-476,1332-1333
+  s_6e14a536df9991::t_4fc80202d8b1cc 1334-1345
+  s_6e14a536df9991::t_719c001b159f16 418
+  s_6e14a536df9991::t_0788686aaae6b0 79,149,165
+  s_6e14a536df9991::t_959422fdb142f1 34
+apps/help/content.test.ts
+  s_6e14a536df9991::t_4fc80202d8b1cc 26-32
+  s_6e14a536df9991::t_f756c861542e54 37,42,48
+  s_6e14a536df9991::t_6edae59d1f3c54 16
+apps/text/manifest.ts
+  s_6e14a536df9991::t_82439aaaf9b0f4 11
+apps/wrench/new-project.ts
+  s_6e14a536df9991::t_0b78d139855723 5,9,14,19-26,54,99-100
+  s_6e14a536df9991::t_4fc80202d8b1cc 36
+apps/wrench/samples/glyph-finder.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/help.md
+  s_6e14a536df9991::t_86107b766bd954 836-839,1855-1856,1870-1876,1890-1891,2000
+  s_6e14a536df9991::t_9fe7cb9e8dac95 1657-1667,1674-1675,1679-1680
+apps/wrench/samples/dinner-review.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/note-to-self.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+shell/app-table.ts
+  s_6e14a536df9991::t_ff316f6e52849d 181
+  s_6e14a536df9991::t_a6263a4dbb0c4b 182-192
+  s_6e14a536df9991::t_e01fd5a6b908c4 5
+  s_6e14a536df9991::t_276467ced0e9e3 1-2,168
+  s_6e14a536df9991::t_8aac5ac8abeece 18,169-180,193-206
+sdk/system/files/internal/entries.ts
+  s_6e14a536df9991::t_09ab0db905378e 1
+apps/wrench/samples/tasks-form.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/hello.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+  s_6e14a536df9991::t_3ef8dc520d95b3 4
+apps/help/store.ts
+  s_6e14a536df9991::t_b5804509d37ee0 142,144-148
+  s_6e14a536df9991::t_19dd4164dc6f89 151
+apps/calc/calc.wrap
+  s_6e14a536df9991::t_077d1ad5045fc1 5
+  s_6e14a536df9991::t_2fca1b6767f106 1-4,6-169,172-183,187-205
+  s_6e14a536df9991::t_17ca8e1ccb7e0b 170
+  s_6e14a536df9991::t_1ee6ee6a978307 171
+  s_6e14a536df9991::t_f8e30c1618a616 184-186
+shell/wrap-app-manifest.ts
+  s_6e14a536df9991::t_93065e3cdda283 19-23
+  s_6e14a536df9991::t_ed128059a1a187 1-3,5,11,29,39-41,47-66
+  s_6e14a536df9991::t_4411baca978688 30
+  s_6e14a536df9991::t_37fff540e67b10 33
+shell/app-providers.ts
+  s_6e14a536df9991::t_f0789b94610bd5 1-20
+sdk/system/apps.ts
+  s_6e14a536df9991::t_991c38c5e6a036 42-43
+  s_6e14a536df9991::t_2ac583ead3eb20 135-136
+  s_6e14a536df9991::t_a43afb2eca25c9 170-171,176-180
+  s_6e14a536df9991::t_b66f84db0b7834 159-160
+  s_6e14a536df9991::t_724d43dbc82f94 152-154,172-174
+  s_6e14a536df9991::t_d63a7e5036e470 148-151,155-156,175
+  s_6e14a536df9991::t_2bdf412605dc59 137
+shell/system-defaults.test.ts
+  s_6e14a536df9991::t_59968de9b8d23a 88-89
+apps/wrench/samples/chat-room.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/stopwatch.wrench
+  s_6e14a536df9991::t_3ef8dc520d95b3 4
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/drag-and-drop.wrench
+  s_6e14a536df9991::t_3ef8dc520d95b3 4
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/analog-clock.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+  s_6e14a536df9991::t_3ef8dc520d95b3 4
+apps/wrench/samples/solitaire.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/beat-box.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+apps/wrench/samples/shelf.wrench
+  s_6e14a536df9991::t_3f3f95856ea09a 6
+shell/system-defaults.ts
+  s_6e14a536df9991::t_8670fff9704084 30
+  s_6e14a536df9991::t_2ad933690a4bbb 32
+  s_6e14a536df9991::t_0d89e2eca5501a 968,970
+  s_6e14a536df9991::t_4d46c494d30877 972-974
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d90212d2ea5f611aeed86d07030941d806c0edac",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

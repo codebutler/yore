@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T15:49:35Z</updated>
+  <updated>2026-10-12T18:55:35Z</updated>
+  <entry>
+    <title>A console needs to know which VM it is talking to</title>
+    <id>2026-10-12-buzz-console-vm-inspection</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-buzz-console-vm-inspection.md"/>
+    <published>2026-10-12T18:55:35Z</published>
+    <updated>2026-10-12T18:55:35Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="buzz"/>
+    <category term="wren"/>
+    <category term="debugging"/>
+    <category term="service-worker"/>
+    <summary>A boot failure exposed Buzz&#39;s opaque script console. Fixing the boot path led to a selectable script REPL and live Wren globals in Buzz and Scribe.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1650" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-12-buzz-console-vm-inspection.md"/>
+  </entry>
   <entry>
     <title>The games were still there, but Start could not see them</title>
     <id>2026-10-12-games-back-in-start</id>

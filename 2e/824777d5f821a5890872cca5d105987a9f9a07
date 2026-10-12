@@ -1,0 +1,27 @@
+apps/beacon/index.ts
+  s_a5c71b782bf7e7::t_c85fae628f7237 6
+  s_a5c71b782bf7e7::t_5a09deb942d0b6 13
+apps/chirp/index.ts
+  s_a5c71b782bf7e7::t_c85fae628f7237 8,85-87
+sdk/system/windows/internal/window-actions.ts
+  s_a5c71b782bf7e7::t_c85fae628f7237 167-168
+  s_a5c71b782bf7e7::t_4070b3e451c195 165-166
+apps/wire/index.ts
+  s_a5c71b782bf7e7::t_c85fae628f7237 17,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e824777d5f821a5890872cca5d105987a9f9a07",
+  "prompts": {},
+  "sessions": {
+    "s_a5c71b782bf7e7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13054-4c08-77d1-9361-c707383c0250",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

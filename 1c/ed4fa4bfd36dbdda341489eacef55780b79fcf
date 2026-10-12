@@ -1,0 +1,19 @@
+blog/2026-10-12-when-idle-peers-filled-the-browser.md
+  s_7b7eae92a4e0c4::t_0df58b2a613551 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ced4fa4bfd36dbdda341489eacef55780b79fcf",
+  "prompts": {},
+  "sessions": {
+    "s_7b7eae92a4e0c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12db0-cee4-73c0-99c9-53b381b9e470",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

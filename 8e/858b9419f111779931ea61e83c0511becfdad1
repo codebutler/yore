@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/code-editor.ts
+  s_3feb653cf05b85::t_3e82f49b293719 63,1086,1102-1110,1112-1113,1120
+  s_3feb653cf05b85::t_db1adab02e7c95 1111
+  s_3feb653cf05b85::t_ec22dda07d6792 826,1319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e858b9419f111779931ea61e83c0511becfdad1",
+  "prompts": {},
+  "sessions": {
+    "s_3feb653cf05b85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1303e-d705-7ee2-b242-6a7127bfed90",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

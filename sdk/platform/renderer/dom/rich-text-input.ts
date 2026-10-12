@@ -21,6 +21,7 @@ import type {
 export class RichTextInputReceiver {
   readonly #input: HTMLTextAreaElement;
   readonly #layer: HTMLDivElement;
+  readonly #canvasCaret: HTMLSpanElement | null;
   readonly #outsideCanvasHost: boolean;
   readonly #listeners = new AbortController();
   readonly #retired = new Error("Rich text input is retired");
@@ -106,8 +107,24 @@ export class RichTextInputReceiver {
     Object.assign(layer.style, {
       position: this.#outsideCanvasHost ? "fixed" : "absolute",
       pointerEvents: "none",
+      zIndex: this.#outsideCanvasHost ? "2147483647" : "auto",
     });
     layer.append(input);
+    // The hosted window canvas can cover a body-mounted receiver. Draw the
+    // caret in the same top-level layer instead of relying on the textarea's
+    // native caret, which may also be clipped by its 1px input box.
+    const canvasCaret = this.#outsideCanvasHost ? host.ownerDocument.createElement("span") : null;
+    this.#canvasCaret = canvasCaret;
+    if (canvasCaret) {
+      canvasCaret.setAttribute("aria-hidden", "true");
+      Object.assign(canvasCaret.style, {
+        position: "absolute",
+        width: "1px",
+        display: "none",
+        pointerEvents: "none",
+      });
+      layer.append(canvasCaret);
+    }
     if (this.#outsideCanvasHost) host.ownerDocument.body.append(layer);
     else host.append(layer);
     const options = { signal: this.#listeners.signal };
@@ -299,6 +316,7 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "blur",
       () => {
+        if (this.#canvasCaret) this.#canvasCaret.style.display = "none";
         richTextDebug("receiver:blur", {
           active: richTextActiveElement(host.ownerDocument),
           connected: input.isConnected,
@@ -405,6 +423,7 @@ export class RichTextInputReceiver {
     const bounds = this.#caretBounds(range);
     if (!bounds.height) {
       this.#input.style.caretColor = "transparent";
+      if (this.#canvasCaret) this.#canvasCaret.style.display = "none";
       return;
     }
     const toLocal = projectiveCoordinates(
@@ -489,8 +508,26 @@ export class RichTextInputReceiver {
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       lineHeight: `${bottom.y - top.y}px`,
-      caretColor: collapsed && !outside ? style.color : "transparent",
+      caretColor: this.#outsideCanvasHost
+        ? "transparent"
+        : collapsed && !outside
+          ? style.color
+          : "transparent",
     });
+    if (this.#canvasCaret) {
+      const visibleTop = Math.max(bounds.top, viewportBounds!.top);
+      const visibleBottom = Math.min(bounds.bottom, viewportBounds!.bottom);
+      Object.assign(this.#canvasCaret.style, {
+        left: `${screenX}px`,
+        top: `${visibleTop}px`,
+        height: `${Math.max(0, visibleBottom - visibleTop)}px`,
+        backgroundColor: style.color,
+        display:
+          collapsed && !outside && visibleBottom > visibleTop && this.#input.matches(":focus")
+            ? "block"
+            : "none",
+      });
+    }
   }
 
   #caretBounds(range: Range): DOMRect {

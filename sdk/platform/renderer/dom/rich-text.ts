@@ -349,7 +349,10 @@ export class RichTextSurface {
             throw new Error("Rich navigation requires the current presentation");
           const projection = this.sharedView.projection;
           const editable = this.editor.getAttribute("contenteditable");
-          const focused = this.root.activeElement;
+          // Canvas mode mounts the OS receiver in document.body, outside this
+          // shadow root. Selection.modify may move focus to the projection;
+          // restore whichever element owned it before navigation.
+          const focused = this.root.activeElement ?? this.editor.ownerDocument.activeElement;
           try {
             // Chromium's scoped Selection has no endpoints for the inert
             // projection. Enable its selection geometry only for this single

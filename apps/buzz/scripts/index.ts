@@ -25,6 +25,7 @@ import {
   resetForReload,
   disposeConsole,
   showConsole,
+  setScriptVMs,
 } from "./console.ts";
 import { SEED_SCRIPTS } from "./seed.ts";
 import { parseAlias } from "./parse-alias.ts";
@@ -117,6 +118,7 @@ export function dispose() {
     }
   }
   scripts.clear();
+  setScriptVMs(scripts);
   disposeConsole();
   resetForReload();
   initialized = false;
@@ -132,6 +134,7 @@ export async function reload() {
     }
   }
   scripts.clear();
+  setScriptVMs(scripts);
   resetForReload();
   try {
     await scan();
@@ -174,6 +177,7 @@ async function scan() {
       const source = await blob.text();
       const inst = await loadScript(entry.name, source, requestAttentionForChannel);
       scripts.set(entry.name, inst);
+      setScriptVMs(scripts);
       noteLoaded();
       consoleAppend(entry.name, "(loaded)");
     } catch (e) {

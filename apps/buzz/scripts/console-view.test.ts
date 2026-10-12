@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { Select, Window } from "../../../sdk/gui/toolkit.ts";
 import { buildConsoleView } from "./console-view.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
@@ -14,34 +14,44 @@ function descendants(root: WidgetNode): WidgetNode[] {
   return [root, ...root.childNodes.flatMap(descendants)];
 }
 
-test("Buzz Console retains backlog lines, status, scrolling, clearing, and disposal", () => {
+test("Buzz Console selects a script VM and submits Wren from the shared prompt", async () => {
   const renderer = new RecordingRenderer();
-  const view = buildConsoleView(recordingWindow(renderer));
-  const log = descendants(view.root).find(
-    (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
+  const submitted: string[] = [];
+  const selected: string[] = [];
+  const view = buildConsoleView(
+    recordingWindow(renderer),
+    (line) => submitted.push(line),
+    (name) => selected.push(name),
   );
-
-  expect(log).toBeDefined();
-  expect(log?.state.paint.typography).toMatchObject({ family: "mono", preWrap: true, size: 14 });
-  view.append("[10:00:00] [greeter] hello", false);
-  view.append("[10:00:01] [weather] ERROR: offline", true);
+  view.setScripts(["greet.wren", "dice.wren"], "greet.wren");
+  view.append("[10:00:00] [greeter] hello", "stdout");
+  view.append("[10:00:01] [weather] ERROR: offline", "error");
   view.setStats("2 scripts loaded · 1 error");
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(log?.childNodes.map((node) => node.state.content.text)).toEqual([
-    "[10:00:00] [greeter] hello\n",
-    "[10:00:01] [weather] ERROR: offline\n",
+  const nodes = descendants(view.root);
+  const select = nodes.find((node): node is Select => node instanceof Select);
+  const editor = nodes.find((node) => node.kind === "code-editor");
+  expect(select?.getEntries().map((entry) => "label" in entry && entry.label)).toEqual([
+    "greet.wren",
+    "dice.wren",
   ]);
-  expect(log?.childNodes[1].state.paint.foreground).toMatchObject({ token: "danger" });
+  expect(nodes.map((node) => node.state.content.text)).toContain("[10:00:00] [greeter] hello");
+  expect(nodes.map((node) => node.state.content.text)).toContain(
+    "[10:00:01] [weather] ERROR: offline",
+  );
+  renderer.emit({ type: "change", id: select!.id, value: "dice.wren", checked: null });
+  renderer.emit({ type: "code-editor-submit", id: editor!.id, document: "2 + 2" });
+  expect(selected).toEqual(["dice.wren"]);
+  expect(submitted).toEqual(["2 + 2"]);
   expect(
     descendants(view.root).some((node) => node.state.content.text === "2 scripts loaded · 1 error"),
   ).toBe(true);
-  expect(renderer.commands).toEqual([
-    { type: "scroll-to", id: log?.id, left: 0, top: Number.MAX_SAFE_INTEGER },
-    { type: "scroll-to", id: log?.id, left: 0, top: Number.MAX_SAFE_INTEGER },
-  ]);
-
   view.clear();
-  expect(log?.childNodes).toHaveLength(0);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(descendants(view.root).map((node) => node.state.content.text)).not.toContain(
+    "[10:00:00] [greeter] hello",
+  );
   view.dispose();
   view.dispose();
   // A view is one content generation of its window: dispose empties the window

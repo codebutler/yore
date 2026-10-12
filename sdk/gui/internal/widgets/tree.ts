@@ -214,7 +214,7 @@ class TreeRow extends Box {
     this.#node = node;
     this.flexRow()
       .gap(4)
-      .padY(1)
+      .padY(3)
       .padR(4)
       .cursor("pointer")
       .hover(new Style().background(accentColor(0.08)))
@@ -271,7 +271,7 @@ class TreeRow extends Box {
       .opacity(node.muted ? 0.45 : 1);
     this.#label
       .text(node.label || "")
-      .weight(branch ? 600 : 400)
+      .weight(400)
       .opacity(node.muted ? 0.55 : 1);
     this.#count
       .text(node.count === undefined ? "" : `(${node.count})`)
@@ -473,7 +473,7 @@ export class Tree extends Widget {
     this.scroll()
       .thinScrollbar()
       .uiFont()
-      .size(14)
+      .size(16)
       .noSelect()
       .semantics({ role: "tree", focusable: true })
       // One Tab stop for the whole tree; arrows move the selection inside it.

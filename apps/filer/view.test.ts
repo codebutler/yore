@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { buildFilerView } from "./view.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
@@ -37,16 +39,21 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
     onTreeToggle() {},
     onTreeContext() {},
     initialPath: "/Home",
+    tabs: signal([]),
+    activeTab: signal(null),
+    onNewTab() {},
+    onCloseTab() {},
+    preview: new Box(),
   });
 
   expect(renderer.mounts).toHaveLength(1);
   expect(view.root.lifecycle).toBe("mounted");
   expect(view.pathBarBox.parent).not.toBeNull();
-  expect(view.bodyHost.parent).not.toBeNull();
+  expect(view.documents.parent).not.toBeNull();
 
   const nodes = descendants(view.root);
   expect(nodes).toContain(view.pathBarBox);
-  expect(nodes).toContain(view.bodyHost);
+  expect(nodes).toContain(view.documents);
   expect(nodes.some((node) => node.state.semantics.role === "separator")).toBe(true);
   expect(view.tree.parent?.state.layout.padding).toBeUndefined();
 
@@ -59,4 +66,27 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
   // and leaves the frame mounted for the next generation (see mountView).
   expect(view.root.lifecycle).toBe("mounted");
   expect(view.root.childNodes).toHaveLength(0);
+});
+
+test("Filer keeps composed folder glyphs in its tree", () => {
+  const renderer = new RecordingRenderer();
+  const view = buildFilerView(recordingWindow(renderer), {
+    treeRoots: () => [
+      { id: "/Home", label: "Home", glyph: { base: "px-folder", inside: "px-home" } },
+    ],
+    treeExpanded: () => new Set(),
+    onTreeSelect() {},
+    onTreeToggle() {},
+    onTreeContext() {},
+    initialPath: "/Home",
+    tabs: signal([]),
+    activeTab: signal(null),
+    onNewTab() {},
+    onCloseTab() {},
+    preview: new Box(),
+  });
+
+  const icon = view.tree.childNodes[0]?.childNodes[1];
+  expect(icon?.state.content.glyph?.spec).toEqual({ base: "px-folder", inside: "px-home" });
+  view.dispose();
 });

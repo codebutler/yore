@@ -47,9 +47,6 @@
   border: 1px solid rgb(var(--c-accent) / 0.5);
 }
 .boot-readout-bar span.on { background: rgb(var(--c-accent) / 0.85); }
-/* VT323, not Bitcount Single Ink: Bitcount is a colour font and paints its
-   own palette (pink) instead of the accent. */
-.boot-readout-pct { font-size: 32px; line-height: 1; height: 1em; letter-spacing: 0.1em; }
 .boot-readout-label { letter-spacing: 0.05em; font-size: 18px; min-height: 1em; opacity: 0.85; }
 .boot-readout-ticks {
   position: absolute;

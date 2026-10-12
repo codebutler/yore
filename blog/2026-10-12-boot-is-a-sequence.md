@@ -37,13 +37,13 @@ items in name order. The status names the item being opened. Network connection
 and remembered folder remounts remain background work; internet availability
 should not decide whether someone can use their local desktop.
 
-The percentages are milestones, not a time estimate. They advance when startup
+The bar tracks milestones, not a time estimate. It advances when startup
 moves to the next piece of work, with no simulated crawl or minimum display
 duration. Login pauses the readout. Font readiness releases windows on a frame
 instead of adding half a second, and the final fading curtain stops intercepting
 pointer input as soon as the desktop is handed over.
 
-![Boot progress while preparing local files and settings](./assets/boot-is-a-sequence/progress.png)
+![Boot progress with a shared segmented bar and status label](./assets/boot-is-a-sequence/progress.png)
 
 Verification covered a fresh identity, the welcome Startup folder, a returning
 identity, and the forced-login flag used after Log Off. The first desktop still

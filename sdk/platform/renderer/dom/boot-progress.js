@@ -22,7 +22,6 @@ function createReadout(host) {
     bar.append(segment);
     return segment;
   });
-  const pct = div("boot-readout-pct");
   const label = div("boot-readout-label");
   label.setAttribute("role", "status");
   root.append(
@@ -30,11 +29,10 @@ function createReadout(host) {
     div("boot-readout-ticks right"),
     div("boot-readout-title", "YoreOS"),
     bar,
-    pct,
     label,
   );
   host.append(root);
-  const readout = { root, bar, segments, pct, label };
+  const readout = { root, bar, segments, label };
   readouts.set(host, readout);
   return readout;
 }
@@ -51,9 +49,6 @@ export function updateBootReadout(host, progress) {
   readout.segments.forEach((segment, index) =>
     segment.classList.toggle("on", !indeterminate && index < Math.round(fraction * SEGMENTS)),
   );
-  // Reserve the percentage row in both modes so the title, bar and label stay put.
-  readout.pct.textContent = indeterminate ? "\u00a0" : `${Math.round(fraction * 100)}%`;
-  readout.pct.setAttribute("aria-hidden", String(indeterminate));
   readout.label.textContent = progress.label;
 }
 

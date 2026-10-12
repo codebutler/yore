@@ -11,7 +11,7 @@ loading duration. Login pauses progress rather than pretending to load.
    Fonts, shell styles, and the legacy MIDI/Matter scripts load with the page.
 2. `boot.js` mounts `renderer/dom/boot-progress.js`, a JavaScript-only screen
    that works before TypeScript transpilation is available. Both loading modes
-   use the same segmented readout, with a reserved percentage row; adoption
+   use the same segmented readout without percentage text; adoption
    preserves the existing elements so the layout does not jump.
 3. Production registers `sw.js` and waits for control. The worker transpiles
    TypeScript and supplies isolation headers. A first visit to a host without

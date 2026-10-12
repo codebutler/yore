@@ -50,7 +50,10 @@ export interface DesktopBoot {
   dispose(): Promise<void>;
 }
 
-export async function startDesktop(options: DesktopBootOptions): Promise<DesktopBoot> {
+export async function startDesktop(
+  options: DesktopBootOptions,
+  progress: (label: string, fraction: number) => void = () => {},
+): Promise<DesktopBoot> {
   const stops: Array<() => void | Promise<void>> = [];
   let active = true;
   let virtualNetwork: typeof VirtualNetwork | null = null;
@@ -124,7 +127,12 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
 
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
+    progress("Preparing your files and settings…", 0.35);
     await seedSystemDefaults(options.environment.services.assets);
+
+    // Resolve user-created applications before desktop and Quick Launch aliases.
+    progress("Discovering applications…", 0.5);
+    await startAppProviders();
 
     // Register the shared layered surface styles before taskbar and desktop
     // startup can create body-mounted toolkit surfaces. The renderer owns this
@@ -132,6 +140,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
 
     // Taskbar must mount before eager apps can register their tray
     // icon during boot.
+    progress("Building the desktop…", 0.55);
     const desktopSession = createDesktopShell(options);
     own(desktopSession.dispose);
 
@@ -175,25 +184,6 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // indicator — no pre-registering
     // from the system.
 
-    // Start the app providers — Wren droplets and made apps
-    // (/Home/Library/Scripts/Droplets/) — BEFORE the Startup folder runs, so
-    // a Startup alias to a droplet resolves like any other app.
-    await startAppProviders();
-
-    // Boot-time autostart: open every entry in /Home/Library/Startup via
-    // the standard file-opener. Empty on a fresh install. Replaces the
-    // per-app `eager: true` boot hook — apps no longer self-register at
-    // boot; whatever the user drops in Startup gets launched.
-    // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
-    // must pass that unless they are explicitly testing the welcome chrome.
-    await runStartupItems();
-
-    // Now that every startup item has had a chance to register its tray
-    // icon, drop the bootstrapping flag so subsequent add/remove animates.
-    // Doing this before the await above was racing the async launches —
-    // late registrations slid in.
-    desktopSession.finishBootstrap();
-
     own(initWindows());
     own(await initDesktop());
     // Desktop icons may change the desktop's box (the DOM hosts re-pin).
@@ -216,6 +206,14 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     installScriptingBridges();
     own(_uninstallScriptingBridges);
     own(installAwareness());
+
+    // Startup applications can now rely on a complete desktop and services.
+    progress("Preparing Quick Launch…", 0.75);
+    await desktopSession.quickLaunch.ready();
+    progress("Opening startup items…", 0.85);
+    await runStartupItems((name) => progress(`Opening ${name}…`, 0.85));
+    desktopSession.finishBootstrap();
+    progress("Finishing the desktop…", 0.95);
 
     return { dispose };
   } catch (error) {

@@ -37,6 +37,8 @@ import {
   userControlIcon,
   type FormPropKey,
   setProp,
+  setMobileOverride,
+  withMobileOverrides,
   setTabIndex,
   setFormHandler,
   setHandler,
@@ -74,6 +76,41 @@ import {
   parseSlots,
   parseRaises,
 } from "../../sdk/wren/runtime/surface-model.ts";
+
+export const MOBILE_PROPERTY_PREFIX = "mobile:";
+export const mobilePropertyKey = (key: string): string => `${MOBILE_PROPERTY_PREFIX}${key}`;
+export const basePropertyKey = (key: string): string | null =>
+  key.startsWith(MOBILE_PROPERTY_PREFIX) ? key.slice(MOBILE_PROPERTY_PREFIX.length) : null;
+
+/** Identity, event wiring and bound values are shared by both layouts. */
+export function canOverrideOnMobile(spec: PropSpec): boolean {
+  return (
+    spec.kind !== "readonly" &&
+    spec.kind !== "formula" &&
+    spec.key !== "name" &&
+    spec.key !== "tabIndex" &&
+    !["icon", "exposed", "slots", "raises"].includes(spec.key) &&
+    eventOfKey(spec.key) === null
+  );
+}
+
+export function mobileKeysFor(doc: FormDoc, ids: readonly string[]): ReadonlySet<string> {
+  const controls = selectedControls(doc, ids);
+  if (controls.length > 1) return new Set();
+  const values = controls[0]?.mobile ?? (!controls.length ? doc.form.mobile : undefined) ?? {};
+  const keys = new Set(Object.keys(values));
+  if (keys.has("widthSizing")) keys.add("width");
+  if (keys.has("heightSizing")) keys.add("height");
+  return keys;
+}
+
+function hasMobileRowKey(keys: ReadonlySet<string>, key: string): boolean {
+  return (
+    keys.has(key) ||
+    (key === "widthSizing" && keys.has("width")) ||
+    (key === "heightSizing" && keys.has("height"))
+  );
+}
 
 /** The form's own rows: what the designer stores about a form (FormSpec) —
  *  its toolkit Form's title, content size and background, the frame switches
@@ -519,9 +556,10 @@ export function applyTrayEdit(
 /** Changes exactly when `sectionsFor` would produce a different list. */
 export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
+  const mobile = [...mobileKeysFor(doc, ids)].sort().join(",");
   // The form's window switches decide which of its rows are read-only.
   if (!controls.length)
-    return `form|${doc.form.titlebar}|${doc.form.resizable}|${handlerChoices(doc).join(",")}`;
+    return `form|${doc.form.titlebar}|${doc.form.resizable}|${handlerChoices(doc).join(",")}${mobile ? `|${mobile}` : ""}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -530,7 +568,7 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
     .map((c) => (isFlowed(doc, c.id) ? "f" : "p"))
     .sort()
     .join("");
-  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}`;
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}${mobile ? `|${mobile}` : ""}`;
 }
 
 function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
@@ -594,7 +632,10 @@ function byLabel(a: PropSpec, b: PropSpec): number {
 }
 
 /** One flush alphabetical list (VB6's default view), `(Name)` pinned first. */
-export function sectionsFor(specs: readonly PropSpec[]): PropertySection[] {
+export function sectionsFor(
+  specs: readonly PropSpec[],
+  mobileKeys: ReadonlySet<string> = new Set(),
+): PropertySection[] {
   const keys = new Set(specs.map((s) => s.key));
   const grid = (spec: PropSpec) => gridSpec(spec, keys);
   const props = specs.filter(
@@ -605,7 +646,31 @@ export function sectionsFor(specs: readonly PropSpec[]): PropertySection[] {
   );
   const events = specs.filter((s) => eventOfKey(s.key) !== null);
   return [
-    { id: "all", specs: [...props].sort(byLabel).map(grid) },
+    {
+      id: "all",
+      specs: [...props].sort(byLabel).flatMap((spec) => {
+        const base = grid(spec);
+        if (!mobileKeys.has(spec.key) || !canOverrideOnMobile(spec)) return [base];
+        const child: GridSpec =
+          base.kind === "size"
+            ? {
+                ...base,
+                key: mobilePropertyKey(spec.key),
+                modeKey: mobilePropertyKey(base.modeKey),
+                label: "Mobile",
+                ariaLabel: `Mobile ${spec.label}`,
+                indent: true,
+              }
+            : {
+                ...base,
+                key: mobilePropertyKey(spec.key),
+                label: "Mobile",
+                ariaLabel: `Mobile ${spec.label}`,
+                indent: true,
+              };
+        return [base, child];
+      }),
+    },
     // Below the properties, in the registry's order (the default event first).
     ...(events.length ? [{ id: "events", label: "Events", specs: events.map(grid) }] : []),
   ];
@@ -668,6 +733,15 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   }
 }
 
+/** The grid shows fonts as an editor record; the project stores a Font value. */
+export function storedMobileValue(
+  doc: FormDoc,
+  control: ControlSpec | null,
+  key: string,
+): PropValue {
+  return key === "font" && control ? (control.props.font ?? null) : readProp(doc, control, key);
+}
+
 /** Where the designer laid a control out, when its layout decides its size
  *  (Hug, Fill): the Width/Height rows show that, not the stored number. */
 export type LaidOut = (id: string) => { readonly width: number; readonly height: number } | null;
@@ -700,8 +774,8 @@ export function valuesFor(
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
   // A control whose type is not the Toolbox's (a UserControl, F15) keeps
   // only the values set on it: a row it has none for reads its default.
-  const read = (target: ControlSpec | null, key: string): PropValue => {
-    const value = readProp(doc, target, key);
+  const read = (target: ControlSpec | null, key: string, source = doc): PropValue => {
+    const value = readProp(source, target, key);
     if (value !== null || !target || builtinControlType(target.type) || !types.has(target.type))
       return value;
     return types.type(target.type).defaultProps(target.name)[key] ?? null;
@@ -716,6 +790,16 @@ export function valuesFor(
           : "False"
         : toGridValue(first);
     if (targets.slice(1).some((t) => read(t, spec.key) !== first)) mixed.push(spec.key);
+  }
+  const mobileKeys = mobileKeysFor(doc, ids);
+  if (mobileKeys.size) {
+    const mobileDoc = withMobileOverrides(doc);
+    const target = controls[0] ? (controlById(mobileDoc, controls[0].id) ?? null) : null;
+    for (const spec of specs) {
+      if (!canOverrideOnMobile(spec)) continue;
+      if (!hasMobileRowKey(mobileKeys, spec.key)) continue;
+      values[mobilePropertyKey(spec.key)] = toGridValue(read(target, spec.key, mobileDoc));
+    }
   }
   return { values, mixed };
 }
@@ -735,6 +819,7 @@ export function defaultsFor(
 ): GridValues {
   const specs = specsFor(types, doc, ids);
   const control = selectedControls(doc, ids)[0];
+  const mobileKeys = mobileKeysFor(doc, ids);
   const out: Record<string, GridValue> = {};
   if (!control) {
     // A blank form's settings, keeping this form's name (its Text starts
@@ -746,6 +831,9 @@ export function defaultsFor(
     };
     for (const spec of specs)
       if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
+    for (const spec of specs)
+      if (hasMobileRowKey(mobileKeys, spec.key))
+        out[mobilePropertyKey(spec.key)] = toGridValue(readProp(doc, null, spec.key));
     return out;
   }
   const kind = types.type(control.type);
@@ -759,6 +847,9 @@ export function defaultsFor(
   };
   for (const spec of specs)
     if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(doc, fresh, spec.key));
+  for (const spec of specs)
+    if (hasMobileRowKey(mobileKeys, spec.key))
+      out[mobilePropertyKey(spec.key)] = toGridValue(readProp(doc, control, spec.key));
   return out;
 }
 
@@ -822,6 +913,39 @@ export function applyPropertyEdit(
   elsewhere?: ProjectNames,
   laidOut?: LaidOut,
 ): FormDoc {
+  const mobileKey = basePropertyKey(key);
+  if (mobileKey !== null) {
+    const spec = specsFor(types, doc, ids).find((candidate) => candidate.key === mobileKey);
+    if (!spec || !canOverrideOnMobile(spec) || selectedControls(doc, ids).length > 1) return doc;
+    const effective = withMobileOverrides(doc);
+    const edited = applyPropertyEdit(
+      types,
+      effective,
+      ids,
+      mobileKey,
+      value,
+      phase,
+      reserved,
+      elsewhere,
+      laidOut,
+    );
+    const id = selectedControls(doc, ids)[0]?.id ?? null;
+    const control = id === null ? null : (controlById(edited, id) ?? null);
+    let out = setMobileOverride(doc, id, mobileKey, storedMobileValue(edited, control, mobileKey));
+    if (spec.exclusive && id !== null)
+      for (const peer of edited.controls) {
+        if (peer.id === id) continue;
+        const before = controlById(effective, peer.id)!;
+        if (readProp(effective, before, mobileKey) !== readProp(edited, peer, mobileKey))
+          out = setMobileOverride(
+            out,
+            peer.id,
+            mobileKey,
+            storedMobileValue(edited, peer, mobileKey),
+          );
+      }
+    return out;
+  }
   const specs = specsFor(types, doc, ids);
   const spec = specs.find((p) => p.key === key);
   if (!spec) return doc;

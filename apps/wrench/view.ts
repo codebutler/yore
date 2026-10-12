@@ -149,7 +149,13 @@ import {
   type WrenchDesignItem,
   type WrenchStore,
 } from "./store.ts";
-import { NEW_HANDLER, eventOfKey, specsFor } from "./props.ts";
+import {
+  NEW_HANDLER,
+  basePropertyKey,
+  canOverrideOnMobile,
+  eventOfKey,
+  specsFor,
+} from "./props.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -1188,23 +1194,41 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindBound(store.bound)
     .onEditFormula((request) => openFormulaPopover(request))
     .onRowContext((key, x, y) => {
-      if (store.readOnly.get() || store.running.get() || store.selected.get().length !== 1) return;
-      const spec = store.sections
-        .get()
-        .flatMap((section) => section.specs ?? [])
-        .find((candidate) => candidate.key === key);
-      if (!spec || spec.kind === "readonly" || key === "name" || eventOfKey(key) !== null) return;
-      const bound = store.bound.get().some((binding) => binding.key === key);
-      openContextMenu(
-        x,
-        y,
-        new Menu().add(
+      if (
+        store.readOnly.get() ||
+        store.running.get() ||
+        store.selected.get().length > 1 ||
+        store.selectedTray.get() !== null
+      )
+        return;
+      const mobileRow = basePropertyKey(key);
+      const baseKey = mobileRow ?? key;
+      const spec = specsFor(
+        types.get(),
+        store.doc.get(),
+        store.selected.get().map((c) => c.id),
+      ).find((candidate) => candidate.key === baseKey);
+      if (!spec || spec.kind === "readonly" || baseKey === "name" || eventOfKey(baseKey) !== null)
+        return;
+      const bound = store.bound.get().some((binding) => binding.key === baseKey);
+      const items: Menu[] = [];
+      if (!mobileRow && store.selected.get().length === 1)
+        items.push(
           new Menu(bound ? "Edit Expression…" : "Set Expression…")
             .icon("script")
-            .onClick(() => grid.editFormula(key, undefined, true)),
-        ),
-        environment(),
-      );
+            .onClick(() => grid.editFormula(baseKey, undefined, true)),
+        );
+      if (canOverrideOnMobile(spec) && !bound) {
+        const enabled = store.hasMobileOverride(baseKey);
+        items.push(
+          new Menu(enabled ? "Remove Mobile Override" : "Add Mobile Override").onClick(() => {
+            const message = store.setMobileOverride(baseKey, !enabled);
+            if (message) opts.onRejected(message);
+          }),
+        );
+      }
+      if (!items.length) return;
+      openContextMenu(x, y, new Menu().replaceItems(items), environment());
     })
     .bindSelectedKey(store.propertyKey)
     .onSelect((key) => store.propertyKey.set(key))

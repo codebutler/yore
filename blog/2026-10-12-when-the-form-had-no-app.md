@@ -50,3 +50,21 @@ This was a useful reminder that a successful first launch does not prove an
 app's lifecycle. A conversion needs checks for formatting, mobile layout,
 window ownership, and returning to an already running app. The full local
 suite passed after the repairs: 10,552 tests, no failures.
+
+## A value below the value
+
+The next question was how to put phone layouts into the form designer itself.
+Its Row and Column containers already use flex layout, but the Properties
+panel had one value per property. A second form would duplicate every control
+and handler. The smaller change was a sparse `mobile:` map on each form and
+control. Right-clicking a property adds an indented Mobile row, copied from
+the desktop value; editing it leaves the desktop row alone. Removing it makes
+the phone inherit the base value again. The running form applies the map when
+the desktop is in mobile mode. Even a Box's `flow` and `gap` can differ on a
+phone without duplicating the Box.
+
+![Wrench Properties showing Width 480 and its indented Mobile value 390](./assets/2026-10-12-when-the-form-had-no-app/mobile-override.png)
+
+The same row editor, validation, edit previews, undo history and YAML
+serializer handle both values. The runtime resolves the sparse map before it
+builds the form's controls.

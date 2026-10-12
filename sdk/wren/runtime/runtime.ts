@@ -255,7 +255,14 @@ import {
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
-import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from "./form-model.ts";
+import {
+  withMobileOverrides,
+  type ControlSpec,
+  type FormDoc,
+  type FormSpec,
+  type MenuItemSpec,
+} from "./form-model.ts";
+import { isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
@@ -676,7 +683,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const formOfControl = new Map<string, RunForm>();
   /** A run form: a designer form, or a copy of one its class made. */
   function addRunForm(id: string, designed: FormDoc): RunForm {
-    const doc = copyDoc(designed, id);
+    const copy = copyDoc(designed, id);
+    const doc = isMobile() ? withMobileOverrides(copy) : copy;
     const f: RunForm = {
       id,
       doc,

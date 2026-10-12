@@ -120,6 +120,8 @@ import {
   reparentControls,
   setDesignFlag,
   setProp,
+  setMobileOverride as setMobileValue,
+  removeMobileOverride as removeMobileValue,
   fitHuggingBoxes,
   resizeControl,
   selectionLabel,
@@ -165,7 +167,11 @@ import {
 } from "../../sdk/wren/language/keys.ts";
 import {
   applyPropertyEdit,
+  basePropertyKey,
+  canOverrideOnMobile,
   defaultsFor,
+  mobileKeysFor,
+  storedMobileValue,
   sectionsFor,
   sectionsSignature,
   specsFor,
@@ -384,6 +390,9 @@ export interface WrenchStore {
   /** Apply one PropertyGrid edit (preview/commit/cancel). Returns the message
    *  to show when the value was rejected (the document is put back). */
   editProperty(edit: PropertyEdit): string | null;
+  /** Add or remove the selected form/control's opt-in mobile row. */
+  setMobileOverride(key: string, enabled: boolean): string | null;
+  hasMobileOverride(key: string): boolean;
   /** The row type-to-edit should land on for the current selection. */
   typeToEditKey(): string | null;
 
@@ -1124,6 +1133,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item
           ? traySpecsFor(doc.get(), item, options.recordNames?.())
           : specsFor(types(), doc.get(), ids),
+        item ? undefined : mobileKeysFor(doc.get(), ids),
       );
       sectionCache.set(key, built);
     }
@@ -1156,7 +1166,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const propertySpec = computed(() => {
     const key = propertyKey.get();
     if (key === null) return null;
-    return currentSpecs().find((p) => p.key === key) ?? null;
+    return currentSpecs().find((p) => p.key === (basePropertyKey(key) ?? key)) ?? null;
   });
   const objects = computed<readonly ObjectOption[]>(() => {
     const d = doc.get();
@@ -1516,12 +1526,41 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       commit(base, PREVIEW);
       record(
         next,
-        propertyStepName(
-          specsFor(types(), base, ids).find((p) => p.key === key),
+        `${basePropertyKey(key) === null ? "" : "Mobile "}${propertyStepName(
+          specsFor(types(), base, ids).find((p) => p.key === (basePropertyKey(key) ?? key)),
           value,
-        ),
+        )}`,
       );
       return null;
+    },
+    setMobileOverride(key, enabled) {
+      if (readOnly.get()) return "This project is read-only.";
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (trayItem()) return "Select a form or control.";
+      const ids = selectedIds.get();
+      if (ids.length > 1) return "Select one control.";
+      const baseKey = basePropertyKey(key) ?? key;
+      const spec = specsFor(types(), doc.get(), ids).find((candidate) => candidate.key === baseKey);
+      if (!spec || !canOverrideOnMobile(spec)) return "This property cannot vary on mobile.";
+      const id = ids[0] ?? null;
+      const current = doc.get();
+      if (enabled && id !== null && controlIn(current, id)?.binds?.[baseKey])
+        return "A bound property cannot have a mobile override.";
+      let next: FormDoc;
+      if (enabled) {
+        if (this.hasMobileOverride(baseKey)) return null;
+        const control = id === null ? null : (controlIn(current, id) ?? null);
+        next = setMobileValue(current, id, baseKey, storedMobileValue(current, control, baseKey));
+      } else {
+        next = removeMobileValue(current, id, baseKey);
+        if (baseKey === "width") next = removeMobileValue(next, id, "widthSizing");
+        if (baseKey === "height") next = removeMobileValue(next, id, "heightSizing");
+      }
+      if (next !== current) record(next, `${enabled ? "Add" : "Remove"} Mobile ${spec.label}`);
+      return null;
+    },
+    hasMobileOverride(key) {
+      return mobileKeysFor(doc.get(), selectedIds.get()).has(basePropertyKey(key) ?? key);
     },
     typeToEditKey() {
       return typeToEditKey(currentSpecs(), propertyKey.get());

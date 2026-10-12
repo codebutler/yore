@@ -197,6 +197,13 @@ selected control — or on the form itself when nothing is selected.
 - **Background** and **Foreground** start as **Theme**, which follows the
   desktop's light and dark palettes. Pick a colour to fix it; press **Theme**
   to go back.
+- Right-click an editable property and choose **Add Mobile Override** to put a
+  **Mobile** value directly below its desktop value. The new value starts as a
+  copy of the desktop value; edit either row independently. Right-click either
+  row and choose **Remove Mobile Override** to inherit the desktop value again.
+  The project stores only the mobile values you add, and a running form uses
+  them when the desktop is in mobile mode. Names, events and bound values are
+  shared between layouts.
 - **Font** sets the face, size, bold, italic and underline together: press
   the button at the end of the row. **Options** (ListView, Select) opens a
   box where you type one option per line. **Picture** (Image)

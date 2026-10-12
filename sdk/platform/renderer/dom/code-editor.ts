@@ -60,6 +60,7 @@ function editingDebug(phase: string, data: Record<string, unknown>): void {
 
 export class CodeEditorSurface {
   #geometryRevision = 0;
+  #projectionRetries = 0;
   readonly #inputQueue = new EditorInputQueue();
   #replayingInput = false;
   #pointerEpoch = 0;
@@ -822,6 +823,7 @@ export class CodeEditorSurface {
     if (navigation) {
       const box = this.#text.getBoundingClientRect();
       const project = this.#projection();
+      if (!project) return;
       // Measurements belong to this queued key only. A render, document edit,
       // scroll, resize or change in the presentation plane invalidates them.
       const key = JSON.stringify([
@@ -1081,7 +1083,7 @@ export class CodeEditorSurface {
       return segment ? [segment.index, segment.index + segment.segment.length] : [at];
     });
   }
-  #projection() {
+  #projection(): ((point: { x: number; y: number }) => { x: number; y: number }) | null {
     const planePoints = this.#planePoints.map(({ x, y }) => ({
       x: x ? Math.min(64, this.#viewport.clientWidth) : 0,
       y: y ? Math.min(64, this.#viewport.clientHeight) : 0,
@@ -1097,13 +1099,25 @@ export class CodeEditorSurface {
       const rect = probe.getBoundingClientRect();
       return { x: rect.left, y: rect.top };
     });
-    return projectiveCoordinates(screenPoints, planePoints);
+    // A window can retain layout dimensions while its presentation transform
+    // briefly collapses the plane. There is no inverse until it opens further.
+    try {
+      const projection = projectiveCoordinates(screenPoints, planePoints);
+      this.#projectionRetries = 0;
+      return projection;
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "Editor presentation plane is singular")
+        throw error;
+      if (this.#projectionRetries++ < 60) requestAnimationFrame(() => this.#render());
+      return null;
+    }
   }
   #columnMeasure: CanvasRenderingContext2D | null = null;
   #extraColumns(offset: number, x: number, y: number): number {
     const value = this.#view?.state.text ?? "";
     if (offset < value.length && value[offset] !== "\r" && value[offset] !== "\n") return 0;
     const project = this.#projection();
+    if (!project) return 0;
     const caret = this.#caret(offset);
     const distance = project({ x, y }).x - project({ x: caret.left, y: caret.top }).x;
     if (distance <= 0) return 0;
@@ -1302,6 +1316,7 @@ export class CodeEditorSurface {
       // will project their retained state when they become visible.
       if (!this.#viewport.offsetWidth || !this.#viewport.offsetHeight) return;
       const toLocal = this.#projection();
+      if (!toLocal) return;
       const local = (rect: DOMRect) => {
         const corners = [
           toLocal({ x: rect.left, y: rect.top }),

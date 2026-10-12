@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom/boot-progress.js
+  s_6282aae44079c8::t_42a79973d2687c 35
+docs/boot-flow.md
+  s_6282aae44079c8::t_42a79973d2687c 14
+blog/2026-10-12-boot-is-a-sequence.md
+  s_6282aae44079c8::t_0a93c3152b3d2d 40,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db8ac0f497be46437e4595390ac857c9e6f20f99",
+  "prompts": {},
+  "sessions": {
+    "s_6282aae44079c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13034-5d98-76a3-b53a-e00ab40bc763",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

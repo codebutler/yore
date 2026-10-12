@@ -1,0 +1,32 @@
+apps/wrench/view.ts
+  s_f7ac621bb720c8::t_3cddf5dfd41ae6 341,4742,4991
+  s_f7ac621bb720c8::t_efa18f5171b6ce 462-467,573
+  s_f7ac621bb720c8::t_e1f55d18125d3e 281-282,568-572,574-581,588,948,954,4738-4741,4743-4746
+apps/wrench/view.test.ts
+  s_f7ac621bb720c8::t_51c4a8870f21ff 679-685
+  s_f7ac621bb720c8::t_7d1579981ae243 70-71,668-678,686-699,703-708
+  s_f7ac621bb720c8::t_d296e8aab07622 700-702
+  s_f7ac621bb720c8::t_26cabb8e37f47c 709-711
+apps/wrench/help.md
+  s_f7ac621bb720c8::t_1ff2df91eed53b 1694-1695
+apps/wrench/index.ts
+  s_f7ac621bb720c8::t_5f8984de3f8a1a 353,365,842,857,1636-1644,1916,1922,2056-2057
+  s_f7ac621bb720c8::t_c8cec3c5637249 1908
+  s_f7ac621bb720c8::t_70a9d771ed2714 839,841,843,1660,1682-1691,1693-1694
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c18acbf00cca990f43dfe11f9d376b26b1342c2b",
+  "prompts": {},
+  "sessions": {
+    "s_f7ac621bb720c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12ff7-5fcc-7130-823c-7962f96287f3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

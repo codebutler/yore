@@ -59,7 +59,7 @@ export function listedApps(apps: AppsMapLike): AppRow[] {
     .sort(byLabel);
 }
 
-// Apps that declare a `help` page (string path or inline markdown), sorted
+// Apps that declare a `help` page (Markdown path or Wrench project URL), sorted
 // by label. The Help app's "Applications" section is built from this.
 export function appsWithHelp(apps: AppsMapLike): AppRow[] {
   return listedApps(apps).filter((a) => typeof a.help === "string" && a.help.length > 0);

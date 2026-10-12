@@ -27,6 +27,7 @@ import {
   Box,
   Button,
   CodeEditor,
+  MarkdownView,
   Console,
   Notice,
   ShareStatus,
@@ -41,6 +42,7 @@ import {
   SearchField,
   Select,
   Spacer,
+  SplitView,
   Canvas,
   StatusBar,
   Toolbar,
@@ -3713,7 +3715,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       let previous: string | undefined;
       effect(() => {
         const doc = project.project.get();
-        const encoded = doc.resources?.find((resource) => resource.name === name)?.base64;
+        const resource = doc.resources?.find((entry) => entry.name === name);
+        const encoded = resource?.base64 ?? resource?.text;
         if (encoded === previous) return;
         previous = encoded;
         try {
@@ -3747,18 +3750,43 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const bytes = projectResource(project.project.get(), name)?.length ?? 0;
     if (value === null)
       return new EmptyState(`${name} · ${bytes.toLocaleString()} bytes · Binary resource`);
+    const isMarkdown = name.toLowerCase().endsWith(".md");
+    const preview = isMarkdown ? new MarkdownView().markdown(value) : null;
     const editor = new CodeEditor()
-      .language(name.toLowerCase().endsWith(".json") ? "json" : null)
+      .language(isMarkdown ? "markdown" : name.toLowerCase().endsWith(".json") ? "json" : null)
       .lineNumbers()
+      .lineWrap(isMarkdown)
       .doc(value)
       .grow()
       .minH(0)
       .onChange((text) => {
         const refused = project.setResource(name, new TextEncoder().encode(text));
         if (refused) opts.onRejected(refused);
+        else preview?.markdown(text);
       });
     effect(() => editor.readOnly(project.running.get() || project.readOnly.get()));
-    return editor;
+    if (!preview) return editor;
+    const sourcePane = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .children([new Text("Markdown").p(6), editor]);
+    const previewPane = new Box()
+      .flexCol()
+      .grow()
+      .minW(0)
+      .minH(0)
+      .children([
+        new Text("Preview").p(6),
+        new Box().grow().minH(0).scrollY().background(bgWindow()).child(preview),
+      ]);
+    return new SplitView(sourcePane, previewPane, {
+      mode: "ratio",
+      persistKey: "wrench.markdown-resource.split",
+      min: 0.2,
+      max: 0.8,
+      defaultRatio: 0.5,
+    });
   }
 
   // One DocumentLayoutTab object per tab id, so a strip retains its rows — in
@@ -4265,6 +4293,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function openResource(name: string): void {
     project.openResource(name);
   }
+  function openHelpDocument(): void {
+    if (!project.project.get().resources?.some((resource) => resource.name === "Help.md")) {
+      const title = project.project.get().project.name || "Help";
+      const refused = project.addResource("Help.md", new TextEncoder().encode(`# ${title}\n\n`));
+      if (refused) {
+        opts.onRejected(refused);
+        return;
+      }
+    }
+    openResource("Help.md");
+  }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
     const message = form
@@ -4452,6 +4491,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .icon("file-text")
                 .enabled(!locked.get())
                 .onClick(() => cx.dispatch("add-resource")),
+              new Menu("Help Document")
+                .icon("book")
+                .enabled(!locked.get())
+                .onClick(openHelpDocument),
             ]),
           )
           .bindEnabled(computed(() => !locked.get())),

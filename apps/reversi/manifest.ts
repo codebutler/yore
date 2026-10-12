@@ -8,6 +8,5 @@ export const manifest: BuiltInAppManifest = {
   icon: "px-target",
   description: "Reversi (Othello) board game.",
   keywords: ["reversi", "othello", "board game", "strategy", "game"],
-  help: "apps/reversi/help.md",
   wrench: new URL("../wrench/samples/reversi.wrench", import.meta.url).href,
 };

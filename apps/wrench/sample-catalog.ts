@@ -121,13 +121,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "alarm-clock",
   },
   {
-    file: "reaction-test.wrench",
-    category: "games",
-    title: "Reaction Test",
-    description: "Wait for green, then click or press Space as fast as you can.",
-    icon: "target",
-  },
-  {
     file: "countdown.wrench",
     category: "apps",
     title: "Countdown",

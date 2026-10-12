@@ -8,7 +8,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-ghost",
-  help: "apps/chomp/help.md",
   wrench,
 };
 
@@ -19,7 +18,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-ghost",
   description: "Pac-Man-style maze chase game.",
   keywords: ["chomp", "pacman", "pac-man", "arcade", "maze", "ghosts", "game"],
-  help: "apps/chomp/help.md",
   scheme: "chomp",
   wrench,
 };

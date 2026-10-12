@@ -8,7 +8,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-gamepad",
-  help: "apps/arkanoid/help.md",
   wrench,
 };
 
@@ -19,7 +18,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-gamepad",
   description: "Arkanoid brick-breaker game.",
   keywords: ["arkanoid", "breakout", "brick", "paddle", "ball", "arcade", "game"],
-  help: "apps/arkanoid/help.md",
   scheme: "arkanoid",
   wrench,
 };

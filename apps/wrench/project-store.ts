@@ -64,6 +64,7 @@ import {
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
+  type ProjectResource,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
@@ -72,6 +73,20 @@ import {
   type WrenchStore,
   type WrenchStoreOptions,
 } from "./store.ts";
+
+function resourceFromBytes(name: string, bytes: Uint8Array, asText: boolean): ProjectResource {
+  if (asText) {
+    try {
+      return { name, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      // An imported file with invalid UTF-8 remains a binary resource.
+    }
+  }
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return { name, base64: btoa(binary) };
+}
 
 /** The project window itself; editor windows have keys of their own. */
 export const MAIN_WINDOW = "main";
@@ -866,12 +881,12 @@ export function createProjectStore(
       )
         return "Choose a plain resource file name.";
       if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 32768)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
       editProject({
         ...current,
-        resources: [...(current.resources ?? []), { name, base64: btoa(binary) }],
+        resources: [
+          ...(current.resources ?? []),
+          resourceFromBytes(name, bytes, name.toLowerCase().endsWith(".md")),
+        ],
       });
       return null;
     },
@@ -885,19 +900,14 @@ export function createProjectStore(
       if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change a resource.";
       const current = untrack(assemble);
-      const resources = current.resources;
-      if (!resources?.some((resource) => resource.name === name))
-        return `There is no resource named ${name}.`;
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 32768)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-      const base64 = btoa(binary);
-      if (resources.find((resource) => resource.name === name)?.base64 === base64) return null;
+      const resources = current.resources ?? [];
+      const previous = resources.find((resource) => resource.name === name);
+      if (!previous) return `There is no resource named ${name}.`;
+      const replacement = resourceFromBytes(name, bytes, previous.text !== undefined);
+      if (previous.text === replacement.text && previous.base64 === replacement.base64) return null;
       editProject({
         ...current,
-        resources: resources.map((resource) =>
-          resource.name === name ? { name, base64 } : resource,
-        ),
+        resources: resources.map((resource) => (resource.name === name ? replacement : resource)),
       });
       return null;
     },

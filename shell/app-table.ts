@@ -41,6 +41,13 @@ import { manifest as mailManifest } from "../apps/mail/manifest.ts";
 import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
+import {
+  tetrisManifest,
+  solitaireManifest,
+  heartsManifest,
+  ticTacToeManifest,
+  twentyQuestionsManifest,
+} from "../apps/wrench/sample-game-manifests.ts";
 import { manifest as clockManifest } from "../apps/clock/manifest.ts";
 import { manifest as calendarManifest } from "../apps/calendar/manifest.ts";
 import { manifest as tasksManifest } from "../apps/tasks/manifest.ts";
@@ -192,6 +199,11 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "asteroids-app": builtInApp("asteroids-app", asteroidsAppManifest),
 
   pinball: builtInApp("pinball", pinballManifest),
+  tetris: builtInApp("tetris", tetrisManifest),
+  "solitaire-example": builtInApp("solitaire-example", solitaireManifest),
+  "hearts-example": builtInApp("hearts-example", heartsManifest),
+  "tic-tac-toe": builtInApp("tic-tac-toe", ticTacToeManifest),
+  "app-20q": builtInApp("app-20q", twentyQuestionsManifest),
   classicube: classicubeManifest,
   doom: doomManifest,
   // wine before dosbox: both could claim .exe — wine takes it by registration

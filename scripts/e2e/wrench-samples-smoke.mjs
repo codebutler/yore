@@ -559,30 +559,6 @@ await until("a row", () => /Stretch/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /0 of 1 done today/, "the status counts a query");
 results.push("tasks-form: Enter adds a habit row over the Store; the status counts a query");
 
-await start("reaction-test.wrench");
-ab("press", "Alt+s"); // the & access key on &Start
-await until("green", () => /Now!/.test(window.__smokeRunText()));
-const light = evaluate(() => {
-  const win = document.querySelector('.yore-window[name^="wrench-run"]');
-  const hits = [];
-  const walk = (node) => {
-    for (const child of node.children ?? []) {
-      if ((child.textContent ?? "").trim().startsWith("Now!") && child.children.length === 0)
-        hits.push(child);
-      walk(child);
-      if (child.shadowRoot) walk(child.shadowRoot);
-    }
-  };
-  walk(win);
-  const r = hits[0].getBoundingClientRect();
-  return [Math.round(r.left + 5), Math.round(r.top + 5)];
-});
-ab("mouse", "move", String(light[0]), String(light[1]));
-ab("mouse", "down");
-ab("mouse", "up");
-await until("a result", () => /ms \(left click at \d+, \d+\)/.test(window.__smokeRunText()));
-results.push("reaction-test: Alt+S starts, Timers.after goes green, MouseDown(e) times the click");
-
 await start("countdown.wrench");
 ab("press", "Enter");
 await until("the Dialog.prompt sheet", () => /How many seconds/.test(window.__smokeDialogText()));

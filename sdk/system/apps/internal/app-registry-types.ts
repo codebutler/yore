@@ -187,7 +187,7 @@ export interface AppManifest {
 
 /** An app that ships as a committed Wrench project (a built-in
  *  made app). Its manifest is the usual data — label, kind, category,
- *  icon, scheme, help, keywords — plus `wrench`, the project's URL
+ *  icon, scheme, optional external help, keywords — plus `wrench`, the project's URL
  *  (`new URL("../wrench/samples/serpent.wrench", import.meta.url).href`); the shell gives it
  *  the made-app runtime as its module, so the app has no code of its own.
  *  The registration claims must agree with the project's app block
@@ -197,6 +197,8 @@ export interface BuiltInAppManifest extends Omit<
   "module" | "scripting" | "contextItems" | "wrench"
 > {
   readonly wrench: string;
+  /** Bundled Wrench libraries, by the absolute import path used by the project. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 export interface AppContextItem {

@@ -161,7 +161,6 @@ test("every sample parses, and its prelude and code compile", async () => {
     "ledger.wrench",
     "life.wrench",
     "mines.wrench",
-    "minesweeper.wrench",
     "note-to-self.wrench",
     "notes.wrench",
     "oscilloscope.wrench",
@@ -932,6 +931,10 @@ describe("Analog Clock", () => {
 describe("20Q", () => {
   test("embeds the complete source catalogue without showing supported words", () => {
     const project = loadProject("20q.wrench");
+    const dataNote = new TextDecoder().decode(projectResource(project, "20q-DATA.md")!);
+    const license = new TextDecoder().decode(projectResource(project, "20q-LICENSE.txt")!);
+    expect(dataNote).toContain("AllenAI's Twenty Questions v1.0 data");
+    expect(license).toContain("Apache License");
     const catalogue = JSON.parse(
       new TextDecoder().decode(projectResource(project, "20q-catalog.json")!),
     );
@@ -1513,72 +1516,6 @@ describe("Pinball", () => {
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
-});
-
-describe("Minesweeper", () => {
-  // The squares are the controls code made (Button.new()), in the order made.
-  const cellsOf = (sample: { controls(form: string): string[] }) =>
-    sample.controls("Minesweeper").filter((id) => id.startsWith("rt_"));
-
-  test("Form_Load makes a 9 × 9 board with Button.new(); the first click is safe", async () => {
-    const sample = await run(loadProject("minesweeper.wrench"));
-    expect(sample.vm.errors()).toEqual([]);
-    const cells = cellsOf(sample);
-    expect(cells).toHaveLength(81);
-    // Laid out 26 px apart, and visible as made.
-    expect([sample.get(cells[10]!, "left"), sample.get(cells[10]!, "top")]).toEqual([36, 106]);
-    expect(sample.get(cells[80]!, "visible")).toBe(true);
-    expect(sample.get("mines", "text")).toBe("Mines: 10");
-    await sample.fire(cells[40]!, "Click");
-    expect(sample.get(cells[40]!, "enabled")).toBe(false);
-    expect(sample.get(cells[40]!, "text")).not.toBe("*");
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-
-  test("right-click (or Shift) flags; a flagged square does not open; a mine ends it", async () => {
-    const sample = await run(loadProject("minesweeper.wrench"));
-    const cells = cellsOf(sample);
-    await sample.fire(cells[0]!, "Click");
-    const closed = cells.filter((id) => sample.get(id, "enabled") === true);
-    // A right press flags; a click on a flagged square does not open it.
-    await sample.fire(closed[0]!, "MouseDown", { button: "right", x: 3, y: 3 });
-    expect(sample.get(closed[0]!, "text")).toBe("F");
-    expect(sample.get("mines", "text")).toBe("Mines: 9");
-    await sample.fire(closed[0]!, "Click");
-    expect(sample.get(closed[0]!, "enabled")).toBe(true);
-    // A Shift-click takes the flag back.
-    await sample.fire(closed[0]!, "Click", { shift: true });
-    expect(sample.get("mines", "text")).toBe("Mines: 10");
-    for (const id of closed) {
-      if (sample.get(id, "enabled") !== true) continue;
-      await sample.fire(id, "Click");
-      if (String(sample.get("status", "text")).startsWith("Boom")) break;
-    }
-    expect(sample.get("status", "text")).toBe("Boom! Click New Game to try again.");
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  });
-
-  test("the level buttons share levelClick: a bigger board adds squares, a smaller removes them", async () => {
-    const project = loadProject("minesweeper.wrench");
-    const levels = project.forms[0]!.doc.controls.filter((c) => c.props.group === "levels");
-    expect(levels.map((c) => c.handlers)).toEqual([
-      { Click: "levelClick" },
-      { Click: "levelClick" },
-      { Click: "levelClick" },
-    ]);
-    const sample = await run(project);
-    await sample.fire("expert", "Click");
-    expect(cellsOf(sample)).toHaveLength(225);
-    expect(sample.get("mines", "text")).toBe("Mines: 40");
-    expect(String(sample.get("expert", "font"))).toContain("bold");
-    expect(String(sample.get("beginner", "font"))).not.toContain("bold");
-    await sample.fire("intermediate", "Click");
-    expect(cellsOf(sample)).toHaveLength(144);
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
-  }, 30_000);
 });
 
 describe("Drag and Drop", () => {

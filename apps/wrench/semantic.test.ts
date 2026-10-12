@@ -102,18 +102,20 @@ describe("Address Book", () => {
 });
 
 describe("hints on the samples", () => {
-  test("a bare flag, a timer's interval; never a same-named argument", async () => {
-    const { p, svc } = await open("minesweeper.wrench");
+  test("a list fill value and a timer's interval", async () => {
+    const { p, svc } = await open("mines.wrench");
     const code = p.forms[0]!.doc.code;
     const lines = code.split("\n");
     const hints = svc
       .inlayHints(p.forms[0]!.id, { parameters: true, types: true })
       .map((h) => `${lines[h.line - 1]!.trim()} ← ${h.label}`);
-    expect(hints).toContain("_mine = List.filled(count, false) ← element:");
-    expect(hints).toContain("_clock = Timers.every(1000) { tick() } ← ms:");
-    expect(hints).toContain("var now = Date.now() ← : Date");
-    // A counting loop's variable says nothing.
-    expect(hints.some((h) => h.startsWith("for (i in 0..."))).toBe(false);
+    expect(hints).toContain("Timers.every(1000) { ← ms:");
+    const game = p.modules.find((module) => module.id === "m_mines")!;
+    const gameLines = game.code.split("\n");
+    const gameHints = svc
+      .inlayHints(game.id, { parameters: true, types: true })
+      .map((h) => `${gameLines[h.line - 1]!.trim()} ← ${h.label}`);
+    expect(gameHints).toContain("_mine = List.filled(count, false) ← element:");
   });
 
   test("a subscript by the parameter's name says it already", async () => {

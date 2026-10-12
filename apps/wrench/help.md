@@ -1922,7 +1922,7 @@ those paths are left alone.
 - **Analog Clock**, **Bouncing Shapes** and **Oscilloscope** demonstrate
   Canvas painting and animation. **Serpent** is an interactive wallpaper,
   **Life** a wallpaper, and **Warp** a screensaver.
-- **20Q** and **Minesweeper** demonstrate games; **Drag and Drop** moves
+- **20Q** and **Mines** demonstrate games; **Drag and Drop** moves
   items and accepts files; **Glyph Finder** fetches and filters a catalogue;
   **Beat Box** schedules sound.
 - **Front Porch**, **Shelf** and **Desk Setup** use desktop services.
@@ -1933,7 +1933,7 @@ those paths are left alone.
 
 ### Games
 
-**20Q**, **Hearts**, **Minesweeper**, **Reaction Test**, **Serpent**,
+**20Q**, **Hearts**, **Mines**, **Reaction Test**, **Serpent**,
 **Solitaire**, **Tetris**, and **Tic-Tac-Toe** are ready-to-run games.
 
 ### Libraries

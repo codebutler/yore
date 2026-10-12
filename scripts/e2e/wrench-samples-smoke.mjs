@@ -830,21 +830,6 @@ const resized = await until("its Resize after the drag", () =>
 );
 results.push(`address-book: its Resize reads 680 × 440, then ${resized} after a window drag`);
 
-// ── F11: controls made at run time, shared handlers, groups ─────────────
-await start("minesweeper.wrench");
-assert.match(evaluate(runText), /Mines: 10/, "a Beginner game");
-// The board's squares are Buttons its Load handler made with Button.new(): 26 px
-// apart from (10, 80). The first click is never a mine.
-await clickAt(10 + 4 * 26 + 13, 80 + 4 * 26 + 13);
-await sleep(600);
-assert.doesNotMatch(evaluate(runText), /Boom/, "the first click is safe");
-// Expert shares levelClick with the other level buttons: 15 × 15, 40 mines.
-await click("Expert");
-await until("the Expert board", () => /Mines: 40/.test(window.__smokeRunText()));
-results.push(
-  "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
-);
-
 // ── F15: a UserControl placed twice ──────────────────────────────────────
 await start("star-rating.wrench");
 // Service's stored value (2) was set on its object before any Load.

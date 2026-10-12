@@ -1,0 +1,24 @@
+CLAUDE.md
+  s_6e14a536df9991::t_8a0078bf0e6358 201
+  s_6e14a536df9991::t_e9264eda207a7e 198-199,203-204
+  s_6e14a536df9991::t_89687e5fc22f4a 200,202
+scripts/e2e/agent-open.ts
+  s_6e14a536df9991::t_eaf3cbb42c3df3 19-20
+  s_6e14a536df9991::t_e9264eda207a7e 1-18,21-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4443e05b39a806877a6d764a874f5f5c1ca0730",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

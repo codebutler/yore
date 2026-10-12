@@ -77,6 +77,12 @@ scope.onmessage = ({ data }) => {
   void (async () => {
     try {
       let result = 0;
+      if (data.type === "inspect") {
+        if (!vm?.inspectGlobals) throw new Error("wren: worker not initialized");
+        const globals = await vm.inspectGlobals();
+        scope.postMessage({ type: "result", id: data.id, result: 0, globals });
+        return;
+      }
       if (data.type === "replace") {
         if (!vm) throw new Error("wren: worker not initialized");
         const replaced = await vm.replaceMethods(data.target, data.source);

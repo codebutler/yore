@@ -26,6 +26,7 @@ test("Buzz Console selects a script VM and submits Wren from the shared prompt",
   view.setScripts(["greet.wren", "dice.wren"], "greet.wren");
   view.append("[10:00:00] [greeter] hello", "stdout");
   view.append("[10:00:01] [weather] ERROR: offline", "error");
+  view.setInspector(["counter: Num\n  41"]);
   view.setStats("2 scripts loaded · 1 error");
   await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -40,6 +41,7 @@ test("Buzz Console selects a script VM and submits Wren from the shared prompt",
   expect(nodes.map((node) => node.state.content.text)).toContain(
     "[10:00:01] [weather] ERROR: offline",
   );
+  expect(nodes.map((node) => node.state.content.text)).toContain("counter: Num\n  41");
   renderer.emit({ type: "change", id: select!.id, value: "dice.wren", checked: null });
   renderer.emit({ type: "code-editor-submit", id: editor!.id, document: "2 + 2" });
   expect(selected).toEqual(["dice.wren"]);

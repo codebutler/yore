@@ -40,9 +40,9 @@ import {
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { stackRows, variableRows, type ScribeDebugState } from "./store.ts";
-import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
+import type { WrenDebugAction, WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
 import {
   buildDictionaryTree,
   type DictGroup,
@@ -91,6 +91,8 @@ export interface ScribeViewOpts {
   /** While stopped: a data tip's text for an expression in the selected
    *  frame, or null for none. */
   dataTip(expression: string, frame: number): Promise<string | null>;
+  /** Read the current VM's globals while it is idle. */
+  inspectGlobals(): Promise<WrenDebugVariable[] | null>;
   /** Ctrl+S: save now (formatted first when Format on Save is on). */
   onSave(): void;
   /** Scribe's Format on Save setting (every Scribe window shares it). */
@@ -213,6 +215,13 @@ function debugButton(icon: string, tip: string, onClick: () => void): Button {
 const SCRIPT_UNIT = "script";
 /** The Console's prompt: a scratch unit that sees the script. */
 const REPL_UNIT = "repl";
+function formatGlobals(globals: readonly WrenDebugVariable[]): string {
+  return globals.length
+    ? globals
+        .map((variable) => `${variable.name}: ${variable.type}\n  ${variable.value}`)
+        .join("\n")
+    : "No globals yet.";
+}
 // Only the Console starts open. Closed panels remember their default slot.
 const SCRIBE_DEFAULT_LAYOUT = [
   "locals",
@@ -222,6 +231,7 @@ const SCRIBE_DEFAULT_LAYOUT = [
   "outline",
   "references",
   "problems",
+  "globals",
 ].reduce(
   (layout, panel) => closePanel(layout, panel),
   dockLayout(
@@ -229,7 +239,11 @@ const SCRIBE_DEFAULT_LAYOUT = [
       "x",
       [
         dockTabs(["outline"]),
-        dockSplit("y", [dockCenter(), dockTabs(["console", "references", "problems"])], [1, 180]),
+        dockSplit(
+          "y",
+          [dockCenter(), dockTabs(["console", "references", "problems", "globals"])],
+          [1, 180],
+        ),
         dockSplit(
           "y",
           [dockTabs(["dictionary", "history", "callstack"]), dockTabs(["locals"])],
@@ -643,6 +657,44 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     if (replaced) replLanguage.documentReplaced();
   });
 
+  const globalsText = new Text("Run a script to inspect its globals.")
+    .style("codeBlock")
+    .mono()
+    .size(12)
+    .preWrap()
+    .selectable()
+    .scroll()
+    .grow()
+    .minH(0);
+  let inspecting = false;
+  let inspectorGeneration = 0;
+  async function refreshGlobals() {
+    if (!dock.isPanelVisible("globals") || inspecting) return;
+    const stopped = pause.get();
+    if (stopped) {
+      globalsText.text(formatGlobals(stopped.globals));
+      return;
+    }
+    if (busy.get()) return;
+    inspecting = true;
+    const generation = inspectorGeneration;
+    try {
+      const globals = await opts.inspectGlobals();
+      if (generation === inspectorGeneration && !pause.get()) {
+        globalsText.text(globals ? formatGlobals(globals) : "Run a script to inspect its globals.");
+      }
+    } catch {
+      if (generation === inspectorGeneration) globalsText.text("VM unavailable.");
+    } finally {
+      inspecting = false;
+    }
+  }
+  const inspectorTimer = setInterval(() => void refreshGlobals(), 1000);
+  onCleanup(() => {
+    inspectorGeneration++;
+    clearInterval(inspectorTimer);
+  });
+
   const debug = debugPanelsView(pause, selectedFrame, () => debugState.get() === "running");
   dock
     .panel({
@@ -682,6 +734,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       icon: "list-box",
       minWidth: 220,
       content: debug.locals,
+    })
+    .panel({
+      id: "globals",
+      title: "Globals",
+      icon: "list-box",
+      minWidth: 220,
+      content: new Box().flexCol().grow().minH(0).padX(8).padY(8).child(globalsText),
     })
     .panel({
       id: "references",
@@ -778,16 +837,19 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
     showPause(next: WrenDebugPause | null) {
       editor.executionLine(next ? next.line : null);
+      pause.set(next);
+      inspectorGeneration++;
+      void refreshGlobals();
       if (!next) return;
       // The innermost frame is always the caller's own line.
       selectedFrame.set(0);
-      pause.set(next);
       dock.show("callstack").activatePanel("callstack");
       dock.show("locals").activatePanel("locals");
     },
     setVmBusy(value: boolean) {
       busy.set(value);
       replPane.recordHistory(!value);
+      if (!value) void refreshGlobals();
     },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);

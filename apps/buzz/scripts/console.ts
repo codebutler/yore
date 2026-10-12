@@ -5,7 +5,11 @@ import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/t
 import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
 import { update as updateTray } from "../../../sdk/system/tray.ts";
 import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
-import { buildInterpretSource, needsMore } from "../../../sdk/wren/index.ts";
+import {
+  buildInterpretSource,
+  needsMore,
+  type WrenDebugVariable,
+} from "../../../sdk/wren/index.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
 
 const LINE_CAP = 1000;
@@ -16,9 +20,16 @@ let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
-type ScriptVM = { vm: { interpret(src: string): Promise<unknown> } };
+type ScriptVM = {
+  vm: {
+    interpret(src: string): Promise<unknown>;
+    inspectGlobals?: () => Promise<WrenDebugVariable[]>;
+  };
+};
 let scriptVMs: ReadonlyMap<string, ScriptVM> = new Map();
 let selectedScript: string | null = null;
+let inspectorTimer: ReturnType<typeof setInterval> | null = null;
+let inspectorPending = false;
 let replEpoch = 0;
 let replBuffer = "";
 let replCounter = 0;
@@ -53,6 +64,28 @@ function stopRepl(): void {
   replQueue = Promise.resolve();
 }
 
+async function refreshInspector(): Promise<void> {
+  const view = consoleView;
+  const name = selectedScript;
+  if (!view) return;
+  const inspect = name ? scriptVMs.get(name)?.vm.inspectGlobals : null;
+  if (!inspect) {
+    view.setInspector([name ? "VM unavailable." : "No VM selected."]);
+    return;
+  }
+  if (inspectorPending) return;
+  inspectorPending = true;
+  try {
+    const globals = await inspect();
+    if (view === consoleView && name === selectedScript)
+      view.setInspector(globals.map((g) => `${g.name}: ${g.type}\n  ${g.value}`));
+  } catch {
+    if (view === consoleView && name === selectedScript) view.setInspector(["VM unavailable."]);
+  } finally {
+    inspectorPending = false;
+  }
+}
+
 async function runRepl(source: string, name: string, epoch: number): Promise<void> {
   if (epoch !== replEpoch) return;
   try {
@@ -62,6 +95,7 @@ async function runRepl(source: string, name: string, epoch: number): Promise<voi
       return;
     }
     await script.vm.interpret(buildInterpretSource(source, replCounter++));
+    void refreshInspector();
   } catch (error) {
     if (epoch === replEpoch)
       appendLine(error instanceof Error ? error.message : String(error), "error");
@@ -98,10 +132,13 @@ export function setScriptVMs(vms: ReadonlyMap<string, ScriptVM>): void {
   }
   if (!selectedScript || !vms.has(selectedScript)) selectedScript = names[0] ?? null;
   consoleView?.setScripts(names, selectedScript);
+  void refreshInspector();
 }
 
 function releaseConsole(view: ConsoleViewHandle): void {
   stopRepl();
+  if (inspectorTimer) clearInterval(inspectorTimer);
+  inspectorTimer = null;
   view.dispose();
   if (consoleView !== view) return;
   // A view's dispose only clears content; drop the ad-hoc frame as well so a
@@ -120,14 +157,15 @@ async function ensureConsole(): Promise<void> {
       {
         app: "buzz",
         title: "Buzz Console",
-        width: 640,
-        height: 360,
+        width: 820,
+        height: 400,
       },
       (chrome) =>
         buildConsoleView(chrome, submitRepl, (name) => {
           selectedScript = name;
           replBuffer = "";
           consoleView?.continuation(false);
+          void refreshInspector();
         }),
     );
     if (!value) throw new Error("Buzz Console view did not mount");
@@ -137,6 +175,8 @@ async function ensureConsole(): Promise<void> {
     for (const { text, kind } of lines) value.append(text, kind);
     value.setStats(statsText());
     value.setScripts([...scriptVMs.keys()], selectedScript);
+    void refreshInspector();
+    inspectorTimer = setInterval(() => void refreshInspector(), 1000);
     onWindowClose(win, () => releaseConsole(value));
   })().finally(() => {
     consoleMount = null;

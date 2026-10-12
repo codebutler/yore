@@ -31,6 +31,7 @@ import {
   type EngineDebugger,
   type VMHost,
   type WrenEngine,
+  type WrenDebugVariable,
   type WrenWatchdog,
   type WrenWatchdogOptions,
 } from "./types.ts";
@@ -74,7 +75,7 @@ export async function createWorkerVM(
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
-  type Settled = { result: number; detail?: string };
+  type Settled = { result: number; detail?: string; globals?: WrenDebugVariable[] };
   const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
   // Stops block the worker and a runaway script never reads its messages, so
   // the debugger and the watchdog talk to it through shared memory.
@@ -218,7 +219,7 @@ export async function createWorkerVM(
           if (timed.delete(data.id)) clock?.interpretSettled();
           settled(data.committed);
           if ("error" in data) job?.reject(new Error(data.error));
-          else job?.resolve({ result: data.result, detail: data.detail });
+          else job?.resolve({ result: data.result, detail: data.detail, globals: data.globals });
           break;
         }
       }
@@ -421,6 +422,8 @@ export async function createWorkerVM(
         detail: settled.detail ?? "",
       })),
     alive: () => alive,
+    inspectGlobals: () =>
+      settle({ type: "inspect", id: nextRequest++ }).then((settled) => settled.globals ?? []),
     dispose: () => {
       die(new Error("wren: VM disposed"));
       return exited;

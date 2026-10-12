@@ -239,6 +239,8 @@ export function create() {
           onDebugPause: () => entry && debugPause(entry),
           dataTip: (expression, frame) =>
             entry ? debugDataTip(entry, expression, frame) : Promise.resolve(null),
+          inspectGlobals: async () =>
+            entry?.vm?.inspectGlobals ? await entry.vm.inspectGlobals() : null,
           onSave: () => entry && flushSave(entry),
           formatOnSave,
           setFormatOnSave(on) {

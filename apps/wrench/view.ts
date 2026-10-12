@@ -4735,6 +4735,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
         .bindEnabled(computed(() => !(running.get() && !paused.get()))),
+      // End is one click; Restart lives in the titlebar menu and Shift+F5.
+      commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
       new Select()
         .bindEntries(runTargetEntries)
         .bindValue(runTarget)
@@ -4744,8 +4746,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .tooltip("Run target for Start (F5)")
         .w(150)
         .flexNone(),
-      // End is one click; Restart lives in the titlebar menu and Shift+F5.
-      commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
+      new ToolbarSeparator(),
       new Button()
         .look("tool")
         .icon("settings-cog")

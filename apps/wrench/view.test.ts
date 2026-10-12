@@ -190,6 +190,11 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
   expect(shown(main)).toEqual(["Start", "End", "Project Preferences", "Make App"]);
+  expect(
+    main.childNodes
+      .slice(0, 4)
+      .map((node) => (node instanceof ToolbarSeparator ? "divider" : node.state.semantics.label)),
+  ).toEqual(["Start", "End", "Run target", "divider"]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
@@ -392,7 +397,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
+import { Input, Select, StatusBar, TextArea, ToolbarSeparator } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {

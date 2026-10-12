@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T01:27:47Z</updated>
+  <updated>2026-10-12T01:29:12Z</updated>
+  <entry>
+    <title>When idle peers filled the browser</title>
+    <id>2026-10-12-when-idle-peers-filled-the-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-when-idle-peers-filled-the-browser.md"/>
+    <published>2026-10-12T01:29:12Z</published>
+    <updated>2026-10-12T01:29:12Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="webrtc"/>
+    <category term="trystero"/>
+    <category term="debugging"/>
+    <summary>An idle desktop hit the browser&#39;s PeerConnection limit. Upgrading Trystero reduced idle allocations, but its incoming-offer cleanup still needed a fix.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1630" title="Pull request"/>
+    <link rel="related" href="codex-thread:01a12db0-cee4-73c0-99c9-53b381b9e470" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-when-idle-peers-filled-the-browser.md"/>
+  </entry>
   <entry>
     <title>A Shortcut Needs a Folder</title>
     <id>2026-10-12-a-shortcut-needs-a-folder</id>

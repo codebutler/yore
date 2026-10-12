@@ -18,6 +18,10 @@
 // `isWinVisible`/close-cleanup use the semantic Window frame state instead
 // of reading native classes or attributes directly.
 
+import {
+  buildDocumentHistoryPanel,
+  setDocumentHistoryHost,
+} from "../../sdk/system/documents/history.ts";
 import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
@@ -135,6 +139,10 @@ export function create() {
         "Code",
         () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
       ).icon("script"),
+      liveMenu(
+        "View",
+        () => getWindowInstance(win, scribeWindowInstanceKey)?.view.viewMenuItems() ?? [],
+      ).icon("sidebar"),
       ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
       new Menu().separator(),
       new Menu("Save as Droplet").onClick(async () => {
@@ -209,6 +217,7 @@ export function create() {
       },
       (window) =>
         buildScribeView(window, {
+          historyPanel: (window) => buildDocumentHistoryPanel(window),
           onRun: () => entry && runEditor(entry),
           onStop: () => entry && stopVM(entry),
           onResetVm: () => entry && resetVM(entry),
@@ -320,6 +329,7 @@ export function create() {
     // and its History panel, from the editor's own history.
     entry.history = editorHistory(entry.view.editor, () => true);
     setWindowHistory(entry.win, entry.history);
+    setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
     entry.unfollow = followById(browserVfs, entry.id, {

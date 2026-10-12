@@ -63,6 +63,7 @@ interface AppInfo {
   icon?: string;
   category?: string;
   kind?: string;
+  startMenu?: boolean;
   subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
 }
 
@@ -454,7 +455,10 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           : 1
         : (a.label || a.name || "").localeCompare(b.label || b.name || "");
     });
-    return entries.map((entry) => {
+    const visibleEntries = entries.filter(
+      (entry) => !entry.appId || appsById[entry.appId]?.startMenu !== false,
+    );
+    return visibleEntries.map((entry) => {
       if (entry.type === "folder")
         return {
           label: entry.label || entry.name,

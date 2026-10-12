@@ -19,6 +19,34 @@ const catalog = Object.freeze({
   }),
 }) satisfies VfsCatalog;
 
+test("Games omits an empty Beta folder and shows it when a beta game exists", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-beta-"));
+  const empty = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await empty.init();
+    expect((await empty.list("/Apps/Games")).map(({ name }) => name)).not.toContain("Beta");
+  } finally {
+    await empty.dispose();
+  }
+
+  const withBeta = createNativeVfs({
+    rootDirectory,
+    catalog: {
+      ...catalog,
+      beta: { label: "Beta Game", kind: "app", category: "game-beta" },
+    },
+  });
+  try {
+    await withBeta.init();
+    expect((await withBeta.list("/Apps/Games")).map(({ name }) => name)).toContain("Beta");
+    expect((await withBeta.list("/Apps/Games/Beta")).map(({ name }) => name)).toContain(
+      "Beta Game.app",
+    );
+  } finally {
+    await withBeta.dispose();
+  }
+});
+
 test("two native VFS instances isolate mounts, records, subscriptions, and disposal", async () => {
   const firstRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-b-"));

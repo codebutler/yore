@@ -198,7 +198,6 @@ export class IconGrid extends Widget {
       .grow()
       .minH(0)
       .scroll()
-      .thinScrollbar()
       .noSelect()
       .semantics({ role: "grid", focusable: true })
       // One Tab stop for the whole grid; arrows move the selection inside it.

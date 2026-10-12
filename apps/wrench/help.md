@@ -1691,8 +1691,8 @@ the selected target and manifest on the app:
   A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
-  Sizing** of Fill. **Start** in Wrench uses the project's startup object;
-  **Preview Run Target** runs the selected target in its chosen mode.
+  Sizing** of Fill. **Start** in Wrench uses the project's startup object and
+  run mode. **Preview Run Target** runs the selected target in its chosen mode.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size
   of the desktop's grid and `Screen.obstacles()` the rectangles of the

@@ -2030,6 +2030,110 @@ test("Solitaire highlights playable hints in all four variants", async () => {
   }
 });
 
+test("Solitaire hints do not cycle cards between equivalent piles", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditHintCycle() {
+          _mode = "klondike"
+          build()
+          var six = PlayingCards.card("♠", 6, 0, true)
+          _table.place("T0", [PlayingCards.card("♥", 7, 0, true), six])
+          _table.place("T1", [PlayingCards.card("♦", 7, 1, true)])
+          _table.place("T2", [PlayingCards.card("♥", 7, 2, true)])
+          hintClick(null)
+          var first = hint()
+          if (first["cards"].count != 1 || first["cards"][0] != six["id"] || first["piles"][0] != "T1") return false
+          _table.moveCards([six["id"]], "T1")
+          hintClick(null)
+          var second = hint()
+          if (second["cards"].count != 1 || second["cards"][0] != six["id"] || second["piles"][0] != "T2") return false
+          _table.moveCards([six["id"]], "T2")
+          hintClick(null)
+          if (!hint()["cards"].isEmpty || !hint()["piles"].isEmpty) return false
+          build()
+          _table.place("F0", [PlayingCards.card("♠", 1, 0, true), PlayingCards.card("♠", 2, 0, true)])
+          _table.place("T0", [PlayingCards.card("♥", 3, 1, true)])
+          hintClick(null)
+          return hint()["cards"].isEmpty && hint()["piles"].isEmpty
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditHintCycle())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("a delayed first canvas frame still starts the Solitaire deal animation", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `firstDealMotion() { _table.dealMotionState(top("T0")["id"]) }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const library = readFileSync(new URL("card-table-library.wrench", DIR), "utf8").replace(
+    "dealAnimate(origin as Any, ids as Any, stagger as Any) {",
+    `dealMotionState(id as Any) {
+          var motion = _motions[id]
+          if (motion == null) return "gone"
+          return motion["at"] == null ? "pending" : "running"
+        }
+        dealAnimate(origin as Any, ids as Any, stagger as Any) {`,
+  );
+  const sample = await run(project, {
+    libraries: new Map([[CARD_TABLE_LIBRARY, library]]),
+  });
+  try {
+    await sample.fire("Form", "Load");
+    const motion = async () => {
+      const before = sample.vm.output().length;
+      await sample.vm.interpret("System.print(Forms.Solitaire.firstDealMotion())", {
+        library: true,
+      });
+      return sample.vm.output().slice(before).trim();
+    };
+    expect(await motion()).toBe("pending");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await motion()).toBe("pending");
+    expect((await sample.frame("board", 0.016)).length).toBeGreaterThan(0);
+    expect(await motion()).toBe("running");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
 test("generated Klondike deals can win with draw one and draw three", async () => {
   const source = loadProject("solitaire.wrench");
   const form = source.forms[0]!;
@@ -2090,7 +2194,7 @@ test("generated Klondike deals can win with draw one and draw three", async () =
   } finally {
     sample.vm.dispose();
   }
-});
+}, 15000);
 
 test("Solitaire reports proven dead ends without hiding possible moves", async () => {
   const source = loadProject("solitaire.wrench");

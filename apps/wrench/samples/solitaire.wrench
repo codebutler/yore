@@ -193,6 +193,7 @@ forms:
         _hasPlayed as Any
         _lossRecorded as Any
         _dealSolution as Any
+        _hintSeen as Any
         _auto as Any
         _epoch as Any
         _resumeToast as Any
@@ -220,6 +221,7 @@ forms:
           _lossReason = null
           _hasPlayed = false
           _lossRecorded = {}
+          _hintSeen = {}
           _auto = false
           _epoch = 0
           _resumeToast = null
@@ -263,6 +265,7 @@ forms:
         hintClick(e as Any) {
           checkUnwinnable()
           if (_lost || _won) return
+          _hintSeen[hintKey(_table.pileSnapshot())] = true
           var choice = hint()
           _table.setHint(choice["cards"], choice["piles"])
           _table.setStatus("")
@@ -373,6 +376,7 @@ forms:
           _lost = false
           _lossReason = null
           _hasPlayed = false
+          _hintSeen = {}
           var piles = []
           if (_mode == "klondike") {
             piles.add({"id": "stock", "type": "stock", "x": 14, "y": 12})
@@ -436,7 +440,6 @@ forms:
             }
             _table.place("stock", deck)
           }
-          board.refresh()
           _table.dealAnimate(_mode == "freecell" ? "C0" : "stock", order, _mode == "spider" ? 25 : 35)
           if (_mode == "pyramid") refreshPyramid()
           PlayingCards.sound("deal")
@@ -623,6 +626,68 @@ forms:
           _table.setStatus(reason)
           recordLoss()
         }
+        hintPileIds() {
+          var ids = _mode == "klondike" || _mode == "pyramid" ? ["stock", "waste"] : (_mode == "spider" ? ["stock", "done"] : [])
+          if (_mode == "freecell") for (i in 0...4) ids.add("C%(i)")
+          if (_mode == "klondike" || _mode == "freecell") for (i in 0...4) ids.add("F%(i)")
+          if (_mode == "pyramid") {
+            for (r in 0...7) for (c in 0..r) ids.add("P%(r)-%(c)")
+          } else {
+            var columns = _mode == "spider" ? 10 : (_mode == "freecell" ? 8 : 7)
+            for (i in 0...columns) ids.add("T%(i)")
+          }
+          return ids
+        }
+        hintKey(snapshot as Any) {
+          var parts = ["%(_completed)"]
+          for (id in hintPileIds()) {
+            var cards = []
+            for (card in snapshot[id]) cards.add("%(card["id"])%(card["faceUp"] ? "u" : "d")")
+            parts.add("%(id):%(cards.join(","))")
+          }
+          return parts.join("|")
+        }
+        hintMove(ids as Any, from as Any, to as Any) {
+          var snapshot = _table.pileSnapshot()
+          var source = snapshot[from]
+          var moving = source[(source.count - ids.count)..-1].toList
+          for (id in ids) source.removeAt(source.count - 1)
+          for (card in moving) snapshot[to].add(card)
+          if (from.startsWith("T") && !source.isEmpty) source[source.count - 1]["faceUp"] = true
+          if (_hintSeen[hintKey(snapshot)] == true) return null
+          return {"cards": ids, "piles": [to]}
+        }
+        hintStock() {
+          var snapshot = _table.pileSnapshot()
+          var stock = snapshot["stock"]
+          if (_mode == "spider") {
+            if (stock.isEmpty) return null
+            for (i in 0...10) if (snapshot["T%(i)"].isEmpty) return null
+            for (i in 0...10) {
+              var card = stock.removeAt(stock.count - 1)
+              card["faceUp"] = true
+              snapshot["T%(i)"].add(card)
+            }
+          } else if (stock.isEmpty) {
+            var waste = snapshot["waste"]
+            if (waste.isEmpty || _mode == "pyramid") return null
+            while (!waste.isEmpty) {
+              var card = waste.removeAt(waste.count - 1)
+              card["faceUp"] = false
+              stock.add(card)
+            }
+          } else {
+            var count = _mode == "pyramid" ? 1 : _drawCount
+            for (i in 0...count) {
+              if (stock.isEmpty) break
+              var card = stock.removeAt(stock.count - 1)
+              card["faceUp"] = true
+              snapshot["waste"].add(card)
+            }
+          }
+          if (_hintSeen[hintKey(snapshot)] == true) return null
+          return {"cards": [], "piles": ["stock"]}
+        }
         hint() {
           if (_mode == "pyramid") {
             var choices = pyramidCandidates()
@@ -630,13 +695,13 @@ forms:
             for (a in 0...choices.count) for (b in (a + 1)...choices.count) {
               if (choices[a]["rank"] + choices[b]["rank"] == 13) return {"cards": [choices[a]["id"], choices[b]["id"]], "piles": []}
             }
-            return {"cards": [], "piles": ["stock"]}
+            var stockChoice = hintStock()
+            return stockChoice == null ? {"cards": [], "piles": []} : stockChoice
           }
           var sources = _mode == "klondike" ? ["waste"] : []
           if (_mode == "freecell") for (i in 0...4) sources.add("C%(i)")
           var columns = _mode == "spider" ? 10 : (_mode == "freecell" ? 8 : 7)
           for (i in 0...columns) sources.add("T%(i)")
-          if (_mode != "spider") for (i in 0...4) sources.add("F%(i)")
           // A foundation move is the clearest useful hint when available.
           if (_mode != "spider") for (from in sources) {
             var card = top(from)
@@ -656,33 +721,26 @@ forms:
                 if (to == from || !legalMove(tail.map {|c as Any| c["id"] }.toList, to)) continue
                 // Moving a lone card to an empty column without uncovering a card gives no progress.
                 if (top(to) == null && from.startsWith("T") && index == 0 && tail.count == cards.count) continue
-                return {"cards": tail.map {|c as Any| c["id"] }.toList, "piles": [to]}
+                var choice = hintMove(tail.map {|c as Any| c["id"] }.toList, from, to)
+                if (choice != null) return choice
               }
               if (_mode == "freecell" && tail.count == 1) for (i in 0...4) {
                 var to = "C%(i)"
-                if (from.startsWith("T") && legalMove([card["id"]], to)) return {"cards": [card["id"]], "piles": [to]}
-              }
-            }
-          }
-          // If only a reversible move remains, still show where it can go.
-          for (from in sources) {
-            var cards = _table.cardsIn(from)
-            for (index in 0...cards.count) {
-              var tail = movableTail(from, index)
-              if (tail.isEmpty) continue
-              var ids = tail.map {|card as Any| card["id"] }.toList
-              for (i in 0...columns) {
-                var to = "T%(i)"
-                if (to != from && legalMove(ids, to)) return {"cards": ids, "piles": [to]}
+                if (from.startsWith("T") && index > 0 && legalMove([card["id"]], to)) {
+                  var choice = hintMove([card["id"]], from, to)
+                  if (choice != null) return choice
+                }
               }
             }
           }
           if (_mode == "spider" && !_table.cardsIn("stock").isEmpty) {
-            var empty = []
-            for (i in 0...10) if (_table.cardsIn("T%(i)").isEmpty) empty.add("T%(i)")
-            return {"cards": [], "piles": empty.isEmpty ? ["stock"] : empty}
+            var choice = hintStock()
+            if (choice != null) return choice
           }
-          if (_mode == "klondike" && (!_table.cardsIn("stock").isEmpty || !_table.cardsIn("waste").isEmpty)) return {"cards": [], "piles": ["stock"]}
+          if (_mode == "klondike") {
+            var choice = hintStock()
+            if (choice != null) return choice
+          }
           return {"cards": [], "piles": []}
         }
         dragRequest(tap as Any) {

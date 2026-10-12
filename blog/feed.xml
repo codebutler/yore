@@ -22,6 +22,20 @@
     <content type="text/markdown" src="2026-10-12-one-default-run-target.md"/>
   </entry>
   <entry>
+    <title>Eight games, two launch targets, one project each</title>
+    <id>2026-10-12-eight-games-in-wrench</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-eight-games-in-wrench.md"/>
+    <published>2026-10-12T02:21:43Z</published>
+    <updated>2026-10-12T02:21:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="wallpaper"/>
+    <summary>The remaining TypeScript Beta games moved into eight editable Wrench projects, including the games that run both in a window and across the desktop.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-eight-games-in-wrench.md"/>
+  </entry>
+  <entry>
     <title>Filer tabs that travel</title>
     <id>2026-10-12-filer-tabs-that-travel</id>
     <link rel="alternate" type="text/markdown" href="2026-10-12-filer-tabs-that-travel.md"/>

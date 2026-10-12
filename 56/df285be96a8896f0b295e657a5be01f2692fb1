@@ -1,0 +1,23 @@
+apps/buzz/im-window-view.ts
+  s_cf84edaa38241d::t_95eb4a82ee3b33 193-195,197-198,213-215,217-218
+  s_cf84edaa38241d::t_8691943c833827 201,221
+  s_cf84edaa38241d::t_d66f3ff043b71c 21,300,338
+  s_cf84edaa38241d::t_12c55d3f66a7d4 190,199-200,219-220,239-241
+  s_cf84edaa38241d::t_7dc32f4f004f6d 348,369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56df285be96a8896f0b295e657a5be01f2692fb1",
+  "prompts": {},
+  "sessions": {
+    "s_cf84edaa38241d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13059-011a-7cf0-925f-e45787b578cb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

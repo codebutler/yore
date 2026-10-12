@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T00:28:06Z</updated>
+  <updated>2026-10-12T01:27:47Z</updated>
+  <entry>
+    <title>A Shortcut Needs a Folder</title>
+    <id>2026-10-12-a-shortcut-needs-a-folder</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-a-shortcut-needs-a-folder.md"/>
+    <published>2026-10-12T01:27:47Z</published>
+    <updated>2026-10-12T01:27:47Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="desktop"/>
+    <category term="files"/>
+    <summary>Wrench&#39;s 41 example projects left the New Project dialog and became ordinary files, reachable from a desktop shortcut without losing user edits on upgrades.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1629" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12da3-0ffe-7320-815c-d7ae425b689b" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-a-shortcut-needs-a-folder.md"/>
+  </entry>
   <entry>
     <title>Filer Finds Room</title>
     <id>2026-10-12-filer-finds-room</id>

@@ -18,6 +18,7 @@ import {
   windowColor as bgWindow,
   Text,
   Image,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
@@ -186,12 +187,18 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(new Text().style("inline").bindText(computed(() => convo.typing.get() || "")));
 
   // ── format toolbar ───────────────────────────────────────────────────────
+  const formatButtonSize = 30;
   function toolBtn(glyph: string, sig: Signal<boolean>): Button {
     return new Button()
+      .flexRow()
+      .items("center")
+      .justify("center")
       .size(13)
-      .padX(8)
-      .padY(2)
-      .minW(22)
+      .padX(0)
+      .padY(0)
+      .w(formatButtonSize)
+      .h(formatButtonSize)
+      .minW(formatButtonSize)
       .border(accent(0.3))
       .background(bgButton())
       .foreground(fg(0.8))
@@ -203,10 +210,15 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   }
 
   const smileyBtn = new Button()
+    .flexRow()
+    .items("center")
+    .justify("center")
     .size(13)
-    .padX(4)
-    .padY(2)
-    .minW(22)
+    .padX(0)
+    .padY(0)
+    .w(formatButtonSize)
+    .h(formatButtonSize)
+    .minW(formatButtonSize)
     .border(accent(0.3))
     .background(bgButton())
     .tooltip("Insert emoji")
@@ -224,9 +236,11 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
+    .justify("center")
+    .w(formatButtonSize)
+    .h(formatButtonSize)
     .border(accent(0.3))
     .background(bgButton())
-    .padX(2)
     .child(composer.colorInput);
 
   const toolbar = new Box()
@@ -283,6 +297,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .minW(54)
       .noBorder()
       .background(transparent())
+      .hover(new Style().background(accent(0.12)))
       .foreground(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
@@ -320,6 +335,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .minW(54)
     .noBorder()
     .background(transparent())
+    .hover(new Style().background(accent(0.12)))
     .foreground(fg(0.75))
     .child(
       new Icon("user-plus")
@@ -329,7 +345,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(
       new Text()
         .style("inline")
-        .bindText(computed(() => (store.isBuddy(pubkey) ? "Remove Contact" : "Add Contact"))),
+        .bindText(computed(() => (store.isBuddy(pubkey) ? "Remove" : "Add"))),
     )
     .onClick(async () => {
       const name = convo.screenName.get();
@@ -350,7 +366,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))
     .child(contactBtn)
-    .child(actionBtn("info-box", "Get Info", () => cb.onGetInfo(pubkey)))
+    .child(actionBtn("info-box", "Info", () => cb.onGetInfo(pubkey)))
     .child(new Box().grow())
     .child(actionBtn("send", "Send", () => void doSend(), true));
 

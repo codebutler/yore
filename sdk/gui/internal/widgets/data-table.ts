@@ -30,6 +30,7 @@ import {
   colorPaint,
   foregroundColor,
   transparentColor,
+  windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -191,6 +192,7 @@ export class DataTable extends Box {
       .minH(0)
       .scrollX()
       .scrollY()
+      .uiFont()
       .semantics({ role: "grid", focusable: true })
       // One Tab stop for the whole table (roving selection): rows never take
       // focus, and while the table holds it the navigation keys move the row.
@@ -361,8 +363,6 @@ export class DataTable extends Box {
     const spec = this.#columns.find((column) => column.id === header.id);
     const cell = makeTableHeaderCell()
       .dataHeader(header.sortable)
-      .sticky()
-      .z(1)
       .w(header.width)
       .weight(600)
       .align(spec?.align ?? "left")
@@ -446,10 +446,9 @@ export class DataTable extends Box {
         .wFull()
         .fixedLayout()
         .borderCollapse()
-        .mono()
-        .size(12)
+        .size(14)
         .foreground(foregroundColor(0.9))
-        .children([makeTableHead(), makeTableBody()]);
+        .children([makeTableHead().sticky().z(1).background(windowColor()), makeTableBody()]);
       this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
     }
     this.#renderedTable.minW(headers.reduce((sum, header) => sum + header.width, 0));

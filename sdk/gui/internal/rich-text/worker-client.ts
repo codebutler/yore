@@ -10,6 +10,7 @@ import type {
   RichEditingRequest,
 } from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichWorkerReply, RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
+import type { RichEditingTrace } from "../../../platform/renderer/rich-editing-host.ts";
 
 interface Pending {
   readonly resolve: (snapshot: RichWorkerSnapshot) => void;
@@ -38,6 +39,7 @@ export class RichEditingWorker {
   constructor(
     private readonly allowCustomLink: (href: string) => boolean,
     private readonly spawn = () => createModuleWorker(new URL("./worker.ts", import.meta.url)),
+    private readonly trace?: RichEditingTrace,
   ) {}
 
   open(source: string): Promise<RichWorkerSnapshot> {
@@ -75,6 +77,12 @@ export class RichEditingWorker {
         const reply = new Int32Array(new SharedArrayBuffer(4));
         const id = ++this.#id;
         this.#pending.set(id, { resolve, reject, reply, policyFailed: false });
+        this.trace?.("worker-client:post", {
+          id,
+          operation: operation.type,
+          command: operation.type === "open" ? undefined : operation.command.type,
+          pending: this.#pending.size,
+        });
         if (!this.#worker) {
           const worker = (this.#worker = this.spawn());
           worker.onmessage = ({ data }: MessageEvent<RichWorkerReply>) => {
@@ -83,8 +91,18 @@ export class RichEditingWorker {
               this.#fail(new Error("Invalid rich worker reply"));
               return;
             }
+            if (data.type === "debug") {
+              this.trace?.(`worker:${data.phase}`, { id: data.id, ...data.details });
+              return;
+            }
             const pending = this.#pending.get(data.id);
             if (!pending) return;
+            this.trace?.("worker-client:reply", {
+              id: data.id,
+              type: data.type,
+              ok: data.type === "result" ? data.ok : undefined,
+              pending: this.#pending.size,
+            });
             if (data.type === "policy") {
               let verdict = 3;
               try {
@@ -182,7 +200,15 @@ export class RichEditingWorker {
                 )
                   throw new Error("Invalid rich worker history");
                 pending.resolve(value);
+                this.trace?.("worker-client:accepted", {
+                  id: data.id,
+                  revision: value.state.revision,
+                });
               } catch (error) {
+                this.trace?.("worker-client:validation-failed", {
+                  id: data.id,
+                  error: String(error),
+                });
                 pending.reject(error);
                 this.#fail(error);
               }
@@ -198,6 +224,7 @@ export class RichEditingWorker {
         }
         this.#worker.postMessage({
           id,
+          debug: !!this.trace,
           policyReply: reply.buffer,
           operation,
         } satisfies RichWorkerRequest);
@@ -218,6 +245,7 @@ export class RichEditingWorker {
   }
 
   #fail(error: unknown): void {
+    this.trace?.("worker-client:failed", { error: String(error), pending: this.#pending.size });
     if (!this.#failed) {
       this.#failed = true;
       this.#failure = error;

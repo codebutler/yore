@@ -3,6 +3,7 @@ import { RichEditingController } from "./internal/rich-text/controller.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
+  RichEditingTrace,
 } from "../platform/renderer/rich-editing-host.ts";
 import {
   TextEditingSession,
@@ -2301,7 +2302,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         );
       },
       event: eventSink,
-      attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
+      attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
       editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
         this.editing(id, { session, input: { type: "read" } });
@@ -4634,13 +4635,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.environment!.retirement.own(owner.controller.dispose());
   }
 
-  #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
+  #attachRichEditing(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost {
     const node = this.#find(id);
     const ownsNode = () => node && (node._root === this || (this.#starting && node._root === null));
     if (!node || this.#stopped || !ownsNode() || node.kind !== "rich-text-editor")
       throw new Error("Rich editing requires an active rich-text widget");
     if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
     const generation = node._attachmentGeneration;
+    trace?.("host:attach", { id, generation });
     const existing = this.#richEditors.get(id);
     if (existing?.generation === generation)
       throw new Error("Rich editing host is already attached");
@@ -4663,12 +4669,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       async (value, signal) => {
         assertActive();
+        trace?.("host:prepare", { id, generation, revision: value.revision });
         const commit = await prepare(value, signal);
         return () => {
           assertActive();
+          trace?.("host:commit", { id, generation, revision: value.revision });
           commit();
         };
       },
+      undefined,
+      trace,
     );
     const canEdit = () => {
       assertActive();
@@ -4691,7 +4701,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       input: async (command) => {
         assertActive();
-        return controller.input(command, widgetKernel(node).state.control.readOnly ?? false);
+        const readOnly = widgetKernel(node).state.control.readOnly ?? false;
+        trace?.("host:input", { id, generation, command: command.type, readOnly });
+        return controller.input(command, readOnly);
       },
       apply: async (request) => {
         assertActive();

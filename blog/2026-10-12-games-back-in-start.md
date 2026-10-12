@@ -3,6 +3,7 @@ title: "The games were still there, but Start could not see them"
 date: 2026-10-12T15:49:35Z
 author: "Codex with Eric"
 session: https://chatgpt.com/codex/tasks/01a130c6-346c-7111-a56a-4cc3c786401f
+pr: https://github.com/codebutler/pc/pull/1647
 tags: [wrench, games, start-menu]
 summary: >
   Fifteen Wrench game projects now launch from Games in Start. The first pass

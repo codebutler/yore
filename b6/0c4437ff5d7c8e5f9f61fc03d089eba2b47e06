@@ -1,0 +1,71 @@
+sdk/system/app-providers.test.ts
+  s_6e14a536df9991::t_0f9153a74f898e 1-22,24-51,55-60
+  s_6e14a536df9991::t_7d7031aa30448c 52-54
+  s_6e14a536df9991::t_afddb4c445438c 23
+shell/app-providers.ts
+  s_6e14a536df9991::t_ac7963540e352c 4-5
+  s_6e14a536df9991::t_21b8bc44c4859f 8-10,24-27
+  s_6e14a536df9991::t_9a0f90aafd9ff6 11-23
+sdk/system/apps/internal/app-runtime.ts
+  s_6e14a536df9991::t_74765aec93d803 93
+  s_6e14a536df9991::t_6cd9fdb5041515 94,227-231,233-239,1809
+  s_6e14a536df9991::t_32bb48470b58ab 223-226
+shell/bootstrap-files.ts
+  s_6e14a536df9991::t_74765aec93d803 4-6,8
+  s_6e14a536df9991::t_00bd2baa0cee8c 9-12
+shell/app-table.ts
+  s_6e14a536df9991::t_a9c1a89bf8b9ec 1-3,8-9
+  s_6e14a536df9991::t_2485b9ad04f0df 14
+shell/installed-apps.test.ts
+  s_6e14a536df9991::t_ca224a53385134 1-26,33-61,68-80
+  s_6e14a536df9991::t_afddb4c445438c 27-32
+  s_6e14a536df9991::t_1eb992aac26726 62-67
+shell/desktop-runtime.ts
+  s_6e14a536df9991::t_74765aec93d803 151
+sdk/system/apps.ts
+  s_6e14a536df9991::t_1f135e321f2631 174-184,186-189
+  s_6e14a536df9991::t_162a7727df1f0f 156,170-171,173,185,191-205
+  s_6e14a536df9991::t_6cd9fdb5041515 44-45
+docs/superpowers/plans/2026-10-12-wrench-installed-apps.md
+  s_6e14a536df9991::t_09d7d2a4b43471 17-18,20-23,28-31,51-54
+sdk/system/files/internal/union-fs.ts
+  s_6e14a536df9991::t_c06138fd6da220 59-62,194-197
+  s_6e14a536df9991::t_c5f5f53ab36f23 29-34
+  s_6e14a536df9991::t_6bd80c5d3b9755 17-19,51,55-58,136-137,139-147,159,176-183
+  s_6e14a536df9991::t_a23ebe6007959e 35,38-41,160-161,174,184-193,198-199
+  s_6e14a536df9991::t_6b71d66c466c65 162-173
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_b59dfcedf1c156 1-2,4,78-101
+shell/installed-apps.ts
+  s_6e14a536df9991::t_f42d44c261a615 94-95,108-118,127-128
+  s_6e14a536df9991::t_074f753741d986 1-82,88-93,96-107,119-126,129-177
+  s_6e14a536df9991::t_1b4e1982752650 83-87
+shell/file-manager/icon-menu.ts
+  s_6e14a536df9991::t_d51baa184ebd34 28,68,310-311,314-316
+  s_6e14a536df9991::t_8413c9a97f2304 312-313
+sdk/system/files/internal/vfs-instance.ts
+  s_6e14a536df9991::t_00bd2baa0cee8c 186-190,196-197
+sdk/wren/droplets.ts
+  s_6e14a536df9991::t_0348719d16e676 459-472,474-485
+  s_6e14a536df9991::t_4ba08fe939642c 473
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6e14a536df9991::t_3616d624ad8495 40-44
+  s_6e14a536df9991::t_50a741aaf527a0 45-47
+  s_6e14a536df9991::t_0f9153a74f898e 57-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b60c4437ff5d7c8e5f9f61fc03d089eba2b47e06",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

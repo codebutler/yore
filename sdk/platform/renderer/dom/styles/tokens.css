@@ -5,7 +5,7 @@
   /* The system monospace stack — mirrors sdk/platform/font-assets.ts
      MONO_FONT_STACK (sdk/platform/font-assets.test.ts fails when these
      drift). The UI face stays VT323 (--font-ui, when set). */
-  --font-mono: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
+  --font-mono: 'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace;
 
   /* Z-index layers — mirrors sdk/platform/z-bands.ts `Z_LAYERS` (the one
      table; sdk/platform/z-bands.test.ts fails when these drift).
@@ -34,4 +34,8 @@
   --z-menu:       110000;
   --z-tooltip:    110100;
   --z-crash:      120000;
+}
+
+:root[data-mono-font='krypton'] {
+  --font-mono: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
 }

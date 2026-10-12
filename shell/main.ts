@@ -2,6 +2,7 @@ import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
 import { reloadPage } from "../sdk/platform/lifecycle.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
+import "./bootstrap-mono-font.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
 import "./bootstrap-pdf.ts";

@@ -9,7 +9,8 @@ this document does not claim to reconstruct those exact historical responses.
 | Roles | Asset | Embedded family/version | License notice |
 | --- | --- | --- | --- |
 | UI primary; display secondary | `gf-22.woff2` | VT323, Version 2.000 | `licenses/VT323-OFL.txt` |
-| Monospace primary; UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
+| Monospace primary | `IosevkaTermSlab-Regular.woff2` | Iosevka Term Slab, Version 34.9.0 | `licenses/Iosevka-OFL.txt` |
+| UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
@@ -45,7 +46,23 @@ canvas mode (`?renderer=skia`) has no OS font to borrow, so no face drew ⌘ or 
 - archive OFL SHA-256: `b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0`,
   the same bytes as `licenses/Noto-Sans-Symbols-OFL.txt`
 
-No bundled face has U+21E5 (the Tab hint, ⇥); a Skia host cannot draw it.
+Iosevka Term Slab includes U+21E5 (the Tab hint, ⇥).
+
+Iosevka Term Slab is from the primary `be5invis/Iosevka` v34.9.0 release.
+The unmodified Regular, Bold, Italic and BoldItalic WOFF2 files are extracted
+from the official webfont archive. The DOM uses all four faces; the CPU renderer
+registers Regular and synthesizes bold and italic. The Term variant uses narrow
+symbols for terminal cells and retains coding ligatures and character variants.
+
+- release: https://github.com/be5invis/Iosevka/releases/tag/v34.9.0
+- archive: https://github.com/be5invis/Iosevka/releases/download/v34.9.0/PkgWebFont-IosevkaTermSlab-34.9.0.zip
+- archive SHA-256: `b4848b47beda7c3851b6a67aa2cf0e1d2bf32b99c2f8d72f988e97b615634d1e`
+- `WOFF2/IosevkaTermSlab-Regular.woff2` SHA-256: `1fa56b0fbc56d343db47bbffb3391eb12660a0959f8e26ed7ce215c48092ca3d`
+- `WOFF2/IosevkaTermSlab-Bold.woff2` SHA-256: `24c02fecf0ae1515ff714a9ec1a9d015d1281084a79b04f6a47c947fffa14d13`
+- `WOFF2/IosevkaTermSlab-Italic.woff2` SHA-256: `5df38e2339b78ab1f694ebceba27d6ff17ede0fdca0bd81c9cd30cdf90b8046b`
+- `WOFF2/IosevkaTermSlab-BoldItalic.woff2` SHA-256: `0703f54362ac18cb7dc21492516e350dab8c63f065cc8948c901ada07da8c052`
+- license: https://raw.githubusercontent.com/be5invis/Iosevka/v34.9.0/LICENSE.md,
+  SHA-256 `4ba53c7c1cb39279aae5f8d7d22054c485c71169920e5a36ed098b115e2e3c5d`
 
 Monaspace Krypton (GitHub Next, SIL OFL 1.1 with Reserved Font Name
 "Monaspace") comes from the primary `githubnext/monaspace` v1.400 release's

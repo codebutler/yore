@@ -37,6 +37,19 @@
     <content type="text/markdown" src="2026-10-12-scribe-panels-find-their-place.md"/>
   </entry>
   <entry>
+    <title>Boot is a sequence, not a curtain</title>
+    <id>2026-10-12-boot-is-a-sequence</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-boot-is-a-sequence.md"/>
+    <published>2026-10-12T13:09:48Z</published>
+    <updated>2026-10-12T13:09:48Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="desktop"/>
+    <category term="startup"/>
+    <category term="architecture"/>
+    <summary>Tracing first and returning boot exposed three separate readiness decisions. Startup now reports its work and waits for desktop prerequisites before opening apps.</summary>
+    <content type="text/markdown" src="2026-10-12-boot-is-a-sequence.md"/>
+  </entry>
+  <entry>
     <title>One default Run Target</title>
     <id>2026-10-12-one-default-run-target</id>
     <link rel="alternate" type="text/markdown" href="2026-10-12-one-default-run-target.md"/>

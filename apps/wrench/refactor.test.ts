@@ -170,23 +170,21 @@ describe("F2 in a Code tab", () => {
     expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
   });
 
-  test("a renamed method assigned as a shared handler repoints its Events rows", async () => {
-    const minesweeper = parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "minesweeper.wrench")).text(),
+  test("a renamed handler repoints its Events row", async () => {
+    const mines = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "mines.wrench")).text(),
     );
-    const unit = minesweeper.forms[0]!.id;
-    const { refactor, project, codeOf } = workspace(minesweeper, [unit]);
+    const unit = mines.forms.find((form) => form.id === "f_window")!.id;
+    const { refactor, project, codeOf } = workspace(mines, [unit]);
     const code = codeOf(unit);
-    const line =
-      code.split("\n").findIndex((l) => l.includes("levelClick(e as PressSample(of Button)) {")) +
-      1;
-    expect(refactor.apply(refactor.plan(unit, { line, col: 3 }, "chooseLevel"))).toBeNull();
+    const line = code.split("\n").findIndex((l) => l.includes("newClick(e as Any) {")) + 1;
+    expect(refactor.apply(refactor.plan(unit, { line, col: 3 }, "restartClick"))).toBeNull();
     const handlers = project
       .storeOf(unit)!
       .doc.get()
       .controls.flatMap((c) => Object.values(c.handlers ?? {}));
-    expect(handlers).toContain("chooseLevel");
-    expect(handlers).not.toContain("levelClick");
+    expect(handlers).toContain("restartClick");
+    expect(handlers).not.toContain("newClick");
   });
 });
 

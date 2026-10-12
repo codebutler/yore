@@ -2,7 +2,7 @@
 """Build Wrench's offline 20Q resources from AllenAI's v1.0 archive.
 
 Usage: python3 scripts/build-wrench-20q-catalog.py /path/to/v1.0.twentyquestions.tar.gz
-The archive is available from the source URL in 20q-DATA.md.
+The archive is available from the source URL in the 20q-DATA.md project resource.
 """
 
 import collections
@@ -103,12 +103,21 @@ def main(archive_path: str) -> None:
         "questions": [[key[0].upper() + key[1:] + "?", yes, no] for key, yes, no in useful],
     })
     project = OUTPUT / "20q.wrench"
-    body = project.read_text().split("resources:\n", 1)[0]
+    current = project.read_text()
+    body = current.split("resources:\n", 1)[0]
+    documents = []
+    for name in ("20q-DATA.md", "20q-LICENSE.txt"):
+        match = re.search(rf'^  - name: "{re.escape(name)}"\n    base64: ([A-Za-z0-9+/=]+)$',
+                          current, re.MULTILINE)
+        if match is None:
+            raise SystemExit(f"Missing {name} resource in {project}")
+        documents.append(f'  - name: "{name}"\n    base64: {match.group(1)}\n')
     project.write_text(body + "resources:\n"
                        + '  - name: "20q-catalog.json"\n'
                        + f"    base64: {catalogue}\n"
                        + '  - name: "20q-play.json"\n'
-                       + f"    base64: {playing}\n")
+                       + f"    base64: {playing}\n"
+                       + "".join(documents))
     print(f"{len(rows)} source rows; {len(subjects)} subjects; {len(questions)} questions; "
           f"{len(useful)} playable questions")
 

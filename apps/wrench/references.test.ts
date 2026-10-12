@@ -195,52 +195,6 @@ describe("Address Book", () => {
   });
 });
 
-describe("Minesweeper", () => {
-  let p: ProjectDoc;
-  let svc: WrenLanguageService;
-  beforeAll(async () => {
-    p = await sample("minesweeper.wrench");
-    svc = serviceFor(p);
-  });
-
-  test("a method called from closures and handlers", () => {
-    const unit = p.forms[0]!.id;
-    const refs = svc.references(unit, at(p, unit, "  newGame() {", "newGame"))!;
-    expect(refs.symbol.key).toBe("member:Minesweeper:i:newGame");
-    expect(refs.references).toHaveLength(4);
-    const open = svc.references(unit, at(p, unit, "open(at)", "open"))!;
-    expect(open.symbol.key).toBe("member:Minesweeper:i:open");
-    expect(open.references.filter((r) => r.declaration)).toHaveLength(1);
-  });
-
-  test("a control and a field of the same stem are different symbols", () => {
-    const unit = p.forms[0]!.id;
-    const control = svc.references(unit, at(p, unit, 'mines.text = "Mines:', "mines"))!;
-    expect(control.symbol.kind).toBe("object");
-    const field = svc.references(unit, at(p, unit, "_mines = 10", "_mines"))!;
-    expect(field.symbol.kind).toBe("field");
-    expect(control.references.every((r) => r.lineText.includes("mines.text"))).toBe(true);
-    const plan = svc.rename(unit, at(p, unit, "newGameButton.left", "newGameButton"), "restart");
-    const code = after(plan, unit);
-    // Its handler keeps its name: a method's name says nothing.
-    expect(code).toContain("newGameButtonClick(e as PressSample(of Button))");
-    expect(code).toContain("restart.left = ((this.width - restart.width) / 2).floor");
-    // The method newGame is untouched.
-    expect(code.match(/newGame\(\)/g)).toHaveLength(4);
-  });
-
-  test("a local shadowed by nothing, and one that would collide", () => {
-    const unit = p.forms[0]!.id;
-    const cell = at(p, unit, "var cell = Button.new()", "cell");
-    expect(svc.references(unit, cell)!.references.length).toBeGreaterThan(4);
-    expect(svc.rename(unit, cell, "at")).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("already in scope"),
-    });
-    expect(svc.rename(unit, cell, "square")).toMatchObject({ ok: true });
-  });
-});
-
 describe("Bill Splitter", () => {
   let p: ProjectDoc;
   let svc: WrenLanguageService;

@@ -252,13 +252,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     },
   },
   {
-    file: "minesweeper.wrench",
-    category: "games",
-    title: "Minesweeper",
-    description: "The board is built at run time: one Button.new() per square.",
-    icon: "flag",
-  },
-  {
     file: "mines.wrench",
     category: "games",
     title: "Mines",

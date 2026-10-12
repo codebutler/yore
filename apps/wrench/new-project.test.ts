@@ -86,7 +86,6 @@ test("examples group apps, games and reusable libraries", () => {
     "Hearts",
     "Invaders",
     "Mines",
-    "Minesweeper",
     "Pinball",
     "Reaction Test",
     "Reversi",

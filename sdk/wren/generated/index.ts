@@ -3,7 +3,6 @@
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
-import { MODULE as m_gui_card_table } from "./gui/card-table/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
 import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
@@ -65,7 +64,6 @@ import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_bars,
-  m_gui_card_table,
   m_gui_content,
   m_gui_design_surface_geom,
   m_gui_document,

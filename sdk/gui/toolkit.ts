@@ -49,7 +49,6 @@ export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
-export * from "./card-table.ts";
 export * from "./pictures.ts";
 export * from "./mesh.ts";
 export * from "./vector.ts";

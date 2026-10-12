@@ -1,0 +1,633 @@
+version: 10
+project:
+  name: Card Table Library
+  description: Shared deck, table, undo, sound and statistics for Hearts and Solitaire.
+  startup: f_try
+  app:
+    entries:
+      - id: card-table-library
+        label: Card Table Library
+        kind: app
+        category: hidden
+        startup: f_try
+forms:
+  - id: f_try
+    form:
+      name: Try
+      text: Card Table Library
+      width: 320
+      height: 140
+    controls: []
+    menus: []
+    code: |
+      import "gui/form" for Form
+      class Try is Form {}
+modules:
+  - id: m_cards
+    name: PlayingCards
+    code: |
+      import "random" for Random
+      import "system/audio" for Audio
+      import "system/prefs" for Prefs
+
+      // All card data is plain Wren data. Canvas only provides drawing and input.
+      class PlayingCards {
+        static suits { ["♠", "♥", "♦", "♣"] }
+        static isRed(card as Any) { card["suit"] == "♥" || card["suit"] == "♦" }
+        static card(suit as Any, rank as Any, deckIndex as Any, faceUp as Any) {
+          return {"id": "%(suit)-%(rank)-%(deckIndex)", "suit": suit, "rank": rank, "faceUp": faceUp}
+        }
+        static deck(count as Any, suits as Any) {
+          var cards = []
+          for (d in 0...count) {
+            for (rank in 1..13) {
+              for (s in 0..3) cards.add(card(suits[s % suits.count], rank, d * 4 + s, false))
+            }
+          }
+          return cards
+        }
+        static shuffle(cards as Any, random as Any) {
+          var copy = cards.toList
+          for (i in (copy.count - 1)..1) {
+            var j = random.int(i + 1)
+            var value = copy[i]
+            copy[i] = copy[j]
+            copy[j] = value
+          }
+          return copy
+        }
+        static newTable(canvas as Any, width as Any, height as Any, piles as Any) {
+          var table = CardTable.new(canvas, width, height)
+          table.setPiles(piles)
+          return table
+        }
+        static snapshot(table as Any, extra as Any) {
+          return {"piles": table.pileSnapshot(), "extra": extra}
+        }
+        static restore(table as Any, snapshot as Any) {
+          if (snapshot == null) return false
+          if (!snapshot.containsKey("piles")) return false
+          for (key in snapshot["piles"].keys) table.place(key, snapshot["piles"][key])
+          return true
+        }
+        static muted { Prefs.get("playing-cards", "muted") == true }
+        static mute(value as Any) { Prefs.set("playing-cards", "muted", value) }
+        static sound(cue as Any) {
+          if (muted) return
+          var at = Audio.now()
+          if (cue == "deal") {
+            Audio.tone({"freq": 440, "duration": 0.06, "volume": 0.12, "type": "triangle"})
+            Audio.tone({"freq": 2400, "duration": 0.05, "volume": 0.08, "type": "noise"})
+          } else if (cue == "flip") {
+            Audio.tone({"freq": 3500, "duration": 0.06, "volume": 0.14, "type": "noise", "noise": "pink"})
+          } else if (cue == "place") {
+            Audio.tone({"freq": 700, "duration": 0.04, "volume": 0.06, "type": "square"})
+            Audio.tone({"freq": 280, "duration": 0.08, "volume": 0.1, "type": "sine"})
+          } else if (cue == "invalid") {
+            Audio.tone({"freq": 360, "endFreq": 120, "duration": 0.15, "volume": 0.1, "type": "sawtooth"})
+          } else if (cue == "win") {
+            var notes = [523.25, 659.25, 783.99, 1046.5]
+            for (i in 0...4) Audio.tone({"freq": notes[i], "duration": 0.18, "volume": 0.16, "type": "triangle", "at": at + i * 0.09})
+          }
+        }
+        static record(game as Any, won as Any) {
+          var stats = Prefs.get("playing-cards", "stats")
+          if (stats == null) stats = {}
+          var row = stats[game]
+          if (row == null) row = {"wins": 0, "losses": 0, "streak": 0, "best": 0}
+          if (won) {
+            row["wins"] = row["wins"] + 1
+            row["streak"] = row["streak"] < 0 ? 1 : row["streak"] + 1
+            row["best"] = row["best"].max(row["streak"])
+          } else {
+            row["losses"] = row["losses"] + 1
+            row["streak"] = row["streak"] > 0 ? -1 : row["streak"] - 1
+          }
+          stats[game] = row
+          Prefs.set("playing-cards", "stats", stats)
+        }
+      }
+
+      class CardHistory {
+        _limit as Any
+        _steps as Any
+        construct new(limit as Any) {
+          _limit = limit
+          _steps = []
+        }
+        clear() { _steps.clear() }
+        canUndo { !_steps.isEmpty }
+        commit(value as Any) {
+          _steps.add(value)
+          if (_steps.count > _limit) _steps.removeAt(0)
+        }
+        undo() { _steps.isEmpty ? null : _steps.removeAt(_steps.count - 1) }
+      }
+  - id: m_table
+    name: CardTable
+    code: |
+      import "gui/drawing" for Paint, Path
+      import "std/color" for Color
+      import "std/font" for Font
+      import "std/time" for Time
+      import "system/prefs" for Prefs
+
+      // A card table drawn and driven entirely by this library. The host only
+      // supplies Canvas, Painter and pointer samples, as for any other game.
+      class CardTable {
+        _canvas as Any
+        _width as Any
+        _height as Any
+        _piles as Any
+        _contents as Any
+        _status as Any
+        _drag as Any
+        _dragIds as Any
+        _dropPoints as Any
+        _raised as Any
+        _selected as Any
+        _covered as Any
+        _hintCards as Any
+        _hintPiles as Any
+        _onDragRequest as Any
+        _onMove as Any
+        _onTap as Any
+        _onDoubleTap as Any
+        _onPileTap as Any
+        _onCardPress as Any
+        _onSound as Any
+        _lastTap as Any
+        _lastTapAt as Any
+        _motions as Any
+        _shakes as Any
+        _waterfall as Any
+        _dealDebug as Any
+        _dealActive as Any
+        _dealSerial as Any
+        construct new(canvas as Any, width as Any, height as Any) {
+          _canvas = canvas
+          _canvas.backing(width, height).keepFocused()
+          _width = width
+          _height = height
+          _piles = []
+          _contents = {}
+          _status = ""
+          _drag = null
+          _dragIds = []
+          _dropPoints = {}
+          _raised = []
+          _selected = []
+          _covered = []
+          _hintCards = []
+          _hintPiles = []
+          _onDragRequest = null
+          _onMove = null
+          _onTap = null
+          _onDoubleTap = null
+          _onPileTap = null
+          _onCardPress = null
+          _onSound = null
+          _lastTap = null
+          _lastTapAt = 0
+          _motions = {}
+          _shakes = {}
+          _waterfall = {}
+          _dealDebug = false
+          _dealActive = false
+          _dealSerial = 0
+        }
+        dealTrace(phase as Any) {
+          if (_dealDebug) System.print("[card-table-deal] %(_dealSerial) %(phase) at %(Time.now())")
+        }
+        canvas { _canvas }
+        setPiles(piles as Any) {
+          dealTrace("reset piles=%(piles.count)")
+          _dealActive = false
+          _piles = piles
+          _contents = {}
+          _raised = []
+          _selected = []
+          _covered = []
+          _hintCards = []
+          _hintPiles = []
+          _motions = {}
+          _shakes = {}
+          _waterfall = {}
+          _dropPoints = {}
+          for (pile in piles) _contents[pile["id"]] = []
+          _canvas.refresh()
+        }
+        clearCards() {
+          for (pile in _piles) _contents[pile["id"]] = []
+          _raised = []
+          _selected = []
+          _covered = []
+          _hintCards = []
+          _hintPiles = []
+          _motions = {}
+          _shakes = {}
+          _waterfall = {}
+          _dropPoints = {}
+          _canvas.refresh()
+        }
+        place(id as Any, cards as Any) {
+          for (pile in _piles) {
+            if (pile["id"] == id) continue
+            var kept = []
+            for (old in _contents[pile["id"]]) {
+              if (!cards.any {|c as Any| c["id"] == old["id"] }) kept.add(old)
+            }
+            _contents[pile["id"]] = kept
+          }
+          _contents[id] = cards
+          _canvas.refresh()
+        }
+        cardsIn(id as Any) { _contents[id] == null ? [] : _contents[id] }
+        topCardOf(id as Any) {
+          var list = cardsIn(id)
+          return list.isEmpty ? null : list[list.count - 1]
+        }
+        card(id as Any) {
+          for (pile in _piles) for (c in cardsIn(pile["id"])) if (c["id"] == id) return c
+          return null
+        }
+        allCards() {
+          var ids = []
+          for (pile in _piles) for (c in cardsIn(pile["id"])) ids.add(c["id"])
+          return ids
+        }
+        pileSnapshot() {
+          var snap = {}
+          for (pile in _piles) {
+            var list = []
+            for (c in cardsIn(pile["id"])) list.add({"id": c["id"], "suit": c["suit"], "rank": c["rank"], "faceUp": c["faceUp"]})
+            snap[pile["id"]] = list
+          }
+          return snap
+        }
+        moveCards(ids as Any, to as Any) {
+          _hintCards = []
+          _hintPiles = []
+          var starts = positions()
+          var moving = []
+          for (id in ids) {
+            var found = card(id)
+            if (found != null) moving.add(found)
+          }
+          for (pile in _piles) {
+            var kept = []
+            for (c in cardsIn(pile["id"])) if (!ids.contains(c["id"])) kept.add(c)
+            _contents[pile["id"]] = kept
+          }
+          for (c in moving) _contents[to].add(c)
+          var ends = positions()
+          var now = Time.now()
+          for (id in ids) {
+            if (starts[id] != null && ends[id] != null) _motions[id] = {"from": _dropPoints[id] == null ? starts[id] : _dropPoints[id], "to": ends[id], "at": now, "duration": 200}
+          }
+          _dropPoints = {}
+          if (!ids.isEmpty) _canvas.animate(true)
+          _drag = null
+          _canvas.refresh()
+        }
+        flip(id as Any, faceUp as Any) {
+          var c = card(id)
+          if (c != null) {
+            var previousFace = c["faceUp"]
+            c["faceUp"] = faceUp
+            _motions[id] = {"from": null, "to": null, "at": Time.now(), "duration": 180, "previousFace": previousFace}
+            _canvas.animate(true)
+          }
+          _canvas.refresh()
+        }
+        removeCards(ids as Any) {
+          _hintCards = []
+          _hintPiles = []
+          for (pile in _piles) {
+            var kept = []
+            for (c in cardsIn(pile["id"])) if (!ids.contains(c["id"])) kept.add(c)
+            _contents[pile["id"]] = kept
+          }
+          _canvas.refresh()
+        }
+        positions() {
+          var out = {}
+          for (pile in _piles) {
+            var cards = cardsIn(pile["id"])
+            for (i in 0...cards.count) out[cards[i]["id"]] = pilePosition(pile, i)
+          }
+          return out
+        }
+        animatePositions(starts as Any) {
+          var ends = positions()
+          var now = Time.now()
+          for (id in starts.keys) {
+            if (ends[id] != null && (starts[id][0] != ends[id][0] || starts[id][1] != ends[id][1])) {
+              _motions[id] = {"from": starts[id], "to": ends[id], "at": now, "duration": 200}
+            }
+          }
+          _canvas.animate(true)
+        }
+        dealAnimate(origin as Any, ids as Any, stagger as Any) {
+          var pile = null
+          for (candidate in _piles) if (candidate["id"] == origin) pile = candidate
+          if (pile == null) return
+          _dealDebug = Prefs.get("card-table", "dealDebug") == true
+          _dealSerial = _dealSerial + 1
+          _dealActive = true
+          var starts = [pile["x"], pile["y"]]
+          var ends = positions()
+          for (i in 0...ids.count) {
+            var id = ids[i]
+            if (ends[id] != null) _motions[id] = {"from": starts, "to": ends[id], "at": null, "delay": i * stagger, "duration": 200}
+          }
+          dealTrace("queued cards=%(ids.count) motions=%(_motions.count) stagger=%(stagger)")
+          _canvas.animate(true)
+          _canvas.refresh()
+        }
+        cancelDeal() {
+          _motions = {}
+          _dealActive = false
+          _canvas.animate(false)
+          _canvas.refresh()
+        }
+        shake(id as Any) {
+          _shakes[id] = Time.now()
+          _canvas.animate(true)
+        }
+        winWaterfall(ids as Any) {
+          var starts = positions()
+          var now = Time.now()
+          for (i in 0...ids.count) if (starts[ids[i]] != null) {
+            _waterfall[ids[i]] = {"from": starts[ids[i]], "at": now + i * 35, "vx": (i % 2 == 0 ? 1 : -1) * (90 + i % 7 * 15)}
+          }
+          _canvas.animate(true)
+        }
+        update(elapsed as Any) {
+          var now = Time.now()
+          var started = false
+          for (id in _motions.keys.toList) {
+            var motion = _motions[id]
+            if (motion["at"] == null) {
+              motion["at"] = now + motion["delay"]
+              started = true
+            }
+            if (now > motion["at"] + motion["duration"]) _motions.remove(id)
+          }
+          if (started) dealTrace("first update motions=%(_motions.count)")
+          if (_dealActive) dealTrace("update motions=%(_motions.count)")
+          for (id in _shakes.keys.toList) if (now > _shakes[id] + 300) _shakes.remove(id)
+          for (id in _waterfall.keys.toList) if (now > _waterfall[id]["at"] + 5000) _waterfall.remove(id)
+          if (_motions.count == 0 && _shakes.count == 0 && _waterfall.count == 0) {
+            if (_dealActive) dealTrace("complete")
+            _dealActive = false
+            _canvas.animate(false)
+            _canvas.refresh()
+          }
+        }
+        setCardState(id as Any, state as Any, on as Any) {
+          var list = state == "raised" ? _raised : (state == "covered" ? _covered : _selected)
+          list.remove(id)
+          if (on) list.add(id)
+          _canvas.refresh()
+        }
+        setStatus(text as Any) {
+          _status = text
+          _canvas.refresh()
+        }
+        setHint(cards as Any, piles as Any) {
+          _hintCards = cards
+          _hintPiles = piles
+          _canvas.refresh()
+        }
+        clearHint() { setHint([], []) }
+        onDragRequest(fn as Any) { _onDragRequest = fn }
+        onMove(fn as Any) { _onMove = fn }
+        onTap(fn as Any) { _onTap = fn }
+        onDoubleTap(fn as Any) { _onDoubleTap = fn }
+        onPileTap(fn as Any) { _onPileTap = fn }
+        onCardPress(fn as Any) { _onCardPress = fn }
+        onSound(fn as Any) { _onSound = fn }
+        dragCards(ids as Any) { _dragIds = ids }
+        snapBack() {
+          var ends = positions()
+          var now = Time.now()
+          for (id in _dropPoints.keys) if (ends[id] != null) {
+            _motions[id] = {"from": _dropPoints[id], "to": ends[id], "at": now, "duration": 200}
+          }
+          if (_dropPoints.count > 0) _canvas.animate(true)
+          _dropPoints = {}
+        }
+        rejectMove() {
+          for (id in _dragIds) shake(id)
+          snapBack()
+          _drag = null
+          _dragIds = []
+          if (_onSound != null) _onSound.call("invalid")
+          _canvas.refresh()
+        }
+        pilePosition(pile as Any, index as Any) {
+          var x = pile["x"]
+          var y = pile["y"]
+          var fan = pile.containsKey("fan") ? pile["fan"] : (pile["type"] == "tableau" ? 22 : (pile["type"] == "hand" ? 18 : 0))
+          var fanX = pile.containsKey("fanX") ? pile["fanX"] : 0
+          var cards = cardsIn(pile["id"])
+          var visibleIndex = index
+          if (pile.containsKey("fanVisible")) visibleIndex = (index - (cards.count - pile["fanVisible"]).max(0)).max(0)
+          if (pile.containsKey("maxHeight") && cards.count > 1 && fan > 0) {
+            fan = fan.min(((pile["maxHeight"] - 84) / (cards.count - 1)).max(4))
+          }
+          for (i in 0...visibleIndex) {
+            x = x + fanX
+            y = y + (cards[i]["faceUp"] ? fan : fan.min(8))
+          }
+          return [x, y]
+        }
+        hit(x as Any, y as Any) {
+          var picked = null
+          var best = -999999
+          for (pile in _piles) {
+            var cards = cardsIn(pile["id"])
+            for (i in 0...cards.count) {
+              var pos = pilePosition(pile, i)
+              var z = (pile.containsKey("zBase") ? pile["zBase"] : 100) + i
+              if (x >= pos[0] && x < pos[0] + 60 && y >= pos[1] && y < pos[1] + 84 && z >= best) {
+                picked = {"card": cards[i]["id"], "pile": pile["id"], "index": i}
+                best = z
+              }
+            }
+          }
+          return picked
+        }
+        pileAt(x as Any, y as Any) {
+          var picked = null
+          var distance = 999999
+          for (pile in _piles) {
+            var pos = pilePosition(pile, cardsIn(pile["id"]).count.max(1) - 1)
+            var cx = pos[0] + 30
+            var cy = pos[1] + 42
+            var d = (cx - x) * (cx - x) + (cy - y) * (cy - y)
+            if (d < distance && d < 10000) {
+              picked = pile["id"]
+              distance = d
+            }
+          }
+          return picked
+        }
+        pointer(phase as Any, x as Any, y as Any, button as Any) {
+          if (phase == "down" && button == "left") {
+            clearHint()
+            var tap = hit(x, y)
+            if (tap == null) {
+              var pile = pileAt(x, y)
+              if (pile != null && _onPileTap != null) _onPileTap.call(pile)
+              return
+            }
+            _dragIds = []
+            _drag = {"tap": tap, "x": x, "y": y, "fromX": x, "fromY": y}
+            if (_onCardPress != null) _onCardPress.call(tap)
+            if (_onDragRequest != null) _onDragRequest.call(tap)
+          } else if (phase == "move" && _drag != null) {
+            _drag["x"] = x
+            _drag["y"] = y
+            _canvas.refresh()
+          } else if ((phase == "up" || phase == "cancel") && _drag != null) {
+            var drag = _drag
+            var dx = x - drag["fromX"]
+            var dy = y - drag["fromY"]
+            _dropPoints = {}
+            if (dx * dx + dy * dy > 36) {
+              var starts = positions()
+              for (id in _dragIds) if (starts[id] != null) _dropPoints[id] = [starts[id][0] + dx, starts[id][1] + dy]
+            }
+            _drag = null
+            if (phase == "up" && dx * dx + dy * dy > 36 && !_dragIds.isEmpty) {
+              var to = pileAt(x, y)
+              if (to != null && to != drag["tap"]["pile"] && _onMove != null) {
+                _onMove.call({"cards": _dragIds, "from": drag["tap"]["pile"], "to": to})
+              }
+            } else if (phase == "up" && dx * dx + dy * dy <= 36) {
+              var now = Time.now()
+              if (_lastTap == drag["tap"]["card"] && now - _lastTapAt < 320 && _onDoubleTap != null) {
+                _onDoubleTap.call(drag["tap"])
+              } else if (_onTap != null) _onTap.call(drag["tap"])
+              _lastTap = drag["tap"]["card"]
+              _lastTapAt = now
+            }
+            snapBack()
+            _dragIds = []
+            _canvas.refresh()
+          }
+        }
+        drawSuit(p as Any, suit as Any, x as Any, y as Any, size as Any, ink as Any) {
+          var r = size / 5
+          if (suit == "♦") {
+            var path = Path.new().moveTo(x, y - size / 2).lineTo(x + size / 2, y).lineTo(x, y + size / 2).lineTo(x - size / 2, y).close()
+            p.drawPath(path, ink)
+          } else if (suit == "♥") {
+            p.drawCircle(x - r, y - r, r * 1.35, ink)
+            p.drawCircle(x + r, y - r, r * 1.35, ink)
+            var path = Path.new().moveTo(x - size / 2, y - r).lineTo(x + size / 2, y - r).lineTo(x, y + size / 2).close()
+            p.drawPath(path, ink)
+          } else if (suit == "♣") {
+            p.drawCircle(x, y - r, r * 1.3, ink)
+            p.drawCircle(x - r, y + r / 2, r * 1.3, ink)
+            p.drawCircle(x + r, y + r / 2, r * 1.3, ink)
+            p.drawRect(x - r / 2, y + r, r, size / 2, ink)
+          } else {
+            var path = Path.new().moveTo(x, y - size / 2).lineTo(x - size / 2, y + r).lineTo(x + size / 2, y + r).close()
+            p.drawPath(path, ink)
+            p.drawCircle(x - r, y + r / 2, r * 1.1, ink)
+            p.drawCircle(x + r, y + r / 2, r * 1.1, ink)
+            p.drawRect(x - r / 2, y + r, r, size / 2, ink)
+          }
+        }
+        paint(p as Any) {
+          if (_dealActive) dealTrace("paint motions=%(_motions.count)")
+          p.clear(Color.adaptive("#dae8f6", "#1e2e44"))
+          var outline = Paint.new().antialias(false).color(Color.adaptive("#83a1c1", "#44617f")).stroke(1)
+          var dim = Paint.new().antialias(false).color(Color.adaptive("#415a78", "#9db1c8"))
+          for (pass in 0..2) for (pile in _piles) {
+            var x = pile["x"]
+            var y = pile["y"]
+            if (pass == 0) {
+              p.drawRoundRect(x, y, 60, 84, 4, outline)
+              if (cardsIn(pile["id"]).isEmpty && pile.containsKey("label")) drawSuit(p, pile["label"], x + 30, y + 42, 22, dim)
+            }
+            for (i in 0...cardsIn(pile["id"]).count) {
+              var c = cardsIn(pile["id"])[i]
+              var dragging = _drag != null && _dragIds.contains(c["id"])
+              var moving = _motions[c["id"]] != null && _motions[c["id"]]["from"] != null
+              var layer = dragging ? 2 : (moving ? 1 : 0)
+              if (layer != pass) continue
+              var pos = pilePosition(pile, i)
+              var cx = pos[0]
+              var cy = pos[1]
+              if (_raised.contains(c["id"])) cy = cy - 8
+              var motion = _motions[c["id"]]
+              if (motion != null && motion["from"] != null) {
+                var t = motion["at"] == null ? 0 : ((Time.now() - motion["at"]) / motion["duration"]).max(0).min(1)
+                cx = motion["from"][0] + (motion["to"][0] - motion["from"][0]) * t
+                cy = motion["from"][1] + (motion["to"][1] - motion["from"][1]) * t
+              }
+              if (_shakes[c["id"]] != null) cx = cx + ((Time.now() - _shakes[c["id"]]) / 25).sin * 5
+              var falling = _waterfall[c["id"]]
+              if (falling != null && Time.now() >= falling["at"]) {
+                var seconds = (Time.now() - falling["at"]) / 1000
+                cx = falling["from"][0] + falling["vx"] * seconds
+                cy = falling["from"][1] - 170 * seconds + 310 * seconds * seconds
+              }
+              if (_drag != null && _dragIds.contains(c["id"])) {
+                cx = cx + _drag["x"] - _drag["fromX"]
+                cy = cy + _drag["y"] - _drag["fromY"]
+              }
+              var faceUp = c["faceUp"]
+              if (motion != null && motion["from"] == null) {
+                var flipT = ((Time.now() - motion["at"]) / motion["duration"]).max(0).min(1)
+                if (flipT < 0.5) faceUp = motion["previousFace"]
+                p.save()
+                p.translate(cx + 30, cy + 42)
+                p.scale((1 - flipT * 2).abs.max(0.02), 1)
+                cx = -30
+                cy = -42
+              }
+              if (faceUp) {
+                p.drawRoundRect(cx, cy, 60, 84, 4, Paint.new().antialias(false).color(Color.hex("#fdfdfb")))
+                p.drawRoundRect(cx, cy, 60, 84, 4, Paint.new().antialias(false).color(Color.hex("#425469")).stroke(1))
+                var ink = Paint.new().antialias(false).color(c["suit"] == "♥" || c["suit"] == "♦" ? Color.hex("#b8202a") : Color.hex("#0d0f1a"))
+                var rank = c["rank"] == 1 ? "A" : (c["rank"] == 11 ? "J" : (c["rank"] == 12 ? "Q" : (c["rank"] == 13 ? "K" : "%(c["rank"])")))
+                p.drawText(rank, cx + 5, cy + 17, ink, Font.new("", 16))
+                drawSuit(p, c["suit"], cx + 30, cy + 43, 27, ink)
+                drawSuit(p, c["suit"], cx + 9, cy + 27, 8, ink)
+                if (_selected.contains(c["id"])) p.drawRoundRect(cx, cy, 60, 84, 4, Paint.new().antialias(false).color(Color.accent).stroke(2))
+                if (_covered.contains(c["id"])) p.drawRoundRect(cx, cy, 60, 84, 4, Paint.new().antialias(false).color(Color.hex("#1e2e44")).alpha(0.36))
+              } else {
+                p.drawRoundRect(cx, cy, 60, 84, 4, Paint.new().antialias(false).color(Color.adaptive("#6098d7", "#72adfa")))
+                for (stripe in 0...9) p.drawLine(cx + 4, cy + 6 + stripe * 8, cx + 56, cy + 6 + stripe * 8, Paint.new().antialias(false).color(Color.adaptive("#bddbf9", "#b9d7f9")).alpha(0.45))
+              }
+              if (motion != null && motion["from"] == null) p.restore()
+            }
+          }
+          var sourceInk = Paint.new().antialias(false).color(Color.hex("#f4d35e")).stroke(3)
+          var targetInk = Paint.new().antialias(false).color(Color.hex("#62d9b5")).stroke(3)
+          for (pile in _piles) {
+            var cards = cardsIn(pile["id"])
+            for (i in 0...cards.count) {
+              var card = cards[i]
+              if (!_hintCards.contains(card["id"]) && !(_hintPiles.contains(pile["id"]) && i == cards.count - 1)) continue
+              var pos = pilePosition(pile, i)
+              var hx = pos[0]
+              var hy = pos[1]
+              var motion = _motions[card["id"]]
+              if (motion != null && motion["from"] != null) {
+                var t = motion["at"] == null ? 0 : ((Time.now() - motion["at"]) / motion["duration"]).max(0).min(1)
+                hx = motion["from"][0] + (motion["to"][0] - motion["from"][0]) * t
+                hy = motion["from"][1] + (motion["to"][1] - motion["from"][1]) * t
+              }
+              p.drawRoundRect(hx - 2, hy - 2, 64, 88, 4, _hintCards.contains(card["id"]) ? sourceInk : targetInk)
+            }
+            if (cards.isEmpty && _hintPiles.contains(pile["id"])) p.drawRoundRect(pile["x"] - 2, pile["y"] - 2, 64, 88, 4, targetInk)
+          }
+          if (_status != "") p.drawText(_status, 14, _height - 12, dim, Font.new("", 18))
+        }
+      }

@@ -2,7 +2,6 @@
 // text, then a note that shows exactly while the widget has nothing.
 
 import { describe, expect, test } from "bun:test";
-import { CardTable } from "../../card-table.ts";
 import { DataTable } from "./data-table.ts";
 import { makeDesignSurface } from "./design-surface.ts";
 import { DockLayout } from "./dock-layout.ts";
@@ -52,7 +51,6 @@ describe("a record-driven widget's empty note", () => {
       new IconGrid(),
       new ListView(),
       makeDesignSurface(),
-      new CardTable(),
       new Segmented([], { variant: "strip" }),
       new TabbedPane(),
       new Sidebar(),

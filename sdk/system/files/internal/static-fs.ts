@@ -21,7 +21,7 @@
 //                resolves.
 //
 // Entry paths returned by subtree functions may be full (e.g.
-// '/Apps/Accessories/Hearts.app') or mount-relative — the backend strips the
+// '/Apps/Accessories/Example.app') or mount-relative — the backend strips the
 // mount prefix before handing them back to the dispatcher.
 
 import type { FileEntry } from "./entries.ts";

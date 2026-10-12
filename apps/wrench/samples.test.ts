@@ -104,10 +104,17 @@ const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
 // Where Dinner Review imports the Review Controls pack from (opening it
 // installs the pack there, in the Controls folder).
 const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
+const CARD_TABLE_LIBRARY = "/Home/Library/Wrench/Libraries/Card Table.wrench";
 
 /** What a sample needs to run: Address Book, its library; Dinner Review, its
  *  pack. */
 function sampleOptions(file: string): TestRunOptions {
+  if (file === "solitaire.wrench" || file === "hearts.wrench")
+    return {
+      libraries: new Map([
+        [CARD_TABLE_LIBRARY, readFileSync(new URL("card-table-library.wrench", DIR), "utf8")],
+      ]),
+    };
   if (file === "dinner-review.wrench")
     return {
       file: "/Home/Documents/Dinner Review.wrench",
@@ -133,6 +140,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
+    "card-table-library.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
@@ -143,6 +151,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "front-porch.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
+    "hearts.wrench",
     "hello-terminal.wrench",
     "hello.wrench",
     "ledger.wrench",
@@ -157,6 +166,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "shelf.wrench",
     "signature.wrench",
     "sketchbook.wrench",
+    "solitaire.wrench",
     "stopwatch.wrench",
     "tasks-code.wrench",
     "tasks-form.wrench",
@@ -1910,3 +1920,440 @@ test("Teapot loads its embedded OBJ through the TypeScript MeshView", async () =
     vm.vm.dispose();
   }
 }, 30000);
+
+test("Solitaire's stock, undo and four variants run through the Wren card table", async () => {
+  const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const faceCount = async () =>
+      (await sample.paint("board")).filter((c) => c.op === "drawPath").length;
+    const before = await faceCount();
+    for (const event of ["MouseDown", "MouseUp"])
+      await sample.fire("board", event, { button: "left", x: 35, y: 54 });
+    expect(await faceCount()).toBeGreaterThan(before);
+    await sample.fire("undoButton", "Click");
+    expect(await faceCount()).toBe(before);
+    for (const [button, minimum] of [
+      ["freecellButton", 52],
+      ["spiderButton", 10],
+      ["pyramidButton", 28],
+      ["klondikeButton", 7],
+    ] as const) {
+      await sample.fire(button, "Click");
+      expect(
+        (await sample.paint("board")).filter((c) => c.op === "drawText").length,
+      ).toBeGreaterThanOrEqual(minimum);
+    }
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Klondike draw option changes stock draws and keeps the deal intact", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `stockCounts() { "%(_table.cardsIn("stock").count),%(_table.cardsIn("waste").count)" }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const counts = async () => {
+      const before = sample.vm.output().length;
+      await sample.vm.interpret("System.print(Forms.Solitaire.stockCounts())", { library: true });
+      return sample.vm.output().slice(before).trim();
+    };
+    const clickStock = async () => {
+      for (const event of ["MouseDown", "MouseUp"] as const)
+        await sample.fire("board", event, { button: "left", x: 35, y: 54 });
+    };
+    if (sample.get("drawButton", "text") === "Draw 1") await sample.fire("drawButton", "Click");
+    expect(sample.get("drawButton", "text")).toBe("Draw 3");
+    expect(await counts()).toBe("24,0");
+    await clickStock();
+    expect(await counts()).toBe("21,3");
+    await sample.fire("undoButton", "Click");
+    expect(await counts()).toBe("24,0");
+    await sample.fire("drawButton", "Click");
+    expect(sample.get("drawButton", "text")).toBe("Draw 1");
+    expect(await counts()).toBe("24,0");
+    await clickStock();
+    expect(await counts()).toBe("23,1");
+    await sample.fire("freecellButton", "Click");
+    expect(sample.get("drawButton", "visible")).toBe(false);
+    await sample.fire("klondikeButton", "Click");
+    expect(sample.get("drawButton", "visible")).toBe(true);
+    expect(sample.get("drawButton", "text")).toBe("Draw 1");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Solitaire highlights playable hints in all four variants", async () => {
+  const sample = await run(loadProject("solitaire.wrench"), sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const hint = async () => {
+      await sample.fire("hintButton", "Click");
+      return (await sample.paint("board")).filter(
+        (c) =>
+          c.op === "drawRoundRect" &&
+          [Color.hex("#f4d35e").toString(), Color.hex("#62d9b5").toString()].includes(
+            c.paint.color,
+          ),
+      );
+    };
+    expect((await hint()).length).toBeGreaterThan(0);
+    for (const button of ["freecellButton", "spiderButton", "pyramidButton"] as const) {
+      await sample.fire(button, "Click");
+      expect((await hint()).length).toBeGreaterThan(0);
+    }
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Solitaire hints do not cycle cards between equivalent piles", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditHintCycle() {
+          _mode = "klondike"
+          build()
+          var six = PlayingCards.card("♠", 6, 0, true)
+          _table.place("T0", [PlayingCards.card("♥", 7, 0, true), six])
+          _table.place("T1", [PlayingCards.card("♦", 7, 1, true)])
+          _table.place("T2", [PlayingCards.card("♥", 7, 2, true)])
+          hintClick(null)
+          var first = hint()
+          if (first["cards"].count != 1 || first["cards"][0] != six["id"] || first["piles"][0] != "T1") return false
+          _table.moveCards([six["id"]], "T1")
+          hintClick(null)
+          var second = hint()
+          if (second["cards"].count != 1 || second["cards"][0] != six["id"] || second["piles"][0] != "T2") return false
+          _table.moveCards([six["id"]], "T2")
+          hintClick(null)
+          if (!hint()["cards"].isEmpty || !hint()["piles"].isEmpty) return false
+          build()
+          _table.place("F0", [PlayingCards.card("♠", 1, 0, true), PlayingCards.card("♠", 2, 0, true)])
+          _table.place("T0", [PlayingCards.card("♥", 3, 1, true)])
+          hintClick(null)
+          return hint()["cards"].isEmpty && hint()["piles"].isEmpty
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditHintCycle())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("a delayed first canvas frame still starts the Solitaire deal animation", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `firstDealMotion() { _table.dealMotionState(top("T0")["id"]) }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const library = readFileSync(new URL("card-table-library.wrench", DIR), "utf8").replace(
+    "dealAnimate(origin as Any, ids as Any, stagger as Any) {",
+    `dealMotionState(id as Any) {
+          var motion = _motions[id]
+          if (motion == null) return "gone"
+          return motion["at"] == null ? "pending" : "running"
+        }
+        dealAnimate(origin as Any, ids as Any, stagger as Any) {`,
+  );
+  const sample = await run(project, {
+    libraries: new Map([[CARD_TABLE_LIBRARY, library]]),
+  });
+  try {
+    await sample.fire("Form", "Load");
+    const motion = async () => {
+      const before = sample.vm.output().length;
+      await sample.vm.interpret("System.print(Forms.Solitaire.firstDealMotion())", {
+        library: true,
+      });
+      return sample.vm.output().slice(before).trim();
+    };
+    expect(await motion()).toBe("pending");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await motion()).toBe("pending");
+    expect((await sample.frame("board", 0.016)).length).toBeGreaterThan(0);
+    expect(await motion()).toBe("running");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("generated Klondike deals can win with draw one and draw three", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditDeals() {
+          for (run in 0...16) {
+            if (run > 0) {
+              build()
+              deal()
+            }
+            _drawCount = run < 8 ? 3 : 1
+            if (_dealSolution.count != 52) return false
+            for (id in _dealSolution) {
+              var from = null
+              for (col in 0...7) if (top("T%(col)") != null && top("T%(col)")["id"] == id) from = "T%(col)"
+              if (from == null && top("waste") != null && top("waste")["id"] == id) from = "waste"
+              if (from == null) {
+                for (draw in 0...3) {
+                  if (top("waste") != null && top("waste")["id"] == id) break
+                  if (_table.cardsIn("stock").isEmpty) return false
+                  stockClick()
+                }
+                if (top("waste") == null || top("waste")["id"] != id) return false
+                from = "waste"
+              }
+              var card = top(from)
+              var foundationPile = null
+              for (s in 0...4) if (PlayingCards.suits[s] == card["suit"]) foundationPile = "F%(s)"
+              if (!foundation(card, foundationPile)) return false
+              _table.moveCards([id], foundationPile)
+              if (from.startsWith("T") && top(from) != null) _table.flip(top(from)["id"], true)
+            }
+            if (!isWon() || !_table.cardsIn("stock").isEmpty || !_table.cardsIn("waste").isEmpty) return false
+          }
+          return true
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeals())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+}, 15000);
+
+test("Solitaire reports proven dead ends without hiding possible moves", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          code: form.doc.code.replace(
+            "top(id as Any) {",
+            `auditDeadEnds() {
+          _mode = "klondike"
+          build()
+          _table.place("T0", [PlayingCards.card("♠", 7, 0, true)])
+          _table.place("T1", [PlayingCards.card("♠", 9, 1, true)])
+          _table.place("stock", [PlayingCards.card("♠", 2, 2, false)])
+          checkUnwinnable()
+          if (!_lost) return false
+          build()
+          _table.place("T0", [PlayingCards.card("♠", 7, 0, true)])
+          _table.place("stock", [PlayingCards.card("♥", 1, 1, false)])
+          checkUnwinnable()
+          if (_lost) return false
+          _mode = "freecell"
+          build()
+          for (i in 0...8) _table.place("T%(i)", [PlayingCards.card("♠", 7, i, true)])
+          for (i in 0...4) _table.place("C%(i)", [PlayingCards.card("♠", 7, 8 + i, true)])
+          checkUnwinnable()
+          if (!_lost) return false
+          _mode = "spider"
+          build()
+          for (i in 0...10) _table.place("T%(i)", [PlayingCards.card("♠", 7, i, true)])
+          checkUnwinnable()
+          if (!_lost) return false
+          _mode = "pyramid"
+          build()
+          _table.place("P0-0", [PlayingCards.card("♠", 1, 0, true)])
+          _table.place("stock", [PlayingCards.card("♠", 2, 1, false)])
+          checkUnwinnable()
+          return _lost
+        }
+        top(id as Any) {`,
+          ),
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const before = sample.vm.output().length;
+    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeadEnds())", { library: true });
+    expect(sample.vm.output().slice(before).trim()).toBe("true");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Card Table paints dragged cards last and releases from the pointer position", async () => {
+  const source = loadProject("solitaire.wrench");
+  const form = source.forms[0]!;
+  const project: ProjectDoc = {
+    ...source,
+    forms: [
+      {
+        ...form,
+        doc: {
+          ...form.doc,
+          form: { ...form.doc.form, handlers: { Load: "formLoad" } },
+          controls: form.doc.controls.filter((c) => c.name === "board"),
+          code: `import "gui/form" for Form
+import "gui/pictures" for CanvasPaintEvent
+import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable
+class Solitaire is Form {
+  _table as Any
+  formLoad(e as Any) {
+    _table = CardTable.new(board, 780, 636)
+    _table.setPiles([
+      {"id": "a", "type": "tableau", "x": 10, "y": 20},
+      {"id": "b", "type": "tableau", "x": 100, "y": 20},
+      {"id": "c", "type": "tableau", "x": 200, "y": 20},
+      {"id": "waste", "type": "waste", "x": 90, "y": 120, "fanX": 14, "fanVisible": 3}
+    ])
+    _table.place("a", [{"id": "drag", "suit": "♠", "rank": 1, "faceUp": true}])
+    _table.place("b", [{"id": "still", "suit": "♥", "rank": 2, "faceUp": true}])
+    var waste = []
+    for (i in 0...10) waste.add({"id": "w%(i)", "suit": "♦", "rank": i % 13 + 1, "faceUp": true})
+    _table.place("waste", waste)
+    _table.onDragRequest {|tap as Any| _table.dragCards(["drag"]) }
+    _table.onMove {|move as Any| _table.moveCards(move["cards"], move["to"]) }
+  }
+  boardPaint(e as CanvasPaintEvent) { _table.paint(e.painter) }
+  boardUpdate(e as Any) { _table.update(e.elapsed) }
+  boardMouseDown(e as Any) { _table.pointer("down", e.x, e.y, e.button) }
+  boardMouseMove(e as Any) { _table.pointer("move", e.x, e.y, e.button) }
+  boardMouseUp(e as Any) { _table.pointer("up", e.x, e.y, e.button) }
+}`,
+        },
+      },
+    ],
+  };
+  const sample = await run(project, sampleOptions("solitaire.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    const faces = async () =>
+      (await sample.paint("board"))
+        .filter(
+          (c) => c.op === "drawRoundRect" && c.paint.color === Color.hex("#fdfdfb").toString(),
+        )
+        .filter((c) => c.y === 20)
+        .map((c) => c.x);
+    const wasteFaces = (await sample.paint("board"))
+      .filter(
+        (c) =>
+          c.op === "drawRoundRect" &&
+          c.paint.color === Color.hex("#fdfdfb").toString() &&
+          c.y === 120,
+      )
+      .map((c) => c.x);
+    expect(wasteFaces).toEqual([90, 90, 90, 90, 90, 90, 90, 90, 104, 118]);
+    await sample.fire("board", "MouseDown", { button: "left", x: 20, y: 30 });
+    await sample.fire("board", "MouseMove", { button: "left", x: 140, y: 30 });
+    expect(await faces()).toEqual([100, 130]);
+    await sample.fire("board", "MouseUp", { button: "left", x: 230, y: 30 });
+    const afterRelease = await faces();
+    expect(afterRelease[0]).toBe(100);
+    expect(afterRelease[1]).toBeGreaterThan(200);
+    expect(afterRelease[1]).toBeLessThanOrEqual(220);
+    await sample.frame("board", 0.3);
+    await sample.fire("board", "MouseDown", { button: "left", x: 210, y: 30 });
+    await sample.fire("board", "MouseMove", { button: "left", x: 310, y: 30 });
+    await sample.fire("board", "MouseUp", { button: "left", x: 310, y: 30 });
+    const snapback = await faces();
+    expect(snapback[1]).toBeGreaterThan(280);
+    expect(snapback[1]).toBeLessThanOrEqual(300);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Hearts selects three distinct cards, passes them, and starts the AI turn", async () => {
+  const sample = await run(loadProject("hearts.wrench"), sampleOptions("hearts.wrench"));
+  try {
+    await sample.fire("Form", "Load");
+    expect(sample.get("passButton", "enabled")).toBe(false);
+    for (const x of [80, 102, 124]) {
+      await sample.fire("board", "MouseDown", { button: "left", x, y: 400 });
+      await sample.fire("board", "MouseUp", { button: "left", x, y: 400 });
+    }
+    expect(sample.get("passButton", "enabled")).toBe(true);
+    await sample.fire("passButton", "Click");
+    expect(sample.get("passButton", "visible")).toBe(false);
+    expect(sample.timers().some((t) => t.ms === 450)).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});

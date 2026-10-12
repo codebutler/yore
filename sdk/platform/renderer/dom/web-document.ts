@@ -19,7 +19,7 @@ export function prepareWebDocument(html: string): string {
     doc.head.prepend(fontLink);
   }
   fontLink.href = `${WEB_ASSET_ROOT}fonts.css`;
-  // No page scripts run, so navigable URLs are stable after parsing. Native
+  // Rewrite authored links and form actions before page scripts run. Native
   // HTTP redirects handle explicit Yore links and preserve POST bodies.
   for (const [selector, attr] of [
     ["a[href],area[href]", "href"],

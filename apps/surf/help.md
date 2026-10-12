@@ -55,9 +55,9 @@ the tab in front.
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as
-written. Published YoreNet pages block client JavaScript; their Wren scripts
-run on the publisher. Local and internet pages can run JavaScript inside
-Gecko, isolated from the desktop. Form controls follow your theme and accent.
+written. JavaScript runs inside Gecko on published YoreNet pages, local files,
+and internet pages. YoreNet Wren scripts run on the publisher. Form controls
+follow your theme and accent.
 
 ## Scripting
 

@@ -1446,6 +1446,10 @@ describe("Asteroids", () => {
     await sample.frame("board", 0.016, { width: 640, height: 420 });
     await sample.fire("Form", "KeyUp", { key: "ArrowUp" });
     await sample.fire("Form", "KeyDown", { key: "Shift" });
+    // Hyperspace intentionally has a 10% chance to kill the ship. Start a
+    // fresh game before asserting pause so either outcome tests the same path.
+    expect(sample.vm.errors()).toEqual([]);
+    await sample.fire("newButton", "Click");
     await sample.fire("pauseButton", "Click");
     expect(sample.get("pauseButton", "text")).toBe("Resume");
     await sample.fire("newButton", "Click");

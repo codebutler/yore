@@ -1,0 +1,582 @@
+version: 10
+project:
+  name: Asteroids
+  description: Pilot a ship through splitting rocks and hostile UFOs.
+  startup: f_window
+  icon: px-asteroid
+  app:
+    scheme: asteroids
+    entries:
+      - id: asteroids-app
+        label: Asteroids
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_window
+    form:
+      name: AsteroidsWindow
+      text: Asteroids
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        KeyUp: formKeyUp
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_pause
+        type: Button
+        name: pauseButton
+        x: 104
+        y: 4
+        width: 70
+        height: 26
+        tabIndex: 1
+        handlers:
+          Click: pauseClick
+        props:
+          text: Pause
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 184
+        y: 9
+        width: 440
+        height: 20
+        tabIndex: 2
+        props:
+          text: Score 0
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 3
+        handlers:
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class AsteroidsWindow is Form {
+        _game as AsteroidsGame
+        formLoad(e as Any) {
+          _game = AsteroidsGame.new(false)
+          board.animate = true
+          this.onBlur {|e as Any| _game.clearKeys() }
+        }
+        sync_() {
+          scoreText.text = "SCORE %(_game.score)   LIVES %(_game.lives)   LEVEL %(_game.level)"
+          pauseButton.text = _game.phase == "gameover" ? "New Game" : (_game.phase == "paused" ? "Resume" : "Pause")
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        pauseClick(e as Any) {
+          _game.pause()
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          _game.keyDown(e.key)
+          sync_()
+        }
+        formKeyUp(e as KeySample) { _game.keyUp(e.key) }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.033))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_asteroids
+    name: AsteroidsGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "random" for Random
+
+      class AsteroidsGame {
+        _random as Random
+        _width as Num
+        _height as Num
+        _ship as Any
+        _rocks as Any
+        _bullets as Any
+        _ufo as Any
+        _ufoBullets as Any
+        _particles as Any
+        _stars as Any
+        _keys as List(of String)
+        _score as Num
+        _lives as Num
+        _level as Num
+        _nextLife as Num
+        _phase as String
+        _phaseTimer as Num
+        _ufoTimer as Num
+        _fireTimer as Num
+        _hyperTimer as Num
+
+        construct new(unused as Bool) {
+          _random = Random.new()
+          _width = 0
+          _height = 0
+          _keys = []
+          _rocks = []
+          _bullets = []
+          _ufo = null
+          _ufoBullets = []
+          _particles = []
+          _stars = []
+          _score = 0
+          _lives = 3
+          _level = 1
+          _nextLife = 10000
+          _phase = "play"
+          _phaseTimer = 0
+          _ufoTimer = 9
+          _fireTimer = 0
+          _hyperTimer = 0
+        }
+        score { _score }
+        lives { _lives }
+        level { _level }
+        phase { _phase }
+        resize(width as Num, height as Num) {
+          if (_width == width && _height == height) return
+          var first = _width == 0
+          _width = width
+          _height = height
+          makeStars_()
+          if (first) {
+            reset()
+            return
+          }
+          _ship["x"] = wrap_(_ship["x"], _width)
+          _ship["y"] = wrap_(_ship["y"], _height)
+          for (rock in _rocks) {
+            rock["x"] = wrap_(rock["x"], _width)
+            rock["y"] = wrap_(rock["y"], _height)
+          }
+        }
+        random_(low as Num, high as Num) { low + _random.float() * (high - low) }
+        wrap_(value as Num, maximum as Num) { ((value % maximum) + maximum) % maximum }
+        distance_(a as Any, b as Any) {
+          var dx = a["x"] - b["x"]
+          var dy = a["y"] - b["y"]
+          return dx * dx + dy * dy
+        }
+        makeStars_() {
+          _stars = []
+          for (i in 0...((_width * _height / 5000).floor.max(40))) {
+            _stars.add([_random.float() * _width, _random.float() * _height,
+              _random.float() < 0.15 ? 2 : 1, 0.25 + _random.float() * 0.55])
+          }
+        }
+        ship_() {
+          _ship = {"x": _width / 2, "y": _height / 2, "vx": 0, "vy": 0,
+            "angle": -Num.pi / 2, "invul": 2.2, "thrust": false}
+        }
+        rock_(tier as Num, x as Num, y as Num, vx as Any, vy as Any) {
+          var min = [18, 30, 50][tier]
+          var max = [50, 80, 130][tier]
+          var speed = random_(min, max)
+          var angle = random_(0, Num.pi * 2)
+          var shape = []
+          var vertices = 9 + _random.int(4)
+          for (i in 0...vertices) shape.add(0.72 + _random.float() * 0.46)
+          return {"tier": tier, "x": x, "y": y,
+            "vx": vx == null ? angle.cos * speed : vx,
+            "vy": vy == null ? angle.sin * speed : vy,
+            "radius": [42, 22, 11][tier], "rot": angle, "spin": random_(-1.2, 1.2),
+            "shape": shape}
+        }
+        levelStart_() {
+          _bullets = []
+          _rocks = []
+          _ufo = null
+          _ufoBullets = []
+          _particles = []
+          ship_()
+          _ufoTimer = random_(9, 18)
+          for (i in 0...((3 + _level).min(11))) {
+            var x = 0
+            var y = 0
+            for (tries in 0...20) {
+              x = _random.float() * _width
+              y = _random.float() * _height
+              if (distance_({"x": x, "y": y}, _ship) >= 160 * 160) break
+            }
+            _rocks.add(rock_(0, x, y, null, null))
+          }
+        }
+        reset() {
+          _score = 0
+          _lives = 3
+          _level = 1
+          _nextLife = 10000
+          _phase = "play"
+          _phaseTimer = 0
+          _fireTimer = 0
+          _hyperTimer = 0
+          _keys = []
+          levelStart_()
+        }
+        pause() {
+          if (_phase == "gameover") {
+            reset()
+            return
+          }
+          if (_phase == "play") {
+            _phase = "paused"
+          } else if (_phase == "paused") {
+            _phase = "play"
+          }
+        }
+        keyDown(key as String) {
+          if (key == "p" || key == "P") {
+            pause()
+            return
+          }
+          if ((key == "r" || key == "R") && (_phase == "paused" || _phase == "gameover")) {
+            reset()
+            return
+          }
+          if (_phase != "play") return
+          if (key == " ") {
+            fire_()
+            return
+          }
+          if (key == "Shift") {
+            hyperspace_()
+            return
+          }
+          if (!_keys.contains(key)) _keys.add(key)
+        }
+        keyUp(key as String) { _keys.remove(key) }
+        clearKeys() { _keys.clear() }
+        held_(a as String, b as String, c as String) {
+          return _keys.contains(a) || _keys.contains(b) || _keys.contains(c)
+        }
+        fire_() {
+          if (_fireTimer > 0 || _bullets.count >= 4) return
+          _fireTimer = 0.18
+          var angle = _ship["angle"]
+          _bullets.add({"x": _ship["x"] + angle.cos * 9,
+            "y": _ship["y"] + angle.sin * 9,
+            "vx": _ship["vx"] + angle.cos * 460,
+            "vy": _ship["vy"] + angle.sin * 460, "age": 0})
+        }
+        hyperspace_() {
+          if (_hyperTimer > 0) return
+          _hyperTimer = 1.5
+          _ship["x"] = random_(20, (_width - 20).max(20))
+          _ship["y"] = random_(20, (_height - 20).max(20))
+          _ship["vx"] = 0
+          _ship["vy"] = 0
+          if (_random.float() < 0.1) die_()
+        }
+        score_(points as Num) {
+          _score = _score + points
+          while (_score >= _nextLife) {
+            _lives = _lives + 1
+            _nextLife = _nextLife + 10000
+          }
+        }
+        explode_(x as Num, y as Num, count as Num, speed as Num, duration as Num) {
+          for (i in 0...count) {
+            var angle = random_(0, Num.pi * 2)
+            var magnitude = speed * random_(0.4, 1.2)
+            _particles.add({"x": x, "y": y, "vx": angle.cos * magnitude,
+              "vy": angle.sin * magnitude, "age": 0, "life": duration,
+              "length": random_(3, 7)})
+          }
+        }
+        die_() {
+          if (_phase != "play") return
+          explode_(_ship["x"], _ship["y"], 18, 130, 0.9)
+          _phase = "dying"
+          _phaseTimer = 1.6
+          _lives = _lives - 1
+        }
+        split_(index as Num) {
+          var rock = _rocks.removeAt(index)
+          var tier = rock["tier"]
+          score_([20, 50, 100][tier])
+          explode_(rock["x"], rock["y"], 8 + tier * 2, 70 + tier * 30, 0.5 + tier * 0.1)
+          if (tier == 2) return
+          for (sign in [-1, 1]) {
+            var base = rock["vy"] / (rock["vx"].abs + rock["vy"].abs).max(1)
+            var angle = random_(0.4, 1.0) * sign + base
+            var speed = random_([30, 50][tier], [80, 130][tier]) * random_(0.6, 1.2)
+            _rocks.add(rock_(tier + 1, rock["x"], rock["y"],
+              rock["vx"] * 0.3 + angle.cos * speed,
+              rock["vy"] * 0.3 + angle.sin * speed))
+          }
+        }
+        spawnUfo_() {
+          var tier = _random.float() < (_score > 4000 ? 0.6 : 0.2) ? 1 : 0
+          var radius = tier == 0 ? 18 : 10
+          var left = _random.float() < 0.5
+          _ufo = {"tier": tier, "x": left ? -radius : _width + radius,
+            "y": random_(_height * 0.15, _height * 0.85),
+            "vx": (left ? 1 : -1) * (tier == 0 ? 90 : 140),
+            "vy": 0, "radius": radius, "turn": 1,
+            "fire": tier == 0 ? 1.1 : 0.9}
+        }
+        ufoFire_() {
+          var accuracy = _ufo["tier"] == 0 ? 0.55 : 0.92
+          var vx = 0
+          var vy = 0
+          if (_random.float() < accuracy) {
+            vx = _ship["x"] - _ufo["x"] + random_(-12, 12) * (1 - accuracy)
+            vy = _ship["y"] - _ufo["y"] + random_(-12, 12) * (1 - accuracy)
+          } else {
+            var angle = random_(0, Num.pi * 2)
+            vx = angle.cos
+            vy = angle.sin
+          }
+          var length = (vx * vx + vy * vy).sqrt.max(1)
+          _ufoBullets.add({"x": _ufo["x"], "y": _ufo["y"],
+            "vx": vx / length * 380, "vy": vy / length * 380, "age": 0})
+        }
+        bullets_(bullets as Any, dt as Num, lifetime as Num) {
+          var i = bullets.count - 1
+          while (i >= 0) {
+            var bullet = bullets[i]
+            bullet["age"] = bullet["age"] + dt
+            if (bullet["age"] >= lifetime) {
+              bullets.removeAt(i)
+            } else {
+              bullet["x"] = wrap_(bullet["x"] + bullet["vx"] * dt, _width)
+              bullet["y"] = wrap_(bullet["y"] + bullet["vy"] * dt, _height)
+            }
+            i = i - 1
+          }
+        }
+        step(dt as Num) {
+          if (_phase == "paused" || _phase == "gameover" || _width <= 0) return
+          if (_phase == "dying") {
+            _phaseTimer = _phaseTimer - dt
+            if (_phaseTimer <= 0) {
+              if (_lives <= 0) {
+                _phase = "gameover"
+              } else {
+                _phase = "play"
+                ship_()
+              }
+            }
+          }
+          _fireTimer = (_fireTimer - dt).max(0)
+          _hyperTimer = (_hyperTimer - dt).max(0)
+          if (_phase == "play") {
+            if (held_("ArrowLeft", "a", "A")) _ship["angle"] = _ship["angle"] - Num.pi * 1.8 * dt
+            if (held_("ArrowRight", "d", "D")) _ship["angle"] = _ship["angle"] + Num.pi * 1.8 * dt
+            var thrust = held_("ArrowUp", "w", "W")
+            _ship["thrust"] = thrust
+            if (thrust) {
+              _ship["vx"] = _ship["vx"] + _ship["angle"].cos * 220 * dt
+              _ship["vy"] = _ship["vy"] + _ship["angle"].sin * 220 * dt
+              var speed = (_ship["vx"] * _ship["vx"] + _ship["vy"] * _ship["vy"]).sqrt
+              if (speed > 340) {
+                _ship["vx"] = _ship["vx"] / speed * 340
+                _ship["vy"] = _ship["vy"] / speed * 340
+              }
+            }
+            _ship["vx"] = _ship["vx"] * (1 - 0.45 * dt)
+            _ship["vy"] = _ship["vy"] * (1 - 0.45 * dt)
+          }
+          _ship["x"] = wrap_(_ship["x"] + _ship["vx"] * dt, _width)
+          _ship["y"] = wrap_(_ship["y"] + _ship["vy"] * dt, _height)
+          _ship["invul"] = (_ship["invul"] - dt).max(0)
+          for (rock in _rocks) {
+            rock["x"] = wrap_(rock["x"] + rock["vx"] * dt, _width)
+            rock["y"] = wrap_(rock["y"] + rock["vy"] * dt, _height)
+            rock["rot"] = rock["rot"] + rock["spin"] * dt
+          }
+          bullets_(_bullets, dt, 0.9)
+          if (_ufo == null && _phase == "play") {
+            _ufoTimer = _ufoTimer - dt
+            if (_ufoTimer <= 0) spawnUfo_()
+          }
+          if (_ufo != null) {
+            _ufo["x"] = _ufo["x"] + _ufo["vx"] * dt
+            _ufo["y"] = wrap_(_ufo["y"] + _ufo["vy"] * dt, _height)
+            _ufo["turn"] = _ufo["turn"] - dt
+            if (_ufo["turn"] <= 0) {
+              _ufo["turn"] = random_(0.6, 1.5)
+              if (_random.float() < 0.6) _ufo["vy"] = random_(-1, 1) * (_ufo["tier"] == 0 ? 90 : 140) * 0.6
+            }
+            _ufo["fire"] = _ufo["fire"] - dt
+            if (_ufo["fire"] <= 0 && _phase == "play") {
+              _ufo["fire"] = (_ufo["tier"] == 0 ? 1.1 : 0.9) * random_(0.7, 1.3)
+              ufoFire_()
+            }
+            if ((_ufo["vx"] > 0 && _ufo["x"] > _width + _ufo["radius"] + 4) ||
+                (_ufo["vx"] < 0 && _ufo["x"] < -_ufo["radius"] - 4)) {
+              _ufo = null
+              _ufoTimer = random_(9, 18)
+            }
+          }
+          bullets_(_ufoBullets, dt, 1.4)
+          var i = _particles.count - 1
+          while (i >= 0) {
+            var particle = _particles[i]
+            particle["age"] = particle["age"] + dt
+            if (particle["age"] >= particle["life"]) {
+              _particles.removeAt(i)
+            } else {
+              particle["x"] = particle["x"] + particle["vx"] * dt
+              particle["y"] = particle["y"] + particle["vy"] * dt
+              particle["vx"] = particle["vx"] * 0.985
+              particle["vy"] = particle["vy"] * 0.985
+            }
+            i = i - 1
+          }
+          i = _bullets.count - 1
+          while (i >= 0) {
+            var hit = false
+            for (j in 0..._rocks.count) {
+              if (distance_(_bullets[i], _rocks[j]) <= _rocks[j]["radius"] * _rocks[j]["radius"]) {
+                _bullets.removeAt(i)
+                split_(j)
+                hit = true
+                break
+              }
+            }
+            if (!hit && _ufo != null && distance_(_bullets[i], _ufo) <= _ufo["radius"] * _ufo["radius"]) {
+              _bullets.removeAt(i)
+              score_(_ufo["tier"] == 0 ? 200 : 1000)
+              explode_(_ufo["x"], _ufo["y"], 14, 140, 0.8)
+              _ufo = null
+              _ufoTimer = random_(9, 18)
+            }
+            i = i - 1
+          }
+          if (_phase == "play" && _ship["invul"] <= 0) {
+            for (bullet in _ufoBullets) {
+              if (distance_(bullet, _ship) <= 81) {
+                die_()
+                break
+              }
+            }
+            if (_phase == "play") {
+              for (j in 0..._rocks.count) {
+                var radius = _rocks[j]["radius"] + 6.3
+                if (distance_(_rocks[j], _ship) <= radius * radius) {
+                  split_(j)
+                  die_()
+                  break
+                }
+              }
+            }
+            if (_phase == "play" && _ufo != null) {
+              var radius = _ufo["radius"] + 6.3
+              if (distance_(_ufo, _ship) <= radius * radius) {
+                explode_(_ufo["x"], _ufo["y"], 14, 140, 0.8)
+                _ufo = null
+                _ufoTimer = random_(9, 18)
+                die_()
+              }
+            }
+          }
+          if (_rocks.isEmpty && _ufo == null && _phase == "play") {
+            _level = _level + 1
+            _phase = "respawn"
+            _phaseTimer = 0.9
+          }
+          if (_phase == "respawn") {
+            _phaseTimer = _phaseTimer - dt
+            if (_phaseTimer <= 0) {
+              levelStart_()
+              _phase = "play"
+            }
+          }
+        }
+        paint(p as Painter) {
+          p.clear(Color.adaptive("#eff6ff", "#071021"))
+          var ink = Paint.new().stroke(1.5).color(Color.adaptive("#143278", "#dcefff"))
+          var fill = Paint.new().color(Color.adaptive("#143278", "#dcefff"))
+          for (star in _stars) {
+            p.drawRect(star[0], star[1], star[2], star[2],
+              Paint.new().color(Color.adaptive("#143278", "#dcefff")).alpha(star[3]))
+          }
+          for (rock in _rocks) {
+            var shape = rock["shape"]
+            for (i in 0...shape.count) {
+              var angle = i * Num.pi * 2 / shape.count + rock["rot"]
+              var next = (i + 1) % shape.count
+              var angle2 = next * Num.pi * 2 / shape.count + rock["rot"]
+              p.drawLine(rock["x"] + angle.cos * rock["radius"] * shape[i],
+                rock["y"] + angle.sin * rock["radius"] * shape[i],
+                rock["x"] + angle2.cos * rock["radius"] * shape[next],
+                rock["y"] + angle2.sin * rock["radius"] * shape[next], ink)
+            }
+          }
+          for (bullet in _bullets) p.drawCircle(bullet["x"], bullet["y"], 2, fill)
+          for (bullet in _ufoBullets) p.drawCircle(bullet["x"], bullet["y"], 2, fill)
+          if (_ufo != null) {
+            p.drawRect(_ufo["x"] - _ufo["radius"], _ufo["y"] - 5,
+              _ufo["radius"] * 2, 10, ink)
+            p.drawLine(_ufo["x"] - _ufo["radius"] * 0.6, _ufo["y"] - 5,
+              _ufo["x"] - 5, _ufo["y"] - _ufo["radius"], ink)
+            p.drawLine(_ufo["x"] - 5, _ufo["y"] - _ufo["radius"],
+              _ufo["x"] + 5, _ufo["y"] - _ufo["radius"], ink)
+            p.drawLine(_ufo["x"] + 5, _ufo["y"] - _ufo["radius"],
+              _ufo["x"] + _ufo["radius"] * 0.6, _ufo["y"] - 5, ink)
+          }
+          if (_phase != "gameover" && _phase != "dying" && (_ship["invul"] <= 0 || ((_ship["invul"] * 1000 / 110).floor % 2 == 1))) {
+            var angle = _ship["angle"]
+            var x = _ship["x"]
+            var y = _ship["y"]
+            p.drawLine(x + angle.cos * 12, y + angle.sin * 12,
+              x + (angle + 2.45).cos * 10, y + (angle + 2.45).sin * 10, ink)
+            p.drawLine(x + (angle + 2.45).cos * 10, y + (angle + 2.45).sin * 10,
+              x + (angle - 2.45).cos * 10, y + (angle - 2.45).sin * 10, ink)
+            p.drawLine(x + (angle - 2.45).cos * 10, y + (angle - 2.45).sin * 10,
+              x + angle.cos * 12, y + angle.sin * 12, ink)
+            if (_ship["thrust"]) p.drawLine(x - angle.cos * 10, y - angle.sin * 10,
+              x - angle.cos * 16, y - angle.sin * 16, ink)
+          }
+          for (particle in _particles) {
+            var speed = (particle["vx"] * particle["vx"] + particle["vy"] * particle["vy"]).sqrt.max(1)
+            var alpha = 1 - particle["age"] / particle["life"]
+            p.drawLine(particle["x"], particle["y"],
+              particle["x"] - particle["vx"] / speed * particle["length"],
+                particle["y"] - particle["vy"] / speed * particle["length"],
+                Paint.new().stroke(1.5).color(Color.adaptive("#143278", "#dcefff")).alpha(alpha))
+          }
+          if (_phase == "paused" || _phase == "gameover") {
+            var title = _phase == "paused" ? "PAUSED" : "GAME OVER"
+            var font = Font.new("", 44)
+            p.drawText(title, (_width - p.measureText(title, font)) / 2, _height / 2, fill, font)
+            p.drawText("P to resume · R to restart", _width / 2 - 125, _height / 2 + 34,
+              fill, Font.new("", 18))
+          }
+        }
+      }

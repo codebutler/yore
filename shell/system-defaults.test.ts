@@ -150,7 +150,17 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
     expect(await vfs.stat(oldHello)).toBeNull();
     expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("3");
+    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("4");
+
+    // Version 3 profiles receive the eight newly shipped games, while a
+    // previously removed example remains removed and an edit survives.
+    const newGame = SAMPLES.find((sample) => sample.file === "arkanoid.wrench")!;
+    await vfs.remove(examplePath(newGame));
+    local.setItem("yore.wrench.examples-seed-version", "3");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat(examplePath(newGame))).not.toBeNull();
+    expect(await vfs.stat(examplePath(bill))).toBeNull();
+    expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
 
     // Upgrade an existing profile without resetting its customized folders.
     local.removeItem("yore.buzz-startup-migration-version");

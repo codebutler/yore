@@ -1,0 +1,396 @@
+version: 10
+project:
+  name: Arkanoid
+  description: Bounce a ball through bricks or into desktop windows.
+  startup: f_desktop
+  icon: px-gamepad
+  app:
+    kind: wallpaper
+    scheme: arkanoid
+    entries:
+      - id: arkanoid
+        label: Arkanoid
+        kind: wallpaper
+        category: wallpaper
+        startup: f_desktop
+      - id: arkanoid-app
+        label: Arkanoid
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_desktop
+    form:
+      name: ArkanoidDesktop
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_desktopboard
+        type: Canvas
+        name: desktopBoard
+        x: 0
+        y: 0
+        width: 640
+        height: 480
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+      import "system/program" for Program
+      import "system/screen" for Screen, ScreenPointerEvent
+
+      class ArkanoidDesktop is Form {
+        _game as ArkanoidGame
+        formLoad(e as Any) {
+          _game = ArkanoidGame.new(true)
+          desktopBoard.animate = true
+          Screen.onPointer {|pointer as ScreenPointerEvent|
+            if (pointer.phase == "move") _game.movePaddle(pointer.x)
+            if (pointer.phase == "down" && pointer.button == "left" && !pointer.overChrome) {
+              _game.launchOrRestart()
+            }
+          }
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "Escape") Program.end()
+          if (e.key == " ") _game.pause()
+        }
+        boardMouseDown(e as Any) { _game.launchOrRestart() }
+        boardMouseMove(e as Any) { _game.movePaddle(e.x) }
+        boardUpdate(e as CanvasUpdateEvent) { _game.step(e.elapsed.min(0.033)) }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+  - id: f_window
+    form:
+      name: ArkanoidWindow
+      text: Arkanoid
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_pause
+        type: Button
+        name: pauseButton
+        x: 104
+        y: 4
+        width: 70
+        height: 26
+        tabIndex: 1
+        handlers:
+          Click: pauseClick
+        props:
+          text: Pause
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 184
+        y: 9
+        width: 180
+        height: 20
+        tabIndex: 2
+        props:
+          text: Score 0
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 3
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class ArkanoidWindow is Form {
+        _game as ArkanoidGame
+        formLoad(e as Any) {
+          _game = ArkanoidGame.new(false)
+          board.animate = true
+        }
+        sync_() {
+          scoreText.text = "Score %(_game.score)"
+          pauseButton.text = _game.paused ? "Resume" : "Pause"
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        pauseClick(e as Any) {
+          _game.pause()
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == " ") {
+            _game.pause()
+            sync_()
+          }
+        }
+        boardMouseDown(e as Any) {
+          _game.launchOrRestart()
+          sync_()
+        }
+        boardMouseMove(e as Any) { _game.movePaddle(e.x) }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.033))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_arkanoid
+    name: ArkanoidGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "system/screen" for Screen
+      import "random" for Random
+
+      class ArkanoidGame {
+        _desktop as Bool
+        _random as Random
+        _width as Num
+        _height as Num
+        _paddle as Num
+        _ballX as Num
+        _ballY as Num
+        _vx as Num
+        _vy as Num
+        _speed as Num
+        _score as Num
+        _phase as String
+        _paused as Bool
+        _bricks as List(of List(of Num))
+        _lastHit as String
+        _hitWait as Num
+
+        construct new(desktop as Bool) {
+          _desktop = desktop
+          _random = Random.new()
+          _width = 0
+          _height = 0
+          _bricks = []
+          _lastHit = ""
+          _hitWait = 0
+          _paused = false
+          _score = 0
+          _phase = "aim"
+        }
+        score { _score }
+        paused { _paused }
+        phase { _phase }
+        resize(width as Num, height as Num) {
+          if (width == _width && height == _height) return
+          _width = width
+          _height = height
+          reset()
+        }
+        reset() {
+          _score = 0
+          _paused = false
+          _phase = "aim"
+          _paddle = (_width - 90) / 2
+          _ballX = _width / 2
+          _ballY = _height - 44
+          _vx = 0
+          _vy = 0
+          _speed = 320
+          _lastHit = ""
+          _hitWait = 0
+          makeBricks_()
+        }
+        makeBricks_() {
+          _bricks = []
+          if (_desktop || _width - 48 < 80) return
+          var width = (_width - 48 - 36) / 10
+          for (r in 0...5) {
+            for (c in 0...10) _bricks.add([24 + c * (width + 4), 70 + r * 20, width, 16, r])
+          }
+        }
+        movePaddle(x as Num) {
+          _paddle = (x - 45).clamp(0, (_width - 90).max(0))
+          if (_phase == "aim") _ballX = _paddle + 45
+        }
+        launchOrRestart() {
+          if (_phase == "gameover") {
+            reset()
+            return
+          }
+          if (_phase != "aim") return
+          var angle = -Num.pi / 2 + (_random.float() - 0.5) * Num.pi / 3
+          _vx = angle.cos * _speed
+          _vy = angle.sin * _speed
+          _phase = "play"
+        }
+        pause() {
+          if (_phase == "gameover") {
+            reset()
+            return
+          }
+          _paused = !_paused
+        }
+        overlap_(x as Num, y as Num, left as Num, top as Num, width as Num, height as Num) {
+          return x + 4 > left && x - 4 < left + width && y + 4 > top && y - 4 < top + height
+        }
+        hitRect_(x as Num, y as Num, left as Num, top as Num, width as Num, height as Num) {
+          var a = x + 4 - left
+          var b = left + width - (x - 4)
+          var c = y + 4 - top
+          var d = top + height - (y - 4)
+          var smallest = a.min(b).min(c).min(d)
+          if (smallest == a) {
+            _vx = -_vx.abs
+            return [left - 4, y]
+          }
+          if (smallest == b) {
+            _vx = _vx.abs
+            return [left + width + 4, y]
+          }
+          if (smallest == c) {
+            _vy = -_vy.abs
+            return [x, top - 4]
+          }
+          _vy = _vy.abs
+          return [x, top + height + 4]
+        }
+        speedUp_() {
+          _speed = (_speed * 1.025).min(720)
+          var length = (_vx * _vx + _vy * _vy).sqrt
+          if (length > 0) {
+            _vx = _vx / length * _speed
+            _vy = _vy / length * _speed
+          }
+        }
+        step(dt as Num) {
+          if (_phase != "play" || _paused || _width <= 0) return
+          _hitWait = (_hitWait - dt).max(0)
+          var x = _ballX + _vx * dt
+          var y = _ballY + _vy * dt
+          if (x < 4) {
+            x = 4
+            _vx = _vx.abs
+          }
+          if (x > _width - 4) {
+            x = _width - 4
+            _vx = -_vx.abs
+          }
+          if (y < 4) {
+            y = 4
+            _vy = _vy.abs
+          }
+          if (y - 4 > _height) {
+            _phase = "gameover"
+            return
+          }
+          var paddleY = _height - 38
+          if (_vy > 0 && overlap_(x, y, _paddle, paddleY, 90, 8)) {
+            y = paddleY - 5
+            var relative = ((x - _paddle - 45) / 45).clamp(-1, 1)
+            speedUp_()
+            var angle = -Num.pi / 2 + relative * Num.pi / 3
+            _vx = angle.cos * _speed
+            _vy = angle.sin * _speed
+            _score = _score + 1
+          } else if (_desktop) {
+            for (rect in Screen.obstacles()) {
+              if (!overlap_(x, y, rect.left, rect.top, rect.width, rect.height)) continue
+              var hit = hitRect_(x, y, rect.left, rect.top, rect.width, rect.height)
+              x = hit[0]
+              y = hit[1]
+              if (rect.id != _lastHit || _hitWait == 0) {
+                _score = _score + 1
+                _hitWait = 0.2
+                if (rect.window != null) {
+                  rect.window.collapse()
+                  var bounds = rect.window.bounds
+                  rect.window.setBounds([bounds[0] + _vx / _speed * 20,
+                    bounds[1] + _vy / _speed * 20, bounds[2], bounds[3]])
+                }
+              }
+              _lastHit = rect.id
+              break
+            }
+          } else {
+            for (i in 0..._bricks.count) {
+              var brick = _bricks[i]
+              if (!overlap_(x, y, brick[0], brick[1], brick[2], brick[3])) continue
+              var hit = hitRect_(x, y, brick[0], brick[1], brick[2], brick[3])
+              x = hit[0]
+              y = hit[1]
+              _bricks.removeAt(i)
+              _score = _score + 1
+              speedUp_()
+              if (_bricks.isEmpty) makeBricks_()
+              break
+            }
+          }
+          _ballX = x
+          _ballY = y
+        }
+        paint(p as Painter) {
+          if (_desktop) { p.clear() } else { p.clear(Color.window) }
+          var ink = Paint.new().color(Color.adaptive("#28468c", "#9acaff"))
+          var ball = Paint.new().color(Color.adaptive("#143278", "#e2efff"))
+          var brickColors = [Color.hex("#f87171"), Color.hex("#fb923c"),
+            Color.hex("#facc15"), Color.hex("#4ade80"), Color.hex("#60a5fa")]
+          for (brick in _bricks) {
+            p.drawRect(brick[0], brick[1], brick[2], brick[3],
+              Paint.new().color(brickColors[brick[4]]))
+          }
+          p.drawRect(_paddle, _height - 38, 90, 8, ink)
+          p.drawCircle(_ballX, _ballY, 4, ball)
+          if (_desktop) {
+            p.drawRect(10, 10, 180, 34, Paint.new().color(Color.adaptive("#ffffff", "#142139")).alpha(0.9))
+            p.drawText("ARKANOID  %(_score)", 18, 33, ink, Font.new("", 19))
+          }
+          if (_phase == "aim" || _phase == "gameover" || _paused) {
+            var caption = _phase == "aim" ? "CLICK TO LAUNCH" : (_phase == "gameover" ? "GAME OVER · CLICK TO RESTART" : "PAUSED")
+            p.drawText(caption, (_width - p.measureText(caption, Font.new("", 22))) / 2,
+              _height / 2, ink, Font.new("", 22))
+          }
+        }
+      }

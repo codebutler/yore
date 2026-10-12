@@ -80,13 +80,21 @@ test("examples group apps, games and reusable libraries", () => {
       .sort(),
   ).toEqual([
     "20Q",
+    "Arkanoid",
+    "Asteroids",
+    "Chomp",
     "Hearts",
+    "Invaders",
+    "Mines",
     "Minesweeper",
+    "Pinball",
     "Reaction Test",
+    "Reversi",
     "Serpent",
     "Solitaire",
     "Tetris",
     "Tic-Tac-Toe",
+    "Walls",
   ]);
   for (const entry of SAMPLES)
     for (const file of Object.values(entry.libraries ?? {}))

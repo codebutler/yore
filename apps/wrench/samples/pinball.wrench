@@ -1,0 +1,371 @@
+version: 10
+project:
+  name: Pinball
+  description: Three balls, chargeable plunger, bumpers, slingshots, and live flippers.
+  startup: f_game
+  icon: px-zap
+  app:
+    entries:
+      - id: pinball
+        label: Pinball
+        kind: app
+        category: game
+        startup: f_game
+forms:
+  - id: f_game
+    form:
+      name: Pinball
+      width: 360
+      height: 660
+      resizable: false
+      maximizable: false
+      handlers:
+        KeyDown: formKeyDown
+        KeyUp: formKeyUp
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 360
+        height: 600
+        tabIndex: 1
+        handlers:
+          MouseDown: boardMouseDown
+          Paint: boardPaint
+          Update: boardUpdate
+        props: {}
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 8
+        y: 637
+        width: 344
+        height: 20
+        tabIndex: 2
+        props:
+          text: SCORE 0    BALL 1 / 3
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class Pinball is Form {
+        _game as PinballGame
+        formLoad(e as Any) {
+          _game = PinballGame.new()
+          board.animate = true
+          this.onBlur {|event as Any| _game.releaseAll() }
+          sync_()
+        }
+        sync_() { scoreText.text = "SCORE %(_game.score)    BALL %(_game.ball) / 3" }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        formKeyDown(e as KeySample) { _game.keyDown(e.key) }
+        formKeyUp(e as KeySample) { _game.keyUp(e.key) }
+        boardMouseDown(e as Any) {
+          if (_game.phase == "gameover") {
+            _game.reset()
+            sync_()
+          }
+        }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.05))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) { _game.paint(e.painter) }
+      }
+modules:
+  - id: m_pinball
+    name: PinballGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+
+      class PinballGame {
+        _phase as String
+        _score as Num
+        _ball as Num
+        _charge as Num
+        _chargeTime as Num
+        _space as Bool
+        _left as Bool
+        _right as Bool
+        _leftAngle as Num
+        _rightAngle as Num
+        _x as Num
+        _y as Num
+        _vx as Num
+        _vy as Num
+        _stuck as Num
+        _flashes as Any
+        _walls as Any
+        _slings as Any
+        _bumpers as Any
+
+        construct new() {
+          _walls = [[0, 0, 360, 0], [0, 0, 0, 600], [360, 0, 360, 600],
+            [330, 600, 330, 130], [360, 100, 260, 0], [0, 470, 40, 590],
+            [330, 470, 290, 590]]
+          _slings = [[35, 470, 90, 500], [295, 470, 240, 500]]
+          _bumpers = [[90, 210, 20], [240, 210, 20], [165, 140, 22]]
+          _left = false
+          _right = false
+          _space = false
+          _leftAngle = 0.28
+          _rightAngle = 0.28
+          _flashes = []
+          reset()
+        }
+        score { _score }
+        ball { _ball }
+        phase { _phase }
+        reset() {
+          _score = 0
+          _ball = 1
+          _flashes = []
+          spawn_()
+        }
+        spawn_() {
+          _x = 345
+          _y = 570
+          _vx = 0
+          _vy = 0
+          _phase = "plunger"
+          _charge = 0
+          _chargeTime = 0
+          _stuck = 0
+        }
+        lose_() {
+          if (_ball >= 3) {
+            _phase = "gameover"
+            return
+          }
+          _ball = _ball + 1
+          spawn_()
+        }
+        launch_() {
+          if (_phase != "plunger") return
+          _vy = -(14 + 8 * _charge)
+          _vx = 0
+          _phase = "play"
+          _charge = 0
+          _chargeTime = 0
+        }
+        keyDown(key as String) {
+          if (key == "ArrowLeft") _left = true
+          if (key == "ArrowRight") _right = true
+          if (key == " " || key == "Spacebar") {
+            if (_phase == "gameover") {
+              reset()
+              return
+            }
+            _space = true
+          }
+        }
+        keyUp(key as String) {
+          if (key == "ArrowLeft") _left = false
+          if (key == "ArrowRight") _right = false
+          if (key == " " || key == "Spacebar") {
+            _space = false
+            launch_()
+          }
+        }
+        releaseAll() {
+          _left = false
+          _right = false
+          if (_space) {
+            _space = false
+            launch_()
+          }
+        }
+        tween_(current as Num, active as Bool, dt as Num) {
+          var target = active ? -0.45 : 0.28
+          var amount = (active ? 0.32 : 0.18) * dt * 60
+          if ((target - current).abs <= amount) return target
+          return current + (target > current ? amount : -amount)
+        }
+        hitSegment_(ax as Num, ay as Num, bx as Num, by as Num, radius as Num) {
+          var dx = bx - ax
+          var dy = by - ay
+          var t = ((_x - ax) * dx + (_y - ay) * dy) / (dx * dx + dy * dy).max(0.000001)
+          t = t.clamp(0, 1)
+          var cx = ax + t * dx
+          var cy = ay + t * dy
+          var nx = _x - cx
+          var ny = _y - cy
+          var d2 = nx * nx + ny * ny
+          if (d2 > radius * radius) return null
+          var distance = d2.sqrt
+          if (distance < 0.000001) {
+            nx = 0
+            ny = -1
+            distance = 1
+          }
+          return [nx / distance, ny / distance, radius - distance, cx, cy]
+        }
+        hitCircle_(cx as Num, cy as Num, radius as Num) {
+          var nx = _x - cx
+          var ny = _y - cy
+          var total = radius + 8
+          var d2 = nx * nx + ny * ny
+          if (d2 > total * total) return null
+          var distance = d2.sqrt
+          if (distance < 0.000001) {
+            nx = 0
+            ny = -1
+            distance = 1
+          }
+          return [nx / distance, ny / distance, total - distance, cx, cy]
+        }
+        resolve_(hit as Any, restitution as Num) {
+          _x = _x + hit[0] * (hit[2] + 0.01)
+          _y = _y + hit[1] * (hit[2] + 0.01)
+          var inward = _vx * hit[0] + _vy * hit[1]
+          if (inward >= 0) return false
+          _vx = _vx - (1 + restitution) * inward * hit[0]
+          _vy = _vy - (1 + restitution) * inward * hit[1]
+          return true
+        }
+        flipper_(left as Bool) {
+          var px = left ? 95 : 235
+          var angle = left ? _leftAngle : _rightAngle
+          var active = left ? _left : _right
+          var tipX = px + (left ? 1 : -1) * angle.cos * 60
+          var tipY = 540 + angle.sin * 60
+          var hit = hitSegment_(px, 540, tipX, tipY, 14)
+          if (hit == null) return
+          var bounced = resolve_(hit, active ? 0.5 : 0.35)
+          if (active && bounced) {
+            var distance = ((hit[3] - px) * (hit[3] - px) + (hit[4] - 540) * (hit[4] - 540)).sqrt
+            var kick = 4.5 + 8.5 * (distance / 60).min(1)
+            _vy = _vy - kick
+            _vx = _vx + (left ? 1 : -1) * kick * 0.25
+          }
+        }
+        flash_(x as Num, y as Num, radius as Num) {
+          _flashes.add({"x": x, "y": y, "radius": radius, "age": 0})
+        }
+        step(dt as Num) {
+          _leftAngle = tween_(_leftAngle, _left, dt)
+          _rightAngle = tween_(_rightAngle, _right, dt)
+          var i = _flashes.count - 1
+          while (i >= 0) {
+            _flashes[i]["age"] = _flashes[i]["age"] + dt
+            if (_flashes[i]["age"] >= 0.14) _flashes.removeAt(i)
+            i = i - 1
+          }
+          if (_phase == "gameover") return
+          if (_phase == "plunger") {
+            if (_space) {
+              _chargeTime = (_chargeTime + dt).min(0.6)
+              _charge = _chargeTime / 0.6
+            }
+            _x = 345
+            _y = 570 + _charge * 8
+            return
+          }
+          var scale = dt * 60
+          for (sub in 0...6) {
+            _vy = _vy + 0.3 / 6 * scale
+            _vx = _vx * 0.9998
+            _vy = _vy * 0.9998
+            var speed = (_vx * _vx + _vy * _vy).sqrt
+            if (speed > 22) {
+              _vx = _vx / speed * 22
+              _vy = _vy / speed * 22
+            }
+            _x = _x + _vx / 6 * scale
+            _y = _y + _vy / 6 * scale
+            for (wall in _walls) {
+              var hit = hitSegment_(wall[0], wall[1], wall[2], wall[3], 8)
+              if (hit != null) resolve_(hit, 0.6)
+            }
+            for (bumper in _bumpers) {
+              var hit = hitCircle_(bumper[0], bumper[1], bumper[2])
+              if (hit != null && resolve_(hit, 1.1)) {
+                _score = _score + 100
+                flash_(bumper[0], bumper[1], bumper[2])
+              }
+            }
+            for (sling in _slings) {
+              var hit = hitSegment_(sling[0], sling[1], sling[2], sling[3], 8)
+              if (hit != null && resolve_(hit, 1.05)) {
+                _score = _score + 25
+                flash_(hit[3], hit[4], 6)
+              }
+            }
+            flipper_(true)
+            flipper_(false)
+          }
+          if (_y > 640) {
+            lose_()
+            return
+          }
+          if (_vx.abs < 0.4 && _vy.abs < 0.4) {
+            _stuck = _stuck + dt
+            if (_stuck > 2.5) {
+              _vx = _x < 180 ? 2.5 : -2.5
+              _vy = -5
+              _stuck = 0
+            }
+          } else {
+            _stuck = 0
+          }
+        }
+        paint(p as Painter) {
+          p.clear(Color.adaptive("#edf5ff", "#101d37"))
+          var accent = Color.adaptive("#325d99", "#80beff")
+          var fg = Color.adaptive("#243d73", "#daebff")
+          p.drawRect(330, 0, 30, 600, Paint.new().color(accent).alpha(0.18))
+          for (wall in _walls) p.drawLine(wall[0], wall[1], wall[2], wall[3],
+            Paint.new().stroke(3).cap("round").color(accent))
+          for (sling in _slings) p.drawLine(sling[0], sling[1], sling[2], sling[3],
+            Paint.new().stroke(6).cap("round").color(fg))
+          for (bumper in _bumpers) {
+            p.drawCircle(bumper[0], bumper[1], bumper[2], Paint.new().color(accent).alpha(0.18))
+            p.drawCircle(bumper[0], bumper[1], bumper[2], Paint.new().stroke(2).color(accent))
+          }
+          for (flash in _flashes) {
+            var strength = 1 - flash["age"] / 0.14
+            p.drawCircle(flash["x"], flash["y"], flash["radius"] + (1 - strength) * 10,
+              Paint.new().stroke(2).color(fg).alpha(strength))
+          }
+          var lx = 95 + _leftAngle.cos * 60
+          var ly = 540 + _leftAngle.sin * 60
+          var rx = 235 - _rightAngle.cos * 60
+          var ry = 540 + _rightAngle.sin * 60
+          p.drawLine(95, 540, lx, ly, Paint.new().stroke(12).cap("round").color(fg))
+          p.drawLine(235, 540, rx, ry, Paint.new().stroke(12).cap("round").color(fg))
+          p.drawCircle(95, 540, 3, Paint.new().color(accent))
+          p.drawCircle(235, 540, 3, Paint.new().color(accent))
+          p.drawCircle(_x, _y, 8, Paint.new().color(fg))
+          p.drawCircle(_x - 2, _y - 2, 3.6, Paint.new().color(accent).alpha(0.18))
+          if (_phase == "plunger") {
+            p.drawLine(345, 594, 345, 594 - 30 * (1 - _charge),
+              Paint.new().stroke(6).color(fg).alpha(0.55))
+          }
+          if (_phase == "gameover") {
+            p.drawRect(0, 0, 360, 600, Paint.new().color(Color.adaptive("#ffffff", "#061021")).alpha(0.55))
+            p.drawText("GAME OVER", 80, 285, Paint.new().color(fg))
+            p.drawText("Click to play again", 88, 315, Paint.new().color(fg))
+          }
+        }
+      }

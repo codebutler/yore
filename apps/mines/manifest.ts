@@ -1,24 +1,25 @@
-// Mines ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'wallpaper', desktop playfield (index.js).
-//   appManifest       — kind:'app',  windowed (app.js). Claims the
-//                       short URL scheme `mines:` for the windowed
-//                       app. See sdk/system/urls.js.
-export const wallpaperManifest = {
+// The editable Wrench example is also the built-in desktop and window game.
+import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
+
+const wrench = new URL("../wrench/samples/mines.wrench", import.meta.url).href;
+
+export const wallpaperManifest: BuiltInAppManifest = {
   label: "Mines",
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-bomb",
-  module: () => import("./index.ts"),
+  help: "apps/mines/help.md",
+  wrench,
 };
 
-export const appManifest = {
+export const appManifest: BuiltInAppManifest = {
   label: "Mines",
   kind: "app",
-  category: "game-beta",
+  category: "game",
   icon: "px-bomb",
   description: "Minesweeper puzzle game.",
   keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],
   help: "apps/mines/help.md",
   scheme: "mines",
-  module: () => import("./app.ts"),
+  wrench,
 };

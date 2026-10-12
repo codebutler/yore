@@ -1,0 +1,24 @@
+shell/file-manager/folder-view.ts
+  s_9164a8e498688e::t_0a33fe9c9fdf4f 331,654,1022
+  s_9164a8e498688e::t_eddfbf54af94e3 1074
+sdk/gui/internal/widgets/data-table.ts
+  s_9164a8e498688e::t_d2388ce189a2e6 449
+  s_9164a8e498688e::t_0a33fe9c9fdf4f 195
+  s_9164a8e498688e::t_f5997e0bf74735 33,451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c7d2ce50000ce88981a72b8a13cf0397934658a",
+  "prompts": {},
+  "sessions": {
+    "s_9164a8e498688e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13014-9183-7250-9a5b-412927a6b040",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

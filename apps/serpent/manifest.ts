@@ -9,7 +9,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-spiral",
-  help: "apps/serpent/help.md",
   wrench,
 };
 
@@ -20,7 +19,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-spiral",
   description: "Classic Serpent game in a window.",
   keywords: ["serpent", "nibbles", "arcade", "classic", "game"],
-  help: "apps/serpent/help.md",
   scheme: "serpent",
   wrench,
 };

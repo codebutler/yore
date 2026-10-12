@@ -10,6 +10,7 @@ import { builtInApp, builtInAppProblems, type BuiltInAppManifest } from "./built
 import { APP_TABLE } from "./app-table.ts";
 import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
 import { builtInProgram } from "../sdk/wren/runtime/made-app.ts";
+import { fetchAppHelp } from "../apps/help/store.ts";
 
 const GREETER: BuiltInAppManifest = {
   label: "Greeter",
@@ -107,7 +108,9 @@ test("every built-in made app in the app table agrees with its project", async (
     if (!("wrench" in row)) continue;
     const manifest = row as unknown as BuiltInAppManifest;
     expect(await builtInAppProblems(id, manifest, APP_TABLE)).toEqual([]);
-    expect(existsSync(fileURLToPath(new URL(`../${manifest.help}`, import.meta.url)))).toBe(true);
+    if (row.help?.endsWith(".wrench"))
+      expect((await fetchAppHelp(row.help)).startsWith(`# ${manifest.label}`)).toBe(true);
+    else expect(existsSync(fileURLToPath(new URL(`../${row.help}`, import.meta.url)))).toBe(true);
   }
 });
 

@@ -16,7 +16,7 @@ import { SAMPLE_CATEGORIES, SAMPLES } from "./sample-catalog.ts";
 
 export const EXAMPLES_FOLDER = "/Home/Documents/Wrench/Examples";
 export const EXAMPLES_SEED_KEY = "yore.wrench.examples-seed-version";
-const SEED_VERSION = "6";
+const SEED_VERSION = "8";
 const RETIRED_REACTION_TEST_HASH =
   "3b8fd0e42cf32437e01483e4abbbbf788c963494b1d14ccdbce4f6e3c6e89be4";
 const OLD_CODE_FILES = new Set(["hello-terminal.wrench", "tasks-code.wrench"]);
@@ -105,6 +105,51 @@ async function retireReactionTest(): Promise<void> {
   }
 }
 
+/** Add the shipped Help resource to existing examples without replacing code
+ * or a Help document the owner already added. */
+async function addGameHelp(
+  path: string,
+  source: string,
+  assets: UiEnvironment["services"]["assets"],
+): Promise<void> {
+  const { parseProject, projectResource, serializeProject } =
+    await import("../../sdk/wren/runtime/project-model.ts");
+  let current;
+  try {
+    current = parseProject(await readText(path));
+  } catch {
+    return; // Leave a customized or unreadable project untouched.
+  }
+  const existingHelp = current.resources?.find((resource) => resource.name === "Help.md");
+  if (existingHelp?.text !== undefined) return;
+  if (existingHelp) {
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(projectResource(current, "Help.md")!);
+    } catch {
+      // Leave a custom non-text resource alone.
+      return;
+    }
+    await patch(path, {
+      body: serializeProject({
+        ...current,
+        resources: current.resources?.map((resource) =>
+          resource.name === "Help.md" ? { name: "Help.md", text } : resource,
+        ),
+      }),
+    });
+    return;
+  }
+  const bundled = parseProject(
+    new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`)),
+  );
+  const help = bundled.resources?.find((resource) => resource.name === "Help.md");
+  if (!help) throw new Error(`${source} has no Help.md resource`);
+  await patch(path, {
+    body: serializeProject({ ...current, resources: [...(current.resources ?? []), help] }),
+  });
+}
+
 /** Copy every shipped project into the VFS once. Older versions used flat
  * filenames or four category folders; move their files to preserve edits.
  * Existing copies survive; v10 game copies get only the v11 metadata update.
@@ -119,20 +164,23 @@ export async function seedWrenchExamples(
   await ensureFolder(EXAMPLES_FOLDER);
   for (const category of SAMPLE_CATEGORIES)
     await ensureFolder(`${EXAMPLES_FOLDER}/${category.label}`);
-  const files = new Map<string, { source: string; previousPaths?: string[] }>();
+  const files = new Map<string, { source: string; previousPaths?: string[]; game?: boolean }>();
   for (const sample of SAMPLES) {
     files.set(examplePath(sample), {
       source: sample.file,
       previousPaths: [version2Path(sample), `${EXAMPLES_FOLDER}/${sample.file}`],
+      game: sample.category === "games",
     });
     for (const [path, source] of Object.entries(sample.libraries ?? {}))
       files.set(path, { source });
   }
-  for (const [path, { source, previousPaths }] of files) {
+  for (const [path, { source, previousPaths, game }] of files) {
     const existing = await stat(path);
     if (existing) {
       if (existing.type === "wrench" && NEW_GAME_FILES.has(source))
         await upgradeSeededGame(path, source);
+      if (stored !== null && existing.type === "wrench" && game)
+        await addGameHelp(path, source, assets);
       continue;
     }
     await ensureFolder(path.slice(0, path.lastIndexOf("/")));
@@ -143,7 +191,10 @@ export async function seedWrenchExamples(
       moved = true;
       break;
     }
-    if (moved) continue;
+    if (moved) {
+      if (stored !== null && game) await addGameHelp(path, source, assets);
+      continue;
+    }
     // Existing profiles gain the new games without restoring samples they removed.
     if (stored !== null && !NEW_GAME_FILES.has(source)) continue;
     const body = new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`));

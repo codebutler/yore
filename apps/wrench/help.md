@@ -2026,6 +2026,12 @@ it to open a shaded preview tab; drag to orbit and use **Reset View** to return
 to the initial angle. **Add Resource…** imports an `.obj` file from your files.
 Resources are embedded in the project, so saving, sharing, and **Make App** carry
 them with the program. Removing a resource removes that embedded copy.
+For a built-in Wrench app, a Markdown resource named `Help.md` supplies its
+page in Help. Use **Add → Help Document** in the Project Explorer to create or
+open it. The Markdown editor shows a live preview beside the text, and the
+document stays inside the `.wrench` file.
+Markdown resources are stored as readable `text: |` blocks in the project YAML;
+binary resources still use base64.
 
 The form loads it with `pot.obj(Program.resource("teapot.obj"))`. `Program.resource`
 returns its bytes and reports an error if the name is missing. `obj(bytes)`

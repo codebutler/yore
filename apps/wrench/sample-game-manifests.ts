@@ -10,7 +10,6 @@ export const tetrisManifest: BuiltInAppManifest = {
   category: "game",
   icon: "px-blocks",
   description: "Falling blocks with hold, ghost piece, and classic scoring.",
-  help: "apps/wrench/game-help/tetris.md",
   wrench: project("tetris"),
 };
 
@@ -20,7 +19,6 @@ export const solitaireManifest: BuiltInAppManifest = {
   category: "game",
   icon: "px-spade",
   description: "Klondike, FreeCell, Spider, and Pyramid card games.",
-  help: "apps/wrench/game-help/solitaire.md",
   wrench: project("solitaire"),
   libraries: {
     "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
@@ -33,7 +31,6 @@ export const heartsManifest: BuiltInAppManifest = {
   category: "game",
   icon: "px-heart",
   description: "Pass, play, and score against three computer players.",
-  help: "apps/wrench/game-help/hearts.md",
   wrench: project("hearts"),
   libraries: {
     "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
@@ -46,7 +43,6 @@ export const ticTacToeManifest: BuiltInAppManifest = {
   category: "game",
   icon: "px-grid-2x2",
   description: "Play locally or host and join a YoreLink match.",
-  help: "apps/wrench/game-help/tic-tac-toe.md",
   wrench: project("tic-tac-toe"),
 };
 
@@ -56,6 +52,5 @@ export const twentyQuestionsManifest: BuiltInAppManifest = {
   category: "game",
   icon: "px-wrench-question",
   description: "A yes-or-no guessing game over an embedded catalogue.",
-  help: "apps/wrench/game-help/20q.md",
   wrench: project("20q"),
 };

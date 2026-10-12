@@ -8,7 +8,6 @@ export const wallpaperManifest: BuiltInAppManifest = {
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-volleyball",
-  help: "apps/walls/help.md",
   wrench,
 };
 
@@ -19,7 +18,6 @@ export const appManifest: BuiltInAppManifest = {
   icon: "px-volleyball",
   description: "Pong-style paddle game.",
   keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],
-  help: "apps/walls/help.md",
   scheme: "walls",
   wrench,
 };

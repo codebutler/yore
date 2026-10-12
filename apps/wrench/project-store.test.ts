@@ -48,6 +48,16 @@ describe("project store", () => {
     expect(store.setResource("data.json", new Uint8Array())).toContain("read only");
   });
 
+  test("Markdown resources stay readable when added and edited", () => {
+    const store = createProjectStore(blankProject());
+    expect(store.addResource("Help.md", new TextEncoder().encode("# Help\n"))).toBeNull();
+    expect(store.serialize()).toContain("name: Help.md\n    text: |\n      # Help");
+    expect(store.setResource("Help.md", new TextEncoder().encode("# Café\n"))).toBeNull();
+    expect(parseProject(store.serialize()).resources).toEqual([
+      { name: "Help.md", text: "# Café\n" },
+    ]);
+  });
+
   test("an embedded resource opens, closes, and restores as a document tab", () => {
     const store = createProjectStore({
       ...blankProject(),

@@ -8,6 +8,5 @@ export const manifest: BuiltInAppManifest = {
   icon: "px-zap",
   description: "Pinball arcade game.",
   keywords: ["pinball", "arcade", "flippers", "ball", "game"],
-  help: "apps/pinball/help.md",
   wrench: new URL("../wrench/samples/pinball.wrench", import.meta.url).href,
 };

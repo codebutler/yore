@@ -1,6 +1,10 @@
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
-import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
+import type {
+  PrepareRichEditingHost,
+  RichEditingHost,
+  RichEditingTrace,
+} from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
@@ -2405,7 +2409,11 @@ export interface TooltipHoverObservation {
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   tooltip(observation: TooltipHoverObservation): void;
   /** Attach one projection to the mounted shared rich-text owner. */
-  attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
+  attachRichEditing?(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Prepare visual navigation in that same mounted owner before ordered dispatch. */

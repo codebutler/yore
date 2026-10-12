@@ -1,11 +1,13 @@
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
+import { hostsEnabled } from "./compositor.ts";
 import {
   richEditorKeyCommand,
   richEditorNavigation,
   type RichEditorNavigation,
 } from "../rich-editor-key.ts";
 import { richInputSample } from "../rich-text-input-type.ts";
+import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
 import type {
@@ -19,6 +21,8 @@ import type {
 export class RichTextInputReceiver {
   readonly #input: HTMLTextAreaElement;
   readonly #layer: HTMLDivElement;
+  readonly #canvasCaret: HTMLSpanElement | null;
+  readonly #outsideCanvasHost: boolean;
   readonly #listeners = new AbortController();
   readonly #retired = new Error("Rich text input is retired");
   #composing = false;
@@ -26,6 +30,7 @@ export class RichTextInputReceiver {
   #shiftHeld = false;
   #pending: Promise<void> = Promise.resolve();
   #pendingInputs = 0;
+  #inputSeq = 0;
   #lastCaret: { range: Range; collapsed: boolean } | null = null;
   readonly #probes: HTMLElement[];
   readonly #restorePosition: () => void;
@@ -94,14 +99,45 @@ export class RichTextInputReceiver {
     });
     const layer = host.ownerDocument.createElement("div");
     this.#layer = layer;
-    Object.assign(layer.style, { position: "absolute", pointerEvents: "none" });
+    // Chromium's drawElementImage host replays trusted keydown events on a
+    // focused textarea inside a nested layoutsubtree canvas, without sending
+    // beforeinput. Keep the OS receiver outside that canvas while the rich
+    // document and its visible caret remain in the hosted window.
+    this.#outsideCanvasHost = hostsEnabled();
+    Object.assign(layer.style, {
+      position: this.#outsideCanvasHost ? "fixed" : "absolute",
+      pointerEvents: "none",
+      zIndex: this.#outsideCanvasHost ? "2147483647" : "auto",
+    });
     layer.append(input);
-    host.append(layer);
+    // The hosted window canvas can cover a body-mounted receiver. Draw the
+    // caret in the same top-level layer instead of relying on the textarea's
+    // native caret, which may also be clipped by its 1px input box.
+    const canvasCaret = this.#outsideCanvasHost ? host.ownerDocument.createElement("span") : null;
+    this.#canvasCaret = canvasCaret;
+    if (canvasCaret) {
+      canvasCaret.setAttribute("aria-hidden", "true");
+      Object.assign(canvasCaret.style, {
+        position: "absolute",
+        width: "1px",
+        display: "none",
+        pointerEvents: "none",
+      });
+      layer.append(canvasCaret);
+    }
+    if (this.#outsideCanvasHost) host.ownerDocument.body.append(layer);
+    else host.append(layer);
     const options = { signal: this.#listeners.signal };
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
       "keydown",
       (event) => {
+        richTextDebug("receiver:keydown", {
+          key: event.key,
+          repeat: event.repeat,
+          active: richTextActiveElement(host.ownerDocument),
+          readOnly: input.readOnly,
+        });
         this.#shiftHeld = event.shiftKey;
         if (event.defaultPrevented || this.#composing || event.isComposing) return;
         const navigation = richEditorNavigation(
@@ -124,7 +160,24 @@ export class RichTextInputReceiver {
           { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
           platform,
         );
-        if (!command) return;
+        if (!command) {
+          // Chromium's nested html-in-canvas host can replay a printable
+          // keydown indefinitely without delivering beforeinput. Prevent its
+          // native text action and use the shared owner already responsible
+          // for the document. Composition still uses beforeinput below.
+          if (
+            this.#outsideCanvasHost &&
+            !input.readOnly &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            [...event.key].length === 1
+          ) {
+            event.preventDefault();
+            this.#send({ type: "insert-text", text: event.key });
+          }
+          return;
+        }
         if (command.type === "select-all") {
           event.preventDefault();
           this.#observe(
@@ -263,6 +316,12 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "blur",
       () => {
+        if (this.#canvasCaret) this.#canvasCaret.style.display = "none";
+        richTextDebug("receiver:blur", {
+          active: richTextActiveElement(host.ownerDocument),
+          connected: input.isConnected,
+          pending: this.#pendingInputs,
+        });
         this.#shiftHeld = false;
         if (!this.#composing) return;
         this.#composing = false;
@@ -275,6 +334,12 @@ export class RichTextInputReceiver {
 
   #accept(event: InputEvent): void {
     const type = event.inputType;
+    richTextDebug("receiver:accept", {
+      inputType: type,
+      dataLength: event.data?.length,
+      composing: this.#composing,
+      pending: this.#pendingInputs,
+    });
     if (type === "insertText" && event.data !== null)
       this.#send({ type: "insert-text", text: event.data });
     else if (type === "insertParagraph" || type === "insertLineBreak")
@@ -297,9 +362,21 @@ export class RichTextInputReceiver {
   }
 
   #send(command: RichEditingInput): void {
+    const seq = ++this.#inputSeq;
+    richTextDebug("receiver:send", {
+      seq,
+      command: command.type,
+      pending: this.#pendingInputs,
+      active: richTextActiveElement(this.#input.ownerDocument),
+    });
     const sample = richInputSample(command);
     this.#observe(
       this.owner.input(command).then(() => {
+        richTextDebug("receiver:accepted", {
+          seq,
+          command: command.type,
+          active: richTextActiveElement(this.#input.ownerDocument),
+        });
         // Only acknowledged, presented input reaches application dirty/save hooks.
         // Provisional composition is not a persistence event.
         if (sample && !this.#listeners.signal.aborted) this.notifyInput(sample);
@@ -318,9 +395,15 @@ export class RichTextInputReceiver {
     void presented.then(
       () => {
         this.#pendingInputs--;
+        richTextDebug("receiver:settled", { pending: this.#pendingInputs, ok: true });
       },
-      () => {
+      (error) => {
         this.#pendingInputs--;
+        richTextDebug("receiver:settled", {
+          pending: this.#pendingInputs,
+          ok: false,
+          error: String(error),
+        });
       },
     );
     this.#pending = Promise.all([this.#pending, presented]).then(() => {});
@@ -340,6 +423,7 @@ export class RichTextInputReceiver {
     const bounds = this.#caretBounds(range);
     if (!bounds.height) {
       this.#input.style.caretColor = "transparent";
+      if (this.#canvasCaret) this.#canvasCaret.style.display = "none";
       return;
     }
     const toLocal = projectiveCoordinates(
@@ -367,12 +451,12 @@ export class RichTextInputReceiver {
     const right = left + this.viewport.clientWidth;
     const lower = upper + this.viewport.clientHeight;
     Object.assign(this.#layer.style, {
-      left: `${left}px`,
-      top: `${upper}px`,
-      width: `${this.viewport.clientWidth}px`,
-      height: `${this.viewport.clientHeight}px`,
-      overflowX: clipX ? "clip" : "visible",
-      overflowY: clipY ? "clip" : "visible",
+      left: this.#outsideCanvasHost ? "0px" : `${left}px`,
+      top: this.#outsideCanvasHost ? "0px" : `${upper}px`,
+      width: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientWidth}px`,
+      height: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientHeight}px`,
+      overflowX: this.#outsideCanvasHost ? "visible" : clipX ? "clip" : "visible",
+      overflowY: this.#outsideCanvasHost ? "visible" : clipY ? "clip" : "visible",
     });
     if (reveal && this.#input.matches(":focus")) {
       const x = this.viewport.scrollLeft,
@@ -407,9 +491,16 @@ export class RichTextInputReceiver {
         : range.startContainer.parentElement;
     if (!element) throw new Error("Rich caret has no style context");
     const style = getComputedStyle(element);
+    const viewportBounds = this.#outsideCanvasHost ? this.viewport.getBoundingClientRect() : null;
+    const screenX = viewportBounds
+      ? Math.max(viewportBounds.left, Math.min(bounds.left, viewportBounds.right - 1))
+      : 0;
+    const screenY = viewportBounds
+      ? Math.max(viewportBounds.top, Math.min(bounds.top, viewportBounds.bottom - 1))
+      : 0;
     Object.assign(this.#input.style, {
-      left: `${x - left}px`,
-      top: `${y - upper}px`,
+      left: this.#outsideCanvasHost ? `${screenX}px` : `${x - left}px`,
+      top: this.#outsideCanvasHost ? `${screenY}px` : `${y - upper}px`,
       clipPath: `inset(${clipTop}px ${clipRight}px ${clipBottom}px ${clipLeft}px)`,
       height: `${bottom.y - top.y}px`,
       fontFamily: style.fontFamily,
@@ -417,8 +508,26 @@ export class RichTextInputReceiver {
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       lineHeight: `${bottom.y - top.y}px`,
-      caretColor: collapsed && !outside ? style.color : "transparent",
+      caretColor: this.#outsideCanvasHost
+        ? "transparent"
+        : collapsed && !outside
+          ? style.color
+          : "transparent",
     });
+    if (this.#canvasCaret) {
+      const visibleTop = Math.max(bounds.top, viewportBounds!.top);
+      const visibleBottom = Math.min(bounds.bottom, viewportBounds!.bottom);
+      Object.assign(this.#canvasCaret.style, {
+        left: `${screenX}px`,
+        top: `${visibleTop}px`,
+        height: `${Math.max(0, visibleBottom - visibleTop)}px`,
+        backgroundColor: style.color,
+        display:
+          collapsed && !outside && visibleBottom > visibleTop && this.#input.matches(":focus")
+            ? "block"
+            : "none",
+      });
+    }
   }
 
   #caretBounds(range: Range): DOMRect {
@@ -460,6 +569,11 @@ export class RichTextInputReceiver {
   focus(reveal = true): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#input.focus({ preventScroll: true });
+    richTextDebug("receiver:focus", {
+      active: richTextActiveElement(this.#input.ownerDocument),
+      connected: this.#input.isConnected,
+      readOnly: this.#input.readOnly,
+    });
     if (reveal && this.#lastCaret)
       this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed, true);
   }

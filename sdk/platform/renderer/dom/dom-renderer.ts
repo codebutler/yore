@@ -87,6 +87,7 @@ import type {
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
+import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
@@ -3317,10 +3318,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.richText = surface;
     if (!tree.inputs.attachRichEditing) throw new Error("Shared rich editing host is unavailable");
     surface.attachSharedOwner();
-    const owner = tree.inputs.attachRichEditing(attachment.id, (value, signal) =>
-      surface.preparePresentation(value, signal),
+    const owner = tree.inputs.attachRichEditing(
+      attachment.id,
+      (value, signal) => surface.preparePresentation(value, signal),
+      richTextDebugEnabled() ? richTextDebug : undefined,
     );
     const reportFailure = (error: unknown) => {
+      richTextDebug("renderer:failure", { id: attachment.id, error: String(error) });
       console.error("[rich-editor] editing failed:", error);
       tree.events({ type: "rich-text-error", id: attachment.id, error });
     };
@@ -3330,7 +3334,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
+        richTextDebug("renderer:input-event", {
+          id: attachment.id,
+          type: sample.inputType,
+          dataLength: sample.data?.length,
+        });
         tree.events({ type: "rich-text-input", id: attachment.id, sample });
+        richTextDebug("renderer:input-delivered", { id: attachment.id, type: sample.inputType });
       }),
       surface.onPaste((sample) => {
         const response = tree.events({

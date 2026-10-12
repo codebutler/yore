@@ -33,6 +33,7 @@ import { MODULE as m_net_socket } from "./net/socket/index.ts";
 import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
+import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
 import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
@@ -94,6 +95,7 @@ export const GENERATED_MODULES = [
   m_net_yorelink,
   m_std_color,
   m_std_font,
+  m_std_number_format,
   m_std_time,
   m_std_timers,
   m_system_appearance,

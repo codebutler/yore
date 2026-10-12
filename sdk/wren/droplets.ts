@@ -55,6 +55,7 @@ import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { notRespondingSheet } from "./not-responding.ts";
+import { YoreError } from "../std/errors.ts";
 import {
   DROPLETS_DIR,
   dropletStem,
@@ -381,7 +382,23 @@ export function madeAppVerbs(id: string, names: readonly string[]) {
           callVerb?: (verb: string, args: unknown) => Promise<unknown>;
         };
         if (!app.callVerb) throw new Error(`${id} cannot answer ${verb}`);
-        return app.callVerb(verb, args);
+        const answer = await app.callVerb(verb, args);
+        // A made app can reject a verb with a structured error without
+        // aborting its VM (which would also show a program error sheet).
+        if (answer && typeof answer === "object" && "$error" in answer) {
+          const error = (answer as { $error: unknown }).$error;
+          if (
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            typeof error.code === "string" &&
+            "message" in error &&
+            typeof error.message === "string"
+          ) {
+            throw new YoreError(error.message, error.code);
+          }
+        }
+        return answer;
       },
     ]),
   );

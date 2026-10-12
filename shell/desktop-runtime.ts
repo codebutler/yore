@@ -221,8 +221,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
     const unsetPresenter = setWindowPresenter({
-      present(win, { owner, title, bodySize, position, sheet, center, closeRequest, menu }) {
-        const app = owner?.app() ?? "system";
+      present(
+        win,
+        { owner, program, title, bodySize, position, sheet, center, closeRequest, menu },
+      ) {
+        const app = owner?.app() ?? program?.app ?? "system";
         void windowMounts
           .mountExistingWindow(
             win,

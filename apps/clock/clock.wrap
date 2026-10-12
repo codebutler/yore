@@ -37,12 +37,18 @@ modules:
         _title as Text
         _cells as List(of Text)
         _timer as Timer or Null
+        _todayYear as Num
+        _todayMonth as Num
+        _todayDay as Num
 
         construct new() {
           var d = Date.now()
           _year = d.year
           _month = d.month
           _timer = null
+          _todayYear = 0
+          _todayMonth = 0
+          _todayDay = 0
         }
         attach(face as Canvas, digital as Text, date as Text, title as Text, cells as List(of Text)) {
           _face = face
@@ -50,11 +56,26 @@ modules:
           _date = date
           _title = title
           _cells = cells
+          resume()
+        }
+        dispose() {
+          pause()
+        }
+        pause() {
+          if (_timer != null) _timer.cancel()
+          _timer = null
+        }
+        resume() {
+          if (_timer != null) return
           tick()
           _timer = Timers.every(1000) { tick() }
         }
-        dispose() {
-          if (_timer != null) _timer.cancel()
+        resync() {
+          var d = Date.now()
+          _year = d.year
+          _month = d.month
+          tick()
+          calendar_()
         }
         navigate(delta as Num) {
           _month = _month + delta
@@ -75,7 +96,12 @@ modules:
           _digital.text = "%(hour):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
           _date.text = "%(ClockModel.monthName(d.month)[0..2]) %(d.day), %(d.year)"
           _face.refresh()
-          calendar_()
+          if (d.year != _todayYear || d.month != _todayMonth || d.day != _todayDay) {
+            _todayYear = d.year
+            _todayMonth = d.month
+            _todayDay = d.day
+            calendar_()
+          }
         }
         calendar_() {
           _title.text = "%(ClockModel.monthName(_month)) %(_year)"
@@ -97,8 +123,8 @@ modules:
             if (day < 1) day = previous + day
             if (day > days) day = day - days
             cell.text = day.toString
-            cell.foreground = adjacent ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9)
             var selected = !adjacent && _year == today.year && _month == today.month && day == today.day
+            cell.foreground = selected ? Color.accent : (adjacent ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9))
             cell.background = selected ? Color.accent.withOpacity(0.25) : Color.transparent
             cell.outline(selected ? Color.accent.withOpacity(0.6) : Color.transparent, 1, 0, "dashed")
           }
@@ -148,20 +174,27 @@ modules:
       import "gui/toolkit" for Box, Button, Text, KeySample, PressSample
       import "gui/pictures" for Canvas, CanvasPaintEvent, Icon
       import "std/color" for Color
+      import "system/screen" for Screen
+      import "gui/toolkit" for Toolkit
 
       class Main {
         static run() {
           var model = ClockModel.new()
+          var mobile = Screen.mobile()
           var win = Form.new({"frame": {"name": "clock", "noResize": true, "noMaximize": true,
             "noMinimize": true, "utility": true, "minWidth": 240, "minHeight": 340}})
-            .title("Clock").setBodySize(240, 406)
+            .title("Clock")
+          if (!mobile) win.setBodySize(240, 406)
           win.background(Color.window)
-          var face = Canvas.new().backing(140, 140).pixelated().w(180).h(180)
-            .maxW(180).maxH(180).flexNone().ariaLabel("Analog clock face")
+          var face = Canvas.new().backing(140, 140).pixelated()
+            .w(mobile ? Toolkit.viewportWidth(78) : 180)
+            .h(mobile ? Toolkit.viewportWidth(78) : 180)
+            .maxW(mobile ? 320 : 180).maxH(mobile ? 320 : 180)
+            .flexNone().ariaLabel("Analog clock face")
           face.onPaint {|e as CanvasPaintEvent(of Canvas)| model.paint(e) }
-          var digital = Text.new().size(22).foreground(Color.accent.withOpacity(0.95))
+          var digital = Text.new().size(mobile ? 32 : 22).foreground(Color.accent.withOpacity(0.95))
             .letterSpacing(0.05)
-          var date = Text.new().size(14).foreground(Color.foreground.withOpacity(0.7))
+          var date = Text.new().size(mobile ? 18 : 14).foreground(Color.foreground.withOpacity(0.7))
             .letterSpacing(0.04)
           var readout = Box.new().flexCol().items("center").lineHeight(1.1).children([digital, date])
 
@@ -181,21 +214,28 @@ modules:
           var grid = Box.new().flow("grid").gridColumns(7).gap(1).size(13)
           var children = []
           for (label in ["S", "M", "T", "W", "T", "F", "S"]) {
-            children.add(Text.new(label).align("center").padY(2).size(11)
+            children.add(Text.new(label).align("center").padY(mobile ? 8 : 2).size(mobile ? 14 : 11)
               .foreground(Color.accent.withOpacity(0.8)).letterSpacing(0.05))
           }
           var cells = []
           for (i in 0...42) {
-            var cell = Text.new("").align("center").padY(2)
+            var cell = Text.new("").align("center").padY(mobile ? 8 : 2)
+            if (mobile) cell.size(16)
             cells.add(cell)
             children.add(cell)
           }
           grid.children(children)
           var calendar = Box.new().wFull().borderTop(Color.accent.withOpacity(0.3))
             .padT(8).children([header, grid])
-          var body = Box.new().fill().flexCol().items("center").gap(8)
-            .background(Color.window).foreground(Color.foreground.withOpacity(0.9)).padT(12).padX(14).padB(14)
+          if (mobile) calendar.maxW(460)
+          var body = Box.new().fill().flexCol().items("center").gap(mobile ? 18 : 8)
+            .background(Color.window).foreground(Color.foreground.withOpacity(0.9))
             .children([face, readout, calendar])
+          if (mobile) {
+            body.justify("around").padT(24).padX(20).padBSafeArea(24)
+          } else {
+            body.padT(12).padX(14).padB(14)
+          }
           win.onKeyDown {|e as KeySample|
             if (e.key == "ArrowLeft") model.navigate(-1)
             if (e.key == "ArrowRight") model.navigate(1)
@@ -203,6 +243,17 @@ modules:
           win.onUnload {|e as FormUnloadEvent| model.dispose() }
           win.fill().child(body).show()
           model.attach(face, digital, date, title, cells)
+          win.onShowingChange {|e|
+            if (e.showing) {
+              model.resync()
+              model.resume()
+            } else {
+              model.pause()
+            }
+          }
+          win.onSuspendedChange {|e|
+            if (e.suspended) model.pause() else model.resume()
+          }
         }
       }
   - id: m_verbs

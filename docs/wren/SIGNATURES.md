@@ -5915,6 +5915,13 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline as Bool) as Font`. A copy, underlined or not.
 - `equals(_)` → `std/font.Font.equals` — `equals(other as Font) as Bool`. Whether other has the same face, size and styles (what `==` asks).
 
+## NumberFormat (service, import "std/number-format")
+
+Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toString has different precision from JavaScript's formatting methods.
+
+- `static significant(_,_)` → `std/number-format.NumberFormat.significant` — `significant(value as Num, digits as Num) as String`. Round to significant decimal digits, then write the shortest decimal form.
+- `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
+
 ## Time (service, import "std/time")
 
 The desktop's clock: the time now, and a pause.
@@ -6812,6 +6819,7 @@ A flattened JWS carrying one signed payload.
 The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.
 
 - `static width()` → `system/screen.Screen.width` — `width() as Num`. The desktop's width, in pixels.
+- `static mobile()` → `system/screen.Screen.mobile` — `mobile() as Bool`. Whether this desktop is using the phone layout. Unlike width, this follows the desktop's mobile mode, including its manual override.
 - `static height()` → `system/screen.Screen.height` — `height() as Num`. The desktop's height, in pixels.
 - `static cell()` → `system/screen.Screen.cell` — `cell() as Int`. The size of one cell of the desktop's grid, in pixels.
 - `static obstacles()` → `system/screen.Screen.obstacles` — `obstacles() as List(of ScreenRect)`. What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.

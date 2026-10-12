@@ -1932,7 +1932,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         return r == null ? null : wrapMenu.wrap(r);
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined);
+        o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
       },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),

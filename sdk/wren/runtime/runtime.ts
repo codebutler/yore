@@ -105,7 +105,7 @@ import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
 import { onWindowBlur } from "../../platform/input.ts";
 import { Box, Text } from "../../gui/toolkit.ts";
-import { getProc } from "../../system/apps.ts";
+import { appWindows, getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
@@ -1822,6 +1822,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.hidden = false;
       showWindowGroup(f.win);
     }
+    // Windows built by code (Window.new / Form.new) have no designer form.
+    // They still belong to this program's app and must reappear on launch.
+    const formWindows = new Set([...forms.values()].map((f) => f.win));
+    for (const win of appWindows(info.app)) if (!formWindows.has(win)) showWindowGroup(win);
   }
 
   function hideForm(f: RunForm): void {
@@ -3829,7 +3833,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   return {
     state: () => state,
-    windows: () => [...forms.values()].flatMap((f) => (f.win ? [f.win] : [])),
+    windows: () => appWindows(info.app),
     end,
     evaluate,
     watch,

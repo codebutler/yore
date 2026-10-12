@@ -6,12 +6,15 @@
 
 import type { Window } from "./widgets/window.ts";
 import type { Menu } from "./menu-tree.ts";
+import type { ProgramContext } from "../../std/program-context.ts";
 import { onAbort } from "../../std/internal/abort.ts";
 
 /** What a window asks for when it is shown the first time. */
 export interface WindowShowRequest {
   /** The window of the program it belongs to (a script's own); null: none. */
   readonly owner: Window | null;
+  /** The program that created an ownerless window, if it runs as an app. */
+  readonly program?: ProgramContext;
   /** Its title, as set before it was shown. */
   readonly title: string;
   /** Its body's size, as set before it was shown; null: the default. */

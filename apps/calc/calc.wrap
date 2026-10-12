@@ -35,6 +35,7 @@ modules:
     name: CalcState
     code: |
       import "std/signal" for Signal
+      import "std/number-format" for NumberFormat
 
       class CalcState {
         __display as Signal(of String) or Null
@@ -133,7 +134,21 @@ modules:
           if (op == "*") return a * b
           return b == 0 ? 1/0 : a / b
         }
-        static fmt_(n as Num) { n.isInfinity || n.isNan ? "Error" : n.toString }
+        static fmt_(n as Num) {
+          if (n.isInfinity || n.isNan) return "Error"
+          if (n == 0) return "0"
+          var magnitude = n.abs
+          if (magnitude >= 1e12 || magnitude < 1e-6) {
+            var parts = NumberFormat.exponential(n, 6).split("e")
+            var mantissa = parts[0]
+            while (mantissa.endsWith("0")) mantissa = mantissa[0..-2]
+            if (mantissa.endsWith(".")) mantissa = mantissa[0..-2]
+            return mantissa + "e" + parts[1]
+          }
+          var formatted = NumberFormat.significant(n, 12)
+          if (formatted.count > 12) formatted = NumberFormat.significant(n, 11)
+          return formatted
+        }
         static lower_(text as String) {
           return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
         }
@@ -145,10 +160,13 @@ modules:
       import "gui/toolkit" for Box, Button, Text, Style, KeySample, PressSample
       import "std/color" for Color
       import "std/signal" for Signal
+      import "system/screen" for Screen
+      import "gui/toolkit" for Toolkit
 
       class Main {
-        static button_(label as String, key as String) {
-          var button = Button.new(label).ariaLabel(label).size(18).rounded(0).minW(0).padX(0).padY(8)
+        static button_(label as String, key as String, mobile as Bool) {
+          var button = Button.new(label).ariaLabel(label).size(mobile ? 28 : 18)
+            .rounded(0).minW(0).padX(0).padY(mobile ? 0 : 8)
           button.onClick {|e as PressSample(of Button)| CalcState.press(key) }
           if (key == "=" ) {
             button.background(Color.accent.withOpacity(0.18)).weight("bold")
@@ -167,22 +185,31 @@ modules:
         }
         static run() {
           CalcState.init()
-          var win = Form.new({"frame": {"name": "calc", "noResize": true, "noMaximize": true}}).title("Calc").setBodySize(200, 272)
+          var mobile = Screen.mobile()
+          var win = Form.new({"frame": {"name": "calc", "noResize": true, "noMaximize": true}}).title("Calc")
+          if (!mobile) win.setBodySize(200, 272)
           win.background(Color.window)
           var display = Text.new().ariaLabel("Calculator display")
             .background(Color.accent.withOpacity(0.04)).foreground(Color.foreground.withOpacity(0.9))
-            .border(Color.accent.withOpacity(0.3)).rounded(0).padX(10).padY(8).minW(0)
-            .textAlign("right").size(26).lineHeight(1.05).displayFont().nowrap()
+            .border(Color.accent.withOpacity(0.3)).rounded(0).padX(mobile ? 20 : 10)
+            .padY(mobile ? 18 : 8).minW(0).textAlign("right").size(mobile ? 40 : 26)
+            .lineHeight(1.05).displayFont().nowrap()
             .bindText(CalcState.displaySignal)
-          var keypad = Box.new().flow("grid").gridColumns(4).gap(4).children([
-            button_("C", "C"), button_("±", "±"), button_("\%", "\%"), button_("÷", "/"),
-            button_("7", "7"), button_("8", "8"), button_("9", "9"), button_("×", "*"),
-            button_("4", "4"), button_("5", "5"), button_("6", "6"), button_("−", "-"),
-            button_("1", "1"), button_("2", "2"), button_("3", "3"), button_("+", "+"),
-            button_("0", "0"), button_(".", "."), button_("=", "=")])
+          var keypad = Box.new().flow("grid").gridColumns(4).gap(mobile ? 8 : 4).children([
+            button_("C", "C", mobile), button_("±", "±", mobile), button_("\%", "\%", mobile), button_("÷", "/", mobile),
+            button_("7", "7", mobile), button_("8", "8", mobile), button_("9", "9", mobile), button_("×", "*", mobile),
+            button_("4", "4", mobile), button_("5", "5", mobile), button_("6", "6", mobile), button_("−", "-", mobile),
+            button_("1", "1", mobile), button_("2", "2", mobile), button_("3", "3", mobile), button_("+", "+", mobile),
+            button_("0", "0", mobile), button_(".", ".", mobile), button_("=", "=", mobile)])
           win.onKeyDown {|e as KeySample| CalcState.press(e.key) }
-          var body = Box.new().fill().background(Color.window).gap(8).p(10).w(200)
+          var body = Box.new().fill().background(Color.window).gap(mobile ? 12 : 8).p(mobile ? 12 : 10)
             .children([display, keypad])
+          if (mobile) {
+            body.flexCol().minH(0).padBSafeArea(12)
+            keypad.grow().minH(0).gridRows([Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1)])
+          } else {
+            body.w(200)
+          }
           win.fill().child(body).show()
         }
       }
@@ -190,7 +217,11 @@ modules:
     name: Verbs
     code: |
       class Verbs {
-        static press(args as Map(of String, Any)) { CalcState.press(args["key"]) }
+        static press(args as Map(of String, Any)) {
+          var key = args["key"]
+          if (CalcState.press(key)) return null
+          return {"$error": {"code": "BAD_ARGS", "message": "Calc.press: unrecognised key \"%(key)\""}}
+        }
         static display(args as Map(of String, Any)) { CalcState.display }
         static clear(args as Map(of String, Any)) { CalcState.clear() }
         static evaluate(args as Map(of String, Any)) { CalcState.evaluate(args["expression"]) }

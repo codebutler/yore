@@ -982,7 +982,7 @@ export async function seedSystemDefaults(assets: SeedAssets) {
   await migrateTypes();
   await migrateRenamedAppAliases();
   try {
-    await seedWrenchExamples(assets);
+    await seedWrenchExamples(assets, { read: readLocalStorage, write: writeLocalStorage });
   } catch (err) {
     console.warn("[system-defaults] Wrench examples seed failed:", err);
   }

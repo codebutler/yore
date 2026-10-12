@@ -39,6 +39,7 @@ export interface NavController {
   currentId(): string;
   /** Inode ids in traversal order — for pruning dead entries (recoverPath). */
   historyIds(): readonly string[];
+  historyState(): { ids: string[]; index: number };
   /** Replace the traversal history wholesale (post-prune) and clamp the
    *  cursor to the last surviving entry. */
   replaceHistory(ids: string[]): void;
@@ -50,9 +51,14 @@ export interface NavHooks {
   onNavigate: (path: string, id: string, changed: boolean) => void;
 }
 
-export function createNav(startId: string, startPath: string, hooks: NavHooks): NavController {
-  const history: string[] = [startId];
-  let index = 0;
+export function createNav(
+  startId: string,
+  startPath: string,
+  hooks: NavHooks,
+  restored?: { ids: string[]; index: number },
+): NavController {
+  const history: string[] = restored?.ids.length ? [...restored.ids] : [startId];
+  let index = restored ? Math.max(0, Math.min(restored.index, history.length - 1)) : 0;
   let curId = startId;
   let curPath = startPath;
 
@@ -108,6 +114,7 @@ export function createNav(startId: string, startPath: string, hooks: NavHooks): 
     currentPath: () => curPath,
     currentId: () => curId,
     historyIds: () => history.slice(),
+    historyState: () => ({ ids: history.slice(), index }),
     replaceHistory: (ids: string[]) => {
       history.length = 0;
       history.push(...ids);

@@ -29,6 +29,7 @@ import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
 import { formerAppPathRewrites } from "../sdk/system/files/internal/entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { EXAMPLES_FOLDER, seedWrenchExamples } from "../apps/wrench/sample-files.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -51,6 +52,7 @@ const DESKTOP_ALIASES_BACKFILL_KEY = "yore.desktop-aliases-backfill-version";
 // Names covered by the backfill above — kept in sync with the "Home" and
 // "Neighbors" entries in DESKTOP_ITEMS.
 const DESKTOP_ALIASES_BACKFILL_NAMES = ["Home", "Neighbors"];
+const WRENCH_EXAMPLES_SHORTCUT_KEY = "yore.wrench-examples-shortcut-version";
 const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
@@ -103,6 +105,13 @@ const DESKTOP_ITEMS = [
     target: "/Neighbors",
     icon: "px-building-community",
     ordinal: 1,
+  },
+  {
+    kind: "alias",
+    name: "Wrench Examples",
+    target: EXAMPLES_FOLDER,
+    icon: "px-wrench",
+    ordinal: 3,
   },
   {
     kind: "alias",
@@ -346,6 +355,17 @@ async function backfillDesktopAliases() {
   } catch {
     /* private mode */
   }
+}
+
+// Add this shortcut once to established desktops without resetting their
+// layout. A later user deletion stays deleted.
+async function backfillWrenchExamplesShortcut() {
+  if (readLocalStorage(WRENCH_EXAMPLES_SHORTCUT_KEY) === "1") return;
+  const item = DESKTOP_ITEMS.find((entry) => entry.name === "Wrench Examples")!;
+  const path = `/Home/Desktop/${item.name}`;
+  if (!(await stat(path)))
+    await mkAlias(path, item.target, { ordinal: item.ordinal, icon: { base: item.icon } });
+  writeLocalStorage(WRENCH_EXAMPLES_SHORTCUT_KEY, "1");
 }
 
 // Reconcile seeded entries on every boot: if a seed item still exists
@@ -961,6 +981,11 @@ async function migrateRenamedAppAliases() {
 export async function seedSystemDefaults(assets: SeedAssets) {
   await migrateTypes();
   await migrateRenamedAppAliases();
+  try {
+    await seedWrenchExamples(assets);
+  } catch (err) {
+    console.warn("[system-defaults] Wrench examples seed failed:", err);
+  }
   await seedDesktop();
   await seedQuickLaunch();
   await seedStickies();
@@ -972,5 +997,6 @@ export async function seedSystemDefaults(assets: SeedAssets) {
   await seedDocuments(assets);
   await seedGames(assets);
   await backfillDesktopAliases();
+  await backfillWrenchExamplesShortcut();
   await reconcileDesktop();
 }

@@ -14,10 +14,9 @@ export interface TemplateEntry {
 }
 
 export const SAMPLE_CATEGORIES = [
-  { id: "apps", label: "Example Apps" },
+  { id: "apps", label: "Apps" },
   { id: "games", label: "Games" },
-  { id: "code", label: "Code-Only Apps" },
-  { id: "libraries", label: "Shared Libraries" },
+  { id: "libraries", label: "Libraries" },
 ] as const;
 
 export type SampleCategory = (typeof SAMPLE_CATEGORIES)[number]["id"];
@@ -81,7 +80,7 @@ export const TEMPLATES: readonly TemplateEntry[] = [
 export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "hello-terminal.wrench",
-    category: "code",
+    category: "apps",
     title: "Hello (Terminal)",
     description: "A command-line greeting that accepts an argument or asks for a name.",
     icon: "script",
@@ -289,7 +288,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   },
   {
     file: "tasks-code.wrench",
-    category: "code",
+    category: "apps",
     title: "Tasks (Code)",
     description: "The same Tasks UI and features, built entirely in code.",
     icon: "checkbox-on",

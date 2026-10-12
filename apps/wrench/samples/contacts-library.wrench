@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Contacts
   description: Reusable contact search, JSON import/export and directory printing; used by Address Book.
-  startup: f_try
+  defaultTarget: contacts-library
   app:
     entries:
       - id: contacts-library

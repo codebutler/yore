@@ -105,6 +105,7 @@ import {
   blankProject,
   codeOnlyProject,
   documentProject,
+  defaultRunTarget,
   emptyProject,
   formAppProject,
   locateLine,
@@ -347,7 +348,7 @@ export function create() {
       new Menu("Start")
         .icon("play")
         .shortcutHint(keyOf("run"))
-        .enabled(!isRunning(entryOf(win)))
+        .enabled(!isRunning(entryOf(win)) && !!entryOf(win)?.store.snapshot().project.defaultTarget)
         .onClick(() => {
           const entry = entryOf(win);
           if (entry) run(entry, false, selectedRunTarget(entry));
@@ -381,7 +382,10 @@ export function create() {
         .onClick(() => entryOf(win)?.store.openPreferences()),
       new Menu("Make App…")
         .icon("archive")
-        .enabled(!(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer))
+        .enabled(
+          !!entryOf(win)?.store.snapshot().project.defaultTarget &&
+            !(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer),
+        )
         .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openMakeApp(entry);
@@ -844,11 +848,11 @@ export function create() {
       },
       onRunEntry: (id) => {
         const entry = entryOf();
-        const project = entry?.store.snapshot().project;
+        const project = entry?.store.snapshot();
         const target =
           id === null
-            ? project && { kind: project.app.kind, startup: project.startup }
-            : project?.app.entries.find((item) => item.id === id);
+            ? project && defaultRunTarget(project)
+            : project?.project.app.entries.find((item) => item.id === id);
         if (entry && target) run(entry, false, target);
       },
       onEnd: () => entryOf()?.run?.end(),
@@ -1193,7 +1197,7 @@ export function create() {
    *  updates that app in place; Uninstall is the droplet removal path. The
    *  name and icon are project properties (one undo step when they change). */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
-    if (isRunning(entry) || entry.isPeer) return;
+    if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
     const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/wren/droplets.ts"),
@@ -1212,7 +1216,7 @@ export function create() {
         icon: project.project.icon || made?.icon || "",
         startMenu: made?.startMenu ?? true,
         desktop: made?.desktop ?? false,
-        target: project.project.app.entries[0]?.id ?? null,
+        target: project.project.defaultTarget || null,
       },
       {
         updating: !!made,
@@ -1258,6 +1262,7 @@ export function create() {
             ...source,
             project: {
               ...source.project,
+              defaultTarget: target.id,
               startup: target.startup,
               app: { ...source.project.app, kind: target.kind },
             },
@@ -1657,7 +1662,9 @@ export function create() {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
     }
-    if ((target?.kind ?? entry.store.snapshot().project.app.kind) === "terminal") {
+    target ??= defaultRunTarget(entry.store.snapshot()) ?? undefined;
+    if (!target) return;
+    if (target.kind === "terminal") {
       if (entry.runState.get() === "starting") return;
       entry.runState.set("starting");
       void (async () => {

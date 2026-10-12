@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Bouncing Shapes
   description: ""
-  startup: f_1
+  defaultTarget: bouncing-shapes
   app:
     entries:
       - id: bouncing-shapes

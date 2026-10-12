@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Front Porch
   description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."
-  startup: f_1
+  defaultTarget: front-porch
   app:
     entries:
       - id: front-porch

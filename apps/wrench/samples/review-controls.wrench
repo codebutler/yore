@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Review Controls
   description: Reusable Rating, Scale and slotted Card controls, used by Dinner Review.
-  startup: f_try
+  defaultTarget: review-controls
   app:
     entries:
       - id: review-controls

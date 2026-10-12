@@ -1191,7 +1191,7 @@ right-click.
 
 ## Run
 
-- **Start** (F5) runs the startup object: the startup form opens in its own
+- **Start** (F5) runs the selected Run Target: its startup form opens in its own
   window, exactly the size you drew it, where its StartUpPosition says; or
   `Main.run()` runs. A syntax error in any form or module stops Start and puts
   the caret on the line.
@@ -1692,7 +1692,7 @@ the selected target and manifest on the app:
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
   Sizing** of Fill. The toolbar's **Run target** list chooses what **Start**
-  (F5) runs; **Default** uses the project's startup object and run mode.
+  (F5) runs; **Default** uses the target marked as default in Run Targets.
   **Preview Run Target** runs the selected target in its chosen mode.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size
@@ -1703,7 +1703,9 @@ the selected target and manifest on the app:
   **Life** (a wallpaper) and **Warp**
   (a screensaver).
 - **Run targets**: add targets in Run Targets to choose different startup
-  forms or `Main.run()`, run modes and listings for one project. **Serpent** has a wallpaper
+  forms or `Main.run()`, run modes and listings for one project. Select a target
+  and click **Set Default** to choose what Start runs. A project needs a Run
+  Target before it can start. **Serpent** has a wallpaper
   toy and a hidden windowed app. Each target's
   **Preview Run Target** toolbar button runs that target. The project
   panel marks the form used by each target; click a marker to preview it.

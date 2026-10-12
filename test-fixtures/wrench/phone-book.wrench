@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Phone Book
   description: Imports the Contacts library and shows its address book.
-  startup: f_book
 forms:
   - id: f_book
     form:

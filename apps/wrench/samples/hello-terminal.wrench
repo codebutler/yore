@@ -1,10 +1,9 @@
-version: 10
+version: 11
 project:
   name: Hello (Terminal)
   description: Greet a person in the terminal that launched this app.
-  startup: Main.run()
+  defaultTarget: hello-terminal
   app:
-    kind: terminal
     entries:
       - id: hello-terminal
         label: Hello (Terminal)

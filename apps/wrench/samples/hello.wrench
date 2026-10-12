@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Hello
   description: ""
-  startup: f_1
+  defaultTarget: hello
   app:
     entries:
       - id: hello

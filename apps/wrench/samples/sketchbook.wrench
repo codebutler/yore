@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Sketchbook
   description: Pencil strokes, shapes and text on one resizable page, with undo, sharing and SVG export.
-  startup: f_sketch
+  defaultTarget: sketchbook
   icon: brush
   app:
     scheme: sketchbook

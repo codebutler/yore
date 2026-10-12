@@ -7,7 +7,7 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
-import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
+import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -56,7 +56,7 @@ function setup() {
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
   const pause = signal<RunPause | null>(null);
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
-  const project = createProjectStore(blankProject());
+  const project = createProjectStore(formAppProject());
   const store = project.storeOf("f_1")!;
   const view = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
@@ -190,11 +190,12 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
   expect(shown(main)).toEqual(["Start", "End", "Project Preferences", "Make App"]);
-  expect(
-    main.childNodes
-      .slice(0, 4)
-      .map((node) => (node instanceof ToolbarSeparator ? "divider" : node.state.semantics.label)),
-  ).toEqual(["Start", "End", "Run target", "divider"]);
+  expect(main.childNodes.slice(0, 4).map((node) => node.state.semantics.label)).toEqual([
+    "Start",
+    "End",
+    "Run target",
+    "Project Preferences",
+  ]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
@@ -397,7 +398,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, Select, StatusBar, TextArea, ToolbarSeparator } from "../../sdk/gui/toolkit.ts";
+import { Input, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
@@ -675,7 +676,10 @@ test("the toolbar target picker follows project edits and directs Start and Step
   const picker = descendants(s.view.root).find(
     (node): node is Select => node instanceof Select && node.state.semantics.label === "Run target",
   )!;
-  expect(picker.getEntries()).toEqual([{ value: "", label: "Default" }]);
+  expect(picker.getEntries()).toEqual([
+    { value: "", label: "Default" },
+    { value: "form-app", label: "Form App (Window)" },
+  ]);
   s.project.setInfo({
     app: {
       ...s.project.project.get().project.app,
@@ -709,8 +713,16 @@ test("the toolbar target picker follows project edits and directs Start and Step
     app: { ...s.project.project.get().project.app, entries: [] },
   });
   expect(picker.getValue()).toBe("");
+  const callsBefore = s.calls.length;
   s.key("F5");
-  expect(s.calls.at(-1)).toBe("run");
+  expect(s.calls).toHaveLength(callsBefore);
+  expect(picker.state.semantics.disabled).toBe(true);
+  for (const label of ["Start", "Make App"])
+    expect(
+      descendants(s.view.root).find(
+        (node) => node.kind === "button" && node.state.semantics.label === label,
+      )?.state.control.enabled,
+    ).toBe(false);
   s.view.dispose();
 });
 

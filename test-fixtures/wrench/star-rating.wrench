@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Star Rating
   description: "A UserControl placed twice: a value it keeps, a colour it forwards, a Changed it raises."
-  startup: f_1
 forms:
   - id: f_1
     form:

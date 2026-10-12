@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Tetris
   description: Seven-bag falling blocks with hold, ghost, next preview and classic line scoring.
-  startup: f_1
+  defaultTarget: tetris
   icon: blocks
   app:
     entries:

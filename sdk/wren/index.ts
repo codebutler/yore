@@ -21,6 +21,7 @@ import {
 } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { flagLog } from "../platform/perf-debug.ts";
+import type { loadStdlibModules, loadStdlibSource, stdlibBindings } from "./stdlib.ts";
 import {
   renameClassDeclaration,
   swapCompileError,
@@ -66,6 +67,35 @@ export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPau
   };
 }
 
+// A transient failed module fetch is cached by the browser for that URL for
+// the rest of the page. Share the lazy load across VMs and give a failed
+// fetch a fresh URL before reporting the same transport error for every
+// script started during boot.
+type StdlibModule = {
+  loadStdlibModules: typeof loadStdlibModules;
+  loadStdlibSource: typeof loadStdlibSource;
+  stdlibBindings: typeof stdlibBindings;
+};
+let stdlibLoad: Promise<StdlibModule> | null = null;
+function loadStdlib(): Promise<StdlibModule> {
+  if (stdlibLoad) return stdlibLoad;
+  stdlibLoad = (async () => {
+    try {
+      return await import("./stdlib.ts");
+    } catch (error) {
+      if (!(error instanceof TypeError) || !/fetch|network|load/i.test(error.message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const retry = new URL("./stdlib.ts", import.meta.url);
+      retry.searchParams.set("retry", "1");
+      return import(/* @vite-ignore */ retry.href) as Promise<StdlibModule>;
+    }
+  })().catch((error) => {
+    stdlibLoad = null;
+    throw error;
+  });
+  return stdlibLoad;
+}
+
 export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   if (opts.debug && opts.thread !== "worker") {
     throw new Error('wren: debugging needs thread: "worker"');
@@ -86,7 +116,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   };
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
-  const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
+  const stdlib = opts.stdlib ? await loadStdlib() : null;
   const generated = await stdlib?.stdlibBindings({
     vmRef,
     ...(opts.hosts ? { hosts: opts.hosts } : {}),

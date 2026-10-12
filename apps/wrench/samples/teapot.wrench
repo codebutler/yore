@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Teapot
-  description: ""
+  description: "The shaded Utah teapot: an OBJ resource, a MeshView, and drag-to-orbit."
   defaultTarget: teapot
+  icon: tea
   app:
     entries:
       - id: teapot

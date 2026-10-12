@@ -66,7 +66,7 @@ import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Menu, Text } from "../../sdk/gui/toolkit.ts";
-import { APPS, getProc, loadAppModule } from "../../sdk/system/apps.ts";
+import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting.ts";
@@ -112,7 +112,6 @@ import {
   projectFromRead,
   projectSource,
   serializeProject,
-  appSpecRecord,
   type AppEntry,
   type ProjectDoc,
   type SourceUnit,
@@ -121,7 +120,7 @@ import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
-import type { NewProjectChoice, NewProjectResult } from "./new-project.ts";
+import type { InstalledProject, NewProjectChoice, NewProjectResult } from "./new-project.ts";
 
 type WinHandle = DocWin;
 
@@ -926,7 +925,7 @@ export function create() {
   /** The New Project dialog: a sheet on `parent`, or a screen modal at
    *  startup. Every way of closing it stores the startup checkbox. */
   async function askNewProject(parent: WinHandle | null): Promise<NewProjectResult> {
-    const [{ SAMPLES, TEMPLATES }, { newProjectBody }, { recentRows }, { presentRecents }] =
+    const [{ TEMPLATES }, { newProjectBody }, { recentRows }, { presentRecents }] =
       await Promise.all([
         import("./sample-catalog.ts"),
         import("./new-project-view.ts"),
@@ -936,10 +935,30 @@ export function create() {
     // Only recents that still exist: opening a moved or deleted path would
     // write a blank project there.
     const rows = recentRows(await presentRecents(wrenchDocumentCfg));
+    const installed: InstalledProject[] = [];
+    async function collectInstalled(folder: string): Promise<void> {
+      for (const entry of await vfsList(folder)) {
+        if (!entry.path) continue;
+        if (entry.type === "folder") await collectInstalled(entry.path);
+        else if (entry.type === "wrap") {
+          const app = typeof entry.appId === "string" ? APPS[entry.appId] : null;
+          const name = entry.label || entry.name || "App";
+          const icon = entry.icon?.base?.replace(/^px-/, "") || "wrench";
+          installed.push({
+            path: entry.path,
+            title: String(name),
+            description: app?.description || "Editable Wrench app.",
+            icon,
+            folder: folder === "/Apps" ? "Apps" : folder.slice("/Apps/".length),
+          });
+        }
+      }
+    }
+    await collectInstalled("/Apps");
     let dialog: ReturnType<typeof customDialog> | null = null;
     const view = newProjectBody({
       templates: TEMPLATES,
-      samples: SAMPLES,
+      installed,
       recents: rows,
       showAtStartup: settings.get().showNewProjectDialog,
       listFolder: async (path) =>
@@ -987,32 +1006,7 @@ export function create() {
     return { action: "cancel" };
   }
 
-  /** A shipped sample's project text. */
-  async function sampleText(file: string): Promise<string> {
-    const response = await fetch(new URL(`./samples/${file}`, import.meta.url));
-    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-    return response.text();
-  }
-
-  /** Put the libraries a sample imports where its imports name them, unless
-   *  a file is already there (it is the user's: an edited library stays). */
-  async function installSampleLibraries(file: string): Promise<void> {
-    const { SAMPLES } = await import("./sample-catalog.ts");
-    const libraries = SAMPLES.find((s) => s.file === file)?.libraries ?? {};
-    const { exists, mkdir, write } = await import("../../sdk/system/files.ts");
-    for (const [path, sample] of Object.entries(libraries)) {
-      if (await exists(path)) continue;
-      const parts = path.split("/").slice(1, -1);
-      for (let i = 2; i <= parts.length; i++) {
-        const folder = "/" + parts.slice(0, i).join("/");
-        if (!(await exists(folder))) await mkdir(folder);
-      }
-      await write(path, { ...WRENCH_RECORD, body: await sampleText(sample) });
-    }
-  }
-
-  /** Open what the dialog chose: a template or a sample as a new draft (the
-   *  shipped sample is only read), or a saved project in place. Resolves
+  /** Open what the dialog chose: a template as a new draft or a saved project in place. Resolves
    *  whether a window opened. */
   async function openChoice(choice: NewProjectChoice): Promise<boolean> {
     bindLifecycleListeners();
@@ -1030,10 +1024,6 @@ export function create() {
     }
     if (choice.kind === "template" && choice.id === "document")
       body = serializeProject(documentProject());
-    if (choice.kind === "sample") {
-      body = await sampleText(choice.file);
-      await installSampleLibraries(choice.file);
-    }
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft({
       ...wrenchDocumentCfg,
@@ -1192,34 +1182,35 @@ export function create() {
     await openWrenHelp(page ?? null, "wrench");
   }
 
-  /** Make App (F10): package the project as a made app — a droplet the
-   *  Start menu launches straight into run mode. Re-making the same project
-   *  updates that app in place; Uninstall is the droplet removal path. The
-   *  name and icon are project properties (one undo step when they change). */
+  /** Make App installs this project's YAML as an editable .wrap under /Apps. */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
     if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
-    const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
+    const [{ makeAppBody }, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
-      import("../../sdk/wren/droplets.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
-    const made = await droplets.madeAppFor(entry.id);
+    const installed = entry.path.startsWith("/Apps/") && entry.path.endsWith(".wrap");
     const project = entry.store.snapshot();
-    const fileTitle = pathLabel(entry.path).replace(/\.wrench$/i, "");
-    // Every other app's label is taken; this app's own is not.
-    const taken = Object.values(APPS as Record<string, { label?: string }>)
-      .map((a) => a.label ?? "")
-      .filter((label) => label && label !== made?.name);
+    const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wrap)$/i, "");
+    const ownIds = new Set(installed ? project.project.app.entries.map((item) => item.id) : []);
+    const taken = Object.entries(APPS as Record<string, { label?: string }>)
+      .filter(([id]) => !ownIds.has(id))
+      .map(([, app]) => app.label ?? "")
+      .filter(Boolean);
+    const target = project.project.app.entries.find(
+      (item) => item.id === project.project.defaultTarget,
+    );
+    const oldShortcut = await vfs.stat(`/Home/Desktop/${fileTitle}`).catch(() => null);
     const dialog = makeAppBody(
       {
-        name: made?.name ?? (project.project.name || fileTitle),
-        icon: project.project.icon || made?.icon || "",
-        startMenu: made?.startMenu ?? true,
-        desktop: made?.desktop ?? false,
+        name: project.project.name || fileTitle,
+        icon: project.project.icon || "",
+        startMenu: target?.startMenu !== false,
+        desktop: oldShortcut?.type === "alias" && oldShortcut.target === entry.path,
         target: project.project.defaultTarget || null,
       },
       {
-        updating: !!made,
+        updating: installed,
         validate: (name) => madeAppNameProblem(name, taken),
         targets: project.project.app.entries,
       },
@@ -1227,9 +1218,9 @@ export function create() {
     const pending = customDialog({
       title: "Make App",
       body: dialog.body,
-      okLabel: made ? "Update" : "Make",
+      okLabel: installed ? "Update" : "Make",
       cancelLabel: "Cancel",
-      extraButtons: made ? [{ label: "Uninstall", value: "uninstall" }] : [],
+      extraButtons: installed ? [{ label: "Uninstall", value: "uninstall" }] : [],
       parent: entry.win,
     });
     const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
@@ -1237,55 +1228,91 @@ export function create() {
     gate();
     try {
       if (choice === "uninstall") {
-        await droplets.uninstallMadeApp(entry.id);
-        entry.view.output({ kind: "info", text: `// Uninstalled ${made?.name ?? "the app"}.` });
+        await vfs.remove(entry.path);
+        entry.view.output({ kind: "info", text: `// Uninstalled ${fileTitle}.` });
         return;
       }
       if (choice !== true) return;
       const picked = dialog.value();
       const icon = picked.icon === "wrench" ? "" : picked.icon;
-      // The name and icon are the project's own; the app is built from the
-      // project as it is now, saved or not.
-      // The libraries it imports go with it, as they are now.
-      const { snapshotLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
-      const { readText } = await import("../../sdk/system/files.ts");
-      const libraries = await snapshotLibraries(project, entry.path, (p) =>
-        readText(p).catch(() => null),
-      );
-      const problem = libraries.problems[0];
-      if (problem) throw new Error(`The app could not be made: ${problem.message}`);
-      entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
-      const source = entry.store.snapshot();
-      const target = source.project.app.entries.find((item) => item.id === picked.target);
-      const packaged = target
-        ? {
-            ...source,
-            project: {
-              ...source.project,
-              defaultTarget: target.id,
-              startup: target.startup,
-              app: { ...source.project.app, kind: target.kind },
-            },
-          }
-        : source;
-      const { updated } = await droplets.makeApp({
-        sourcePath: entry.path,
-        libraries: libraries.texts,
-        sourceId: entry.id,
-        name: picked.name,
-        body: serializeProject(packaged),
-        icon,
-        startMenu: picked.startMenu,
-        desktop: picked.desktop,
-        app: appSpecRecord(packaged.project.app),
-      });
+      const selected = project.project.app.entries.find((item) => item.id === picked.target);
+      let id = selected?.id;
+      if (!id || (APPS[id] && !ownIds.has(id))) {
+        const stem =
+          picked.name
+            .toLowerCase()
+            .normalize("NFKD")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || "app";
+        id = stem;
+        for (let suffix = 2; APPS[id] && !ownIds.has(id); suffix++) id = `${stem}-${suffix}`;
+      }
+      const kind = selected?.kind ?? project.project.app.kind;
+      if (kind === "terminal")
+        throw new Error("Terminal projects cannot be installed as a window app yet.");
+      const category = selected?.category ?? (kind === "app" ? "app" : kind);
+      const startup = selected?.startup ?? project.project.startup;
+      const appEntry = {
+        id,
+        label: picked.name,
+        kind,
+        category,
+        startup,
+        ...(picked.startMenu ? {} : { startMenu: false }),
+      };
+      const appEntries = project.project.app.entries.filter((item) => item.id !== selected?.id);
+      for (const other of appEntries)
+        if (APPS[other.id] && !ownIds.has(other.id))
+          throw new Error(`Entry ${other.id} already belongs to another installed app.`);
+      const packaged: ProjectDoc = {
+        ...project,
+        project: {
+          ...project.project,
+          name: picked.name,
+          icon,
+          defaultTarget: id,
+          startup,
+          app: { ...project.project.app, kind, entries: [...appEntries, appEntry] },
+        },
+      };
+      const path = `${appFolder(category)}/${picked.name}.wrap`;
+      if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
+      const collision = await vfs.stat(path);
+      if (collision && collision.id !== (installed ? entry.id : null))
+        throw new Error(`An app already exists at ${path}.`);
+      // Save before moving the current inode, then make the YAML the only
+      // source of manifest fields the provider registers.
+      const oldPath = entry.path;
+      await flushSave(entry);
+      if (installed) {
+        if (entry.path !== path) await vfs.move(entry.path, path);
+        entry.store.restore(packaged, "Make App");
+        await vfs.patchById(entry.id, { body: serializeProject(packaged) });
+      } else {
+        await vfs.write(path, {
+          type: "wrap",
+          launchable: true,
+          creator: "wrench",
+          mime: "application/x-yore-wrap",
+          body: serializeProject(packaged),
+        });
+        await openProject(path);
+      }
+      const shortcut = `/Home/Desktop/${picked.name}`;
+      if (
+        oldShortcut?.type === "alias" &&
+        oldShortcut.target === oldPath &&
+        shortcut !== `/Home/Desktop/${fileTitle}`
+      )
+        await vfs.remove(`/Home/Desktop/${fileTitle}`);
+      if (picked.desktop && !(await vfs.stat(shortcut))) await vfs.mkAlias(shortcut, path);
+      if (!picked.desktop && (await vfs.stat(shortcut))?.target === path)
+        await vfs.remove(shortcut);
       entry.view.output({
         kind: "info",
-        text: `// ${updated ? "Updated" : "Made"} the app ${picked.name}.`,
+        text: `// ${installed ? "Updated" : "Installed"} ${picked.name}.`,
       });
-      // The project as the app was made from it is a moment to keep: a
-      // named version in the file's history ("Made Bill Splitter v2").
-      await keepMadeVersion(entry, picked.name);
+      if (installed) await keepMadeVersion(entry, picked.name);
     } catch (error) {
       await alertDialog(error instanceof Error ? error.message : String(error), {
         title: "Make App",

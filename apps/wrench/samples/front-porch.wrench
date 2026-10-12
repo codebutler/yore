@@ -3,6 +3,7 @@ project:
   name: Front Porch
   description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."
   defaultTarget: front-porch
+  icon: home
   app:
     entries:
       - id: front-porch

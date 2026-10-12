@@ -3,6 +3,7 @@ project:
   name: "20Q"
   description: A yes-or-no guessing game over an embedded, crowd-sourced catalogue.
   defaultTarget: app-20q
+  icon: wrench-question
   app:
     entries:
       - id: app-20q

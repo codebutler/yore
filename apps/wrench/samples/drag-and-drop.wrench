@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Drag and Drop
-  description: ""
+  description: Drag fruit between lists, a note across the form, files in from Filer.
   defaultTarget: drag-and-drop
+  icon: square-dashed-cursor
   app:
     entries:
       - id: drag-and-drop

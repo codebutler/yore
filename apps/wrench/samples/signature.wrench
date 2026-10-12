@@ -3,6 +3,7 @@ project:
   name: Signature
   description: "An add-in: signs another project through Wrench's own verbs."
   defaultTarget: signature
+  icon: pencil
   app:
     entries:
       - id: signature

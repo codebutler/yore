@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Stopwatch
-  description: ""
+  description: A tray Timer counts into a Signal; a bound readout shows it. Access keys.
   defaultTarget: stopwatch
+  icon: alarm-clock
   app:
     entries:
       - id: stopwatch

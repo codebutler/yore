@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../test-fixtures/test-app-table.ts";
 import { completionMembersAt } from "../../sdk/platform/renderer/code-editor-completion.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
 import {

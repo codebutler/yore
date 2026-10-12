@@ -99,6 +99,8 @@ export interface ProjectInfo {
   /** Program.title; "" means the file's name. */
   readonly name: string;
   readonly description: string;
+  /** Search terms for installed apps made from this project. */
+  readonly keywords?: readonly string[];
   /** The Run Target used by Start; empty when the project has none. */
   readonly defaultTarget: string;
   /** A form id, or STARTUP_MAIN. */
@@ -183,6 +185,8 @@ export interface AppEntry {
   readonly kind: AppKind;
   /** Where the desktop lists it (`game-beta`, `wallpaper`, …). */
   readonly category: string;
+  /** Whether this entry appears in the Start menu (default: yes). */
+  readonly startMenu?: boolean;
   /** The form it starts at (a form id). */
   readonly startup: string;
 }
@@ -407,6 +411,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
       label: e.label,
       kind: e.kind,
       category: e.category,
+      ...(e.startMenu === false ? { startMenu: false } : {}),
       startup: e.startup,
     }));
   return Object.keys(out).length ? out : null;
@@ -417,6 +422,10 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
 export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   if (raw === undefined || raw === null) return DEFAULT_APP_SPEC;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be a mapping.`);
+  const booleanValue = (value: unknown, where: string): boolean => {
+    if (typeof value !== "boolean") throw new FormParseError(`${where} must be true or false.`);
+    return value;
+  };
   const strings = (key: string): string[] => {
     const v = raw[key];
     if (v === undefined) return [];
@@ -515,6 +524,9 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       label: str(r.label, `${where}.label`),
       kind: kindOf(r.kind, `${where}.kind`),
       category: str(r.category, `${where}.category`),
+      ...(r.startMenu === undefined
+        ? {}
+        : { startMenu: booleanValue(r.startMenu, `${where}.startMenu`) }),
       startup: str(r.startup, `${where}.startup`),
     }),
   );
@@ -1292,6 +1304,7 @@ export function serializeProject(p: ProjectDoc): string {
     project: {
       name: p.project.name,
       description: p.project.description,
+      ...(p.project.keywords?.length ? { keywords: p.project.keywords } : {}),
       ...(p.project.defaultTarget ? { defaultTarget: p.project.defaultTarget } : {}),
       ...(p.project.icon ? { icon: p.project.icon } : {}),
       ...(p.project.typing && p.project.typing !== "standard" ? { typing: p.project.typing } : {}),
@@ -1437,6 +1450,10 @@ export function parseProject(text: string): ProjectDoc {
   const project = resolveDefaultTarget({
     name: typeof info.name === "string" ? info.name : "",
     description: typeof info.description === "string" ? info.description : "",
+    ...(Array.isArray(info.keywords) &&
+    info.keywords.every((keyword) => typeof keyword === "string")
+      ? { keywords: info.keywords as string[] }
+      : {}),
     defaultTarget,
     startup: forms[0]?.id ?? STARTUP_MAIN,
     icon: typeof info.icon === "string" ? info.icon : "",

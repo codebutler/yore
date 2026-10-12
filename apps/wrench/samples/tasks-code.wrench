@@ -3,6 +3,7 @@ project:
   name: Tasks (Code)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
   defaultTarget: tasks-code
+  icon: checkbox-on
   app:
     entries:
       - id: tasks-code

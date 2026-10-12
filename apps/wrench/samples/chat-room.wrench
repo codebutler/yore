@@ -3,6 +3,7 @@ project:
   name: Chat Room
   description: One chat window, using either Buzz chat rooms or a raw YoreNet Rooms channel.
   defaultTarget: chat-room
+  icon: users
   app:
     entries:
       - id: chat-room

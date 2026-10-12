@@ -48,7 +48,7 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
   const calls: string[] = [];
   let reentrant: Promise<void> | null = null;
   try {
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // providers have not run yet
     expect(viewport()).toEqual({ width: 320, height: 240 });
     expect(workingArea()).toMatchObject({ width: 320, height: 240 });
     expect(verticalScrollOffset()).toBe(0);
@@ -148,7 +148,7 @@ test("async shell cleanup settles before public bindings retire and does not ski
     expect(calls).toEqual(["pending"]);
     expect(desktopWindowSystem()).toBe(owner.windows);
     expect(desktopEnvironment()).toBe(f.host.environment);
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // boot has not registered files
     release();
     const failure = await result;
     expect(failure).toBeInstanceOf(AggregateError);

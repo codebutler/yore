@@ -3,6 +3,7 @@ project:
   name: Address Book
   description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.
   defaultTarget: address-book
+  icon: contact
   app:
     entries:
       - id: address-book

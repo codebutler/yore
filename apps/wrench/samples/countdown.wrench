@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Countdown
-  description: ""
+  description: Ask for seconds, count them down, then ask whether to go again.
   defaultTarget: countdown
+  icon: bomb
   app:
     entries:
       - id: countdown

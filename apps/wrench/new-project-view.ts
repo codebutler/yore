@@ -1,6 +1,6 @@
 // The New Project dialog's body — widgets only. Four tabs over one icon-grid
-// shape: New (templates), Examples (the shipped samples), Existing (the
-// browsed folder, a .wrench to pick) and Recent (the document
+// shape: New (templates), Installed Apps (editable .wrap files), Existing (the
+// browsed folder, a project to pick) and Recent (the document
 // window's recents). index.ts opens it in the system dialog and acts on the
 // choice (new-project.ts).
 
@@ -24,14 +24,14 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
-import { SAMPLE_CATEGORIES } from "./sample-catalog.ts";
-import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
+import type { TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,
   existingStartFolder,
   existingTiles,
   parentFolder,
   type ExistingEntry,
+  type InstalledProject,
   type NewProjectChoice,
   type NewProjectTab,
   type RecentRow,
@@ -47,7 +47,7 @@ export interface ExistingListEntry extends ExistingEntry {
 
 export interface NewProjectBodyOpts {
   readonly templates: readonly TemplateEntry[];
-  readonly samples: readonly SampleEntry[];
+  readonly installed: readonly InstalledProject[];
   readonly recents: readonly RecentRow[];
   readonly showAtStartup: boolean;
   /** The Existing tab's listing of a folder. */
@@ -78,8 +78,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     new: signal<NewProjectChoice | null>(
       opts.templates[0] ? { kind: "template", id: opts.templates[0].id } : null,
     ),
-    examples: signal<NewProjectChoice | null>(
-      opts.samples[0] ? { kind: "sample", file: opts.samples[0].file } : null,
+    installed: signal<NewProjectChoice | null>(
+      opts.installed[0] ? { kind: "file", path: opts.installed[0].path } : null,
     ),
     existing: signal<NewProjectChoice | null>(null),
     recent: signal<NewProjectChoice | null>(
@@ -88,7 +88,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   };
   const current = computed(() => choices[tab.get()].get());
 
-  // ── New / Examples: icon grids with a description under them ──────────
+  // ── New / Installed Apps: icon grids with a description below ──────
   function iconGrid<T>(
     items: readonly T[],
     idOf: (item: T) => string,
@@ -144,23 +144,22 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     firstTemplate,
     "new",
   );
-  const sampleGrid = new IconGrid()
+  const installedGrid = new IconGrid()
     .tileWidth(TILE_WIDTH)
-    .ariaLabel("example projects")
+    .ariaLabel("installed Wrench apps")
     .onOpen(() => opts.onOpen())
     .onSelectionChange((ids) => {
-      choices.examples.set(ids[0] ? { kind: "sample", file: ids[0] } : null);
+      choices.installed.set(ids[0] ? { kind: "file", path: ids[0] } : null);
     })
-    .onKeyStroke((sample) => arrowKeys(sampleGrid, sample));
-  for (const entry of SAMPLE_CATEGORIES) {
-    const samples = opts.samples.filter((s) => s.category === entry.id);
-    sampleGrid.group(entry.label);
-    for (const sample of samples)
-      sampleGrid.iconTile({
-        id: sample.file,
-        icon: sample.icon,
-        label: sample.title,
-        selected: sample.file === opts.samples[0]?.file,
+    .onKeyStroke((sample) => arrowKeys(installedGrid, sample));
+  for (const folder of new Set(opts.installed.map((entry) => entry.folder))) {
+    installedGrid.group(folder);
+    for (const entry of opts.installed.filter((item) => item.folder === folder))
+      installedGrid.iconTile({
+        id: entry.path,
+        icon: entry.icon,
+        label: entry.title,
+        selected: entry.path === opts.installed[0]?.path,
       });
   }
   const newPane = describedPane(templateGrid, () => {
@@ -169,10 +168,10 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       ? (opts.templates.find((t) => t.id === c.id)?.description ?? "")
       : "";
   });
-  const examplesPane = describedPane(sampleGrid, () => {
-    const c = choices.examples.get();
-    return c?.kind === "sample"
-      ? (opts.samples.find((s) => s.file === c.file)?.description ?? "")
+  const installedPane = describedPane(installedGrid, () => {
+    const c = choices.installed.get();
+    return c?.kind === "file"
+      ? (opts.installed.find((entry) => entry.path === c.path)?.description ?? "")
       : "";
   });
 
@@ -226,7 +225,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         void browse(entry.path);
         return;
       }
-      if (entry?.type !== "wrench") return;
+      if (entry?.type !== "wrench" && entry?.type !== "wrap") return;
       choices.existing.set({ kind: "file", path: entry.path });
       opts.onOpen();
     });
@@ -332,15 +331,15 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     .bindValue(tab)
     .onChange((value) => tab.set(value))
     .pane("new", newPane)
-    .pane("examples", examplesPane)
+    .pane("installed", installedPane)
     .pane("existing", existingPane)
     .pane("recent", recentPane);
   tabs.panes.p(8);
   const focusOf = (value: NewProjectTab): Widget =>
     value === "new"
       ? templateGrid
-      : value === "examples"
-        ? sampleGrid
+      : value === "installed"
+        ? installedGrid
         : value === "recent"
           ? recentList
           : folderGrid;

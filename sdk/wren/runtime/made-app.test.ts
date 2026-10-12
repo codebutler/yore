@@ -2,12 +2,7 @@
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
 import type { Window } from "../../gui/toolkit.ts";
-import {
-  builtInProgram,
-  madeAppInstance,
-  madeVisualInstance,
-  type MadeAppDeps,
-} from "./made-app.ts";
+import { madeAppInstance, madeVisualInstance, type MadeAppDeps } from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
@@ -253,37 +248,5 @@ describe("made visual lifecycle (G5)", () => {
     wallpaper.stop();
     await flush();
     expect(h.runs).toHaveLength(0);
-  });
-});
-
-describe("a built-in made app (B1)", () => {
-  test("its program is the project beside its manifest, under the manifest's label", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
-    const program = await builtInProgram(url, "Greeter", "/Apps/Accessories")();
-    expect(program.title).toBe("Greeter");
-    expect(program.path).toBe("/Apps/Accessories");
-    expect(program.project.project.app.scheme).toBe("greeter");
-    expect(program.project.forms.map((f) => f.doc.form.name)).toEqual(["Greeter"]);
-  });
-  test("its resources are the files beside its project", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
-    const program = await builtInProgram(url, "Greeter", "/Apps")();
-    const help = new TextDecoder().decode(await program.resource!("help.md"));
-    expect(help).toContain("# Greeter");
-    await expect(program.resource!("gone.mid")).rejects.toThrow("There is no gone.mid");
-  });
-  test("a project that is not there says so", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/missing.wrench", import.meta.url).href;
-    await expect(builtInProgram(url, "Gone", "/Apps")()).rejects.toThrow(/missing\.wrench/);
-  });
-  test("a project with entries runs the entry's own startup form", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/twins.wrench", import.meta.url).href;
-    const desk = await builtInProgram(url, "Twin", "/Apps", "twin")();
-    expect(desk.project.project.startup).toBe("f_desk");
-    const win = await builtInProgram(url, "Twin", "/Apps", "twin-app")();
-    expect(win.project.project.startup).toBe("f_win");
-    await expect(builtInProgram(url, "Twin", "/Apps", "other")()).rejects.toThrow(
-      'it has no entry "other"',
-    );
   });
 });

@@ -3,6 +3,7 @@ project:
   name: Hearts
   description: Hearts against three computer players; pass, score, shoot the moon and play to 100.
   defaultTarget: hearts-example
+  icon: heart
   app:
     entries:
       - id: hearts-example

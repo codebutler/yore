@@ -34,12 +34,13 @@ export type {
   AppManifest,
   AppModule,
   AppProcessScope,
-  BuiltInAppManifest,
   CreatableFile,
 } from "./apps/internal/app-registry-types.ts";
 
 export const registerDynamicApp: AppRuntime["registerDynamicApp"] = (...args) =>
   currentRuntime().registerDynamicApp(...args);
+export const registerProvidedApp: AppRuntime["registerProvidedApp"] = (...args) =>
+  currentRuntime().registerProvidedApp(...args);
 export const unregisterDynamicApp: AppRuntime["unregisterDynamicApp"] = (...args) =>
   currentRuntime().unregisterDynamicApp(...args);
 export const captureProcessScope: AppRuntime["captureProcessScope"] = (...args) =>
@@ -131,6 +132,9 @@ export const appsByKind: AppRuntime["appsByKind"] = (...args) =>
   currentRuntime().appsByKind(...args);
 export const appsByCategory: AppRuntime["appsByCategory"] = (...args) =>
   currentRuntime().appsByCategory(...args);
+export const nativeAppsByCategory: AppRuntime["nativeAppsByCategory"] = (...args) =>
+  currentRuntime().nativeAppsByCategory(...args);
+export { appFolder } from "./apps/internal/app-categories.ts";
 export const appPackages: AppRuntime["appPackages"] = (...args) =>
   currentRuntime().appPackages(...args);
 export const ownerOfPackage: AppRuntime["ownerOfPackage"] = (...args) =>
@@ -141,9 +145,19 @@ export const creatableFiles: AppRuntime["creatableFiles"] = (...args) =>
 export const iconForType: AppRuntime["iconForType"] = (...args) =>
   currentRuntime().iconForType(...args);
 
-type AppProvider = () => Promise<unknown> | void;
+export interface AppProvider {
+  readonly id: string;
+  /** Native providers supply records before the app runtime is constructed. */
+  readonly catalog?: Readonly<Record<string, AppManifest>>;
+  /** Populate the filesystem before any provider registers app records. */
+  prepare?(): Promise<void> | void;
+  /** Read the prepared filesystem, register apps, and watch for changes. */
+  start?(): Promise<void | (() => void | Promise<void>)> | void | (() => void | Promise<void>);
+}
 const providers: AppProvider[] = [];
 export function registerAppProvider(provider: AppProvider): () => void {
+  if (providers.some((entry) => entry.id === provider.id))
+    throw new Error(`App provider ${provider.id} is already registered.`);
   providers.push(provider);
   let active = true;
   return () => {
@@ -153,8 +167,17 @@ export function registerAppProvider(provider: AppProvider): () => void {
     if (index !== -1) providers.splice(index, 1);
   };
 }
-export async function startAppProviders(): Promise<void> {
-  for (const provider of providers.splice(0)) await provider();
+export async function startAppProviders(): Promise<() => Promise<void>> {
+  const stops: Array<() => void | Promise<void>> = [];
+  const starting = providers.splice(0);
+  for (const provider of starting) await provider.prepare?.();
+  for (const provider of starting) {
+    const stop = await provider.start?.();
+    if (stop) stops.push(stop);
+  }
+  return async () => {
+    for (const stop of stops.reverse()) await stop();
+  };
 }
 export function appContextItems(id: string | null | undefined) {
   return id ? (APPS[id]?.contextItems?.() ?? []) : [];

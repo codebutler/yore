@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Bill Splitter
-  description: ""
+  description: "Split a bill to the cent — shared items, tax and tip, saved to a file."
   defaultTarget: bill-splitter
+  icon: calculator
   app:
     entries:
       - id: bill-splitter

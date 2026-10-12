@@ -3,10 +3,11 @@ import { installWindowStack } from "../sdk/platform/window-stack.ts";
 import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
 import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
 import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
-import { bindAppRuntime, registerAppProvider } from "../sdk/system/apps.ts";
+import { bindAppRuntime } from "../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
 // Library imports cannot install or replace the desktop's environment.
-import { APP_TABLE as STATIC_APPS } from "./app-table.ts";
+import { NATIVE_APP_PROVIDER } from "./app-table.ts";
+import { registerDesktopAppProviders } from "./app-providers.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
@@ -148,7 +149,8 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({
-      catalog: STATIC_APPS,
+      catalog: NATIVE_APP_PROVIDER.catalog,
+      deferCatalogRegistration: true,
       vfs: options.vfs,
       events: {
         processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
@@ -256,11 +258,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       titleMenu: (win, menu) => setTitleMenu(win, menu),
     });
     cleanup.splice(2, 0, unsetPresenter);
-    const unregisterProvider = registerAppProvider(() =>
-      import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
-    );
-
-    cleanup.splice(2, 0, unregisterProvider);
+    cleanup.splice(2, 0, registerDesktopAppProviders());
 
     const shellStops: Array<() => void | Promise<void>> = [];
     const disposeShell = async () => {

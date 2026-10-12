@@ -833,18 +833,10 @@ class Main {
 ### Terminal apps
 
 **New Project ▸ Terminal App** starts with `Main.run()` and no forms. **Start**
-opens a Terminal window for the run. To publish one, choose **Make App**.
-
-A made terminal app runs in the terminal that launches it with `open`:
-
-```text
-open 'droplet:Hello Terminal' Ada
-```
-
-Launching it from the Start menu, Filer or a desktop shortcut opens a new
-Terminal window attached directly to the program. It does not start a shell.
-The **Hello (Terminal)** example in New Project ▸ Examples demonstrates both
-paths.
+opens a Terminal window for the run. Terminal projects run inside Wrench;
+**Make App** currently installs windowed projects only. The
+**Hello (Terminal)** sample is available as a Wrench project in the shipped
+sample files.
 
 `System.print(value)` writes a line. `Terminal.write(text)` writes without a
 newline, `Terminal.readLine()` waits for a line and returns `null` at end of
@@ -1662,32 +1654,30 @@ last form closes.
 - **Name** is the app's name in the Start menu (and its file name). It can't
   be the name of another app.
 - **Icon** is the app's icon in the Start menu, the taskbar and Filer.
-- **Show in**: **Start menu** puts it at the top level of the Start menu
-  (unchecked, it is only under Start ▸ Droplets); **Desktop shortcut** puts
-  an icon on the desktop.
-- The app is a copy of the project as it is now, saved or not. Change the
-  project and pick **Make App…** again to update the app — the button then
-  says **Update**. **Uninstall** on the same sheet removes the app and its
-  desktop shortcut (they go to the Trash).
-- The app lives in `Library/Scripts/Droplets`, next to Scribe's droplets.
-  Right-click its file, its desktop shortcut or its icon in Filer's Apps
-  folder and pick **Open in Wrench** to edit the project it was made from.
-- The libraries the project imports are copied into the app as they are
-  when it is made (see Libraries).
-- In a windowed app, `System.print` goes nowhere; a terminal app writes it to
-  its terminal. A run-time error offers
+- **Show in**: **Start menu** lists the app in its category; **Desktop
+  shortcut** puts an icon on the desktop.
+- **Make App** installs the project's YAML as a `.wrap` file under `/Apps`.
+  Open that file in Wrench to edit it in place; its next launch reads the
+  saved version. **Update** edits the installed project. **Uninstall**
+  removes the Wrap file.
+- In Filer, double-click the Wrap to launch it. Right-click for **Launch
+  App**, **Open With ▸ Wrench**, or **Open With ▸ Text** for its raw YAML.
+- Shared libraries are read from their Wrench files when the app starts
+  (see Libraries).
+- In a windowed app, `System.print` goes nowhere. A run-time error offers
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
 
 ### What the app does for the desktop
 
 **Project Preferences ▸ Run Targets** chooses how each form or `Main.run()` launches.
-**Manifest** controls its files, URL scheme and lifecycle. Make App stamps
-the selected target and manifest on the app:
+**Manifest** controls its files, URL scheme and lifecycle. The installed
+Wrap's YAML contains the selected target and manifest:
 
 - **Run mode**: **Window** shows forms or code-built windows. Games use this
   mode too; choose **Games** under **Listed in** to put one in the Start menu's
-  Games folder. **Terminal** runs in the calling terminal or opens a new one.
+  Games folder. **Terminal** projects run inside Wrench and cannot yet be
+  installed as Wrap apps.
   A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
@@ -1862,9 +1852,8 @@ back, and from **New…** in the title menu. Its tabs:
   window in code; **Terminal App**: no forms, with line input and output
   attached to Terminal; **Document App**: a text editor with Save, drafts,
   and one window per document.
-- **Examples** — the samples below, each a working program to run, read and
-  change. Opening one makes a new draft that starts as a copy; the sample
-  itself never changes.
+- **Installed Apps** — editable Wrench apps under `/Apps`. Opening one edits
+  that installed `.wrap` file in place. Changes reach its next launch.
 - **Existing** — browse for a saved project. Double-click a folder to go into
   it (the arrow goes up), a project to open it.
 - **Recent** — projects you opened or saved lately.
@@ -1878,17 +1867,13 @@ plain launch asks at all; off, Wrench opens a blank project straight away.
 Cancel at startup opens a blank project too — Wrench never starts with no
 window.
 
-## Samples
+## Installed apps and libraries
 
-The **Examples** tab opens each example as a new project. Its categories are
-**Apps**, **Games**, and **Libraries**; code-only projects appear under Apps.
-On first boot, editable copies of every example also appear in
-`Documents/Wrench/Examples`, where Filer and the **Existing** tab can open
-them directly. The desktop's **Wrench Examples** icon opens that folder.
-Its subfolders match the Examples categories, and project filenames use the
-display names shown in Wrench (for example, `Apps/Address Book.wrench`).
-Libraries used by those projects are copied into
-`Library/Wrench/Libraries` or `Library/Wrench/Controls`. Existing files at
+Shipped Wrench apps appear under `/Apps` as `.wrap` files. They launch from
+Start or Filer and open for editing in the **Installed Apps** tab. Filer's
+**Open With** menu also offers Text for raw YAML. A `Help.md` resource inside
+the project supplies its Help page. Shared library projects live under
+`Library/Wrench/Libraries` or `Library/Wrench/Controls`; existing files at
 those paths are left alone.
 
 ### Apps
@@ -1902,7 +1887,8 @@ those paths are left alone.
   habits. It includes streaks, persistence, undo/redo and optional YoreLink
   sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
   It builds its window in `Main.run()`, making the two projects easy to compare.
-- **Hello (Terminal)** is a code-only command-line greeting.
+- **Hello (Terminal)** is a code-only command-line greeting in the shipped
+  sample files.
 - **Notes** edits plain or formatted text in one document per window, with
   drafts, saving, recents, undo, sharing and text/Markdown/HTML/PDF export.
   Its tray lists saved notes and creates more; `notes:new` and its `newNote`
@@ -2011,7 +1997,7 @@ is saved.
 
 ## Teapot example
 
-Choose **New Project → Examples → Teapot**, then **Start** (F4). The shaded
+Open **Teapot** from **Installed Apps**, then choose **Start** (F4). The shaded
 Utah teapot spins continuously; drag with the left mouse button to turn and
 tilt it. Resizing the window resizes the view. **End** stops the program.
 

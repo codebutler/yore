@@ -19,6 +19,8 @@ import {
   isWritablePath,
   isUserReadOnly,
   isEjectable,
+  listMounts,
+  listVersionsById,
   stat as vfsStat,
   type FileIcon,
 } from "../../sdk/system/files.ts";
@@ -62,6 +64,7 @@ export type IconEntry = {
   writable?: boolean;
   /** A registry `.app` entry's app id; a record's creator stamp. */
   appId?: string;
+  launchable?: boolean;
   creator?: string;
 };
 
@@ -201,6 +204,11 @@ export async function openIconMenu(
   // point is never renamed/trashed; Eject is its verb).
   const isHost = isHostEntryId(entry.id || entry.path);
   const isVolumeRoot = isEjectable(entry.path);
+  const mountFor = (path: string) =>
+    listMounts()
+      .filter((mount) => path === mount.path || path.startsWith(mount.path + "/"))
+      .sort((a, b) => b.path.length - a.path.length)[0]?.path;
+  const canMoveToTrash = mountFor(entry.path) === mountFor("/Home/Trash");
   const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
   const inTrash = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
@@ -260,16 +268,15 @@ export async function openIconMenu(
           .onClick(() => void runFileAction(a.appId, a.id, entry)),
       );
 
-  // Version history exists only for userFS-backed content records —
-  // /Home subtree, real inode id (not a synthesized listing: id), and a
-  // type that carries content (folders/aliases never version).
+  // Ask the owning backend whether this inode supports version history.
   const canShowVersions =
-    typeof entry.path === "string" &&
-    entry.path.startsWith("/Home/") &&
     typeof entry.id === "string" &&
     !entry.id.startsWith("listing:") &&
     entry.type !== "folder" &&
-    entry.type !== "alias";
+    entry.type !== "alias" &&
+    (await listVersionsById(entry.id)
+      .then(() => true)
+      .catch(() => false));
 
   // "Run" — Wren scripts route through the droplet runner (a synthetic
   // app with a console window; see sdk/wren/droplets.js), distinct
@@ -298,7 +305,7 @@ export async function openIconMenu(
     : null;
 
   const items: Menu[] = [
-    new Menu("Open").onClick(() => void onOpen?.(entry)),
+    new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => void onOpen?.(entry)),
     ...(runItem ? [runItem] : []),
     ...appItems.map((item) =>
       new Menu(item.label).icon(item.icon ?? null).onClick(() => void item.action()),
@@ -330,16 +337,16 @@ export async function openIconMenu(
       ? new Menu("Restore").onClick(() =>
           reportFileOperation("Couldn’t restore file", () => vfsRestoreFromTrash(entry.path)),
         )
-      : isHost
-        ? // Trash is a move into /Home/Trash — it can't cross the mount
-          // boundary. Host entries get a real delete instead, gated on a
-          // confirm since there's no undo.
+      : !canMoveToTrash
+        ? // Trash is a move into /Home/Trash and cannot cross a mount.
+          // Other writable mounts use a confirmed delete.
           new Menu("Delete").enabled(writable).onClick(async () => {
             const name = entry.label || entry.name || "this item";
-            const ok = await confirmDialog(
-              `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
-              { parent, title: "Delete", okLabel: "Delete" },
-            );
+            const ok = await confirmDialog(`Delete “${name}”? This cannot be undone.`, {
+              parent,
+              title: "Delete",
+              okLabel: "Delete",
+            });
             if (!ok) return;
             await reportFileOperation("Couldn’t delete file", () => vfsRemove(entry.path));
           })

@@ -3,6 +3,7 @@ project:
   name: Hashtag Wall
   description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it."
   defaultTarget: hashtag-wall
+  icon: hash
   app:
     entries:
       - id: hashtag-wall

@@ -8,7 +8,9 @@ import { mkdtempSync } from "node:fs";
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
 import { createNativeVfs } from "./native-vfs.ts";
-import { createVfsInstance, type BackendFs, type VfsCatalog } from "./vfs-instance.ts";
+import { createVfsInstance, type BackendFs } from "./vfs-instance.ts";
+import { appVolumes } from "../../apps/internal/app-volumes.ts";
+import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
 
 const catalog = Object.freeze({
   fixture: Object.freeze({
@@ -17,7 +19,33 @@ const catalog = Object.freeze({
     category: "app",
     module: async () => ({}),
   }),
-}) satisfies VfsCatalog;
+}) satisfies NativeFileCatalog;
+
+test("Apps overlays native entries with editable, versioned Wrap files", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-overlay-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    const path = "/Apps/Games/Puzzle.wrap";
+    const created = await vfs.write(path, {
+      type: "wrap",
+      body: "version: 11\n",
+      creator: "wrench",
+    });
+    expect(created.id?.startsWith("apps:")).toBe(true);
+    expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Fixture.app");
+    expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wrap");
+    await vfs.patch(path, { body: "version: 12\n" });
+    await vfs.checkpointById(created.id!, { label: "Edited project" });
+    expect((await vfs.listVersionsById(created.id!)).length).toBeGreaterThan(0);
+    expect(await vfs.readText(path)).toBe("version: 12\n");
+    await vfs.remove(path);
+    expect(await vfs.stat(path)).toBeNull();
+    expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
+  } finally {
+    await vfs.dispose();
+  }
+});
 
 test("Games omits an empty Beta folder and shows it when a beta game exists", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-beta-"));
@@ -123,7 +151,7 @@ test("public exports use the explicitly bound original browser instance", async 
     }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
     expect(browser.listMounts()).toEqual([
       { path: "/Home", backend: "userFS", writable: "yes" },
-      { path: "/Apps", backend: "staticFs", writable: "no" },
+      { path: "/Apps", backend: "unionFs", writable: "partial" },
       { path: "/System", backend: "staticFs", writable: "no" },
       { path: "/Neighbors", backend: "netFS", writable: "partial" },
     ]);
@@ -159,7 +187,7 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
       return baseUserFs.stat(path);
     },
   };
-  const instance = createVfsInstance({ userFs, catalog });
+  const instance = createVfsInstance({ userFs, mountedVolumes: appVolumes(userFs, catalog) });
   let url: string | null = null;
   try {
     await instance.init();
@@ -267,7 +295,6 @@ test("disposal awaits an already-ending document session before retiring its bac
   let ending = false,
     retired = false;
   const vfs = createVfsInstance({
-    catalog: {},
     userFs: {
       ...base,
       async endSession(sid) {
@@ -302,7 +329,6 @@ test("host suspension closes sessions without retiring the filesystem, and teard
   let suspend = () => {},
     removed = 0;
   const vfs = createVfsInstance({
-    catalog: {},
     userFs: createNativeSqliteUserFs({ rootDirectory: root }),
     onSuspend: (callback) => {
       suspend = callback;

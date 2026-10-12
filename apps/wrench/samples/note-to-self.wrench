@@ -3,6 +3,7 @@ project:
   name: Note to Self
   description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."
   defaultTarget: note-to-self
+  icon: mail
   app:
     entries:
       - id: note-to-self

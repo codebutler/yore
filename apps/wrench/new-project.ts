@@ -2,22 +2,27 @@
 // choose, and what the Recent tab lists. new-project-view.ts draws it;
 // index.ts acts on the choice.
 
-export type NewProjectTab = "new" | "examples" | "existing" | "recent";
+export type NewProjectTab = "new" | "installed" | "existing" | "recent";
 
 export const NEW_PROJECT_TABS: readonly { value: NewProjectTab; label: string }[] = [
   { value: "new", label: "New" },
-  { value: "examples", label: "Examples" },
+  { value: "installed", label: "Installed Apps" },
   { value: "existing", label: "Existing" },
   { value: "recent", label: "Recent" },
 ];
 
-/** What Open acts on: a template (a new draft), a sample (a new draft that
- *  starts as a copy of the shipped file), or a saved project (opened in
- *  place). */
+/** What Open acts on: a template (new draft) or a saved project (in place). */
 export type NewProjectChoice =
   | { readonly kind: "template"; readonly id: string }
-  | { readonly kind: "sample"; readonly file: string }
   | { readonly kind: "file"; readonly path: string };
+
+export interface InstalledProject {
+  readonly path: string;
+  readonly title: string;
+  readonly description: string;
+  readonly icon: string;
+  readonly folder: string;
+}
 
 /** How the dialog ended. `help` closes it too: at startup it is a screen
  *  modal, so a Help window opened behind it could not be used. */
@@ -28,7 +33,7 @@ export type NewProjectResult =
 
 export interface RecentRow {
   readonly path: string;
-  /** The file name without `.wrench`. */
+  /** The file name without `.wrench` or `.wrap`. */
   readonly name: string;
   /** The folder it is in. */
   readonly folder: string;
@@ -46,7 +51,7 @@ export function recentRows(stored: unknown): RecentRow[] {
     const slash = path.lastIndexOf("/");
     rows.push({
       path,
-      name: path.slice(slash + 1).replace(/\.wrench$/i, ""),
+      name: path.slice(slash + 1).replace(/\.(wrench|wrap)$/i, ""),
       folder: slash > 0 ? path.slice(0, slash) : "/",
     });
   }
@@ -91,8 +96,8 @@ export function existingTiles<E extends ExistingEntry>(entries: readonly E[]): E
     .map((entry) => ({
       entry,
       title: entry.label || entry.name,
-      selectable: entry.type === "wrench",
-      dimmed: entry.type !== "folder" && entry.type !== "wrench",
+      selectable: entry.type === "wrench" || entry.type === "wrap",
+      dimmed: entry.type !== "folder" && entry.type !== "wrench" && entry.type !== "wrap",
     }))
     .sort((a, b) => {
       const af = a.entry.type === "folder";

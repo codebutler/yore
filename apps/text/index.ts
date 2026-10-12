@@ -13,7 +13,7 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   readById,
-  writeById,
+  patchById,
   write as vfsWrite,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
@@ -584,7 +584,7 @@ export function create() {
       .then(async () => {
         lifecycleTrace("save-start", { id: entry.id, path: entry.path });
         try {
-          await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+          await patchById(entry.id!, { body }, { window: entry.win });
           lifecycleTrace("save-complete", { id: entry.id });
         } catch (error) {
           lifecycleTrace("save-failed", { id: entry.id, error });

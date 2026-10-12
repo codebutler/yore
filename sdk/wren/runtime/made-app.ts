@@ -35,13 +35,13 @@
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
-import { pathFor, readById } from "../../system/files.ts";
+import { snapshotLibraries } from "./libraries.ts";
+import { pathFor, readById, readText } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
-import { YoreError } from "../../std/errors.ts";
 import { terminalIO } from "./terminal-io.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
@@ -55,9 +55,6 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
-  /** Program.resource: reads a file beside its project (a built-in made
-   *  app's own folder). Absent: it has none. */
-  readonly resource?: (name: string) => Promise<Uint8Array>;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -151,7 +148,6 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
         ...(program.file ? { file: program.file } : {}),
         // Only the libraries it was made with: a made app is a build.
         readLibrary: async (path) => program.libraries?.[path] ?? null,
-        ...(program.resource ? { readResource: program.resource } : {}),
       },
     );
     // A run that ended before startRun returned is already over.
@@ -287,7 +283,6 @@ export function madeVisualInstance(
         placeKey: id,
         ...(program.file ? { file: program.file } : {}),
         readLibrary: async (path) => program.libraries?.[path] ?? null,
-        ...(program.resource ? { readResource: program.resource } : {}),
         // Escape leaves through the registry, which stops it.
         desktop: { kind },
       },
@@ -476,69 +471,35 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
-/** A built-in made app (an app that ships as a committed Wrench project,
- *  shell/built-in-apps.ts): its project fetched from `url` at each
- *  launch, titled with its label. `path` is Program.path, the /Apps folder
- *  it is listed in. A project with entries (`AppSpec.entries`) runs as the
- *  entry `entry` names: from that entry's startup form. */
-export function builtInProgram(
-  url: string,
+/** Load an installed project's current revision for a new app run. */
+export function installedAppProgram(
+  file: string,
   title: string,
   path: string,
   entry?: string,
-  libraries?: Readonly<Record<string, string>>,
 ): () => Promise<MadeAppProgram> {
   return async () => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`its project ${url} is not there (${response.status}).`);
-    let project = parseProject(await response.text());
+    let project = parseProject(await readText(file));
     const entries = project.project.app.entries;
     if (entries.length) {
-      const own = entries.find((e) => e.id === entry);
+      const own = entries.find((item) => item.id === entry);
       if (!own) throw new Error(`it has no entry "${entry}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
-    const bundledLibraries = Object.fromEntries(
-      await Promise.all(
-        Object.entries(libraries ?? {}).map(async ([importPath, file]) => {
-          const libraryUrl = new URL(file, url);
-          const response = await fetch(libraryUrl);
-          if (!response.ok)
-            throw new Error(`${libraryUrl.href} is not there (${response.status}).`);
-          return [importPath, await response.text()];
-        }),
-      ),
+    const libraries = await snapshotLibraries(project, file, async (libraryPath) =>
+      readText(libraryPath).catch(() => null),
     );
-    return {
-      project,
-      title,
-      path,
-      libraries: bundledLibraries,
-      resource: (name) => fetchResource(url, name),
-    };
+    if (libraries.problems.length)
+      throw new Error(
+        `libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
+      );
+    return { project, title, path, libraries: libraries.texts };
   };
 }
 
-/** A file beside a built-in made app's project (`name` already checked). */
-async function fetchResource(projectUrl: string, name: string): Promise<Uint8Array> {
-  const missing = (cause?: unknown) =>
-    new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND", { cause });
-  let response: Response;
-  let bytes: ArrayBuffer;
-  // A browser answers a missing file 404; a file: URL (a test) throws.
-  try {
-    response = await fetch(new URL(name, projectUrl));
-    bytes = await response.arrayBuffer();
-  } catch (error) {
-    throw missing(error);
-  }
-  if (!response.ok) throw missing();
-  return new Uint8Array(bytes);
-}
-
-/** The registry module of a built-in made app: an app in windows, or a
+/** The registry module of an installed project: an app in windows, or a
  *  desktop visual for a wallpaper or screensaver. */
-export function builtInAppModule(
+export function installedAppModule(
   id: string,
   kind: "app" | DesktopLayerKind,
   load: () => Promise<MadeAppProgram>,

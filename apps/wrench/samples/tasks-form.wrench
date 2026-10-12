@@ -3,6 +3,7 @@ project:
   name: Tasks (Form)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
   defaultTarget: tasks-form
+  icon: checklist
   app:
     entries:
       - id: tasks-form

@@ -1,5 +1,4 @@
 import { FileSession, createFileSession } from "./file-session.ts";
-import { appsInCategory, type CategorizedApp } from "../../apps/internal/app-categories.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
@@ -32,8 +31,7 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 
 import { YoreError } from "../../../std/errors.ts";
 import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
-import { staticFs } from "./static-fs.ts";
-import { appEntries, wpEntry, saverEntry, type FileEntry } from "./entries.ts";
+import { type FileEntry } from "./entries.ts";
 import {
   createWriter,
   type LiveWriterRegistry,
@@ -52,16 +50,6 @@ export {
   liveWriteSize,
   liveWriteSizes,
 } from "./open-write.ts";
-
-export interface VfsCatalogEntry {
-  readonly label: string;
-  readonly kind: string;
-  readonly category?: string;
-  readonly icon?: string;
-  readonly formerLabels?: string[];
-}
-
-export type VfsCatalog = Readonly<Record<string, VfsCatalogEntry>>;
 
 export type VfsBroadcastEvent = {
   path: string;
@@ -88,8 +76,7 @@ export interface VfsInstanceOptions {
   readonly userFs: UserFsBackend;
   readonly participants?: () => SessionParticipant[];
   readonly onSuspend?: (callback: () => void) => () => void;
-  readonly catalog: VfsCatalog;
-  readonly appsByCategory?: (category: string) => CategorizedApp[];
+  readonly mountedVolumes?: readonly VfsMount[];
   readonly neighbors?: BackendFs | null;
   readonly sharedPaths?: () => readonly string[];
   readonly storageEstimate?: () => Promise<VfsStorageEstimate | undefined>;
@@ -159,9 +146,7 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
 export function createVfsInstance(options: VfsInstanceOptions) {
-  const { userFs, catalog } = options;
-  const appsByCategory =
-    options.appsByCategory ?? ((category: string) => appsInCategory(catalog, category));
+  const { userFs } = options;
   const liveWriters = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS
@@ -177,69 +162,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       },
     },
 
-    // ── /Apps — apps split by `category` (defaults to `kind`).
-    // One read-only backend covers the whole subtree; categories are folders
-    // inside it. Metadata comes from this composition's supplied catalog;
-    // runtime droplets remain ordinary files under /Home and never mutate the
-    // read-only application volume. See CATEGORY_PATHS in vfs/entries.js for
-    // the full list.
-    {
-      path: "/Apps",
-      fs: staticFs({
-        mountPath: "/Apps",
-        subtree: {
-          "/": () => appsByCategory("app").flatMap(appEntries),
-          "/Accessories": () => appsByCategory("accessories").flatMap(appEntries),
-          "/Reference": () => appsByCategory("reference").flatMap(appEntries),
-          "/Personal": () => appsByCategory("personal").flatMap(appEntries),
-          "/System": () => appsByCategory("system").flatMap(appEntries),
-          "/Games": () => appsByCategory("game").flatMap(appEntries),
-          "/Games/Beta": () => appsByCategory("game-beta").flatMap(appEntries),
-          "/Legacy": () => appsByCategory("legacy").flatMap(appEntries),
-          "/Internet": () => appsByCategory("internet").flatMap(appEntries),
-          "/Media": () => appsByCategory("media").flatMap(appEntries),
-          "/Studio": () => appsByCategory("studio").flatMap(appEntries),
-          "/Work": () => appsByCategory("desk").flatMap(appEntries),
-        },
-        xattrs: {
-          "/": { icon: "px-blocks" },
-          "/Games": { icon: appFolderIcon("px-gamepad") },
-          "/Games/Beta": { icon: appFolderIcon("px-bug"), hideIfEmpty: true },
-          "/Legacy": { icon: appFolderIcon("px-save") },
-          "/Internet": { icon: appFolderIcon("px-cloud") },
-          "/Media": { icon: appFolderIcon("px-image") },
-          "/Accessories": { icon: appFolderIcon("px-toolcase") },
-          "/Reference": { icon: appFolderIcon("px-library-2") },
-          "/Personal": { icon: appFolderIcon("px-avatar-square") },
-          "/System": { icon: appFolderIcon("px-cpu") },
-          "/Studio": { icon: appFolderIcon("px-easel") },
-          "/Work": { icon: appFolderIcon("px-briefcase") },
-        },
-      }),
-    },
-
-    // ── /System — wallpapers/savers/settings. Same single-backend pattern
-    //     as /Apps. No '/' subtree key — /System itself is just the folder
-    //     index, populated by the xattrs '/' entry.
-    {
-      path: "/System",
-      fs: staticFs({
-        mountPath: "/System",
-        subtree: {
-          "/Apps": () => appsByCategory("service").flatMap(appEntries),
-          "/Toys": () => appsByCategory("wallpaper").map(wpEntry),
-          "/Savers": () => appsByCategory("saver").map(saverEntry),
-          "/Settings": () => appsByCategory("setting").flatMap(appEntries),
-        },
-        xattrs: {
-          "/": { icon: "px-toolcase" },
-          "/Apps": { icon: appFolderIcon("px-cpu") },
-          "/Settings": { icon: appFolderIcon("px-settings-cog") },
-          "/Toys": { icon: appFolderIcon("px-image") },
-          "/Savers": { icon: appFolderIcon("px-moon") },
-        },
-      }),
-    },
+    ...((options.mountedVolumes ?? []) as VfsMount[]),
   ];
   if (options.neighbors) {
     MOUNTS.push({
@@ -492,7 +415,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       // element type is a legacy-backend concession, never seen here).
       const r = r0 as FileEntry & { path: string };
       const sub = r.path;
-      const writable = checker ? !!checker(sub) : true;
+      const writable = r.writable === false ? false : checker ? !!checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
       // Mount-level xattrs overlay backend-stored folders (e.g. /Home
       // root inode has no icon in IDB) — apply only fields the record
@@ -548,7 +471,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (backend) {
       const sub = subPathFor(backend, path);
       const items = reshape(backend, await backend.fs.list(sub));
-      return mergeDerived(path, items).map(withListingId);
+      const visible =
+        path === "/Home/Library" ? items.filter((item) => item.name !== "Installed Apps") : items;
+      return mergeDerived(path, visible).map(withListingId);
     }
     // No backend → treat path as an intermediate folder synthesized
     // from sub-mount prefixes.
@@ -1404,6 +1329,20 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
     // see their folder icon update on the next launch of each app.
     await ensureFolder("/Home/Library", { icon: appFolderIcon("px-library") });
+    await userFs.mkdir("/Library/Installed Apps");
+    for (const category of [
+      "Accessories",
+      "Reference",
+      "Personal",
+      "System",
+      "Games",
+      "Legacy",
+      "Internet",
+      "Media",
+      "Studio",
+      "Work",
+    ])
+      await userFs.mkdir(`/Library/Installed Apps/${category}`);
     const libraryIcon = toVfsIcon((await stat("/Home/Library"))?.icon);
     if (libraryIcon?.base === "px-library" && !libraryIcon.inside) {
       await patch("/Home/Library", { icon: appFolderIcon("px-library") });

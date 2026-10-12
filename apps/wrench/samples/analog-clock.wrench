@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Analog Clock
-  description: ""
+  description: A Canvas's Paint event draws the face; a Timer moves the hands.
   defaultTarget: analog-clock
+  icon: clock
   app:
     entries:
       - id: analog-clock

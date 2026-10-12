@@ -3,6 +3,7 @@ project:
   name: Shelf
   description: "Packages and synced folders from Wren: Packages.install/remove, Sync.shares, an invite."
   defaultTarget: shelf
+  icon: archive
   app:
     entries:
       - id: shelf

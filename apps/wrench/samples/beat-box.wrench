@@ -3,6 +3,7 @@ project:
   name: Beat Box
   description: A drum machine on Audio.tone and the audio clock, with a spectrum scope.
   defaultTarget: beat-box
+  icon: music
   app:
     entries:
       - id: beat-box

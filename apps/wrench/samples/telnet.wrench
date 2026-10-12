@@ -3,6 +3,7 @@ project:
   name: Telnet
   description: A terminal, TCP sockets, and ten doors into the text internet.
   defaultTarget: telnet
+  icon: modem
   app:
     entries:
       - id: telnet

@@ -3,6 +3,7 @@ project:
   name: Desk Setup
   description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."
   defaultTarget: desk-setup
+  icon: settings-cog
   app:
     entries:
       - id: desk-setup

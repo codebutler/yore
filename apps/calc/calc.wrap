@@ -1,0 +1,205 @@
+version: 11
+project:
+  name: Calc
+  description: A four-function calculator.
+  keywords: [calculator, math, arithmetic, compute, numbers, add, subtract]
+  defaultTarget: calc
+  icon: calculator
+  app:
+    verbs:
+      - name: press
+        description: Press a calculator key.
+        args:
+          - name: key
+            type: string
+      - name: display
+        description: Read the current display.
+        returns: string
+      - name: clear
+        description: Reset the calculator.
+      - name: evaluate
+        description: Compute a whole expression from left to right.
+        args:
+          - name: expression
+            type: string
+        returns: string
+    entries:
+      - id: calc
+        label: Calc
+        kind: app
+        category: accessories
+        startup: Main.run()
+forms: []
+modules:
+  - id: m_calc
+    name: CalcState
+    code: |
+      import "std/signal" for Signal
+
+      class CalcState {
+        __display as Signal(of String) or Null
+        __pending as Signal(of String or Null) or Null
+        __acc as Num or Null
+        __op as String or Null
+        __fresh as Bool
+        __evaluated as Bool
+
+        static init() {
+          __display = Signal.new("0")
+          __pending = Signal.new(null)
+          clear()
+        }
+        static displaySignal { __display }
+        static pendingSignal { __pending }
+        static display { __display.value }
+        static pending { __pending.value }
+        static clear() {
+          __acc = null
+          __op = null
+          __fresh = true
+          __evaluated = false
+          __display.set("0")
+          __pending.set(null)
+        }
+        static press(raw as String) {
+          var k = lower_(raw)
+          if (k == "c" || k == "clear" || k == "escape" || k == "delete") {
+            clear()
+            return true
+          }
+          if (k == "±" || k == "negate") {
+            if (display != "0") __display.set(display.startsWith("-") ? display[1..-1] : "-%(display)")
+          } else if (k == "\%" || k == "percent") {
+            __display.set(fmt_(Num.fromString(display) / 100))
+            __fresh = false
+          } else if (k == ".") {
+            if (__fresh || __evaluated) {
+              __display.set("0.")
+              __fresh = false
+              __evaluated = false
+            } else if (!display.contains(".")) {
+              __display.set(display + ".")
+            }
+          } else if ("0123456789".contains(k) && k.count == 1) {
+            if (__evaluated) {
+              __acc = null
+              __op = null
+            }
+            if (__fresh || __evaluated) {
+              __display.set(k)
+            } else if (display.replace("-", "").replace(".", "").count < 12) {
+              __display.set(display == "0" ? k : display + k)
+            }
+            __fresh = false
+            __evaluated = false
+          } else if (k == "+" || k == "-" || k == "*" || k == "/" || k == "x") {
+            if (k == "x") k = "*"
+            var value = Num.fromString(display)
+            if (__acc == null) {
+              __acc = value
+            } else if (!__fresh && __op != null) {
+              __acc = operate_(__acc, value, __op)
+              __display.set(fmt_(__acc))
+            }
+            __op = k
+            __fresh = true
+            __evaluated = false
+          } else if (k == "=" || k == "enter" || k == "equals") {
+            if (__op != null && __acc != null) {
+              __acc = operate_(__acc, Num.fromString(display), __op)
+              __display.set(fmt_(__acc))
+              __op = null
+              __fresh = true
+              __evaluated = true
+            }
+          } else {
+            return false
+          }
+          __pending.set(__evaluated ? null : __op)
+          return true
+        }
+        static evaluate(expression as String) {
+          clear()
+          for (key in expression) {
+            if (key == " " || key == "=") continue
+            if (!press(key)) Fiber.abort("Unsupported calculator key: %(key)")
+          }
+          press("=")
+          return display
+        }
+        static operate_(a as Num, b as Num, op as String) {
+          if (op == "+") return a + b
+          if (op == "-") return a - b
+          if (op == "*") return a * b
+          return b == 0 ? 1/0 : a / b
+        }
+        static fmt_(n as Num) { n.isInfinity || n.isNan ? "Error" : n.toString }
+        static lower_(text as String) {
+          return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
+        }
+      }
+  - id: m_main
+    name: Main
+    code: |
+      import "gui/form" for Form
+      import "gui/toolkit" for Box, Button, Text, Style, KeySample, PressSample
+      import "std/color" for Color
+      import "std/signal" for Signal
+
+      class Main {
+        static button_(label as String, key as String) {
+          var button = Button.new(label).ariaLabel(label).size(18).rounded(0).minW(0).padX(0).padY(8)
+          button.onClick {|e as PressSample(of Button)| CalcState.press(key) }
+          if (key == "=" ) {
+            button.background(Color.accent.withOpacity(0.18)).weight("bold")
+              .hover(Style.new().background(Color.accent.withOpacity(0.28)))
+              .active(Style.new().background(Color.accent.withOpacity(0.28)))
+          }
+          if (["+", "-", "*", "/"].contains(key)) {
+            button.background(Color.accent.withOpacity(0.07)).weight("bold")
+              .hover(Style.new().background(Color.accent.withOpacity(0.16)))
+              .active(Style.new().background(Color.accent.withOpacity(0.16)))
+              .bindSelected(Signal.computed { CalcState.pending == key })
+              .selectedStyle(Style.new().background(Color.accent.withOpacity(0.28)).foreground(Color.foreground))
+          }
+          if (key == "0") button.colSpan(2)
+          return button
+        }
+        static run() {
+          CalcState.init()
+          var win = Form.new({"frame": {"name": "calc", "noResize": true, "noMaximize": true}}).title("Calc").setBodySize(200, 272)
+          win.background(Color.window)
+          var display = Text.new().ariaLabel("Calculator display")
+            .background(Color.accent.withOpacity(0.04)).foreground(Color.foreground.withOpacity(0.9))
+            .border(Color.accent.withOpacity(0.3)).rounded(0).padX(10).padY(8).minW(0)
+            .textAlign("right").size(26).lineHeight(1.05).displayFont().nowrap()
+            .bindText(CalcState.displaySignal)
+          var keypad = Box.new().flow("grid").gridColumns(4).gap(4).children([
+            button_("C", "C"), button_("±", "±"), button_("\%", "\%"), button_("÷", "/"),
+            button_("7", "7"), button_("8", "8"), button_("9", "9"), button_("×", "*"),
+            button_("4", "4"), button_("5", "5"), button_("6", "6"), button_("−", "-"),
+            button_("1", "1"), button_("2", "2"), button_("3", "3"), button_("+", "+"),
+            button_("0", "0"), button_(".", "."), button_("=", "=")])
+          win.onKeyDown {|e as KeySample| CalcState.press(e.key) }
+          var body = Box.new().fill().background(Color.window).gap(8).p(10).w(200)
+            .children([display, keypad])
+          win.fill().child(body).show()
+        }
+      }
+  - id: m_verbs
+    name: Verbs
+    code: |
+      class Verbs {
+        static press(args as Map(of String, Any)) { CalcState.press(args["key"]) }
+        static display(args as Map(of String, Any)) { CalcState.display }
+        static clear(args as Map(of String, Any)) { CalcState.clear() }
+        static evaluate(args as Map(of String, Any)) { CalcState.evaluate(args["expression"]) }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Calc
+
+      A four-function calculator. Click its keys or use your keyboard. `C` or Escape clears, `±` changes sign, and `%` divides the current number by 100.
+
+      Scripts can use `press`, `display`, `clear`, and `evaluate`.

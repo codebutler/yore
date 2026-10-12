@@ -1,0 +1,227 @@
+version: 11
+project:
+  name: Clock
+  description: Analog and digital clock with a month calendar.
+  keywords: [clock, time, calendar, date, month, watch, analog, digital]
+  defaultTarget: clock
+  icon: clock
+  app:
+    verbs:
+      - name: now
+        description: Return the current desktop date and time.
+        returns: record
+    entries:
+      - id: clock
+        label: Clock
+        kind: app
+        category: accessories
+        startup: Main.run()
+forms: []
+modules:
+  - id: m_clock
+    name: ClockModel
+    code: |
+      import "gui/toolkit" for Text
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for Timers, Timer
+
+      class ClockModel {
+        _year as Num
+        _month as Num
+        _face as Canvas
+        _digital as Text
+        _date as Text
+        _title as Text
+        _cells as List(of Text)
+        _timer as Timer or Null
+
+        construct new() {
+          var d = Date.now()
+          _year = d.year
+          _month = d.month
+          _timer = null
+        }
+        attach(face as Canvas, digital as Text, date as Text, title as Text, cells as List(of Text)) {
+          _face = face
+          _digital = digital
+          _date = date
+          _title = title
+          _cells = cells
+          tick()
+          _timer = Timers.every(1000) { tick() }
+        }
+        dispose() {
+          if (_timer != null) _timer.cancel()
+        }
+        navigate(delta as Num) {
+          _month = _month + delta
+          if (_month == 0) {
+            _month = 12
+            _year = _year - 1
+          }
+          if (_month == 13) {
+            _month = 1
+            _year = _year + 1
+          }
+          calendar_()
+        }
+        tick() {
+          var d = Date.now()
+          var hour = d.hour % 12
+          if (hour == 0) hour = 12
+          _digital.text = "%(hour):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
+          _date.text = "%(ClockModel.monthName(d.month)[0..2]) %(d.day), %(d.year)"
+          _face.refresh()
+          calendar_()
+        }
+        calendar_() {
+          _title.text = "%(ClockModel.monthName(_month)) %(_year)"
+          var first = weekday_(_year, _month, 1)
+          var days = days_(_year, _month)
+          var previous = _month == 1 ? days_(_year - 1, 12) : days_(_year, _month - 1)
+          var total = first + days
+          var count = total + (7 - total % 7) % 7
+          var today = Date.now()
+          for (i in 0...42) {
+            var cell = _cells[i]
+            if (i >= count) {
+              cell.display("none")
+              continue
+            }
+            cell.display("")
+            var day = i - first + 1
+            var adjacent = day < 1 || day > days
+            if (day < 1) day = previous + day
+            if (day > days) day = day - days
+            cell.text = day.toString
+            cell.foreground = adjacent ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9)
+            var selected = !adjacent && _year == today.year && _month == today.month && day == today.day
+            cell.background = selected ? Color.accent.withOpacity(0.25) : Color.transparent
+            cell.outline(selected ? Color.accent.withOpacity(0.6) : Color.transparent, 1, 0, "dashed")
+          }
+        }
+        days_(y as Num, m as Num) {
+          if (m == 2) return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28
+          if ([4, 6, 9, 11].contains(m)) return 30
+          return 31
+        }
+        weekday_(year as Num, month as Num, day as Num) {
+          var offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+          var y = month < 3 ? year - 1 : year
+          return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
+        }
+        paint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          var cx = p.width / 2
+          var cy = p.height / 2
+          var r = cx.min(cy) - 3
+          p.clear()
+          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          for (i in 0...12) {
+            var a = i * Num.pi / 6
+            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
+              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
+              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          }
+          var d = Date.now()
+          hand_(p, cx, cy, (d.hour % 12 + d.minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
+          hand_(p, cx, cy, (d.minute + d.second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
+          hand_(p, cx, cy, d.second * Num.pi / 30, r * 0.85, 1, Color.danger)
+          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
+        }
+        hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
+          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
+            Paint.new().stroke(width).color(color).alpha(0.95))
+        }
+        static monthName(m as Num) {
+          return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]
+        }
+        static pad(n as Num) { n < 10 ? "0%(n)" : n.toString }
+      }
+  - id: m_main
+    name: Main
+    code: |
+      import "gui/form" for Form, FormUnloadEvent
+      import "gui/toolkit" for Box, Button, Text, KeySample, PressSample
+      import "gui/pictures" for Canvas, CanvasPaintEvent, Icon
+      import "std/color" for Color
+
+      class Main {
+        static run() {
+          var model = ClockModel.new()
+          var win = Form.new({"frame": {"name": "clock", "noResize": true, "noMaximize": true,
+            "noMinimize": true, "utility": true, "minWidth": 240, "minHeight": 340}})
+            .title("Clock").setBodySize(240, 406)
+          win.background(Color.window)
+          var face = Canvas.new().backing(140, 140).pixelated().w(180).h(180)
+            .maxW(180).maxH(180).flexNone().ariaLabel("Analog clock face")
+          face.onPaint {|e as CanvasPaintEvent(of Canvas)| model.paint(e) }
+          var digital = Text.new().size(22).foreground(Color.accent.withOpacity(0.95))
+            .letterSpacing(0.05)
+          var date = Text.new().size(14).foreground(Color.foreground.withOpacity(0.7))
+            .letterSpacing(0.04)
+          var readout = Box.new().flexCol().items("center").lineHeight(1.1).children([digital, date])
+
+          var previous = Button.new().minW(0).padY(1).padX(6)
+            .tooltip("Previous month").ariaLabel("Previous month")
+            .child(Icon.new("chevron-left-2"))
+          previous.onClick {|e as PressSample(of Button)| model.navigate(-1) }
+          var next = Button.new().minW(0).padY(1).padX(6)
+            .tooltip("Next month").ariaLabel("Next month")
+            .child(Icon.new("chevron-right-2"))
+          next.onClick {|e as PressSample(of Button)| model.navigate(1) }
+          var title = Text.new().grow().align("center")
+          var header = Box.new().flexRow().items("center").justify("between").mB(4)
+            .size(14).foreground(Color.accent.withOpacity(0.9)).letterSpacing(0.06)
+            .children([previous, title, next])
+
+          var grid = Box.new().flow("grid").gridColumns(7).gap(1).size(13)
+          var children = []
+          for (label in ["S", "M", "T", "W", "T", "F", "S"]) {
+            children.add(Text.new(label).align("center").padY(2).size(11)
+              .foreground(Color.accent.withOpacity(0.8)).letterSpacing(0.05))
+          }
+          var cells = []
+          for (i in 0...42) {
+            var cell = Text.new("").align("center").padY(2)
+            cells.add(cell)
+            children.add(cell)
+          }
+          grid.children(children)
+          var calendar = Box.new().wFull().borderTop(Color.accent.withOpacity(0.3))
+            .padT(8).children([header, grid])
+          var body = Box.new().fill().flexCol().items("center").gap(8)
+            .background(Color.window).foreground(Color.foreground.withOpacity(0.9)).padT(12).padX(14).padB(14)
+            .children([face, readout, calendar])
+          win.onKeyDown {|e as KeySample|
+            if (e.key == "ArrowLeft") model.navigate(-1)
+            if (e.key == "ArrowRight") model.navigate(1)
+          }
+          win.onUnload {|e as FormUnloadEvent| model.dispose() }
+          win.fill().child(body).show()
+          model.attach(face, digital, date, title, cells)
+        }
+      }
+  - id: m_verbs
+    name: Verbs
+    code: |
+      import "std/time" for Date
+      class Verbs {
+        static now(args as Map(of String, Any)) {
+          var d = Date.now()
+          var iso = "%(d.year)-%(ClockModel.pad(d.month))-%(ClockModel.pad(d.day))T%(ClockModel.pad(d.hour)):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second))"
+          return {"iso": iso, "year": d.year, "month": d.month, "day": d.day,
+            "hour": d.hour, "minute": d.minute, "second": d.second, "weekday": d.weekday}
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Clock
+
+      The analog face and digital display show the current desktop time. The calendar highlights today. Use the arrows to browse months, or press Left and Right.
+
+      Scripts can use the `now` verb to read the current date and time.

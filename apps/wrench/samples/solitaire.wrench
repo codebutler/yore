@@ -3,6 +3,7 @@ project:
   name: Solitaire
   description: Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.
   defaultTarget: solitaire-example
+  icon: spade
   app:
     entries:
       - id: solitaire-example

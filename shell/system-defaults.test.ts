@@ -14,13 +14,6 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
-import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
-import { EXAMPLES_FOLDER, examplePath } from "../apps/wrench/sample-files.ts";
-import {
-  parseProject,
-  projectResource,
-  serializeProject,
-} from "../sdk/wren/runtime/project-model.ts";
 import { renderPage } from "../sdk/system/web/render.ts";
 
 function store(): KeyValueStorage {
@@ -92,15 +85,8 @@ test("original default manifests use host assets, retry failed reads and preserv
       "documents/manifest.json",
       "roms/manifest.json",
     ]);
-    expect((await vfs.stat("/Home/Desktop/Wrench Examples"))?.target).toBe(
-      "/Home/Documents/Wrench/Examples",
-    );
-    expect((await vfs.list(EXAMPLES_FOLDER)).map((entry) => entry.name).sort()).toEqual([
-      "Apps",
-      "Games",
-      "Libraries",
-    ]);
-    for (const sample of SAMPLES) expect(await vfs.stat(examplePath(sample))).not.toBeNull();
+    expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
+    expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
     expect(local.getItem("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
@@ -113,155 +99,6 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
     expect(local.getItem("yore.documents-seed-version")).toBe("2");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
-
-    // Version 2 used four folders. Merge Code-Only Apps into Apps and give
-    // the other folders their shorter names without rewriting project files.
-    const code = SAMPLES.find((sample) => sample.file === "tasks-code.wrench")!;
-    const library = SAMPLES.find((sample) => sample.file === "contacts-library.wrench")!;
-    const address = SAMPLES.find((sample) => sample.file === "address-book.wrench")!;
-    const oldCode = `${EXAMPLES_FOLDER}/Code-Only Apps/${code.title}.wrench`;
-    const oldLibrary = `${EXAMPLES_FOLDER}/Shared Libraries/${library.title}.wrench`;
-    const oldAddress = `${EXAMPLES_FOLDER}/Example Apps/${address.title}.wrench`;
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Code-Only Apps`);
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Shared Libraries`);
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Example Apps`);
-    await vfs.move(examplePath(code), oldCode);
-    await vfs.move(examplePath(library), oldLibrary);
-    await vfs.move(examplePath(address), oldAddress);
-    await vfs.patch(oldCode, { body: "edited code project" });
-    const oldCodeId = (await vfs.stat(oldCode))?.id;
-    local.setItem("yore.wrench.examples-seed-version", "2");
-    await seedSystemDefaults(assets);
-    expect((await vfs.stat(examplePath(code)))?.body).toBe("edited code project");
-    expect((await vfs.stat(examplePath(code)))?.id).toBe(oldCodeId);
-    expect(await vfs.stat(examplePath(library))).not.toBeNull();
-    expect(await vfs.stat(examplePath(address))).not.toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Example Apps`)).toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Code-Only Apps`)).toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Shared Libraries`)).toBeNull();
-
-    // Upgrade old flat filenames by moving their records, keeping edits and
-    // respecting files a user removed from the earlier seed.
-    const hello = SAMPLES.find((sample) => sample.file === "hello.wrench")!;
-    const bill = SAMPLES.find((sample) => sample.file === "bill-splitter.wrench")!;
-    const oldHello = `${EXAMPLES_FOLDER}/${hello.file}`;
-    await vfs.move(examplePath(hello), oldHello);
-    await vfs.patch(oldHello, { body: "user-edited project" });
-    const oldHelloId = (await vfs.stat(oldHello))?.id;
-    await vfs.remove(examplePath(bill));
-    local.setItem("yore.wrench.examples-seed-version", "1");
-    await seedSystemDefaults(assets);
-    expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
-    expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
-    expect(await vfs.stat(oldHello)).toBeNull();
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("8");
-
-    // Existing game examples gain their embedded Help without losing edits.
-    const tetris = SAMPLES.find((sample) => sample.file === "tetris.wrench")!;
-    const tetrisPath = examplePath(tetris);
-    const oldTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
-    await vfs.patch(tetrisPath, {
-      body: serializeProject({
-        ...oldTetris,
-        project: { ...oldTetris.project, description: "My edited Tetris" },
-        resources: oldTetris.resources?.filter((resource) => resource.name !== "Help.md"),
-      }),
-    });
-    local.setItem("yore.wrench.examples-seed-version", "6");
-    await seedSystemDefaults(assets);
-    const updatedTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
-    expect(updatedTetris.project.description).toBe("My edited Tetris");
-    expect(new TextDecoder().decode(projectResource(updatedTetris, "Help.md")!)).toStartWith(
-      "# Tetris",
-    );
-    await vfs.patch(tetrisPath, {
-      body: serializeProject({
-        ...updatedTetris,
-        resources: updatedTetris.resources?.map((resource) =>
-          resource.name === "Help.md" ? { name: "Help.md", text: "# My Tetris guide\n" } : resource,
-        ),
-      }),
-    });
-    local.setItem("yore.wrench.examples-seed-version", "6");
-    await seedSystemDefaults(assets);
-    expect(
-      new TextDecoder().decode(
-        projectResource(parseProject((await vfs.stat(tetrisPath))!.body as string), "Help.md")!,
-      ),
-    ).toBe("# My Tetris guide\n");
-    const customTetris = parseProject((await vfs.stat(tetrisPath))!.body as string);
-    await vfs.patch(tetrisPath, {
-      body: serializeProject({
-        ...customTetris,
-        resources: customTetris.resources?.map((resource) =>
-          resource.name === "Help.md"
-            ? { name: "Help.md", base64: btoa("# My Tetris guide\n") }
-            : resource,
-        ),
-      }),
-    });
-    local.setItem("yore.wrench.examples-seed-version", "7");
-    await seedSystemDefaults(assets);
-    expect(
-      parseProject((await vfs.stat(tetrisPath))!.body as string).resources?.find(
-        (resource) => resource.name === "Help.md",
-      ),
-    ).toEqual({ name: "Help.md", text: "# My Tetris guide\n" });
-
-    // Retiring Reaction Test does not delete a project someone has edited.
-    const editedReaction = `${EXAMPLES_FOLDER}/Games/Reaction Test.wrench`;
-    await vfs.write(editedReaction, { type: "wrench", creator: "wrench", body: "My version" });
-    local.setItem("yore.wrench.examples-seed-version", "5");
-    await seedSystemDefaults(assets);
-    expect((await vfs.stat(editedReaction))?.body).toBe("My version");
-
-    // Version 3 profiles receive the eight newly shipped games, while a
-    // previously removed example remains removed and an edit survives.
-    const newGame = SAMPLES.find((sample) => sample.file === "arkanoid.wrench")!;
-    await vfs.remove(examplePath(newGame));
-    local.setItem("yore.wrench.examples-seed-version", "3");
-    await seedSystemDefaults(assets);
-    expect(await vfs.stat(examplePath(newGame))).not.toBeNull();
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
-
-    // Preview profiles may hold v10 copies. Upgrade their metadata without
-    // replacing edits, changing file identity, or restoring removed examples.
-    const oldGameCopies = [
-      ["arkanoid.wrench", "arkanoid-app", "f_desktop"],
-      ["asteroids.wrench", "asteroids-app", "f_window"],
-      ["chomp.wrench", "chomp-app", "f_desktop"],
-      ["invaders.wrench", "invaders-app", "f_desktop"],
-      ["mines.wrench", "mines-app", "f_desktop"],
-      ["pinball.wrench", "pinball", "f_game"],
-      ["reversi.wrench", "reversi", "f_game"],
-      ["walls.wrench", "walls-app", "f_desktop"],
-    ] as const;
-    const gameIds = new Map<string, string | undefined>();
-    for (const [file, target, startup] of oldGameCopies) {
-      const sample = SAMPLES.find((item) => item.file === file)!;
-      const path = examplePath(sample);
-      const entry = await vfs.stat(path);
-      gameIds.set(file, entry?.id);
-      let body = (entry!.body as string)
-        .replace("version: 11", "version: 10")
-        .replace(`  defaultTarget: ${target}`, `  startup: ${startup}`);
-      if (startup === "f_desktop") body = body.replace("  app:\n", "  app:\n    kind: wallpaper\n");
-      if (file === "arkanoid.wrench") body = body.replace("Bounce a ball", "My edited ball");
-      await vfs.patch(path, { body });
-    }
-    local.setItem("yore.wrench.examples-seed-version", "4");
-    await seedSystemDefaults(assets);
-    for (const [file, target] of oldGameCopies) {
-      const sample = SAMPLES.find((item) => item.file === file)!;
-      const entry = await vfs.stat(examplePath(sample));
-      expect(entry?.id).toBe(gameIds.get(file));
-      expect(entry?.body).toContain(`defaultTarget: ${target}`);
-      expect(entry?.body).toStartWith("version: 11\n");
-    }
-    expect((await vfs.stat(examplePath(newGame)))?.body).toContain("My edited ball");
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
     local.removeItem("yore.buzz-startup-migration-version");
@@ -276,18 +113,6 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect(await vfs.stat("/Home/Library/Startup/Tips")).toBeNull();
     expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
     expect((await vfs.stat("/Home/Library/Startup/Custom"))?.target).toBe("calc:");
-
-    // Existing desktops gain the shortcut once, without a desktop reset.
-    await vfs.remove("/Home/Desktop/Wrench Examples");
-    local.removeItem("yore.wrench-examples-shortcut-version");
-    await seedSystemDefaults(assets);
-    expect((await vfs.stat("/Home/Desktop/Wrench Examples"))?.target).toBe(
-      "/Home/Documents/Wrench/Examples",
-    );
-    expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
-    await vfs.remove("/Home/Desktop/Wrench Examples");
-    await seedSystemDefaults(assets);
-    expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
 
     // After migration, a user's choice to remove startup or restore the alias persists.
     await vfs.remove("/Home/Library/Startup/Buzz");

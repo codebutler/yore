@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Oscilloscope
-  description: ""
+  description: "Paths, a sweep gradient, a blur and dashes: a Canvas's Painter at work."
   defaultTarget: oscilloscope
+  icon: audio-waveform
   app:
     entries:
       - id: oscilloscope

@@ -3,6 +3,7 @@ project:
   name: Dinner Review
   description: Ratings and scales inside slotted Cards from the Review Controls library.
   defaultTarget: dinner-review
+  icon: smile
   app:
     entries:
       - id: dinner-review

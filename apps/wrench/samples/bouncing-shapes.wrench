@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Bouncing Shapes
-  description: ""
+  description: "A Canvas animates: Update moves the balls, Paint draws every frame."
   defaultTarget: bouncing-shapes
+  icon: paint-brush
   app:
     entries:
       - id: bouncing-shapes

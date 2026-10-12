@@ -19,6 +19,30 @@ export interface CategorizedApp {
   readonly category: string;
   readonly icon: string | undefined;
   readonly formerLabels: string[] | undefined;
+  /** Native virtual file payload, when a provider supplies it. */
+  readonly manifest?: object;
+}
+
+/** Visible home for an app entry. Unknown categories live at /Apps. */
+const CATEGORY_FOLDERS: Readonly<Record<string, string>> = {
+  app: "/Apps",
+  accessories: "/Apps/Accessories",
+  reference: "/Apps/Reference",
+  personal: "/Apps/Personal",
+  system: "/Apps/System",
+  game: "/Apps/Games",
+  "game-beta": "/Apps/Games/Beta",
+  legacy: "/Apps/Legacy",
+  service: "/System/Apps",
+  internet: "/Apps/Internet",
+  media: "/Apps/Media",
+  studio: "/Apps/Studio",
+  desk: "/Apps/Work",
+  setting: "/System/Settings",
+};
+
+export function appFolder(category: string): string {
+  return CATEGORY_FOLDERS[category] ?? "/Apps";
 }
 
 export function appsInCategory(

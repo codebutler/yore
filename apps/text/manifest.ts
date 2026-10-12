@@ -8,6 +8,7 @@ export const manifest = {
   help: "apps/text/help.md",
   keywords: ["editor", "text", "txt", "notepad", "plain text", "code", "edit"],
   opens: ["txt"],
+  secondaryOpens: ["wrap"],
   // Default opener for plain-text `file` records. `opens` only matches the
   // 'txt' *type code*; files written outside the New flow (terminal
   // redirection, drag-in, etc.) land as generic `type: "file"` and route by

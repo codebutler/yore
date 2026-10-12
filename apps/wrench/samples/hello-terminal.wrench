@@ -3,6 +3,7 @@ project:
   name: Hello (Terminal)
   description: Greet a person in the terminal that launched this app.
   defaultTarget: hello-terminal
+  icon: script
   app:
     entries:
       - id: hello-terminal

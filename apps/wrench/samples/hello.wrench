@@ -1,8 +1,9 @@
 version: 11
 project:
   name: Hello
-  description: ""
+  description: Type a name, click the button, get a greeting and an alert.
   defaultTarget: hello
+  icon: message
   app:
     entries:
       - id: hello

@@ -6,7 +6,6 @@ import type {
   AppCatalogVerbMetadata,
   AppFactoryContext,
   AppInstance,
-  AppContextItem,
   AppManifest,
   AppModule,
   AppProcessScope,
@@ -49,6 +48,8 @@ export interface AppRuntimeDevelopmentHost {
 
 export interface AppRuntimeOptions {
   readonly catalog: Readonly<Record<string, AppManifest>>;
+  /** Desktop boot registers native entries after their virtual files exist. */
+  readonly deferCatalogRegistration?: boolean;
   readonly events: AppRuntimeEvents;
   readonly scheduling: AppRuntimeScheduling;
   readonly windows: TransitionalWindowPolicy;
@@ -85,13 +86,14 @@ export class AppRuntimeDuplicateOwnershipError extends Error {
 
 export function createAppRuntime({
   catalog,
+  deferCatalogRegistration = false,
   events,
   scheduling,
   windows: windowPolicy,
   createFactoryContext,
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
-  const APPS: Record<string, AppManifest> = { ...catalog };
+  const APPS: Record<string, AppManifest> = deferCatalogRegistration ? {} : { ...catalog };
 
   const projectVerbs = (
     verbs: AppManifest["verbs"],
@@ -228,34 +230,13 @@ export function createAppRuntime({
   // at call time. Callers own VFS invalidation (the registry doesn't know
   // which listing paths an entry surfaces under) and must killApp(id)
   // before unregistering a running app.
-  function registerDynamicApp(
-    id: string,
-    manifest: {
-      label: string;
-      kind: string;
-      category: string;
-      icon: string;
-      fileIcon: string;
-      description: string;
-      module: () => Promise<{
-        create: () =>
-          | {
-              show: () => Promise<void>;
-              hide: () => void;
-              isVisible: () => boolean;
-              openFile(entry: unknown): Promise<void>;
-              openUrl?(url: string | URL, params?: unknown): unknown;
-              onQuit: () => void;
-            }
-          // A visual kind (wallpaper or saver): started and stopped.
-          | { start: () => void; stop: () => void; isActive: () => boolean };
-      }>;
-      contextItems?: () => readonly AppContextItem[];
-    } & Pick<
-      AppManifest,
-      "scheme" | "opens" | "openExts" | "creates" | "packages" | "verbs" | "events" | "scripting"
-    >,
-  ) {
+  function registerProvidedApp(id: string, manifest: AppManifest) {
+    if (!id || !manifest) throw new Error("registerProvidedApp: id and manifest required");
+    if (APPS[id]) throw new Error("registerProvidedApp: app id already registered: " + id);
+    APPS[id] = { ...manifest };
+    notifyProcessesChanged();
+  }
+  function registerDynamicApp(id: string, manifest: AppManifest) {
     if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
     if (APPS[id] && !APPS[id]._dynamic) {
       throw new Error("registerDynamicApp: id collides with a static app: " + id);
@@ -1626,6 +1607,12 @@ export function createAppRuntime({
   function appsByCategory(category: string) {
     return appsInCategory(APPS, category);
   }
+  function nativeAppsByCategory(category: string) {
+    return appsInCategory(catalog, category).map((row) => ({
+      ...row,
+      manifest: catalog[row.id],
+    }));
+  }
 
   // Disc packages (issue #288) an app declares via its `packages` manifest
   // field, normalized to { id, optional }. A bare string is a required
@@ -1682,7 +1669,7 @@ export function createAppRuntime({
     const cat = entry.category || entry.kind;
     const base = CATEGORY_PATHS[cat];
     if (!base) return null; // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
-    return base + entry.label + ".app";
+    return entry.installedPath ?? base + entry.label + ".app";
   }
 
   // Flat list of every `creates` entry across the registry, paired with
@@ -1821,6 +1808,7 @@ export function createAppRuntime({
   return {
     APPS,
     registerDynamicApp,
+    registerProvidedApp,
     unregisterDynamicApp,
     captureProcessScope,
     getProc,
@@ -1848,6 +1836,7 @@ export function createAppRuntime({
     eligibleSaverIds,
     appsByKind,
     appsByCategory,
+    nativeAppsByCategory,
     appPackages,
     ownerOfPackage,
     appPath,

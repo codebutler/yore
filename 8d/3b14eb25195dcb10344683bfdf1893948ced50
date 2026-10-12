@@ -1,0 +1,25 @@
+sdk/platform/renderer/dom/boot-curtain.ts
+  s_6282aae44079c8::t_1e1e58e036475c 3-4,57-60
+sdk/platform/renderer/dom/styles/boot-session.css
+  s_6282aae44079c8::t_1e1e58e036475c 52,68-76,80-83
+docs/boot-flow.md
+  s_6282aae44079c8::t_9f4b995856a1f2 13-15
+sdk/platform/renderer/dom/boot-progress.js
+  s_6282aae44079c8::t_1e1e58e036475c 1-65,74,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d3b14eb25195dcb10344683bfdf1893948ced50",
+  "prompts": {},
+  "sessions": {
+    "s_6282aae44079c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13034-5d98-76a3-b53a-e00ab40bc763",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

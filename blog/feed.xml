@@ -124,6 +124,24 @@
     <content type="text/markdown" src="2026-10-11-cards-without-a-card-host.md"/>
   </entry>
   <entry>
+    <title>The Page input trapped inside a canvas</title>
+    <id>2026-10-11-page-pointer-typing</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-page-pointer-typing.md"/>
+    <published>2026-10-11T22:15:06Z</published>
+    <updated>2026-10-11T22:15:06Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="page"/>
+    <category term="safari"/>
+    <category term="chrome"/>
+    <category term="rich-text"/>
+    <category term="canvas"/>
+    <category term="debugging"/>
+    <summary>Typing during a Page pointer gesture could turn a normal document update into an editor error. A separate CanvasDrawElement browser repro revealed why Page could then stop accepting characters.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1622" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12cf5-7afc-7db1-8980-4caf092bcf3e" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-page-pointer-typing.md"/>
+  </entry>
+  <entry>
     <title>Spin gives preview a desk of its own</title>
     <id>2026-10-11-spin-editor-layout</id>
     <link rel="alternate" type="text/markdown" href="2026-10-11-spin-editor-layout.md"/>

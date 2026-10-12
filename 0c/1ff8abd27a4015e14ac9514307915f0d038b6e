@@ -1,0 +1,19 @@
+blog/2026-10-12-when-the-form-had-no-app.md
+  s_6e14a536df9991::t_5dc59232594ba4 71-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c1ff8abd27a4015e14ac9514307915f0d038b6e",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

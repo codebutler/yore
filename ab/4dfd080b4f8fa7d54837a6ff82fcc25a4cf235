@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_1687749f0c322c::t_a3968c8bf0c9ad 146-163
+blog/2026-10-11-page-pointer-typing.md
+  s_1687749f0c322c::t_6e6b26a8b4138a 85-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab4dfd080b4f8fa7d54837a6ff82fcc25a4cf235",
+  "prompts": {},
+  "sessions": {
+    "s_1687749f0c322c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12cf5-7afc-7db1-8980-4caf092bcf3e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-10-11-page-pointer-typing.md
+  s_1687749f0c322c::t_0b93bf96734cb8 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93d2b41e1b26c5086a157db7c70e2bbee0e07bb2",
+  "prompts": {},
+  "sessions": {
+    "s_1687749f0c322c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12cf5-7afc-7db1-8980-4caf092bcf3e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

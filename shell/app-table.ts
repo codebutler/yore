@@ -102,7 +102,7 @@ import {
   wallpaperManifest as wallsManifest,
   appManifest as wallsAppManifest,
 } from "../apps/walls/manifest.ts";
-import { appManifest as asteroidsAppManifest } from "../apps/asteroids/manifest.ts";
+import { manifest as asteroidsAppManifest } from "../apps/asteroids/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "../apps/matrix/manifest.ts";
@@ -167,7 +167,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "settings-sync": settingsSyncManifest,
   filer: filerManifest,
   archiver: archiverManifest,
-  reversi: reversiManifest,
+  reversi: builtInApp("reversi", reversiManifest),
   retro: retroManifest,
 
   // Games-as-wallpapers — interactive desktop toys. Same launch semantics
@@ -175,23 +175,23 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   // windowed twin below ('<name>-app') that
   // runs the same game logic inside a yore-window.
   serpent: builtInApp("serpent", serpentManifest),
-  arkanoid: arkanoidManifest,
-  chomp: chompManifest,
-  invaders: invadersManifest,
-  mines: minesManifest,
-  walls: wallsManifest,
+  arkanoid: builtInApp("arkanoid", arkanoidManifest),
+  chomp: builtInApp("chomp", chompManifest),
+  invaders: builtInApp("invaders", invadersManifest),
+  mines: builtInApp("mines", minesManifest),
+  walls: builtInApp("walls", wallsManifest),
 
-  // Toys-as-apps — same game logic, windowed. Most use category:'game-beta'
-  // in /Apps/Games/Beta; Serpent's hidden entry is available through serpent:.
+  // The same editable projects run in windows. Serpent's hidden entry is
+  // available through serpent:.
   "serpent-app": builtInApp("serpent-app", serpentAppManifest),
-  "arkanoid-app": arkanoidAppManifest,
-  "chomp-app": chompAppManifest,
-  "invaders-app": invadersAppManifest,
-  "mines-app": minesAppManifest,
-  "walls-app": wallsAppManifest,
-  "asteroids-app": asteroidsAppManifest,
+  "arkanoid-app": builtInApp("arkanoid-app", arkanoidAppManifest),
+  "chomp-app": builtInApp("chomp-app", chompAppManifest),
+  "invaders-app": builtInApp("invaders-app", invadersAppManifest),
+  "mines-app": builtInApp("mines-app", minesAppManifest),
+  "walls-app": builtInApp("walls-app", wallsAppManifest),
+  "asteroids-app": builtInApp("asteroids-app", asteroidsAppManifest),
 
-  pinball: pinballManifest,
+  pinball: builtInApp("pinball", pinballManifest),
   classicube: classicubeManifest,
   doom: doomManifest,
   // wine before dosbox: both could claim .exe — wine takes it by registration

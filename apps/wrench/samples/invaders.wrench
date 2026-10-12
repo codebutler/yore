@@ -1,0 +1,403 @@
+version: 11
+project:
+  name: Invaders
+  description: Defend the desktop or playfield from a marching alien fleet.
+  defaultTarget: invaders-app
+  icon: px-alien
+  app:
+    scheme: invaders
+    entries:
+      - id: invaders
+        label: Invaders
+        kind: wallpaper
+        category: wallpaper
+        startup: f_desktop
+      - id: invaders-app
+        label: Invaders
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_desktop
+    form:
+      name: InvadersDesktop
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_desktopboard
+        type: Canvas
+        name: desktopBoard
+        x: 0
+        y: 0
+        width: 640
+        height: 480
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+      import "system/program" for Program
+      import "system/screen" for Screen, ScreenPointerEvent
+
+      class InvadersDesktop is Form {
+        _game as InvadersGame
+        formLoad(e as Any) {
+          _game = InvadersGame.new(true)
+          desktopBoard.animate = true
+          Screen.onPointer {|pointer as ScreenPointerEvent|
+            if (pointer.phase == "move") _game.moveShip(pointer.x)
+            if (pointer.phase == "down" && pointer.button == "left" && !pointer.overChrome) {
+              _game.fire("left")
+            }
+          }
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "Escape") Program.end()
+
+        }
+        boardMouseDown(e as Any) { _game.fire(e.button) }
+        boardMouseMove(e as Any) { _game.moveShip(e.x) }
+        boardUpdate(e as CanvasUpdateEvent) { _game.step(e.elapsed.min(0.033)) }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+  - id: f_window
+    form:
+      name: InvadersWindow
+      text: Invaders
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_fire
+        type: Button
+        name: fireButton
+        x: 104
+        y: 4
+        width: 70
+        height: 26
+        tabIndex: 1
+        handlers:
+          Click: fireClick
+        props:
+          text: Fire
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 184
+        y: 9
+        width: 180
+        height: 20
+        tabIndex: 2
+        props:
+          text: "Score 0 · Lives 3"
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 3
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class InvadersWindow is Form {
+        _game as InvadersGame
+        formLoad(e as Any) {
+          _game = InvadersGame.new(false)
+          board.animate = true
+        }
+        sync_() {
+          scoreText.text = "Score %(_game.score) · Lives %(_game.lives)"
+
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        fireClick(e as Any) {
+          _game.fire("left")
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == " ") {
+            _game.fire("left")
+            sync_()
+          }
+        }
+        boardMouseDown(e as Any) {
+          _game.fire(e.button)
+          sync_()
+        }
+        boardMouseMove(e as Any) { _game.moveShip(e.x) }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.033))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_invaders
+    name: InvadersGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "system/screen" for Screen
+      import "random" for Random
+
+      class InvadersGame {
+        _desktop as Bool
+        _random as Random
+        _width as Num
+        _height as Num
+        _ship as Num
+        _lives as Num
+        _score as Num
+        _phase as String
+        _time as Num
+        _lastBomb as Num
+        _aliens as Any
+        _bullets as Any
+        _bombs as Any
+        _explosions as Any
+
+        construct new(desktop as Bool) {
+          _desktop = desktop
+          _random = Random.new()
+          _width = 0
+          _height = 0
+          _phase = "play"
+          _score = 0
+          _lives = 3
+          _time = 0
+          _lastBomb = 0
+          _aliens = []
+          _bullets = []
+          _bombs = []
+          _explosions = []
+        }
+        score { _score }
+        lives { _lives }
+        phase { _phase }
+        resize(width as Num, height as Num) {
+          if (_width == width && _height == height) return
+          _width = width
+          _height = height
+          reset()
+        }
+        obstacles_() {
+          if (!_desktop) return []
+          return Screen.obstacles().where {|r as Any| r.kind == "window" }
+        }
+        overlaps_(x as Num, y as Num, w as Num, h as Num, rect as Any) {
+          return x < rect.left + rect.width && x + w > rect.left &&
+            y < rect.top + rect.height && y + h > rect.top
+        }
+        blocked_(x as Num, y as Num, w as Num, h as Num, obstacles as Any) {
+          for (rect in obstacles) {
+            if (overlaps_(x, y, w, h, rect)) return true
+          }
+          return false
+        }
+        reset() {
+          _score = 0
+          _lives = 3
+          _phase = "play"
+          _time = 0
+          _lastBomb = 0
+          _ship = (_width - 36) / 2
+          _bullets = []
+          _bombs = []
+          _explosions = []
+          _aliens = []
+          var obstacles = obstacles_()
+          for (i in 0...24) {
+            var x = 32
+            var y = 60
+            for (attempt in 0...40) {
+              x = 32 + _random.float() * (_width - 96).max(1)
+              y = 60 + _random.float() * (_height - 60 - 60 - 140 - 32).max(1)
+              if (!blocked_(x, y, 32, 32, obstacles)) break
+            }
+            _aliens.add({"x": x, "y": y, "alive": true,
+              "type": _random.float() < 0.25 ? 0 : 1,
+              "dx": _random.float() < 0.5 ? -1 : 1,
+              "step": _random.float() * 0.8, "frame": _random.int(2)})
+          }
+        }
+        moveShip(x as Num) { _ship = (x - 18).clamp(0, (_width - 36).max(0)) }
+        fire(button as String) {
+          if (button != "left") return
+          if (_phase != "play") {
+            reset()
+            return
+          }
+          if (!_bullets.isEmpty) return
+          _bullets.add({"x": _ship + 17, "y": _height - 72})
+        }
+        step(dt as Num) {
+          if (_phase != "play" || _width <= 0) return
+          _time = _time + dt
+          var obstacles = obstacles_()
+          var alive = _aliens.where {|alien as Any| alien["alive"] }.toList
+          var interval = 0.08 + 0.62 * alive.count / 24
+          for (alien in alive) {
+            if (_time - alien["step"] < interval) continue
+            alien["step"] = _time
+            var x = alien["x"] + alien["dx"] * 10
+            if (x < 4 || x + 32 > _width - 4 || blocked_(x, alien["y"], 32, 32, obstacles)) {
+              alien["dx"] = -alien["dx"]
+              var drop = 26
+              for (safety in 0...12) {
+                if (!blocked_(alien["x"], alien["y"] + drop, 32, 32, obstacles)) break
+                drop = drop + 26
+              }
+              alien["y"] = alien["y"] + drop
+            } else {
+              alien["x"] = x
+            }
+            alien["frame"] = (alien["frame"] + 1) % 2
+            if (alien["y"] + 32 >= _height - 60) _phase = "gameover"
+          }
+          if (_phase != "play") return
+          if (!alive.isEmpty && _bombs.count < 3 && _time - _lastBomb >= 0.9) {
+            _lastBomb = _time
+            var alien = alive[_random.int(alive.count)]
+            _bombs.add({"x": alien["x"] + 15, "y": alien["y"] + 32})
+          }
+          var i = _bullets.count - 1
+          while (i >= 0) {
+            var bullet = _bullets[i]
+            bullet["y"] = bullet["y"] - 540 * dt
+            var remove = bullet["y"] < -12 || blocked_(bullet["x"], bullet["y"], 2, 12, obstacles)
+            if (!remove) {
+              for (alien in _aliens) {
+                if (!alien["alive"]) continue
+                if (bullet["x"] < alien["x"] + 32 && bullet["x"] + 2 > alien["x"] &&
+                    bullet["y"] < alien["y"] + 32 && bullet["y"] + 12 > alien["y"]) {
+                  alien["alive"] = false
+                  _score = _score + (alien["type"] == 0 ? 30 : 10)
+                  _explosions.add({"x": alien["x"] + 16, "y": alien["y"] + 16, "age": 0})
+                  remove = true
+                  break
+                }
+              }
+            }
+            if (remove) _bullets.removeAt(i)
+            i = i - 1
+          }
+          i = _bombs.count - 1
+          while (i >= 0) {
+            var bomb = _bombs[i]
+            bomb["y"] = bomb["y"] + 260 * dt
+            var remove = bomb["y"] > _height || blocked_(bomb["x"], bomb["y"], 3, 12, obstacles)
+            if (!remove && bomb["x"] < _ship + 36 && bomb["x"] + 3 > _ship &&
+                bomb["y"] < _height - 40 && bomb["y"] + 12 > _height - 60) {
+              _lives = _lives - 1
+              _explosions.add({"x": _ship + 18, "y": _height - 50, "age": 0})
+              if (_lives <= 0) _phase = "gameover"
+              remove = true
+            }
+            if (remove) _bombs.removeAt(i)
+            i = i - 1
+          }
+          i = _explosions.count - 1
+          while (i >= 0) {
+            _explosions[i]["age"] = _explosions[i]["age"] + dt
+            if (_explosions[i]["age"] >= 0.36) _explosions.removeAt(i)
+            i = i - 1
+          }
+          if (!_aliens.any {|alien as Any| alien["alive"] }) _phase = "won"
+        }
+        sprite_(p as Painter, rows as List(of String), x as Num, y as Num, scale as Num, ink as Paint) {
+          for (row in 0...rows.count) {
+            for (col in 0...rows[row].count) {
+              if (rows[row][col] == "X") p.drawRect(x + col * scale, y + row * scale, scale, scale, ink)
+            }
+          }
+        }
+        paint(p as Painter) {
+          if (_desktop) { p.clear() } else { p.clear(Color.window) }
+          var ink = Paint.new().color(Color.adaptive("#143278", "#dcf0ff"))
+          var dim = Paint.new().color(Color.adaptive("#143278", "#dcf0ff")).alpha(0.55)
+          var typeA = ["..XXXX..", ".XXXXXX.", "XXX.XXXX", "XXXXXXXX", "..X..X..", ".X.XX.X.", "X.X..X.X", ".X....X."]
+          var typeA1 = ["..XXXX..", ".XXXXXX.", "XXX.XXXX", "XXXXXXXX", "..X..X..", ".XX..XX.", "X.XXXX.X", ".X....X."]
+          var typeB = ["...XX...", "..XXXX..", ".XXXXXX.", "XX.XX.XX", "XXXXXXXX", ".X.XX.X.", "X.X..X.X", ".X....X."]
+          var typeB1 = ["...XX...", "..XXXX..", ".XXXXXX.", "XX.XX.XX", "XXXXXXXX", ".XX..XX.", "X..XX..X", "X.X..X.X"]
+          var ship = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"]
+          for (alien in _aliens) {
+            if (!alien["alive"]) continue
+            var rows = alien["type"] == 0 ? (alien["frame"] == 0 ? typeA : typeA1) :
+              (alien["frame"] == 0 ? typeB : typeB1)
+            sprite_(p, rows, alien["x"], alien["y"], 4, ink)
+          }
+          if (_phase != "gameover") sprite_(p, ship, _ship, _height - 60, 4, ink)
+          for (bullet in _bullets) p.drawRect(bullet["x"], bullet["y"], 2, 12, ink)
+          for (bomb in _bombs) p.drawRect(bomb["x"], bomb["y"], 3, 12, ink)
+          for (burst in _explosions) {
+            var age = burst["age"] / 0.36
+            for (point in 0...6) {
+              var angle = point * Num.pi / 3
+              var radius = 4 + age * 22
+              p.drawRect(burst["x"] + angle.cos * radius, burst["y"] + angle.sin * radius,
+                3, 3, dim)
+            }
+          }
+          if (_desktop) {
+            p.drawRect(20, 20, 280, 36, Paint.new().color(Color.adaptive("#ffffff", "#142139")).alpha(0.9))
+            p.drawText("INVADERS · SCORE %(_score)", 32, 44, ink, Font.new("", 20))
+            for (life in 0..._lives) sprite_(p, ship, _width - 36 - life * 26, 28, 2, dim)
+          }
+          if (_phase != "play") {
+            p.drawRect(0, 0, _width, _height, Paint.new().color(Color.adaptive("#ffffff", "#000000")).alpha(0.55))
+            var caption = _phase == "won" ? "EARTH SAVED" : "GAME OVER"
+            var font = Font.new("", 64)
+            p.drawText(caption, (_width - p.measureText(caption, font)) / 2, _height / 2, ink, font)
+            p.drawText("Score: %(_score) · Click to restart", _width / 2 - 120, _height / 2 + 42, ink, Font.new("", 22))
+          }
+        }
+      }

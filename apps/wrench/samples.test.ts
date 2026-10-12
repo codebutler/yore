@@ -137,11 +137,14 @@ test("every sample parses, and its prelude and code compile", async () => {
     "20q.wrench",
     "address-book.wrench",
     "analog-clock.wrench",
+    "arkanoid.wrench",
+    "asteroids.wrench",
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
     "card-table-library.wrench",
     "chat-room.wrench",
+    "chomp.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
     "desk-setup.wrench",
@@ -154,13 +157,17 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hearts.wrench",
     "hello-terminal.wrench",
     "hello.wrench",
+    "invaders.wrench",
     "ledger.wrench",
     "life.wrench",
+    "mines.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
     "notes.wrench",
     "oscilloscope.wrench",
+    "pinball.wrench",
     "reaction-test.wrench",
+    "reversi.wrench",
     "review-controls.wrench",
     "serpent.wrench",
     "shelf.wrench",
@@ -174,6 +181,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "telnet.wrench",
     "tetris.wrench",
     "tic-tac-toe.wrench",
+    "walls.wrench",
     "warp.wrench",
   ]);
   // The gallery lists exactly the committed samples.
@@ -221,6 +229,26 @@ test("every example exposes its launch mode in Run Targets", async () => {
         target.startup === "Main.run()" || project.forms.some((form) => form.id === target.startup),
       ).toBe(true);
     }
+  }
+});
+
+test("converted games start in their window target by default", () => {
+  for (const [file, targetId] of [
+    ["arkanoid.wrench", "arkanoid-app"],
+    ["asteroids.wrench", "asteroids-app"],
+    ["chomp.wrench", "chomp-app"],
+    ["invaders.wrench", "invaders-app"],
+    ["mines.wrench", "mines-app"],
+    ["pinball.wrench", "pinball"],
+    ["reversi.wrench", "reversi"],
+    ["walls.wrench", "walls-app"],
+  ]) {
+    const project = loadProject(file);
+    expect(project.project.defaultTarget).toBe(targetId);
+    expect(project.project.app.kind).toBe("app");
+    expect(project.project.startup).toBe(
+      project.project.app.entries.find((entry) => entry.id === targetId)?.startup,
+    );
   }
 });
 
@@ -1268,6 +1296,221 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
     expect(await sample.fire("c_star2~c_inner~c_pair", "Click")).toBe(0);
     expect(sample.controlOf("u_rating~c_inner~c_pair", "score")).toBe("2 / 5");
     expect(sample.controlOf("u_rating~c_rating1", "score")).toBe("0 / 5");
+    sample.vm.dispose();
+  });
+});
+
+describe("Reversi", () => {
+  test("opens with four discs, accepts a legal move, lets White reply, and resets", async () => {
+    const sample = await run(loadProject("reversi.wrench"));
+    expect(sample.get("scoreText", "text")).toBe("Black 2    White 2");
+    expect(sample.get("statusText", "text")).toBe("Black to move");
+    // D3 flips D4. An occupied or non-flipping square is ignored.
+    await sample.fire("board", "MouseDown", { x: 4, y: 4, button: "left" });
+    expect(sample.get("scoreText", "text")).toBe("Black 2    White 2");
+    await sample.fire("board", "MouseDown", { x: 3 * 40.5 + 20, y: 2 * 40.5 + 20, button: "left" });
+    expect(sample.get("scoreText", "text")).toBe("Black 4    White 1");
+    expect(sample.get("statusText", "text")).toBe("White thinking...");
+    const reply = sample.timers().find((timer) => timer.ms === 350);
+    expect(reply).toBeDefined();
+    await sample.tick(reply!.id);
+    expect(sample.get("statusText", "text")).toBe("Black to move");
+    expect(sample.get("scoreText", "text")).not.toBe("Black 4    White 1");
+    await sample.fire("newButton", "Click");
+    expect(sample.get("scoreText", "text")).toBe("Black 2    White 2");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Mines", () => {
+  test("desktop and window share a first-click-safe field and flag controls", async () => {
+    const project = loadProject("mines.wrench");
+    expect(project.project.app.entries.map((entry) => [entry.id, entry.kind])).toEqual([
+      ["mines", "wallpaper"],
+      ["mines-app", "app"],
+    ]);
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
+    await desktop.paint("desktopBoard", { width: 640, height: 480 });
+    await desktop.fire("desktopBoard", "MouseDown", { x: 300, y: 200, button: "left" });
+    expect(desktop.vm.errors()).toEqual([]);
+    desktop.vm.dispose();
+
+    const windowed = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    await windowed.paint("board", { width: 640, height: 420 });
+    await windowed.fire("board", "MouseDown", { x: 100, y: 100, button: "left" });
+    expect(String(windowed.get("counter", "text"))).toContain("playing");
+    await windowed.fire("newButton", "Click");
+    expect(String(windowed.get("counter", "text"))).toContain("fresh");
+    expect(windowed.vm.errors()).toEqual([]);
+    windowed.vm.dispose();
+  });
+});
+
+describe("Arkanoid", () => {
+  test("both launch targets paint, launch, move the paddle, and pause", async () => {
+    const project = loadProject("arkanoid.wrench");
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
+    await desktop.paint("desktopBoard", { width: 640, height: 480 });
+    await desktop.fire("desktopBoard", "MouseMove", { x: 320, y: 300 });
+    await desktop.fire("desktopBoard", "MouseDown", { x: 320, y: 300, button: "left" });
+    await desktop.frame("desktopBoard", 0.016, { width: 640, height: 480 });
+    expect(desktop.vm.errors()).toEqual([]);
+    desktop.vm.dispose();
+
+    const windowed = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    const painted = await windowed.paint("board", { width: 640, height: 420 });
+    expect(painted.filter((command) => command.op === "drawRect").length).toBeGreaterThan(40);
+    await windowed.fire("board", "MouseDown", { x: 320, y: 300, button: "left" });
+    await windowed.frame("board", 0.016, { width: 640, height: 420 });
+    await windowed.fire("pauseButton", "Click");
+    expect(windowed.get("pauseButton", "text")).toBe("Resume");
+    expect(windowed.vm.errors()).toEqual([]);
+    windowed.vm.dispose();
+  });
+});
+
+describe("Invaders", () => {
+  test("paints the fleet, fires one shot, and updates on both targets", async () => {
+    const project = loadProject("invaders.wrench");
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
+    const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
+    expect(picture.filter((command) => command.op === "drawRect").length).toBeGreaterThan(100);
+    await desktop.fire("desktopBoard", "MouseMove", { x: 320, y: 300 });
+    await desktop.fire("desktopBoard", "MouseDown", { x: 320, y: 300, button: "left" });
+    await desktop.frame("desktopBoard", 0.016, { width: 640, height: 480 });
+    // The first bomb is spawned after 0.9 s; that path selects an alien.
+    for (let i = 0; i < 30; i++)
+      await desktop.frame("desktopBoard", 0.033, { width: 640, height: 480 });
+    expect(desktop.vm.errors()).toEqual([]);
+    desktop.vm.dispose();
+
+    const windowed = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    await windowed.paint("board", { width: 640, height: 420 });
+    await windowed.fire("fireButton", "Click");
+    await windowed.frame("board", 0.016, { width: 640, height: 420 });
+    expect(windowed.get("scoreText", "text")).toBe("Score 0 · Lives 3");
+    expect(windowed.vm.errors()).toEqual([]);
+    windowed.vm.dispose();
+  });
+});
+
+describe("Chomp", () => {
+  test("both targets paint pellets and ghosts; movement, pause, and restart run", async () => {
+    const project = loadProject("chomp.wrench");
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
+    const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
+    expect(picture.filter((command) => command.op === "drawCircle").length).toBe(3);
+    await desktop.fire("Form", "KeyDown", { key: "ArrowRight" });
+    await desktop.frame("desktopBoard", 0.016, { width: 640, height: 480 });
+    await desktop.fire("Form", "KeyDown", { key: " " });
+    expect(desktop.vm.errors()).toEqual([]);
+    desktop.vm.dispose();
+
+    const windowed = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    await windowed.paint("board", { width: 640, height: 420 });
+    await windowed.fire("pauseButton", "Click");
+    expect(windowed.get("pauseButton", "text")).toBe("Resume");
+    await windowed.fire("newButton", "Click");
+    expect(windowed.get("pauseButton", "text")).toBe("Pause");
+    expect(windowed.vm.errors()).toEqual([]);
+    windowed.vm.dispose();
+  });
+});
+
+describe("Walls", () => {
+  test("both targets spawn balls, switch direction, and grow a wall", async () => {
+    const project = loadProject("walls.wrench");
+    const desktop = await run({
+      ...project,
+      project: { ...project.project, startup: "f_desktop" },
+    });
+    const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
+    expect(picture.filter((command) => command.op === "drawCircle")).toHaveLength(2);
+    await desktop.fire("Form", "KeyDown", { key: " " });
+    await desktop.fire("desktopBoard", "MouseDown", { x: 300, y: 240, button: "left" });
+    await desktop.frame("desktopBoard", 0.016, { width: 640, height: 480 });
+    expect(desktop.vm.errors()).toEqual([]);
+    desktop.vm.dispose();
+
+    const windowed = await run({
+      ...project,
+      project: { ...project.project, startup: "f_window" },
+    });
+    await windowed.paint("board", { width: 640, height: 420 });
+    await windowed.fire("directionButton", "Click");
+    expect(windowed.get("directionButton", "text")).toBe("Horizontal");
+    await windowed.fire("board", "MouseDown", { x: 300, y: 240, button: "left" });
+    await windowed.frame("board", 0.016, { width: 640, height: 420 });
+    expect(windowed.vm.errors()).toEqual([]);
+    windowed.vm.dispose();
+  });
+});
+
+describe("Asteroids", () => {
+  test("starts with four rocks; thrust, fire, hyperspace, pause, and reset run", async () => {
+    const sample = await run(loadProject("asteroids.wrench"));
+    const picture = await sample.paint("board", { width: 640, height: 420 });
+    expect(picture.filter((command) => command.op === "drawLine").length).toBeGreaterThan(30);
+    await sample.fire("Form", "KeyDown", { key: "ArrowUp" });
+    await sample.fire("Form", "KeyDown", { key: " " });
+    await sample.frame("board", 0.016, { width: 640, height: 420 });
+    await sample.fire("Form", "KeyUp", { key: "ArrowUp" });
+    await sample.fire("Form", "KeyDown", { key: "Shift" });
+    // Hyperspace intentionally has a 10% chance to kill the ship. Start a
+    // fresh game before asserting pause so either outcome tests the same path.
+    expect(sample.vm.errors()).toEqual([]);
+    await sample.fire("newButton", "Click");
+    await sample.fire("pauseButton", "Click");
+    expect(sample.get("pauseButton", "text")).toBe("Resume");
+    await sample.fire("newButton", "Click");
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0   LIVES 3   LEVEL 1");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Pinball", () => {
+  test("charges and launches a ball, moves both flippers, and starts a new game", async () => {
+    const sample = await run(loadProject("pinball.wrench"));
+    const table = await sample.paint("board", { width: 360, height: 600 });
+    expect(table.filter((command) => command.op === "drawLine").length).toBeGreaterThan(8);
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0    BALL 1 / 3");
+    await sample.fire("Form", "KeyDown", { key: " " });
+    await sample.frame("board", 0.3, { width: 360, height: 600 });
+    await sample.fire("Form", "KeyUp", { key: " " });
+    await sample.fire("Form", "KeyDown", { key: "ArrowLeft" });
+    await sample.fire("Form", "KeyDown", { key: "ArrowRight" });
+    await sample.frame("board", 0.016, { width: 360, height: 600 });
+    await sample.fire("Form", "KeyUp", { key: "ArrowLeft" });
+    await sample.fire("Form", "KeyUp", { key: "ArrowRight" });
+    await sample.fire("newButton", "Click");
+    expect(sample.get("scoreText", "text")).toBe("SCORE 0    BALL 1 / 3");
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

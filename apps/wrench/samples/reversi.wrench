@@ -1,0 +1,250 @@
+version: 11
+project:
+  name: Reversi
+  description: Flip discs against a corner-seeking computer player.
+  defaultTarget: reversi
+  icon: px-target
+  app:
+    entries:
+      - id: reversi
+        label: Reversi
+        kind: app
+        category: game
+        startup: f_game
+forms:
+  - id: f_game
+    form:
+      name: Reversi
+      width: 352
+      height: 402
+      resizable: false
+      maximizable: false
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 260
+        y: 8
+        width: 84
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 8
+        y: 12
+        width: 130
+        height: 22
+        tabIndex: 1
+        props:
+          text: Black 2    White 2
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 16
+        y: 46
+        width: 320
+        height: 320
+        tabIndex: 2
+        handlers:
+          MouseDown: boardMouseDown
+          Paint: boardPaint
+        props: {}
+      - id: c_status
+        type: Text
+        name: statusText
+        x: 145
+        y: 12
+        width: 110
+        height: 24
+        tabIndex: 3
+        props:
+          text: Black to move
+          textAlign: center
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint
+      import "gui/toolkit" for KeySample
+      import "std/color" for Color
+      import "std/timers" for Timers
+
+      class Reversi is Form {
+        _cells as List(of Num)
+        _turn as Num
+        _over as Bool
+        _thinking as Bool
+        _generation as Num
+
+        formLoad(e as Any) {
+          _generation = 0
+          newGame_()
+        }
+
+        newClick(e as Any) { newGame_() }
+        formKeyDown(e as KeySample) {
+          if (e.key == "n" || e.key == "N") newGame_()
+        }
+
+        newGame_() {
+          _generation = _generation + 1
+          _cells = List.filled(64, 0)
+          _cells[27] = 2
+          _cells[28] = 1
+          _cells[35] = 1
+          _cells[36] = 2
+          _turn = 1
+          _over = false
+          _thinking = false
+          update_()
+        }
+
+        other_(player as Num) { player == 1 ? 2 : 1 }
+
+        flips_(index as Num, player as Num) {
+          if (_cells[index] != 0) return []
+          var result = []
+          var row = (index / 8).floor
+          var col = index % 8
+          for (dr in -1..1) {
+            for (dc in -1..1) {
+              if (dr == 0 && dc == 0) continue
+              var line = []
+              var r = row + dr
+              var c = col + dc
+              while (r >= 0 && r < 8 && c >= 0 && c < 8 && _cells[r * 8 + c] == other_(player)) {
+                line.add(r * 8 + c)
+                r = r + dr
+                c = c + dc
+              }
+              if (!line.isEmpty && r >= 0 && r < 8 && c >= 0 && c < 8 && _cells[r * 8 + c] == player) {
+                for (square in line) result.add(square)
+              }
+            }
+          }
+          return result
+        }
+
+        moves_(player as Num) {
+          var result = []
+          for (i in 0...64) {
+            if (!flips_(i, player).isEmpty) result.add(i)
+          }
+          return result
+        }
+
+        weight_(index as Num) {
+          var r = (index / 8).floor
+          var c = index % 8
+          var edgeR = r == 0 || r == 7
+          var edgeC = c == 0 || c == 7
+          if (edgeR && edgeC) return 100
+          if ((r == 1 || r == 6) && (c == 1 || c == 6)) return -25
+          if ((edgeR && (c == 1 || c == 6)) || (edgeC && (r == 1 || r == 6))) return -10
+          if (edgeR || edgeC) return 10
+          return 1
+        }
+
+        place_(index as Num, player as Num) {
+          var flipped = flips_(index, player)
+          if (flipped.isEmpty) return false
+          _cells[index] = player
+          for (square in flipped) _cells[square] = player
+          return true
+        }
+
+        advance_() {
+          var next = other_(_turn)
+          if (!moves_(next).isEmpty) {
+            _turn = next
+          } else if (moves_(_turn).isEmpty) {
+            _over = true
+          }
+          update_()
+          if (!_over && _turn == 2) {
+            _thinking = true
+            update_()
+            var token = _generation
+            Timers.after(350) {
+              if (token == _generation) computer_()
+            }
+          }
+        }
+
+        computer_() {
+          if (_over || _turn != 2) return
+          var best = -100000
+          var choice = -1
+          for (index in moves_(2)) {
+            var flips = flips_(index, 2)
+            var value = weight_(index) + flips.count * 2
+            for (square in flips) value = value + weight_(square)
+            if (value > best) {
+              best = value
+              choice = index
+            }
+          }
+          _thinking = false
+          if (choice >= 0) place_(choice, 2)
+          advance_()
+        }
+
+        boardMouseDown(e as Any) {
+          if (e.button != "left" || _over || _thinking || _turn != 1) return
+          var size = board.width.min(board.height) / 8
+          var col = (e.x / size).floor
+          var row = (e.y / size).floor
+          if (col < 0 || col >= 8 || row < 0 || row >= 8) return
+          if (place_(row * 8 + col, 1)) advance_()
+        }
+
+        update_() {
+          var black = 0
+          var white = 0
+          for (value in _cells) {
+            if (value == 1) black = black + 1
+            if (value == 2) white = white + 1
+          }
+          scoreText.text = "Black %(black)    White %(white)"
+          if (_over) {
+            statusText.text = black > white ? "Black wins!" : (white > black ? "White wins!" : "Tie game")
+          } else {
+            statusText.text = _thinking ? "White thinking..." : (_turn == 1 ? "Black to move" : "White to move")
+          }
+          board.refresh()
+        }
+
+        boardPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#d7e8f6", "#24364e"))
+          var size = p.width.min(p.height) / 8
+          var grid = Paint.new().color(Color.adaptive("#7995ae", "#506b88")).stroke(1)
+          var green = Paint.new().color(Color.adaptive("#d7e8f6", "#24364e"))
+          var black = Paint.new().color(Color.adaptive("#233249", "#101927"))
+          var white = Paint.new().color(Color.adaptive("#ffffff", "#acd3fa"))
+          var dot = Paint.new().color(Color.adaptive("#829db6", "#728eab"))
+          for (r in 0...8) {
+            for (c in 0...8) {
+              var x = c * size
+              var y = r * size
+              var index = r * 8 + c
+              p.drawRect(x, y, size, size, green)
+              p.drawRect(x, y, size, size, grid)
+              if (_cells[index] == 1) p.drawCircle(x + size / 2, y + size / 2, size * 0.37, black)
+              if (_cells[index] == 2) p.drawCircle(x + size / 2, y + size / 2, size * 0.37, white)
+              if (_cells[index] == 0 && _turn == 1 && !_thinking && !_over && !flips_(index, 1).isEmpty) {
+                p.drawCircle(x + size / 2, y + size / 2, size * 0.1, dot)
+              }
+            }
+          }
+        }
+      }
+modules: []

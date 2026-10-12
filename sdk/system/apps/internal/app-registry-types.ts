@@ -151,6 +151,8 @@ export interface AppManifest {
   formerLabels?: string[];
   kind: string;
   category?: string;
+  /** Omit this app from the Start menu while keeping its VFS entry and launch routes. */
+  startMenu?: boolean;
   icon?: string;
   fileIcon?: string;
   description?: string;

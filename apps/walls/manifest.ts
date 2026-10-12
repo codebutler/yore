@@ -1,24 +1,25 @@
-// Walls ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'wallpaper', desktop playfield (index.js).
-//   appManifest       — kind:'app',  windowed (app.js). Claims the
-//                       short URL scheme `walls:` for the windowed
-//                       app. See sdk/system/urls.js.
-export const wallpaperManifest = {
+// The editable Wrench example is also the built-in desktop and window game.
+import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
+
+const wrench = new URL("../wrench/samples/walls.wrench", import.meta.url).href;
+
+export const wallpaperManifest: BuiltInAppManifest = {
   label: "Walls",
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-volleyball",
-  module: () => import("./index.ts"),
+  help: "apps/walls/help.md",
+  wrench,
 };
 
-export const appManifest = {
+export const appManifest: BuiltInAppManifest = {
   label: "Walls",
   kind: "app",
-  category: "game-beta",
+  category: "game",
   icon: "px-volleyball",
   description: "Pong-style paddle game.",
   keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],
   help: "apps/walls/help.md",
   scheme: "walls",
-  module: () => import("./app.ts"),
+  wrench,
 };

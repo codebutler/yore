@@ -1743,6 +1743,7 @@ export function create() {
     const snapshot = target
       ? { ...saved, project: { ...saved.project, startup: target.startup } }
       : saved;
+    const runKind = target?.kind ?? saved.project.app.kind;
     entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
@@ -1808,10 +1809,10 @@ export function create() {
         page: settings.get().page,
         ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
-        ...(target && (target.kind === "wallpaper" || target.kind === "saver")
+        ...(runKind === "wallpaper" || runKind === "saver"
           ? {
               desktop: {
-                kind: target.kind,
+                kind: runKind,
               },
             }
           : {}),

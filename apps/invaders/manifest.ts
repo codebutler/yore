@@ -1,24 +1,25 @@
-// Invaders ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'wallpaper', desktop playfield (index.js).
-//   appManifest       — kind:'app',  windowed (app.js). Claims the
-//                       short URL scheme `invaders:` for the windowed
-//                       app. See sdk/system/urls.js.
-export const wallpaperManifest = {
+// The editable Wrench example is also the built-in desktop and window game.
+import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
+
+const wrench = new URL("../wrench/samples/invaders.wrench", import.meta.url).href;
+
+export const wallpaperManifest: BuiltInAppManifest = {
   label: "Invaders",
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-alien",
-  module: () => import("./index.ts"),
+  help: "apps/invaders/help.md",
+  wrench,
 };
 
-export const appManifest = {
+export const appManifest: BuiltInAppManifest = {
   label: "Invaders",
   kind: "app",
-  category: "game-beta",
+  category: "game",
   icon: "px-alien",
   description: "Space Invaders shoot-em-up.",
   keywords: ["invaders", "space invaders", "shooter", "arcade", "aliens", "game"],
   help: "apps/invaders/help.md",
   scheme: "invaders",
-  module: () => import("./app.ts"),
+  wrench,
 };

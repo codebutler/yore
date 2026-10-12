@@ -204,7 +204,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         xattrs: {
           "/": { icon: "px-blocks" },
           "/Games": { icon: appFolderIcon("px-gamepad") },
-          "/Games/Beta": { icon: appFolderIcon("px-bug") },
+          "/Games/Beta": { icon: appFolderIcon("px-bug"), hideIfEmpty: true },
           "/Legacy": { icon: appFolderIcon("px-save") },
           "/Internet": { icon: appFolderIcon("px-cloud") },
           "/Media": { icon: appFolderIcon("px-image") },

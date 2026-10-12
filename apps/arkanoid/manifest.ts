@@ -1,24 +1,25 @@
-// Arkanoid ships as a twin pair sharing this directory:
-//   wallpaperManifest — kind:'wallpaper', desktop playfield (index.js).
-//   appManifest       — kind:'app',  windowed (app.js). Claims the
-//                       short URL scheme `arkanoid:` for the windowed
-//                       app. See sdk/system/urls.js.
-export const wallpaperManifest = {
+// The editable Wrench example is also the built-in desktop and window game.
+import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
+
+const wrench = new URL("../wrench/samples/arkanoid.wrench", import.meta.url).href;
+
+export const wallpaperManifest: BuiltInAppManifest = {
   label: "Arkanoid",
   kind: "wallpaper",
   category: "wallpaper",
   icon: "px-gamepad",
-  module: () => import("./index.ts"),
+  help: "apps/arkanoid/help.md",
+  wrench,
 };
 
-export const appManifest = {
+export const appManifest: BuiltInAppManifest = {
   label: "Arkanoid",
   kind: "app",
-  category: "game-beta",
+  category: "game",
   icon: "px-gamepad",
   description: "Arkanoid brick-breaker game.",
   keywords: ["arkanoid", "breakout", "brick", "paddle", "ball", "arcade", "game"],
   help: "apps/arkanoid/help.md",
   scheme: "arkanoid",
-  module: () => import("./app.ts"),
+  wrench,
 };

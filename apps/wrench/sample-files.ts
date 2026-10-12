@@ -1,13 +1,58 @@
 // App-owned first-boot content. The desktop calls this during default seeding
 // so its Wrench Examples folder shortcut works before Wrench itself is opened.
 import type { UiEnvironment } from "../../sdk/gui/environment.ts";
-import { appFolderIcon, list, mkdir, move, remove, stat, write } from "../../sdk/system/files.ts";
+import {
+  appFolderIcon,
+  list,
+  mkdir,
+  move,
+  patch,
+  readText,
+  remove,
+  stat,
+  write,
+} from "../../sdk/system/files.ts";
 import { SAMPLE_CATEGORIES, SAMPLES } from "./sample-catalog.ts";
 
 export const EXAMPLES_FOLDER = "/Home/Documents/Wrench/Examples";
-const SEED_KEY = "yore.wrench.examples-seed-version";
-const SEED_VERSION = "3";
+export const EXAMPLES_SEED_KEY = "yore.wrench.examples-seed-version";
+const SEED_VERSION = "5";
 const OLD_CODE_FILES = new Set(["hello-terminal.wrench", "tasks-code.wrench"]);
+const WINDOW_TARGETS: Record<string, string> = {
+  "arkanoid.wrench": "arkanoid-app",
+  "asteroids.wrench": "asteroids-app",
+  "chomp.wrench": "chomp-app",
+  "invaders.wrench": "invaders-app",
+  "mines.wrench": "mines-app",
+  "pinball.wrench": "pinball",
+  "reversi.wrench": "reversi",
+  "walls.wrench": "walls-app",
+};
+const NEW_GAME_FILES = new Set(Object.keys(WINDOW_TARGETS));
+
+/** Upgrade the preview's seeded v10 game copies in place, preserving edits. */
+async function upgradeSeededGame(path: string, source: string): Promise<void> {
+  let current: string;
+  try {
+    current = await readText(path);
+  } catch {
+    return; // A user's replacement file cannot block desktop seeding.
+  }
+  if (!current.startsWith("version: 10\n")) return;
+  const target = WINDOW_TARGETS[source];
+  if (!target) return;
+  const next = current
+    .replace(/^version: 10\n/, "version: 11\n")
+    .replace(/^  startup: [^\n]+\n/m, `  defaultTarget: ${target}\n`)
+    .replace(/^  app:\n    kind: wallpaper\n/m, "  app:\n");
+  try {
+    const { parseProject } = await import("../../sdk/wren/runtime/project-model.ts");
+    if (parseProject(next).project.defaultTarget !== target) return;
+  } catch {
+    return; // A customized project that cannot migrate stays untouched.
+  }
+  await patch(path, { body: next });
+}
 
 function version2Path(sample: (typeof SAMPLES)[number]): string {
   const folder = OLD_CODE_FILES.has(sample.file)
@@ -39,12 +84,13 @@ async function ensureFolder(path: string): Promise<void> {
 
 /** Copy every shipped project into the VFS once. Older versions used flat
  * filenames or four category folders; move their files to preserve edits.
- * Existing paths always win, and a failed read leaves the seed retryable. */
+ * Existing copies survive; v10 game copies get only the v11 metadata update.
+ * A failed asset read leaves the seed retryable. */
 export async function seedWrenchExamples(
   assets: UiEnvironment["services"]["assets"],
   storage: { read(key: string): string | null; write(key: string, value: string): void },
 ): Promise<void> {
-  const stored = storage.read(SEED_KEY);
+  const stored = storage.read(EXAMPLES_SEED_KEY);
   if (stored === SEED_VERSION) return;
   await ensureFolder(EXAMPLES_FOLDER);
   for (const category of SAMPLE_CATEGORIES)
@@ -59,7 +105,12 @@ export async function seedWrenchExamples(
       files.set(path, { source });
   }
   for (const [path, { source, previousPaths }] of files) {
-    if (await stat(path)) continue;
+    const existing = await stat(path);
+    if (existing) {
+      if (existing.type === "wrench" && NEW_GAME_FILES.has(source))
+        await upgradeSeededGame(path, source);
+      continue;
+    }
     await ensureFolder(path.slice(0, path.lastIndexOf("/")));
     let moved = false;
     for (const oldPath of previousPaths ?? []) {
@@ -69,8 +120,8 @@ export async function seedWrenchExamples(
       break;
     }
     if (moved) continue;
-    // A removed sample stays removed. Fresh profiles receive all.
-    if (stored === "1" || stored === "2") continue;
+    // Existing profiles gain the new games without restoring samples they removed.
+    if (stored !== null && !NEW_GAME_FILES.has(source)) continue;
     const body = new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`));
     await write(path, { type: "wrench", creator: "wrench", body });
   }
@@ -78,5 +129,5 @@ export async function seedWrenchExamples(
     const oldFolder = `${EXAMPLES_FOLDER}/${name}`;
     if ((await stat(oldFolder)) && (await list(oldFolder)).length === 0) await remove(oldFolder);
   }
-  storage.write(SEED_KEY, SEED_VERSION);
+  storage.write(EXAMPLES_SEED_KEY, SEED_VERSION);
 }

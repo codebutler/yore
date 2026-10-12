@@ -28,6 +28,7 @@ describe("builtInApp", () => {
       label: "Greeter",
       kind: "app",
       category: "accessories",
+      startMenu: false,
       scheme: "greeter",
       help: "test-fixtures/built-in-app/help.md",
       wrench: GREETER.wrench,

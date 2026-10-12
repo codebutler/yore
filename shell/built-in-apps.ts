@@ -58,14 +58,13 @@ export function builtInApp(id: string, manifest: BuiltInAppManifest): AppManifes
   const verbNames = Object.keys(manifest.verbs ?? {});
   return {
     ...manifest,
-    startMenu: false,
     // Lazy: the Wrench runtime loads on the app's first launch.
     module: () =>
       import("../sdk/wren/runtime/made-app.ts").then((m) =>
         m.builtInAppModule(
           id,
           kind,
-          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id), id),
+          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id), id, manifest.libraries),
         ),
       ),
     contextItems: () => [{ label: "Open in Wrench", action: () => openCopyInWrench(manifest) }],

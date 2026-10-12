@@ -8,6 +8,8 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { builtInApp, builtInAppProblems, type BuiltInAppManifest } from "./built-in-apps.ts";
 import { APP_TABLE } from "./app-table.ts";
+import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
+import { builtInProgram } from "../sdk/wren/runtime/made-app.ts";
 
 const GREETER: BuiltInAppManifest = {
   label: "Greeter",
@@ -28,7 +30,7 @@ describe("builtInApp", () => {
       label: "Greeter",
       kind: "app",
       category: "accessories",
-      startMenu: false,
+      icon: "px-mood-happy",
       scheme: "greeter",
       help: "test-fixtures/built-in-app/help.md",
       wrench: GREETER.wrench,
@@ -109,8 +111,64 @@ test("every built-in made app in the app table agrees with its project", async (
   }
 });
 
-test("Serpent remains a desktop toy without a Start menu listing", () => {
+test("Serpent keeps its desktop toy and has a windowed Games entry", () => {
   expect(APP_TABLE.serpent?.kind).toBe("wallpaper");
   expect(APP_TABLE.serpent?.category).toBe("wallpaper");
-  expect(APP_TABLE["serpent-app"]?.category).toBe("hidden");
+  expect(APP_TABLE["serpent-app"]?.category).toBe("game");
+});
+
+test("Wrench games appear in Games with their original icons; older engines live in Legacy", () => {
+  const icons = {
+    "serpent-app": "px-spiral",
+    "arkanoid-app": "px-gamepad",
+    "chomp-app": "px-ghost",
+    "invaders-app": "px-alien",
+    "mines-app": "px-bomb",
+    "walls-app": "px-volleyball",
+    "asteroids-app": "px-asteroid",
+    pinball: "px-zap",
+    reversi: "px-target",
+    "reaction-test": "px-target",
+    tetris: "px-blocks",
+    "solitaire-example": "px-spade",
+    "hearts-example": "px-heart",
+    "tic-tac-toe": "px-grid-2x2",
+    "app-20q": "px-wrench-question",
+  };
+  for (const [id, icon] of Object.entries(icons)) {
+    expect(APP_TABLE[id]?.category).toBe("game");
+    expect(APP_TABLE[id]?.icon).toBe(icon);
+    expect(APP_TABLE[id]?.startMenu).not.toBe(false);
+    expect(APP_TABLE[id]?.wrench).toBeTruthy();
+  }
+  for (const id of ["classicube", "doom", "scummvm", "tic80", "tuxracer", "wasm4"])
+    expect(APP_TABLE[id]?.category).toBe("legacy");
+});
+
+test("every Wrench game example has a Games shortcut to its committed project", () => {
+  for (const sample of SAMPLES.filter((entry) => entry.category === "games")) {
+    const row = Object.values(APP_TABLE).find(
+      (app) => app.category === "game" && app.wrench?.endsWith(`/${sample.file}`),
+    );
+    expect(row?.label).toBe(sample.title);
+    expect(row?.category).toBe("game");
+    expect(row?.startMenu).not.toBe(false);
+    expect((row as BuiltInAppManifest | undefined)?.libraries ?? {}).toEqual(
+      sample.libraries ?? {},
+    );
+  }
+});
+
+test("a built-in game carries its bundled library into the Wrench run", async () => {
+  const manifest = APP_TABLE["solitaire-example"] as BuiltInAppManifest;
+  const program = await builtInProgram(
+    manifest.wrench,
+    manifest.label,
+    "/Apps/Games",
+    "solitaire-example",
+    manifest.libraries,
+  )();
+  expect(program.libraries?.["/Home/Library/Wrench/Libraries/Card Table.wrench"]).toContain(
+    "class PlayingCards",
+  );
 });

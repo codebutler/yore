@@ -197,6 +197,8 @@ export interface BuiltInAppManifest extends Omit<
   "module" | "scripting" | "contextItems" | "wrench"
 > {
   readonly wrench: string;
+  /** Bundled Wrench libraries, by the absolute import path used by the project. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 export interface AppContextItem {

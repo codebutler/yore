@@ -7,7 +7,7 @@
 export const manifest = {
   label: "TIC-80",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-tic80",
   description: "TIC-80 fantasy computer — play, make, and share tiny games.",
   keywords: ["tic-80", "tic80", "fantasy", "console", "cartridge", "lua", "game", "retro"],

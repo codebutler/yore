@@ -15,7 +15,7 @@ project:
       - id: serpent-app
         label: Serpent
         kind: app
-        category: hidden
+        category: game
         startup: f_window
 forms:
   - id: f_desk

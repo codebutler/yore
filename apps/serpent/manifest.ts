@@ -1,6 +1,5 @@
 // The editable Serpent example is also the built-in Serpent toy. The wallpaper
-// entry belongs to the wallpaper picker; the window entry has a URL scheme
-// without adding a Start menu shortcut.
+// entry belongs to the wallpaper picker; the window entry launches from Games.
 import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
 
 const wrench = new URL("../wrench/samples/serpent.wrench", import.meta.url).href;
@@ -17,7 +16,7 @@ export const wallpaperManifest: BuiltInAppManifest = {
 export const appManifest: BuiltInAppManifest = {
   label: "Serpent",
   kind: "app",
-  category: "hidden",
+  category: "game",
   icon: "px-spiral",
   description: "Classic Serpent game in a window.",
   keywords: ["serpent", "nibbles", "arcade", "classic", "game"],

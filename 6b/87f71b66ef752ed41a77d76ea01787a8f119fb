@@ -1,0 +1,191 @@
+apps/wrench/samples/glyph-finder.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/view.test.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 10,59,70-71,193-198,674-725
+  s_324e7e7c34cad2::t_e36864bc6c5296 726-728
+blog/feed.xml
+  s_324e7e7c34cad2::t_b4080ec1b6532b 8-22
+sdk/system/yorenet/internal/fabric.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 224,307,411,419
+test-fixtures/wrench/star-rating.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/life.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/filer/filer-window.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 11-16,30,43-72,81,116-128,137,358-373,375-385,389,401,408-444,457,498-502,538-546,624
+apps/wrench/samples/hashtag-wall.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/filer/view.test.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 46-47,88-89
+test-fixtures/wrench/rolodex.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/desk-setup.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/review-controls.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/tasks-code.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/minesweeper.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+blog/2026-10-12-filer-tabs-that-travel.md
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1-67
+apps/wrench/samples/beat-box.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/countdown.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/pinball.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1,5
+apps/wrench/samples/serpent.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/tasks-form.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/card-table-library.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/flashcards.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/20q.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/teapot.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/view.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 280-281,340,461-466,567-581,583,589,626,920,926,4155,4302,4304,4682,4685-4693,4718,4936
+apps/wrench/samples/walls.wrench
+  s_324e7e7c34cad2::t_849e418a3e9b4d 5
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1
+apps/filer/store.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 42,54-61,117
+shell/system-defaults.test.ts
+  s_324e7e7c34cad2::t_0fc29fabc65552 167-182,184-189,192-199
+  s_324e7e7c34cad2::t_4403fc713e4198 153,165-166,190-191,200
+  s_324e7e7c34cad2::t_9799199af8ac5b 183
+  s_324e7e7c34cad2::t_2f7d05c4093c1a 201
+apps/wrench/project-store.test.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 207,214-215
+sdk/wren/runtime/project-model.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 6,10,85,98-99,670-677,692,713-720,736,785,829,1116,1165,1169,1180-1195,1283,1287,1332-1334,1411-1419,1422-1423,1425,1428
+apps/wrench/help.md
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1194,1694-1696,1706-1708
+apps/wrench/project-properties-view.test.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1-54
+apps/wrench/samples/arkanoid.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1
+  s_324e7e7c34cad2::t_849e418a3e9b4d 5
+test-fixtures/built-in-app/greeter.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/tic-tac-toe.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/tetris.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/solitaire.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/collab-model.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 8,78,463,638,641-642,645
+apps/wrench/samples/contacts-library.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+test-fixtures/built-in-app/twins.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/index.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 108,351,354,366,385-388,843,845-847,851,854-855,861,1200,1219,1265,1641-1649,1665-1667,1689-1698,1700-1701,1916,1924,1930,2064-2065
+apps/wrench/samples/stopwatch.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/ledger.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/sample-files.ts
+  s_324e7e7c34cad2::t_18c911ed9d5040 19,21-30,33-34,41-55,112-113
+  s_324e7e7c34cad2::t_6643b55f2c0544 31
+  s_324e7e7c34cad2::t_6ac0986f843e0c 35-40,108-111
+  s_324e7e7c34cad2::t_409d4e55ba7979 4-14
+  s_324e7e7c34cad2::t_ffc6dd54df74b6 87-88
+  s_324e7e7c34cad2::t_b4080ec1b6532b 3,90
+  s_324e7e7c34cad2::t_03acbe04675814 32
+apps/wrench/samples/notes.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/telnet.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/hello-terminal.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/warp.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/front-porch.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+test-fixtures/wrench/contacts-library.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+test-fixtures/wrench/todo-code.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/chomp.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1
+  s_324e7e7c34cad2::t_849e418a3e9b4d 5
+apps/wrench/samples/note-to-self.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/hello.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/invaders.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1
+  s_324e7e7c34cad2::t_849e418a3e9b4d 5
+blog/2026-10-12-one-default-run-target.md
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1-30
+test-fixtures/wrench/address-book.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/oscilloscope.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/drag-and-drop.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/sketchbook.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/address-book.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/project-properties-view.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 17,92,222-243,280-285,329-333,348-349,367,376,390-395,599-600,602-615
+apps/wrench/samples/dinner-review.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/reversi.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1,5
+apps/wrench/samples/hearts.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/bill-splitter.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/bouncing-shapes.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/shelf.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+sdk/wren/runtime/project-model.test.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 132-157,239-240
+apps/wrench/samples/mines.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1
+  s_324e7e7c34cad2::t_849e418a3e9b4d 5
+apps/wrench/samples/reaction-test.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+test-fixtures/wrench/todo-form.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+apps/wrench/samples/analog-clock.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/signature.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples/asteroids.wrench
+  s_324e7e7c34cad2::t_5158ec0b64daeb 1,5
+apps/wrench/samples/chat-room.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1,5
+apps/wrench/samples.test.ts
+  s_324e7e7c34cad2::t_0d7d23828c607c 235-254
+  s_324e7e7c34cad2::t_66df48ac5468b9 1333-1336,1359-1362,1388-1391,1419-1422,1448-1451
+apps/filer/view.ts
+  s_324e7e7c34cad2::t_b4080ec1b6532b 20-21,74-75,197,202-203
+test-fixtures/wrench/phone-book.wrench
+  s_324e7e7c34cad2::t_b4080ec1b6532b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b87f71b66ef752ed41a77d76ea01787a8f119fb",
+  "prompts": {},
+  "sessions": {
+    "s_324e7e7c34cad2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12dd3-f747-7580-a551-4ea10f1f0708",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

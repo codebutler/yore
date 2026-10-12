@@ -210,11 +210,11 @@ test("explicit Yore POST action uses a method-preserving redirect", async () => 
   expect(fetched).toHaveLength(0);
 });
 
-test("gateway page responses enforce the same script policy as the iframe", async () => {
+test("gateway page responses allow scripts while restricting objects and base URLs", async () => {
   const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
   await handleConnection(conn);
   expect(out()).toContain(
-    "content-security-policy: script-src 'none'; object-src 'none'; base-uri 'none'",
+    "content-security-policy: object-src 'none'; base-uri 'none'; sandbox allow-same-origin allow-forms allow-scripts",
   );
 });
 

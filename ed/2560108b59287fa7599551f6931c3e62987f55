@@ -1,0 +1,19 @@
+blog/2026-10-12-buzz-console-vm-inspection.md
+  s_ca5e0d1a8ed1f3::t_02ac1464c245d6 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed2560108b59287fa7599551f6931c3e62987f55",
+  "prompts": {},
+  "sessions": {
+    "s_ca5e0d1a8ed1f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13163-f4e7-7a02-9f13-e26259d48680",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

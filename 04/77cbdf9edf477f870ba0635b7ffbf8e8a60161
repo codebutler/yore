@@ -1,0 +1,88 @@
+apps/calc/calc.wrap
+  s_6e14a536df9991::t_6087176aa0a16b 38,137-151,163-164,167-169,188-190,194-196,198-203,205,207-212,220,224
+  s_6e14a536df9991::t_acb1d152e1e153 221-223
+sdk/std/number-format.ts
+  s_6e14a536df9991::t_8d52af60047873 1-17
+sdk/wren/bindings/dispatch.ts
+  s_6e14a536df9991::t_12298b8549212f 13,184-197
+sdk/wren/generated/system/screen/Screen.ts
+  s_6e14a536df9991::t_ee6adc01872705 20-24
+sdk/wren/gen/program.ts
+  s_6e14a536df9991::t_e7bea67c1d0bee 407
+sdk/wren/runtime/runtime.ts
+  s_6e14a536df9991::t_746293e8e3f037 108,1825-1826,3836
+  s_6e14a536df9991::t_54600fa28e3096 1828
+  s_6e14a536df9991::t_56f41a6ddeee13 1827
+docs/wren/declarations/system/screen.wren
+  s_6e14a536df9991::t_ee6adc01872705 13-16
+sdk/gui/internal/widgets/window.ts
+  s_6e14a536df9991::t_b00ac4c5444d7a 591,614
+  s_6e14a536df9991::t_e7bea67c1d0bee 585-590
+  s_6e14a536df9991::t_3d5b1e31e1b2d0 58,601
+sdk/system/screen.ts
+  s_6e14a536df9991::t_8d52af60047873 16,63-66
+  s_6e14a536df9991::t_35e8d253187109 67-68
+sdk/wren/generated/std/number-format/host.ts
+  s_6e14a536df9991::t_ee6adc01872705 1-14
+sdk/wren/generated/std/number-format/NumberFormat.ts
+  s_6e14a536df9991::t_ee6adc01872705 1-26
+docs/wren/SIGNATURES.md
+  s_6e14a536df9991::t_ee6adc01872705 5918-5924,6822
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_e016fd6eb6efbc 78
+  s_6e14a536df9991::t_5462b3f9e00423 40-42,49-51,99-104
+  s_6e14a536df9991::t_b85b4fc91d0563 59,62-64,66-77,127,177-178,183,186-187,189-193,195,197,217,222-223,230-232,234-238
+  s_6e14a536df9991::t_e3c0d51a9c4398 246-256
+sdk/gui/form.ts
+  s_6e14a536df9991::t_e7bea67c1d0bee 72-77
+  s_6e14a536df9991::t_3d5b1e31e1b2d0 28
+  s_6e14a536df9991::t_b00ac4c5444d7a 79
+sdk/wren/droplets.ts
+  s_6e14a536df9991::t_acb1d152e1e153 58,385-401
+sdk/wren/generated/std/number-format/index.ts
+  s_6e14a536df9991::t_ee6adc01872705 1-13
+sdk/std/program-context.ts
+  s_6e14a536df9991::t_3d5b1e31e1b2d0 1-4
+sdk/wren/generated/local.ts
+  s_6e14a536df9991::t_ee6adc01872705 14
+sdk/wren/generated/system/screen/host.ts
+  s_6e14a536df9991::t_ee6adc01872705 18
+sdk/wren/gen/ir.ts
+  s_6e14a536df9991::t_12298b8549212f 66
+blog/2026-10-12-when-the-form-had-no-app.md
+  s_6e14a536df9991::t_933d6f7de36011 1-52
+shell/desktop-runtime.ts
+  s_6e14a536df9991::t_e7bea67c1d0bee 224-227
+  s_6e14a536df9991::t_3d5b1e31e1b2d0 228
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6e14a536df9991::t_abdbfe51017892 1935
+sdk/gui/internal/window-presenter.ts
+  s_6e14a536df9991::t_b00ac4c5444d7a 16
+  s_6e14a536df9991::t_3d5b1e31e1b2d0 9,17
+docs/wren/declarations/std/number-format.wren
+  s_6e14a536df9991::t_ee6adc01872705 1-15
+sdk/wren/generated/index.ts
+  s_6e14a536df9991::t_ee6adc01872705 36,98
+sdk/wren/bindings/define.ts
+  s_6e14a536df9991::t_12298b8549212f 35,54-55
+apps/calc/calc-wrap.test.ts
+  s_6e14a536df9991::t_e7bea67c1d0bee 26-28
+  s_6e14a536df9991::t_950b728c8fa136 1-11,13-25,29-32,38-43
+  s_6e14a536df9991::t_13381720c47ecb 12,33-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0477cbdf9edf477f870ba0635b7ffbf8e8a60161",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

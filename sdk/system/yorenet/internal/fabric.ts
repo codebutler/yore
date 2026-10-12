@@ -215,7 +215,21 @@ function cloneForLoopback(data: unknown) {
 // (de-duplicated by peerId across all rooms, since one remote peer may
 // be in multiple rooms with us). The tray icon + modal read from here.
 
-let trysteroProxy: typeof trystero | null = null;
+type NativeRoom = ReturnType<typeof trystero.joinRoom>;
+type LegacySend = (data: unknown, target?: unknown, metadata?: unknown) => Promise<void>;
+type LegacyReceive = (
+  handler: (data: unknown, peerId: string, metadata?: unknown) => unknown,
+) => void;
+export type InstrumentedRoom = Omit<NativeRoom, "makeAction" | "onPeerJoin" | "onPeerLeave"> & {
+  makeAction(name: string): [LegacySend, LegacyReceive];
+  onPeerJoin(fn: (peerId: string) => void): void;
+  onPeerLeave(fn: (peerId: string) => void): void;
+};
+type TrysteroAdapter = Pick<typeof trystero, "selfId"> & {
+  joinRoom(...args: Parameters<typeof trystero.joinRoom>): InstrumentedRoom;
+};
+
+let trysteroProxy: TrysteroAdapter | null = null;
 const trackedRooms = new Map(); // room -> { roomId, joinedAt }
 let peerStatsTimer: number | null = null;
 
@@ -227,7 +241,7 @@ function makeTrysteroProxy(m: typeof trystero) {
       if (k === "joinRoom") return instrumentedJoinRoom;
       return (t as Record<string | symbol, unknown>)[k];
     },
-  });
+  }) as unknown as TrysteroAdapter;
 }
 
 // Free public TURN — Metered's "openrelayproject" credentials are
@@ -290,23 +304,25 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const mod = trysteroMod;
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
   discoveryDebug("room-join", { appId: args[0]?.appId, roomId });
-  const room = mod.joinRoom(...withTurnConfig(args));
+  const nativeRoom = mod.joinRoom(...withTurnConfig(args));
+  const room = new Proxy(nativeRoom, {
+    get(target, key) {
+      if (key === "makeAction") return instrumentedMakeAction;
+      if (key === "onPeerJoin") return addJoinSubscriber;
+      if (key === "onPeerLeave") return addLeaveSubscriber;
+      if (key === "leave") return leave;
+      return Reflect.get(target, key);
+    },
+  }) as unknown as InstrumentedRoom;
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
-  // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
-  // each call replaces the previous handler (upstream's room.mjs assigns
-  // `listeners.onPeerJoin = f`). If the network module and
-  // an app both wanted to react to peer events, whichever called last
-  // would win. We fix that here: install ONE real handler that fans
-  // out to a subscriber set, then override room.onPeerJoin/onPeerLeave
-  // so additional callers append to the set instead of clobbering.
-  // Matches trystero's own quirk of firing onPeerJoin immediately for
-  // already-active peers when a new subscriber registers.
+  // Trystero 0.26 uses callback properties for peer events. The native
+  // room has one callback per event; this adapter fans it out to every
+  // service subscribing through YoreNet. Joining subscribers immediately
+  // hear peers that were already active.
   const joinSubs = new Set<(peerId: string) => void>();
   const leaveSubs = new Set<(peerId: string) => void>();
-  const realOnPeerJoin = room.onPeerJoin.bind(room);
-  const realOnPeerLeave = room.onPeerLeave.bind(room);
-  realOnPeerJoin((peerId: string) => {
+  nativeRoom.onPeerJoin = (peerId: string) => {
     discoveryDebug("peer-join", { roomId, peerId });
     notifyPeerStats();
     for (const fn of joinSubs) {
@@ -316,8 +332,8 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
         console.error("[network] onPeerJoin sub threw:", e);
       }
     }
-  });
-  realOnPeerLeave((peerId: string) => {
+  };
+  nativeRoom.onPeerLeave = (peerId: string) => {
     discoveryDebug("peer-leave", { roomId, peerId });
     notifyPeerStats();
     for (const fn of leaveSubs) {
@@ -327,8 +343,8 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
         console.error("[network] onPeerLeave sub threw:", e);
       }
     }
-  });
-  room.onPeerJoin = (fn: (peerId: string) => void) => {
+  };
+  function addJoinSubscriber(fn: (peerId: string) => void) {
     joinSubs.add(fn);
     try {
       for (const peerId of Object.keys(room.getPeers?.() || {})) {
@@ -339,86 +355,92 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
         }
       }
     } catch {}
-  };
-  room.onPeerLeave = (fn: (peerId: string) => void) => {
+  }
+  function addLeaveSubscriber(fn: (peerId: string) => void) {
     leaveSubs.add(fn);
-  };
+  }
 
   // Wrap makeAction so every send/recv on this room increments the
   // TX/RX byte counters. Each makeAction returns [send, recv] — we
   // wrap send to count outbound bytes immediately, and wrap the recv
   // handler-setter so when the app passes its handler we wrap THAT
   // and count inbound bytes when the handler fires.
-  const realMakeAction = room.makeAction?.bind(room);
-  if (realMakeAction) {
-    room.makeAction = ((...mkArgs: Parameters<typeof realMakeAction>) => {
-      const actionName = typeof mkArgs[0] === "string" ? mkArgs[0] : "(unnamed)";
-      const [send, recv] = realMakeAction(...mkArgs);
-      // Captured so a loopback send (target === SELF) can hand the payload
-      // straight to this action's own receive handler.
-      let localHandler: ((data: unknown, peerId: typeof SELF, meta: unknown) => void) | null = null;
-      const wrappedSend = (data: unknown, target?: unknown, meta?: unknown) => {
-        if (target === SELF) {
-          if (localHandler) {
-            const handler = localHandler;
-            const copy = cloneForLoopback(data);
-            queueMicrotask(() => {
-              try {
-                handler(copy, SELF, meta);
-              } catch (e) {
-                console.error("[network] loopback handler threw:", actionName, e);
-              }
-            });
-          }
-          return undefined;
+  function instrumentedMakeAction(actionName: string): [LegacySend, LegacyReceive] {
+    const action = nativeRoom.makeAction(actionName);
+    // Captured so a loopback send (target === SELF) can hand the payload
+    // straight to this action's own receive handler.
+    let localHandler: ((data: unknown, peerId: string, meta: unknown) => unknown) | null = null;
+    const wrappedSend: LegacySend = (data: unknown, target?: unknown, meta?: unknown) => {
+      if (target === SELF) {
+        if (localHandler) {
+          const handler = localHandler;
+          const copy = cloneForLoopback(data);
+          queueMicrotask(() => {
+            try {
+              Promise.resolve(handler(copy, SELF as unknown as string, meta)).catch((e) =>
+                console.error("[network] loopback handler threw:", actionName, e),
+              );
+            } catch (e) {
+              console.error("[network] loopback handler threw:", actionName, e);
+            }
+          });
         }
-        txMsgs += 1;
+        return Promise.resolve();
+      }
+      txMsgs += 1;
+      const size = approxByteSize(data);
+      txBytes += size;
+      recordMessage({
+        direction: "tx",
+        action: actionName,
+        roomId,
+        peerId: null,
+        target: target ?? null,
+        size,
+        payload: data,
+        meta: meta ?? null,
+      });
+      return action
+        .send(data as Parameters<typeof action.send>[0], {
+          target: target as string | undefined,
+          metadata: meta as Parameters<typeof action.send>[1] extends { metadata?: infer M }
+            ? M
+            : never,
+        })
+        .catch((error) => {
+          // Existing service senders are fire-and-forget. A peer disappearing
+          // between lookup and send must not turn into an unhandled rejection.
+          discoveryDebug("action-send-error", { roomId, actionName, error: String(error) });
+        });
+    };
+    const wrappedRecv: LegacyReceive = (handler) => {
+      localHandler = handler;
+      action.onMessage = (data, context) => {
+        rxMsgs += 1;
         const size = approxByteSize(data);
-        txBytes += size;
+        rxBytes += size;
         recordMessage({
-          direction: "tx",
+          direction: "rx",
           action: actionName,
           roomId,
-          peerId: null,
-          target: target ?? null,
+          peerId: context.peerId,
+          target: null,
           size,
           payload: data,
-          meta: meta ?? null,
+          meta: context.metadata ?? null,
         });
-        return (send as (...sendArgs: unknown[]) => unknown)(data, target, meta);
+        return Promise.resolve(handler(data, context.peerId, context.metadata)).then(() => {});
       };
-      const wrappedRecv = (handler: (data: unknown, peerId: unknown, meta: unknown) => unknown) => {
-        localHandler = handler;
-        return recv((data, peerId, metadata) => {
-          rxMsgs += 1;
-          const size = approxByteSize(data);
-          rxBytes += size;
-          recordMessage({
-            direction: "rx",
-            action: actionName,
-            roomId,
-            peerId,
-            target: null,
-            size,
-            payload: data,
-            meta: metadata ?? null,
-          });
-          return handler(data, peerId, metadata);
-        });
-      };
-      return [wrappedSend, wrappedRecv];
-    }) as unknown as typeof room.makeAction;
+    };
+    return [wrappedSend, wrappedRecv];
   }
 
   // When the app calls room.leave(), drop our tracking.
-  const realLeave = room.leave?.bind(room);
-  if (realLeave) {
-    room.leave = (...lvArgs: Parameters<typeof realLeave>) => {
-      trackedRooms.delete(room);
-      const r = realLeave(...lvArgs);
-      notifyPeerStats();
-      return r;
-    };
+  function leave() {
+    trackedRooms.delete(room);
+    const r = nativeRoom.leave();
+    notifyPeerStats();
+    return r;
   }
   notifyPeerStats();
   // Polling fallback covers the pre-event window where peers exist in

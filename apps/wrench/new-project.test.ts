@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ICON_ASSETS } from "../../sdk/platform/renderer/icon-assets.ts";
-import { SAMPLES, TEMPLATES } from "./sample-catalog.ts";
+import { SAMPLE_CATEGORIES, SAMPLES, TEMPLATES } from "./sample-catalog.ts";
 import { existingStartFolder, existingTiles, parentFolder, recentRows } from "./new-project.ts";
 
 test("recentRows keeps paths once, newest first, and splits name from folder", () => {
@@ -59,17 +59,21 @@ test("existingTiles puts folders first, picks projects and dims other files", ()
   ]);
 });
 
-test("examples separate runnable apps, code-only apps and reusable libraries", () => {
+test("examples group apps, games and reusable libraries", () => {
+  expect(SAMPLE_CATEGORIES.map((category) => category.label)).toEqual([
+    "Apps",
+    "Games",
+    "Libraries",
+  ]);
   expect(
     SAMPLES.filter((s) => s.category === "libraries")
       .map((s) => s.title)
       .sort(),
   ).toEqual(["Card Table Library", "Contacts Library", "Review Controls"]);
-  expect(SAMPLES.filter((s) => s.category === "code").map((s) => s.title)).toEqual([
-    "Hello (Terminal)",
-    "Tasks (Code)",
-  ]);
-  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(28);
+  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(30);
+  expect(SAMPLES.filter((s) => s.category === "apps").map((s) => s.title)).toEqual(
+    expect.arrayContaining(["Hello (Terminal)", "Tasks (Code)"]),
+  );
   expect(
     SAMPLES.filter((s) => s.category === "games")
       .map((s) => s.title)

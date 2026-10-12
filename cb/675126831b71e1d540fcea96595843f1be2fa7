@@ -1,0 +1,22 @@
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_1687749f0c322c::t_8fabcf32f94dec 511-515
+  s_1687749f0c322c::t_c1f493edb2eeb5 24,110,113-127,319,426,517-530
+sdk/platform/renderer/dom/rich-text.ts
+  s_1687749f0c322c::t_0fb3a242cb0c92 352-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb675126831b71e1d540fcea96595843f1be2fa7",
+  "prompts": {},
+  "sessions": {
+    "s_1687749f0c322c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12cf5-7afc-7db1-8980-4caf092bcf3e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

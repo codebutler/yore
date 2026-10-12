@@ -1,0 +1,63 @@
+sdk/platform/renderer/dom/styles/boot-session.css
+  s_6282aae44079c8::t_ccbc40c6f0dbc1 26,42,53
+  s_6282aae44079c8::t_26738878e9d76f 14-15,28,67-72
+sdk/platform/renderer/dom/boot-curtain.ts
+  s_6282aae44079c8::t_05f42e3a87ceaf 52,124
+  s_6282aae44079c8::t_26738878e9d76f 20-22,24-27,75-78,87,91,120-122
+  s_6282aae44079c8::t_ad126438fbe0b3 23
+  s_6282aae44079c8::t_ccbc40c6f0dbc1 97,123
+sdk/platform/renderer/dom/desktop-bootstrap.ts
+  s_6282aae44079c8::t_ad126438fbe0b3 14-16
+  s_6282aae44079c8::t_26738878e9d76f 19
+shell/run-desktop.ts
+  s_6282aae44079c8::t_26738878e9d76f 7,47,50-51
+shell/boot-session.ts
+  s_6282aae44079c8::t_26738878e9d76f 38,93-96,618,620,643
+shell/boot.test.ts
+  s_6282aae44079c8::t_b5dd9cafa29b94 23,27,35-39,126
+blog/2026-10-12-boot-is-a-sequence.md
+  s_6282aae44079c8::t_da31a0164c418e 1-2,4-33,36-59
+  s_6282aae44079c8::t_e2eb9e63821785 34-35
+  s_6282aae44079c8::t_89410c4a7785d9 3
+docs/boot-flow.md
+  s_6282aae44079c8::t_e2eb9e63821785 50-51,58
+  s_6282aae44079c8::t_ccbc40c6f0dbc1 1-49,52-57,59-87
+shell/run-desktop.test.ts
+  s_6282aae44079c8::t_991405091caa21 1-43
+shell/main.ts
+  s_6282aae44079c8::t_26738878e9d76f 26,67
+  s_6282aae44079c8::t_b5dd9cafa29b94 74
+shell/boot.ts
+  s_6282aae44079c8::t_e2eb9e63821785 133-136,211
+  s_6282aae44079c8::t_ccbc40c6f0dbc1 213
+  s_6282aae44079c8::t_b5dd9cafa29b94 212
+  s_6282aae44079c8::t_26738878e9d76f 53-56,130,143,210,214-216
+  s_6282aae44079c8::t_e583e7595b8c01 217
+boot.js
+  s_6282aae44079c8::t_26738878e9d76f 62,65-66,68,93,175
+  s_6282aae44079c8::t_05f42e3a87ceaf 63-64
+sdk/platform/renderer/dom/boot-progress.js
+  s_6282aae44079c8::t_05f42e3a87ceaf 1-29
+shell/startup.ts
+  s_6282aae44079c8::t_26738878e9d76f 41,58
+shell/taskbar/quick-launch-instance.ts
+  s_6282aae44079c8::t_b5dd9cafa29b94 98,540,554,585
+shell/browser-rollback.test.ts
+  s_6282aae44079c8::t_9bdfb09d3f99f1 173,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b73db903b939dd50b1b82ccba8329c24ff33b84",
+  "prompts": {},
+  "sessions": {
+    "s_6282aae44079c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13034-5d98-76a3-b53a-e00ab40bc763",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -21,6 +21,21 @@
     <content type="text/markdown" src="2026-10-11-games-are-windowed-apps.md"/>
   </entry>
   <entry>
+    <title>Cards without a card host</title>
+    <id>2026-10-11-cards-without-a-card-host</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-cards-without-a-card-host.md"/>
+    <published>2026-10-11T22:49:35Z</published>
+    <updated>2026-10-11T22:49:35Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="canvas"/>
+    <summary>Solitaire and Hearts moved into Wrench projects, sharing a Wren card table instead of a card-specific TypeScript widget.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1626" title="Pull request"/>
+    <link rel="related" href="paseo://agent/daec5bae-2320-489d-8e2d-63933b41c775" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-cards-without-a-card-host.md"/>
+  </entry>
+  <entry>
     <title>Spin gives preview a desk of its own</title>
     <id>2026-10-11-spin-editor-layout</id>
     <link rel="alternate" type="text/markdown" href="2026-10-11-spin-editor-layout.md"/>

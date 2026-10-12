@@ -1,0 +1,30 @@
+sdk/system/files/internal/vfs-instance.test.ts
+  s_324e7e7c34cad2::t_42339bf65069a7 22-49
+sdk/system/apps/internal/app-registry-types.ts
+  s_324e7e7c34cad2::t_62cd54c7e96724 154-155
+shell/built-in-apps.ts
+  s_324e7e7c34cad2::t_62cd54c7e96724 61
+shell/built-in-apps.test.ts
+  s_324e7e7c34cad2::t_62cd54c7e96724 31
+shell/taskbar/start-menu-instance.ts
+  s_324e7e7c34cad2::t_477ddd48050a7b 458-461
+  s_324e7e7c34cad2::t_a9f586b5349a17 66
+sdk/system/files/internal/vfs-instance.ts
+  s_324e7e7c34cad2::t_62cd54c7e96724 207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b894397d1fbc4d40e616ef638ec37fcaa07e5936",
+  "prompts": {},
+  "sessions": {
+    "s_324e7e7c34cad2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12dd3-f747-7580-a551-4ea10f1f0708",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

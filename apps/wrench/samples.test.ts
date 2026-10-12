@@ -165,7 +165,6 @@ test("every sample parses, and its prelude and code compile", async () => {
     "notes.wrench",
     "oscilloscope.wrench",
     "pinball.wrench",
-    "reaction-test.wrench",
     "reversi.wrench",
     "review-controls.wrench",
     "serpent.wrench",
@@ -841,38 +840,6 @@ describe("Address Book: Store", () => {
     } finally {
       again.vm.dispose();
     }
-  });
-});
-
-describe("Reaction Test", () => {
-  test("a Timers.after turns the light green; mouse and key events carry their values", async () => {
-    const sample = await run(load("reaction-test.wrench"));
-    // Reacting before green is too soon (and cancels the timer).
-    await sample.fire("startButton", "Click");
-    expect(sample.get("startButton", "enabled")).toBe(false);
-    expect(sample.timers()).toHaveLength(1);
-    const click = { button: "left", x: 12, y: 34 };
-    await sample.fire("light", "MouseDown", click);
-    expect(sample.get("result", "text")).toBe("Too soon!");
-    expect(sample.timers()).toHaveLength(0);
-    // Green, then a click: the handler saw the button and x/y.
-    await sample.fire("startButton", "Click");
-    const go = sample.timers()[0]!;
-    expect(go.kind).toBe("after");
-    await sample.tick(go.id);
-    expect(sample.get("light", "background")).toBe("#00ff00");
-    await sample.fire("light", "MouseDown", click);
-    expect(String(sample.get("result", "text"))).toMatch(/^\d+ ms \(left click at 12, 34\)$/);
-    // Green, then Space (e.key " ") through Form_KeyDown; other keys do nothing.
-    await sample.fire("startButton", "Click");
-    await sample.tick(sample.timers()[0]!.id);
-    await sample.fire("Form", "KeyDown", { key: "a" });
-    expect(sample.get("light", "background")).toBe("#00ff00");
-    await sample.fire("Form", "KeyDown", { key: " " });
-    expect(String(sample.get("result", "text"))).toMatch(/ms \(Space\)$/);
-    expect(sample.get("startButton", "enabled")).toBe(true);
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
   });
 });
 

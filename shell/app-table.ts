@@ -42,7 +42,6 @@ import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
 import {
-  reactionTestManifest,
   tetrisManifest,
   solitaireManifest,
   heartsManifest,
@@ -200,7 +199,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "asteroids-app": builtInApp("asteroids-app", asteroidsAppManifest),
 
   pinball: builtInApp("pinball", pinballManifest),
-  "reaction-test": builtInApp("reaction-test", reactionTestManifest),
   tetris: builtInApp("tetris", tetrisManifest),
   "solitaire-example": builtInApp("solitaire-example", solitaireManifest),
   "hearts-example": builtInApp("hearts-example", heartsManifest),

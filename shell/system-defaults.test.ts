@@ -150,7 +150,14 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
     expect(await vfs.stat(oldHello)).toBeNull();
     expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("5");
+    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("6");
+
+    // Retiring Reaction Test does not delete a project someone has edited.
+    const editedReaction = `${EXAMPLES_FOLDER}/Games/Reaction Test.wrench`;
+    await vfs.write(editedReaction, { type: "wrench", creator: "wrench", body: "My version" });
+    local.setItem("yore.wrench.examples-seed-version", "5");
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat(editedReaction))?.body).toBe("My version");
 
     // Version 3 profiles receive the eight newly shipped games, while a
     // previously removed example remains removed and an edit survives.

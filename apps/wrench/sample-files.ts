@@ -16,7 +16,9 @@ import { SAMPLE_CATEGORIES, SAMPLES } from "./sample-catalog.ts";
 
 export const EXAMPLES_FOLDER = "/Home/Documents/Wrench/Examples";
 export const EXAMPLES_SEED_KEY = "yore.wrench.examples-seed-version";
-const SEED_VERSION = "5";
+const SEED_VERSION = "6";
+const RETIRED_REACTION_TEST_HASH =
+  "3b8fd0e42cf32437e01483e4abbbbf788c963494b1d14ccdbce4f6e3c6e89be4";
 const OLD_CODE_FILES = new Set(["hello-terminal.wrench", "tasks-code.wrench"]);
 const WINDOW_TARGETS: Record<string, string> = {
   "arkanoid.wrench": "arkanoid-app",
@@ -82,6 +84,27 @@ async function ensureFolder(path: string): Promise<void> {
   }
 }
 
+/** Remove only untouched copies of the retired Reaction Test example. */
+async function retireReactionTest(): Promise<void> {
+  for (const path of [
+    `${EXAMPLES_FOLDER}/Games/Reaction Test.wrench`,
+    `${EXAMPLES_FOLDER}/reaction-test.wrench`,
+  ]) {
+    if ((await stat(path))?.type !== "wrench") continue;
+    let body: string;
+    try {
+      body = await readText(path);
+    } catch {
+      continue;
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    const hash = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    if (hash === RETIRED_REACTION_TEST_HASH) await remove(path);
+  }
+}
+
 /** Copy every shipped project into the VFS once. Older versions used flat
  * filenames or four category folders; move their files to preserve edits.
  * Existing copies survive; v10 game copies get only the v11 metadata update.
@@ -92,6 +115,7 @@ export async function seedWrenchExamples(
 ): Promise<void> {
   const stored = storage.read(EXAMPLES_SEED_KEY);
   if (stored === SEED_VERSION) return;
+  if (stored !== null) await retireReactionTest();
   await ensureFolder(EXAMPLES_FOLDER);
   for (const category of SAMPLE_CATEGORIES)
     await ensureFolder(`${EXAMPLES_FOLDER}/${category.label}`);

@@ -1917,7 +1917,7 @@ those paths are left alone.
   board through YoreLink. Local returns to an independent board.
 - **Chat Room** offers the Buzz chat service or a raw YoreNet channel in one
   UI. Changing transport and pressing Connect leaves the previous room.
-- **Hello**, **Bill Splitter**, **Stopwatch**, **Reaction Test** and
+- **Hello**, **Bill Splitter**, **Stopwatch** and
   **Countdown** cover input, dialogs, files, events and timers.
 - **Analog Clock**, **Bouncing Shapes** and **Oscilloscope** demonstrate
   Canvas painting and animation. **Serpent** is an interactive wallpaper,
@@ -1933,7 +1933,7 @@ those paths are left alone.
 
 ### Games
 
-**20Q**, **Hearts**, **Mines**, **Reaction Test**, **Serpent**,
+**20Q**, **Hearts**, **Mines**, **Serpent**,
 **Solitaire**, **Tetris**, and **Tic-Tac-Toe** are ready-to-run games.
 
 ### Libraries

@@ -128,7 +128,6 @@ test("Wrench games appear in Games with their original icons; older engines live
     "asteroids-app": "px-asteroid",
     pinball: "px-zap",
     reversi: "px-target",
-    "reaction-test": "px-target",
     tetris: "px-blocks",
     "solitaire-example": "px-spade",
     "hearts-example": "px-heart",

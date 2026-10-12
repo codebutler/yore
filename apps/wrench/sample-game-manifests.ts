@@ -4,16 +4,6 @@ import type { BuiltInAppManifest } from "../../sdk/system/apps.ts";
 
 const project = (file: string) => new URL(`./samples/${file}.wrench`, import.meta.url).href;
 
-export const reactionTestManifest: BuiltInAppManifest = {
-  label: "Reaction Test",
-  kind: "app",
-  category: "game",
-  icon: "px-target",
-  description: "Wait for green, then click or press Space as fast as you can.",
-  help: "apps/wrench/game-help/reaction-test.md",
-  wrench: project("reaction-test"),
-};
-
 export const tetrisManifest: BuiltInAppManifest = {
   label: "Tetris",
   kind: "app",

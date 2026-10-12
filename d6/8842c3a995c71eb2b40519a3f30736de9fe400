@@ -1,0 +1,32 @@
+apps/buzz/scripts/console-view.ts
+  s_ca5e0d1a8ed1f3::t_a3c08c52e423f7 4
+  s_ca5e0d1a8ed1f3::t_0fa00711cd329d 5
+  s_ca5e0d1a8ed1f3::t_aaecb96c9ce521 50
+  s_ca5e0d1a8ed1f3::t_6db2185ab549f1 1-2,10,13-15,19-23,25-41,44,46-49,51,54-56,59,64-77
+apps/buzz/scripts/console-view.test.ts
+  s_ca5e0d1a8ed1f3::t_6db2185ab549f1 3,17,19-24,26-28,30,32-37,39-46,51-54
+apps/buzz/scripts/console.ts
+  s_ca5e0d1a8ed1f3::t_6db2185ab549f1 12,19-25,44-100,104,126-131,137,139,150,180,187
+  s_ca5e0d1a8ed1f3::t_1ca2be3ab21307 8
+  s_ca5e0d1a8ed1f3::t_0fa00711cd329d 7
+sdk/wren/index.ts
+  s_ca5e0d1a8ed1f3::t_1ca2be3ab21307 50
+apps/buzz/scripts/index.ts
+  s_ca5e0d1a8ed1f3::t_6db2185ab549f1 28,121,137,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d68842c3a995c71eb2b40519a3f30736de9fe400",
+  "prompts": {},
+  "sessions": {
+    "s_ca5e0d1a8ed1f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13163-f4e7-7a02-9f13-e26259d48680",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

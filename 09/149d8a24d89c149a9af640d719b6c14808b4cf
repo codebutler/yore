@@ -1,0 +1,22 @@
+apps/wrench/view.ts
+  s_f7ac621bb720c8::t_acd4a0b511f0fe 4738-4739,4749
+apps/wrench/view.test.ts
+  s_f7ac621bb720c8::t_f0269fdb99540f 193,197,400
+  s_f7ac621bb720c8::t_5df9fbfe37f344 194-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09149d8a24d89c149a9af640d719b6c14808b4cf",
+  "prompts": {},
+  "sessions": {
+    "s_f7ac621bb720c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12ff7-5fcc-7130-823c-7962f96287f3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

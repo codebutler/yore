@@ -10,7 +10,9 @@ loading duration. Login pauses progress rather than pretending to load.
 1. `index.html` runs `boot-theme.js` to restore the accent before CSS paints.
    Fonts, shell styles, and the legacy MIDI/Matter scripts load with the page.
 2. `boot.js` mounts `renderer/dom/boot-progress.js`, a JavaScript-only screen
-   that works before TypeScript transpilation is available.
+   that works before TypeScript transpilation is available. Both loading modes
+   use the same segmented readout, with a reserved percentage row; adoption
+   preserves the existing elements so the layout does not jump.
 3. Production registers `sw.js` and waits for control. The worker transpiles
    TypeScript and supplies isolation headers. A first visit to a host without
    COOP/COEP headers reloads once to isolate the document. A returning visit

@@ -49,7 +49,7 @@
 .boot-readout-bar span.on { background: rgb(var(--c-accent) / 0.85); }
 /* VT323, not Bitcount Single Ink: Bitcount is a colour font and paints its
    own palette (pink) instead of the accent. */
-.boot-readout-pct { font-size: 32px; letter-spacing: 0.1em; }
+.boot-readout-pct { font-size: 32px; line-height: 1; height: 1em; letter-spacing: 0.1em; }
 .boot-readout-label { letter-spacing: 0.05em; font-size: 18px; min-height: 1em; opacity: 0.85; }
 .boot-readout-ticks {
   position: absolute;
@@ -65,8 +65,20 @@
 .boot-readout-ticks.left { left: 24px; }
 .boot-readout-ticks.right { right: 24px; }
 
-.boot-readout progress { width: min(310px, 80vw); accent-color: rgb(var(--c-accent)); }
+/* Unknown duration uses the very same segment geometry as milestone progress. */
+.boot-readout-bar.indeterminate span {
+  animation: boot-segment 1.8s linear infinite;
+  animation-delay: calc(var(--segment) * 60ms);
+}
+@keyframes boot-segment {
+  0%, 40%, 100% { background: transparent; }
+  15% { background: rgb(var(--c-accent) / 0.85); }
+}
 .boot-readout-label { text-align: center; max-width: 85vw; }
 @media (prefers-reduced-motion: reduce) {
   .boot-curtain { transition: none; }
+  .boot-readout-bar.indeterminate span {
+    animation: none;
+    background: rgb(var(--c-accent) / 0.25);
+  }
 }

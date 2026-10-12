@@ -21,9 +21,8 @@ browser doesn’t support that, those controls are disabled.
   fade-out, the default), **Burn** (fire dissolve), **Dust** (it crumbles
   to dust that blows away), or **Wipe**.
 - **Genie minimize** — warp to/from the taskbar (and sheet dialogs).
-- **Scanlines**, **Screen sweep**, **Boot readout**, **Start menu blink**, and
-  **UI sounds** can each be switched independently. These controls work even
-  when the browser cannot draw window textures.
+- **UI sounds** — short cues for windows, menus, and menu-item hover. They work
+  even when the browser cannot draw window textures.
 
 Virtual-desktop switches always play the 3D desktop cube when the browser
 supports html-in-canvas — there's no toggle for it.

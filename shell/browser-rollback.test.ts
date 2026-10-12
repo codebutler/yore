@@ -166,7 +166,7 @@ module("shell/boot.ts", { startDesktop: async () => {
 } });
 module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
 module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
-module("shell/cyber-fx/index.ts", { armCyberSounds: () => () => {} });
+module("shell/ui-sounds/index.ts", { armUiSounds: () => () => {} });
 module("sdk/system/urls.ts", { dispatchUrl: async () => {} });
 module("shell/boot-session.ts", {
   mountBootCurtain: () => {},

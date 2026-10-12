@@ -12,8 +12,8 @@
 //     yoreFx.setClose("dust")       // "fade" | "burn" | "dust" | "wipe"
 //     yoreFx.setOpen("interlace")   // "fade" | "interlace"
 //
-// The ambient effects work independently, including in plain DOM. An old
-// Cyber FX preference supplies their initial values until each is changed.
+// UI sounds work in plain DOM. The old Cyber FX preference supplies the
+// initial sound setting until it is changed.
 //
 // The desktop cube (virtual-desktop switch) has no toggle — it always plays
 // when the browser supports the permanent hosts (`hostsEnabled()`), same as
@@ -33,34 +33,15 @@ import { emit } from "../../bus.ts";
 /** Emitted with `{ name, on }` after an effect is switched. */
 export const TOPIC_FX_CHANGED = "yore.appearance.fx";
 
-export type FxName =
-  | "wobbly"
-  | "genie"
-  | "scanlines"
-  | "sweep"
-  | "bootReadout"
-  | "menuBlink"
-  | "uiSounds";
+export type FxName = "wobbly" | "genie" | "uiSounds";
 export type CloseEffect = WindowCloseEffect;
 export type OpenEffect = "fade" | "interlace";
 
 const KEY_PREFIX = "yore.fx.";
-const NAMES: FxName[] = [
-  "wobbly",
-  "genie",
-  "scanlines",
-  "sweep",
-  "bootReadout",
-  "menuBlink",
-  "uiSounds",
-];
+const NAMES: FxName[] = ["wobbly", "genie", "uiSounds"];
 const DEFAULTS: Record<FxName, boolean> = {
   wobbly: false,
   genie: true,
-  scanlines: false,
-  sweep: false,
-  bootReadout: false,
-  menuBlink: false,
   uiSounds: false,
 };
 
@@ -73,7 +54,7 @@ export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust", "w
 const DEFAULT_CLOSE: CloseEffect = "fade";
 
 /**
- * Stored `"1"`/`"0"` wins; otherwise an old Cyber FX choice or the effect's
+ * Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect's
  * default applies. Read from storage each time (like `closeEffect`) so the panel, the console and
  * another tab always agree — the reads happen at gesture starts, not per
  * frame.
@@ -86,7 +67,7 @@ export function fxEnabled(name: FxName): boolean {
     const oldSounds = readLocalStorage("yore.fx.cyberSounds");
     if (oldSounds === "0") return false;
   }
-  if (name !== "wobbly" && name !== "genie") {
+  if (name === "uiSounds") {
     const oldCyber = readLocalStorage(LEGACY_CYBER_KEY);
     if (oldCyber === "1") return true;
   }

@@ -1,5 +1,5 @@
 // Appearance settings a program may read or change: the accent colour, the
-// desktop effects (wobbly windows, genie, ambience and sounds), the opening
+// desktop effects (wobbly windows, genie and UI sounds), the opening
 // and closing effects, snap-to-grid, a collaborator's cursor colour, and the pointer's
 // position. Settings ▸ Appearance is the panel over the same calls; Wren's
 // Appearance is generated from this file. Implementation lives under

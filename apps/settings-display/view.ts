@@ -1,7 +1,7 @@
 // Appearance control panel — system accent color, window effects
 // (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
-// their controls stay disabled with a short explanation. Ambient effects,
+// their controls stay disabled with a short explanation. UI sounds,
 // snap-to-grid and accent remain available.
 
 import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
@@ -43,10 +43,6 @@ import {
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
   { id: "wobbly", label: "Wobbly windows", needsTextures: true },
   { id: "genie", label: "Genie minimize", needsTextures: true },
-  { id: "scanlines", label: "Scanlines" },
-  { id: "sweep", label: "Screen sweep" },
-  { id: "bootReadout", label: "Boot readout" },
-  { id: "menuBlink", label: "Start menu blink" },
   { id: "uiSounds", label: "UI sounds" },
 ];
 
@@ -231,15 +227,10 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const effects = new Frame("Window effects")
     .gap(8)
     .children(canFx ? [] : [unsupportedNote])
-    .child(
-      new Box()
-        .flexRow()
-        .gap(12)
-        .child(
-          new Box().flexCol().gap(8).children(fxBoxes.slice(0, 2)).child(openRow).child(closeRow),
-        )
-        .child(new Box().flexCol().gap(8).children(fxBoxes.slice(2))),
-    );
+    .children(fxBoxes.slice(0, 2))
+    .child(openRow)
+    .child(closeRow)
+    .child(fxBoxes[2]!);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);

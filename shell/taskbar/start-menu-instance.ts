@@ -100,8 +100,7 @@ export interface StartMenuDependencies {
   unpinFromQuickLaunch: typeof unpinFromQuickLaunch;
   findPinByTarget: typeof findPinByTarget;
   isNarrowViewport: () => boolean;
-  prefersReducedMotion: () => boolean;
-  menuBlink: () => boolean;
+  onItemHover: () => void;
   controlBounds: (
     id: string,
   ) => { left: number; top: number; right: number; bottom: number } | null;
@@ -135,8 +134,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     unpinFromQuickLaunch,
     findPinByTarget,
     isNarrowViewport,
-    prefersReducedMotion,
-    menuBlink,
+    onItemHover,
     controlBounds,
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
@@ -222,8 +220,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     scheduled.add(cancel);
   }
   const scheduleFrame = (callback: () => void) => schedule(hostScheduleFrame, callback);
-  const delay = (callback: () => void, milliseconds: number) =>
-    schedule((run) => desktopEnvironment().services.scheduler.delay(milliseconds, run), callback);
   function cancelScheduled() {
     const pending = [...scheduled];
     scheduled.clear();
@@ -767,6 +763,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         safeZone().cancelPending();
         return;
       }
+      onItemHover();
       if (folder)
         safeZone().open(
           sample.x,
@@ -1024,17 +1021,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
     outsideOff = wireOutside(surface);
     surface.enter(rootSlideTransform(), 180);
-    if (menuBlink() && !prefersReducedMotion()) {
-      // CRT "power-on" blink as the slide lands. The slide transitions
-      // transform only, so these opacity steps are instant, not faded.
-      delay(() => {
-        if (main !== surface) return;
-        surface.opacity(0.35);
-        delay(() => {
-          if (main === surface) surface.opacity(1);
-        }, 45);
-      }, 180);
-    }
   }
 
   function initStartMenu(trigger: Box): Dispose {

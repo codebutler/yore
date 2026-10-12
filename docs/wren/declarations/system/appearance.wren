@@ -36,11 +36,11 @@ class Appearance {
   // Which effect plays as a window opens: a plain fade or interlaced bands.
   static openEffect() as "fade" or "interlace"
 
-  // Stored `"1"`/`"0"` wins; otherwise an old Cyber FX choice or the effect's
-  // default applies. Read from storage each time (like `closeEffect`) so the
-  // panel, the console and another tab always agree — the reads happen at
-  // gesture starts, not per frame.
-  static fxEnabled(name as "wobbly" or "genie" or "scanlines" or "sweep" or "bootReadout" or "menuBlink" or "uiSounds") as Bool
+  // Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the
+  // effect's default applies. Read from storage each time (like
+  // `closeEffect`) so the panel, the console and another tab always agree —
+  // the reads happen at gesture starts, not per frame.
+  static fxEnabled(name as "wobbly" or "genie" or "uiSounds") as Bool
 
   // Chooses the effect a window plays as it closes (remembered); an unknown
   // one is `fade`.
@@ -52,7 +52,7 @@ class Appearance {
 
   // Turns the effect `name` on or off (remembered); it answers the setting it
   // stored.
-  static setFxEnabled(name as "wobbly" or "genie" or "scanlines" or "sweep" or "bootReadout" or "menuBlink" or "uiSounds", on as Bool) as Bool
+  static setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool
 
   // The desktop's accent colour, by id ("blue", "green"…).
   static accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"

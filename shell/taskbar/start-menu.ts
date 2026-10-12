@@ -14,9 +14,8 @@ import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { openRunDialog } from "../run-dialog.ts";
-import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { isNarrowViewport } from "./responsive.ts";
-import { fxEnabled } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { notifyMenuItemHover } from "../../sdk/gui/internal/menu-engine.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
@@ -46,8 +45,7 @@ export const startMenuDependencies = {
   workingArea,
   getIdentity,
   isNarrowViewport,
-  prefersReducedMotion,
-  menuBlink: () => fxEnabled("menuBlink"),
+  onItemHover: notifyMenuItemHover,
   controlBounds,
   scheduleFrame,
   onStartMenuCloseRequest,

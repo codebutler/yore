@@ -113,13 +113,11 @@ describe("window-effects/prefs close effect", () => {
 describe("window-effects/prefs independent effects", () => {
   beforeEach(() => memStore.clear());
 
-  test("ambient effects default off and can be set independently", () => {
-    expect(fxEnabled("scanlines")).toBe(false);
-    expect(fxEnabled("sweep")).toBe(false);
+  test("UI sounds default off and can be set independently", () => {
     expect(fxEnabled("uiSounds")).toBe(false);
-    setFxEnabled("scanlines", true);
-    expect(fxEnabled("scanlines")).toBe(true);
-    expect(fxEnabled("sweep")).toBe(false);
+    setFxEnabled("uiSounds", true);
+    expect(fxEnabled("uiSounds")).toBe(true);
+    expect(fxEnabled("wobbly")).toBe(false);
   });
 
   test("open effect has its own picker and persists", () => {
@@ -133,13 +131,10 @@ describe("window-effects/prefs independent effects", () => {
   test("an old Cyber FX choice seeds each preference without coupling them", () => {
     memStore.set("yore.fx.cyber", "1");
     expect(openEffect()).toBe("interlace");
-    expect(fxEnabled("scanlines")).toBe(true);
-    expect(fxEnabled("bootReadout")).toBe(true);
     expect(fxEnabled("uiSounds")).toBe(true);
-    setFxEnabled("scanlines", false);
+    setFxEnabled("uiSounds", false);
     setOpenEffect("fade");
-    expect(fxEnabled("scanlines")).toBe(false);
-    expect(fxEnabled("sweep")).toBe(true);
+    expect(fxEnabled("uiSounds")).toBe(false);
     expect(openEffect()).toBe("fade");
     expect(closeEffect()).toBe("wipe");
   });
@@ -154,7 +149,6 @@ describe("window-effects/prefs independent effects", () => {
 
   test("fxList reports independent effects", () => {
     const list = fxList();
-    expect(list.scanlines).toBe(false);
     expect(list.uiSounds).toBe(false);
     expect(list.open).toBe("fade");
   });

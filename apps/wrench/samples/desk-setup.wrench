@@ -67,9 +67,9 @@ forms:
           Click: effectsChanged
         props:
           text: "&Genie minimize"
-      - id: c_scanlines
+      - id: c_ui_sounds
         type: Checkbox
-        name: scanlines
+        name: uiSounds
         x: 10
         y: 100
         width: 330
@@ -78,7 +78,7 @@ forms:
         handlers:
           Click: effectsChanged
         props:
-          text: "&Scanlines"
+          text: "&UI sounds"
       - id: c_snap
         type: Checkbox
         name: snap
@@ -182,7 +182,7 @@ forms:
           accent.selectedIndex = _swatches.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
           wobbly.checked = Appearance.fxEnabled("wobbly")
           genie.checked = Appearance.fxEnabled("genie")
-          scanlines.checked = Appearance.fxEnabled("scanlines")
+          uiSounds.checked = Appearance.fxEnabled("uiSounds")
           snap.checked = Appearance.snapEnabled()
           _waits = [60, 300, 900, null]
           saverWait.options = ["1 minute", "5 minutes", "15 minutes", "Never"]
@@ -200,7 +200,7 @@ forms:
         effectsChanged(e as PressSample(of Checkbox)) {
           Appearance.setFxEnabled("wobbly", wobbly.checked)
           Appearance.setFxEnabled("genie", genie.checked)
-          Appearance.setFxEnabled("scanlines", scanlines.checked)
+          Appearance.setFxEnabled("uiSounds", uiSounds.checked)
           Appearance.setSnapEnabled(snap.checked)
         }
 

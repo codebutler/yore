@@ -29,8 +29,6 @@ import { seedSystemDefaults } from "./system-defaults.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
-import { reportBootPhase } from "./boot-session.ts";
-import { installCyberFx } from "./cyber-fx/index.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
@@ -94,8 +92,6 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
   try {
     own(installMetaTracker());
     own(installCursorTracker());
-    // VFS is already open; the first phase report starts the readout's clock.
-    reportBootPhase("vfs");
 
     // Canvas.painterWorker(url): a TypeScript app's drawing worker.
     provideMeshHost(createMeshHost);
@@ -128,7 +124,6 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
 
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
-    reportBootPhase("defaults");
     await seedSystemDefaults(options.environment.services.assets);
 
     // Register the shared layered surface styles before taskbar and desktop
@@ -137,20 +132,16 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
 
     // Taskbar must mount before eager apps can register their tray
     // icon during boot.
-    reportBootPhase("taskbar");
     const desktopSession = createDesktopShell(options);
     own(desktopSession.dispose);
-    own(installCyberFx());
 
     // The renderer's turn with the mounted shell (the DOM renderer installs
     // its html-in-canvas hosts here when the flag is on).
-    reportBootPhase("hosts");
     options.platform.desktop.shellMounted();
 
     // Network service: registers its own (always-present) tray icon so the
     // dial-up status is visible from boot. Must run after initTaskbar() so
     // the tray container exists.
-    reportBootPhase("network");
     own(initNetwork());
 
     // Virtual network (vnet): enabled by default, unless the user explicitly
@@ -195,7 +186,6 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // boot; whatever the user drops in Startup gets launched.
     // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
     // must pass that unless they are explicitly testing the welcome chrome.
-    reportBootPhase("startup");
     await runStartupItems();
 
     // Now that every startup item has had a chance to register its tray
@@ -204,7 +194,6 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // late registrations slid in.
     desktopSession.finishBootstrap();
 
-    reportBootPhase("desktop");
     own(initWindows());
     own(await initDesktop());
     // Desktop icons may change the desktop's box (the DOM hosts re-pin).

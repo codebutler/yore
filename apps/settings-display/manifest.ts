@@ -28,8 +28,6 @@ export const manifest = {
     "snap",
     "grid",
     "compiz",
-    "cyber",
-    "scanlines",
     "sounds",
   ],
   help: "apps/settings-display/help.md",

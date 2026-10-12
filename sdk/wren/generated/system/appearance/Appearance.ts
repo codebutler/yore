@@ -53,19 +53,9 @@ export const Appearance = defineService("Appearance", {
       "Which effect plays as a window opens: a plain fade or interlaced bands.",
     ),
     fxEnabled: method(
-      {
-        name: t.enum([
-          "wobbly",
-          "genie",
-          "scanlines",
-          "sweep",
-          "bootReadout",
-          "menuBlink",
-          "uiSounds",
-        ]),
-      },
+      { name: t.enum(["wobbly", "genie", "uiSounds"]) },
       t.bool,
-      'Stored `"1"`/`"0"` wins; otherwise an old Cyber FX choice or the effect\'s default applies. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.',
+      'Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect\'s default applies. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.',
     ),
     setCloseEffect: method(
       { style: t.enum(["fade", "burn", "dust", "wipe"]) },
@@ -78,18 +68,7 @@ export const Appearance = defineService("Appearance", {
       "Chooses the window opening effect (remembered); an unknown one becomes fade.",
     ),
     setFxEnabled: method(
-      {
-        name: t.enum([
-          "wobbly",
-          "genie",
-          "scanlines",
-          "sweep",
-          "bootReadout",
-          "menuBlink",
-          "uiSounds",
-        ]),
-        on: t.bool,
-      },
+      { name: t.enum(["wobbly", "genie", "uiSounds"]), on: t.bool },
       t.bool,
       "Turns the effect `name` on or off (remembered); it answers the setting it stored.",
     ),

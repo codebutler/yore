@@ -65,8 +65,6 @@ module("sdk/system/files/internal/host-mount.ts", {
     calls.push("remount-finished");
   },
 });
-module("shell/boot-session.ts", { reportBootPhase: () => {} });
-module("shell/cyber-fx/index.ts", { installCyberFx: () => () => {} });
 let finishRestore;
 let finishShutdown;
 let restore = new Promise(resolve => { finishRestore = resolve; });

@@ -5,8 +5,8 @@ several other classic systems.
 
 ## Loading ROMs
 
-Double-click a ROM file in Filer to launch it, or use **Open With ▸
-Retro**. Supported file types include:
+Choose one of the bundled games in the gallery, double-click a ROM file in
+Filer, or use **Open ROM…** in Retro's toolbar. Supported file types include:
 
 - **NES** — `.nes`, `.fds`, `.unf`, `.unif`
 - **Super Nintendo** — `.sfc`, `.smc`
@@ -27,4 +27,7 @@ buttons. The exact mapping is shown in the emulator's own menu.
 ## Notes
 
 - Click the window to give it keyboard focus.
-- You supply your own ROM files; none are bundled.
+- Bundled homebrew games live in **Home/Games**, alongside their readmes and licenses.
+- Games added, renamed, or removed in **Home/Games** update the gallery while Retro is open.
+- Use **Games** to return to the gallery. Pause, Reset, Save State, Load State,
+  and Mute are direct toolbar buttons while a game is running.

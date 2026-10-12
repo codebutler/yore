@@ -81,7 +81,7 @@ export class IconGridLabel extends Widget {
       const rect = this.measure();
       const maxWidth = this.state.layout.maxWidth;
       const width = editWidth ?? (maxWidth?.unit === "px" ? maxWidth.value : rect.width);
-      input.w(width).maxW(width).h(rect.height).lineHeight(rect.height);
+      input.w(width).maxW(width).h(rect.height).lineHeight(`${rect.height}px`);
     } catch {
       // Detached / recording renderers may not provide measurements.
     }

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Analog Clock
   description: ""
-  startup: f_1
+  defaultTarget: analog-clock
   app:
     entries:
       - id: analog-clock

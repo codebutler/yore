@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Reaction Test
   description: ""
-  startup: f_1
+  defaultTarget: reaction-test
   app:
     entries:
       - id: reaction-test

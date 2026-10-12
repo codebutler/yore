@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Drag and Drop
   description: ""
-  startup: f_1
+  defaultTarget: drag-and-drop
   app:
     entries:
       - id: drag-and-drop

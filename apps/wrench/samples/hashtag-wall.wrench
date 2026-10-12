@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Hashtag Wall
   description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it."
-  startup: f_1
+  defaultTarget: hashtag-wall
   app:
     entries:
       - id: hashtag-wall

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Twin
   description: "One project, two apps: a wallpaper on the desktop and the same project in a window."
-  startup: f_win
+  defaultTarget: twin-app
   app:
     entries:
       - id: twin

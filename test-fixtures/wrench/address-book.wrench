@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Address Book
   description: A list form and a detail form; contacts saved in Documents.
-  startup: f_book
 forms:
   - id: f_book
     form:

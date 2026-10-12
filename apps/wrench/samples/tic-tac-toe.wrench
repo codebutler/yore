@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.
-  startup: f_1
+  defaultTarget: tic-tac-toe
   app:
     entries:
       - id: tic-tac-toe

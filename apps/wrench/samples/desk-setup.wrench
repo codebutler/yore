@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Desk Setup
   description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."
-  startup: f_1
+  defaultTarget: desk-setup
   app:
     entries:
       - id: desk-setup

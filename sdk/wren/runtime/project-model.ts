@@ -3,11 +3,11 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 10
+//   version: 11
 //   project:
 //     name: Tip Calculator
 //     description: ""
-//     startup: f_1
+//     defaultTarget: tip-calculator
 //   forms:
 //     - id: f_1
 //       form: { … }            (form-model's form record, block style)
@@ -82,7 +82,7 @@ import {
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 10 as const;
+export const PROJECT_VERSION = 11 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -95,6 +95,8 @@ export interface ProjectInfo {
   /** Program.title; "" means the file's name. */
   readonly name: string;
   readonly description: string;
+  /** The Run Target used by Start; empty when the project has none. */
+  readonly defaultTarget: string;
   /** A form id, or STARTUP_MAIN. */
   readonly startup: string;
   /** The made app's icon (F10): a bare icon name; "" = Wrench's own. */
@@ -665,7 +667,14 @@ export function moduleCode(name: string): string {
 export function blankProject(formId = "f_1"): ProjectDoc {
   return {
     version: PROJECT_VERSION,
-    project: { name: "", description: "", startup: formId, icon: "", app: DEFAULT_APP_SPEC },
+    project: {
+      name: "",
+      description: "",
+      defaultTarget: "",
+      startup: formId,
+      icon: "",
+      app: DEFAULT_APP_SPEC,
+    },
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
     userControls: [],
@@ -680,6 +689,7 @@ export function formAppProject(): ProjectDoc {
     ...base,
     project: {
       ...base.project,
+      defaultTarget: "form-app",
       app: {
         ...base.project.app,
         entries: [
@@ -700,7 +710,14 @@ export function formAppProject(): ProjectDoc {
 export function emptyProject(): ProjectDoc {
   return {
     version: PROJECT_VERSION,
-    project: { name: "", description: "", startup: STARTUP_MAIN, icon: "", app: DEFAULT_APP_SPEC },
+    project: {
+      name: "",
+      description: "",
+      defaultTarget: "",
+      startup: STARTUP_MAIN,
+      icon: "",
+      app: DEFAULT_APP_SPEC,
+    },
     forms: [],
     modules: [],
     userControls: [],
@@ -716,6 +733,7 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
     project: {
       name: "",
       description: "",
+      defaultTarget: "code-app",
       startup: STARTUP_MAIN,
       icon: "",
       app: {
@@ -764,6 +782,7 @@ export function terminalProject(): ProjectDoc {
     ...base,
     project: {
       ...base.project,
+      defaultTarget: "terminal-app",
       app: {
         ...base.project.app,
         kind: "terminal",
@@ -807,6 +826,7 @@ export function documentProject(): ProjectDoc {
     ...base,
     project: {
       ...base.project,
+      defaultTarget: "document-app",
       name: "Document App",
       icon: "note",
       app: {
@@ -1093,7 +1113,7 @@ export function removeForm(p: ProjectDoc, id: string): ProjectDoc {
   return {
     ...p,
     forms,
-    project: { ...p.project, startup, app: { ...p.project.app, entries } },
+    project: resolveDefaultTarget({ ...p.project, startup, app: { ...p.project.app, entries } }),
   };
 }
 
@@ -1142,10 +1162,11 @@ function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Proje
 }
 
 export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): ProjectDoc {
-  const next = { ...p.project, ...info };
+  const next = resolveDefaultTarget({ ...p.project, ...info });
   if (
     next.name === p.project.name &&
     next.description === p.project.description &&
+    next.defaultTarget === p.project.defaultTarget &&
     next.startup === p.project.startup &&
     next.icon === p.project.icon &&
     (next.typing ?? "standard") === (p.project.typing ?? "standard") &&
@@ -1154,6 +1175,22 @@ export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): Proje
   )
     return p;
   return { ...p, project: next };
+}
+
+/** The one Run Target chosen for Start, or null until the project has one. */
+export function defaultRunTarget(p: ProjectDoc): AppEntry | null {
+  return p.project.app.entries.find((entry) => entry.id === p.project.defaultTarget) ?? null;
+}
+
+export function resolveDefaultTarget(info: ProjectInfo): ProjectInfo {
+  const entry =
+    info.app.entries.find((item) => item.id === info.defaultTarget) ?? info.app.entries[0];
+  return {
+    ...info,
+    defaultTarget: entry?.id ?? "",
+    startup: entry?.startup ?? info.startup,
+    app: { ...info.app, kind: entry?.kind ?? "app" },
+  };
 }
 
 /** Whether some module declares `class Main` with a `static run()`. */
@@ -1243,11 +1280,11 @@ export function serializeProject(p: ProjectDoc): string {
     project: {
       name: p.project.name,
       description: p.project.description,
-      startup: p.project.startup,
+      ...(p.project.defaultTarget ? { defaultTarget: p.project.defaultTarget } : {}),
       ...(p.project.icon ? { icon: p.project.icon } : {}),
       ...(p.project.typing && p.project.typing !== "standard" ? { typing: p.project.typing } : {}),
       ...(p.project.checkTypes ? { checkTypes: true } : {}),
-      ...withApp(appSpecRecord(p.project.app)),
+      ...withApp(appSpecRecord({ ...p.project.app, kind: "app" })),
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
@@ -1292,6 +1329,9 @@ export function parseProject(text: string): ProjectDoc {
   if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not a mapping.");
   if (raw.version !== PROJECT_VERSION) throw new FormParseError(WRONG_VERSION);
   const info = isRecord(raw.project) ? raw.project : {};
+  if ("startup" in info) throw new FormParseError("project.startup was replaced by defaultTarget.");
+  if (isRecord(info.app) && "kind" in info.app)
+    throw new FormParseError("project.app.kind is determined by the default Run Target.");
   const rawForms = raw.forms ?? [];
   const rawModules = raw.modules ?? [];
   const rawResources = raw.resources ?? [];
@@ -1368,20 +1408,24 @@ export function parseProject(text: string): ProjectDoc {
     claim(names, r.name, "are named");
     claim(names, dataRecordName(r.name), "are named");
   }
-  const startup = typeof info.startup === "string" ? info.startup : "";
-  const project: ProjectInfo = {
+  const app = parseAppSpec(info.app);
+  const defaultTarget =
+    info.defaultTarget === undefined ? "" : str(info.defaultTarget, "project.defaultTarget");
+  if (
+    (app.entries.length > 0 || defaultTarget !== "") &&
+    !app.entries.some((entry) => entry.id === defaultTarget)
+  )
+    throw new FormParseError("project.defaultTarget must name a Run Target.");
+  const project = resolveDefaultTarget({
     name: typeof info.name === "string" ? info.name : "",
     description: typeof info.description === "string" ? info.description : "",
-    // A startup naming no form falls back to the first form (or Main.run()).
-    startup:
-      startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
-        ? startup
-        : (forms[0]?.id ?? STARTUP_MAIN),
+    defaultTarget,
+    startup: forms[0]?.id ?? STARTUP_MAIN,
     icon: typeof info.icon === "string" ? info.icon : "",
-    app: parseAppSpec(info.app),
+    app,
     ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
     ...(info.checkTypes === true ? { checkTypes: true } : {}),
-  };
+  });
   return {
     version: PROJECT_VERSION,
     project,

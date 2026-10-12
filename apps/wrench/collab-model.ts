@@ -5,7 +5,7 @@
 //
 // Shape (top-level types):
 //
-//   info        Y.Map    name, description, startup, icon
+//   info        Y.Map    name, description, defaultTarget, icon
 //   formOrder   Y.Array  form ids, the Project Explorer's order
 //   forms       Y.Map    form id → Y.Map {
 //                  spec:     Y.Map   the form's own properties (FormSpec)
@@ -75,6 +75,7 @@ import {
   appSpecRecord,
   parseAppSpec,
   parseProjectResources,
+  resolveDefaultTarget,
   sameAppSpec,
   type ModuleDoc,
   type ProjectDoc,
@@ -459,7 +460,7 @@ export function writeProject(
   const tight = origin === ORIGIN_REPAIR;
   ydoc.transact(() => {
     if (!prev || prev.project !== next.project)
-      for (const key of ["name", "description", "startup", "icon"] as const)
+      for (const key of ["name", "description", "defaultTarget", "icon"] as const)
         if (!prev || prev.project[key] !== next.project[key]) r.info.set(key, next.project[key]);
     // The app block is one value (last writer wins), as its text.
     if (!prev || !sameAppSpec(prev.project.app, next.project.app))
@@ -634,17 +635,14 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     const value = r.info.get(key);
     return typeof value === "string" ? value : "";
   };
-  const startup = text("startup");
-  const project: ProjectInfo = {
+  const project: ProjectInfo = resolveDefaultTarget({
     name: text("name"),
     description: text("description"),
-    startup:
-      startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
-        ? startup
-        : (forms[0]?.id ?? STARTUP_MAIN),
+    defaultTarget: text("defaultTarget"),
+    startup: forms[0]?.id ?? STARTUP_MAIN,
     icon: text("icon"),
     app: parseAppSpec(text("app") ? JSON.parse(text("app")) : null),
-  };
+  });
   const resourcesText = text("resources");
   const resources = parseProjectResources(resourcesText ? JSON.parse(resourcesText) : []);
   return {

@@ -7,7 +7,7 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
-import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
+import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -56,7 +56,7 @@ function setup() {
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
   const pause = signal<RunPause | null>(null);
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
-  const project = createProjectStore(blankProject());
+  const project = createProjectStore(formAppProject());
   const store = project.storeOf("f_1")!;
   const view = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
@@ -67,7 +67,8 @@ function setup() {
     runState,
     appliedCode,
     onApplyCode: () => calls.push("apply"),
-    onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
+    onRun: (mode, targetId) =>
+      calls.push(`${mode ? `run:${mode}` : "run"}${targetId ? `:${targetId}` : ""}`),
     onRunEntry: (id) => calls.push(`run-entry:${id}`),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
@@ -189,6 +190,12 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
   expect(shown(main)).toEqual(["Start", "End", "Project Preferences", "Make App"]);
+  expect(main.childNodes.slice(0, 4).map((node) => node.state.semantics.label)).toEqual([
+    "Start",
+    "End",
+    "Run target",
+    "Project Preferences",
+  ]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
@@ -661,6 +668,61 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   expect(texts(s.view.root).some((t) => t.startsWith("Running —"))).toBe(false);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+  s.view.dispose();
+});
+
+test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
+  const s = setup();
+  const picker = descendants(s.view.root).find(
+    (node): node is Select => node instanceof Select && node.state.semantics.label === "Run target",
+  )!;
+  expect(picker.getEntries()).toEqual([
+    { value: "", label: "Default" },
+    { value: "form-app", label: "Form App (Window)" },
+  ]);
+  s.project.setInfo({
+    app: {
+      ...s.project.project.get().project.app,
+      entries: [
+        { id: "window", label: "Window", kind: "app", category: "app", startup: "f_1" },
+        {
+          id: "wall",
+          label: "Wallpaper",
+          kind: "wallpaper",
+          category: "wallpaper",
+          startup: "f_1",
+        },
+      ],
+    },
+  });
+  expect(picker.getEntries().map((entry) => "value" in entry && entry.value)).toEqual([
+    "",
+    "window",
+    "wall",
+  ]);
+  s.renderer.emit({ type: "change", id: picker.id, value: "wall", checked: null });
+  expect(picker.getValue()).toBe("wall");
+  s.key("F5");
+  s.key("F8");
+  expect(s.calls).toContain("run:wall");
+  expect(s.calls).toContain("run:step-into:wall");
+  s.runState.set("running");
+  expect(picker.state.semantics.disabled).toBe(true);
+  s.runState.set("idle");
+  s.project.setInfo({
+    app: { ...s.project.project.get().project.app, entries: [] },
+  });
+  expect(picker.getValue()).toBe("");
+  const callsBefore = s.calls.length;
+  s.key("F5");
+  expect(s.calls).toHaveLength(callsBefore);
+  expect(picker.state.semantics.disabled).toBe(true);
+  for (const label of ["Start", "Make App"])
+    expect(
+      descendants(s.view.root).find(
+        (node) => node.kind === "button" && node.state.semantics.label === label,
+      )?.state.control.enabled,
+    ).toBe(false);
   s.view.dispose();
 });
 

@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Bill Splitter
   description: ""
-  startup: f_1
+  defaultTarget: bill-splitter
   app:
     entries:
       - id: bill-splitter

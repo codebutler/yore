@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Solitaire
   description: Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.
-  startup: f_game
+  defaultTarget: solitaire-example
   app:
     entries:
       - id: solitaire-example

@@ -1,8 +1,7 @@
-version: 10
+version: 11
 project:
   name: Contacts
   description: "A library: its Contacts class keeps an address book any project can import."
-  startup: f_try
 forms:
   - id: f_try
     form:

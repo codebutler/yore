@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Dinner Review
   description: Ratings and scales inside slotted Cards from the Review Controls library.
-  startup: f_1
+  defaultTarget: dinner-review
   app:
     entries:
       - id: dinner-review

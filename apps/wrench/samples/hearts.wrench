@@ -1,8 +1,8 @@
-version: 10
+version: 11
 project:
   name: Hearts
   description: Hearts against three computer players; pass, score, shoot the moon and play to 100.
-  startup: f_game
+  defaultTarget: hearts-example
   app:
     entries:
       - id: hearts-example

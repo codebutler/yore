@@ -1,0 +1,93 @@
+apps/settings-display/help.md
+  s_34ff2086af06b9::t_1447df3a824df7 12-18
+sdk/std/font/families.ts
+  s_34ff2086af06b9::t_f860a333e26b34 11
+  s_34ff2086af06b9::t_0ae1427ab362cf 6-7
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_34ff2086af06b9::t_34b446240db956 665,678
+fonts/CORE-RENDERER-SOURCE.md
+  s_34ff2086af06b9::t_fa12cee976567e 12-13,50-65
+  s_34ff2086af06b9::t_12e6ecc5d73554 49
+blog/2026-10-12-one-monospace-choice-for-the-desktop.md
+  s_34ff2086af06b9::t_856c357494ed2d 1-55
+fonts/core-renderer-metadata.json
+  s_34ff2086af06b9::t_dc123fd1f45ecf 26-36
+  s_34ff2086af06b9::t_99e84d873ee047 25
+scripts/native/native-desktop-package-record.test.mjs
+  s_34ff2086af06b9::t_65f218416ba58a 24-27
+  s_34ff2086af06b9::t_8abfcc0be6f2ea 58-60,86
+sdk/platform/mono-font-prefs.ts
+  s_34ff2086af06b9::t_11a10c36935851 1,3,5,7-16
+  s_34ff2086af06b9::t_ea02c48861d4ef 2,4,6
+sdk/platform/font-assets.test.ts
+  s_34ff2086af06b9::t_18402da83588ab 7,11,81-92
+  s_34ff2086af06b9::t_34b446240db956 34-35,50
+  s_34ff2086af06b9::t_f3fc68d399ea02 93
+apps/hud-grid/hud-worker.ts
+  s_34ff2086af06b9::t_f860a333e26b34 17
+fonts/licenses/Iosevka-OFL.txt
+  s_34ff2086af06b9::t_dd9388815da51d 1-110
+sdk/platform/font-assets.ts
+  s_34ff2086af06b9::t_7b9155d529d2ea 136
+  s_34ff2086af06b9::t_25fb835e1e8bfe 2
+  s_34ff2086af06b9::t_573cac3c5ffb0f 11-16
+  s_34ff2086af06b9::t_ea02c48861d4ef 1,53-54,62-64,67-69,126-133
+sdk/platform/renderer/dom/styles/fonts.css
+  s_34ff2086af06b9::t_573cac3c5ffb0f 221,231-262
+  s_177ececfa36c1e::t_54162dd19aa4bb 263
+sdk/gui/property-font.ts
+  s_34ff2086af06b9::t_f860a333e26b34 59
+apps/crosshair/crosshair-worker.ts
+  s_34ff2086af06b9::t_f860a333e26b34 25
+sdk/platform/renderer/dom/styles/tokens.css
+  s_34ff2086af06b9::t_11a10c36935851 38-41
+  s_34ff2086af06b9::t_573cac3c5ffb0f 8
+sdk/gui/property-font.test.ts
+  s_34ff2086af06b9::t_34b446240db956 12,35
+sdk/platform/renderer/dom/dom-fonts.test.ts
+  s_34ff2086af06b9::t_34b446240db956 10
+apps/matrix/matrix-worker.ts
+  s_34ff2086af06b9::t_f860a333e26b34 9
+sdk/system/typography.ts
+  s_34ff2086af06b9::t_11a10c36935851 2-11,13,16
+  s_34ff2086af06b9::t_d1b087ad92edca 1,12,14-15
+sdk/platform/renderer/dom/boot-theme.js
+  s_34ff2086af06b9::t_11a10c36935851 6-10
+apps/settings-display/view.ts
+  s_34ff2086af06b9::t_d1b087ad92edca 240
+  s_34ff2086af06b9::t_1e95bd053bc6bf 24,250-252
+  s_34ff2086af06b9::t_1447df3a824df7 155,163,230-239,241-249,253-254,292
+  s_34ff2086af06b9::t_68209e647bcdc6 288-289
+sdk/platform/mono-font-options.ts
+  s_34ff2086af06b9::t_ea02c48861d4ef 1-10
+shell/bootstrap-mono-font.ts
+  s_34ff2086af06b9::t_ea02c48861d4ef 1-4
+shell/main.ts
+  s_34ff2086af06b9::t_ea02c48861d4ef 5
+apps/settings-display/manifest.ts
+  s_34ff2086af06b9::t_1447df3a824df7 10,17-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c579745bbc54c950bac6a059af43972c9c2e2da",
+  "prompts": {},
+  "sessions": {
+    "s_177ececfa36c1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13069-15a5-77f2-8df8-d425df1fc5cb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_34ff2086af06b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1306e-34d6-7a73-b3cf-352ba89c5720",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

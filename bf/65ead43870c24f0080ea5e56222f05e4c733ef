@@ -1,0 +1,50 @@
+blog/2026-10-12-retro-games-on-the-shelf.md
+  s_09c4206feb48e2::t_2a2dce61cda4a7 5
+  s_09c4206feb48e2::t_5324937b7edaeb 1-4,6-52
+apps/retro/index.ts
+  s_09c4206feb48e2::t_e2708885599f44 26,30-31
+  s_09c4206feb48e2::t_bd2849ce34882d 27
+apps/retro/retro-window.ts
+  s_09c4206feb48e2::t_d8b6a832761e64 69-74,79,114-115,127-128,158-160,341-350
+  s_09c4206feb48e2::t_bd2849ce34882d 39-47,138
+  s_09c4206feb48e2::t_2139c2ba4d363d 298,303
+  s_09c4206feb48e2::t_0d52e57212b161 111-113,117-118,213,234-252
+  s_09c4206feb48e2::t_5d5bee8330a132 299-302,304-307
+  s_09c4206feb48e2::t_83ba2982ddd344 2,19,38,63-64,75,80-81,84-85,87,116,119-121,123-126,129-136,139-148,150-152,155-157,161-163
+  s_09c4206feb48e2::t_801af448ddc06f 3-4,7,18,22,153-154
+  s_09c4206feb48e2::t_9ab8044daf7e8d 14-15,82-83,86,88-110,122,165,361-362
+  s_09c4206feb48e2::t_723ed6ed9217c5 260,276
+  s_09c4206feb48e2::t_0bb42c45d2a505 194,196,202,256,293-297,308-315,317-318,323,325,330,332-334,339,354-355
+  s_34ff2086af06b9::t_92d7b0a8eda9b6 137
+apps/retro/help.md
+  s_09c4206feb48e2::t_723ed6ed9217c5 8-9,30,32-33
+  s_09c4206feb48e2::t_3b261183a0eb2e 31
+apps/retro/view.ts
+  s_09c4206feb48e2::t_2139c2ba4d363d 37-38,40-42,44-47
+  s_09c4206feb48e2::t_e2708885599f44 1-2,5,7-8,21-30,35-36,39,48-62,67,69,72,77-78
+  s_09c4206feb48e2::t_bd2849ce34882d 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf65ead43870c24f0080ea5e56222f05e4c733ef",
+  "prompts": {},
+  "sessions": {
+    "s_09c4206feb48e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13068-6e75-7e22-bff2-0687af0ec917",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_34ff2086af06b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1306e-34d6-7a73-b3cf-352ba89c5720",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

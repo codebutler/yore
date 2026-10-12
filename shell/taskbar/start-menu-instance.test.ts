@@ -37,8 +37,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     unpinFromQuickLaunch: async () => {},
     findPinByTarget: async () => null,
     isNarrowViewport: () => false,
-    prefersReducedMotion: () => false,
-    cyberFx: () => true,
+    onItemHover: () => {},
     controlBounds: () => null,
     scheduleFrame: (callback) => host.scheduler.frame(callback),
     onStartMenuCloseRequest: () => () => {},
@@ -66,22 +65,19 @@ test("disposing an in-flight VFS menu cannot mount a late root", async () => {
   owner.environment.dispose();
 });
 
-test("disposal cancels placement and both stages of the CRT blink", async () => {
-  for (const elapsed of [0, 180]) {
-    const owner = fixture();
-    await owner.menu.toggleStartMenu();
-    await settle();
-    owner.scheduler.advance(elapsed);
-    expect(owner.scheduler.pending).toBeGreaterThan(0);
-    owner.menu.dispose();
-    expect(owner.environment.mountedRoots).toBe(0);
-    expect(owner.scheduler.pending).toBe(0);
-    const patches = owner.renderer.batches.length;
-    owner.scheduler.advance(1000);
-    await settle();
-    expect(owner.renderer.batches).toHaveLength(patches);
-    owner.environment.dispose();
-  }
+test("disposal cancels pending placement", async () => {
+  const owner = fixture();
+  await owner.menu.toggleStartMenu();
+  await settle();
+  expect(owner.scheduler.pending).toBeGreaterThan(0);
+  owner.menu.dispose();
+  expect(owner.environment.mountedRoots).toBe(0);
+  expect(owner.scheduler.pending).toBe(0);
+  const patches = owner.renderer.batches.length;
+  owner.scheduler.advance(1000);
+  await settle();
+  expect(owner.renderer.batches).toHaveLength(patches);
+  owner.environment.dispose();
 });
 
 test("disposing releases exiting roots and keyboard even when a trigger cleanup throws", async () => {

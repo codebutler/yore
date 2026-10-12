@@ -1,12 +1,12 @@
 // The desktop session every host runs once its runtime is built: log on,
 // start the desktop behind the curtain, reveal it, then the steps that wait
-// for a revealed desktop (cyber sounds, an invite link the desktop was opened
+// for a revealed desktop (UI sounds, an invite link the desktop was opened
 // with). The browser (shell/main.ts) and native (scripts/native/desktop.ts)
 // hosts call this; neither repeats the sequence.
 
 import { runBootSession, revealDesktop } from "./boot-session.ts";
 import { startDesktop, type DesktopBootOptions } from "./boot.ts";
-import { armCyberSounds } from "./cyber-fx/index.ts";
+import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
 import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
@@ -48,7 +48,7 @@ export async function runDesktop(
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
   await revealDesktop();
-  await owner.ownShell(armCyberSounds(options.bootRevealed ?? Promise.resolve()));
+  await owner.ownShell(armUiSounds(options.bootRevealed ?? Promise.resolve()));
   const link = owner.platform.launchLink();
   // A stale or broken invite link is a graceful no-op, not a crash.
   if (link)

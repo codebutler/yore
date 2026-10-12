@@ -8,7 +8,7 @@ import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
-import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
+import { closeEffect, openEffect, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { WidgetId } from "../../../gui/widget-kernel.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
@@ -100,7 +100,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   /**
    * The arrival animation — the close fade's tilt in reverse, or the
-   * interlaced bands while Cyber FX is on — for windows that just became
+   * selected interlaced bands — for windows that just became
    * visible (a fresh mount, or a re-show). Under hosts the effects host plays
    * it from a snapshot; elsewhere the frame's own `.fade-in` transition
    * already draws the plain arrival, so this is a no-op.
@@ -118,7 +118,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       return;
     }
     revealDbg("policy-play", { n: values.length });
-    void host.reveal(effectMembers(values), cyberFx() ? "interlace" : "fade");
+    void host.reveal(effectMembers(values), openEffect());
   }
 
   function requestAttention(value: Window): void {

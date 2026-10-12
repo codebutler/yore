@@ -1,0 +1,19 @@
+blog/2026-10-12-filer-tabs-that-travel.md
+  s_e3cc9063717ed1::t_a5466891e1dbb9 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02aa30b2151453b3f2ae18eeaaa2f1a741f4a020",
+  "prompts": {},
+  "sessions": {
+    "s_e3cc9063717ed1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12dd0-0bad-7f51-9804-3ed74433892b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

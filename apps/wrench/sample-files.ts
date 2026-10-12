@@ -1,7 +1,6 @@
 // App-owned first-boot content. The desktop calls this during default seeding
 // so its Wrench Examples folder shortcut works before Wrench itself is opened.
-import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import type { UiEnvironment } from "../../sdk/gui/environment.ts";
 import { appFolderIcon, list, mkdir, move, remove, stat, write } from "../../sdk/system/files.ts";
 import { SAMPLE_CATEGORIES, SAMPLES } from "./sample-catalog.ts";
 
@@ -41,8 +40,11 @@ async function ensureFolder(path: string): Promise<void> {
 /** Copy every shipped project into the VFS once. Older versions used flat
  * filenames or four category folders; move their files to preserve edits.
  * Existing paths always win, and a failed read leaves the seed retryable. */
-export async function seedWrenchExamples(assets: UiEnvironmentServices["assets"]): Promise<void> {
-  const stored = readLocalStorage(SEED_KEY);
+export async function seedWrenchExamples(
+  assets: UiEnvironment["services"]["assets"],
+  storage: { read(key: string): string | null; write(key: string, value: string): void },
+): Promise<void> {
+  const stored = storage.read(SEED_KEY);
   if (stored === SEED_VERSION) return;
   await ensureFolder(EXAMPLES_FOLDER);
   for (const category of SAMPLE_CATEGORIES)
@@ -76,5 +78,5 @@ export async function seedWrenchExamples(assets: UiEnvironmentServices["assets"]
     const oldFolder = `${EXAMPLES_FOLDER}/${name}`;
     if ((await stat(oldFolder)) && (await list(oldFolder)).length === 0) await remove(oldFolder);
   }
-  writeLocalStorage(SEED_KEY, SEED_VERSION);
+  storage.write(SEED_KEY, SEED_VERSION);
 }

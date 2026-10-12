@@ -221,6 +221,7 @@ type LegacyReceive = (
   handler: (data: unknown, peerId: string, metadata?: unknown) => unknown,
 ) => void;
 export type InstrumentedRoom = Omit<NativeRoom, "makeAction" | "onPeerJoin" | "onPeerLeave"> & {
+  leave(): Promise<void>;
   makeAction(name: string): [LegacySend, LegacyReceive];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
@@ -303,7 +304,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
   const mod = trysteroMod;
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
-  discoveryDebug("room-join", { appId: args[0]?.appId, roomId });
+  discoveryDebug("room-join", { appId: (args[0] as { appId?: string })?.appId, roomId });
   const nativeRoom = mod.joinRoom(...withTurnConfig(args));
   const room = new Proxy(nativeRoom, {
     get(target, key) {
@@ -407,7 +408,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
             ? M
             : never,
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
           // Existing service senders are fire-and-forget. A peer disappearing
           // between lookup and send must not turn into an unhandled rejection.
           discoveryDebug("action-send-error", { roomId, actionName, error: String(error) });
@@ -415,7 +416,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
     };
     const wrappedRecv: LegacyReceive = (handler) => {
       localHandler = handler;
-      action.onMessage = (data, context) => {
+      action.onMessage = (data: unknown, context: { peerId: string; metadata?: unknown }) => {
         rxMsgs += 1;
         const size = approxByteSize(data);
         rxBytes += size;

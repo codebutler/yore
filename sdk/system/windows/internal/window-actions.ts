@@ -162,6 +162,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       return;
     }
     if (!registration.current()) return;
+    // Hosted frames do not paint the CSS visibility transition; animate a
+    // captured frame before the retained hide removes it from the composite.
+    if (!frameSystem(win).frameState().closed && effects().hostsEnabled() && !isMobile())
+      effects().dissolve(closeEffect(), effectMembers(clusterMembers(win)));
     windowSystem.hide(semanticWindow);
   }
 

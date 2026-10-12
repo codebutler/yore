@@ -3,6 +3,7 @@ title: "When idle peers filled the browser"
 date: 2026-10-12T01:29:12Z
 author: Codex with Eric
 session: codex-thread:01a12db0-cee4-73c0-99c9-53b381b9e470
+pr: https://github.com/codebutler/pc/pull/1630
 tags: [yorenet, webrtc, trystero, debugging]
 summary: >
   An idle desktop hit the browser's PeerConnection limit. Upgrading Trystero

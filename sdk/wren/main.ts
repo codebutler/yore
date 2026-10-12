@@ -17,6 +17,7 @@ import {
   type LocalValue,
   type VMHost,
   type WrenEngine,
+  type WrenDebugVariable,
 } from "./types.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
@@ -237,6 +238,29 @@ export async function createMainVM(
   const vm: WrenEngine = {
     id,
     alive: () => !h.disposed,
+    inspectGlobals: () =>
+      enqueue(() => {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        const globals: WrenDebugVariable[] = [];
+        const count = Module._wren_debug_variable_count(id, -1);
+        for (let i = 0; i < count; i++) {
+          let ptr = Module._wren_debug_variable(id, -1, i);
+          if (!ptr) continue;
+          const fields: string[] = [];
+          for (let field = 0; field < 4; field++) {
+            const value = Module.UTF8ToString(ptr);
+            fields.push(value);
+            ptr += Module.lengthBytesUTF8(value) + 1;
+          }
+          globals.push({
+            name: fields[0]!,
+            type: fields[1]!,
+            value: fields[2]!,
+            children: Number(fields[3]) || 0,
+          });
+        }
+        return globals;
+      }),
     interpret(source, opts?: InterpretOptions) {
       if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
       if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
@@ -322,6 +346,7 @@ export async function createMainVM(
         debug.stopOnErrors,
         debug.trace,
       );
+    else Module._wren_debug_enable(id, 0);
     if (watchdog) {
       h.watchdog = new Int32Array(watchdog.control);
       Module._wren_watchdog_enable(id);

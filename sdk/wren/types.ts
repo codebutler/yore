@@ -83,6 +83,8 @@ export type WrenEngine = {
    *  1 + an index into REPLACE_FAILURES. Runs between interprets. */
   replaceMethods(target: string, source: string): Promise<{ code: number; detail: string }>;
   alive(): boolean;
+  /** Top-level variables, read while the engine is idle. */
+  inspectGlobals?: () => Promise<WrenDebugVariable[]>;
   /** Settles once the engine's thread is gone (a worker's has exited). */
   dispose(): Promise<void>;
   debugger?: EngineDebugger;
@@ -123,6 +125,8 @@ export type WrenVM = {
   ): Promise<WrenHotSwapResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
+  /** Current top-level variables without running Wren code. */
+  inspectGlobals?: () => Promise<WrenDebugVariable[]>;
   /** Worker: terminates immediately. Main: frees after the current host call.
    *  Settles once the VM's thread is gone: a worker's has exited (at once in
    *  a browser; Bun tears it down afterwards), a main VM's at once. Nothing

@@ -347,6 +347,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         return swapResult(code, detail);
       },
       alive: () => engine.alive(),
+      ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),
       dispose() {
         const exited = engine.dispose();
         cleanup();

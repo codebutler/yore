@@ -1877,10 +1877,18 @@ window.
 
 ## Samples
 
-The **Examples** tab opens each example as a new project. Its categories
-separate complete apps, code-only apps, and reusable shared libraries.
+The **Examples** tab opens each example as a new project. Its categories are
+**Apps**, **Games**, and **Libraries**; code-only projects appear under Apps.
+On first boot, editable copies of every example also appear in
+`Documents/Wrench/Examples`, where Filer and the **Existing** tab can open
+them directly. The desktop's **Wrench Examples** icon opens that folder.
+Its subfolders match the Examples categories, and project filenames use the
+display names shown in Wrench (for example, `Apps/Address Book.wrench`).
+Libraries used by those projects are copied into
+`Library/Wrench/Libraries` or `Library/Wrench/Controls`. Existing files at
+those paths are left alone.
 
-### Example Apps
+### Apps
 
 - **Address Book** combines searchable contacts, notes, validation, undo and
   persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
@@ -1890,6 +1898,8 @@ separate complete apps, code-only apps, and reusable shared libraries.
 - **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
   habits. It includes streaks, persistence, undo/redo and optional YoreLink
   sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
+  It builds its window in `Main.run()`, making the two projects easy to compare.
+- **Hello (Terminal)** is a code-only command-line greeting.
 - **Notes** edits plain or formatted text in one document per window, with
   drafts, saving, recents, undo, sharing and text/Markdown/HTML/PDF export.
   Its tray lists saved notes and creates more; `notes:new` and its `newNote`
@@ -1918,13 +1928,12 @@ separate complete apps, code-only apps, and reusable shared libraries.
   **Flashcards** is a deck editor and Slide player with PDF export.
   **Ledger** is a shared Sheet document with formulas and CSV export.
 
-### Code-Only Apps
+### Games
 
-**Tasks (Code)** builds its entire window in `Main.run()`. It deliberately
-matches Tasks (Form), including control placement and behavior, so you can
-compare the two approaches directly.
+**20Q**, **Hearts**, **Minesweeper**, **Reaction Test**, **Serpent**,
+**Solitaire**, **Tetris**, and **Tic-Tac-Toe** are ready-to-run games.
 
-### Shared Libraries
+### Libraries
 
 - **Contacts Library** exports reusable contact search, JSON import/export
   and directory printing. Address Book owns the records and calls the library.

@@ -14,18 +14,20 @@ under Legacy. Reaction Test is removed.
 ## Provider model
 
 The app registry is the service shared by all apps. Boot initializes storage
-and mounts, asks providers to populate files, registers apps from those files,
-then creates shortcuts and desktop UI. Each provider owns a file format:
+and mounts, installs shipped files, discovers app files through one app-owned
+service, then creates shortcuts and desktop UI. File decoders own their formats:
 
-- **Native provider:** exposes the TypeScript manifest catalog as read-only
-  virtual `.app`, wallpaper, saver, and settings files. It scans those VFS
-  entries and registers their manifest rows. The live registry starts empty.
-- **Wrap provider:** scans `.wrap` files under `/Apps`, parses their YAML, and
-  registers one manifest per `project.app.entries` row. Saves, moves, and
-  removals refresh the registry. The YAML supplies the name, icon, category,
+- **Native decoder:** reads TypeScript manifest rows carried by read-only
+  virtual `.app`, wallpaper, saver, and settings files.
+- **Wrap decoder:** parses editable `.wrap` YAML and yields one manifest per
+  `project.app.entries` row. The YAML supplies the name, icon, category,
   search terms, launch target, claims, and Help location.
 - **Droplet provider:** registers runnable user scripts from its existing
   script location. It does not install Wraps.
+
+One installed-file session traverses `/Apps` and `/System`, checks app ID
+ownership, updates the registry on file changes, and releases registrations
+on shutdown. A failed startup unwinds earlier providers and can be retried.
 
 The `/Apps` filesystem mount uses a generic union backend. Its lower layer
 contains native virtual files; its upper layer contains versioned user files
@@ -46,10 +48,10 @@ stable app id. The Wrap file appears once in Filer; the game window target is
 the default launch for shipped games.
 
 A file under `/Apps` is installed by its location, not by a separate catalog
-entry. The provider rejects duplicate app ids and keeps the last valid
-registry entry if an edit makes YAML invalid. The user can repair the YAML
-in Text or Wrench. Existing
-windows keep their running VM; a new launch reads the current file.
+entry. Discovery rejects duplicate app ids. Invalid YAML removes the stale
+Start entry and marks the file with an installation error, visible from its
+Filer context menu. The user can repair the YAML in Text or Wrench. Existing
+windows are closed when their installation becomes invalid or is removed.
 
 Shared Wrench libraries continue to live in `/Home/Library/Wrench/Libraries`.
 An installed Wrap resolves its imports from the VFS on launch. This is needed

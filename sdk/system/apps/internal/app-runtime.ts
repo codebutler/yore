@@ -48,8 +48,6 @@ export interface AppRuntimeDevelopmentHost {
 
 export interface AppRuntimeOptions {
   readonly catalog: Readonly<Record<string, AppManifest>>;
-  /** Desktop boot registers native entries after their virtual files exist. */
-  readonly deferCatalogRegistration?: boolean;
   readonly events: AppRuntimeEvents;
   readonly scheduling: AppRuntimeScheduling;
   readonly windows: TransitionalWindowPolicy;
@@ -86,14 +84,14 @@ export class AppRuntimeDuplicateOwnershipError extends Error {
 
 export function createAppRuntime({
   catalog,
-  deferCatalogRegistration = false,
   events,
   scheduling,
   windows: windowPolicy,
   createFactoryContext,
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
-  const APPS: Record<string, AppManifest> = deferCatalogRegistration ? {} : { ...catalog };
+  const APPS: Record<string, AppManifest> = { ...catalog };
+  const providedOwners = new Map<string, string>();
 
   const projectVerbs = (
     verbs: AppManifest["verbs"],
@@ -222,18 +220,23 @@ export function createAppRuntime({
     });
   };
   // ── Dynamic (synthetic) registration ─────────────────────────────────
-  // Runtime-generated apps — Wren droplets (sdk/wren/droplets.js) —
-  // register here instead of shipping a manifest file. The entry shape is
-  // identical to a static manifest; everything downstream (openApp,
-  // appsByCategory → /Apps listing → Start menu, file-opener creator
-  // lookup, process records) works unmodified because it all reads APPS
-  // at call time. Callers own VFS invalidation (the registry doesn't know
-  // which listing paths an entry surfaces under) and must killApp(id)
-  // before unregistering a running app.
-  function registerProvidedApp(id: string, manifest: AppManifest) {
-    if (!id || !manifest) throw new Error("registerProvidedApp: id and manifest required");
-    if (APPS[id]) throw new Error("registerProvidedApp: app id already registered: " + id);
+  // Installed-file discovery owns provided rows by path. Droplets use
+  // dynamic rows for scripts outside the installed app folders. Both feed
+  // launch, Start, file handlers, and process records through APPS. Callers
+  // must kill a running app before removing its registration.
+  function registerProvidedApp(id: string, manifest: AppManifest, owner: string) {
+    if (!id || !manifest || !owner)
+      throw new Error("registerProvidedApp: id, manifest and owner required");
+    if (APPS[id] && providedOwners.get(id) !== owner)
+      throw new Error("registerProvidedApp: app id already registered: " + id);
     APPS[id] = { ...manifest };
+    providedOwners.set(id, owner);
+    notifyProcessesChanged();
+  }
+  function unregisterProvidedApp(id: string, owner: string) {
+    if (providedOwners.get(id) !== owner) return;
+    providedOwners.delete(id);
+    delete APPS[id];
     notifyProcessesChanged();
   }
   function registerDynamicApp(id: string, manifest: AppManifest) {
@@ -1607,12 +1610,6 @@ export function createAppRuntime({
   function appsByCategory(category: string) {
     return appsInCategory(APPS, category);
   }
-  function nativeAppsByCategory(category: string) {
-    return appsInCategory(catalog, category).map((row) => ({
-      ...row,
-      manifest: catalog[row.id],
-    }));
-  }
 
   // Disc packages (issue #288) an app declares via its `packages` manifest
   // field, normalized to { id, optional }. A bare string is a required
@@ -1809,6 +1806,7 @@ export function createAppRuntime({
     APPS,
     registerDynamicApp,
     registerProvidedApp,
+    unregisterProvidedApp,
     unregisterDynamicApp,
     captureProcessScope,
     getProc,
@@ -1836,7 +1834,6 @@ export function createAppRuntime({
     eligibleSaverIds,
     appsByKind,
     appsByCategory,
-    nativeAppsByCategory,
     appPackages,
     ownerOfPackage,
     appPath,

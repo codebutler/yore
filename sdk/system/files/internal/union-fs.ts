@@ -14,7 +14,9 @@ export function unionFs(
 ): BackendFs {
   const storedPath = (sub: string) => storageRoot + (sub === "/" ? "" : sub);
   const visiblePath = (path: string | null) =>
-    path?.startsWith(storageRoot) ? path.slice(storageRoot.length) || "/" : null;
+    path === storageRoot || path?.startsWith(storageRoot + "/")
+      ? path.slice(storageRoot.length) || "/"
+      : null;
   const rawId = (id: string) => id.slice(idPrefix.length);
   const externalId = (id: string) => idPrefix + id;
   function projectRecord(record: object & { path?: string | null; parent?: string | null }) {
@@ -24,8 +26,19 @@ export function unionFs(
       ...(typeof fields.id === "string" ? { id: externalId(fields.id) } : {}),
       path: visiblePath(record.path ?? null),
       ...(record.parent ? { parent: visiblePath(record.parent) } : {}),
+      ...(typeof fields.parentId === "string"
+        ? {
+            parentId: record.parent?.startsWith(storageRoot + "/")
+              ? externalId(fields.parentId)
+              : null,
+          }
+        : {}),
     };
   }
+  const projectSession = <T extends { recordId: string }>(info: T) => ({
+    ...info,
+    recordId: externalId(info.recordId),
+  });
   const lowerRecord = (record: object | null | undefined) =>
     record ? { ...record, writable: false } : null;
   async function stored(sub: string) {
@@ -35,8 +48,17 @@ export function unionFs(
     if (await lower.stat(sub)) throw new Error(`A read-only file already occupies ${sub}.`);
   }
   async function getById(id: string) {
+    if (!id.startsWith(idPrefix)) return null;
     const rec = await userFs.statById(rawId(id));
     return rec?.path?.startsWith(storageRoot + "/") ? rec : null;
+  }
+  async function ownedId(id: string) {
+    if (!(await getById(id))) throw new Error(`ENOENT: ${id}`);
+    return rawId(id);
+  }
+  async function ownedSession(sid: string) {
+    const info = await userFs.getSession(sid);
+    return info && (await getById(externalId(info.recordId))) ? info : null;
   }
   return {
     name: "unionFs",
@@ -111,8 +133,18 @@ export function unionFs(
       await userFs.removeById(rawId(id));
     },
     async renameById(id: string, opts = {}) {
-      if (!(await getById(id))) throw new Error(`ENOENT: ${id}`);
+      const rec = await getById(id);
+      if (!rec) throw new Error(`ENOENT: ${id}`);
       const options = opts as { name?: string; parentId?: string | null; overwrite?: boolean };
+      const parent = options.parentId ? await getById(options.parentId) : null;
+      if (options.parentId && !parent) throw new Error(`ENOENT: ${options.parentId}`);
+      const source = visiblePath(rec.path);
+      const parentPath = parent
+        ? visiblePath(parent.path)
+        : source?.slice(0, source.lastIndexOf("/")) || "/";
+      const name = options.name ?? rec.name;
+      if (!parentPath || !name) throw new Error(`ENOENT: ${id}`);
+      await assertLowerFree(`${parentPath === "/" ? "" : parentPath}/${name}`);
       return projectRecord(
         await userFs.renameById(rawId(id), {
           ...options,
@@ -124,19 +156,46 @@ export function unionFs(
       const rec = await getById(id);
       return rec ? visiblePath(rec.path) : null;
     },
-    listVersionsById: (id: string) => userFs.listVersionsById(rawId(id)),
-    readVersionById: (id: string, vid: number) => userFs.readVersionById(rawId(id), vid),
+    listVersionsById: async (id: string) => userFs.listVersionsById(await ownedId(id)),
+    readVersionById: async (id: string, vid: number) => {
+      const row = await userFs.readVersionById(await ownedId(id), vid);
+      if (!row) return null;
+      const snapshot = projectRecord(row.snapshot);
+      return {
+        ...row,
+        recordId: externalId(row.recordId),
+        snapshot: {
+          ...row.snapshot,
+          ...snapshot,
+          id: externalId(row.snapshot.id),
+          parentId: snapshot.parentId ?? null,
+        },
+      };
+    },
     restoreVersionById: async (id: string, vid: number, ctx?: WriteCtx) =>
-      projectRecord(await userFs.restoreVersionById(rawId(id), vid, ctx)),
-    deleteVersionById: (id: string, vid: number) => userFs.deleteVersionById(rawId(id), vid),
-    checkpointById: (id: string, label?: string | null) => userFs.checkpointById(rawId(id), label),
-    labelVersionById: (id: string, vid: number, label: string) =>
-      userFs.labelVersionById(rawId(id), vid, label),
-    beginSessionById: (id: string, opts: { app: string }) =>
-      userFs.beginSessionById(rawId(id), opts),
-    endSession: (sid: string) => userFs.endSession(sid),
-    getSession: (sid: string) => userFs.getSession(sid),
-    addSessionParticipants: (sid: string, people) => userFs.addSessionParticipants(sid, people),
-    listSessionsById: (id: string) => userFs.listSessionsById(rawId(id)),
+      projectRecord(await userFs.restoreVersionById(await ownedId(id), vid, ctx)),
+    deleteVersionById: async (id: string, vid: number) =>
+      userFs.deleteVersionById(await ownedId(id), vid),
+    checkpointById: async (id: string, label?: string | null) =>
+      userFs.checkpointById(await ownedId(id), label),
+    labelVersionById: async (id: string, vid: number, label: string) =>
+      userFs.labelVersionById(await ownedId(id), vid, label),
+    beginSessionById: async (id: string, opts: { app: string }) =>
+      projectSession(await userFs.beginSessionById(await ownedId(id), opts)),
+    endSession: async (sid: string) => {
+      if (!(await ownedSession(sid))) return null;
+      const info = await userFs.endSession(sid);
+      return info ? projectSession(info) : null;
+    },
+    getSession: async (sid: string) => {
+      const info = await ownedSession(sid);
+      return info ? projectSession(info) : null;
+    },
+    addSessionParticipants: async (sid: string, people) => {
+      if (!(await ownedSession(sid))) throw new Error(`ENOENT: ${sid}`);
+      return userFs.addSessionParticipants(sid, people);
+    },
+    listSessionsById: async (id: string) =>
+      (await userFs.listSessionsById(await ownedId(id))).map(projectSession),
   };
 }

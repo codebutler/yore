@@ -183,13 +183,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   function mount(
     path: string,
     fs: BackendFs,
-    { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
+    {
+      xattrs,
+      removable = true,
+      before,
+    }: { xattrs?: Record<string, Xattrs>; removable?: boolean; before?: string } = {},
   ) {
     path = normalize(path);
     if (backendFor(path) || mountsUnder(path).length > 0) {
       throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
     }
-    MOUNTS.push({ path, fs, xattrs, removable });
+    const position = before ? MOUNTS.findIndex((entry) => entry.path === before) : -1;
+    MOUNTS.splice(position < 0 ? MOUNTS.length : position, 0, { path, fs, xattrs, removable });
     notifyChange(path, { kind: "mount" });
   }
 

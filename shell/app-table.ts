@@ -1,21 +1,17 @@
-// The native app provider's catalog. Editable Wrench apps belong to the
-// Wrap provider and are registered from their installed YAML at boot.
-// Boot hands it to the registry with `installAppTable()`; the registry
-// (sdk/system/apps.ts) is the service and imports nothing from apps/.
-// Native apps are listed here; installed Wraps are discovered by their provider.
+// Source catalog for native virtual app files. Browser bootstrap mounts those
+// files; the installed-file service discovers them alongside editable Wraps.
+// The app registry imports neither this catalog nor any app implementation.
 //
 // Target path after the tree reorganization: shell/app-table.ts
 // (docs/superpowers/plans/2026-09-24-ts-tree-reorg.md § 4.1, seams 1 and 10).
 //
-// Manifests are tiny pure-data modules (no app code), so importing them at
-// boot stays cheap; each app's code loads lazily through its manifest's
-// `module: () => import(...)` thunk. Tests that need the manifest data
-// import APP_TABLE directly.
+// Manifests contain metadata and lazy module thunks, so importing them at
+// boot stays cheap. Tests that need native metadata import APP_TABLE directly.
 //
 // Key order is meaningful: the registry keeps it, and first-match lookups
 // (file-opener's type → app) walk it in this order.
 
-import { registerProvidedApp, type AppManifest } from "../sdk/system/apps.ts";
+import type { AppManifest } from "../sdk/system/apps.ts";
 import { manifest as surfManifest } from "../apps/surf/manifest.ts";
 import { manifest as spinManifest } from "../apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
@@ -164,43 +160,4 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   starfield: starfieldManifest,
   pipes: pipesManifest,
   "flying-toasters": flyingToastersManifest,
-});
-
-/** Native files are virtual VFS entries. Register only entries the filesystem
- * actually exposes, so boot uses the same file-first sequence as Wraps. */
-async function registerNativeFiles(): Promise<void> {
-  const { list } = await import("../sdk/system/files.ts");
-  const seen = new Set<string>();
-  async function scan(path: string): Promise<void> {
-    for (const entry of await list(path)) {
-      if (!entry.path) continue;
-      if (entry.type === "folder") {
-        await scan(entry.path);
-        continue;
-      }
-      const id = typeof entry.appId === "string" ? entry.appId : null;
-      const manifest = entry.appManifest;
-      if (
-        !id ||
-        !APP_TABLE[id] ||
-        !manifest ||
-        typeof manifest !== "object" ||
-        entry.type === "alias" ||
-        seen.has(id)
-      )
-        continue;
-      registerProvidedApp(id, manifest as AppManifest);
-      seen.add(id);
-    }
-  }
-  await scan("/Apps");
-  await scan("/System");
-  const missing = Object.keys(APP_TABLE).filter((id) => !seen.has(id));
-  if (missing.length) throw new Error(`Native app files missing: ${missing.join(", ")}`);
-}
-
-export const NATIVE_APP_PROVIDER = Object.freeze({
-  id: "native",
-  catalog: APP_TABLE,
-  start: registerNativeFiles,
 });

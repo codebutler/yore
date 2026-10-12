@@ -25,7 +25,7 @@ import {
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
-import { type DialogParent, confirmDialog } from "../../sdk/system/dialog.ts";
+import { type DialogParent, alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
 import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -65,6 +65,7 @@ export type IconEntry = {
   /** A registry `.app` entry's app id; a record's creator stamp. */
   appId?: string;
   launchable?: boolean;
+  appError?: string;
   creator?: string;
 };
 
@@ -306,6 +307,13 @@ export async function openIconMenu(
 
   const items: Menu[] = [
     new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => void onOpen?.(entry)),
+    ...(entry.appError
+      ? [
+          new Menu("Installation Error…").onClick(
+            () => void alertDialog(entry.appError!, { title: "App installation error", parent }),
+          ),
+        ]
+      : []),
     ...(runItem ? [runItem] : []),
     ...appItems.map((item) =>
       new Menu(item.label).icon(item.icon ?? null).onClick(() => void item.action()),

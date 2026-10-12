@@ -6,7 +6,6 @@ import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { bindAppRuntime } from "../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
 // Library imports cannot install or replace the desktop's environment.
-import { NATIVE_APP_PROVIDER } from "./app-table.ts";
 import { registerDesktopAppProviders } from "./app-providers.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
@@ -149,8 +148,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({
-      catalog: NATIVE_APP_PROVIDER.catalog,
-      deferCatalogRegistration: true,
+      catalog: {},
       vfs: options.vfs,
       events: {
         processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),

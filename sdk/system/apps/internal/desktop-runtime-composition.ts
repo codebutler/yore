@@ -277,7 +277,6 @@ function createProcessContext(
 export function createDesktopAppRuntime(options: DesktopAppRuntimeOptions) {
   return createAppRuntime({
     catalog: options.catalog,
-    deferCatalogRegistration: options.deferCatalogRegistration,
     events: options.events,
     scheduling: options.scheduling,
     windows: options.windows,

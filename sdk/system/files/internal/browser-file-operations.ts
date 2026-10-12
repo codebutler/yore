@@ -1,8 +1,6 @@
 // Browser composition. All filesystem behavior lives in createVfsInstance.
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { userFS } from "./user-fs.ts";
-import { nativeAppsByCategory } from "../../apps.ts";
-import { appVolumes } from "../../apps/internal/app-volumes.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
 import { identityParticipants } from "./session-participants.ts";
@@ -62,7 +60,6 @@ export const browserFileSystem = createVfsInstance({
   },
   onSuspend: onPageHide,
   userFs: userFS,
-  mountedVolumes: appVolumes(userFS, {}, nativeAppsByCategory),
   neighbors: netFS,
   sharedPaths: getSharedPathsSync,
   participants: identityParticipants,

@@ -422,7 +422,6 @@ async function ensureDropletsDir() {
   }
 }
 
-let rescanTimer: ReturnType<typeof setTimeout> | undefined;
 async function rescan() {
   let items: VfsEntryLike[] = [];
   try {
@@ -457,11 +456,33 @@ async function rescan() {
 // removes / renames re-register live.
 export async function restoreDroplets() {
   await ensureDropletsDir();
-  await rescan();
-  vfsWatch(DROPLETS_DIR, () => {
-    clearTimeout(rescanTimer);
-    rescanTimer = setTimeout(() => rescan().catch(() => {}), 100);
-  });
+  let closed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> = Promise.resolve();
+  let watcher: ReturnType<typeof vfsWatch> | null = null;
+  const scan = () => {
+    running = running.catch(() => {}).then(() => (closed ? undefined : rescan()));
+    return running;
+  };
+  const stop = async () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    watcher?.cancel();
+    await running.catch(() => {});
+    for (const id of registered.keys()) unregisterDroplet(id);
+  };
+  try {
+    await scan();
+    watcher = vfsWatch(DROPLETS_DIR, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void scan().catch(() => {}), 100);
+    });
+    return stop;
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }
 
 // ── Entry points for Filer / Scribe ──────────────────────────────────

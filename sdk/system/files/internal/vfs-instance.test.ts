@@ -37,11 +37,38 @@ test("Apps overlays native entries with editable, versioned Wrap files", async (
     expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wrap");
     await vfs.patch(path, { body: "version: 12\n" });
     await vfs.checkpointById(created.id!, { label: "Edited project" });
-    expect((await vfs.listVersionsById(created.id!)).length).toBeGreaterThan(0);
+    const versions = await vfs.listVersionsById(created.id!);
+    expect(versions.length).toBeGreaterThan(0);
+    const version = await vfs.readVersionById(created.id!, versions[0].vid);
+    expect(version?.recordId).toBe(created.id);
+    expect(version?.snapshot.id).toBe(created.id);
+    const session = await vfs.beginSessionById(created.id!);
+    expect((await vfs.listSessionsById(created.id!))[0]?.recordId).toBe(created.id);
+    await session.end();
     expect(await vfs.readText(path)).toBe("version: 12\n");
     await vfs.remove(path);
     expect(await vfs.stat(path)).toBeNull();
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Apps union protects native names and rejects foreign IDs across all operations", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-union-guard-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    const wrap = await vfs.write("/Apps/Draft.wrap", { type: "wrap", body: "version: 1\n" });
+    const home = await vfs.write("/Home/Documents/private.txt", { type: "file", body: "home" });
+    await expect(vfs.renameById(wrap.id!, { name: "Fixture.app" })).rejects.toThrow(
+      "read-only file already occupies",
+    );
+    expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
+    expect(await vfs.stat("/Apps/Draft.wrap")).not.toBeNull();
+    const foreign = `apps:${home.id}`;
+    await expect(vfs.listVersionsById(foreign)).rejects.toThrow("ENOENT");
+    await expect(vfs.beginSessionById(foreign)).rejects.toThrow("ENOENT");
   } finally {
     await vfs.dispose();
   }
@@ -151,8 +178,6 @@ test("public exports use the explicitly bound original browser instance", async 
     }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
     expect(browser.listMounts()).toEqual([
       { path: "/Home", backend: "userFS", writable: "yes" },
-      { path: "/Apps", backend: "unionFs", writable: "partial" },
-      { path: "/System", backend: "staticFs", writable: "no" },
       { path: "/Neighbors", backend: "netFS", writable: "partial" },
     ]);
     const events: unknown[] = [];

@@ -1,24 +1,11 @@
-// Register installed Wrench projects from the files visible under /Apps.
-// The YAML is authoritative; a save updates the registry without replacing
-// an already-running VM. Invalid edits leave the previous valid row active.
+// Install shipped Wrench projects and decode editable Wrap files. Shared
+// discovery and registry reconciliation live in installed-apps.ts.
 
-import { APPS, registerDynamicApp, unregisterDynamicApp } from "../sdk/system/apps.ts";
-import { list, patch, readText, stat, watch, write } from "../sdk/system/files.ts";
+import { patch, readText, stat, write, type FileEntry } from "../sdk/system/files.ts";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
-
-type Installed = { ids: string[]; source: string };
-type InstalledFile = {
-  path: string;
-  id?: string;
-  type?: string;
-  appId?: string;
-  launchable?: boolean;
-  label?: string;
-  icon?: unknown;
-};
 
 type ShippedProject = { path: string; url: string };
 
@@ -88,103 +75,29 @@ export async function seedShippedWraps(): Promise<void> {
   writeLocalStorage(installedKey, JSON.stringify([...installed]));
 }
 
-/** Register installed projects by reading the files, regardless of origin. */
-export async function startWrapAppProvider(): Promise<() => void> {
-  const registered = new Map<string, Installed>();
-  let pending = false;
-  let scanning = false;
-  let disposed = false;
-
-  async function filesUnder(path: string): Promise<InstalledFile[]> {
-    const rows = await list(path);
-    const files: InstalledFile[] = [];
-    for (const row of rows) {
-      if (!row.path) continue;
-      if (row.type === "folder") files.push(...(await filesUnder(row.path)));
-      else if (row.type === "wrap") files.push(row as InstalledFile);
-    }
-    return files;
-  }
-
-  async function scan(): Promise<void> {
-    if (scanning) {
-      pending = true;
-      return;
-    }
-    scanning = true;
-    try {
-      do {
-        pending = false;
-        const files = await filesUnder("/Apps");
-        const seen = new Set(files.map((entry) => entry.path));
-        for (const [path, old] of registered) {
-          if (seen.has(path)) continue;
-          for (const id of old.ids) unregisterDynamicApp(id);
-          registered.delete(path);
-        }
-        for (const entry of files) {
-          const path = entry.path;
-          let source: string;
-          try {
-            source = await readText(path);
-            const old = registered.get(path);
-            if (old?.source === source) continue;
-            const project = parseProject(source);
-            const rows = installedWrapRows(path, project);
-            if (rows.length === 0) throw new Error("No app entries declared.");
-            const ids = new Set<string>();
-            for (const [id] of rows) {
-              if (ids.has(id)) throw new Error(`Duplicate app id ${id}.`);
-              ids.add(id);
-              const other = APPS[id];
-              if (other && other.installedPath !== path && !old?.ids.includes(id))
-                throw new Error(`App id ${id} belongs to another app.`);
-            }
-            for (const id of old?.ids ?? []) if (!ids.has(id)) unregisterDynamicApp(id);
-            for (const [id, manifest] of rows) registerDynamicApp(id, manifest);
-            registered.set(path, { ids: [...ids], source });
-            const target =
-              project.project.app.entries.find(
-                (item) => item.category === "game" && item.kind === "app",
-              ) ??
-              project.project.app.entries.find(
-                (item) => item.id === project.project.defaultTarget,
-              ) ??
-              project.project.app.entries[0];
-            const icon = project.project.icon;
-            const iconBase = icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench";
-            if (
-              entry.appId !== target?.id ||
-              !entry.launchable ||
-              entry.label !== project.project.name ||
-              (entry.icon as { base?: string } | null)?.base !== iconBase
-            )
-              await patch(path, {
-                appId: target?.id,
-                launchable: true,
-                label: project.project.name,
-                icon: { base: iconBase },
-              });
-          } catch (error) {
-            console.error(`[installed-wraps] ${path}:`, error);
-          }
-        }
-      } while (pending && !disposed);
-    } finally {
-      scanning = false;
-    }
-  }
-
-  const fileWatch = watch("/Apps", () => void scan());
-  await scan();
-  return () => {
-    disposed = true;
-    fileWatch.cancel();
+/** Decode one file into registry rows and a Filer presentation. */
+export async function decodeWrapFile(entry: FileEntry) {
+  const path = entry.path;
+  if (!path) throw new Error("Wrap file has no path.");
+  const source = await readText(path);
+  const project = parseProject(source);
+  const rows = installedWrapRows(path, project);
+  if (rows.length === 0) throw new Error("No app entries declared.");
+  const target =
+    project.project.app.entries.find((item) => item.category === "game" && item.kind === "app") ??
+    project.project.app.entries.find((item) => item.id === project.project.defaultTarget) ??
+    project.project.app.entries[0];
+  const icon = project.project.icon;
+  const iconBase = icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench";
+  return {
+    revision: source,
+    rows,
+    presentation: {
+      appId: target?.id,
+      launchable: true,
+      label: project.project.name,
+      icon: { base: iconBase },
+      appError: null,
+    },
   };
 }
-
-export const WRAP_APP_PROVIDER = Object.freeze({
-  id: "wrap",
-  prepare: seedShippedWraps,
-  start: startWrapAppProvider,
-});

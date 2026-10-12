@@ -1,0 +1,23 @@
+apps/wrench/sample-files.ts
+  s_e3cc9063717ed1::t_69317b3c3edc73 3,43-47,81
+shell/system-defaults.ts
+  s_e3cc9063717ed1::t_69317b3c3edc73 985
+sdk/system/yorenet/internal/fabric.ts
+  s_e3cc9063717ed1::t_014a68de3f74cc 224,307,411,419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5584bd0d3de2a8e32a3c0150532abc3305c74404",
+  "prompts": {},
+  "sessions": {
+    "s_e3cc9063717ed1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a12dd0-0bad-7f51-9804-3ed74433892b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

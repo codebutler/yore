@@ -3,6 +3,7 @@ title: "Games on Retro's shelf"
 date: 2026-10-12T14:13:40Z
 author: "Codex with Eric"
 session: https://chatgpt.com/codex/tasks/01a13068-6e75-7e22-bff2-0687af0ec917
+pr: https://github.com/codebutler/pc/pull/1645
 tags: [retro, games, gallery, files, toolkit]
 summary: >
   Retro traded its drop-down menus and empty launch screen for an icon toolbar

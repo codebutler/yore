@@ -3,7 +3,7 @@
 // SCORE / BALL statusbar. The playfield itself (the 2D canvas, the physics, the
 // rAF loop, the game-over overlay, keyboard input) is composed by the DOM-free
 // driver into the retained stage Box. Zero app CSS: fluent styles and typed
-// renderer state only. Same shape as the Hearts / Tux Racer toolkit ports.
+// renderer state only. Same shape as other toolkit ports.
 
 import {
   Box,

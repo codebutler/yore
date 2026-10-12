@@ -1556,11 +1556,6 @@ export class Widget extends WidgetNode {
     return this.paint({ background: colorPaint(value) });
   }
 
-  /** Paints the widget's background as card-table felt. */
-  feltSurface(): this {
-    return this.paint({ texture: "felt" });
-  }
-
   /** Paints the widget's background as a transparency checkerboard. */
   checkerboardSurface(): this {
     return this.paint({ texture: "checkerboard" });

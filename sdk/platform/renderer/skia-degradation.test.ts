@@ -83,15 +83,15 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
   ] as const);
   const found = diagnoseSkiaPatches(
     [
-      { type: "paint", id: 1, changes: { recipe: "card-table-felt" } },
+      { type: "paint", id: 1, changes: { recipe: "paper-window" } },
       { type: "paint", id: 1, changes: { recipe: "button" } },
       { type: "content", id: 2, changes: { linkHref: "yore:help" } },
-      { type: "paint", id: 99, changes: { recipe: "card-table-felt" } },
+      { type: "paint", id: 99, changes: { recipe: "paper-window" } },
     ],
     (id) => kinds.get(id as 1 | 2),
   );
   expect(found.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
-    [1, "recipe-paint", "card-table-felt"],
+    [1, "recipe-paint", "paper-window"],
   ]);
   expect(found.every((value) => value.phase === "patch")).toBe(true);
 });
@@ -99,17 +99,17 @@ test("patches that introduce a gap on an existing widget are diagnosed", () => {
 test("the reporter names each gap once, with the first widget that showed it", () => {
   const seen: SkiaDegradation[] = [];
   const reporter = new SkiaDegradationReporter((value) => seen.push(value));
-  const first = new Box("card-pile");
-  const second = new Box("card-pile");
-  const other = new Box("card-table-felt");
+  const first = new Box("ruled-note");
+  const second = new Box("ruled-note");
+  const other = new Box("paper-window");
   reporter.report(diagnoseSkiaSnapshots([snapshot(first), snapshot(second)], "initial-snapshot"));
   reporter.report(diagnoseSkiaSnapshots([snapshot(other), snapshot(first)], "inserted-subtree"));
   expect(seen.map((value) => [value.widget.id, value.recipe])).toEqual([
-    [first.id, "card-pile"],
-    [other.id, "card-table-felt"],
+    [first.id, "ruled-note"],
+    [other.id, "paper-window"],
   ]);
   expect(formatSkiaDegradation(seen[0]!)).toBe(
-    `[skia-admission] widget ${first.id} (box) uses paint recipe "card-pile": Skia has no ` +
+    `[skia-admission] widget ${first.id} (box) uses paint recipe "ruled-note": Skia has no ` +
       `paint for this recipe and draws a plain box (missing recipe-paint). Reported once per ` +
       `renderer; later widgets with this gap are not.`,
   );
@@ -129,8 +129,8 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
   const root = new Window({
     frame: { name: "degraded", noTitlebar: true, noResize: true, width: 80, height: 80 },
   });
-  const pileA = new Box("card-pile").w(10).h(10);
-  const pileB = new Box("card-pile").w(10).h(10);
+  const pileA = new Box("ruled-note").w(10).h(10);
+  const pileB = new Box("ruled-note").w(10).h(10);
   const link = new Link("https://yore.computer/", "Yore");
   root.children([pileA, pileB, link]);
   const target: SkiaTarget = {
@@ -160,11 +160,11 @@ test("a window with degraded widgets still mounts on Skia and reports each gap o
     const tree = renderer.tree(windowSystem(root).frameId());
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing, value.recipe])).toEqual([
-      [pileA.id, "recipe-paint", "card-pile"],
+      [pileA.id, "recipe-paint", "ruled-note"],
     ]);
 
     // A repeated recipe gap adds no diagnostics.
-    root.children([pileA, pileB, link, new Box("card-pile")]).flush();
+    root.children([pileA, pileB, link, new Box("ruled-note")]).flush();
     renderer.draw(tree);
     expect(seen.map((value) => [value.widget.id, value.missing])).toEqual([
       [pileA.id, "recipe-paint"],

@@ -1,0 +1,432 @@
+version: 10
+project:
+  name: Hearts
+  description: Hearts against three computer players; pass, score, shoot the moon and play to 100.
+  startup: f_game
+  app:
+    entries:
+      - id: hearts-example
+        label: Hearts
+        kind: app
+        category: game
+        startup: f_game
+forms:
+  - id: f_game
+    form:
+      name: Hearts
+      width: 768
+      height: 600
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 768
+        height: 566
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          MouseUp: boardMouseUp
+          Paint: boardPaint
+          Update: boardUpdate
+        props: {}
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 6
+        y: 3
+        width: 80
+        height: 27
+        tabIndex: 1
+        handlers:
+          Click: newClick
+        props:
+          text: New Match
+      - id: c_pass
+        type: Button
+        name: passButton
+        x: 90
+        y: 3
+        width: 90
+        height: 27
+        tabIndex: 2
+        handlers:
+          Click: passClick
+        props:
+          text: Pass 3
+      - id: c_mute
+        type: Button
+        name: muteButton
+        x: 682
+        y: 3
+        width: 80
+        height: 27
+        tabIndex: 3
+        handlers:
+          Click: muteClick
+        props:
+          text: Mute
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+      import "std/font" for Font
+      import "std/timers" for Timers
+      import "system/prefs" for Prefs
+      import "random" for Random
+      import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable, PlayingCards
+
+      class Hearts is Form {
+        _seats as Any
+        _random as Any
+        _table as Any
+        _timers as Any
+        _players as Any
+        _handNum as Any
+        _phase as Any
+        _trick as Any
+        _selected as Any
+        _heartsBroken as Any
+        _passDir as Any
+        _turn as Any
+        formLoad(e as Any) {
+          _seats = ["S", "W", "N", "E"]
+          _random = Random.new()
+          _table = CardTable.new(board, 768, 566)
+          _table.setPiles([
+            {"id": "S", "type": "hand", "x": 70, "y": 380, "fanX": 22, "fan": 0},
+            {"id": "N", "type": "hand", "x": 70, "y": 10, "fanX": 22, "fan": 0},
+            {"id": "W", "type": "hand", "x": 10, "y": 100, "fan": 14},
+            {"id": "E", "type": "hand", "x": 650, "y": 100, "fan": 14},
+            {"id": "tS", "type": "trick", "x": 330, "y": 270, "zBase": 900},
+            {"id": "tN", "type": "trick", "x": 330, "y": 170, "zBase": 900},
+            {"id": "tW", "type": "trick", "x": 270, "y": 220, "zBase": 900},
+            {"id": "tE", "type": "trick", "x": 390, "y": 220, "zBase": 900}
+          ])
+          _table.onCardPress {|tap as Any| humanPress(tap["card"]) }
+          _timers = []
+          _players = {}
+          for (seat in _seats) _players[seat] = {"hand": [], "score": 0, "taken": []}
+          _handNum = 0
+          var saved = Prefs.get("hearts-example", "match")
+          if (saved != null) {
+            _handNum = saved["handNum"]
+            for (seat in _seats) _players[seat]["score"] = saved["scores"][seat]
+          }
+          newHand()
+        }
+        formUnload(e as Any) { clearTimers() }
+        formKeyDown(e as Any) {
+          if (e.key == "n" || e.key == "N") newMatch()
+          if (e.key == "m" || e.key == "M") muteClick(null)
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          var p = e.painter
+          _table.paint(p)
+          var ink = Paint.new().color(Color.adaptive("#edf6e9", "#d7ecdc"))
+          var font = Font.new("", 17)
+          for (i in 0...4) {
+            var seat = _seats[i]
+            var player = _players[seat]
+            p.drawText("%(seat): %(player["score"]) (+%(points(player["taken"])))", 575, 420 + i * 22, ink, font)
+          }
+          if (_phase == "over") {
+            p.drawRoundRect(210, 160, 350, 210, 8, Paint.new().color(Color.adaptive("#fdfdfb", "#243629")))
+            var title = Paint.new().color(Color.adaptive("#183b2b", "#e8f5e8"))
+            p.drawText("Match Over", 300, 208, title, Font.new("", 26))
+            var ranked = _seats.toList
+            ranked.sort {|a as Any, b as Any| _players[a]["score"] < _players[b]["score"] }
+            for (i in 0...4) p.drawText("%(i + 1). %(ranked[i])  %(_players[ranked[i]]["score"])", 300, 240 + i * 26, title, font)
+          }
+        }
+        boardUpdate(e as Any) { _table.update(e.elapsed) }
+        boardMouseDown(e as Any) { _table.pointer("down", e.x * 768 / board.width, e.y * 566 / board.height, e.button) }
+        boardMouseMove(e as Any) { _table.pointer("move", e.x * 768 / board.width, e.y * 566 / board.height, e.button) }
+        boardMouseUp(e as Any) { _table.pointer("up", e.x * 768 / board.width, e.y * 566 / board.height, e.button) }
+        newClick(e as Any) { newMatch() }
+        muteClick(e as Any) { PlayingCards.mute(!PlayingCards.muted) }
+        passClick(e as Any) { passCards() }
+        later(ms as Any, fn as Any) { _timers.add(Timers.after(ms, fn)) }
+        clearTimers() {
+          for (timer in _timers) timer.cancel()
+          _timers.clear()
+        }
+        save() {
+          var scores = {}
+          for (seat in _seats) scores[seat] = _players[seat]["score"]
+          Prefs.set("hearts-example", "match", {"scores": scores, "handNum": _handNum})
+        }
+        newMatch() {
+          clearTimers()
+          _handNum = 0
+          for (seat in _seats) _players[seat]["score"] = 0
+          newHand()
+        }
+        newHand() {
+          clearTimers()
+          _trick = []
+          _selected = []
+          _heartsBroken = false
+          _passDir = ["left", "right", "across", "keep"][_handNum % 4]
+          _table.clearCards()
+          var deck = PlayingCards.shuffle(PlayingCards.deck(1, PlayingCards.suits), _random)
+          for (seat in _seats) {
+            _players[seat]["hand"] = []
+            _players[seat]["taken"] = []
+          }
+          for (i in 0...13) for (seat in _seats) {
+            var card = deck.removeAt(deck.count - 1)
+            card["faceUp"] = seat == "S"
+            _players[seat]["hand"].add(card)
+          }
+          for (seat in _seats) syncHand(seat)
+          if (_passDir == "keep") {
+            _phase = "play"
+            _turn = holder(2, "♣")
+            maybeAi()
+          } else {
+            _phase = "pass"
+          }
+          status()
+          save()
+          PlayingCards.sound("deal")
+        }
+        suitOrder(suit as Any) {
+          if (suit == "♣") return 0
+          if (suit == "♦") return 1
+          if (suit == "♥") return 2
+          return 3
+        }
+        firstWhere(list as Any, test as Any) {
+          for (item in list) if (test.call(item)) return item
+          return null
+        }
+        syncHand(seat as Any) {
+          var hand = _players[seat]["hand"]
+          hand.sort {|a as Any, b as Any| suitOrder(a["suit"]) == suitOrder(b["suit"]) ? a["rank"] < b["rank"] : suitOrder(a["suit"]) < suitOrder(b["suit"]) }
+          _table.place(seat, hand)
+        }
+        holder(rank as Any, suit as Any) {
+          for (seat in _seats) for (card in _players[seat]["hand"]) if (card["rank"] == rank && card["suit"] == suit) return seat
+          return "S"
+        }
+        passTarget(seat as Any) {
+          var index = _seats.indexOf(seat)
+          if (_passDir == "left") return _seats[(index + 1) % 4]
+          if (_passDir == "right") return _seats[(index + 3) % 4]
+          return _seats[(index + 2) % 4]
+        }
+        status() {
+          passButton.visible = _phase == "pass"
+          passButton.enabled = _selected.count == 3
+          var text = ""
+          if (_phase == "pass") text = "Pass 3 to %(passTarget("S")) (%(_selected.count)/3)"
+          if (_phase == "play") text = _turn == "S" ? (_trick.isEmpty ? "Your lead" : "Your turn") : "%(_turn) is thinking…"
+          _table.setStatus(text)
+          board.refresh()
+        }
+        aiPass(seat as Any) {
+          var hand = _players[seat]["hand"]
+          var chosen = []
+          var spades = hand.where {|c as Any| c["suit"] == "♠" }.toList
+          var queen = firstWhere(spades) {|c as Any| c["rank"] == 12 }
+          if (queen != null && spades.where {|c as Any| c["rank"] < 12 }.count < 3) chosen.add(queen)
+          // Aces are rank 1 in the shared deck, not rank 14.
+          for (card in spades) if ((card["rank"] == 1 || card["rank"] == 13) && spades.count - chosen.count < 4 && !chosen.contains(card)) chosen.add(card)
+          var remaining = hand.where {|c as Any| !chosen.contains(c) }.toList
+          remaining.sort {|a as Any, b as Any| a["rank"] > b["rank"] }
+          for (card in remaining) {
+            if (chosen.count == 3) break
+            if (card["suit"] == "♥") chosen.add(card)
+          }
+          for (card in remaining) {
+            if (chosen.count == 3) break
+            if (!chosen.contains(card)) chosen.add(card)
+          }
+          return chosen[0..2].toList
+        }
+        passCards() {
+          if (_phase != "pass" || _selected.count != 3) return
+          var previous = _table.positions()
+          var outgoing = {}
+          outgoing["S"] = _players["S"]["hand"].where {|c as Any| _selected.contains(c["id"]) }.toList
+          for (seat in ["W", "N", "E"]) outgoing[seat] = aiPass(seat)
+          for (seat in _seats) {
+            var hand = _players[seat]["hand"]
+            _players[seat]["hand"] = hand.where {|c as Any| !outgoing[seat].contains(c) }.toList
+          }
+          for (seat in _seats) for (card in outgoing[seat]) _players[passTarget(seat)]["hand"].add(card)
+          for (seat in _seats) {
+            for (card in _players[seat]["hand"]) {
+              card["faceUp"] = seat == "S"
+              _table.setCardState(card["id"], "raised", false)
+            }
+            syncHand(seat)
+          }
+          _table.animatePositions(previous)
+          _selected.clear()
+          _phase = "play"
+          _turn = holder(2, "♣")
+          PlayingCards.sound("flip")
+          status()
+          maybeAi()
+        }
+        humanPress(id as Any) {
+          var card = firstWhere(_players["S"]["hand"]) {|c as Any| c["id"] == id }
+          if (card == null) return
+          if (_phase == "pass") {
+            if (_selected.contains(id)) {
+              _selected.remove(id)
+              _table.setCardState(id, "raised", false)
+            } else if (_selected.count < 3) {
+              _selected.add(id)
+              _table.setCardState(id, "raised", true)
+            }
+            status()
+          } else if (_phase == "play" && _turn == "S") {
+            if (!legal("S", card)) {
+              PlayingCards.sound("invalid")
+              return
+            }
+            play("S", card)
+          }
+        }
+        firstTrick() {
+          var count = 0
+          for (seat in _seats) count = count + _players[seat]["hand"].count
+          return count + _trick.count == 52
+        }
+        legal(seat as Any, card as Any) {
+          var hand = _players[seat]["hand"]
+          if (firstTrick() && _trick.isEmpty && !(card["suit"] == "♣" && card["rank"] == 2)) return false
+          if (_trick.isEmpty) {
+            if (card["suit"] == "♥" && !_heartsBroken && hand.any {|c as Any| c["suit"] != "♥" }) return false
+            return true
+          }
+          var led = _trick[0]["card"]["suit"]
+          var canFollow = hand.any {|c as Any| c["suit"] == led }
+          if (canFollow && card["suit"] != led) return false
+          if (firstTrick() && !canFollow) {
+            var onlyPoints = hand.all {|c as Any| c["suit"] == "♥" || (c["suit"] == "♠" && c["rank"] == 12) }
+            if (!onlyPoints && (card["suit"] == "♥" || (card["suit"] == "♠" && card["rank"] == 12))) return false
+          }
+          return true
+        }
+        nextSeat(seat as Any) { _seats[(_seats.indexOf(seat) + 1) % 4] }
+        play(seat as Any, card as Any) {
+          _players[seat]["hand"].remove(card)
+          card["faceUp"] = true
+          if (card["suit"] == "♥") _heartsBroken = true
+          _trick.add({"seat": seat, "card": card})
+          _table.moveCards([card["id"]], "t%(seat)")
+          PlayingCards.sound("place")
+          if (_trick.count == 4) {
+            later(600) { resolveTrick() }
+          } else {
+            _turn = nextSeat(seat)
+            status()
+            maybeAi()
+          }
+        }
+        points(cards as Any) {
+          var total = 0
+          for (card in cards) {
+            if (card["suit"] == "♥") total = total + 1
+            if (card["suit"] == "♠" && card["rank"] == 12) total = total + 13
+          }
+          return total
+        }
+        rankValue(card as Any) { card["rank"] == 1 ? 14 : card["rank"] }
+        resolveTrick() {
+          var led = _trick[0]["card"]["suit"]
+          var winner = _trick[0]
+          for (entry in _trick) if (entry["card"]["suit"] == led && rankValue(entry["card"]) > rankValue(winner["card"])) winner = entry
+          for (entry in _trick) _players[winner["seat"]]["taken"].add(entry["card"])
+          _table.removeCards(_trick.map {|entry as Any| entry["card"]["id"] }.toList)
+          _trick.clear()
+          board.refresh()
+          var remaining = 0
+          for (seat in _seats) remaining = remaining + _players[seat]["hand"].count
+          if (remaining == 0) {
+            scoreHand()
+          } else {
+            _turn = winner["seat"]
+            status()
+            maybeAi()
+          }
+        }
+        scoreHand() {
+          var scores = {}
+          for (seat in _seats) scores[seat] = points(_players[seat]["taken"])
+          var shooter = firstWhere(_seats) {|seat as Any| scores[seat] == 26 }
+          for (seat in _seats) {
+            _players[seat]["score"] = _players[seat]["score"] + (shooter == null ? scores[seat] : (seat == shooter ? 0 : 26))
+          }
+          save()
+          if (_seats.any {|seat as Any| _players[seat]["score"] >= 100 }) {
+            _phase = "over"
+            var ranked = _seats.toList
+            ranked.sort {|a as Any, b as Any| _players[a]["score"] < _players[b]["score"] }
+            PlayingCards.record("hearts", ranked[0] == "S")
+            if (ranked[0] == "S") PlayingCards.sound("win")
+            status()
+          } else {
+            _handNum = _handNum + 1
+            save()
+            later(1200) { newHand() }
+          }
+        }
+        maybeAi() {
+          if (_phase != "play" || _turn == "S") return
+          later(450) {
+            if (_phase == "play" && _turn != "S") {
+              var card = aiPick(_turn)
+              if (card != null) play(_turn, card)
+            }
+          }
+        }
+        aiPick(seat as Any) {
+          var hand = _players[seat]["hand"]
+          if (hand.isEmpty) return null
+          var legalCards = hand.where {|card as Any| legal(seat, card) }.toList
+          if (legalCards.isEmpty) return hand[0]
+          if (_trick.isEmpty) {
+            if (firstTrick()) return firstWhere(legalCards) {|c as Any| c["suit"] == "♣" && c["rank"] == 2 }
+            // A player who has taken every penalty tries high leads to moon.
+            var taken = _players[seat]["taken"]
+            var moon = points(taken) >= 4 && _seats.all {|other as Any| other == seat || points(_players[other]["taken"]) == 0 }
+            if (moon) {
+              legalCards.sort {|a as Any, b as Any| rankValue(a) > rankValue(b) }
+              return legalCards[0]
+            }
+            legalCards.sort {|a as Any, b as Any| rankValue(a) < rankValue(b) }
+            return legalCards[0]
+          }
+          var led = _trick[0]["card"]["suit"]
+          var same = legalCards.where {|c as Any| c["suit"] == led }.toList
+          if (!same.isEmpty) {
+            var winner = rankValue(_trick[0]["card"])
+            for (entry in _trick) if (entry["card"]["suit"] == led && rankValue(entry["card"]) > winner) winner = rankValue(entry["card"])
+            same.sort {|a as Any, b as Any| rankValue(a) < rankValue(b) }
+            var safe = same.where {|c as Any| rankValue(c) < winner }.toList
+            if (!safe.isEmpty) return safe[safe.count - 1]
+            return same[0]
+          }
+          var queen = firstWhere(legalCards) {|c as Any| c["suit"] == "♠" && c["rank"] == 12 }
+          if (queen != null) return queen
+          var hearts = legalCards.where {|c as Any| c["suit"] == "♥" }.toList
+          hearts.sort {|a as Any, b as Any| rankValue(a) > rankValue(b) }
+          if (!hearts.isEmpty) return hearts[0]
+          legalCards.sort {|a as Any, b as Any| rankValue(a) > rankValue(b) }
+          return legalCards[0]
+        }
+      }
+modules: []

@@ -925,16 +925,9 @@ export type PaintRecipe =
   | "paper-window"
   | "ruled-note"
   | "empty-state"
-  | "card-table-scene"
-  | "card-table-felt"
-  | "card-pile"
-  | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
-  | "desktop-icon"
-  | "playing-card"
-  | "playing-card-back"
-  | "card-status";
+  | "desktop-icon";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -971,7 +964,7 @@ export interface PaintState {
    *  current accent — whatever mode the desktop is in (a designer's
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
-  readonly texture?: "felt" | "checkerboard";
+  readonly texture?: "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;

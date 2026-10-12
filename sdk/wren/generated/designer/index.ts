@@ -10,7 +10,6 @@ import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
 import { CameraSourceDesign } from "./CameraSource.ts";
 import { CanvasDesign } from "./Canvas.ts";
-import { CardTableDesign } from "./CardTable.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
@@ -82,7 +81,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ButtonDesign,
   CameraSourceDesign,
   CanvasDesign,
-  CardTableDesign,
   CheckboxDesign,
   CodeEditorDesign,
   ColorPickerDesign,

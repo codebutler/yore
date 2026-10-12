@@ -32,8 +32,6 @@ const TOOLTIP_SITES = [
 /** Whole directories the rule does not apply to. */
 const EXEMPT_APPS: Record<string, string> = {
   // Games: Undo is a game move, not an edit.
-  solitaire: "game — Undo takes back a move",
-  hearts: "game",
 };
 
 /** Individual domain commands and explicitly requested layout exceptions. */

@@ -2,6 +2,7 @@
 title: "A console needs to know which VM it is talking to"
 date: 2026-10-12T18:55:35Z
 author: "Codex with Eric"
+pr: https://github.com/codebutler/pc/pull/1650
 tags: [buzz, wren, debugging, service-worker]
 summary: >
   A boot failure exposed Buzz's opaque script console. Fixing the boot path led

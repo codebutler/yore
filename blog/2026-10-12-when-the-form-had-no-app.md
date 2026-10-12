@@ -68,3 +68,13 @@ phone without duplicating the Box.
 The same row editor, validation, edit previews, undo history and YAML
 serializer handle both values. The runtime resolves the sparse map before it
 builds the form's controls.
+
+## What the two apps look like in Wrench
+
+Clock and Calc are editable Wrap projects, but neither has a designer form yet:
+both contain `forms: []`. Their interfaces are assembled in the `Main` Wren
+module, so Wrench opens a code tab and shows an empty Forms section.
+
+![Calc open in Wrench with no forms and the Main code tab](./assets/2026-10-12-when-the-form-had-no-app/calc-wrench-editor.png)
+
+![Clock open in Wrench with no forms and the Main code tab](./assets/2026-10-12-when-the-form-had-no-app/clock-wrench-editor.png)

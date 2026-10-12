@@ -328,7 +328,7 @@ export function createFolderView(opts: {
     ? (opts.entries as FolderEntry[])
     : null;
 
-  const root = new Box().flexCol().growAuto().minH(0);
+  const root = new Box().flexCol().grow().minH(0);
 
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
   // (mirrors the pre-widget "fresh grid div every render" shape); we hold
@@ -651,7 +651,7 @@ export function createFolderView(opts: {
   }
 
   function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const wrap = new Box().flexCol().growAuto().minH(0).relative();
+    const wrap = new Box().flexCol().grow().minH(0).relative();
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
@@ -1019,6 +1019,7 @@ export function createFolderView(opts: {
         .minH(0)
         .padY(2)
         .scrollY()
+        .thinScrollbar()
         .borderRight(accentColor(0.2)),
     )
       .semantics({ role: "list" })
@@ -1070,6 +1071,7 @@ export function createFolderView(opts: {
                 label: (entry.label || entry.name || "") as string,
               })),
             )
+            .thinScrollbar()
             .grow()
             .minH(0),
         ];

@@ -1,0 +1,73 @@
+sdk/wren/runtime/control-preview.test.ts
+  s_6e14a536df9991::t_a848346b208d13 8
+shell/system-defaults.ts
+  s_6e14a536df9991::t_a848346b208d13 147
+  s_6e14a536df9991::t_9f6ed42ec88f33 203-204,210-212
+apps/wrench/manifest.ts
+  s_6e14a536df9991::t_43f397b46e833e 10
+apps/calc/calc-wrap.test.ts
+  s_6e14a536df9991::t_a848346b208d13 8
+shell/installed-apps.test.ts
+  s_6e14a536df9991::t_43f397b46e833e 49,64
+  s_6e14a536df9991::t_a848346b208d13 47-48,63
+apps/wrench/index.ts
+  s_6e14a536df9991::t_c2d3bdd5e7cf6c 1194
+  s_6e14a536df9991::t_a848346b208d13 1185,1192,1278
+  s_6e14a536df9991::t_43f397b46e833e 943,1293,1296
+docs/superpowers/plans/2026-10-12-wrench-installed-apps.md
+  s_6e14a536df9991::t_a848346b208d13 7,22,43,62,68
+apps/wrench/new-project-view.ts
+  s_6e14a536df9991::t_43f397b46e833e 228
+  s_6e14a536df9991::t_a848346b208d13 2
+apps/help/store.ts
+  s_6e14a536df9991::t_0603019c9061c3 144-145
+CLAUDE.md
+  s_6e14a536df9991::t_a848346b208d13 201
+apps/help/content.test.ts
+  s_6e14a536df9991::t_a848346b208d13 16,30-31
+apps/wrench/new-project.ts
+  s_6e14a536df9991::t_43f397b46e833e 99-100
+  s_6e14a536df9991::t_a848346b208d13 36
+  s_6e14a536df9991::t_c2d3bdd5e7cf6c 54
+apps/text/manifest.ts
+  s_6e14a536df9991::t_43f397b46e833e 11
+shell/system-defaults.test.ts
+  s_6e14a536df9991::t_a848346b208d13 92,103
+  s_6e14a536df9991::t_6a50a9ef3b7f53 105-107
+shell/wrap-app-manifest.test.ts
+  s_6e14a536df9991::t_a848346b208d13 37,46,49,55,59
+  s_6e14a536df9991::t_0603019c9061c3 41
+shell/installed-apps.ts
+  s_6e14a536df9991::t_43f397b46e833e 38-39,129
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6e14a536df9991::t_43f397b46e833e 31,62
+  s_6e14a536df9991::t_a848346b208d13 29,37,68
+shell/wrap-app-manifest.ts
+  s_6e14a536df9991::t_0603019c9061c3 61
+shell/wrap-app-provider.test.ts
+  s_6e14a536df9991::t_9eb5e24c4552eb 5,11-31,48,64,66
+  s_6e14a536df9991::t_5d675220aada47 1-4,6-10,32-47,49-63,65,67-71
+apps/wrench/help.md
+  s_6e14a536df9991::t_a848346b208d13 1685,1882,1898
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_2aa7ba42c21327 117-127
+  s_6e14a536df9991::t_f2c60c1a449cf6 6,8,83-116,128-129,137-139,157,159,161,166,168
+  s_6e14a536df9991::t_43f397b46e833e 187,190
+  s_6e14a536df9991::t_a848346b208d13 25-26,29-30,33-34,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4b8d02723c86419e4548ca31ef0ce4040b8b299",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

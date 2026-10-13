@@ -44,7 +44,7 @@ import type {
   PaintState,
   PrintOptions,
   Rect,
-  RgbColor,
+  WindowFramePaperPalette,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -66,8 +66,6 @@ import {
 } from "./renderer-admission.ts";
 import {
   consoleSkiaDegradationSink,
-  diagnoseSkiaPatches,
-  diagnoseSkiaSnapshots,
   requireSkiaSnapshots,
   SkiaDegradationReporter,
   skiaPaintDegradation,
@@ -712,15 +710,24 @@ export class SkiaTree {
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
     );
     let cachedBase: ThemePalette | null = null;
-    let cachedAccent: RgbColor | undefined;
+    let cachedPaper: WindowFramePaperPalette | undefined;
     let cachedPalette: ThemePalette = target.palette;
+    // A paper window draws in its own accent, on its own paper and ink.
     const windowPalette = (): ThemePalette => {
       const base = target.palette;
-      const accent = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette.accent;
-      if (base !== cachedBase || accent !== cachedAccent) {
+      const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
+      if (base !== cachedBase || paper !== cachedPaper) {
         cachedBase = base;
-        cachedAccent = accent;
-        cachedPalette = accent ? { ...base, accent } : base;
+        cachedPaper = paper;
+        cachedPalette = paper
+          ? {
+              ...base,
+              accent: paper.accent,
+              paper: paper.paper,
+              ink: paper.ink,
+              paperLine: paper.lineColor,
+            }
+          : base;
       }
       return cachedPalette;
     };
@@ -1600,7 +1607,6 @@ export class SkiaWidgetRenderer
     validateGridAutoFillSnapshot(admittedRoot);
     if (this.#trees.has(root.id)) throw new Error("Root is already mounted");
     const progressStart = admitProgress(target, [admittedRoot]);
-    this.#degradations.report(diagnoseSkiaSnapshots([admittedRoot], "initial-snapshot"));
     const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
     tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
     tree.painter.vectorTextFailed = (id) =>
@@ -1682,10 +1688,6 @@ export class SkiaWidgetRenderer
       }
     }
     for (const snapshot of inserted) validateWindowFrameSnapshotGeometry(snapshot);
-    this.#degradations.report([
-      ...diagnoseSkiaSnapshots(inserted, "inserted-subtree"),
-      ...diagnoseSkiaPatches(patches, (id) => futureKinds.get(id)),
-    ]);
     const insertedStart = admitProgress(tree.target, inserted);
     const insertedReducedMotion =
       insertedStart === undefined ? undefined : tree.target.reducedMotion;

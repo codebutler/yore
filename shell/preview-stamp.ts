@@ -1,9 +1,8 @@
 // PR-preview desktop stamp — the Windows-beta "evaluation copy" watermark.
-// The retained widget describes content and placement; the platform adapter
-// owns desktop-layer insertion and the layout-subtree canvas fallback.
+// The retained widget describes its content and its place on the desktop
+// layer; each renderer realizes that placement.
 
 import { PreviewStamp } from "../sdk/gui/desktop.ts";
-import { mountWidgetPreviewStamp } from "../sdk/platform/renderer/dom/widget-preview-stamp.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 
 export async function initPreviewStamp() {
@@ -23,5 +22,5 @@ export async function initPreviewStamp() {
   const widget = new PreviewStamp(
     `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`,
   );
-  mountWidgetPreviewStamp(widget, desktopEnvironment());
+  widget.open(desktopEnvironment());
 }

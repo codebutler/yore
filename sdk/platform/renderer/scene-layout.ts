@@ -335,6 +335,7 @@ export class SceneLayout {
             selected: node.state.semantics.selected || held,
             semanticPressed: held,
             semanticSelected: node.state.semantics.selected === true,
+            fileDropActive: node.state.interactions.fileDropActive === true,
             multiline: node.kind === "text-area",
             firstSibling: siblingIndex === 0,
             lastSibling: siblingIndex === siblings.length - 1,

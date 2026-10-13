@@ -257,7 +257,6 @@ export type WidgetKind =
   | "application-window"
   | "window-body"
   | "surface"
-  | "preview-stamp"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -473,8 +472,22 @@ export type ThemeColor =
       readonly opacity: number;
     }
   /** A theme surface: the window, a button, a field, the taskbar's Start
-   *  button wash (`start`), or the parent's colour (`inherit`). */
-  | { readonly token: "window" | "button" | "input" | "start" | "inherit" }
+   *  button wash (`start`), or the parent's colour (`inherit`). Inside a
+   *  paper window (a sticky note) `paper`, `ink` and `paperLine` are its
+   *  sheet, its text and its ruled lines (`WindowFramePaperPalette`);
+   *  elsewhere the paper and its lines are clear and the ink is the
+   *  foreground. */
+  | {
+      readonly token:
+        | "window"
+        | "button"
+        | "input"
+        | "start"
+        | "paper"
+        | "ink"
+        | "paperLine"
+        | "inherit";
+    }
   | {
       /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
@@ -905,6 +918,15 @@ export interface PaintState {
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
   readonly texture?: "checkerboard";
+  /** Ruled lines behind the text, as on a note pad: one line per line of
+   *  text (the period is the resolved line height), each the last pixel row
+   *  of its line box, the first line box starting `offset` px below the
+   *  padding box's top. The lines scroll with the content. */
+  readonly ruledLines?: { readonly color: ThemeColor; readonly offset: number };
+  /** A faint square grid behind the content, `spacing` px apart from the
+   *  padding box's top-left corner: a 1px line along the left and top edge of
+   *  every cell. The grid stays put when the content scrolls. */
+  readonly gridLines?: { readonly color: ThemeColor; readonly spacing: number };
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;
@@ -1079,6 +1101,10 @@ export interface SurfaceState {
   readonly shadow: boolean;
   /** Optional finite compatibility marker stamped by the renderer. */
   readonly marker?: "context-menu" | "desktop";
+  /** Where the surface sits: on the desktop, beneath every window
+   *  (`desktop`), instead of over them. Placement only: input and
+   *  isolation are unchanged. */
+  readonly layer?: "desktop";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }
@@ -1271,6 +1297,9 @@ export interface InteractionState {
   readonly drop?: boolean;
   readonly fileDragSource?: boolean;
   readonly fileDropTarget?: boolean;
+  /** A file drag this drop target accepts is over it (shared policy: the
+   *  toolkit decides acceptance; renderers only show it). */
+  readonly fileDropActive?: boolean;
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;

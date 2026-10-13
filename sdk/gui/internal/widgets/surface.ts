@@ -15,6 +15,8 @@ export interface SurfaceOptions {
   readonly shadow?: boolean;
   /** Stable compatibility marker for a renderer-owned surface role. */
   readonly marker?: "context-menu" | "desktop";
+  /** Put it on the desktop, beneath every window, instead of over them. */
+  readonly layer?: "desktop";
 }
 
 /**
@@ -39,6 +41,7 @@ export class Surface extends Widget {
       surface: {
         shadow: options.shadow ?? true,
         ...(options.marker ? { marker: options.marker } : {}),
+        ...(options.layer ? { layer: options.layer } : {}),
       },
     });
   }

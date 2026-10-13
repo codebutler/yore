@@ -53,3 +53,28 @@ test("every state a recipe declares gets a rule; an unmapped one throws", async 
     "cannot lower recipe.disabledHover",
   );
 });
+
+test("the sticky, empty-state and icon-grid recipes lower from their typed values", async () => {
+  const { fileDropActiveCss } = await import("./recipe-css.ts");
+  const css = paintRecipeCss();
+  expect(rule(css, '[data-yore-recipe="paper-window"]')).toContain(
+    "background:var(--sticky-paper, transparent); color:var(--sticky-ink,",
+  );
+  // The ruled lines are the paper's top layer, one per 1.5em line box,
+  // starting 8px down and scrolling with the text.
+  expect(rule(css, '[data-yore-recipe="ruled-note"]')).toContain(
+    "background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), " +
+      "var(--sticky-line-color, transparent) calc(1.5em - 1px), var(--sticky-line-color, transparent) 1.5em)" +
+      " 0 8px repeat local, var(--sticky-paper, transparent);",
+  );
+  expect(rule(css, '[data-yore-recipe="empty-state"]')).toContain(
+    "position:absolute; inset:0px 0px 0px 0px;",
+  );
+  expect(rule(css, '[data-yore-recipe="icon-grid"]')).toContain("background-size:10px 10px;");
+  expect(rule(css, '[data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active]')).toContain(
+    "outline-offset:0px;",
+  );
+  expect(fileDropActiveCss()).toBe(
+    "[data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / 0.85); outline-offset:-1px; }",
+  );
+});

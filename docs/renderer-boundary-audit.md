@@ -345,6 +345,13 @@ covers only toolbar/button/tab/segmented/status/data-table-header
 (`widget-defaults.ts:534-570`), so Skia paints the rest plain.
 **Fix:** typed `*_DEFAULTS` in `widget-defaults.ts` with DOM CSS generated
 from them, as `buttonRecipeCss()` already is.
+**Resolution (#1553, #1508):** done. Every recipe with a look is a typed
+`*_DEFAULTS` value both renderers resolve; the DOM rules are generated from
+them (`recipe-css.ts`), including the sticky's `paper-window`/`ruled-note`
+(paper tokens, `ruledLines`), `empty-state` and the icon grid (`gridLines`,
+the drop-target refinement). `SkiaRecipeDisposition` has no `unrealized`:
+a recipe is realized or structural, and one a DOM stylesheet styles must be
+realized (`skia-degradation.test.ts`).
 
 ### C2. CardTable looks
 `lcd-*` and `card-*` recipes (bezel, glow, felt, piles, hatch) exist only as
@@ -373,6 +380,10 @@ title is **unverified**).
 `icon-grid-label`, `selection-marquee` exist mainly to attach ids/data
 attributes for CSS (`dom-renderer.ts:493, 2778-2782`; `yore-screensaver.css:7`).
 **Fix:** `box` + typed recipe defaults.
+**Resolution (#1553, #1508):** done. The four desktop hooks are boxes with
+typed recipes (#1553); the preview stamp is a `Surface` with
+`layer: "desktop"`, mounted through the UI environment and placed beneath
+the windows by each renderer, with no kind, id or DOM mount module (#1508).
 
 ---
 

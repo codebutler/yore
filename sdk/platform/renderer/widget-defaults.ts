@@ -55,6 +55,9 @@ export interface WidgetRecipeDefaults {
   readonly focusWithin?: PaintRefinementState;
   readonly semanticPressed?: PaintRefinementState;
   readonly semanticSelected?: PaintRefinementState;
+  /** An accepted file drag is over the widget (`InteractionState.fileDropActive`),
+   *  over `FILE_DROP_ACTIVE`. */
+  readonly fileDropActive?: PaintRefinementState;
   /** Geometry that changes with semantic selection (a connected tab rises
    *  above its neighbours and overhangs the rule under the strip). Merged
    *  over `layout`, under the widget's authored layout. */
@@ -700,8 +703,100 @@ export const THROBBER_SPIN = {
   tiltXDegrees: -12,
 } as const;
 
-/** Every recipe's typed defaults. A recipe absent here has none (`plain`,
- *  `bare-input`, `desktop-icon`, and those still painted from DOM CSS only). */
+/** A paper window's sheet (a sticky note): its paper and ink. */
+export const PAPER_WINDOW_DEFAULTS = {
+  layout: { boxSizing: "border-box" },
+  paint: { background: { token: "paper" }, foreground: { token: "ink" } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** A note pad (`TextArea.ruledNote()`): handwriting on the paper, a ruled
+ *  line under every line of text. */
+export const RULED_NOTE_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 8, right: 12, bottom: 8, left: 12 },
+    resize: "none",
+  },
+  paint: {
+    border: { width: 0, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 0 } },
+    background: { token: "paper" },
+    ruledLines: { color: { token: "paperLine" }, offset: 8 },
+    foreground: { token: "inherit" },
+    typography: { family: "handwriting", size: 16, lineHeight: 1.5 },
+    outline: "none",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The note over an empty list (`Box("empty-state")`): centred, quiet. */
+export const EMPTY_STATE_DEFAULTS = {
+  layout: {
+    position: "absolute",
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+    boxSizing: "border-box",
+    mode: "column",
+    align: "center",
+    justify: "center",
+    padding: { top: 20, right: 20, bottom: 20, left: 20 },
+  },
+  paint: {
+    foreground: { token: "foreground", opacity: 0.5 },
+    typography: { align: "center", italic: true },
+    pointerEvents: "none",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** An icon grid: tiles packed from the top-left on the desktop's faint
+ *  10px cell grid. */
+export const ICON_GRID_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    contentAlign: "start",
+    justify: "start",
+    overflowX: "auto",
+    overflowY: "auto",
+  },
+  paint: { gridLines: { color: { token: "accent", opacity: 0.02 }, spacing: 10 } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** One icon-grid tile: its glyph over its name, selected with a wash and a
+ *  dashed ring. */
+export const ICON_GRID_TILE_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "column",
+    align: "center",
+    justify: "start",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 6, right: 4, bottom: 6, left: 4 },
+  },
+  paint: {
+    foreground: { token: "foreground", opacity: 0.85 },
+    typography: { align: "center" },
+    cursor: "pointer",
+    // touch-action: the page's `manipulation` (base-styles.ts) already
+    // applies to every tile through its ancestors.
+    selectableText: false,
+  },
+  semanticSelected: {
+    background: { token: "accent", opacity: 0.18 },
+    outline: { width: 1, pattern: "dashed", color: { token: "accent", opacity: 0.55 }, offset: 0 },
+  },
+  fileDropActive: {
+    background: { token: "accent", opacity: 0.28 },
+    outline: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 }, offset: 0 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** Any drop target an accepted file drag is over: an inset accent ring. A
+ *  recipe's own base paint wins over it; its `fileDropActive` refines it. */
+export const FILE_DROP_ACTIVE = {
+  outline: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 }, offset: -1 },
+} as const satisfies PaintRefinementState;
+
+/** Every recipe's typed defaults. A recipe absent here only names structure
+ *  (`plain`, `bare-input`, `desktop-icon`, `scroll-region`) or has a painter
+ *  of its own (`progress`). */
 export const RECIPE_DEFAULTS: Partial<Record<PaintRecipe, WidgetRecipeDefaults>> = {
   toolbar: TOOLBAR_DEFAULTS,
   button: BUTTON_DEFAULTS,
@@ -733,6 +828,11 @@ export const RECIPE_DEFAULTS: Partial<Record<PaintRecipe, WidgetRecipeDefaults>>
   "list-row": LIST_ROW_DEFAULTS,
   "taskbar-start": TASKBAR_START_DEFAULTS,
   throbber: THROBBER_DEFAULTS,
+  "paper-window": PAPER_WINDOW_DEFAULTS,
+  "ruled-note": RULED_NOTE_DEFAULTS,
+  "empty-state": EMPTY_STATE_DEFAULTS,
+  "icon-grid": ICON_GRID_DEFAULTS,
+  "icon-grid-tile": ICON_GRID_TILE_DEFAULTS,
 };
 
 /** The defaults a node with `recipe` starts from; a multi-line field's
@@ -760,6 +860,8 @@ export interface WidgetPaintContext {
   readonly focused?: boolean;
   readonly focusVisible?: boolean;
   readonly focusWithin?: boolean;
+  /** An accepted file drag is over the node. */
+  readonly fileDropActive?: boolean;
   /** The node is a multi-line text field (its `input` recipe differs). */
   readonly multiline?: boolean;
 }
@@ -783,7 +885,13 @@ export function resolveWidgetStyle(
     ...(context.semanticSelected ? defaults?.semanticSelectedLayout : undefined),
     ...defined(layout),
   };
-  let resolvedPaint: PaintState = { ...base?.paint, ...defaults?.paint };
+  // The drop ring sits under the recipe: the DOM's generic rule precedes
+  // the recipe rules at the same specificity.
+  let resolvedPaint: PaintState = {
+    ...base?.paint,
+    ...(context.fileDropActive ? FILE_DROP_ACTIVE : undefined),
+    ...defaults?.paint,
+  };
   const apply = (refinement: PaintRefinementState | undefined) => {
     if (!refinement) return;
     const { weight, underline, underlineColor, ...other } = defined(refinement);
@@ -807,6 +915,7 @@ export function resolveWidgetStyle(
   }
   if (context.semanticPressed) apply(defaults?.semanticPressed);
   if (context.semanticSelected) apply(defaults?.semanticSelected);
+  if (context.fileDropActive) apply(defaults?.fileDropActive);
   if (context.focusVisible) apply(defaults?.paint.states?.focus);
   if (context.focused) apply(defaults?.focused);
   if (context.focusWithin) apply(defaults?.focusWithin);

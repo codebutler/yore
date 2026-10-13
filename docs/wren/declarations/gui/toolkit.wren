@@ -115,6 +115,7 @@ record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
+  layer as "desktop" or Null
 }
 
 record PopoverOptions {
@@ -190,6 +191,7 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
+  layer as "desktop" or Null
 }
 
 record TabOption {
@@ -3612,7 +3614,7 @@ class ScreenBounds {
 // opacity), a mix of two, a light/dark pair, or a fixed RGB.
 class ThemeColor {
   // The theme colour's name ("accent", "foreground", "window"…).
-  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "inherit" or Null
+  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "paper" or "ink" or "paperLine" or "inherit" or Null
 
   // How opaque, from 0 to 1.
   opacity as Num or Null

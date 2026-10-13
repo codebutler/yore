@@ -81,6 +81,7 @@ test("one physical stream derives activity, awareness, saver motion and position
     ]);
     check({ type: "pointer", sample: { ...pointer, phase: "up" }, movementX: 0, movementY: 0 }, []);
     check({ type: "wheel" }, ["idle", "aware", "press"]);
+    check({ type: "touch-start" }, ["idle", "aware", "press"]);
     check({ type: "key", sample: key }, ["user", "idle", "aware", "down"]);
     check({ type: "key", sample: { ...key, kind: "up" } }, ["up"]);
     check({ type: "blur" }, ["blur"]);

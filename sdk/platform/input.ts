@@ -55,6 +55,7 @@ export type RawInputSample =
       readonly movementY: number;
     }
   | { readonly type: "wheel" }
+  | { readonly type: "touch-start" }
   | { readonly type: "key"; readonly sample: KeySample }
   | { readonly type: "blur" }
   | {
@@ -332,6 +333,7 @@ export function onIdleResetActivity(handler: () => void): Dispose {
     if (
       (input.type === "pointer" && input.sample.phase !== "up") ||
       input.type === "wheel" ||
+      input.type === "touch-start" ||
       (input.type === "key" && input.sample.kind === "down")
     )
       handler();
@@ -344,6 +346,7 @@ export function onAwarenessActivity(handler: () => void): Dispose {
     if (
       (input.type === "pointer" && input.sample.phase === "down") ||
       input.type === "wheel" ||
+      input.type === "touch-start" ||
       (input.type === "key" && input.sample.kind === "down")
     )
       handler();
@@ -360,7 +363,11 @@ export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivit
   return observe((input) => {
     if (input.type === "pointer" && input.sample.phase === "move")
       handlers.onMove(input.movementX, input.movementY);
-    else if ((input.type === "pointer" && input.sample.phase === "down") || input.type === "wheel")
+    else if (
+      (input.type === "pointer" && input.sample.phase === "down") ||
+      input.type === "wheel" ||
+      input.type === "touch-start"
+    )
       handlers.onPress();
   });
 }

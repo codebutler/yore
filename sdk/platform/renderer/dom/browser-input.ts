@@ -69,6 +69,9 @@ export function bindBrowserInput(
         },
       }),
     );
+  // Touch contact is a distinct host observation. Keep it even where a browser
+  // also sends pointerdown: legacy idle, awareness and saver all observed both.
+  listen("touchstart", () => emit({ type: "touch-start" }));
   listen("wheel", () => emit({ type: "wheel" }));
   for (const [type, kind] of [
     ["keydown", "down"],

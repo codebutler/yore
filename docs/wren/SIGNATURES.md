@@ -324,12 +324,15 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 
 What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
 
+- `source` (Wren) — `source as String or Null`. Plays from this address (null: nothing loaded).
+- `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
 - `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
 - `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
 - `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
 - `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
 - `source(_)` → `gui/content.MediaPlayer.source` — `source(value as String)`. Plays from this address (null: nothing loaded).
+- `getSource()` → `gui/content.MediaPlayer.getSource` — `getSource() as String or Null`. Current source address; reactive when read inside an effect.
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
 - `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
 - `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.

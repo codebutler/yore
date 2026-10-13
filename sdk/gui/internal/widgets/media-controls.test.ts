@@ -82,6 +82,50 @@ test("the clock uses hours for both times when the duration reaches one hour", (
   root.dispose();
 });
 
+test("playback failures belong to the current player, source, and attempt", async () => {
+  const { renderer, player, controls, root, play } = fixture();
+  const error = controls.childNodes[1];
+  const attempt = () => {
+    press(renderer, play.id);
+    return renderer.commands.at(-1)!.action.requestId;
+  };
+  const reject = async (requestId: number) => {
+    renderer.emit({
+      type: "media-play-result",
+      id: player.id,
+      requestId,
+      error: "Unsupported media",
+    });
+    await Promise.resolve();
+  };
+  await reject(attempt());
+  expect(error.state.content.text).toBe("Unsupported media");
+  player.source("next.mp4");
+  expect(error.state.content.text).toBe("");
+
+  const previousSource = attempt();
+  player.source("test.mp4");
+  player.source("next.mp4");
+  await reject(previousSource);
+  expect(error.state.content.text).toBe("");
+
+  const previousAttempt = attempt();
+  const currentAttempt = attempt();
+  await reject(previousAttempt);
+  expect(error.state.content.text).toBe("");
+  await reject(currentAttempt);
+  expect(error.state.content.text).toBe("Unsupported media");
+
+  const previousPlayer = attempt();
+  const replacement = new VideoPlayer().source("next.mp4");
+  root.child(replacement);
+  controls.player(replacement);
+  expect(error.state.content.text).toBe("");
+  await reject(previousPlayer);
+  expect(error.state.content.text).toBe("");
+  root.dispose();
+});
+
 test("volume is retained, clamped, and independently muted; source changes reset transport", () => {
   const { renderer, player, controls, root, seek, volume, mute, clock } = fixture();
   player.volume(0.4).muted(true);

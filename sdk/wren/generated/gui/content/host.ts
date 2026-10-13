@@ -629,6 +629,10 @@ export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPl
       source: (a, _c) => {
         o.source(nul(a.value));
       },
+      getSource: (_a, _c) => {
+        const r = o.getSource();
+        return nul(r);
+      },
       volume: (a, _c) => {
         o.volume(a.value);
       },

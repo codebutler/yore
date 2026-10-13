@@ -36,14 +36,23 @@ export class MediaControls extends Box {
     super();
     this.#player.set(player ?? null);
     const error = new Text().size(11).visible(false);
+    let playbackGeneration = 0;
+    this.own(
+      effect(() => {
+        this.#player.get()?.getSource();
+        playbackGeneration++;
+        error.text("").visible(false);
+      }),
+    );
     const toggle = () => {
       const player = this.#player.get();
       if (!player) return;
+      const generation = ++playbackGeneration;
       error.visible(false);
       if (player.isPlaying()) player.pause();
       else
         void player.play().catch((reason: unknown) => {
-          if (this.lifecycle === "disposed") return;
+          if (this.lifecycle === "disposed" || generation !== playbackGeneration) return;
           error.text(reason instanceof Error ? reason.message : String(reason)).visible(true);
         });
     };

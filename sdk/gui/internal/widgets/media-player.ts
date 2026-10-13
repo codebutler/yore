@@ -9,6 +9,7 @@ import { Widget } from "./widget.ts";
  */
 export class MediaPlayer extends Widget {
   #requestSequence = 0;
+  #source = signal<string | null>(null);
   #currentTime = signal(0);
   #duration = signal(0);
   #playing = signal(false);
@@ -52,7 +53,14 @@ export class MediaPlayer extends Widget {
     this.#playing.set(false);
     this.#currentTime.set(0);
     this.#duration.set(0);
-    return this.content({ mediaSource: value ?? undefined });
+    this.content({ mediaSource: value ?? undefined });
+    this.#source.set(value);
+    return this;
+  }
+
+  /** Current source address; reactive when read inside an effect. */
+  getSource(): string | null {
+    return this.#source.get();
   }
 
   /** Follows a signal with the source address. */

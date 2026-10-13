@@ -855,6 +855,12 @@ class MediaControls is Box {
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
 // pause, seek), and the playback clock as events.
 class MediaPlayer is Widget {
+  // Plays from this address (null: nothing loaded).
+  source as String or Null
+
+  // Plays from this address (null: nothing loaded).
+  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
   // Playback volume, from silent (0) to full (1).
   volume as Num
 
@@ -872,6 +878,9 @@ class MediaPlayer is Widget {
 
   // Plays from this address (null: nothing loaded).
   source(value as String) as MediaPlayer
+
+  // Current source address; reactive when read inside an effect.
+  getSource() as String or Null
 
   // Follows a signal with the source address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as MediaPlayer

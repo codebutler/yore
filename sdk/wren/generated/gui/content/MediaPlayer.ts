@@ -16,6 +16,10 @@ export const MediaPlayer = defineClass("MediaPlayer", {
   docs: "",
   extends: Widget,
   props: {
+    source: prop(t.optional(t.string), "Plays from this address (null: nothing loaded).", {
+      wren: { get: "return this.getSource()", set: "this.source(value)" },
+      bind: "bindSource",
+    }),
     volume: prop(t.num, "Playback volume, from silent (0) to full (1).", {
       wren: { get: "return this.getVolume()", set: "this.volume(value)" },
     }),
@@ -28,7 +32,12 @@ export const MediaPlayer = defineClass("MediaPlayer", {
       { value: t.optional(t.string) },
       t.void,
       "Plays from this address (null: nothing loaded).",
-      { fluent: true },
+      { fluent: true, nowait: true },
+    ),
+    getSource: method(
+      {},
+      t.optional(t.string),
+      "Current source address; reactive when read inside an effect.",
     ),
     bindSource: method(
       { signal: t.follows(t.string) },

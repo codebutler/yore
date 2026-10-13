@@ -798,6 +798,21 @@
     <content type="text/markdown" src="2026-10-07-page-on-skia-blocks.md"/>
   </entry>
   <entry>
+    <title>Brush without a vendor handle</title>
+    <id>2026-10-07-brush-without-a-vendor-handle</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-brush-without-a-vendor-handle.md"/>
+    <published>2026-10-07T20:41:59Z</published>
+    <updated>2026-10-07T20:41:59Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="brush"/>
+    <category term="rendering"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <summary>Moving Brush onto Painter commands exposed a colour boundary bug that only the browser comparison caught.</summary>
+    <link rel="related" href="01a117f5-59c5-7433-bb87-0c15fe0c88bc" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-brush-without-a-vendor-handle.md"/>
+  </entry>
+  <entry>
     <title>Copy, paste and find in Page on the Skia renderer</title>
     <id>2026-10-07-page-on-skia-clipboard-and-find</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-clipboard-and-find.md"/>

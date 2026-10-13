@@ -119,6 +119,7 @@ import {
   projectFromRead,
   projectSource,
   serializeProject,
+  testById,
   withoutTests,
   type AppEntry,
   type ProjectDoc,
@@ -382,6 +383,10 @@ export function create() {
         .icon("file-text")
         .enabled(!isRunning(entryOf(win)))
         .onClick(() => void entryOf(win)?.store.addModule()),
+      new Menu("Add Test")
+        .icon("check-double")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addTest()),
       // The form's titlebar menu (F6): the Menu Editor panel.
       new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
       new Menu("Project Preferences")
@@ -1424,11 +1429,21 @@ export function create() {
     }
   }
 
-  /** Remove a form or module from the project, after asking (VB6 asks too;
-   *  it is not an undo step). */
+  /** Remove a form, module, test file or Record from the project, after
+   *  asking (VB6 asks too; it is not an undo step). */
   async function removeUnit(entry: WrenchEntry, unit: string): Promise<void> {
     if (isRunning(entry)) return;
     const project = entry.store.snapshot();
+    const test = testById(project, unit);
+    if (test) {
+      const ok = await confirmDialog(`Remove the test ${test.name} from the project?`, {
+        title: "Remove",
+        okLabel: "Remove",
+        parent: entry.win,
+      });
+      if (ok) entry.store.removeTest(unit);
+      return;
+    }
     const form = project.forms.find((f) => f.id === unit);
     const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);

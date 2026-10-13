@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T21:39:00Z</updated>
+  <updated>2026-10-13T22:17:31Z</updated>
+  <entry>
+    <title>The last plain boxes: sticky notes, an icon grid and a watermark that crashed the desktop</title>
+    <id>2026-10-13-the-last-plain-boxes</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-the-last-plain-boxes.md"/>
+    <published>2026-10-13T22:17:31Z</published>
+    <updated>2026-10-13T22:17:31Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="css"/>
+    <category term="toolkit"/>
+    <category term="fonts"/>
+    <summary>The five paint recipes that still lived only in DOM CSS became typed values both renderers draw, the PR-preview stamp stopped needing a DOM id, and Skia admission lost its &quot;report it and draw a box&quot; escape hatch. Along the way: a CSS rule that had never matched, a line pattern that was really a line height, and a sticky note that froze the whole canvas desktop.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1666" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_19f0733a-bce9-403b-b8b4-d9af8c3309ee" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-the-last-plain-boxes.md"/>
+  </entry>
   <entry>
     <title>Sharing native lifetimes without moving the data</title>
     <id>2026-10-13-sharing-native-lifetimes</id>

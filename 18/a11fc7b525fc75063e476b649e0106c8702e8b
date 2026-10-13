@@ -1,0 +1,32 @@
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_9d547eca3cfabe::t_5e5fba5c8e27cc 85-128
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_9d547eca3cfabe::t_45a80596a1b9ff 19-22,35-40
+sdk/gui/internal/widgets/media-player.ts
+  s_9d547eca3cfabe::t_75a7b99dfa06f7 12,56-63
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_75a7b99dfa06f7 39-46,50,55
+docs/wren/declarations/gui/content.wren
+  s_9d547eca3cfabe::t_45a80596a1b9ff 858-863,882-883
+  s_9d547eca3cfabe::t_ec3c2546107b86 884
+docs/wren/SIGNATURES.md
+  s_9d547eca3cfabe::t_45a80596a1b9ff 327-328,335
+sdk/wren/generated/gui/content/host.ts
+  s_9d547eca3cfabe::t_45a80596a1b9ff 632-635
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18a11fc7b525fc75063e476b649e0106c8702e8b",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

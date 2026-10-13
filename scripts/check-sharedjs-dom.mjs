@@ -2,9 +2,9 @@
 // Shared-js DOM RATCHET (#627 / #874).
 //
 // This checker covers ONLY shared code under js/** EXCEPT apps/** and
-// sdk/wren/runtime/** (both compiled without DOM by check-app-nodom)
+// sdk/wren/runtime/** (both compiled without DOM by check-programs-nodom)
 // (services, the window manager, the taskbar/desktop shell, VFS, dialogs, …).
-// App DOM is accounted separately by check-app-nodom.mjs. Shared code had no
+// App DOM is covered by check-programs-nodom.mjs. Shared code had no
 // DOM gate, which made #874's final-state
 // rule ("no document/window left in the ported program files") an
 // unenforceable promise — new shared-js DOM could be added silently, and the
@@ -51,7 +51,7 @@ const walk = (p) => {
   for (const e of readdirSync(p)) {
     const full = join(p, e);
     if (statSync(full).isDirectory()) {
-      // Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
+      // Gated by check-programs-nodom (a real no-DOM compile), like the apps it serves.
       if (["apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
       walk(full);
     } else if (/\.(js|ts|tsx)$/.test(full) && !/\.test\.(js|ts)$/.test(full)) {
@@ -59,7 +59,7 @@ const walk = (p) => {
     }
   }
 };
-// Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
+// Gated by check-programs-nodom (a real no-DOM compile), like the apps it serves.
 const APP_CODE = ["apps", "sdk/wren/runtime"];
 for (const r of PROGRAM_ROOTS)
   if (!APP_CODE.includes(r) && existsSync(join(root, r))) walk(join(root, r));

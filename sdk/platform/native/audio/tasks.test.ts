@@ -151,26 +151,13 @@ test("host shutdown retires every worker despite a task disposal failure", async
 });
 
 test("cancel pending initialization aborts its owned download before awaited retirement", async () => {
-  let started = false;
-  const server = Bun.serve({
-    port: 0,
-    fetch(request) {
-      started = true;
-      return new Promise<Response>((resolve) => {
-        request.signal.addEventListener(
-          "abort",
-          () => resolve(new Response(null, { status: 499 })),
-          { once: true },
-        );
-      });
-    },
-  });
+  const started = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
   const f = fixture();
-  const task = f.create({ asset: server.url.href });
+  const task = f.create({ pendingDownload: started.buffer });
   const pending = task.call("gain", [1]).catch((error) => error);
   try {
     await until(
-      () => started,
+      () => Atomics.load(started, 0) === 1,
       () => {},
     );
     task.cancelPending();
@@ -182,6 +169,5 @@ test("cancel pending initialization aborts its owned download before awaited ret
   } finally {
     await f.tasks.dispose();
     f.host.dispose();
-    await server.stop(true);
   }
 });

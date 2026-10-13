@@ -19,7 +19,6 @@ const unsupportedKinds = [
   "terminal-surface",
   "flash-console",
   "wasm4-console",
-  "sheet",
   "slide",
   "slide-object",
   "slide-paint-layer",

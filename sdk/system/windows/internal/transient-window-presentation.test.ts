@@ -5,7 +5,7 @@ import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { closeWindowPresentation, setDialogDismiss } from "./window-presentation-state.ts";
-import type { DesktopRootHost } from "./semantic-window-mounts.ts";
+import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
 function fixture(peer?: DesktopRootHost["presentWindow"]) {
   const host = recordingWindowEnvironment(1024, 720);
@@ -20,7 +20,7 @@ function fixture(peer?: DesktopRootHost["presentWindow"]) {
     environment: host.environment,
     windowSystem: system,
     geometry: { load: () => null, save() {} },
-    root: { mountWindow: (win) => host.environment.mount(win), presentWindow: peer },
+    root: { ...environmentRootHost(host.environment), presentWindow: peer },
   });
   const mount = (title: string) =>
     mounts.mountWindow({ app: "probe", title, width: 300, height: 200, body: new Box() }, null);

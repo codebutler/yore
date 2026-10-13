@@ -26,6 +26,7 @@ import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
 
 export interface BuddyListCallbacks {
   onSignOff: () => void;
+  onOpenPrefs: () => void;
   onOpenIm: (pubkey: string) => void;
   onOpenRoom: (slug: string) => void;
   onOpenJoinChat: () => void;
@@ -120,14 +121,21 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       }),
     );
 
-  const statusSelect = new Select(
-    ["available", "away", "idle", "invisible"].map((v) => ({ value: v, label: STATUS_LABEL[v] })),
-  )
+  const statusSelect = new Select([
+    ...["available", "away", "idle", "invisible"].map((v) => ({
+      value: v,
+      label: STATUS_LABEL[v],
+    })),
+    { value: "signout", label: "Sign Out" },
+  ])
     .size(12)
     .background(bgButton())
     .bindValue(store.selfStatus)
     .onChange((v) => {
-      if (v === "away") {
+      if (v === "signout") {
+        statusSelect.value(store.selfStatus.get());
+        cb.onSignOff();
+      } else if (v === "away") {
         // Reset the dropdown; the away dialog confirms + sets status itself.
         store.selfStatus.set(store.selfStatus.get());
         cb.onAwayPicked();
@@ -405,9 +413,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     )
     .child(footBtn("users", "Join a Chat", () => cb.onOpenJoinChat()))
     .child(footBtn("script", "Scripts", (b) => cb.onScriptsMenu(b)))
-    // Preferences is not a footer button (gui-apps.md's toolbar rule): the
-    // window's titlebar menu opens it (index.ts).
-    .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
+    .child(footBtn("gear", "Preferences", () => cb.onOpenPrefs()));
 
   const root = window;
   root.fill().child(banner).child(selfHeader).child(groupsBody).child(footer);

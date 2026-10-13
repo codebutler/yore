@@ -82,8 +82,12 @@ export class SkiaPainter {
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
     readonly canvasImage?: (id: WidgetId) => Image | null,
+    readonly readIcon: (source: string, signal: AbortSignal) => Promise<Uint8Array> = () =>
+      Promise.reject(new Error("Skia target has no asset service")),
+    readonly invalidateIcons: () => void = () => {},
+    readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit);
+    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost);
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -772,7 +776,7 @@ export class SkiaPainter {
           }
           if (node.kind === "icon" && node.state.content.icon)
             this.#icons.draw(canvas, node.state.content.icon, content, foreground);
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
             for (const layer of glyphIconLayers(glyph, content)) {
@@ -816,7 +820,7 @@ export class SkiaPainter {
           }
           if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
             this.paintMirror?.(canvas, id, content);
-          const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
+          const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
@@ -882,7 +886,7 @@ export class SkiaPainter {
               content,
               (error) => this.vectorTextFailed(id, error),
             );
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
               paint.setColor(this.#color({ token: "window" }, foreground));
@@ -1106,11 +1110,13 @@ export class SkiaPainter {
           if (editor) {
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
-              size: 14,
-              lineHeight: 1.4,
+              size: node.state.content.codeEditor?.transparentBackground ? 12 : 14,
+              lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
               align: style.typography?.align,
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.transparentBackground =
+              node.state.content.codeEditor?.transparentBackground === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
             editor.codeActions = node.state.content.codeEditor?.codeActions != null;

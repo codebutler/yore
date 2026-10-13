@@ -29,7 +29,7 @@ import {
   environmentDesktopWindowComposition,
 } from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import type { WindowClosedSettlement } from "../../sdk/system/windows/internal/window-close-events.ts";
 import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
 import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";

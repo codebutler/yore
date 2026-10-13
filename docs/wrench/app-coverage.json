@@ -142,8 +142,7 @@
       "phase": "G6a",
       "detector": "controls",
       "args": [
-        "PdfPages",
-        "PdfThumbnails"
+        "PdfPages"
       ]
     },
     {
@@ -307,7 +306,6 @@
       "phase": "G2",
       "detector": "controls",
       "args": [
-        "LcdDevice",
         "AssistantCharacter"
       ]
     },
@@ -571,17 +569,6 @@
       ]
     },
     {
-      "app": "egg",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "L5",
-        "C6",
-        "C14",
-        "S4"
-      ]
-    },
-    {
       "app": "executor",
       "kind": "app",
       "bucket": "impossible",
@@ -614,31 +601,12 @@
       ]
     },
     {
-      "app": "flick",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "L3",
-        "C11",
-        "S1"
-      ]
-    },
-    {
       "app": "flying-toasters",
       "kind": "saver",
       "bucket": "in-scope",
       "gaps": [
         "L6",
         "C6"
-      ]
-    },
-    {
-      "app": "glider",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "C6",
-        "S4"
       ]
     },
     {
@@ -1043,14 +1011,6 @@
         "S2",
         "S7",
         "S9"
-      ]
-    },
-    {
-      "app": "tama",
-      "kind": "app",
-      "bucket": "impossible",
-      "gaps": [
-        "P3"
       ]
     },
     {

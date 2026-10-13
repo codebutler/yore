@@ -116,7 +116,14 @@ export function placeWindow(
   const placed = windowSystem(appWindow).authoredGeometry();
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
-    appWindow.setGeometry(seed);
+    if (request.defaultRightInset !== undefined && !host.mobile) {
+      const screen = host.viewport();
+      const width = host.size().width || request.width || DEFAULT_WIDTH;
+      appWindow.setGeometry({
+        left: snap(Math.max(0, screen.width - width - request.defaultRightInset)),
+        top: seed.top,
+      });
+    } else appWindow.setGeometry(seed);
     if (request.center) {
       const stop = host.observeSize((width, height) => {
         if (!width || !height || !host.current()) return;

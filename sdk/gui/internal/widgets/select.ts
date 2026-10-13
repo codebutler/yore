@@ -20,7 +20,7 @@ import {
   setSorted,
   type StringListState,
 } from "../string-list.ts";
-import { percent, accentColor, foregroundColor } from "./widget.ts";
+import { accentColor, foregroundColor } from "./widget.ts";
 
 /**
  * A drop-down list: the user picks one of its entries. Its entries are
@@ -59,16 +59,8 @@ export class Select extends Box {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    this.#label = new Text().style("inline").noPointer();
-    this.#caret = new Icon("chevron-down-2")
-      .absolute()
-      .right(3)
-      .top(percent(50))
-      .mT(-7)
-      .w(14)
-      .h(14)
-      .noPointer()
-      .opacity(0.55);
+    this.#label = new Text().style("inline").grow().minW(0).nowrap().ellipsis().noPointer();
+    this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
       .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
@@ -86,6 +78,7 @@ export class Select extends Box {
       })
       .onChangeEvent((event) => this.#pick(event.value));
     this.children([this.#label, this.#caret]);
+    this.flexRow().minW(0).padR(3);
     this.own(
       effect(() => {
         const value = this.#value.get();
@@ -102,14 +95,7 @@ export class Select extends Box {
 
   /** Open 11px disclosure chevron used by low-emphasis form selectors. */
   subtleCaret(): this {
-    this.#caret
-      .right(6)
-      .mT(-5.5)
-      .w(11)
-      .h(11)
-      .foreground(foregroundColor(0.55))
-      .opacity(1)
-      .name("chevron-down");
+    this.#caret.w(11).h(11).foreground(foregroundColor(0.55)).opacity(1).name("chevron-down");
     return this;
   }
 

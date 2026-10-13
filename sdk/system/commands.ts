@@ -18,7 +18,7 @@
 const enc = new TextEncoder();
 
 interface Desktop {
-  open: (target: string, args?: string[]) => Promise<void>;
+  open: (target: string, args?: string[], context?: HostCtx) => Promise<void>;
   quit: (target: string) => Promise<void>;
   listMounts?: () => Promise<
     Array<{ path: string; backend: string; writable: string; removable: boolean }>
@@ -34,6 +34,9 @@ interface Desktop {
 interface HostCtx {
   argv: string[];
   cwd?: string;
+  env?: Record<string, string>;
+  stdin?: { read(): Promise<Uint8Array | null> };
+  signal?: AbortSignal;
   stdout: { write: (b: Uint8Array) => void };
   stderr: { write: (b: Uint8Array) => void };
 }
@@ -97,7 +100,7 @@ export function createHostCommands(
       return 1;
     }
     try {
-      await desktop.open(ctx.argv[1], ctx.argv.slice(2));
+      await desktop.open(ctx.argv[1], ctx.argv.slice(2), ctx);
       return 0;
     } catch (e) {
       err(ctx, `open: ${(e as Error)?.message ?? e}\n`);

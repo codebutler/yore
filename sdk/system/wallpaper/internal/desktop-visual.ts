@@ -1,6 +1,6 @@
 // A TypeScript desktop visual (G5 Stage 2): a full-desktop Canvas on the
 // desktop layer, drawn by the app's own painter worker — the registry's
-// `{ start, stop, isActive }` for a wallpaper, a screensaver or a game.
+// `{ start, stop, isActive }` for a wallpaper or a screensaver.
 //
 // The worker (`workerCanvas()` from sdk/gui/drawing-worker.ts) runs the
 // visual's Update and Paint: an animated visual moves on in Update and
@@ -53,8 +53,7 @@ export interface DesktopVisual {
   isActive(): boolean;
 }
 
-/** A desktop visual whose picture a painter worker draws on the desktop
- *  layer. A game's Escape stops it. */
+/** A desktop visual whose picture a painter worker draws on the desktop layer. */
 export function desktopVisual(options: DesktopVisualOptions): DesktopVisual {
   let layer: DesktopLayer | null = null;
   let cleanups: (() => void)[] = [];
@@ -98,7 +97,7 @@ export function desktopVisual(options: DesktopVisualOptions): DesktopVisual {
       const canvas = new Canvas().widthSizing("fill").heightSizing("fill");
       const worker = canvasPainterWorker(canvas, options.worker);
       if (options.animate !== false) canvas.animate(true);
-      layer = mountDesktopLayer(canvas, { kind: options.kind, onExit: stop });
+      layer = mountDesktopLayer(canvas, { kind: options.kind });
       cleanups = [];
       if (options.obstacles) cleanups.push(feedObstacles(worker));
       const onKey = options.onKey;

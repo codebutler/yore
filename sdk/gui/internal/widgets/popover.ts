@@ -1,6 +1,7 @@
 // Retained anchored popover widget (#950).
 
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -74,6 +75,9 @@ export class Popover extends Widget {
         }
         this.close("outside");
       });
+    this.onResize((event) => {
+      if (event.id === this.id && !this.#closed && this.#unmountOverlay) this.#place(false);
+    });
   }
 
   /** Opens the popover on the desktop's floating layer (it must not be in a tree). */
@@ -131,7 +135,15 @@ export class Popover extends Widget {
     const { anchor } = this.#options;
     if (this.#options.matchWidth) this.minW(anchor.right - anchor.left);
     this.flush();
-    const pane = this.#options.boundary;
+    const workArea = desktopWorkArea();
+    const pane =
+      this.#options.boundary ??
+      (workArea && {
+        left: workArea.left,
+        top: workArea.top,
+        right: workArea.left + workArea.width,
+        bottom: workArea.top + workArea.height,
+      });
     const viewport = this.requireEnvironment().services.geometry.read();
     const boundary = pane && {
       left: Math.max(0, Math.min(viewport.width, pane.left)),
@@ -139,10 +151,9 @@ export class Popover extends Widget {
       right: Math.max(0, Math.min(viewport.width, pane.right)),
       bottom: Math.max(0, Math.min(viewport.height, pane.bottom)),
     };
-    if (boundary)
-      this.maxW(Math.max(1, boundary.right - boundary.left - 8))
-        .maxH(Math.max(1, boundary.bottom - boundary.top - 8))
-        .scrollY();
+    this.maxW(Math.max(1, boundary ? boundary.right - boundary.left - 8 : viewport.width - 16))
+      .maxH(Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : viewport.height - 16))
+      .scrollY();
     const size = this.measure();
     const placed = computePlacement(
       boundary

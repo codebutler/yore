@@ -32,5 +32,5 @@ planner.
     annual road-atlas CD-ROMs, built from that year's US Census road data.
     Pick a year to see the road network as it was mapped then.
 - Each edition downloads once and then works offline. Switch editions any
-  time from the menu; remove ones you don't want from Add/Remove Programs
+  time from the menu; remove ones you don't want from Packages
   in Settings.

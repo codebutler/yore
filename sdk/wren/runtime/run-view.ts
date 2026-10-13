@@ -483,6 +483,13 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     adoptFlow();
     for (const fn of formResized) fn(w, h);
   });
+  // A UserControl's run view is embedded directly in another form, so it
+  // never attaches `content` to a window. Its own surface may still grow
+  // when the placing control changes size; anchored Fill children follow it.
+  form.onResize(({ id, width, height }) => {
+    if (id !== form.id || window !== null || width <= 0 || height <= 0) return;
+    reanchor(null, { width: Math.round(width), height: Math.round(height) });
+  });
   /** A flowed or hugging control's live rectangle: where the toolkit put its
    *  host, in its container's frame. Until the form is on screen there is
    *  nothing to measure, and the stored rectangle stands. */

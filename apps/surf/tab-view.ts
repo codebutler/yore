@@ -38,7 +38,7 @@ import {
   type ReadSignal,
 } from "../../sdk/std/signal.ts";
 import { getAppValue } from "../../sdk/system/prefs.ts";
-import { onReady } from "../../sdk/system/web.ts";
+import { hostnameFor, onReady, fetchPage } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
@@ -48,9 +48,11 @@ import {
   isHttp,
   normalizeInput,
   displayUrl,
+  canonicalUrl,
   createHistory,
   resolveSurfHost,
   resolveSurfUrl,
+  type HistorySnapshot,
 } from "./store.ts";
 
 function dbg(...values: unknown[]): void {
@@ -79,6 +81,7 @@ export interface SurfTabView {
   readonly loading: ReadSignal<boolean>;
   readonly canBack: ReadSignal<boolean>;
   readonly canForward: ReadSignal<boolean>;
+  readonly history: ReadSignal<HistorySnapshot>;
   /** What an address bar shows while it is not being edited. */
   readonly address: ReadSignal<string>;
   /** The sidebar row for the page's server (a pubkey), when it has one. */
@@ -88,6 +91,7 @@ export interface SurfTabView {
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
+  goToHistory(index: number): Promise<void>;
   reload(): Promise<void>;
   currentUrl(): string | null;
   setShown(shown: boolean): void;
@@ -117,6 +121,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   const loading = signal(false);
   const canBack = signal(false);
   const canForward = signal(false);
+  const historySnapshot = signal<HistorySnapshot>(history.snapshot());
   const address = signal("");
   const host = signal<string | null>(null);
   const showingPage = signal(false);
@@ -135,6 +140,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   function updateNavButtons(): void {
     canBack.set(history.canBack() || (!showingPage.get() && !!history.current()));
     canForward.set(history.canForward());
+    historySnapshot.set(history.snapshot());
   }
 
   const messageHeading = new Text().size(22).weight(600);
@@ -177,11 +183,34 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
-    .onNewWindow((url) => options.openTab(url))
+    .onNewWindow((url) => {
+      void openRequestedLink(url);
+    })
     .park();
 
   const pane = new Box().grow().minH(0).minW(0).relative().child(messageView).child(engineView);
   pane.own(() => api.dispose());
+
+  async function openRequestedLink(url: string): Promise<void> {
+    if (!isSurf(url)) return options.openTab(url);
+    let path: string;
+    try {
+      path = new URL(url).pathname;
+    } catch {
+      return options.openTab(url);
+    }
+    if (!/^\/\.yore\/proof\/[a-f0-9]{128}$/.test(path)) return options.openTab(url);
+    const resolved = resolveSurfUrl(url);
+    if (resolved.kind !== "resolved") return options.openTab(url);
+    try {
+      const response = await fetchPage(resolved.pubkey, path, {});
+      const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+      await inspectProof(response.body);
+    } catch {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof could not be loaded.", { title: "Signature Inspector" });
+    }
+  }
 
   // Only a shown page's engine is unparked (laid out and on screen).
   effect(() => {
@@ -219,19 +248,21 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     });
     if (!showingPage.get() || kind === "same") return;
     if (info.kind === "unknown") return;
-    const url = info.url;
+    const url = canonicalUrl(info);
+    const hostname = info.kind === "yore" ? hostnameFor(info.pubkey) || info.hostname : null;
     if (kind === "seed" || kind === "redirect") {
       if (info.kind === "yore") {
         history.patchCurrent({
           url,
           pubkey: info.pubkey,
-          hostname: info.hostname,
+          hostname,
           path: info.path,
         });
       } else {
         history.patchCurrent({ url, pubkey: null, hostname: null, path: null });
       }
       paintAddress();
+      updateNavButtons();
       return;
     }
     // Already synced (e.g. Surf Back popped the stack, then engine.back fired).
@@ -245,7 +276,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     if (info.kind === "yore") {
       history.patchCurrent({
         pubkey: info.pubkey,
-        hostname: info.hostname,
+        hostname,
         path: info.path,
       });
     }
@@ -322,6 +353,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
           path: resolved.pathWithQuery,
           hostname: resolved.hostname,
         });
+        updateNavButtons();
         paintAddress();
         setLabel(resolved.hostname || resolved.authority);
         await loadInEngine(
@@ -333,6 +365,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     }
     if (isHttp(url) || fileUrlToVfs(url)) {
       history.navigate(url);
+      updateNavButtons();
       await loadInEngine(url);
       return;
     }
@@ -374,6 +407,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     }
     const next = history.goBack();
     if (!next) return;
+    updateNavButtons();
     requestedUrl = next.url;
     showPage();
     paintAddress();
@@ -390,10 +424,18 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     pendingReload = null;
     const next = history.goForward();
     if (!next) return;
+    updateNavButtons();
     requestedUrl = next.url;
     showPage();
     paintAddress();
     engineView.forward();
+  }
+
+  async function goToHistory(index: number): Promise<void> {
+    const { entries, currentIndex } = history.snapshot();
+    if (index < 0 || index >= entries.length || currentIndex < 0) return;
+    while (history.snapshot().currentIndex > index) await goBack();
+    while (history.snapshot().currentIndex < index) await goForward();
   }
 
   async function reload(): Promise<void> {
@@ -432,12 +474,14 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     loading,
     canBack,
     canForward,
+    history: historySnapshot,
     address,
     host,
-    editAddress: () => (showingPage.get() ? history.current()?.url : requestedUrl) || "",
+    editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url) => load(normalizeInput(url)),
     goBack,
     goForward,
+    goToHistory,
     reload,
     currentUrl: () => (showingPage.get() ? history.current()?.url || null : requestedUrl),
     setShown(next) {

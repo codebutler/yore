@@ -1,5 +1,9 @@
 import type { EditorChrome } from "../../../platform/renderer/editor-chrome-contract.ts";
-import type { EditingInput, EditingRequest } from "../../../platform/renderer/editing-contract.ts";
+import type {
+  EditingInput,
+  EditingPresentation,
+  EditingRequest,
+} from "../../../platform/renderer/editing-contract.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
@@ -9,7 +13,7 @@ import { Input } from "./input.ts";
 import { ListView } from "./list-view.ts";
 import { Popover } from "./popover.ts";
 import { Text } from "./text.ts";
-import { Widget, accentColor, inputColor, windowColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
 function selectedOption(node: WidgetNode): WidgetNode | undefined {
   const semantics = widgetKernel(node).state.semantics;
@@ -28,6 +32,7 @@ export class EditorChromeWidgets {
   #hoverOffset: number | null = null;
   #tipHovered = false;
   #view: EditorChrome | null = null;
+  #attachmentGeneration = -1;
   #queued = false;
   #observationKey = "";
   #closed = false;
@@ -53,6 +58,7 @@ export class EditorChromeWidgets {
     readonly owner: Widget,
     readonly edit: (request: EditingRequest) => void,
     readonly readOnly: () => boolean,
+    readonly currentSession: () => EditingPresentation["session"] | null,
   ) {
     owner.own(() => {
       this.#closed = true;
@@ -67,12 +73,20 @@ export class EditorChromeWidgets {
     for (const popup of [this.#search, this.#line, this.#completion, this.#signature, this.#tip])
       popup?.close();
     this.#view = null;
+    this.#attachmentGeneration = -1;
     this.#observationKey = "";
     this.#searchFocusRevision = -1;
   }
 
   hover(offset: number | null): void {
     if (this.#closed || this.owner.lifecycle !== "mounted") return;
+    if (
+      this.#view &&
+      (this.#attachmentGeneration !== this.owner._attachmentGeneration ||
+        this.#view.session !== this.currentSession())
+    )
+      this.detach();
+    if (!this.#view) return;
     if (offset === this.#hoverOffset) return;
     this.#hoverOffset = offset;
     this.#cancelHover?.();
@@ -85,10 +99,18 @@ export class EditorChromeWidgets {
   }
 
   observe(view: EditorChrome): void {
+    if (view.session !== this.currentSession()) return;
+    const generation = this.owner._attachmentGeneration;
+    if (
+      this.#view &&
+      (this.#view.session !== view.session || this.#attachmentGeneration !== generation)
+    )
+      this.detach();
     const key = JSON.stringify(view);
     if (key === this.#observationKey) return;
     this.#observationKey = key;
     this.#view = view;
+    this.#attachmentGeneration = generation;
     if (this.#queued || this.#closed) return;
     this.#queued = true;
     queueMicrotask(() => {
@@ -99,6 +121,13 @@ export class EditorChromeWidgets {
 
   #send(input: EditingInput): void {
     if (!this.#view || this.owner.lifecycle !== "mounted") return;
+    if (
+      this.#attachmentGeneration !== this.owner._attachmentGeneration ||
+      this.#view.session !== this.currentSession()
+    ) {
+      this.detach();
+      return;
+    }
     this.edit({ session: this.#view.session, input });
   }
 
@@ -113,10 +142,16 @@ export class EditorChromeWidgets {
       .size(13);
   }
 
-  #popup(body: Widget, anchor: EditorChrome["caret"], top = false, escape = true): Popover {
+  #popup(
+    body: Widget,
+    anchor: EditorChrome["caret"],
+    top = false,
+    escape = true,
+    withinEditor = true,
+  ): Popover {
     const popup = new Popover({
       anchor,
-      boundary: this.#view!.space,
+      boundary: withinEditor ? this.#view!.space : undefined,
       content: body,
       placement: top ? "top-start" : "bottom-start",
       dismissOnEscape: escape,
@@ -288,6 +323,7 @@ export class EditorChromeWidgets {
           .minW(260)
           .maxH(160)
           .scrollY()
+          .thinScrollbar()
           .onChange((index) => {
             if (index !== null) {
               this.#send({ type: "completion", action: "accept", index });
@@ -295,13 +331,20 @@ export class EditorChromeWidgets {
             }
           });
         this.#info = new Text("").wordBreak("break-word").maxW(300);
-        const body = this.#body("Completion").maxW(420).children([this.#list, this.#info]);
+        const body = this.#body("Completion")
+          .maxW(420)
+          .p(0)
+          .gap(0)
+          .children([
+            this.#list,
+            new Box().flexCol().borderTop(foregroundColor(0.25)).p(6).child(this.#info),
+          ]);
         // Keep text input in the editor while choosing a row with the pointer.
         widgetKernel(body).onPointerEvent(
           (e) => (e.phase === "down" ? { type: "prevent-default" } : undefined),
           "capture",
         );
-        this.#completion = this.#popup(body, view.caret).onDismiss((reason) => {
+        this.#completion = this.#popup(body, view.caret, false, true, false).onDismiss((reason) => {
           this.#completion = null;
           this.#completionKey = "";
           widgetKernel(this.owner).semantics({ controls: undefined, activeDescendant: undefined });
@@ -321,7 +364,7 @@ export class EditorChromeWidgets {
       }
       this.#list!.value(view.completion.selected);
       this.#info!.text(view.completion.options[view.completion.selected]?.info ?? "");
-      this.#completion.anchor(view.caret, view.space);
+      this.#completion.anchor(view.caret);
       this.#list!.scrollToIndex(view.completion.selected);
       this.#list!.flush();
       const selected = selectedOption(this.#list!);

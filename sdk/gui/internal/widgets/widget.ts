@@ -492,12 +492,21 @@ export const length = (value: LengthValue): Length => {
   }
 };
 
+/** Paint recipes whose widgets are positioned (`relative()`), so the
+ *  absolutely placed parts inside them are laid out against them. */
+const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
+  "scroll-region",
+  "icon-grid",
+  "select",
+]);
+
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
  * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
+  #designMode = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -520,6 +529,22 @@ export class Widget extends WidgetNode {
     super(kind);
     this.own(() => this.#cancelMotion?.());
     this.paint({ recipe });
+    // A recipe that holds absolutely placed parts (a Select's caret, a
+    // scroller's overlays) is their containing block, in every renderer.
+    if (CONTAINING_RECIPES.has(recipe)) this.relative();
+  }
+
+  /** The per-widget context supplied by a designer before the widget mounts.
+   *  @wren-hidden The designer, not user code, owns this context. */
+  designMode(value: boolean): this {
+    this.#designMode = value;
+    return this;
+  }
+
+  /** Whether this widget is being presented on an inert design surface.
+   *  @wren-hidden The designer, not user code, owns this context. */
+  isDesignMode(): boolean {
+    return this.#designMode;
   }
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */
@@ -1543,11 +1568,6 @@ export class Widget extends WidgetNode {
    *  state): unlike `background`, `background(null)` still returns to it. */
   protected paintBackground(value: Color): this {
     return this.paint({ background: colorPaint(value) });
-  }
-
-  /** Paints the widget's background as card-table felt. */
-  feltSurface(): this {
-    return this.paint({ texture: "felt" });
   }
 
   /** Paints the widget's background as a transparency checkerboard. */

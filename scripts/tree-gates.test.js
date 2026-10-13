@@ -13,7 +13,7 @@ describe("public imports", () => {
       "sdk/system/files/follow.ts",
       "sdk/std/time.ts",
       "sdk/net/yorelink.ts",
-      "sdk/lib/cards/deck.ts",
+      "sdk/lib/geometry/vector.ts",
       "apps/calc/engine.ts",
       "vendor/yjs/yjs.mjs",
       "sdk/wren/index.ts",

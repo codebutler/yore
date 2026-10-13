@@ -221,6 +221,22 @@ test("Window group promotion and independent close update shared control visibil
   mobile.dispose();
 });
 
+test("mobile app windows omit titlebars and resize controls", () => {
+  const root = new Window({ frame: { name: "mobile", mobile: true, noMaximize: true } });
+  const chrome = frameOf(root).snapshot().children;
+  expect(chrome.some((child) => child.kind === "window-titlebar")).toBe(false);
+  expect(chrome.some((child) => child.kind === "window-resize")).toBe(false);
+  root.dispose();
+
+  const dialog = new Window({ frame: { name: "mobile-dialog", mobile: true, dialog: "alert" } });
+  expect(
+    frameOf(dialog)
+      .snapshot()
+      .children.some((child) => child.kind === "window-titlebar"),
+  ).toBe(true);
+  dialog.dispose();
+});
+
 test("Window routes typed frame commands and events", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });

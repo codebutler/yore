@@ -41,8 +41,8 @@
     "@tcpip/dhcp": "0.3.0",
     "@tcpip/dns": "0.3.0",
     "@tcpip/v86": "0.2.4",
-    "@trystero-p2p/core": "0.24.0",
-    "@trystero-p2p/nostr": "0.24.0",
+    "@trystero-p2p/core": "0.26.0",
+    "@trystero-p2p/nostr": "0.26.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "ai": "6.0.0",
@@ -78,6 +78,7 @@
     "zod": "4.0.5"
   },
   "patchedDependencies": {
+    "@trystero-p2p/core@0.26.0": "patches/@trystero-p2p%2Fcore@0.26.0.patch",
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch",
     "@bjorn3/browser_wasi_shim@0.4.2": "patches/@bjorn3%2Fbrowser_wasi_shim@0.4.2.patch",
     "@dectalk/dectalk@1.0.4": "patches/@dectalk%2Fdectalk@1.0.4.patch"

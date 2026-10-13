@@ -67,6 +67,18 @@ export async function startPageJourney(library: string, name: string) {
     view.setFloat32(32, y, true);
     push(event);
   };
+  // SDL_EVENT_MOUSE_WHEEL at a window position; `dy` < 0 scrolls down.
+  const wheel = (x: number, y: number, dy: number) => {
+    const event = new Uint8Array(128),
+      view = new DataView(event.buffer);
+    view.setUint32(0, 0x403, true);
+    view.setFloat32(24, 0, true);
+    view.setFloat32(28, dy, true);
+    view.setFloat32(36, x, true);
+    view.setFloat32(40, y, true);
+    view.setInt32(48, Math.round(dy), true);
+    push(event);
+  };
   const key = (name: keyof typeof keys, modifiers = 0) => {
     const [code, scancode] = keys[name];
     for (const kind of [KEY_DOWN, KEY_UP]) {
@@ -179,6 +191,7 @@ export async function startPageJourney(library: string, name: string) {
     desktop,
     files,
     mouse,
+    wheel,
     key,
     text,
     focusWindow,

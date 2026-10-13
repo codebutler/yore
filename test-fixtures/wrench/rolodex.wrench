@@ -1,0 +1,218 @@
+version: 11
+project:
+  name: Rolodex
+  description: Master/detail over a tray Store of Contact records, with validation and undo in the window's History.
+forms:
+  - id: f_1
+    form:
+      name: RolodexForm
+      text: Rolodex
+      width: 520
+      height: 300
+    controls:
+      - id: c_list
+        type: Repeater
+        name: list
+        x: 16
+        y: 16
+        width: 200
+        height: 220
+        tabIndex: 0
+        binds:
+          items: rolodex
+          selected:
+            formula: rolodex.selection
+            twoWay: true
+        props:
+          empty: No contacts yet. Click Add.
+          gap: 2
+          rowsSelectable: true
+      - id: c_name
+        type: Text
+        name: nameLabel
+        x: 0
+        y: 0
+        width: 200
+        height: 22
+        tabIndex: 1
+        parent: c_list
+        binds:
+          text: "item.name.value == \"\" ? \"(no name)\" : item.name.value"
+        props:
+          verticalAlignment: middle
+      - id: c_add
+        type: Button
+        name: addButton
+        x: 16
+        y: 246
+        width: 96
+        height: 28
+        tabIndex: 2
+        handlers:
+          Click: addClick
+        props:
+          text: "&Add"
+      - id: c_delete
+        type: Button
+        name: deleteButton
+        x: 120
+        y: 246
+        width: 96
+        height: 28
+        tabIndex: 3
+        handlers:
+          Click: deleteClick
+        binds:
+          enabled: rolodex.selection.value != null
+        props:
+          text: "&Delete"
+      - id: c_nameCaption
+        type: Text
+        name: nameCaption
+        x: 240
+        y: 20
+        width: 70
+        height: 24
+        tabIndex: 4
+        props:
+          text: Name
+          verticalAlignment: middle
+      - id: c_nameBox
+        type: Input
+        name: nameBox
+        x: 316
+        y: 20
+        width: 184
+        height: 26
+        tabIndex: 5
+        binds:
+          enabled: rolodex.selection.value != null
+          value:
+            formula: rolodex.selection.value.name
+            twoWay: true
+        props: {}
+      - id: c_phoneCaption
+        type: Text
+        name: phoneCaption
+        x: 240
+        y: 56
+        width: 70
+        height: 24
+        tabIndex: 6
+        props:
+          text: Phone
+          verticalAlignment: middle
+      - id: c_phoneBox
+        type: Input
+        name: phoneBox
+        x: 316
+        y: 56
+        width: 184
+        height: 26
+        tabIndex: 7
+        binds:
+          enabled: rolodex.selection.value != null
+          value:
+            formula: rolodex.selection.value.phone
+            twoWay: true
+        props: {}
+      - id: c_emailCaption
+        type: Text
+        name: emailCaption
+        x: 240
+        y: 92
+        width: 70
+        height: 24
+        tabIndex: 8
+        props:
+          text: Email
+          verticalAlignment: middle
+      - id: c_emailBox
+        type: Input
+        name: emailBox
+        x: 316
+        y: 92
+        width: 184
+        height: 26
+        tabIndex: 9
+        binds:
+          enabled: rolodex.selection.value != null
+          value:
+            formula: rolodex.selection.value.email
+            twoWay: true
+        props: {}
+      - id: c_problems
+        type: Text
+        name: problems
+        x: 240
+        y: 132
+        width: 260
+        height: 60
+        tabIndex: 10
+        binds:
+          text: "rolodex.selection.value.problems.value.join(\"\\n\")"
+          visible: rolodex.selection.value != null && !rolodex.selection.value.valid
+        props:
+          foreground: "#b03030"
+      - id: c_status
+        type: Text
+        name: status
+        x: 240
+        y: 250
+        width: 260
+        height: 22
+        tabIndex: 11
+        binds:
+          text: "rolodex.count == 1 ? \"1 contact\" : \"%(rolodex.count) contacts\""
+        props:
+          verticalAlignment: middle
+    tray:
+      - id: t_rolodex
+        kind: Store
+        name: rolodex
+        of: Contact
+        props:
+          persist: /Home/Documents/Rolodex.json
+    menus: []
+    code: |
+      import "gui/form" for Form
+
+      // Master/detail over a Store. rolodex is a tray Store of the project's Contact
+      // records, kept in /Home/Documents/Rolodex.json: the Repeater list repeats a
+      // name per contact and links its Selected to rolodex.selection, the three
+      // detail boxes link two ways to the selected contact's cells (empty and off
+      // while nothing is selected), problems shows the Record's rules that do not
+      // hold, and the window's History menu undoes every change. Only Add and
+      // Delete are code.
+      import "gui/toolkit" for Button, PressSample
+
+      class RolodexForm is Form {
+        addClick(e as PressSample(of Button)) {
+          var contact = rolodex.add(Contact.new(""))
+          rolodex.selection.set(contact)
+          nameBox.focus()
+        }
+
+        deleteClick(e as PressSample(of Button)) {
+          var contact = rolodex.selection.value
+          if (contact != null) rolodex.remove(contact)
+        }
+      }
+modules: []
+records:
+  - id: r_contact
+    name: Contact
+    fields:
+      - name: name
+        type: String
+      - name: phone
+        type: String
+        default: "\"\""
+      - name: email
+        type: String
+        default: "\"\""
+    rules:
+      - when: "name.value.trim() != \"\""
+        message: A contact needs a name.
+      - when: "email.value == \"\" || email.value.contains(\"@\")"
+        message: An email needs an @.

@@ -28,6 +28,8 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
     event: () => ignored,
     observeFocus,
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),
+    wheel: () => false,
+    observePointerPress: () => {},
     heldKeyOperations: () => [],
     button: (input) => {
       calls.push(input);
@@ -244,6 +246,25 @@ test("Button ineligibility cancels from operation correlation even after pressed
       "cancel",
     ]);
     expect(host.tree.buttonPointerOperations.size).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a second quick Button press in place reports a click count of two", () => {
+  const host = fixture();
+  try {
+    const press = (x: number) => {
+      host.renderer.pointer(host.tree, { type: "down", x, y: 5, pointerId: 3 });
+      host.renderer.pointer(host.tree, { type: "up", x, y: 5, pointerId: 3 });
+    };
+    press(5);
+    press(5);
+    // Too far from the last press: a new first click.
+    press(12);
+    expect(
+      host.calls.map((input) => input.type === "button-pointer" && input.sample.detail),
+    ).toEqual([1, 1, 2, 2, 1, 1]);
   } finally {
     host.dispose();
   }

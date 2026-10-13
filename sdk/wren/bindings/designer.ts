@@ -92,6 +92,8 @@ export interface DesignerControl {
   /** Its TypeScript file, for the generic build's import. */
   readonly file: string;
   readonly category: string;
+  /** Still a supported control type, but omitted from Wrench's Toolbox. */
+  readonly toolbox?: "hidden";
   readonly icon: string;
   readonly size: { readonly width: number; readonly height: number };
   readonly min: { readonly width: number; readonly height: number };

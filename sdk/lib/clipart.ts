@@ -25,9 +25,13 @@ import {
 import { computed, signal } from "../std/signal.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
-// the app is served under a subpath, not just at the origin root.
-const MANIFEST_URL = "img/clipart/manifest.json";
+// the app is served under a subpath, not just at the origin root. Files are
+// fetched relative to this module, which is the same place in a browser and
+// a file URL a native desktop's fetch reads too (it has no document to be
+// relative to).
+const MANIFEST_URL = new URL("../../img/clipart/manifest.json", import.meta.url);
 const BUNDLE_BASE = "img/clipart/";
+const bundleFile = (file: string) => new URL(`../../${BUNDLE_BASE}${file}`, import.meta.url);
 
 interface ClipartItem {
   id: string;
@@ -60,7 +64,7 @@ function loadManifest(): Promise<ClipartManifest> {
 // caller can drop into an <img src>. base64(unicode) needs the
 // TextEncoder dance so multibyte characters survive.
 async function svgToDataUrl(file: string) {
-  const r = await fetch(BUNDLE_BASE + file);
+  const r = await fetch(bundleFile(file));
   if (!r.ok) throw new Error("clipart fetch failed: " + file);
   const text = await r.text();
   const bytes = new TextEncoder().encode(text);

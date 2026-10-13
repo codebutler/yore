@@ -310,6 +310,30 @@ const REPEATER: readonly WrenchRow[] = [
   },
 ];
 
+/** The table's row source and selected record are Wrench formulas, not
+ *  scalar widget setters. Its columns and static rows live in ControlSpec. */
+const DATA_TABLE: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: "items",
+      label: "Items",
+      kind: "formula",
+      description: "A Store, Query, Signal or List of records to show when Source is Items.",
+    },
+    default: "",
+  },
+  {
+    spec: {
+      key: "selected",
+      label: "Selected",
+      kind: "formula",
+      linkable: true,
+      description: "A cell holding the selected record, linked two ways to the highlighted row.",
+    },
+    default: "",
+  },
+];
+
 function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
   return [
     ...PLACEMENT,
@@ -318,6 +342,7 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     ...(design.widget === "Button" ? BUTTON : []),
     ...(design.widget === "Text" ? LABEL : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),
+    ...(design.widget === "DataTable" ? DATA_TABLE : []),
   ];
 }
 
@@ -477,6 +502,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
   ): AnyControlInstance => {
+    if (mode === "design") widget.designMode(true);
     placed(widget);
     if (widget instanceof Radio)
       widget.group(

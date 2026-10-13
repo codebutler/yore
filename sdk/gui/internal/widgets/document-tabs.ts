@@ -10,7 +10,7 @@
 //
 // Contract highlights:
 //   - The widget NEVER mutates the tab list. `onClose`/`onReorder`/`onAdopt`
-//     are REQUESTS; the app changes its own signal (the CardTable contract),
+//     are REQUESTS; the app changes its own signal,
 //     so dirty-close prompts stay app policy.
 //   - The strip is built on the shared `Widget.reorderable`/`.reorderItem`/
 //     `.noDrag()` primitives (sdk/gui/drag-reorder.ts), so two strips sharing

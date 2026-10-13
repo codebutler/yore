@@ -96,6 +96,15 @@ describe("the file form", () => {
     expect(trayMakerSource({ ...count, value: undefined })).toBe("Signal.new(null)");
     expect(trayMakerSource(double)).toBe('Signal.computed(Fn.new { count.value * 2 }, "double")');
     expect(trayMakerSource(tick)).toBe('Timer.new({"interval": 100, "enabled": false})');
+    expect(
+      trayMakerSource({
+        id: "t_items",
+        kind: "Store",
+        name: "items",
+        of: "Todo",
+        props: { initial: '[{"text":"First","done":false}]' },
+      }),
+    ).toContain('.seed([{"text":"First","done":false}])');
   });
 });
 

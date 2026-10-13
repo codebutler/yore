@@ -26,11 +26,8 @@ export const SheetHistoryRequest = defineValue("SheetHistoryRequest", {
     }),
   },
   methods: {
-    preventDefault: method(
-      {},
-      t.void,
-      "The program did it: the cell editor's own undo does not run.",
-      { wren: "_called_preventDefault = true" },
-    ),
+    preventDefault: method({}, t.void, "The program did it.", {
+      wren: "_called_preventDefault = true",
+    }),
   },
 });

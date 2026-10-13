@@ -16,6 +16,7 @@
 
 import { requireCurrent, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
 import type { MessageBody } from "../message.ts";
+import type { SignedProof } from "../../../system/proof.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
@@ -96,6 +97,7 @@ export interface ImPayload {
   msgId: string;
   body: Body;
   ts: number;
+  proofVersion?: number;
   /**
    * Intended recipient pubkey. Optional for backward compat — older peers
    * omit it (IM is addressed only by Trystero peerId). New senders include
@@ -104,7 +106,7 @@ export interface ImPayload {
    */
   toPubkey?: string;
 }
-export type ImEnvelope = Signed<ImPayload>;
+export type ImEnvelope = Signed<ImPayload> & { proof?: SignedProof };
 
 export interface AckPayload {
   msgId: string;

@@ -10,6 +10,10 @@ class Screen {
   // The desktop's width, in pixels.
   static width() as Num
 
+  // Whether this desktop is using the phone layout. Unlike width, this
+  // follows the desktop's mobile mode, including its manual override.
+  static mobile() as Bool
+
   // The desktop's height, in pixels.
   static height() as Num
 

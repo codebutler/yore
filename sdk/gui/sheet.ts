@@ -22,7 +22,6 @@
  */
 export {
   Sheet,
-  type SheetAction,
   type SheetCell,
   type SheetCellCommit,
   type SheetCellValue,

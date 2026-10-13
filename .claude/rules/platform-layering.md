@@ -198,9 +198,12 @@ today. Epic #1491 tracks the fixes.
    is justified only when no composition of primitives can do the job:
    CodeMirror's text engine, a camera, a PDF rasterizer.
    *Example:* Sheet's grid selection, keyboard movement, fill handle and
-   cell editing live in the DOM `sheet-surface.ts`, so Skia can only refuse
-   the `sheet` kind and every renderer would have to rewrite Sheet (audit
-   A1). Code and plain-text editing (#1400) shows the right shape: one
+   cell editing used to live in a DOM `sheet-surface.ts`, so Skia could only
+   refuse the `sheet` kind (audit A1). #1514 moved the behaviour into a pure
+   model (`sdk/gui/internal/sheet-grid.ts`) and drew the grid with ordinary
+   widgets: pooled `Text` cells for the visible window, `Box` overlays, an
+   `Input` as the cell editor. The kind is gone and Sheet runs on both
+   renderers. Code and plain-text editing (#1400) is the same shape: one
    TypeScript editing session in shared code, with a DOM projection and a
    Skia projection that only realize it.
 

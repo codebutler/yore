@@ -1,40 +1,160 @@
-// Retained Icon widget (#950).
+// Retained Icon widget (#950): a small text-coloured symbol or a full file/app
+// picture with explicit metrics, composites and badges.
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { GlyphSpec, GlyphState } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
+
+export type {
+  GlyphComposite as IconComposite,
+  GlyphIcon as IconName,
+} from "../../../platform/renderer/types.ts";
+export type IconSpec = GlyphSpec;
+
+/** The sizes of a composed icon, in pixels. */
+export interface IconMetrics {
+  /** The square occupied by the icon. */
+  readonly box: number;
+  /** The main picture inside the square. */
+  readonly icon: number;
+  /** A file type mark over the picture. */
+  readonly overlay?: number;
+  readonly overlayOffset?: number;
+  /** A symbol inside a folder. */
+  readonly inside?: number;
+  readonly badge?: number;
+  readonly accent?: number;
+}
+
+/** Sizes and badges for a file or app icon. */
+export interface IconOptions extends IconMetrics {
+  readonly isAlias?: boolean;
+  readonly isShared?: boolean;
+  readonly isSyncing?: boolean;
+}
 
 function iconName(value: string): string {
   return value.startsWith("px-") ? value.slice(3) : value;
 }
 
 /**
- * A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in
- * the text colour.
+ * A desktop icon. A name alone makes a small symbol tinted in the text colour;
+ * a spec with metrics makes a file or app picture with composites and badges.
  *
  * @example
  * ```wren
  * import "gui/pictures" for Icon
- * var glyph = Icon.new("folder")
- * glyph.name("folder-open")
+ * var action = Icon.new("play")
+ * action.name("pause")
+ * var file = Icon.new({"base": "px-folder", "inside": "px-mail"}, {"box": 32, "icon": 24})
  * ```
  *
  * @wren-control icon=smile size=16x16 min=8x8 event=Click
  * @wren-category Pictures
  */
 export class Icon extends Widget {
-  /** Makes an icon showing the glyph `name` (a star when none is given). */
-  constructor(name = "star") {
+  #glyph: GlyphState | null = null;
+
+  /** A small named icon by default; `options` selects a composed picture. */
+  constructor(spec: IconSpec | string | null = "star", options?: IconOptions) {
     super("icon");
-    this.content({ icon: iconName(name) }).semantics({ focusable: false });
+    if (options || spec === null || typeof spec !== "string") {
+      this.#glyph = {
+        spec: typeof spec === "string" ? (`px-${iconName(spec)}` as IconSpec) : spec,
+        metrics: options ?? { box: 32, icon: 24 },
+        isAlias: options?.isAlias ?? false,
+        isShared: options?.isShared ?? false,
+        isSyncing: options?.isSyncing ?? false,
+      };
+      this.content({ glyph: this.#glyph });
+    } else {
+      this.content({ icon: iconName(spec) });
+    }
+    this.semantics({ focusable: false });
   }
 
-  /** Shows another glyph. */
+  /** Shows a small text-coloured icon by name. */
   name(value: string): this {
-    return this.content({ icon: iconName(value) });
+    this.#glyph = null;
+    return this.content({ icon: iconName(value), glyph: undefined });
+  }
+
+  /** The small icon's name ("" when showing a composed picture). */
+  getName(): string {
+    return this.#glyph ? "" : (this.state.content.icon ?? "");
+  }
+
+  /** The named icon in either look (setting it replaces a composite picture).
+   * @wren-design label=Icon
+   * @wren-default "star"
+   */
+  iconName(value: string): this {
+    return this.#glyph
+      ? this.spec(value ? (`px-${iconName(value)}` as IconSpec) : null)
+      : this.name(value);
+  }
+
+  /** The icon's name when its picture is a plain named icon, else "". */
+  getIconName(): string {
+    if (!this.#glyph) return this.getName();
+    const spec = this.#glyph.spec;
+    return typeof spec === "string" ? iconName(spec) : spec?.base ? iconName(spec.base) : "";
+  }
+
+  /** Draws a text-coloured symbol or a composed file/app picture.
+   * @wren-design
+   * @wren-default "symbol"
+   */
+  look(value: "symbol" | "picture"): this {
+    if (value === "picture" && !this.#glyph)
+      return this.spec(`px-${this.getName() || "file"}` as IconSpec);
+    if (value === "symbol" && this.#glyph) return this.name(this.getIconName() || "file");
+    return this;
+  }
+
+  /** Whether this is a small symbol or a composed picture. */
+  getLook(): "symbol" | "picture" {
+    return this.#glyph ? "picture" : "symbol";
   }
 
   /** `name()` that follows a signal. */
   bindName(value: ReadSignal<string>): this {
     return this.own(effect(() => this.name(value.get())));
+  }
+
+  /** Sets the sizes of a composed icon. */
+  metrics(value: IconMetrics): this {
+    this.#glyph = { ...this.#rich(), metrics: value };
+    return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** Shows an icon, image or composite picture (null: none). */
+  spec(value: IconSpec | null): this {
+    this.#glyph = { ...this.#rich(), spec: value };
+    return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** Tints the main symbol in the surrounding text colour. */
+  inheritForeground(value = true): this {
+    this.#glyph = { ...this.#rich(), inheritForeground: value };
+    return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** Shows or hides the syncing badge. */
+  syncing(value: boolean): this {
+    this.#glyph = { ...this.#rich(), isSyncing: value };
+    return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  #rich(): GlyphState {
+    return (
+      this.#glyph ?? {
+        spec: this.state.content.icon ? (`px-${this.state.content.icon}` as IconSpec) : null,
+        metrics: { box: 32, icon: 24 },
+        isAlias: false,
+        isShared: false,
+        isSyncing: false,
+      }
+    );
   }
 }

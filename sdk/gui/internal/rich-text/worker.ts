@@ -33,9 +33,23 @@ const policy = wordProcessorPolicy((href) => {
 const offsets: OffsetMapOpts = {
   isEmbed: (node) => isRichEmbed(node as RichHtmlNode),
 };
+function debug(request: RichWorkerRequest, phase: string, details: Record<string, unknown>): void {
+  if (request.debug)
+    scope.postMessage({
+      type: "debug",
+      id: request.id,
+      phase,
+      details: { at: performance.now(), ...details },
+    });
+}
 scope.onmessage = ({ data }) => {
   active = data;
   try {
+    debug(data, "received", {
+      operation: data.operation.type,
+      command: data.operation.type === "open" ? undefined : data.operation.command.type,
+      revision: owner?.snapshot().state.revision,
+    });
     let selectionFragment: RichSelectionFragment | undefined;
     if (data.operation.type === "open") {
       if (owner) throw new Error("Rich worker already owns a document");
@@ -57,7 +71,12 @@ scope.onmessage = ({ data }) => {
           data.operation.readOnly,
         ).selectionFragment;
     }
+    debug(data, "mutated", { revision: owner!.snapshot().state.revision });
     const value = owner!.snapshot();
+    debug(data, "snapshot", {
+      revision: value.state.revision,
+      textLength: value.state.text.length,
+    });
     scope.postMessage({
       type: "result",
       id: data.id,
@@ -85,7 +104,9 @@ scope.onmessage = ({ data }) => {
         redo: value.document.redo.map((entry) => entry.label),
       },
     });
+    debug(data, "replied", { revision: value.state.revision });
   } catch (error) {
+    debug(data, "failed", { error: String(error) });
     scope.postMessage({ type: "result", id: data.id, ok: false, error });
   } finally {
     active = null;

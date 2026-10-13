@@ -213,6 +213,7 @@ export class ToolPalette<T extends string = string> extends Box {
   #onAction: ((id: string) => void) | null = null;
   #onToggle: ((id: string) => void) | null = null;
   #onLock: ((tool: T) => void) | null = null;
+  #onDrop: ((tool: T, clientX: number, clientY: number) => void) | null = null;
   /** The roving tab stop: the last cell the keyboard or a click landed on,
    *  stamped with the main tool active at the time. A tool change made
    *  elsewhere (a shortcut) moves the stop back to the new active tool. */
@@ -372,6 +373,12 @@ export class ToolPalette<T extends string = string> extends Box {
    */
   onPick(handler: (tool: T) => void): this {
     this.#onPick = handler;
+    return this;
+  }
+
+  /** A tool was dragged out of the palette and released at a screen point. */
+  onToolDrop(handler: (tool: T, clientX: number, clientY: number) => void): this {
+    this.#onDrop = handler;
     return this;
   }
 
@@ -621,6 +628,29 @@ export class ToolPalette<T extends string = string> extends Box {
     }
 
     const id = item.id;
+    let drag: { pointer: number; x: number; y: number; moved: boolean } | null = null;
+    let suppressClick = false;
+    face.onPointer((event) => {
+      if (!this.#onDrop || (item.kind ?? "tool") !== "tool") return;
+      if (event.phase === "down" && event.button === 0) {
+        drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+        face.capturePointer(event.pointerId);
+      } else if (drag && event.pointerId === drag.pointer) {
+        if (event.phase === "move")
+          drag.moved ||= Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 5;
+        if (event.phase === "up" || event.phase === "cancel") {
+          face.releasePointer(drag.pointer);
+          if (event.phase === "up" && drag.moved) {
+            suppressClick = true;
+            setTimeout(() => {
+              suppressClick = false;
+            }, 0);
+            this.#onDrop?.(id as T, event.clientX, event.clientY);
+          }
+          drag = null;
+        }
+      }
+    });
     if (item.kind === "toggle") {
       face
         .bindPressed(computed(() => this.#toggled.get().has(id)))
@@ -634,6 +664,10 @@ export class ToolPalette<T extends string = string> extends Box {
 
     widgetKernel(
       face.onClick((sample) => {
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
         this.#roveTo(index);
         this.#activate(index);
         // The second click of a double-click: pick first, then lock.

@@ -77,7 +77,9 @@ the PR in draft. Review clarified the distinction: the record documents intended
 dependency changes. The existing Teapot precedent supplied the format: exact
 source hashes, exact import evidence, and a rationale for each new dependency.
 Brush now records drawing vocabulary, colour values, and shared pixel algorithms
-that replace its raw vendor access. The frozen baseline and gate stay intact.
+that replace its raw vendor access. That review preserved the frozen baseline
+and gate. A later main integration retired the entire frozen-inventory mechanism
+in #1582; the exact import review remains in this branch's history.
 
 This change left Brush's picture alone while changing who owns the machinery.
 The useful evidence was equally concrete: copied bytes for storage, real tool

@@ -523,7 +523,6 @@ function setGeometry(element: HTMLElement, geometry: WindowFrameGeometry): void 
 function setIdentity(element: HTMLElement, identity: WindowFrameIdentity): void {
   element.setAttribute("app", identity.app);
   if (identity.instanceKey != null) element.dataset.instanceKey = String(identity.instanceKey);
-  if (identity.trayId) element.dataset.trayId = identity.trayId;
 }
 
 function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance): void {
@@ -1719,9 +1718,12 @@ export class DomWindowFrameAttachment {
     }
     this.cancelMotion();
     const generation = ++this.motionGeneration;
-    const previous = this.element.style.getPropertyValue("transition");
+    // Hosted windows write geometry to their canvas, so the transition must
+    // live on that same frame box rather than the window inside it.
+    const frame = windowHostOf(this.element) ?? this.element;
+    const previous = frame.style.getPropertyValue("transition");
     this.motionPreviousTransition = previous;
-    this.element.style.setProperty(
+    frame.style.setProperty(
       "transition",
       `left ${duration}ms ease-in-out, top ${duration}ms ease-in-out`,
     );
@@ -1734,7 +1736,7 @@ export class DomWindowFrameAttachment {
           resolve();
           return;
         }
-        this.element.style.setProperty("transition", previous);
+        frame.style.setProperty("transition", previous);
         this.motionPreviousTransition = null;
         resolve();
       }, duration + 30);
@@ -1744,7 +1746,8 @@ export class DomWindowFrameAttachment {
   private cancelMotion(): void {
     this.motionGeneration++;
     if (this.motionPreviousTransition !== null) {
-      this.element.style.setProperty("transition", this.motionPreviousTransition);
+      const frame = windowHostOf(this.element) ?? this.element;
+      frame.style.setProperty("transition", this.motionPreviousTransition);
       this.motionPreviousTransition = null;
     }
   }

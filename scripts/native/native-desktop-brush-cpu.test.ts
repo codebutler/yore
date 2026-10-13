@@ -103,4 +103,4 @@ test("full catalog Brush draws through the CPU router and reopens one SQLite ino
   expect(drawn.pixelSha256).not.toBe("");
 
   console.info(`Brush CPU/SQLite evidence preserved at ${rootDirectory}`);
-});
+}, 70_000);

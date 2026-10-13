@@ -23,13 +23,13 @@ bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
 | Family / owner | Backend modules | Actual callers / contract |
 | --- | --- | --- |
 | Bootstrap and common theme | `styles/`, `base-styles`, `toolkit-styles`, `app-styles`, `shell-styles`, `build-theme-colors`, `dom-fonts`, `boot-curtain`, `boot-failure`, `boot-theme` | `index.html`, DOM environment/bootstrap, app window mount; theme data remains in `sdk/platform/theme-palette.ts`, fonts in `font-assets.ts` |
-| Retained widgets and typography | `dom-renderer`, `dom-ui-environment`, `dom-styled-text`, `dom-styles`, `dom-tooltips`, `style-rule`, `stylesheets`, `css-*`, `glyph-painter`, `fancy-text` | Toolkit render commands and closed layout/paint/content values; semantic color interpretation is in shared `renderer/color-value.ts` |
+| Retained widgets and typography | `dom-renderer`, `dom-ui-environment`, `dom-styled-text`, `dom-styles`, `dom-tooltips`, `style-rule`, `stylesheets`, `css-*`, `glyph-painter` | Toolkit render commands and closed layout/paint/content values; semantic color interpretation is in shared `renderer/color-value.ts` |
 | Window and desktop presentation | `window`, `window-frame-renderer`, `dialog-host`, `compositor`, `desktop-bootstrap`, `desktop-obstacles`, `dom-window-effects`, `window-effects-*`, `host-classes`, `screen-ambience`, `frame-grip` | Semantic window mounts/actions and shared frame state; effects contracts remain outside the DOM directory |
 | Browser observations and peers | `chrome-hit`, `document-state`, `theme-observations`, `theme`, `file-picker-peer`, `dom`, `browser-ui-services` | Platform input/display/mobile/preferences/files/shell-state modules; these receive values, dispositions or explicit domain operations, not CSS strings |
 | Editor/document realization | `code-editor*`, `rich-text*`, `sheet-surface`, `slide-*`, `pdf-raster`, `print*`, `iframe-host`, `web-view-navigation`, `color-scheme-preview`, `widget-preview-stamp` | Retained CodeEditor/RichText/Sheet/Slide/HtmlView/WebView contracts, print/export services; DOM, editor vendor and document isolation remain private |
 | Canvas/engine/terminal realization | `canvas-surface`, `canvas-ui-environment`, `vector-canvas-surface`, `engine-host`, `engine-surface`, `terminal-surface` | Canvas and engine surface commands, terminal/Wayland protocols; vendor integrations remain under `sdk/platform/vendors/` for separate handling |
 
-The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. The frozen native app inventory is unchanged; exact moved-edge/source-hash reviews live in `native-desktop-inventory-review.json` and do not imply new native app support.
+The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. These boundary checks do not imply new native app support.
 
 ## Policy recovered from CSS
 
@@ -123,7 +123,6 @@ Inventory reproduction:
 
 ```sh
 bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
-bun scripts/renderer/check-native-desktop-inventory.mjs
 bun scripts/build-theme-colors.mjs --check
 ```
 

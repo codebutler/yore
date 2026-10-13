@@ -16,7 +16,16 @@
 
 import { computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { TextArea, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  TextArea,
+  Text,
+  accentColor as accent,
+  foregroundColor as fg,
+  px,
+  transparentColor,
+} from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface StickyBodyHandle {
@@ -31,6 +40,12 @@ export interface StickyBodyOpts {
   readOnly: ReadSignal<boolean>;
   onInput: (value: string) => void;
   onBlur: () => void;
+  mobileCard?: {
+    label: ReadSignal<string>;
+    onPrevious: () => void;
+    onNext: () => void;
+    onClose: () => void;
+  };
 }
 
 function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle, "dispose"> {
@@ -56,7 +71,65 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     .onBlur(() => opts.onBlur());
 
   const root = cx.window;
-  root.flexCol().fill().paperSkin().child(banner).child(area);
+  root.flexCol().fill().paperSkin();
+  if (opts.mobileCard) {
+    const card = opts.mobileCard;
+    const cardButton = (icon: string, label: string, onClick: () => void) =>
+      new Button()
+        .look("icon")
+        .icon(icon)
+        .iconSize(16)
+        .ariaLabel(label)
+        .tooltip(label)
+        .w(36)
+        .h(36)
+        .flexNone()
+        .rounded(0)
+        .background(accent(0.22))
+        .border(accent(0.75))
+        .foreground(accent())
+        .onClick(onClick);
+    root.child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .padX(8)
+        .padY(5)
+        .flexNone()
+        .borderBottom(accent(0.75))
+        .repeatingLinearGradient(0, [
+          { color: transparentColor(), position: px(0) },
+          { color: transparentColor(), position: px(1) },
+          { color: accent(0.5), position: px(1) },
+          { color: accent(0.5), position: px(2) },
+        ])
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .grow()
+            .minW(0)
+            .child(
+              new Text()
+                .bindText(card.label)
+                .inlineFlex()
+                .maxW("100%")
+                .ellipsis()
+                .font("'VT323', monospace")
+                .size(18)
+                .uppercase()
+                .padX(6)
+                .background(accent(0.22))
+                .foreground(accent()),
+            ),
+        )
+        .child(cardButton("chevron-left", "Previous sticky", card.onPrevious))
+        .child(cardButton("chevron-right", "Next sticky", card.onNext))
+        .child(cardButton("close", "Close sticky", card.onClose)),
+    );
+  }
+  root.child(banner).child(area);
 
   return {
     root,

@@ -203,7 +203,7 @@ export function createExecutorDriver(
   const group = opts.group ?? "executor";
   const idbfsDir = opts.idbfsDir ?? IDBFS_DIR;
   const appLabel = opts.appLabel ?? "Executor";
-  const appIcon = opts.appIcon ?? "px-apple";
+  const appIcon = opts.appIcon ?? "px-apple-finder";
 
   // Framed mode only: the visible screen canvas. Its rendering control is
   // transferred to the worker at boot (SDL's software blit paints it from

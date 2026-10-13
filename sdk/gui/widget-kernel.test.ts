@@ -479,6 +479,7 @@ describe("widget kernel", () => {
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "renderer",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     });
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
@@ -1773,6 +1774,7 @@ describe("widget kernel", () => {
         },
         sliderExecutor: { pointer: "shared", key: "shared" },
         legacyKeyDefault: "renderer",
+        scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
       } as const;
       mount(_root: RenderSnapshot, _target: string, _events: WidgetEventSink): never {
         throw new Error("mount failed");
@@ -1886,6 +1888,7 @@ describe("widget kernel", () => {
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
     const mounted = button.mount(renderer, "desktop");
@@ -1932,6 +1935,7 @@ describe("widget kernel", () => {
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
     const mounted = button.mount(renderer, "desktop");
@@ -1951,6 +1955,7 @@ describe("widget kernel", () => {
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button").onPressEvent(() => pressResponse);
     const mounted = button.mount(renderer, "desktop");
@@ -2053,6 +2058,7 @@ describe("widget kernel", () => {
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("row");
     const left = new WidgetNode("column");
@@ -2104,6 +2110,7 @@ describe("widget kernel", () => {
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
+      scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("column");
     const status = new WidgetNode("column");

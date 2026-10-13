@@ -4,20 +4,39 @@ import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
 import { setDomScreenAmbience } from "./dom/screen-ambience.ts";
 import { bindScreenAmbience } from "../screen-ambience.ts";
+import { hostsEnabled, installDesktopHost, setHostedTaskbarDock } from "./dom/compositor.ts";
+import { notifyDesktopHostLayoutChanged } from "./dom/desktop-bootstrap.ts";
+import { registerTaskbarPlacement } from "../taskbar-placement.ts";
+import { registerWindowPreviews } from "./window-preview.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
+import { desktopRoot } from "./dom/window.ts";
+import { createDomWindowRoot, type DomWindowComposition } from "./dom/desktop-window-root.ts";
 
 /** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
 export function bootstrapDomUi(): {
   environment: UiEnvironment;
   loadCanvasKit: CanvasKitLoader;
   scrollY(): number;
+  /** The DOM window root, given the window system's side of it. */
+  windowRoot(composition: DomWindowComposition): ReturnType<typeof createDomWindowRoot>;
+  /** The page's font-ready batch has run: windows mounted before it appear. */
+  revealWindows(): void;
+  /** The DOM renderer's steps as the desktop comes up. */
+  desktop: { shellMounted(): void; desktopLaidOut(): void };
   dispose(): void;
 } {
   adoptTaskbarRendererStyles();
   adoptStartMenuRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();
   const unbindAmbience = bindScreenAmbience({ set: setDomScreenAmbience });
+  // Taskbar previews mirror a window only through the html-in-canvas hosts.
+  const unregisterPreviews = registerWindowPreviews(hostsEnabled);
+  // The compositor lifts the taskbar into a host of its own when hosts are on.
+  const unregisterTaskbar = registerTaskbarPlacement({
+    ownsFrame: hostsEnabled,
+    place: setHostedTaskbarDock,
+  });
   let keyboard: BrowserKeyboardComposition | null = null;
   let environment: UiEnvironment;
   try {
@@ -38,15 +57,36 @@ export function bootstrapDomUi(): {
       failures.push(cleanupError);
     }
     unbindAmbience();
+    unregisterPreviews();
+    unregisterTaskbar();
     if (failures.length === 1) throw error;
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
   const keyboardOwner = keyboard;
   const loadCanvasKit = createBrowserCanvasKitLoader(document);
+  let revealWindows!: () => void;
+  const windowsRevealable = new Promise<void>((resolve) => (revealWindows = resolve));
   return {
     environment,
     loadCanvasKit,
     scrollY: () => window.scrollY,
+    windowRoot: (composition) =>
+      createDomWindowRoot(environment, {
+        ...composition,
+        desktopRoot,
+        loadCanvasKit,
+        revealReady: () => windowsRevealable,
+      }),
+    revealWindows: () => revealWindows(),
+    desktop: {
+      // Permanent html-in-canvas hosts (desktop + nested window canvases +
+      // the taskbar) when the flag is on and the browser supports nesting.
+      // The bar is lifted into the screen host so cube faces capture it with
+      // the desktop. No-op otherwise.
+      shellMounted: () => void installDesktopHost(),
+      // Desktop icons may change yore-desktop's box: refresh absolute pins.
+      desktopLaidOut: notifyDesktopHostLayoutChanged,
+    },
     dispose() {
       const failures: unknown[] = [];
       try {
@@ -66,6 +106,8 @@ export function bootstrapDomUi(): {
       }
       setDomScreenAmbience({ scanlines: false, sweep: false });
       unbindAmbience();
+      unregisterPreviews();
+      unregisterTaskbar();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "DOM UI bootstrap disposal failed");

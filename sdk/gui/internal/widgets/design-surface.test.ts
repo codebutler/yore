@@ -5,7 +5,7 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Slider } from "./slider.ts";
 import {
-  DesignSurface,
+  makeDesignSurface,
   type DesignChange,
   type DesignConnect,
   type DesignItem,
@@ -24,7 +24,7 @@ function setup(
   const changes: DesignChange[] = [];
   const phases: string[] = [];
   let mounts = 0;
-  const surface = new DesignSurface();
+  const surface = makeDesignSurface();
   surface
     .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .grid(10)
@@ -230,7 +230,7 @@ test("retained content owns its reactive scope across item reconciliation", () =
   const items = signal<readonly DesignItem[]>([item]);
   const label = signal("before");
   const child = new Button();
-  const surface = new DesignSurface();
+  const surface = makeDesignSurface();
   surface
     .onItemNeeded((item) => surface.itemContent(item.id, child.bindText(label)))
     .bindDesignItems(items);
@@ -313,7 +313,7 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
       height: 18,
     }));
   const items = signal<readonly DesignItem[]>(make("a"));
-  const surface = new DesignSurface();
+  const surface = makeDesignSurface();
   surface
     .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .bindSelection(signal<string[]>([]))
@@ -583,7 +583,7 @@ describe("flow containers", () => {
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
-    const surface = new DesignSurface();
+    const surface = makeDesignSurface();
     surface
       .bindSurfaceSize(signal({ width: 200, height: 150 }))
       .grid(10)
@@ -765,7 +765,7 @@ test("an item keeps its widget by id while its contentKey stays; a new key rebui
     { id: "a", x: 0, y: 0, width: 40, height: 20, contentKey: "1" },
   ]);
   const built: string[] = [];
-  const surface = new DesignSurface();
+  const surface = makeDesignSurface();
   surface
     .onItemNeeded((item) => {
       built.push(`${item.id}@${item.contentKey}`);
@@ -783,7 +783,7 @@ test("an item keeps its widget by id while its contentKey stays; a new key rebui
 
 test("items shown before onItemNeeded is given are asked after the turn", async () => {
   const asked: string[] = [];
-  const surface = new DesignSurface()
+  const surface = makeDesignSurface()
     .designItems([{ id: "a", x: 0, y: 0, width: 40, height: 20 }])
     .onItemNeeded((item) => {
       asked.push(item.id);
@@ -827,7 +827,7 @@ describe("slots", () => {
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
-    const surface = new DesignSurface();
+    const surface = makeDesignSurface();
     const panes = { a: new Box().relative(), b: new Box().relative() };
     surface
       .bindSurfaceSize(signal({ width: 300, height: 200 }))
@@ -951,7 +951,7 @@ describe("a slot that lays out its own children", () => {
     ]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
-    const surface = new DesignSurface();
+    const surface = makeDesignSurface();
     const bar = new Box().flexRow();
     surface
       .bindSurfaceSize(signal({ width: 300, height: 200 }))

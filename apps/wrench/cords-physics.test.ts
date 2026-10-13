@@ -50,9 +50,22 @@ function run(rope: ReturnType<typeof createRope>, frames: number): number {
 }
 
 describe("stepRope", () => {
+  test("newly shown cords stay at rest until an interaction wakes them", () => {
+    for (const end of [to, { x: 40, y: 400 }, { x: 500, y: 60 }]) {
+      const rope = createRope(from, end);
+      const initial = ropePoints(rope);
+      expect(rope.asleep).toBe(true);
+      expect(run(rope, 120)).toBe(0);
+      expect(ropePoints(rope)).toEqual(initial);
+      pinRope(rope, from, { x: end.x + 20, y: end.y });
+      expect(run(rope, 10)).toBeGreaterThan(0);
+    }
+  });
+
   test("a rope seeded from its catenary settles near it, keeps its segment lengths and sleeps", () => {
     const rope = createRope(from, to);
     const seeded = ropePoints(rope);
+    wake(rope);
     run(rope, 240);
     expect(rope.asleep).toBe(true);
     const points = ropePoints(rope);
@@ -84,6 +97,7 @@ describe("stepRope", () => {
 
   test("it sleeps after SLEEP_FRAMES still frames, not before", () => {
     const rope = createRope(from, to);
+    wake(rope);
     let frames = 0;
     while (!rope.asleep && frames < 1000) {
       stepRope(rope, FRAME);
@@ -144,7 +158,7 @@ describe("bounce and pulse", () => {
       frames++;
     }
     expect(frames * 600 * FRAME).toBeGreaterThanOrEqual(length);
-    run(rope, 60);
+    run(rope, 240);
     expect(rope.asleep).toBe(true);
   });
 });

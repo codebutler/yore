@@ -4,11 +4,16 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
-import { createNativeVfs } from "./native-vfs.ts";
-import { createVfsInstance, type BackendFs, type VfsCatalog } from "./vfs-instance.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { createVfsInstance, type BackendFs } from "./vfs-instance.ts";
+import { appVolumes } from "../../apps/internal/app-volumes.ts";
+import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
+import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 
 const catalog = Object.freeze({
   fixture: Object.freeze({
@@ -17,7 +22,153 @@ const catalog = Object.freeze({
     category: "app",
     module: async () => ({}),
   }),
-}) satisfies VfsCatalog;
+}) satisfies NativeFileCatalog;
+
+test("Apps presents installed Wap copies read only while Home holds their editable source", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    const path = "/Apps/Games/Puzzle.wap";
+    await vfs.mkdir("/Home/Library/Installed Apps");
+    await vfs.mkdir("/Home/Library/Installed Apps/Games");
+    const backing = "/Home/Library/Installed Apps/Games/Puzzle.wap";
+    const created = await vfs.write(backing, {
+      type: "wap",
+      body: "version: 11\n",
+      creator: "wrench",
+    });
+    expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Fixture.app");
+    expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wap");
+    expect((await vfs.stat(path))?.writable).toBe(false);
+    expect((await vfs.stat(path))?.id).toBe("listing:" + path);
+    expect(await vfs.readText(path)).toBe("version: 11\n");
+    await expect(vfs.write(path, { type: "wap", body: "changed" })).rejects.toThrow("read-only");
+    await expect(vfs.patch(path, { body: "changed" })).rejects.toThrow("read-only");
+    await expect(vfs.remove(path)).rejects.toThrow("read-only");
+    await vfs.patch(backing, { body: "version: 12\n" });
+    await vfs.checkpointById(created.id!, { label: "Edited project" });
+    const versions = await vfs.listVersionsById(created.id!);
+    expect(versions.length).toBeGreaterThan(0);
+    expect(await vfs.readText(path)).toBe("version: 12\n");
+    await vfs.remove(backing);
+    expect(await vfs.stat(path)).toBeNull();
+    expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Apps rejects mutation of native files", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-guard-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
+    await expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
+    await expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("native app volumes expose bundled Waps with launch identities from YAML", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-bundled-waps-"));
+  const game = SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))!;
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    bundledWaps: [...SHIPPED_WRAP_PROJECTS.filter((item) => item.path.endsWith("/Calc.wap")), game],
+    readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
+  });
+  try {
+    await vfs.init();
+    const calc = await vfs.stat("/Apps/Accessories/Calc.wap");
+    expect(calc?.appId).toBe("calc");
+    expect(calc?.launchable).toBe(true);
+    expect(calc?.writable).toBe(false);
+    const gameEntry = await vfs.stat(game.path);
+    expect(typeof gameEntry?.appId).toBe("string");
+    expect(gameEntry?.launchable).toBe(true);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Apps exposes installed Waps inside custom nested folders", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-custom-folders-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    for (const folder of [
+      "/Home/Library/Installed Apps",
+      "/Home/Library/Installed Apps/Custom",
+      "/Home/Library/Installed Apps/Custom/Nested",
+    ])
+      await vfs.mkdir(folder);
+    await vfs.write("/Home/Library/Installed Apps/Custom/Nested/Demo.wap", {
+      type: "wap",
+      body: "version: 11\n",
+      appId: "demo",
+      launchable: true,
+    });
+    expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Custom");
+    expect((await vfs.list("/Apps/Custom")).map((entry) => entry.name)).toContain("Nested");
+    const path = "/Apps/Custom/Nested/Demo.wap";
+    expect((await vfs.list("/Apps/Custom/Nested")).map((entry) => entry.name)).toContain(
+      "Demo.wap",
+    );
+    expect((await vfs.stat(path))?.appId).toBe("demo");
+    expect(await vfs.readText(path)).toBe("version: 11\n");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("hidden Home records remain addressable without appearing in listings", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-hidden-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    const path = "/Home/Documents/Private";
+    await vfs.mkdir(path);
+    await vfs.patch(path, { hidden: true });
+    expect((await vfs.list("/Home/Documents")).map((entry) => entry.name)).not.toContain("Private");
+    expect((await vfs.stat(path))?.hidden).toBe(true);
+    await vfs.write(`${path}/note.txt`, { type: "file", body: "still accessible" });
+    expect(await vfs.readText(`${path}/note.txt`)).toBe("still accessible");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Games omits an empty Beta folder and shows it when a beta game exists", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-beta-"));
+  const empty = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await empty.init();
+    expect((await empty.list("/Apps/Games")).map(({ name }) => name)).not.toContain("Beta");
+  } finally {
+    await empty.dispose();
+  }
+
+  const withBeta = createNativeVfs({
+    rootDirectory,
+    catalog: {
+      ...catalog,
+      beta: { label: "Beta Game", kind: "app", category: "game-beta" },
+    },
+  });
+  try {
+    await withBeta.init();
+    expect((await withBeta.list("/Apps/Games")).map(({ name }) => name)).toContain("Beta");
+    expect((await withBeta.list("/Apps/Games/Beta")).map(({ name }) => name)).toContain(
+      "Beta Game.app",
+    );
+  } finally {
+    await withBeta.dispose();
+  }
+});
 
 test("two native VFS instances isolate mounts, records, subscriptions, and disposal", async () => {
   const firstRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-a-"));
@@ -95,8 +246,6 @@ test("public exports use the explicitly bound original browser instance", async 
     }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
     expect(browser.listMounts()).toEqual([
       { path: "/Home", backend: "userFS", writable: "yes" },
-      { path: "/Apps", backend: "staticFs", writable: "no" },
-      { path: "/System", backend: "staticFs", writable: "no" },
       { path: "/Neighbors", backend: "netFS", writable: "partial" },
     ]);
     const events: unknown[] = [];
@@ -131,7 +280,7 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
       return baseUserFs.stat(path);
     },
   };
-  const instance = createVfsInstance({ userFs, catalog });
+  const instance = createVfsInstance({ userFs, mountedVolumes: appVolumes(userFs, catalog) });
   let url: string | null = null;
   try {
     await instance.init();
@@ -192,9 +341,6 @@ test("special folders share a container icon and migrate only old defaults", asy
   try {
     await vfs.init();
     for (const path of [
-      "/Home",
-      "/Apps",
-      "/System",
       "/Home/Music",
       "/Home/Movies",
       "/Home/Library",
@@ -205,6 +351,13 @@ test("special folders share a container icon and migrate only old defaults", asy
       const entry = await vfs.stat(path);
       expect(entry?.icon?.base).toBe("px-folder");
       expect(entry?.icon?.inside).toBeTruthy();
+    }
+    for (const [path, base] of [
+      ["/Home", "px-home"],
+      ["/Apps", "px-blocks"],
+      ["/System", "px-toolcase"],
+    ]) {
+      expect((await vfs.stat(path))?.icon).toEqual({ base });
     }
     expect((await vfs.stat("/Home/Trash"))?.icon).toEqual({ base: "px-trash" });
     await vfs.patch("/Home/Library", { icon: "px-library" });
@@ -235,7 +388,6 @@ test("disposal awaits an already-ending document session before retiring its bac
   let ending = false,
     retired = false;
   const vfs = createVfsInstance({
-    catalog: {},
     userFs: {
       ...base,
       async endSession(sid) {
@@ -270,7 +422,6 @@ test("host suspension closes sessions without retiring the filesystem, and teard
   let suspend = () => {},
     removed = 0;
   const vfs = createVfsInstance({
-    catalog: {},
     userFs: createNativeSqliteUserFs({ rootDirectory: root }),
     onSuspend: (callback) => {
       suspend = callback;

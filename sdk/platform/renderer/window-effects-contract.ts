@@ -37,8 +37,6 @@ export interface WindowEffectsHost {
     onFrame: (progress: number) => void,
   ) => Promise<boolean>;
   readonly hostsEnabled: () => boolean;
-  readonly minimizeTarget: (window: WidgetId) => WindowEffectRect | null;
-  readonly clearMinimizeTarget: (window: WidgetId) => void;
   readonly flip: (
     windows: readonly WidgetId[],
     target: WindowEffectRect,

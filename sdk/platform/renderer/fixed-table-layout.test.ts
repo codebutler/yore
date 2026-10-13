@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { Table } from "../../gui/internal/widgets/table.ts";
-import { TableHead } from "../../gui/internal/widgets/table-head.ts";
-import { TableBody } from "../../gui/internal/widgets/table-body.ts";
-import { TableRow } from "../../gui/internal/widgets/table-row.ts";
-import { TableCell } from "../../gui/internal/widgets/table-cell.ts";
-import { TableHeaderCell } from "../../gui/internal/widgets/table-header-cell.ts";
+import { makeTableHead } from "../../gui/internal/widgets/table-head.ts";
+import { makeTableBody } from "../../gui/internal/widgets/table-body.ts";
+import { makeTableRow } from "../../gui/internal/widgets/table-row.ts";
+import { makeTableCell } from "../../gui/internal/widgets/table-cell.ts";
+import { makeTableHeaderCell } from "../../gui/internal/widgets/table-header-cell.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 
@@ -24,17 +24,17 @@ const environment: SceneLayoutEnvironment = {
 
 test("fixed tables align retained header/body columns and retain their minimum when narrowed", () => {
   const headers = [
-    new TableHeaderCell().w(100).text("Name"),
-    new TableHeaderCell().w(50).text("Size"),
+    makeTableHeaderCell().w(100).text("Name"),
+    makeTableHeaderCell().w(50).text("Size"),
   ];
-  const cells = [new TableCell().text("file"), new TableCell().text("5 B")];
-  const row = new TableRow().children(cells);
+  const cells = [makeTableCell().text("file"), makeTableCell().text("5 B")];
+  const row = makeTableRow().children(cells);
   const table = new Table()
     .fixedLayout()
     .w(300)
     .children([
-      new TableHead().children([new TableRow().children(headers)]),
-      new TableBody().children([row]),
+      makeTableHead().children([makeTableRow().children(headers)]),
+      makeTableBody().children([row]),
     ]);
   const scene = new RetainedScene(table.snapshot());
   const layout = new SceneLayout();
@@ -61,15 +61,15 @@ test("fixed tables align retained header/body columns and retain their minimum w
 });
 
 test("fixed columns update across row groups and spanning cells without losing row identity", () => {
-  const first = new TableHeaderCell().w(100).text("First");
-  const second = new TableHeaderCell().w(50).text("Second");
-  const merged = new TableCell("Across both").columnSpan(2);
-  const row = new TableRow().children([merged]);
-  const body = new TableBody().children([row]);
+  const first = makeTableHeaderCell().w(100).text("First");
+  const second = makeTableHeaderCell().w(50).text("Second");
+  const merged = makeTableCell("Across both").columnSpan(2);
+  const row = makeTableRow().children([merged]);
+  const body = makeTableBody().children([row]);
   const table = new Table()
     .fixedLayout()
     .w(300)
-    .children([new TableHead().children([new TableRow().children([first, second])]), body]);
+    .children([makeTableHead().children([makeTableRow().children([first, second])]), body]);
   const scene = new RetainedScene(table.snapshot()),
     layout = new SceneLayout();
   try {

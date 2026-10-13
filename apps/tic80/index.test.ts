@@ -1,57 +1,44 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
+import { create } from "./index.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import type { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import type { buildTic80View } from "./view.ts";
+import type { createTic80Driver } from "./tic80-window.ts";
 
-const calls = {
-  boot: 0,
-  openFile: 0,
-  show: 0,
-};
+const calls = { boot: 0, openFile: 0, show: 0 };
+const context = { appId: "tic80" } as AppFactoryContext;
 
-mock.module("../../sdk/system/windows/toolkit-app.ts", () => ({
-  toolkitApp: (
+const dependencies: NonNullable<Parameters<typeof create>[1]> = {
+  toolkitApp: ((
     _context: unknown,
-    _opts: unknown,
+    _options: unknown,
     build: (chrome: unknown) => unknown,
     hooks: { onShow?: (value: unknown) => void },
   ) => {
-    const inst = build({});
+    const instance = build({});
     return {
       async show() {
         calls.show += 1;
-        await hooks.onShow?.(inst);
+        await hooks.onShow?.(instance);
       },
       hide() {},
-      isVisible() {
-        return false;
-      },
-      active() {
-        return inst;
-      },
+      isVisible: () => false,
+      active: () => instance,
       onQuit() {},
     };
-  },
-}));
-
-mock.module("./view.ts", () => ({
-  buildTic80View: (_chrome: unknown) => ({
-    host: {},
-  }),
-}));
-
-mock.module("./tic80-window.ts", () => ({
-  createTic80Driver: (_host: unknown) => ({
+  }) as typeof toolkitApp,
+  buildView: (() => ({ host: {} })) as typeof buildTic80View,
+  createDriver: (() => ({
     boot: async () => {
       calls.boot += 1;
       return true;
     },
-    openFile: async (_entry: unknown) => {
+    openFile: async () => {
       calls.openFile += 1;
     },
     teardown: async () => {},
-  }),
-}));
-
-const { create } = await import("./index.ts");
-const context = { appId: "tic80" } as Parameters<typeof create>[0];
+  })) as typeof createTic80Driver,
+};
 
 beforeEach(() => {
   calls.boot = 0;
@@ -60,14 +47,14 @@ beforeEach(() => {
 });
 
 test("show boots TIC-80 in the normal path", async () => {
-  const app = create(context);
+  const app = create(context, dependencies);
   await app.show();
   expect(calls.show).toBe(1);
   expect(calls.boot).toBe(1);
 });
 
 test("cold openFile skips throwaway onShow boot and delegates to driver openFile", async () => {
-  const app = create(context);
+  const app = create(context, dependencies);
   await app.openFile({ path: "/Home/test.tic" });
   expect(calls.show).toBe(1);
   expect(calls.boot).toBe(0);
@@ -75,7 +62,7 @@ test("cold openFile skips throwaway onShow boot and delegates to driver openFile
 });
 
 test("openFile without a path is ignored", async () => {
-  const app = create(context);
+  const app = create(context, dependencies);
   await app.openFile({});
   expect(calls.show).toBe(0);
   expect(calls.boot).toBe(0);

@@ -1,3 +1,4 @@
+import type { TooltipHoverObservation } from "../types.ts";
 // Native realization for Slide's retained author content. The player
 // (`slide-surface.ts`) shares the same object and paint painters.
 import type {
@@ -62,6 +63,7 @@ export class DomSlideObjectView {
     host: HTMLElement,
     state: SlideObjectViewState,
     onTextEdit: (edit: SlideTextEdit) => void,
+    tooltip: (hint: TooltipHoverObservation["hint"]) => void,
   ) {
     this.#host = host;
     this.#state = state;
@@ -72,6 +74,7 @@ export class DomSlideObjectView {
       () => "card",
       onTextEdit,
       (object) => ({ left: 0, top: object.y >= 28 ? -28 : object.height + 4 }),
+      tooltip,
     );
     this.#render();
     this.#syncEditing();

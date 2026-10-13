@@ -4,9 +4,9 @@
 // accepted frame state). What remains here is the browser host's own wiring:
 // the handle <-> Window map, the frame-lifetime observers that keep the
 // registry honest when the DOM removes a frame, and the desktop policy the DOM
-// renderer calls back into. Only the browser root (browserWindowRoot) puts it
-// to work; on the native host the module may load (mount.ts re-exports from
-// browser-window-mounts.ts) but nothing registers a frame.
+// renderer calls back into. Only the browser host's DOM window root puts it
+// to work (browserWindowComposition); on the other hosts nothing registers a
+// frame.
 
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -18,6 +18,10 @@ import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { workingArea } from "./index.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { fxEnabled } from "../../appearance/internal/window-effects.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
 const windows = new WeakMap<WindowHandleType, Window>();
@@ -142,3 +146,23 @@ export const browserDesktopPolicy = Object.freeze({
   },
   workingArea,
 });
+
+/** The window system's side of the browser's DOM window root: its policy
+ *  answers, frame registration, and how a mounted frame joins it. The
+ *  browser host hands this to the DOM renderer's root (bootstrapDomUi). */
+export const browserWindowComposition = {
+  policy: browserDesktopPolicy,
+  register: registerSemanticWindow,
+  attach: (win: Window, frame: WindowHandleType) => bindWindowFrame(win, frame),
+  genieEnabled: () => fxEnabled("genie"),
+  mount<TTarget, TTree>(
+    win: Window,
+    renderer: WidgetRenderer<TTarget, TTree>,
+    root: TTarget,
+    environment: UiEnvironment,
+  ) {
+    return widgetKernel(win).mount(renderer, root, environment);
+  },
+  frameId: (win: Window) => windowSystem(win).frameId(),
+  zIndex: (win: Window) => windowSystem(win).authoredGeometry().zIndex,
+};

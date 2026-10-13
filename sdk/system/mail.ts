@@ -31,8 +31,14 @@ import {
   loadOrCreate as loadIdentity,
 } from "./identity/internal/keys.ts";
 import type { Program } from "./program/internal/program.ts";
+import type { SignedProof } from "./proof.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
-import { signEnvelope, newMsgId as mintMsgId } from "./mail/internal/protocol.ts";
+import {
+  signEnvelope,
+  createMailProof,
+  verifyMailProof,
+  newMsgId as mintMsgId,
+} from "./mail/internal/protocol.ts";
 import {
   ensureAllFolders,
   listFolder,
@@ -172,6 +178,14 @@ export async function read(id: string): Promise<MailItem | null> {
   return envelope?.msgId ? item(id, envelope) : null;
 }
 
+/** The signed proof stored with a letter, if it has one. Drafts and the
+ *  welcome letter are unsigned. The inspector verifies this again on open. */
+export async function proofFor(id: string): Promise<SignedProof | null> {
+  await ready();
+  const envelope = await readEnvelope(id).catch(() => null);
+  return envelope?.proof && (await verifyMailProof(envelope)) ? envelope.proof : null;
+}
+
 /** Marks the message `id` read (a message already read keeps its first time). */
 export async function markRead(id: string): Promise<void> {
   await storeMarkRead(id);
@@ -229,7 +243,7 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
-    v: 1,
+    v: 2,
     msgId: letter.msgId || mintMsgId(),
     from: me.signingPubkey,
     fromName: me.screenName || "",
@@ -243,6 +257,7 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
     ...(letter.kind ? { kind: letter.kind } : {}),
   };
   envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
+  envelope.proof = await createMailProof(envelope, me.signingPrivateKey);
   let id: string;
   if (options.draftId && (await updateEnvelope(options.draftId, envelope))) {
     await moveMessage(options.draftId, "Outbox");

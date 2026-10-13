@@ -259,9 +259,9 @@ test("show on a wallpaper throws KIND_MISMATCH", async () => {
   }
 });
 
-test("hide on a game throws KIND_MISMATCH naming launch/quit", async () => {
+test("hide on a wallpaper throws KIND_MISMATCH naming launch/quit", async () => {
   const { dispatch } = makeFixture({
-    apps: { snake: { label: "Snake", kind: "game" } },
+    apps: { snake: { label: "Snake", kind: "wallpaper" } },
   });
   try {
     await dispatch.hide("snake");
@@ -272,13 +272,13 @@ test("hide on a game throws KIND_MISMATCH naming launch/quit", async () => {
   }
 });
 
-test("window queries answer for a game: no windows, visible while running", () => {
-  const idle = makeFixture({ apps: { snake: { label: "Snake", kind: "game" } } });
+test("window queries answer for a wallpaper: no windows, visible while running", () => {
+  const idle = makeFixture({ apps: { snake: { label: "Snake", kind: "wallpaper" } } });
   expect(idle.dispatch.windows("snake")).toEqual([]);
   expect(idle.dispatch.windowCount("snake")).toBe(0);
   expect(idle.dispatch.isVisible("snake")).toBe(false);
   const running = makeFixture({
-    apps: { snake: { label: "Snake", kind: "game" } },
+    apps: { snake: { label: "Snake", kind: "wallpaper" } },
     running: ["snake"],
   });
   expect(running.dispatch.isVisible("snake")).toBe(true);

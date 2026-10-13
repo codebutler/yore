@@ -5,12 +5,12 @@
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
 import { bindings as m_gui_bars } from "./gui/bars/host.ts";
-import { bindings as m_gui_card_table } from "./gui/card-table/host.ts";
 import { bindings as m_gui_content } from "./gui/content/host.ts";
 import { bindings as m_gui_document } from "./gui/document/host.ts";
 import { bindings as m_gui_engines } from "./gui/engines/host.ts";
 import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
+import { bindings as m_gui_mesh } from "./gui/mesh/host.ts";
 import { bindings as m_gui_pictures } from "./gui/pictures/host.ts";
 import { bindings as m_gui_printer } from "./gui/printer/host.ts";
 import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
@@ -59,12 +59,12 @@ import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_bars,
-  ...m_gui_card_table,
   ...m_gui_content,
   ...m_gui_document,
   ...m_gui_engines,
   ...m_gui_form,
   ...m_gui_lists,
+  ...m_gui_mesh,
   ...m_gui_pictures,
   ...m_gui_printer,
   ...m_gui_sheet,

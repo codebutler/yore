@@ -1,0 +1,500 @@
+version: 11
+project:
+  name: Chomp
+  description: Eat pellets while dodging ghosts; desktop windows reshape the maze.
+  defaultTarget: chomp-app
+  icon: px-ghost
+  app:
+    scheme: chomp
+    entries:
+      - id: chomp
+        label: Chomp
+        kind: wallpaper
+        category: wallpaper
+        startup: f_desktop
+      - id: chomp-app
+        label: Chomp
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_desktop
+    form:
+      name: ChompDesktop
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_desktopboard
+        type: Canvas
+        name: desktopBoard
+        x: 0
+        y: 0
+        width: 640
+        height: 480
+        tabIndex: 0
+        handlers:
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+      import "system/program" for Program
+
+      class ChompDesktop is Form {
+        _game as ChompGame
+        formLoad(e as Any) {
+          _game = ChompGame.new(true)
+          desktopBoard.animate = true
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "Escape") Program.end()
+          _game.key(e.key)
+        }
+        boardUpdate(e as CanvasUpdateEvent) { _game.step(e.elapsed.min(0.033)) }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+  - id: f_window
+    form:
+      name: ChompWindow
+      text: Chomp
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_pause
+        type: Button
+        name: pauseButton
+        x: 104
+        y: 4
+        width: 70
+        height: 26
+        tabIndex: 1
+        handlers:
+          Click: pauseClick
+        props:
+          text: Pause
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 184
+        y: 9
+        width: 180
+        height: 20
+        tabIndex: 2
+        props:
+          text: Score 0
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 3
+        handlers:
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class ChompWindow is Form {
+        _game as ChompGame
+        formLoad(e as Any) {
+          _game = ChompGame.new(false)
+          board.animate = true
+        }
+        sync_() {
+          scoreText.text = "Score %(_game.score) / %(_game.total)"
+          pauseButton.text = _game.paused ? "Resume" : "Pause"
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        pauseClick(e as Any) {
+          _game.pause()
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          _game.key(e.key)
+          sync_()
+        }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.033))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_chomp
+    name: ChompGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "system/screen" for Screen
+      import "random" for Random
+
+      class ChompGame {
+        _desktop as Bool
+        _random as Random
+        _cell as Num
+        _width as Num
+        _height as Num
+        _cols as Num
+        _rows as Num
+        _walls as List(of Bool)
+        _pellets as List(of Bool)
+        _player as Any
+        _ghosts as Any
+        _score as Num
+        _total as Num
+        _remaining as Num
+        _phase as String
+        _paused as Bool
+
+        construct new(desktop as Bool) {
+          _desktop = desktop
+          _random = Random.new()
+          _cell = Screen.cell() * 4
+          _width = 0
+          _height = 0
+          _cols = 0
+          _rows = 0
+          _walls = []
+          _pellets = []
+          _ghosts = []
+          _score = 0
+          _total = 0
+          _remaining = 0
+          _phase = "playing"
+          _paused = false
+        }
+        score { _score }
+        total { _total }
+        paused { _paused }
+        phase { _phase }
+        resize(width as Num, height as Num) {
+          var cols = (width / _cell).floor
+          var rows = (height / _cell).floor
+          if (cols == _cols && rows == _rows) return
+          _width = width
+          _height = height
+          _cols = cols
+          _rows = rows
+          reset()
+        }
+        entity_(col as Num, row as Num) {
+          return {"x": col * _cell + _cell / 2, "y": row * _cell + _cell / 2,
+            "dx": 0, "dy": 0, "qx": 0, "qy": 0, "decided": -1}
+        }
+        cell_(x as Num, y as Num) {
+          return (y / _cell).floor * _cols + (x / _cell).floor
+        }
+        blocked_(col as Num, row as Num) {
+          if (col < 0 || row < 0 || col >= _cols || row >= _rows) return true
+          return _walls[row * _cols + col]
+        }
+        markWalls_() {
+          var next = List.filled(_cols * _rows, false)
+          if (_desktop) {
+            for (rect in Screen.obstacles()) {
+              var x0 = (rect.left / _cell).floor.max(0).min(_cols)
+              var x1 = ((rect.left + rect.width) / _cell).ceil.max(0).min(_cols)
+              var y0 = (rect.top / _cell).floor.max(0).min(_rows)
+              var y1 = ((rect.top + rect.height) / _cell).ceil.max(0).min(_rows)
+              for (y in y0...y1) {
+                for (x in x0...x1) next[y * _cols + x] = true
+              }
+            }
+          }
+          _walls = next
+        }
+        freeNear_(col as Num, row as Num) {
+          for (radius in 0..._cols.max(_rows)) {
+            for (dy in -radius..radius) {
+              for (dx in -radius..radius) {
+                var x = col + dx
+                var y = row + dy
+                if (!blocked_(x, y)) return [x, y]
+              }
+            }
+          }
+          return null
+        }
+        reset() {
+          if (_cols < 1 || _rows < 1) return
+          markWalls_()
+          var start = freeNear_((_cols / 2).floor, (_rows / 2).floor)
+          if (start == null) {
+            _phase = "gameover"
+            return
+          }
+          _player = entity_(start[0], start[1])
+          _pellets = List.filled(_cols * _rows, false)
+          _total = 0
+          for (i in 0..._pellets.count) {
+            if (!_walls[i]) {
+              _pellets[i] = true
+              _total = _total + 1
+            }
+          }
+          var seed = start[1] * _cols + start[0]
+          _pellets[seed] = false
+          _total = _total - 1
+          _ghosts = []
+          for (n in 0...2) {
+            var spot = start
+            for (attempt in 0...200) {
+              var x = _random.int(_cols)
+              var y = _random.int(_rows)
+              var distance = ((x - start[0]) * (x - start[0]) + (y - start[1]) * (y - start[1])).sqrt
+              if (!blocked_(x, y) && distance >= 6) {
+                spot = [x, y]
+                break
+              }
+            }
+            _ghosts.add(entity_(spot[0], spot[1]))
+            var at = spot[1] * _cols + spot[0]
+            if (_pellets[at]) {
+              _pellets[at] = false
+              _total = _total - 1
+            }
+          }
+          _remaining = _total
+          _score = 0
+          _phase = "playing"
+          _paused = false
+        }
+        key(key as String) {
+          if (_phase != "playing") {
+            if (key == " " || key == "Enter") reset()
+            return
+          }
+          if (key == " ") {
+            _paused = !_paused
+            return
+          }
+          if (_paused) return
+          var dx = 0
+          var dy = 0
+          if (key == "ArrowLeft") dx = -1
+          if (key == "ArrowRight") dx = 1
+          if (key == "ArrowUp") dy = -1
+          if (key == "ArrowDown") dy = 1
+          if (dx != 0 || dy != 0) {
+            _player["qx"] = dx
+            _player["qy"] = dy
+          }
+        }
+        pause() {
+          if (_phase != "playing") {
+            reset()
+            return
+          }
+          _paused = !_paused
+        }
+        align_(coordinate as Num) {
+          var cell = (coordinate - _cell / 2) / _cell
+          return (cell - cell.round).abs * _cell < 3
+        }
+        wrap_(entity as Any) {
+          if (entity["x"] < 0) entity["x"] = entity["x"] + _width
+          if (entity["x"] > _width) entity["x"] = entity["x"] - _width
+          if (entity["y"] < 0) entity["y"] = entity["y"] + _height
+          if (entity["y"] > _height) entity["y"] = entity["y"] - _height
+        }
+        move_(entity as Any, speed as Num, dt as Num, ghost as Bool) {
+          var col = (entity["x"] / _cell).floor
+          var row = (entity["y"] / _cell).floor
+          var index = row * _cols + col
+          if (!ghost && entity["qx"] == -entity["dx"] && entity["qx"] != 0) {
+            entity["dx"] = entity["qx"]
+            entity["qx"] = 0
+          }
+          if (!ghost && entity["qy"] == -entity["dy"] && entity["qy"] != 0) {
+            entity["dy"] = entity["qy"]
+            entity["qy"] = 0
+          }
+          if (align_(entity["x"]) && align_(entity["y"]) && entity["decided"] != index) {
+            entity["x"] = col * _cell + _cell / 2
+            entity["y"] = row * _cell + _cell / 2
+            entity["decided"] = index
+            if (ghost) {
+              var choices = []
+              for (dir in [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                if (!blocked_(col + dir[0], row + dir[1]) &&
+                    !(dir[0] == -entity["dx"] && dir[1] == -entity["dy"])) choices.add(dir)
+              }
+              if (choices.isEmpty) {
+                for (dir in [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                  if (!blocked_(col + dir[0], row + dir[1])) choices.add(dir)
+                }
+              }
+              if (!choices.isEmpty) {
+                var picked = choices[_random.int(choices.count)]
+                entity["dx"] = picked[0]
+                entity["dy"] = picked[1]
+              } else {
+                entity["dx"] = 0
+                entity["dy"] = 0
+              }
+            } else {
+              if ((entity["qx"] != 0 || entity["qy"] != 0) &&
+                  !blocked_(col + entity["qx"], row + entity["qy"])) {
+                entity["dx"] = entity["qx"]
+                entity["dy"] = entity["qy"]
+                entity["qx"] = 0
+                entity["qy"] = 0
+              }
+              if (blocked_(col + entity["dx"], row + entity["dy"])) {
+                entity["dx"] = 0
+                entity["dy"] = 0
+              }
+            }
+          }
+          entity["x"] = entity["x"] + entity["dx"] * speed * dt
+          entity["y"] = entity["y"] + entity["dy"] * speed * dt
+          wrap_(entity)
+        }
+        shiftForWalls_() {
+          var old = _walls
+          markWalls_()
+          var released = []
+          for (i in 0..._walls.count) {
+            if (old[i] && !_walls[i] && !_pellets[i]) released.add(i)
+          }
+          for (i in 0..._walls.count) {
+            if (!old[i] && _walls[i] && _pellets[i] && !released.isEmpty) {
+              var dest = released.removeAt(-1)
+              _pellets[i] = false
+              _pellets[dest] = true
+            }
+          }
+          var entities = [_player]
+          for (ghost in _ghosts) entities.add(ghost)
+          for (entity in entities) {
+            var index = cell_(entity["x"], entity["y"])
+            if (index >= 0 && index < _walls.count && _walls[index]) {
+              var spot = freeNear_((entity["x"] / _cell).floor, (entity["y"] / _cell).floor)
+              if (spot != null) {
+                entity["x"] = spot[0] * _cell + _cell / 2
+                entity["y"] = spot[1] * _cell + _cell / 2
+                entity["dx"] = 0
+                entity["dy"] = 0
+                entity["decided"] = -1
+              }
+            }
+          }
+        }
+        step(dt as Num) {
+          if (_cols < 1 || _rows < 1) return
+          shiftForWalls_()
+          if (_phase != "playing" || _paused) return
+          move_(_player, 180, dt, false)
+          var index = cell_(_player["x"], _player["y"])
+          if (index >= 0 && index < _pellets.count && _pellets[index]) {
+            _pellets[index] = false
+            _score = _score + 1
+            _remaining = _remaining - 1
+            if (_remaining == 0) {
+              _phase = "won"
+              return
+            }
+          }
+          for (ghost in _ghosts) {
+            move_(ghost, 150, dt, true)
+            var dx = ghost["x"] - _player["x"]
+            var dy = ghost["y"] - _player["y"]
+            if (dx * dx + dy * dy < 24 * 24) {
+              _phase = "gameover"
+              return
+            }
+          }
+        }
+        paint(p as Painter) {
+          if (_desktop) { p.clear() } else { p.clear(Color.window) }
+          var pellet = Paint.new().color(Color.adaptive("#325faf", "#6eb4f5")).alpha(0.4)
+          var yellow = Paint.new().color(Color.hex("#ffdc3c"))
+          var red = Paint.new().color(Color.adaptive("#c83c3c", "#ff6e6e"))
+          var ink = Paint.new().color(Color.adaptive("#283c78", "#c8e1ff"))
+          for (i in 0..._pellets.count) {
+            if (_pellets[i] && !_walls[i]) {
+              p.drawRect(i % _cols * _cell + 10, (i / _cols).floor * _cell + 10, 20, 20, pellet)
+            }
+          }
+          p.drawCircle(_player["x"], _player["y"], 12, yellow)
+          for (ghost in _ghosts) p.drawCircle(ghost["x"], ghost["y"], 12, red)
+          if (_desktop) {
+            p.drawRect(20, 20, 260, 36, Paint.new().color(Color.adaptive("#ffffff", "#142139")).alpha(0.9))
+            p.drawText("CHOMP · %(_score) / %(_total)", 32, 44, ink, Font.new("", 20))
+          }
+          if (_phase != "playing" || _paused) {
+            p.drawRect(0, 0, _width, _height, Paint.new().color(Color.adaptive("#ffffff", "#000000")).alpha(0.5))
+            var caption = _paused ? "PAUSED" : (_phase == "won" ? "CLEARED!" : "GAME OVER")
+            var font = Font.new("", 64)
+            p.drawText(caption, (_width - p.measureText(caption, font)) / 2, _height / 2, ink, font)
+            p.drawText("SPACE to continue · ESC to quit", _width / 2 - 150, _height / 2 + 40, ink, Font.new("", 20))
+          }
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Chomp
+
+      Gobble every pellet while dodging the ghosts — a Pac-Man-style chase.
+
+      ## How to play
+
+      Steer your chomper around the playfield eating pellets. Ghosts roam the same
+      space, and touching one ends the game. Clear all the pellets to win.
+
+      ## Controls
+
+      | Key                | Action                           |
+      | ------------------ | -------------------------------- |
+      | Arrow keys         | Move                             |
+      | `Space`            | Pause / resume                   |
+      | `Space` or `Enter` | Restart after a game over or win |
+      | `Esc`              | Quit                             |
+
+      ## Tips
+
+      - Keep moving — standing still lets the ghosts close in.
+      - Plan a route that sweeps up clusters of pellets without doubling back into a
+        ghost.

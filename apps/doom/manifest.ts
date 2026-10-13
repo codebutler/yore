@@ -6,7 +6,7 @@
 export const manifest = {
   label: "DOOM",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-gun",
   description: "DOOM (chocolate-doom WASM port).",
   keywords: ["doom", "fps", "shooter", "first person", "demons", "id software", "game"],

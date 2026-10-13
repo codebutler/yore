@@ -49,15 +49,14 @@ export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
-export * from "./card-table.ts";
 export * from "./pictures.ts";
+export * from "./mesh.ts";
 export * from "./vector.ts";
 export * from "./sheet.ts";
 export * from "./engines.ts";
 export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
@@ -75,7 +74,6 @@ export {
   type TextControlKeySample,
   type TextRange,
 } from "./internal/widgets/text-control.ts";
-export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export {

@@ -289,6 +289,7 @@ export const Widget = defineClass("Widget", {
     role: method(
       {
         role: t.enum([
+          "tooltip",
           "button",
           "checkbox",
           "dialog",
@@ -1176,9 +1177,6 @@ export const Widget = defineClass("Widget", {
         fluent: true,
       },
     ),
-    feltSurface: method({}, t.void, "Paints the widget's background as card-table felt.", {
-      fluent: true,
-    }),
     checkerboardSurface: method(
       {},
       t.void,

@@ -23,7 +23,7 @@ import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-sty
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
-import { mountBootCurtain } from "./boot-session.ts";
+import { mountBootCurtain, reportBootProgress } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 // Install base.css + icons.css into the document FIRST, before anything
@@ -64,19 +64,19 @@ try {
   // VFS is open. Opening IndexedDB is firmware, not "the running system": no
   // taskbar, desktop, network, or apps come up here. Everything the user sees as
   // the live system is brought up in startSession(), AFTER login.
+  reportBootProgress("Opening local files…", 0.15);
   await initVFS();
 
   // Fade-in: reveal content (and any boot/app windows) once fonts are ready.
   // Must run BEFORE login — boot modals (the Log On panel) mount with .fade-in
   // and only become visible once #content carries `fonts-loaded` (see
   // app-mount.js), so this gate has to be in place before runBootSession mounts
-  // the login window. The 500ms batch reveal then catches any fade-in windows.
+  // the login window. The font-ready gate releases both current and future windows.
   let bootRevealed!: () => void;
   const windowsRevealed = new Promise<void>((resolve) => (bootRevealed = resolve));
   installFontReadyReveal(() => {
-    void import("../sdk/system/windows/mount.ts")
-      .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
-      .finally(bootRevealed);
+    desktopUi.revealWindows();
+    bootRevealed();
   });
 
   // Gate the system on login: show the boot session (mobile warning + login),

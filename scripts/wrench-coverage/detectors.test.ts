@@ -3,7 +3,7 @@
 // generator or the runtime moved and docs/wrench/app-coverage.json needs a
 // look, which is the point. The FALSE/"not generated" cases deliberately use
 // synthetic names that can never become real, never a genuine widget/module
-// another phase is scheduled to generate (LcdDevice, CardTable, Sheet, …
+// another phase is scheduled to generate (CardTable, Sheet, …
 // were used here before #1306 generated one of them out from under this
 // file — see docs/wrench/app-coverage.json's gap list for what's still
 // open; this file must never assume any of it stays open).

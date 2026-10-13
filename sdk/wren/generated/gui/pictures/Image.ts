@@ -12,7 +12,7 @@ export const Image = defineClass("Image", {
   wire: "gui/pictures.Image",
   description:
     "A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.",
-  docs: '```wren\nimport "gui/pictures" for Image\nvar logo = Image.new().source("img/icons/yore/wrench.svg").lazy().pixelated()\nSystem.print(logo.fit) //> contain\n```',
+  docs: '```wren\nimport "gui/pictures" for Image\nvar logo = Image.new().source("img/icons/pixelarticons/brush.svg").lazy().pixelated()\nSystem.print(logo.fit) //> contain\n```',
   extends: Widget,
   constructors: {
     new: ctor(

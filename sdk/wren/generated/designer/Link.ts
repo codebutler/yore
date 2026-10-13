@@ -94,7 +94,7 @@ export const LinkDesign: DesignerControl = {
       kind: "font",
       setter: "font",
       reader: "getFont",
-      default: "default 14px",
+      default: "default 14px underline",
     },
     {
       key: "foreground",

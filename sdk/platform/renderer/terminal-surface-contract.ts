@@ -15,6 +15,8 @@ export interface TerminalConsoleState {
 export interface InteractiveTerminalState {
   /** Shell integration, scrollback search, and desktop protocol events. */
   readonly mode: "interactive";
+  /** Defaults to true; the designer holds the cursor steady. */
+  readonly cursorBlink?: boolean;
 }
 
 /** How a terminal draws: a console (`fontSize`, `cursorBlink`, `convertEol`,

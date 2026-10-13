@@ -38,7 +38,7 @@ async function ensureStartupFolder() {
   }
 }
 
-export async function runStartupItems() {
+export async function runStartupItems(onItem: (name: string) => void = () => {}) {
   // Skip Tip of the Day + welcome sticky (and anything else in Startup)
   // under automation. See boot-flags.ts / CLAUDE.md ?welcome=0.
   if (welcomeSuppressed()) return;
@@ -55,6 +55,7 @@ export async function runStartupItems() {
   items.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   for (const entry of items) {
     try {
+      onItem(entry.name || "startup item");
       await openEntry(entry);
     } catch (e) {
       console.error("[startup] failed to open", entry.path, e);

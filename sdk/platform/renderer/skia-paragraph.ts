@@ -33,6 +33,10 @@ export type ParagraphRangeFormat = TextRangeFormat & {
   /** The colour of the box that drew the underline or line-through, when it
    *  is not the run's own text colour (CSS propagates decorations). */
   readonly decorationColor?: ThemeColor;
+  /** An atomic object the host draws (a document's embedded art): the range
+   *  covers one U+FFFC laid out as a box of this size, `baseline` pixels from
+   *  its top to the line's baseline. */
+  readonly box?: { readonly width: number; readonly height: number; readonly baseline: number };
 };
 export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
   readonly format: ParagraphRangeFormat;
@@ -71,7 +75,7 @@ interface Piece {
   readonly text: string;
   readonly range: ParagraphRangeState | null;
   readonly format: ParagraphRangeFormat;
-  readonly kind: "text" | "icon" | "shift";
+  readonly kind: "text" | "icon" | "shift" | "box";
 }
 
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
@@ -91,13 +95,20 @@ function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve 
       text,
       range,
       format: range?.format ?? {},
-      kind: "text",
+      kind: range?.format.box ? "box" : "text",
     }));
   const out: Piece[] = [];
   let pendingSpace = false;
   let started = false;
   for (const { text, range } of raw) {
     const style = range?.format ?? {};
+    if (range?.format.box) {
+      if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
+      pendingSpace = false;
+      started = true;
+      out.push({ text: "\uFFFC", range, format: style, kind: "box" });
+      continue;
+    }
     if (range?.icon) {
       if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
       pendingSpace = false;
@@ -1241,6 +1252,16 @@ export class SkiaParagraphText {
       height: metrics.height,
       /** CSS min-content and max-content widths (a table sizes its columns
        * from them). */
+      /** The object boxes' rectangles, in text order. */
+      placeholders: () =>
+        current()
+          .getRectsForPlaceholders()
+          .map(({ rect }) => ({
+            left: rect[0],
+            top: rect[1],
+            width: rect[2] - rect[0],
+            height: rect[3] - rect[1],
+          })),
       intrinsic: () => ({
         min: current().getMinIntrinsicWidth(),
         max: current().getMaxIntrinsicWidth(),
@@ -1607,6 +1628,22 @@ export class SkiaParagraphText {
       const effective = this.#effective(piece, styled);
       const text = this.#rangeTextStyle(base, style, effective, paint);
       const size = text.fontSize ?? 16;
+      if (piece.kind === "box") {
+        const box = piece.format.box!;
+        if (
+          piece.text !== "\uFFFC" ||
+          ![box.width, box.height, box.baseline].every(Number.isFinite)
+        )
+          throw new Error("A paragraph box covers exactly one object character");
+        builder.addPlaceholder(
+          box.width,
+          box.height,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          box.baseline,
+        );
+        continue;
+      }
       if (piece.kind === "icon") {
         // Like `.px-icon`: a 1em square sitting 0.125em below the baseline.
         builder.addPlaceholder(
@@ -1682,7 +1719,8 @@ export class SkiaParagraphText {
     const rects = paragraph.getRectsForPlaceholders();
     boxes.forEach((piece, index) => {
       const placed = rects[index];
-      if (!placed) return;
+      // An object box is the host's to draw.
+      if (!placed || piece.kind === "box") return;
       const [l, t, r, b] = placed.rect;
       const effective = this.#effective(piece, styled);
       let tint: InputColor = effective.foreground ? paint.color(effective.foreground) : color;

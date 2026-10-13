@@ -177,6 +177,17 @@ export interface SkiaApi {
     bytesPerRow: number,
   ): SkiaImage | null;
   MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): SkiaImage | null;
+  /** An SVG document through Skia's SVG module, its text set in `fonts`.
+   *  The native binding has it; CanvasKit is built without the module. */
+  MakeSVG?(fonts: SkiaTypefaceFontProvider, bytes: Uint8Array): SkiaSvgDocument;
+  /** A family's primary face's ascent, descent and x-height at a size. */
+  fontMetrics?(
+    fonts: SkiaTypefaceFontProvider,
+    family: string,
+    size: number,
+    weight: number,
+    slant: SkiaEnum,
+  ): { readonly ascent: number; readonly descent: number; readonly xHeight: number };
 }
 
 export interface SkiaCanvas {
@@ -324,6 +335,14 @@ export interface SkiaGlyphInfo {
   readonly graphemeLayoutBounds: ArrayLike<number>;
   readonly dir: SkiaEnum;
   readonly isEllipsis: boolean;
+}
+export interface SkiaSvgDocument {
+  /** The root's authored width and height in pixels, or null. */
+  readonly width: number | null;
+  readonly height: number | null;
+  /** Draw it scaled into a box. */
+  render(canvas: SkiaCanvas, x: number, y: number, width: number, height: number): void;
+  delete(): void;
 }
 export interface SkiaParagraph {
   getClosestGlyphInfoAtCoordinate(x: number, y: number): SkiaGlyphInfo | null;

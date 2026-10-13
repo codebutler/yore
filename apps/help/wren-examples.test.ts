@@ -21,8 +21,8 @@
 // small in-memory desktop below (the VFS, dialogs, the clipboard, other
 // apps), typed against the generated descriptors so it cannot drift.
 
-import { describe, expect, test } from "bun:test";
-import "../../sdk/system/apps/internal/app-service-test-fixture.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { installAppRuntimeFixture } from "../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
@@ -34,6 +34,7 @@ import {
   type ServiceDesc,
 } from "../../sdk/wren/bindings/define.ts";
 import { GENERATED_BINDINGS } from "../../sdk/wren/generated/host.ts";
+installAppRuntimeFixture(beforeAll, afterAll);
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
@@ -154,16 +155,25 @@ function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
   return found.impl as ServiceBinding<D>["impl"];
 }
 
-let desktopUi = false;
+let releasePresenter: (() => void) | null = null;
+let releaseDesktopUi: (() => void) | null = null;
+let desktopUiHost: ReturnType<typeof recordingEnvironment> | null = null;
+
+afterAll(() => {
+  releasePresenter?.();
+  releaseDesktopUi?.();
+  desktopUiHost?.environment.dispose();
+});
 
 function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
-  setWindowPresenter({ present: () => {} });
+  releasePresenter?.();
+  releasePresenter = setWindowPresenter({ present: () => {} });
   // A floating surface an example opens (a listbox) mounts into a recording
   // UI environment: the one desktop environment, installed once.
-  if (!desktopUi) {
-    installDesktopEnvironment(recordingEnvironment().environment);
-    desktopUi = true;
+  if (!desktopUiHost) {
+    desktopUiHost = recordingEnvironment();
+    releaseDesktopUi = installDesktopEnvironment(desktopUiHost.environment);
   }
   const enc = new TextEncoder();
   // cat.png/dot.png are just a PNG signature and the start of a 16 × 16

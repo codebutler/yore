@@ -122,17 +122,17 @@ also produces is a fork bomb with extra steps.
 - `wrapUnknown()` — the boundary cast moved into the platform so a migrated
   driver never names a DOM type.
 - `El.style` camelCase normalization.
-- Migrated drivers across **fifteen apps**: chomp, walls, flick, wire, and —
+- Migrated drivers across **fourteen apps**: chomp, walls, wire, and —
   from the salvage pass — butler, calendar, hearts, chopper, pinball,
-  asteroids, invaders, snake, doom, egg, buzz, and machines' mock/minivmac
+  asteroids, invaders, snake, doom, buzz, and machines' mock/minivmac
   backends, each with its reviewer's fixes applied (asteroids' `isVisible`
   crash, invaders' seam typing, doom's dropped `contextmenu`/`preventScroll`,
-  egg's `className` semantics, snake's locally-reinvented `wrapUnknown`, and
+  snake's locally-reinvented `wrapUnknown`, and
   machines rewritten onto the *landed* canvas API — where the reviewer's dig
   also surfaced that the wasm engine host calls `getContext` on its canvas,
   so the transfer-based primitive would throw; minivmac keeps a plain
-  element at that seam). Flick's backend and wire's browse window left the
-  drivers ledger entirely (the only two of five "flip-only" survey claims
+  element at that seam). Wire's browse window left the
+  drivers ledger entirely (one of five "flip-only" survey claims
   that survived the real gate).
 - The full survey: 103 files classified, with primitive demand priced —
   canvas2d 27 (now shipped), keyboard-event-data 22, selection-range 8,

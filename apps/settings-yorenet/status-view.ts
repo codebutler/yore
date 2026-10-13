@@ -9,6 +9,7 @@ import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Button,
+  Checkbox,
   Badge,
   Icon,
   Input,
@@ -29,6 +30,8 @@ import {
   ensureOnline,
   disconnect,
   getRelayCount,
+  getAutoConnect,
+  setAutoConnect,
 } from "../../sdk/system/yorenet.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
@@ -156,6 +159,7 @@ export function buildStatusView(): StatusViewHandle {
   }
 
   async function refresh(): Promise<void> {
+    autoConnect.checked(getAutoConnect());
     try {
       const id = await loadIdentity();
       npub.set(id.npub);
@@ -222,6 +226,15 @@ export function buildStatusView(): StatusViewHandle {
     )
     .child(new Spacer())
     .child(connectBtn);
+
+  const autoConnect = new Checkbox("Automatically connect to YoreNet on boot")
+    .checked(getAutoConnect())
+    .onChange(setAutoConnect);
+
+  const startupPanel = new Frame("Startup")
+    .gap(6)
+    .child(autoConnect)
+    .child(hint("Applies on the next boot. Apps can still connect when needed."));
 
   // ── computer name (folded in from the retired Sharing app) ──
   // hostInput + saveHostname are declared above, near refresh().
@@ -340,6 +353,7 @@ export function buildStatusView(): StatusViewHandle {
         .scrollY()
         .padX(12)
         .padY(10)
+        .child(startupPanel)
         .child(namePanel)
         .child(identityPanel),
     );

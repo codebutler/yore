@@ -1,6 +1,11 @@
 import type { PainterCommand } from "../drawing/recording-surface.ts";
+import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
-import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
+import type {
+  PrepareRichEditingHost,
+  RichEditingHost,
+  RichEditingTrace,
+} from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
@@ -67,17 +72,6 @@ import type {
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
-import type {
-  SheetAction,
-  SheetCellCommit,
-  SheetClear,
-  SheetFill,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetResize,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
 import type {
   SlideObjectViewState,
   SlidePaintLayerState,
@@ -206,23 +200,6 @@ export type {
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
-export type {
   SlideObjectViewState,
   SlidePaintLayerState,
   SlidePaintLayerChange,
@@ -344,14 +321,12 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "glyph"
   | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
   | "badge"
   | "fieldset"
-  | "form"
   | "button"
   | "text-field"
   | "text-area"
@@ -372,7 +347,6 @@ export type WidgetKind =
   | "table-cell"
   | "menu"
   | "dialog"
-  | "sheet"
   | "slide-object"
   | "slide-paint-layer"
   | "slide"
@@ -815,6 +789,7 @@ export interface PaintRefinementState {
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
+  readonly borderTop?: BorderState;
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
@@ -902,6 +877,9 @@ export type PaintRecipe =
   | "tabs-connected"
   | "tab-connected"
   | "tab-panel"
+  | "tabs-connected-bottom"
+  | "tab-connected-bottom"
+  | "tab-panel-bottom"
   | "taskbar-start"
   | "status-bar"
   | "throbber"
@@ -910,21 +888,9 @@ export type PaintRecipe =
   | "paper-window"
   | "ruled-note"
   | "empty-state"
-  | "card-table-scene"
-  | "card-table-felt"
-  | "card-pile"
-  | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
-  | "desktop-icon"
-  | "playing-card"
-  | "playing-card-back"
-  | "card-status"
-  | "lcd-device-shell"
-  | "lcd-bezel"
-  | "lcd-glow"
-  | "lcd-button"
-  | "lcd-brand";
+  | "desktop-icon";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -961,7 +927,7 @@ export interface PaintState {
    *  current accent — whatever mode the desktop is in (a designer's
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
-  readonly texture?: "felt" | "checkerboard";
+  readonly texture?: "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;
@@ -1097,7 +1063,8 @@ export interface ContentState {
   readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
-  readonly externalHref?: string;
+  /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
+  readonly linkHref?: string;
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
@@ -1124,7 +1091,6 @@ export interface ContentState {
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
-  readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
@@ -1250,6 +1216,7 @@ export interface ControlState {
 
 export interface SemanticsState {
   readonly role?:
+    | "tooltip"
     | "button"
     | "checkbox"
     | "dialog"
@@ -1323,7 +1290,6 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
-  readonly submit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
@@ -1392,20 +1358,12 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4OpenFile?: boolean;
-  readonly flashOpenFile?: boolean;
+  readonly wasm4State?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly sheetSelectionChange?: boolean;
-  readonly sheetCellCommit?: boolean;
-  readonly sheetResize?: boolean;
-  readonly sheetImageAction?: boolean;
-  readonly sheetClear?: boolean;
-  readonly sheetFill?: boolean;
-  readonly sheetHistory?: boolean;
   readonly slideTextEdit?: boolean;
   readonly slidePaintLayerChange?: boolean;
   readonly slidePlayLink?: boolean;
@@ -1522,6 +1480,8 @@ export type RenderCommand =
       readonly smooth?: boolean;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  /** Read a scroller's offsets and extents (for the shared scroll policy). */
+  | { readonly type: "scroll-metrics"; readonly id: WidgetId }
   | {
       readonly type: "print";
       readonly id: WidgetId;
@@ -1612,11 +1572,6 @@ export type RenderCommand =
       readonly action: CanvasSurfaceAction;
     }
   | {
-      readonly type: "sheet";
-      readonly id: WidgetId;
-      readonly action: SheetAction;
-    }
-  | {
       readonly type: "slide";
       readonly id: WidgetId;
       readonly action: SlideAction;
@@ -1627,10 +1582,33 @@ export type RenderCommand =
       readonly action: VectorCanvasAction;
     };
 
+/** A widget's realized overflow and, when it scrolls, its offsets and
+ *  extents in pixels. */
+export interface ScrollMetrics {
+  /** The overflow it is realized with across: recipe defaults applied, and a
+   *  visible axis computed to auto when the other axis scrolls or clips. */
+  readonly overflowX: "visible" | "hidden" | "auto" | "scroll";
+  /** The same, down. */
+  readonly overflowY: "visible" | "hidden" | "auto" | "scroll";
+  /** How far it is scrolled across. */
+  readonly scrollLeft: number;
+  /** How far it is scrolled down. */
+  readonly scrollTop: number;
+  /** The width of what shows (inside borders and scrollbars). */
+  readonly clientWidth: number;
+  /** The height of what shows (inside borders and scrollbars). */
+  readonly clientHeight: number;
+  /** The width of everything it scrolls. */
+  readonly scrollWidth: number;
+  /** The height of everything it scrolls. */
+  readonly scrollHeight: number;
+}
+
 export type RenderResult =
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }
+  | { readonly type: "scroll-metrics"; readonly metrics: ScrollMetrics }
   | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | {
@@ -1722,7 +1700,6 @@ export type WidgetEvent =
       readonly value: string;
       readonly checked: boolean | null;
     }
-  | { readonly type: "submit"; readonly id: WidgetId }
   | {
       /** The kind of event. */
       readonly type: "key";
@@ -2060,8 +2037,7 @@ export type WidgetEvent =
         readonly message: string;
       } | null;
     }
-  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
-  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
   | {
       readonly type: "flash-status";
       readonly id: WidgetId;
@@ -2088,41 +2064,6 @@ export type WidgetEvent =
        *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
-    }
-  | {
-      readonly type: "sheet-selection-change";
-      readonly id: WidgetId;
-      readonly change: SheetSelectionChange;
-    }
-  | {
-      readonly type: "sheet-cell-commit";
-      readonly id: WidgetId;
-      readonly commit: SheetCellCommit;
-    }
-  | {
-      readonly type: "sheet-resize";
-      readonly id: WidgetId;
-      readonly resize: SheetResize;
-    }
-  | {
-      readonly type: "sheet-image-action";
-      readonly id: WidgetId;
-      readonly action: SheetImageAction;
-    }
-  | {
-      readonly type: "sheet-clear";
-      readonly id: WidgetId;
-      readonly clear: SheetClear;
-    }
-  | {
-      readonly type: "sheet-fill";
-      readonly id: WidgetId;
-      readonly fill: SheetFill;
-    }
-  | {
-      readonly type: "sheet-history";
-      readonly id: WidgetId;
-      readonly action: SheetHistoryAction;
     }
   | {
       readonly type: "slide-text-edit";
@@ -2346,6 +2287,19 @@ export interface RendererInputConfig {
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
   readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
+   *  control out of view. `"shared"` runs the toolkit's scroll policy
+   *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`
+   *  and issues `scroll-to` / `scroll-into-view`. `"native-peer"` lets the
+   *  platform do it: a browser's own wheel scrolling keeps trackpad momentum,
+   *  gesture latching and smooth animation, its keyboard scrolling follows
+   *  the last pressed node, and `focus()` reveals unless `preventScroll` —
+   *  with the same line, page and edge steps the shared policy uses. */
+  readonly scrollExecutor: {
+    readonly wheel: "shared" | "native-peer";
+    readonly key: "shared" | "native-peer";
+    readonly reveal: "shared" | "native-peer";
+  };
 }
 
 export interface FocusObservation {
@@ -2400,9 +2354,25 @@ export interface HeldKeyOperationReceipt {
   readonly operation: number;
 }
 
+/** Hover over a renderer-owned subcontrol (for example an editor's format bar).
+ * The renderer reports geometry; shared UI owns all tooltip behavior. */
+export interface TooltipHoverObservation {
+  readonly id: WidgetId;
+  readonly hint: {
+    readonly text: string;
+    readonly bounds: Rect;
+    readonly pointerType: "mouse" | "pen" | "touch" | "unknown";
+  } | null;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  tooltip(observation: TooltipHoverObservation): void;
   /** Attach one projection to the mounted shared rich-text owner. */
-  attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
+  attachRichEditing?(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Prepare visual navigation in that same mounted owner before ordered dispatch. */
@@ -2428,6 +2398,15 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** A wheel turn its target's handlers left alone (renderers whose
+   *  `scrollExecutor.wheel` is shared). The host reports the deltas and, for
+   *  line units, its own line step; the shared policy picks the scrollers and
+   *  scrolls them. True when anything moved. */
+  wheel(sample: WheelScrollReport): boolean;
+  /** The deepest widget a primary pointer press landed on. Keyboard scrolling
+   *  starts there when the press came after the last focus change, as a
+   *  browser scrolls from the node last pressed. */
+  observePointerPress(id: WidgetId): void;
   /** @internal Pure snapshot of the mounted coordinator's live ownership. */
   heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
@@ -2435,6 +2414,16 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
     id: WidgetId,
     route: "pointer" | "keyboard" | "programmatic" | "native-observation",
   ): number;
+}
+
+export interface WheelScrollReport {
+  readonly id: WidgetId;
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly unit: "pixel" | "line" | "page";
+  /** Pixels per line on this host; required for line units. */
+  readonly lineStep?: number;
+  readonly modifiers: EventModifiers;
 }
 
 export type WidgetEventSink = (event: WidgetEvent) => WidgetEventResponse;

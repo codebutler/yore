@@ -3,6 +3,7 @@ import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
 import type { DrawingPicture } from "../drawing/thread.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
+import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
@@ -3051,7 +3052,7 @@ export class SkiaWidgetRenderer
     const now = performance.now();
     const last = tree.lastRelease;
     tree.lastRelease = { time: now, x, y };
-    if (!last || now - last.time > 500 || Math.hypot(x - last.x, y - last.y) > 4) return;
+    if (!continuesClickSequence(last, { x, y, time: now })) return;
     tree.lastRelease = null;
     const path = this.#targetWidgets(tree, this.#hit(tree, x, y));
     const owner = path.find((id) => tree.scene.get(id).state.interactions.word);
@@ -3262,9 +3263,7 @@ export class SkiaWidgetRenderer
       prior &&
       prior.id === id &&
       prior.pointerId === pointerId &&
-      now >= prior.time &&
-      now - prior.time <= 500 &&
-      Math.hypot(x - prior.x, y - prior.y) <= 4
+      continuesClickSequence(prior, { x, y, time: now })
         ? prior.count + 1
         : 1;
     tree.lastPress = pointerId === undefined ? null : { id, pointerId, x, y, time: now, count };
@@ -4597,7 +4596,7 @@ export class SkiaWidgetRenderer
       lastPress &&
       (sample.type === "cancel" ||
         sample.streamCapture === "lost" ||
-        Math.hypot(sample.x - lastPress.x, sample.y - lastPress.y) > 4 ||
+        !withinClickSlop(lastPress, sample) ||
         (sample.type === "down" && (sample.button ?? 0) !== 0))
     )
       tree.lastPress = null;

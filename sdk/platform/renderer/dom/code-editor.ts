@@ -9,7 +9,7 @@ import { EditorViewportLines } from "../editor-viewport-lines.ts";
 import { editorSelectionRects } from "../editor-selection-rects.ts";
 import { EditorDragScroll } from "../editor-drag-scroll.ts";
 import { CaretBlink } from "../caret-blink.ts";
-import { EditorClicks } from "../editor-clicks.ts";
+import { EditorClicks } from "../click-sequence.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 // DOM projection of the shared mounted editing session. No view-engine
 // transaction store, browser undo stack, or separate collaboration binding.

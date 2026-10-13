@@ -1,0 +1,27 @@
+sdk/wren/runtime/testing/runner.ts
+  s_9c8ed149345100::t_7dc05279e6c32c 251-252
+sdk/wren/stdlib/testie/testie.wren
+  s_9c8ed149345100::t_888e4fffdd5273 182-185
+sdk/wren/stdlib/testie/testie.test.ts
+  s_9c8ed149345100::t_e0d40c0727f05c 61,115
+  s_9c8ed149345100::t_888e4fffdd5273 40,87-91,203,206-210,224-225
+sdk/wren/runtime/testing/runner.test.ts
+  s_9c8ed149345100::t_a4cf2a620ce79b 124,148-153,156-165
+  s_9c8ed149345100::t_3660051cddee0c 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "440c36d6b9c0f390b2027b61e1b7c5067eaec5ae",
+  "prompts": {},
+  "sessions": {
+    "s_9c8ed149345100": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28bd92d2-3ddc-4e18-99c2-c7d8b7f7d58d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

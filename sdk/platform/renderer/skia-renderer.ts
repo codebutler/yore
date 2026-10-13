@@ -592,6 +592,13 @@ export class SkiaTree {
           this.events({ type: "code-editor-hover-position", id, offset });
       }
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
+      if (this.target.editingHost) {
+        const host = this.target.editingHost;
+        surface.clipboard = {
+          read: () => host.readClipboard(),
+          write: (text) => host.writeClipboard(text),
+        };
+      }
       this.editors.set(id, surface);
     }
     return surface;
@@ -1527,7 +1534,7 @@ export class SkiaWidgetRenderer
         radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     };
   }
@@ -5546,31 +5553,8 @@ export class SkiaWidgetRenderer
     if (tree.isEditor(id) && sample.kind === "down") {
       const editor = tree.editor(id);
       if (sample.composing || editor.composing) return { handled: false, nativeDefault: "allow" };
-      const key = sample.key.toLowerCase();
-      if (
-        editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
-        ["c", "x", "v"].includes(key)
-      ) {
-        const host = tree.target.editingHost;
-        if (!host) throw new Error("Editing clipboard requires a host clipboard service");
-        editor.dispatchInput(() => {
-          if (key !== "c" && editor.readOnly) return;
-          if (key === "v") {
-            const text = host.readClipboard();
-            if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
-          } else {
-            const copied = editor.apply({ type: "copy" }).result;
-            if (
-              copied?.type === "string" &&
-              copied.value &&
-              host.writeClipboard(copied.value) &&
-              key === "x"
-            )
-              editor.apply({ type: "cut" });
-          }
-        });
-        return { handled: true, nativeDefault: "suppress" };
-      }
+      // Clipboard chords are the editing session's like every other key; the
+      // editor carries them out with the host clipboard.
       const handled = editor.key(sample.key, {
         shift: sample.shift,
         alt: sample.alt,
@@ -5579,22 +5563,7 @@ export class SkiaWidgetRenderer
       }).handled;
       return { handled, nativeDefault: handled ? "suppress" : "allow" };
     }
-    const handled = this.#legacyKeyDefault(tree, {
-      kind: sample.kind,
-      key: sample.key,
-      code: sample.code,
-      keyCode: sample.keyCode,
-      location: sample.location,
-      repeat: sample.repeat,
-      composing: sample.composing,
-      modifiers: {
-        shift: sample.shift,
-        alt: sample.alt,
-        ctrl: sample.ctrl,
-        meta: sample.meta,
-      },
-    });
-    return { handled, nativeDefault: handled ? "suppress" : "allow" };
+    return { handled: false, nativeDefault: "allow" };
   }
 
   projectButtonPressed(tree: SkiaTree, id: WidgetId, pressed: boolean): void {
@@ -6050,27 +6019,6 @@ export class SkiaWidgetRenderer
       tree.hover = null;
       tree.hoverPointerId = null;
     }
-  }
-
-  #legacyKeyDefault(tree: SkiaTree, sample: SkiaKeySample): boolean {
-    const { key, modifiers: keys } = sample;
-    if (tree.stopped) throw new Error("Skia tree is unmounted");
-    if (!tree.visible || !tree.active) {
-      this.#setKeyPressed(tree, null);
-      return false;
-    }
-    this.#reconcileInput(tree);
-    const armed = tree.keyPressed;
-    if (sample.kind === "up" && key === " ") this.#setKeyPressed(tree, null);
-    if (sample.composing) return false;
-    if (sample.kind === "up") {
-      if (key === " " && armed !== null && tree.focus === armed && this.#eligible(tree, armed)) {
-        this.#press(tree, armed, 0, 0, keys);
-        return true;
-      }
-      return false;
-    }
-    return false;
   }
 
   whenReady(tree: SkiaTree, id: WidgetId): Promise<void> {

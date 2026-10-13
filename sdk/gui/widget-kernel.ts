@@ -2242,8 +2242,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         !this.renderer.projectButtonPressed
       )
         throw new Error("Shared Button execution requires projectButtonPressed");
-      if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
-        throw new Error("Renderer key defaults require keyDefault");
+      if (inputConfig.editingExecutor === "shared" && !this.renderer.keyDefault)
+        throw new Error("Shared editing execution requires keyDefault");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -5259,7 +5259,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     },
   ) {}

@@ -5034,7 +5034,7 @@ export class DomWidgetRenderer
         },
       },
       sliderExecutor: { pointer: "native-peer", key: "native-peer" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
       tabExecutor: "shared",
     };

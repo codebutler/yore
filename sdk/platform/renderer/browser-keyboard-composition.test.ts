@@ -95,7 +95,7 @@ const semanticInputConfig: RendererInputConfig = {
     radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
   },
   sliderExecutor: { pointer: "shared", key: "shared" },
-  legacyKeyDefault: "renderer",
+  editingExecutor: "shared",
   scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
 };
 

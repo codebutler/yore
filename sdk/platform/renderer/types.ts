@@ -2306,7 +2306,14 @@ export interface RendererInputConfig {
   };
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
-  readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who executes a focused text control's editing keys — clipboard chords
+   *  included. `"shared"` runs the toolkit's editing session
+   *  (`sdk/gui/internal/text-editing.ts`), reached through the renderer's
+   *  `keyDefault`, which hands the key to its projection of that session.
+   *  `"native-peer"` leaves text fields to the platform's own controls and
+   *  their clipboard events; what that delegation must match is
+   *  `TEXT_FIELD_DELEGATION` (`sdk/gui/internal/text-field-delegation.ts`). */
+  readonly editingExecutor: "shared" | "native-peer";
   /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
    *  control out of view. `"shared"` runs the toolkit's scroll policy
    *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`

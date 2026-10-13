@@ -12,6 +12,7 @@ import {
 import { skiaDesktopBackgroundAt, type SkiaKeyDelivery } from "../skia-desktop-queries.ts";
 import { UiKeyboard } from "../../ui-keyboard.ts";
 import { isApplePlatform } from "../../system-info.ts";
+import { editorClipboardChord, type EditorKeyboardPlatform } from "../editor-key.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
@@ -181,10 +182,11 @@ export async function createBrowserSkiaDesktop(
         if (active === canvas || active === document.body) field.focus({ preventScroll: true });
       } else if (active === field) canvas.focus({ preventScroll: true });
     };
+    const keyboardPlatform: EditorKeyboardPlatform = isApplePlatform() ? "mac" : "other";
     const host: SkiaDesktopEnvironment = await createSkiaDesktopEnvironment({
       kit,
       editingHost: {
-        keyboardPlatform: isApplePlatform() ? "mac" : "other",
+        keyboardPlatform,
         // The browser clipboard is asynchronous and the editor asks for it
         // synchronously, so the clipboard chords are left to the browser:
         // its `paste` event lands in the text field as typed text, and its
@@ -419,15 +421,12 @@ export async function createBrowserSkiaDesktop(
           modifiers: modifiers(event),
         };
         const chord =
-          editing &&
-          sample.kind === "down" &&
-          (isApplePlatform() ? event.metaKey : event.ctrlKey) &&
-          !event.altKey
-            ? event.key.toLowerCase()
-            : "";
+          editing && sample.kind === "down"
+            ? editorClipboardChord(event.key, sample.modifiers, keyboardPlatform)
+            : null;
         // Left to the browser, which follows with its own clipboard event.
-        const native = chord === "v" || chord === "c" || chord === "x";
-        if (chord === "c" || chord === "x") {
+        const native = chord !== null;
+        if (chord === "copy" || chord === "cut") {
           // The browser fires copy/cut only over a selection; give the field one.
           field.value = "\u200b";
           field.select();

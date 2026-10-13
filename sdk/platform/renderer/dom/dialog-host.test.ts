@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { domInputOwner } from "./input-owner.ts";
+import type { WindowHandle } from "./window.ts";
 import { createModalHost, hostModal } from "./dialog-host.ts";
 
 class FakeClassList {
@@ -106,12 +108,16 @@ function withModalDom(
   }
 }
 
+const nativeFrame = new FakeElement();
+const frame = { _platformElement: () => nativeFrame } as unknown as WindowHandle;
+
 test("hostModal blocks the page, reports a backdrop press, and gives everything back on close", () => {
   withModalDom(({ body, prior, cancelledFrames, closeTimers }) => {
     const capability = createModalHost();
     const host = body.children.at(-1)!;
     let dismissals = 0;
-    const backdrop = hostModal(capability, { onDismiss: () => dismissals++ });
+    const backdrop = hostModal(frame, capability, { onDismiss: () => dismissals++ });
+    expect(domInputOwner(host as unknown as Element)).toBe(nativeFrame);
     expect(prior.inert).toBe(true);
     expect(host.inert).toBe(false);
     backdrop.place({ left: 0, top: 0, width: 800, height: 600, zIndex: 801 });
@@ -120,6 +126,7 @@ test("hostModal blocks the page, reports a backdrop press, and gives everything 
     expect(dismissals).toBe(1);
 
     backdrop.close();
+    expect(domInputOwner(host as unknown as Element)).toBe(host);
     expect(prior.inert).toBe(false);
     // Focus is the shared policy's to restore, not the backdrop's.
     expect(prior.focusCount).toBe(0);
@@ -137,7 +144,7 @@ test("hostModal disposal removes the host at once", () => {
   withModalDom(({ body, prior }) => {
     const capability = createModalHost();
     const host = body.children.at(-1)!;
-    const backdrop = hostModal(capability, {});
+    const backdrop = hostModal(frame, capability, {});
     backdrop.dispose();
     expect(prior.inert).toBe(false);
     expect(host.removed).toBe(true);

@@ -4691,6 +4691,7 @@ export class SkiaWidgetRenderer
     if (
       sample.type === "down" &&
       sample.button === 2 &&
+      !sample.suppressContextMenu &&
       richHit !== undefined &&
       !targetWidgets.some((candidate) => tree.isEditor(candidate)) &&
       this.#eligible(tree, richHit)
@@ -5069,6 +5070,7 @@ export class SkiaWidgetRenderer
     if (
       sample.type === "down" &&
       sample.button === 2 &&
+      !sample.suppressContextMenu &&
       (sample.pointerType === "mouse" || sample.pointerType === "pen") &&
       this.#current(tree) &&
       tree.pointerPresentation === observation &&

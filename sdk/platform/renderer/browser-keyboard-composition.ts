@@ -1,3 +1,5 @@
+import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-routing.ts";
+import type { KeyDispatchResult, KeyInput } from "../keyboard.ts";
 import { keySequenceKey } from "../keyboard.ts";
 import type { KeyInputContext, KeyboardRegistrationPort } from "../keyboard.ts";
 import { keySampleWithContextFrom } from "../input.ts";
@@ -47,6 +49,41 @@ export class BrowserKeyboardComposition {
     // on Window. Only loss of this composition's actual host is a session loss.
     if (event.target === this.#source) this.#cancelHostSession();
   };
+  #routeDesktop: ((sample: DesktopKeySample) => KeyDispatchResult | null) | null = null;
+  #delivery: (() => KeyDispatchResult) | null = null;
+  readonly ingress: DesktopKeyboardIngress = {
+    captureCancellation: () => this.#keyboard.captureCancellation(),
+    dispatch: () => {
+      if (!this.#delivery) throw new Error("No browser key is being delivered");
+      return this.#delivery();
+    },
+  };
+
+  routeDesktop(route: (sample: DesktopKeySample) => KeyDispatchResult | null): () => void {
+    if (this.#routeDesktop) throw new Error("Browser desktop router is already attached");
+    this.#routeDesktop = route;
+    return () => {
+      if (this.#routeDesktop === route) this.#routeDesktop = null;
+    };
+  }
+
+  #dispatch(input: KeyInput, initial?: Parameters<UiKeyboard["dispatch"]>[1]): void {
+    if (!this.#routeDesktop) {
+      this.#keyboard.dispatch(input, initial);
+      return;
+    }
+    const previous = this.#delivery;
+    this.#delivery = () => this.#keyboard.dispatch(input, initial);
+    try {
+      this.#routeDesktop({
+        ...input,
+        modifiers: { shift: input.shift, alt: input.alt, ctrl: input.ctrl, meta: input.meta },
+      });
+    } finally {
+      this.#delivery = previous;
+    }
+  }
+
   #desktop: BindingRecord | null = null;
   #disposed = false;
 
@@ -188,7 +225,7 @@ export class BrowserKeyboardComposition {
         if (this.#initialCalls.get(key) !== operation) return;
         if (!this.#recordCurrent(desktop)) return;
         if (local && !this.#recordCurrent(local)) return;
-        this.#keyboard.dispatch(keySampleWithContextFrom(event, kind, context), {
+        this.#dispatch(keySampleWithContextFrom(event, kind, context), {
           lanes: local ? [local.lane, desktop.lane] : [desktop.lane],
         });
       } finally {
@@ -198,7 +235,7 @@ export class BrowserKeyboardComposition {
     }
     // The exact sequence already owns its lanes and initial context. This path
     // deliberately does not inspect composedPath or a current focus provider.
-    this.#keyboard.dispatch(keySampleWithContextFrom(event, kind, EMPTY_CONTEXT));
+    this.#dispatch(keySampleWithContextFrom(event, kind, EMPTY_CONTEXT));
   }
 
   #cancelHostSession(): void {

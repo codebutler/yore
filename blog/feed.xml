@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T21:39:16Z</updated>
+  <updated>2026-10-13T14:45:23Z</updated>
+  <entry>
+    <title>Two Ways to Open a Dialog</title>
+    <id>2026-10-13-one-modal-path</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-one-modal-path.md"/>
+    <published>2026-10-13T14:45:23Z</published>
+    <updated>2026-10-13T14:45:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer-boundary"/>
+    <category term="windows"/>
+    <category term="dialogs"/>
+    <category term="skia"/>
+    <category term="refactor"/>
+    <summary>Modals and sheets had two presentation paths: a shared one the Skia renderer used and a DOM one that quietly did more. Collapsing them into one policy gave Skia Escape and focus restore, and gave the browser focus restore it never really had.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1654" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_531f50fc-331e-4920-8587-0d71ba146895" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-one-modal-path.md"/>
+  </entry>
   <entry>
     <title>When the form had no app</title>
     <id>2026-10-12-when-the-form-had-no-app</id>

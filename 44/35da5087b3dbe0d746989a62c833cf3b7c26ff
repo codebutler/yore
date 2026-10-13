@@ -1,0 +1,145 @@
+test-fixtures/wrench/legacy-samples/notes.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/dinner-review.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/analog-clock.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/tasks-form.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/contacts-library.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/drag-and-drop.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/walls.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/star-rating.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/invaders.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/hello-terminal.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/oscilloscope.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/hearts.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/signature.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/serpent.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/chomp.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/shelf.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/project-store.ts
+  s_9c8ed149345100::t_d82a42c59f3945 418-419
+test-fixtures/wrench/legacy-samples/sketchbook.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/clock/clock.wap
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/tetris.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/desk-setup.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/telnet/telnet.wap
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/life.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/hello.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/address-book.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/tic-tac-toe.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/front-porch.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+sdk/wren/runtime/project-model.ts
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1453-1454,1476-1480,1488,1490-1494,1520-1523,1564,1623-1631,1669,1675
+  s_9c8ed149345100::t_a3c6800ef77cad 808
+  s_9c8ed149345100::t_698f5f729afced 6,25-29,94,621-623,641,713,757,962,1201-1266,1404-1405
+  s_9c8ed149345100::t_d028ed0aea8deb 1406
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/bill-splitter.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/arkanoid.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/phone-book.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/solitaire.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/card-table-library.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/calc/calc.wap
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/collab-model.ts
+  s_9c8ed149345100::t_d82a42c59f3945 653-654
+apps/wrench/index.ts
+  s_9c8ed149345100::t_1f27aabd3ffa8c 122,1380-1381
+test-fixtures/wrench/legacy-samples/contacts-library.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/asteroids.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/20q.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/warp.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+sdk/wren/runtime/project-model.test.ts
+  s_9c8ed149345100::t_890aecc7d174eb 19-23,658-713
+  s_9c8ed149345100::t_f081db372f9b45 714
+test-fixtures/wrench/rolodex.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/pinball.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/tasks-code.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/review-controls.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/mines.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/teapot.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/bouncing-shapes.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+apps/wrench/samples/reversi.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/todo-code.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/todo-form.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+test-fixtures/wrench/legacy-samples/ledger.wrench
+  s_9c8ed149345100::t_4d2d673ab4d2eb 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4435da5087b3dbe0d746989a62c833cf3b7c26ff",
+  "prompts": {},
+  "sessions": {
+    "s_9c8ed149345100": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28bd92d2-3ddc-4e18-99c2-c7d8b7f7d58d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

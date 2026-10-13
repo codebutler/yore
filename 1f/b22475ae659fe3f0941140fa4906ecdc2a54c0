@@ -1,0 +1,24 @@
+sdk/platform/renderer/skia-painter.ts
+  s_a0a50e54287eb5::t_2b58469dbf6582 1111
+  s_a0a50e54287eb5::t_27ab7889dfe76c 1106-1110,1113-1122
+sdk/platform/renderer/skia-editor.ts
+  s_a0a50e54287eb5::t_2b58469dbf6582 195-196,1365-1378
+  s_a0a50e54287eb5::t_27ab7889dfe76c 543-550,932-933,955-957,1292,1294-1295,1304-1307,1329-1332,1390-1393,1752-1755
+  s_a0a50e54287eb5::t_5da6fd8830507c 190-194,197,359-360,556,565,647-648,697,705-706,831,991-992,998-999,1167-1168,1187,1311,1323,1347-1348,1757
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1fb22475ae659fe3f0941140fa4906ecdc2a54c0",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

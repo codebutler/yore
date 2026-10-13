@@ -166,19 +166,59 @@ Testie.test("T", {"reporter": TapReporter}) {|it|
   });
 
   test("a test that computes forever is ended by the suite's timeout and fails; the next test runs", async () => {
-    const { results } = await run(`import "wren-testie/testie" for Testie
+    let vms = 0;
+    const { results } = await run(
+      `import "wren-testie/testie" for Testie
 Testie.test("Slow", {"timeout": 300}) {|it|
   it.test("spin") {
     while (true) {}
   }
   it.test("after") {}
 }
-`);
+`,
+      { onVM: () => void vms++ },
+    );
     expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
     expect(results[0]!.failure?.message).toBe("Timed out after 300 ms");
-    // The ended VM stays usable: the later test is not slowed by the first.
-    expect(results[1]!.ms).toBeLessThan(300);
-  }, 10000);
+    // The ended VM stays usable: the later test runs in it, not in a new one.
+    expect(vms).toBe(1);
+  }, 15000);
+
+  test("a main-thread stall past both deadlines still lets End land; the file's later tests run", async () => {
+    // The host call returns at once, then blocks the page for longer than
+    // the suite's timeout and the backstop's grace together, while the test
+    // computes: the watchdog's timer and the backstop are both due when the
+    // page wakes. The backstop must wait for the End, not dispose the VM.
+    let vms = 0;
+    const { results } = await run(
+      `import "wren-testie/testie" for Testie
+Testie.test("Stall", {"timeout": 300}) {|it|
+  it.test("spin") {
+    Host.call("stall", "")
+    while (true) {}
+  }
+  it.test("after") {}
+}
+`,
+      {
+        onVM: () => void vms++,
+        methods: {
+          stall: () => {
+            setTimeout(() => {
+              const until = performance.now() + 2500;
+              while (performance.now() < until) {}
+            }, 0);
+            return null;
+          },
+        },
+      },
+    );
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["spin", "fail", "Timed out after 300 ms"],
+      ["after", "pass", undefined],
+    ]);
+    expect(vms).toBe(1);
+  }, 20000);
 
   test("a timed-out file is followed by the next file in a fresh VM", async () => {
     const results: TestResult[] = [];
@@ -230,6 +270,31 @@ while (true) {}
     ]);
     expect(problems.map((p) => p.message)).toEqual(["Timed out after 300 ms"]);
   }, 10000);
+
+  test("a project whose top level computes forever, or never comes back, fails the file with a project message", async () => {
+    const { project, id } = addModule(blankProject());
+    for (const [code, extra] of [
+      ["while (true) {}\n", {}],
+      ['Host.call("never", "")\n', { methods: { never: () => new Promise(() => {}) } }],
+    ] as const) {
+      const results: TestResult[] = [];
+      const problems: { file: string | null; message: string }[] = [];
+      const handle = runTests({
+        project: setModuleCode(project, id, code),
+        files: [{ id: "t_1", name: "T", code: `import "wren-testie/testie" for Testie\n` }],
+        timeoutMs: 300,
+        onResult: (r) => results.push(r),
+        onProblem: (p) => problems.push(p),
+        ...extra,
+      });
+      await handle.done;
+      const message = "The project's top level timed out after 300 ms";
+      expect(results).toMatchObject([
+        { file: "t_1", path: [], status: "fail", failure: { message } },
+      ]);
+      expect(problems).toEqual([{ file: null, line: null, message }]);
+    }
+  }, 20000);
 
   test("a library that does not resolve fails every file with its message", async () => {
     const { project, id } = addModule(blankProject());
@@ -355,7 +420,7 @@ Testie.test("A") {|it|
           id: "t_1",
           name: "T",
           code: `import "wren-testie/testie" for Testie
-Testie.test("A") {|it|
+Testie.test("A", {"timeout": 30000}) {|it|
   it.test("spin") {
     System.print("started")
     while (true) {}
@@ -375,12 +440,13 @@ Testie.test("A") {|it|
     });
     const begun = performance.now();
     const summary = await handle.done;
-    // Stop arrived while "spin" was running, and did not wait for its timeout.
+    // Stop arrived while "spin" was running, and did not wait for its
+    // 30 s timeout (the bound leaves a loaded host room to make the VMs).
     expect(stoppedWith).toBe(0);
-    expect(performance.now() - begun).toBeLessThan(3000);
+    expect(performance.now() - begun).toBeLessThan(10000);
     expect(results).toEqual([]);
     expect(summary).toMatchObject({ passed: 0, failed: 0, skipped: 0 });
-  }, 10000);
+  }, 20000);
 
   test("stop() during a test parked in a host call resolves done promptly", async () => {
     const results: TestResult[] = [];
@@ -391,7 +457,7 @@ Testie.test("A") {|it|
           id: "t_1",
           name: "T",
           code: `import "wren-testie/testie" for Testie
-Testie.test("A") {|it|
+Testie.test("A", {"timeout": 30000}) {|it|
   it.test("parked") { Host.call("never", "") }
 }
 `,
@@ -407,9 +473,10 @@ Testie.test("A") {|it|
     });
     const begun = performance.now();
     await handle.done;
-    expect(performance.now() - begun).toBeLessThan(3000);
+    // Well inside the suite's 30 s timeout.
+    expect(performance.now() - begun).toBeLessThan(10000);
     expect(results).toEqual([]);
-  }, 10000);
+  }, 20000);
 
   test("a test parked in a host call that never answers times out by the page timer; the file's rest is not run, the next file runs", async () => {
     const results: TestResult[] = [];
@@ -440,7 +507,9 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
     });
     const begun = performance.now();
     const summary = await handle.done;
-    expect(performance.now() - begun).toBeLessThan(5000);
+    // The backstop is the 300 ms timeout plus its 1 s floor; a suite option
+    // that was missed would take at least 10 s (the 5 s default, doubled).
+    expect(performance.now() - begun).toBeLessThan(8000);
     expect(results.map((r) => [r.file, r.path.at(-1), r.status, r.failure?.message])).toEqual([
       ["t_1", "parked", "fail", "Timed out after 300 ms"],
       ["t_1", "later", "fail", "Not run: an earlier test in this file timed out"],
@@ -448,7 +517,7 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
       ["t_2", "fresh", "pass", undefined],
     ]);
     expect(summary).toMatchObject({ passed: 1, failed: 2, skipped: 1 });
-  }, 10000);
+  }, 15000);
 
   test("a worker that dies mid-test fails that test and the next file still runs", async () => {
     const results: TestResult[] = [];

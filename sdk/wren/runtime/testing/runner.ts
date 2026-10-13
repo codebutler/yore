@@ -4,7 +4,7 @@
 // (TestieHost_.run_), so an uncaught abort fails only that test. Time limits
 // have two layers: the VM's watchdog Ends a test that computes past its
 // suite's timeout (the VM stays usable, the file's later tests run in it),
-// and a page timer a little later disposes the VM when a test is still not
+// and a page timer later still disposes the VM when a test is still not
 // back — parked in a host call that never answers, or sleeping in a loop —
 // so the file's remaining tests are reported "Not run" and the next file
 // gets a fresh VM. stop() disposes the current VM at once; the test it
@@ -100,8 +100,18 @@ interface ExpectRecord {
 }
 
 /** How long after a suite's timeout the page gives up on a test the
- *  watchdog could not End, and disposes its VM. */
-const BACKSTOP_GRACE_MS = 500;
+ *  watchdog could not End (parked in a host call that never answers, or
+ *  sleeping in a loop), and disposes its VM: the larger of this floor and the
+ *  timeout itself, so it is never the tight one on a slow host. */
+const BACKSTOP_GRACE_FLOOR_MS = 1000;
+
+/** When the backstop finds the watchdog already sent End, how much longer
+ *  it waits for the interpret to come back before disposing the VM (the
+ *  larger of this floor and the timeout). Both page timers are due at once
+ *  after a main-thread stall; without this wait the backstop would dispose a
+ *  VM whose End was merely not yet delivered, and every later test in the
+ *  file would be "Not run". */
+const END_ACK_FLOOR_MS = 2000;
 
 /** How one interpret ended: on its own, by the page timer, by stop(), or
  *  with the worker gone. */
@@ -117,7 +127,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let interruptCurrent: (() => void) | null = null;
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
   const started = performance.now();
+  // Nothing reaches the caller after stop(): it may have closed its view.
+  const problem = (p: TestProblem) => {
+    if (!stopped) opts.onProblem?.(p);
+  };
   const report = (r: TestResult) => {
+    if (stopped) return;
     if (r.status === "pass") summary.passed++;
     else if (r.status === "fail") summary.failed++;
     else if (r.status === "skip") summary.skipped++;
@@ -136,11 +151,11 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // would only fail to load with a less useful "Could not load module".
     // A problem inside a library (`from` set) has a line in that library,
     // not in the project, so only the program's own carry unit and line.
-    for (const problem of resolved.problems)
-      opts.onProblem?.(
-        problem.from === null
-          ? { file: null, unit: problem.unit, line: problem.line, message: problem.message }
-          : { file: null, line: null, message: problem.message },
+    for (const found of resolved.problems)
+      problem(
+        found.from === null
+          ? { file: null, unit: found.unit, line: found.line, message: found.message }
+          : { file: null, line: null, message: found.message },
       );
     const libraryFailure = resolved.problems.length
       ? `The project's libraries do not resolve: ${resolved.problems.map((x) => x.message).join("; ")}`
@@ -164,7 +179,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // The VM could not be made (or something below it threw): this file
         // fails, the next one still runs.
         const message = `The test VM failed: ${errorText(error)}`;
-        opts.onProblem?.({ file: file.id, line: null, message });
+        problem({ file: file.id, line: null, message });
         report({
           file: file.id,
           path: [],
@@ -234,7 +249,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...opts.methods,
       },
       hosts: { bindings: opts.bindings ?? [] },
-      write: (text) => opts.onOutput?.(text),
+      write: (text) => {
+        if (!stopped) opts.onOutput?.(text);
+      },
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
       watchdog: {
         budgetMs,
@@ -265,7 +282,19 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           (error: unknown): Outcome => ({ kind: "dead", message: errorText(error) }),
         ),
         new Promise<Outcome>((resolve) => {
-          timer = setTimeout(() => resolve({ kind: "timeout" }), budgetMs + BACKSTOP_GRACE_MS);
+          timer = setTimeout(
+            () => {
+              // The watchdog judged the VM computing and sent End: give the
+              // End time to land rather than racing it.
+              if (timedOut)
+                timer = setTimeout(
+                  () => resolve({ kind: "timeout" }),
+                  Math.max(END_ACK_FLOOR_MS, budgetMs),
+                );
+              else resolve({ kind: "timeout" });
+            },
+            budgetMs + Math.max(BACKSTOP_GRACE_FLOOR_MS, budgetMs),
+          );
         }),
         new Promise<Outcome>((resolve) => {
           wake = resolve;
@@ -279,7 +308,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
 
     /** A file-level failure (path []) and its Problems entry. */
     const failFile = (message: string, line: number | null, problemFile: string | null) => {
-      opts.onProblem?.({ file: problemFile, line, message });
+      problem({ file: problemFile, line, message });
       report({ file: file.id, path: [], status: "fail", ms: 0, failure: { message, line } });
     };
 
@@ -301,7 +330,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       const outcome = await guarded(source, true);
       if (outcome.kind === "stopped" || (outcome.kind === "done" && outcome.rc === 0)) return;
       if (outcome.kind !== "done") {
-        opts.onProblem?.({ file: file.id, line: lineOf(records), message: lost(outcome) });
+        problem({ file: file.id, line: lineOf(records), message: lost(outcome) });
         notRun =
           outcome.kind === "timeout"
             ? "Not run: a reporter or afterEach in this file timed out"
@@ -311,7 +340,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       const message = timedOut
         ? `Timed out after ${budgetMs} ms`
         : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
-      opts.onProblem?.({ file: file.id, line: lineOf(records), message });
+      problem({ file: file.id, line: lineOf(records), message });
     }
 
     try {
@@ -319,7 +348,14 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       timedOut = false;
       const project = await guarded(source, true);
       if (project.kind === "stopped") return;
-      if (project.kind !== "done") return failFile(`The project ${lost(project)}`, null, null);
+      if (project.kind !== "done")
+        return failFile(
+          project.kind === "dead"
+            ? `The test VM stopped while loading the project: ${project.message}`
+            : `The project's top level timed out after ${budgetMs} ms`,
+          null,
+          null,
+        );
       if (project.rc !== 0) {
         const first = records.find((r) => r.type === 0) ?? records[0];
         const message = timedOut

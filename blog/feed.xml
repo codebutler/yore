@@ -36,6 +36,23 @@
     <content type="text/markdown" src="2026-10-13-the-last-rectangle-rasterizer.md"/>
   </entry>
   <entry>
+    <title>The Words a Contract Speaks</title>
+    <id>2026-10-13-the-words-a-contract-speaks</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-the-words-a-contract-speaks.md"/>
+    <published>2026-10-13T21:36:00Z</published>
+    <updated>2026-10-13T21:36:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer-boundary"/>
+    <category term="refactor"/>
+    <category term="skia"/>
+    <category term="input"/>
+    <category term="wren"/>
+    <summary>The last slice of the renderer-boundary epic: take the browser&#39;s words out of the contracts the toolkit and renderers share. Half the audit&#39;s list had already gone in two weeks of merges; most of the rest was a field read by nobody, or a method called by nobody, with a browser-shaped name.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1663" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_4dc19829-bbf7-444d-96e5-34786d93c1f2" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-the-words-a-contract-speaks.md"/>
+  </entry>
+  <entry>
     <title>Who Owns the Press</title>
     <id>2026-10-13-who-owns-the-press</id>
     <link rel="alternate" type="text/markdown" href="2026-10-13-who-owns-the-press.md"/>

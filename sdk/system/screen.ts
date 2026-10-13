@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 /**
  * The desktop a program runs on: how big it is, the grid it is laid out
  * on, and what stands on it — the windows, the taskbar and the icons a
@@ -17,7 +18,6 @@ import { isMobile } from "./environment.ts";
 import { CELL } from "./windows/internal/state.ts";
 import { getObstacleRects } from "./wallpaper/internal/desktop-obstacles.ts";
 import { onDesktopPointer, onDesktopRightClick } from "../platform/input.ts";
-import { scheduleFrame } from "../platform/scheduling.ts";
 import { screenPointerAdapter } from "./screen/internal/pointer.ts";
 import type { MouseButtonName } from "../gui/toolkit.ts";
 import { describeObstacles } from "./screen/internal/obstacles.ts";
@@ -198,7 +198,11 @@ export function onPointer(
   handler: (e: ScreenPointerEvent) => void,
   options: ScreenListenOptions = {},
 ): void {
-  const off = onDesktopPointer(screenPointerAdapter(handler, scheduleFrame));
+  const off = onDesktopPointer(
+    screenPointerAdapter(handler, (callback) =>
+      desktopEnvironment().services.scheduler.frame(callback),
+    ),
+  );
   options.signal?.addEventListener("abort", off, { once: true });
 }
 

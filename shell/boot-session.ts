@@ -48,7 +48,6 @@ import {
 } from "../sdk/platform/storage.ts";
 import { pageSearch } from "../sdk/platform/lifecycle.ts";
 import { endSession } from "../sdk/platform/session.ts";
-import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -402,7 +401,7 @@ export function showLogin({
               return false;
             });
             w.own(() => off?.());
-            scheduleFrame(() => {
+            desktopEnvironment().services.scheduler.frame(() => {
               if (editable) input.selectAll();
             });
           })
@@ -531,7 +530,7 @@ export function showLogOffDialog() {
               return false;
             });
             w.own(() => off?.());
-            scheduleFrame(() => ok.focus());
+            desktopEnvironment().services.scheduler.frame(() => ok.focus());
           })
           .catch(reject);
       })
@@ -600,7 +599,7 @@ function showMobileWarning() {
           return false;
         });
         w.own(() => off?.());
-        scheduleFrame(() => ok.focus());
+        desktopEnvironment().services.scheduler.frame(() => ok.focus());
       });
     });
   });

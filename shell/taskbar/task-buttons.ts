@@ -18,7 +18,6 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { attachPreview } from "./task-preview.ts";
 import { previewCaptureEnabled as canPreview } from "../../sdk/system/windows/internal/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import type { TaskButtonsDependencies } from "./task-buttons-instance.ts";
 export const taskButtonsDependencies = {
   desktopEnvironment,
@@ -39,7 +38,7 @@ export const taskButtonsDependencies = {
   canPreview,
   isVertical,
   taskbarEdge,
-  scheduleFrame,
+  scheduleFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
 } satisfies Omit<
   TaskButtonsDependencies,
   | "viewport"

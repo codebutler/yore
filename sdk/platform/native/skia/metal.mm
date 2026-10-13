@@ -494,6 +494,22 @@ YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) noexcept {
   });
 }
 
+YORE_EXPORT uint32_t ys_host_clipboard_read_png(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    get<MetalHost>(h);
+    if (!SDL_HasClipboardData("image/png"))
+      return uint32_t(0);
+    size_t size = 0;
+    std::unique_ptr<void, decltype(&SDL_free)> data(
+        SDL_GetClipboardData("image/png", &size), SDL_free);
+    require(bool(data), SDL_GetError());
+    auto result = std::make_shared<Bytes>();
+    result->data = SkData::MakeWithCopy(data.get(), size);
+    require(bool(result->data), "clipboard copy failed");
+    return put(result);
+  });
+}
+
 namespace {
 struct RichClipboard {
   std::string text;
@@ -532,6 +548,24 @@ YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                 3)
                ? 1
                : 0;
+  });
+}
+
+namespace {
+const void *PngClipboardData(void *userdata, const char *, size_t *size) {
+  auto data = static_cast<std::string *>(userdata);
+  *size = data->size();
+  return data->data();
+}
+void PngClipboardCleanup(void *userdata) { delete static_cast<std::string *>(userdata); }
+}
+YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    get<MetalHost>(h);
+    require(bytes && n > 0, "empty clipboard PNG");
+    auto data = new std::string(reinterpret_cast<const char *>(bytes), n);
+    const char *types[] = {"image/png"};
+    return SDL_SetClipboardData(PngClipboardData, PngClipboardCleanup, data, types, 1) ? 1 : 0;
   });
 }
 

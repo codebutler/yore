@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // TypeScript-only MIDI playback plumbing for Amp's own player UI (fetching a
 // file, tracking play position for a scrub bar, per-note visualization).
 // Not part of the Wren-reachable surface: a program plays a MIDI song
@@ -22,7 +23,6 @@
 // every Window in the project.
 
 import { readAudioAsset } from "../platform/audio-assets.ts";
-import { scheduleFrame } from "../platform/scheduling.ts";
 import { ensureMidiParser, parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
 
 export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
@@ -109,9 +109,9 @@ export function startPlaybackLoop({
       return;
     }
     onTick?.(pos);
-    cancelFrame = scheduleFrame(tick);
+    cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
   }
-  cancelFrame = scheduleFrame(tick);
+  cancelFrame = desktopEnvironment().services.scheduler.frame(tick);
   return {
     stop() {
       stopped = true;

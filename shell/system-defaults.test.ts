@@ -19,15 +19,12 @@ import { renderPage } from "../sdk/system/web/render.ts";
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
   return {
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
       values.set(key, value);
     },
-    removeItem: (key) => {
+    delete: (key) => {
       values.delete(key);
     },
     clear: () => values.clear(),
@@ -41,7 +38,6 @@ test("original default manifests use host assets, retry failed reads and preserv
     local,
     session: store(),
     onLocalChange: () => () => {},
-    resetDatabases: async () => {},
   });
   let identity: IdentityRecord | null = null;
   let neighbor: NetFsIdentity | null = null;
@@ -91,7 +87,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     const calcPin = "/Home/Library/Launcher/Calc";
     expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
-    expect(local.getItem("yore.documents-seed-version")).toBeNull();
+    expect(local.get("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
     const first = (await vfs.list("/Home/Music"))[0]!;
@@ -106,7 +102,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     await seedSystemDefaults(assets);
     expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
-    expect(local.getItem("yore.documents-seed-version")).toBe("3");
+    expect(local.get("yore.documents-seed-version")).toBe("3");
     expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
 
@@ -114,7 +110,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     // the user removed; removing Wrench afterward also stays a user choice.
     await vfs.remove("/Home/Desktop/Home");
     await vfs.remove("/Home/Desktop/Wrench");
-    local.setItem("yore.desktop-aliases-backfill-version", "1");
+    local.set("yore.desktop-aliases-backfill-version", "1");
     await seedSystemDefaults(assets);
     expect(await vfs.stat("/Home/Desktop/Home")).toBeNull();
     expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
@@ -123,7 +119,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
-    local.removeItem("yore.buzz-startup-migration-version");
+    local.delete("yore.buzz-startup-migration-version");
     await vfs.remove("/Home/Library/Startup/Buzz");
     await vfs.remove("/Home/Library/Startup/Tips");
     await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
@@ -157,7 +153,7 @@ test("original default manifests use host assets, retry failed reads and preserv
         );
       await vfs.patch(path, { body: legacy + "\nCustom footer" });
     }
-    local.setItem("yore.site-seed-version", "3");
+    local.set("yore.site-seed-version", "3");
     await seedSystemDefaults(assets);
     for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
       const migrated = (await vfs.stat(path))?.body as string;
@@ -191,7 +187,7 @@ test("original default manifests use host assets, retry failed reads and preserv
       .replace(/\.guestbook-proof[^\n]*\n/g, "")
       .replace(" Hover over “Signed” to see the key.", "");
     await vfs.patch("/Home/Site/index.md", { body: oldSignedPage });
-    local.setItem("yore.site-seed-version", "4");
+    local.set("yore.site-seed-version", "4");
     await seedSystemDefaults(assets);
     const upgradedSignedPage = (await vfs.stat("/Home/Site/index.md"))?.body as string;
     const upgradedRender = await renderPage(upgradedSignedPage, { storeOverlay, preview: true });

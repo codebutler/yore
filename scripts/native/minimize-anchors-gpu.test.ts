@@ -15,7 +15,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const profile = process.argv[3]!;
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Anchors" });
   const settle = async (frames = 10) => {

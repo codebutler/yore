@@ -1,7 +1,9 @@
-// Browser realization for document-wide shell theme state.
+import type { AppearancePreferences } from "../../preferences.ts";
 
-/** Apply the selected semantic accent to the shell document. */
-export function applyShellAccent(id: string): void {
-  if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-accent", id);
+/** Project shared appearance state; DOM attributes are never preference inputs. */
+export function projectBrowserPreferences(preferences: AppearancePreferences): () => void {
+  const update = () =>
+    document.documentElement.setAttribute("data-accent", preferences.read().accent);
+  update();
+  return preferences.subscribe(update);
 }

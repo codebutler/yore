@@ -1,0 +1,27 @@
+.claude/rules/platform-layering.md
+  s_c958bfb59b1f5e::t_62e4b8475ce423 213-214
+.claude/rules/document-windows.md
+  s_c958bfb59b1f5e::t_62e4b8475ce423 100
+.claude/rules/gui-apps.md
+  s_c958bfb59b1f5e::t_62e4b8475ce423 389-396,399-401
+docs/dom-css-boundary.md
+  s_c958bfb59b1f5e::t_62e4b8475ce423 29
+docs/renderer-boundary-audit.md
+  s_c958bfb59b1f5e::t_62e4b8475ce423 84-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a9cb9fb941651b65e946b7a9e80b6b25572c950",
+  "prompts": {},
+  "sessions": {
+    "s_c958bfb59b1f5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5433b501-88a0-408d-ba76-c3d536bc8e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

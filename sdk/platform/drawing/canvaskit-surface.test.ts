@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Color } from "../../std/color.ts";
@@ -277,4 +277,173 @@ test("a shaded paint's alpha applies once, as a plain colour's does", async () =
   expect(pixel(s, 15, 5)).toEqual([255, 0, 0, 128]);
   unregisterSurface(1);
   s.dispose();
+});
+
+test("a cloned command frame replays exactly like direct Painter drawing", async () => {
+  const { CommandSurface } = await import("./command-surface.ts");
+  const { replayPicture } = await import("./surfaces.ts");
+  const direct = surface();
+  const replay = new KitSurface(
+    kit,
+    (w, h) => kit.MakeSurface(w, h),
+    { width: 20, height: 10, density: 1 },
+    { colorScheme: "light", palette: themePalette("light") },
+    new Map(),
+  );
+  let frames = 0;
+  const stream = new CommandSurface(
+    { width: 20, height: 10, density: 1 },
+    { colorScheme: "light", palette: themePalette("light") },
+    new KitSurface(
+      kit,
+      (w, h) => kit.MakeSurface(w, h),
+      { width: 1, height: 1, density: 1 },
+      { colorScheme: "light", palette: themePalette("light") },
+      new Map(),
+    ),
+    (value) => {
+      const cloned = structuredClone(value);
+      replayPicture(replay.begin(cloned.frame), cloned.picture);
+      replay.flush();
+      frames++;
+    },
+  );
+  registerSurface(2, stream);
+  try {
+    for (const id of [1, 2]) {
+      const p = makePainter(id, 1, 20, 10, 1);
+      p.clear(Color.hex("#123456"));
+      p.save();
+      p.translate(3, 2);
+      p.scale(1.5, 1);
+      p.drawRect(0, 0, 6, 6, new Paint().color(Color.accent).alpha(0.5));
+      p.drawCircle(4, 3, 2, new Paint().color(Color.hex("#ff5500")));
+      p.restore();
+      p.drawLine(0, 5, 20, 5, new Paint().stroke(2).color(Color.foreground));
+    }
+    direct.flush();
+    expect(stream.flush()).toBe(true);
+    expect(stream.flush()).toBe(false);
+    expect(frames).toBe(1);
+    expect(replay.snapshot()).toEqual(direct.snapshot());
+    expect(() => stream.begin(1)).toThrow("frame has ended");
+    expect(stream.begin(2).measureText("ABC", null)).toBe(direct.measureText("ABC", null));
+  } finally {
+    unregisterSurface(1);
+    unregisterSurface(2);
+    stream.dispose();
+    direct.dispose();
+    replay.dispose();
+  }
+});
+
+test("cloned frames reuse native paths and decoded bitmaps, including clipping", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { Bitmap, Bounds, Path } = await import("../../gui/drawing.ts");
+  const { CommandSurface } = await import("./command-surface.ts");
+  const { replayPicture } = await import("./surfaces.ts");
+  const replay = surface();
+  const build = spyOn(kit.PathBuilder.prototype, "detach");
+  const decode = spyOn(kit, "MakeImageFromEncoded");
+  const stream = new CommandSurface(
+    { width: 20, height: 10, density: 1 },
+    { colorScheme: "light", palette: themePalette("light") },
+    new KitSurface(
+      kit,
+      (w, h) => kit.MakeSurface(w, h),
+      { width: 1, height: 1, density: 1 },
+      { colorScheme: "light", palette: themePalette("light") },
+      new Map(),
+    ),
+    (value) => {
+      const cloned = structuredClone(value);
+      replayPicture(replay.begin(cloned.frame), cloned.picture);
+      replay.flush();
+    },
+  );
+  registerSurface(2, stream);
+  const path = new Path().addRect(0, 0, 10, 10);
+  const bitmap = new Bitmap(
+    new Uint8Array(readFileSync(new URL("../../../img/level.webp", import.meta.url))),
+  );
+  try {
+    for (let frame = 1; frame <= 40; frame++) {
+      const p = makePainter(2, frame, 20, 10, 1);
+      p.drawPath(path, new Paint().color(Color.hex("#ff0000")));
+      p.clipPath(path);
+      p.drawImageRect(bitmap, new Bounds(0, 0, 20, 10));
+      stream.flush();
+      expect(pixel(replay, 5, 5)[3]).toBe(255);
+      expect(pixel(replay, 15, 5)[3]).toBe(0);
+    }
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(decode).toHaveBeenCalledTimes(1);
+  } finally {
+    build.mockRestore();
+    decode.mockRestore();
+    unregisterSurface(1);
+    unregisterSurface(2);
+    stream.dispose();
+    replay.dispose();
+  }
+});
+
+test("replacement command producers do not alias cached resource identities", async () => {
+  const { Path } = await import("../../gui/drawing.ts");
+  const { CommandSurface } = await import("./command-surface.ts");
+  const { replayPicture } = await import("./surfaces.ts");
+  const replay = surface();
+  try {
+    for (let frame = 1; frame <= 2; frame++) {
+      const stream = new CommandSurface(
+        { width: 20, height: 10, density: 1 },
+        { colorScheme: "light", palette: themePalette("light") },
+        new KitSurface(
+          kit,
+          (w, h) => kit.MakeSurface(w, h),
+          { width: 1, height: 1, density: 1 },
+          { colorScheme: "light", palette: themePalette("light") },
+          new Map(),
+        ),
+        (value) => {
+          const cloned = structuredClone(value);
+          replayPicture(replay.begin(cloned.frame), cloned.picture);
+          replay.flush();
+        },
+      );
+      registerSurface(2, stream);
+      try {
+        const p = makePainter(2, frame, 20, 10, 1);
+        p.drawPath(new Path().addRect((frame - 1) * 10, 0, 10, 10), new Paint());
+        stream.flush();
+        expect(pixel(replay, 5, 5)[3]).toBe(frame === 1 ? 255 : 0);
+        expect(pixel(replay, 15, 5)[3]).toBe(frame === 2 ? 255 : 0);
+      } finally {
+        unregisterSurface(2);
+        stream.dispose();
+      }
+    }
+  } finally {
+    unregisterSurface(1);
+    replay.dispose();
+  }
+});
+
+test("a failed path operation draws and clips as an empty path", async () => {
+  const { Path } = await import("../../gui/drawing.ts");
+  const operation = spyOn(kit.Path, "MakeFromOp").mockReturnValue(null);
+  const s = surface();
+  try {
+    const shape = new Path().addRect(0, 0, 10, 10).xor(new Path().addRect(5, 0, 10, 10));
+    const p = makePainter(1, 1, 20, 10, 1);
+    expect(() => p.drawPath(shape, new Paint())).not.toThrow();
+    p.clipPath(shape);
+    p.drawRect(0, 0, 20, 10, new Paint());
+    s.flush();
+    expect(s.snapshot()!.every((value) => value === 0)).toBe(true);
+  } finally {
+    operation.mockRestore();
+    unregisterSurface(1);
+    s.dispose();
+  }
 });

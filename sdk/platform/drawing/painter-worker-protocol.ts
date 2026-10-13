@@ -2,6 +2,7 @@
 // (painter-worker-host.ts ↔ painter-worker-runtime.ts). Types only, with no
 // browser types, so the worker's side and sdk/gui compile without the DOM.
 
+import type { DrawingPicture } from "./thread.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { DrawingFrame, SurfaceRequest } from "./thread.ts";
 
@@ -13,6 +14,7 @@ export type PainterWorkerRequest =
 
 /** Worker → page. */
 export type PainterWorkerResponse =
+  | { readonly type: "drawing-picture"; readonly surface: number; readonly value: DrawingPicture }
   /** A frame drawn there reached the surface. */
   | { readonly type: "committed"; readonly surface: number }
   /** The worker ran the frame the canvas asked for (drawn or not). */

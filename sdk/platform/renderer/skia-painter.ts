@@ -908,7 +908,9 @@ export class SkiaPainter {
           const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
-              ? (this.canvasImage?.(id) ?? null)
+              ? content.width > 0 && content.height > 0 && !canvas.quickReject(this.#rect(content))
+                ? (this.canvasImage?.(id) ?? null)
+                : null
               : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;

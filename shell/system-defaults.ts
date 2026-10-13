@@ -39,19 +39,16 @@ import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
 // DESKTOP_ALIASES_BACKFILL_VERSION below instead.
 const DESKTOP_SEED_VERSION = 24;
 const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
-// One-time additive migration: Home and Neighbors used to be hard-coded
-// builtin desktop icons (DOM-only, positions in localStorage); they're now
-// standard seeded aliases like every other desktop icon (see DESKTOP_ITEMS
-// below). Bumping DESKTOP_SEED_VERSION would wipe an established user's
-// entire Desktop just to add two icons, so instead this backfills the two
-// new aliases in place — once — for any profile that doesn't have them yet.
-// A user who deletes one afterward keeps it deleted (the version guard
-// only fires the backfill once, same shape as TYPE_MIGRATION_VERSION).
-const DESKTOP_ALIASES_BACKFILL_VERSION = 1;
+// Add new default aliases to established desktops without resetting their
+// layout. Each version names only its new aliases, so an earlier default
+// that the user deleted stays deleted.
+const DESKTOP_ALIASES_BACKFILL_VERSION = 2;
 const DESKTOP_ALIASES_BACKFILL_KEY = "yore.desktop-aliases-backfill-version";
-// Names covered by the backfill above — kept in sync with the "Home" and
-// "Neighbors" entries in DESKTOP_ITEMS.
-const DESKTOP_ALIASES_BACKFILL_NAMES = ["Home", "Neighbors"];
+const DESKTOP_ALIASES_BACKFILL_NAMES = [
+  { name: "Home", version: 1 },
+  { name: "Neighbors", version: 1 },
+  { name: "Wrench", version: 2 },
+];
 const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
@@ -73,7 +70,7 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Neighbors, then Amp, Butler, codebutler.com, GitHub.
+// order: Home, Neighbors, Amp, Wrench, Butler, codebutler.com, GitHub.
 // These are ALL standard VFS aliases (and one shortcut) under
 // /Home/Desktop — fully ordinary desktop entries: visible when Filer
 // browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
@@ -114,6 +111,13 @@ const DESKTOP_ITEMS = [
   },
   {
     kind: "alias",
+    name: "Wrench",
+    target: "/Apps/Studio/Wrench.app",
+    icon: "px-wrench",
+    ordinal: 3,
+  },
+  {
+    kind: "alias",
     name: "Butler",
     target: "/Apps/Personal/Butler.app",
     icon: "px-robot",
@@ -140,7 +144,7 @@ const DESKTOP_ITEMS = [
 const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
   { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
-  { name: "Calc", target: "/Apps/Accessories/Calc.app", icon: "px-calculator", ordinal: 300 },
+  { name: "Calc", target: "/Apps/Accessories/Calc.wrap", icon: "px-calculator", ordinal: 300 },
   { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
 ];
 
@@ -196,6 +200,17 @@ async function seedDesktop() {
 }
 
 async function seedQuickLaunch() {
+  // Wrap apps replaced their native .app files. Repair old default targets
+  // in place so a user's pin order and other launcher choices survive.
+  const pins = await list("/Home/Library/Launcher");
+  for (const pin of pins) {
+    if (pin.type !== "alias" || !pin.path) continue;
+    const replacement = QUICKLAUNCH_PINS.find(
+      (item) =>
+        item.target.endsWith(".wrap") && pin.target === item.target.replace(/\.wrap$/, ".app"),
+    );
+    if (replacement) await patch(pin.path, { target: replacement.target });
+  }
   const stored = parseInt(readLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
   await wipeFolder("/Home/Library/Launcher");
@@ -313,12 +328,8 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
   return null;
 }
 
-// One-time additive backfill for an established profile: create Home and
-// Neighbors as standard seeded aliases if they don't already exist,
-// without touching anything else on the user's desktop (unlike a
-// DESKTOP_SEED_VERSION bump, which wipes the whole folder). Safe to run
-// every boot — after the version is stamped it's a no-op forever, so a
-// user who later deletes one of these icons keeps it deleted.
+// Add only aliases introduced since this profile's backfill version. A
+// previously removed default is never recreated by a later version.
 //
 // Position migration: a VFS desktop icon persists its dragged position as
 // plain x/y fields on its own record (patched via vfsPatch — see
@@ -329,8 +340,10 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
 async function backfillDesktopAliases() {
   const stored = parseInt(readLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
   if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
-  for (const item of DESKTOP_ITEMS) {
-    if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
+  for (const backfill of DESKTOP_ALIASES_BACKFILL_NAMES) {
+    if (backfill.version <= stored) continue;
+    const item = DESKTOP_ITEMS.find((candidate) => candidate.name === backfill.name);
+    if (!item) continue;
     const path = "/Home/Desktop/" + item.name;
     if (await stat(path).catch(() => null)) continue;
     const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: { base: item.icon } };

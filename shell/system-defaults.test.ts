@@ -86,7 +86,11 @@ test("original default manifests use host assets, retry failed reads and preserv
       "roms/manifest.json",
     ]);
     expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
     expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
+    const calcPin = "/Home/Library/Launcher/Calc";
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wrap");
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
     expect(local.getItem("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
@@ -96,10 +100,24 @@ test("original default manifests use host assets, retry failed reads and preserv
     reads.length = 0;
     await seedSystemDefaults(assets);
     expect(reads).toEqual(["documents/manifest.json"]);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wrap");
+    expect((await vfs.stat(calcPin))?.ordinal).toBe(350);
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
     expect(local.getItem("yore.documents-seed-version")).toBe("3");
     expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
+
+    // A prior backfill version gains Wrench without restoring an older icon
+    // the user removed; removing Wrench afterward also stays a user choice.
+    await vfs.remove("/Home/Desktop/Home");
+    await vfs.remove("/Home/Desktop/Wrench");
+    local.setItem("yore.desktop-aliases-backfill-version", "1");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Home")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    await vfs.remove("/Home/Desktop/Wrench");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
     local.removeItem("yore.buzz-startup-migration-version");

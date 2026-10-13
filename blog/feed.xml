@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T16:24:53Z</updated>
+  <updated>2026-10-13T17:32:19Z</updated>
+  <entry>
+    <title>The browser had been doing the table work</title>
+    <id>2026-10-13-tables-without-table-kinds</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-tables-without-table-kinds.md"/>
+    <published>2026-10-13T17:32:19Z</published>
+    <updated>2026-10-13T17:32:19Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="renderer"/>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <category term="layout"/>
+    <summary>Moving tables and titled frames out of HTML-specific widget kinds exposed hidden sizing and paint behavior. Pixel comparisons caught shared-border overdraw, misplaced inline text, and an unexpected background clipping rule.</summary>
+    <link rel="related" href="codex://threads/01a13621-990e-7581-8d5a-9d8db05d1331" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-tables-without-table-kinds.md"/>
+  </entry>
   <entry>
     <title>One desktop input route, two kinds of hit testing</title>
     <id>2026-10-13-one-desktop-input-route</id>

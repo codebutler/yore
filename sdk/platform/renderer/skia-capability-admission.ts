@@ -124,7 +124,7 @@ export function admitSkiaSnapshots(
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
-          (canvas.profile !== "skia" ||
+          (canvas.profile !== "drawing" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||
             !Number.isInteger(canvas.height) ||

@@ -45,7 +45,7 @@ gpu(
       ];
       const canvas = walk(entry.view.canvasHost).find(
         (widget) =>
-          widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "skia",
+          widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "drawing",
       )!;
       const bounds = tree.visualRect(canvas.id);
       expect(bounds.width).toBeGreaterThan(100);
@@ -92,10 +92,10 @@ gpu(
       const windows = await import("../../sdk/system/windows.ts");
       windows.hideSingleWindow(owner);
       await Bun.sleep(600);
-      expect(tool.suspended.get()).toBe(true);
+      expect(tool.isSuspended()).toBe(true);
       windows.showSingleWindow(owner);
       await Bun.sleep(600);
-      expect(tool.suspended.get()).toBe(false);
+      expect(tool.isSuspended()).toBe(false);
       docs.showDocumentHistory(owner);
       await Bun.sleep(100);
       expect(apps.appWindows("brush")).toHaveLength(2);

@@ -110,6 +110,7 @@ import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
@@ -722,7 +723,8 @@ export class SkiaTree {
     }
     for (const [id, canvas] of this.canvasSurfaces) {
       const node = attached.has(id) ? this.scene.get(id) : undefined;
-      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") continue;
+      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "drawing")
+        continue;
       canvas.dispose();
       this.canvasSurfaces.delete(id);
     }
@@ -732,8 +734,8 @@ export class SkiaTree {
     const node = attachedSceneNode(this, id);
     if (!node) throw new Error("Skia canvas-surface command requires an attached Canvas");
     const state = node.state.content.canvasSurface;
-    if (node.kind !== "canvas" || state?.profile !== "skia")
-      throw new Error("Skia canvas-surface command requires an admitted skia Canvas");
+    if (node.kind !== "canvas" || state?.profile !== "drawing")
+      throw new Error("Skia canvas-surface command requires an admitted drawing Canvas");
     const current = this.canvasSurfaces.get(id);
     if (current) return current;
     if (state.width === undefined || state.height === undefined || !state.fixed)
@@ -746,9 +748,18 @@ export class SkiaTree {
       () =>
         !this.stopped &&
         this.canvasSurfaces.get(id) === created &&
-        attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "skia",
+        attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "drawing",
       () => {
         if (!this.stopped) this.target.invalidate?.();
+      },
+      (value) => {
+        const color = resolveThemeColor(
+          value,
+          this.target.palette,
+          this.target.palette.foreground,
+          this.target.colorScheme,
+        );
+        return color;
       },
     );
     this.canvasSurfaces.set(id, created);
@@ -2304,9 +2315,16 @@ export class SkiaWidgetRenderer
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };
         }
-        if (command.action.type === "borrow-skia-surface")
-          return { type: "canvas-skia-surface", receipt: tree.canvasSurface(command.id).receipt() };
-        throw new Error(`Skia Canvas does not support ${command.action.type}`);
+        switch (command.action.type) {
+          case "draw":
+          case "read-pixels":
+          case "write-pixels":
+          case "encode-png":
+          case "decode-image":
+            return tree.canvasSurface(command.id).command(command.action);
+          default:
+            throw new Error(`Skia Canvas does not support ${command.action.type}`);
+        }
       }
       case "vector-canvas": {
         const node = tree.scene.get(command.id);

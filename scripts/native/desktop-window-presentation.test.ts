@@ -12,12 +12,15 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
   const { DesktopInputRouter } =
     await import("../../sdk/system/windows/internal/desktop-input-router.ts");
   const { Box, Button } = await import("../../sdk/gui/toolkit.ts");
+  const { WebView } = await import("../../sdk/gui/content.ts");
   const { customDialog } = await import("../../sdk/system/dialog.ts");
   const { getAwareness } = await import("../../sdk/system/awareness.ts");
   const { closeWindowPresentation } =
     await import("../../sdk/system/windows/internal/window-presentation-state.ts");
   const files = await import("../../sdk/system/files.ts");
-  const { decodeBrushImage } = await import("../../apps/brush/strokes.ts");
+  const { getWindowInstance } =
+    await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { brushWindowInstanceKey } = await import("../../apps/brush/brush-window.ts");
   const profile = process.argv[2]!;
   const phase = process.argv[3]!;
   const storage = createNativeStorage(profile);
@@ -102,36 +105,19 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       assert.equal(restored.id, expected.id);
       assert.equal(restored.body, expected.body);
       await desktop.owner.runtime.openApp("brush", path);
-      const image = decodeBrushImage(desktop.renderer.native.kit, String(restored.body));
-      try {
-        const kit = desktop.renderer.native.kit;
-        const surface = kit.MakeSurface(image.width(), image.height())!;
-        let pixels: Uint8Array | Float32Array;
-        try {
-          surface.getCanvas().drawImage(image, 0, 0);
-          pixels = surface.getCanvas().readPixels(0, 0, {
-            width: image.width(),
-            height: image.height(),
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!;
-        } finally {
-          surface.dispose();
-        }
-        let black = 0;
-        for (let i = 0; i < pixels.length; i += 4)
-          if (
-            pixels[i] === 0 &&
-            pixels[i + 1] === 0 &&
-            pixels[i + 2] === 0 &&
-            pixels[i + 3] === 255
-          )
-            black++;
-        assert.ok(black >= 40, `expected the persisted pencil stroke, got ${black} black pixels`);
-      } finally {
-        image.delete();
-      }
+      const reopenedWindow = desktop.owner.windows.windows().find((w) => w.app() === "brush");
+      assert.ok(reopenedWindow);
+      const entry = getWindowInstance(reopenedWindow, brushWindowInstanceKey);
+      assert.ok(entry?.driver);
+      await entry.driver.ready;
+      assert.equal(await entry.driver.snapshot(), restored.body);
+      assert.ok(entry.baseSurface);
+      const { data: pixels } = entry.baseSurface.readPixels();
+      let black = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] === 0 && pixels[i + 1] === 0 && pixels[i + 2] === 0 && pixels[i + 3] === 255)
+          black++;
+      assert.ok(black >= 40, `expected the persisted pencil stroke, got ${black} black pixels`);
       let parentClicks = 0;
       const parent = await desktop.owner.windowMounts.mountWindow(
         {
@@ -353,11 +339,23 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
 
       lead.dispose();
       member.dispose();
-      // A window Skia cannot draw is refused and leaves nothing behind. Text
-      // used to be the example; its code editor draws on Skia since #1400.
-      await assert.rejects(desktop.owner.runtime.openApp("sheet"), /sheet-surface/);
+      // Keep refusal coverage on an unsupported capability: Sheet now draws
+      // with ordinary toolkit widgets and is admitted on Skia.
+      await assert.rejects(
+        desktop.owner.windowMounts.mountWindow(
+          {
+            app: "unsupported-probe",
+            title: "Unsupported web content",
+            width: 240,
+            height: 120,
+            body: new WebView(),
+          },
+          null,
+        ),
+        /web-content-surface/,
+      );
       assert.equal(
-        desktop.owner.windows.windows().some((w) => w.app() === "sheet"),
+        desktop.owner.windows.windows().some((w) => w.app() === "unsupported-probe"),
         false,
       );
       if (process.env.YORE_WINDOW_SCREENSHOT)
@@ -378,9 +376,9 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
 
       const { setPermission } = await import("../../sdk/system/scripting/internal/permissions.ts");
       const scriptedApps = await import("../../sdk/system/scripting/apps.ts");
-      await setPermission("calc", "always");
-      await desktop.owner.runtime.openApp("calc");
-      const [scriptWindow] = await scriptedApps.windows("calc");
+      await setPermission("brush", "always");
+      await desktop.owner.runtime.openApp("brush");
+      const [scriptWindow] = await scriptedApps.windows("brush");
       assert.ok(scriptWindow);
       const width = scriptWindow.bounds[2]!;
       await scriptWindow.setBounds([-1000, -1000, width, scriptWindow.bounds[3]!]);
@@ -389,8 +387,8 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       await status.openStatusWindow();
       assert.equal(desktop.owner.windows.activeWindow(), statusWindow);
       await scriptWindow.focus();
-      assert.equal(desktop.owner.windows.activeWindow()?.app(), "calc");
-      await desktop.owner.runtime.quitApp("calc");
+      assert.equal(desktop.owner.windows.activeWindow()?.app(), "brush");
+      await desktop.owner.runtime.quitApp("brush");
       await closeWindow(statusWindow);
     }
   } catch (error) {

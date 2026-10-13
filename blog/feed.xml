@@ -505,6 +505,21 @@
     <content type="text/markdown" src="2026-10-10-twenty-questions-in-one-file.md"/>
   </entry>
   <entry>
+    <title>Workers send pictures; renderers own pixels</title>
+    <id>2026-10-08-workers-send-pictures</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-workers-send-pictures.md"/>
+    <published>2026-10-08T03:42:15Z</published>
+    <updated>2026-10-08T03:42:15Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="rendering"/>
+    <category term="skia"/>
+    <category term="workers"/>
+    <category term="architecture"/>
+    <summary>Painter canvases no longer require an OffscreenCanvas. A closed command stream reaches Skia through the same commit and presentation callbacks as direct worker drawing, with a useful lesson about borrowed GPU surfaces.</summary>
+    <link rel="related" href="codex://thread/01a11976-dcfc-7610-8b8b-be898041422a" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-workers-send-pictures.md"/>
+  </entry>
+  <entry>
     <title>One scroll policy, measured not remembered</title>
     <id>2026-10-08-one-scroll-policy</id>
     <link rel="alternate" type="text/markdown" href="2026-10-08-one-scroll-policy.md"/>

@@ -4,7 +4,11 @@ import { prepareBidiNavigation } from "./editor-bidi-navigation.ts";
 import { EditingNavigationCancelled } from "../../platform/renderer/editing-contract.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
 import { editorLineDestination } from "./editor-navigation.ts";
-import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
+import {
+  editorClipboardChord,
+  editorKey,
+  editorPrimaryModifier,
+} from "../../platform/renderer/editor-key.ts";
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
 import { editorLineOperation } from "./editor-line-operations.ts";
 import { editorCommentEdits } from "./editor-comments.ts";
@@ -27,6 +31,7 @@ import {
 } from "./editing-session-contract.ts";
 import type {
   EditingRequest,
+  EditingClipboardRequest,
   EditingPresentation,
   EditingInput,
   EditingPointerRun,
@@ -854,6 +859,7 @@ export class TextEditingSession {
     if (!["read", "copy", "key"].includes(input.type)) this.#preferredVisualX = null;
     let result: CodeEditorResult | null = null;
     let intent: EditingPresentation["intent"] = null;
+    let clipboard: EditingClipboardRequest | null = null;
     let handled = true;
     let userEdit = true;
     let replacementApplied: EditingReplacementRequest | null = null;
@@ -1119,14 +1125,7 @@ export class TextEditingSession {
         userEdit = false;
         break;
       case "copy":
-        result = {
-          type: "string",
-          value: this.#buffer.selections
-            .map((r) =>
-              this.#document.slice(Math.min(r.anchor, r.focus), Math.max(r.anchor, r.focus)),
-            )
-            .join("\n"),
-        };
+        result = { type: "string", value: this.#selectedText() };
         break;
       case "cut":
         if (!readOnly && !this.#preedit) this.#replace("", "Cut");
@@ -1137,16 +1136,21 @@ export class TextEditingSession {
           const removed = ranges.reduce((sum, r) => sum + Math.abs(r.focus - r.anchor), 0);
           const text = this.#constrainText(input.text, constraints, removed, ranges.length);
           if (text || !input.text) {
+            // A paste is its own undo step whoever reports it: a host whose
+            // paste arrives as text from the platform (the browser's paste
+            // event) says only `source`, and must not merge into the typing
+            // before it.
+            const label = input.label ?? (input.source === "paste" ? "Paste" : undefined);
             const paired =
               constraints.code &&
-              !input.label &&
+              !label &&
               !this.#preedit &&
               constraints.maxLength === undefined &&
               this.#typeDelimiter(
                 text,
                 constraints.language ?? constraints.codeState?.language ?? null,
               );
-            if (!paired) this.#replace(text, input.label ?? "Typing", !input.label);
+            if (!paired) this.#replace(text, label ?? "Typing", !label);
           }
         }
         break;
@@ -1265,6 +1269,17 @@ export class TextEditingSession {
       case "key": {
         if (this.#preedit) {
           handled = false;
+          break;
+        }
+        // Clipboard chords are the session's, whatever else is open: the
+        // projection carries the request out with its host's clipboard.
+        const chord = editorClipboardChord(input.key, input.modifiers, input.platform);
+        if (chord) {
+          if (chord === "paste") clipboard = readOnly ? null : { action: "paste" };
+          else if (chord === "copy" || !readOnly) {
+            const text = this.#selectedText();
+            clipboard = text ? { action: chord, text } : null;
+          }
           break;
         }
         const shortcut = editorKey(input.key, input.modifiers, input.platform);
@@ -2011,9 +2026,17 @@ export class TextEditingSession {
       userEdit: changed && userEdit,
       handled,
       result,
+      clipboard,
       replacementIdentity: this.#replacementIdentity,
       replacementAcknowledgment,
     };
+  }
+
+  /** Every selection's text, joined by line breaks. */
+  #selectedText(): string {
+    return this.#buffer.selections
+      .map((r) => this.#document.slice(Math.min(r.anchor, r.focus), Math.max(r.anchor, r.focus)))
+      .join("\n");
   }
 
   #acceptCompletion(): void {

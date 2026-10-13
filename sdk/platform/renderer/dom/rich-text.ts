@@ -10,7 +10,7 @@ import {
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { isRichEmbed } from "../rich-text-embeds.ts";
 import { richTabTarget } from "../rich-tab-target.ts";
-import { EditorClicks } from "../editor-clicks.ts";
+import { EditorClicks } from "../click-sequence.ts";
 import {
   richGestureSelection,
   richParagraphSelection,

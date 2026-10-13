@@ -1,5 +1,5 @@
 import type { EditorChrome } from "../editor-chrome-contract.ts";
-import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
+import { editorClipboardChord, editorKey } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
 import { EditingNavigationCancelled } from "../editing-contract.ts";
 import type { EditingPointerRun } from "../editing-contract.ts";
@@ -9,7 +9,7 @@ import { EditorViewportLines } from "../editor-viewport-lines.ts";
 import { editorSelectionRects } from "../editor-selection-rects.ts";
 import { EditorDragScroll } from "../editor-drag-scroll.ts";
 import { CaretBlink } from "../caret-blink.ts";
-import { EditorClicks } from "../editor-clicks.ts";
+import { EditorClicks } from "../click-sequence.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 // DOM projection of the shared mounted editing session. No view-engine
 // transaction store, browser undo stack, or separate collaboration binding.
@@ -754,12 +754,9 @@ export class CodeEditorSurface {
       alt: event.altKey,
     };
     const shortcut = editorKey(event.key, modifiers, this.#keyboardPlatform);
-    // Clipboard remains a browser event so the OS grants access to its data.
-    if (
-      editorPrimaryModifier(modifiers, this.#keyboardPlatform) &&
-      ["c", "x", "v"].includes(event.key.toLowerCase())
-    )
-      return;
+    // Clipboard remains a browser event so the OS grants access to its data:
+    // the chord the session would recognize goes to the browser instead.
+    if (editorClipboardChord(event.key, modifiers, this.#keyboardPlatform)) return;
     let preparedRevision = -1;
     let cancelled = false;
     const geometry = {

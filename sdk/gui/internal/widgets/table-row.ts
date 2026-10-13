@@ -30,8 +30,6 @@ export class TableRow extends Widget {
   private constructor() {
     super("box");
     this.semantics({ role: "row" });
-    // Intrinsic grid sizing reports to the owning Table through bubbling resize.
-    this.onResize(() => {});
   }
 
   /** Adds a cell at the end (with its text, if given) and gives it back. */

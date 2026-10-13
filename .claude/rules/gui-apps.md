@@ -76,7 +76,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `flow`: `free` (the default), `row`, `column` or `grid` (+ `gridColumns(n)`);
   every piece of text is `Text` with a `style` — `body` (the default block),
   `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
-  field's), `legend` (a Frame's title), `section` (the small uppercase group
+  field's), `section` (the small uppercase group
   caption) and `heading1`…`heading6` (type-scale size, bold, heading role);
   forms are `FieldGroup`, with `Frame` (`look`: a titled group box, a tinted
   panel, a settings `section(icon, title)`, or plain) around related
@@ -84,7 +84,12 @@ HTMLElement — using it fails the gate). What you use instead:
   `table.head()`/`table.body()`, `section.row()`, `row.cell(text)` /
   `row.headerCell(text)` — every part a widget to style, none placeable on
   its own (`each()` takes `table.body()` as its reactive host, its render
-  making each row with `body.row()`). If the element you need has no named widget, ADD ONE
+  making each row with `body.row()`). Tables lower to ordinary grid tracks and
+  column subgrids. `fixedLayout()` chooses toolkit sizing from first-row widths;
+  `columnSpan()` uses the ordinary grid span. Shared border seams become
+  layout insets and edge-stroke paint values, with no renderer table kinds.
+  A group-look Frame uses ordinary title text and `titledFrame` paint; it does
+  not depend on fieldset/legend layout. If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → the semantic `Window` exposed as
   `cx.window`: `title`, `onKey` (the key sample carries modifiers and

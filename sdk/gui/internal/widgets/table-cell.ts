@@ -32,6 +32,9 @@ export class TableCell extends Widget {
   private constructor(text?: string) {
     super("box");
     this.semantics({ role: "cell" });
+    // A changed intrinsic column can leave the row and table sizes unchanged.
+    // Cell resize receipts still reach the table's sizing pass.
+    this.onResize(() => {});
     this.relative();
     this.layout({ verticalAlignment: "middle", minWidth: { unit: "px", value: 0 } });
     if (text !== undefined) this.text(text);

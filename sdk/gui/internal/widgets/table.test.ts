@@ -2,6 +2,7 @@
 // out with an inherited child operation must not strand later rows.
 
 import { expect, test } from "bun:test";
+import { Color } from "../../../std/color.ts";
 import { Table } from "./table.ts";
 
 test("head() and body() come back attached after the sections are taken out", () => {
@@ -53,4 +54,23 @@ test("fixed columns recompute from first-row widths and preserve an authored min
   expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 700 });
   a.w(50);
   expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+});
+
+// Borders are shared paint values, but their half-width insets still take
+// part in intrinsic sizing. Repeated projection must not accumulate padding.
+test("shared seams retain authored padding through mutations", () => {
+  const table = new Table().padding(5);
+  const row = table.body().row();
+  const a = row.cell("a").padding(3).border(Color.foreground, 2);
+  const b = row.cell("b").border(Color.accent, 4);
+  expect(table.state.layout.padding).toEqual({ top: 7, right: 7, bottom: 7, left: 6 });
+  expect(a.state.layout.paddingRight).toBe(5);
+  expect(a.state.paint.edgeStrokes?.right).toBeUndefined();
+  expect(b.state.paint.edgeStrokes?.left?.width).toBe(4);
+  a.text("longer").padR(9);
+  expect(a.state.layout.paddingRight).toBe(11);
+  table.padT(8);
+  expect(table.state.layout.padding?.top).toBe(10);
+  b.noBorder();
+  expect(a.state.layout.paddingRight).toBe(10);
 });

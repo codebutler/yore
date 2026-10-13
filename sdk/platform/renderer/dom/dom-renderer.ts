@@ -5728,6 +5728,8 @@ export class DomWidgetRenderer
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);
+          if (current.edgeStrokesValue)
+            projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }

@@ -136,9 +136,9 @@ test("automatic tables share intrinsic columns across header, body and spanning 
           renderer.commandResults.push({ type: "rect", rect: layout.get(cell.id).rect });
     renderer.emit({
       type: "resize",
-      id: table.id,
-      width: 300,
-      height: layout.get(table.id).rect.height,
+      id: name.id,
+      width: layout.get(name.id).rect.width,
+      height: layout.get(name.id).rect.height,
     });
     table.flush();
     for (const patches of renderer.batches.splice(0)) scene.apply(patches);

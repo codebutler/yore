@@ -847,13 +847,6 @@ export class SkiaPainter {
           for (let i = shadows.length - 1; i >= 0; i--)
             if (shadows[i].inset) this.#insetShadow(canvas, rect, style, shadows[i], foreground);
           this.#borders(canvas, rect, style, foreground);
-          if (style.edgeStrokes) {
-            paint.setAntiAlias(false);
-            for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
-              paint.setColor(this.#color(edge.stroke.color, foreground));
-              canvas.drawRect(this.#rect(edge.rect), paint);
-            }
-          }
           if (style.titledFrame) {
             const frame = style.titledFrame;
             const title = layout.get(frame.title).rect;
@@ -1337,6 +1330,13 @@ export class SkiaPainter {
                 canvas.restore();
               }
             } else visit(child, foreground);
+          }
+          if (style.edgeStrokes) {
+            paint.setAntiAlias(false);
+            for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
+              paint.setColor(this.#color(edge.stroke.color, foreground));
+              canvas.drawRect(this.#rect(edge.rect), paint);
+            }
           }
           if (
             drawsMenuCaret(

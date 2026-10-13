@@ -905,7 +905,7 @@ export type PaintRecipe =
   | "desktop-icon";
 
 export interface PaintState {
-  /** Strokes along a box's edges, independent of layout. */
+  /** Strokes along a box's edges, above its children and independent of layout. */
   readonly edgeStrokes?: {
     readonly top?: BorderState;
     readonly right?: BorderState;

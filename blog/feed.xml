@@ -711,7 +711,7 @@
     <category term="architecture"/>
     <category term="renderer"/>
     <category term="ghostty"/>
-    <summary>The first slice of Terminal&#39;s renderer boundary removes vendor choice from the app contract and gives both existing adapters one home for host OSC effects, prompt state, and scrollback search. Moving prompt state also exposes a transport-chunk assumption in the Ghostty adapter.</summary>
+    <summary>Terminal first loses vendor names and duplicate host protocols, then gains one worker-owned VT model for DOM and Skia. Sharing cells exposes mistakes in font measurement, wrapped-line interpretation, native text input, and the cost of copying an entire viewport on every keystroke.</summary>
     <link rel="related" href="01a11847-98c1-71c2-abe9-b68c42aaf3ca" title="Session"/>
     <content type="text/markdown" src="2026-10-07-terminal-policy-before-pixels.md"/>
   </entry>

@@ -10,7 +10,6 @@ import {
   isAllowedShapeColor,
   mapSlideDocument,
   mapSlideObject,
-  mapSlideState,
 } from "./slide-adapter.ts";
 import type { SlideObj, SlideStack } from "./slide-types.ts";
 
@@ -114,11 +113,6 @@ describe("Slide adapter", () => {
       src: "data:image/png;base64,AA==",
       alt: "",
     });
-  });
-
-  test("maps the player state", () => {
-    expect(mapSlideState(stack, "present")).toMatchObject({ card: 1, mode: "present" });
-    expect(mapSlideState(stack).mode).toBe("author");
   });
 
   test("rejects remote, active, malformed, and external-reference image data", () => {
@@ -380,6 +374,11 @@ describe("author keyboard commands", () => {
     expect(key("D", { meta: true })).toEqual({ type: "duplicate-card" });
     expect(key("d")).toBeNull();
     expect(key("d", { ctrl: true, inText: true })).toBeNull();
+  });
+  test("Ctrl/⌘+P prints the stack", () => {
+    expect(key("p", { ctrl: true })).toEqual({ type: "print" });
+    expect(key("P", { meta: true })).toEqual({ type: "print" });
+    expect(key("p")).toBeNull();
   });
   test("delete and arrows follow the geometry leaf's nudge rules", () => {
     expect(key("Delete")).toEqual({ type: "delete" });

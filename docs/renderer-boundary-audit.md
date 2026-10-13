@@ -81,6 +81,13 @@ editing), button → `Button`, image → `Image`, shapes → `VectorCanvas` node
 paint layer → `Canvas` pixels (Brush's path), player → the same views plus
 window-effect transitions, Present → a full-screen surface, PDF → print.
 Delete the three kinds.
+**Resolution (#1513):** done as written. Text is a `Text` of styled runs (a
+`RichTextEditor` with the new `text-box` profile while editing), buttons
+`Button`, images `Image`, shapes one-node `VectorCanvas` scenes, the paint
+layer a Painter-drawn `Canvas`; the player builds cards from the same views,
+Present is a full-screen `Surface`, transitions are toolkit motion, and PDF
+export became printing (`Slide.printCards`). The three kinds, their DOM files
+and Skia's refusals are deleted.
 
 ### A3. `vector-canvas`
 The contract (`vector-canvas-contract.ts`) is a good closed scene, but in-place

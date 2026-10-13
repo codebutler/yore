@@ -401,8 +401,6 @@ type WindowFrameOwnerBridge = (window: WindowHandle, owner: WindowHandle | null)
 let ownerBridge: WindowFrameOwnerBridge | null = null;
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
 let detachBridge: WindowFrameDetachBridge | null = null;
-type DesktopPointerBridge = () => void;
-let desktopPointerBridge: DesktopPointerBridge | null = null;
 
 /** Install the host window manager's ownership policy at the DOM boundary. */
 export function registerWindowFrameOwnerBridge(bridge: WindowFrameOwnerBridge): void {
@@ -422,25 +420,6 @@ export function registerWindowFrameDetachBridge(bridge: WindowFrameDetachBridge)
 /** Let the host manager perform registry/stack cleanup before removal. */
 export function applyWindowFrameDetach(window: HTMLElement): void {
   detachBridge?.(windowHandle(window));
-}
-
-/** Keep desktop-click deactivation in the native renderer boundary. */
-export function registerDesktopPointerBridge(bridge: DesktopPointerBridge): void {
-  desktopPointerBridge = bridge;
-}
-
-if (typeof document !== "undefined") {
-  document.addEventListener("pointerdown", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (
-      target.closest(
-        ".yore-window, #yore-taskbar, #yore-start-menu, .yore-desktop-icon, .yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim",
-      )
-    )
-      return;
-    desktopPointerBridge?.();
-  });
 }
 
 function ensureFrameStyles(): void {

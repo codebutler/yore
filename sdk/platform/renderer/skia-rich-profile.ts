@@ -1,4 +1,5 @@
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
+import { RICH_TEXT_PROFILE_LOOKS, type RichTextProfileLook } from "./rich-text-profiles.ts";
 import { RichDocumentSource, compareRichTreePoints } from "./rich-document-source.ts";
 import { floatInsets, wrapBands, type PlacedFloat, type WrapBand } from "./float-wrap.ts";
 import { richStyleFlow, type RichComputedStyle, type RichStyleFlow } from "./rich-style-flow.ts";
@@ -77,7 +78,6 @@ const tags = new Set([
   "SMALL",
   "BIG",
 ]);
-const padding = { top: 16, right: 20, bottom: 16, left: 20 } as const;
 const properties = new Set([
   "font-family",
   "font-size",
@@ -352,17 +352,27 @@ export async function prepareSkiaRichProfile(
     svg(source: string): SkiaSvgDocument;
     read(path: string, signal: AbortSignal): Promise<string>;
   },
+  look: RichTextProfileLook = RICH_TEXT_PROFILE_LOOKS["word-processor"],
 ): Promise<SkiaRichDocument> {
   if (signal.aborted) throw signal.reason;
   if (!Number.isFinite(width) || width < 0)
     throw new RangeError("Invalid native rich profile width");
   admit(root);
-  const serif = text.resolveFontFamily("Times New Roman");
-  if (!serif) throw new Error("Native rich profile requires its Times New Roman font");
+  const padding = look.padding;
+  const native = look.nativeFamily;
+  const named = (name: string): readonly string[] | null =>
+    native.role && name === native.name
+      ? text.fontFamilies(native.role)
+      : text.resolveFontFamily(name);
+  const primary = named(native.name);
+  if (!primary) throw new Error(`Native rich profile requires its ${native.name} font`);
   const fonts = {
-    named: (name: string) => text.resolveFontFamily(name),
+    named,
     generic: (name: string): readonly string[] => {
-      if (name === "serif") return serif;
+      if (name === "serif") {
+        const family = text.resolveFontFamily("Times New Roman");
+        if (family) return family;
+      }
       if (name === "monospace" || name === "ui-monospace") return text.fontFamilies("mono");
       if (name === "sans-serif") {
         const family = text.resolveFontFamily("Arial");
@@ -370,23 +380,23 @@ export async function prepareSkiaRichProfile(
       }
       throw new Error(`Native rich generic font is not resolved: ${name}`);
     },
-    fallback: serif,
+    fallback: primary,
   };
   const css = (value: string) => richCssColor(value);
-  const families = parseRichFontFamilies('"Times New Roman",Times,serif');
+  const families = parseRichFontFamilies(look.fontFamily);
   const flow = richStyleFlow(
     root,
     {
       families,
-      size: 14,
-      lineHeight: 1.5,
+      size: look.size,
+      lineHeight: look.lineHeight,
       weight: 400,
       style: "normal",
       foreground: { token: "foreground", opacity: 1 },
       paragraph: { alignment: "start", direction: "ltr" },
     },
     {
-      initialFamilies: parseRichFontFamilies("serif"),
+      initialFamilies: parseRichFontFamilies(look.initialFamily),
       monoFamilies: parseRichFontFamilies("monospace"),
       metrics: () => ({
         rootSize: 16,

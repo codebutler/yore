@@ -1,0 +1,48 @@
+// Each rich-text profile's page look, as values both renderers read: the DOM
+// recipe writes them as its content CSS, and the Skia profile compiler lays
+// the document out with them. Pure data.
+
+import type { RichTextProfile } from "./rich-text-contract.ts";
+
+/** A profile's body type and the space around its text. */
+export interface RichTextProfileLook {
+  /** The body's font families, in CSS order. */
+  readonly fontFamily: string;
+  /** The family the document's own `font-family: initial` means. */
+  readonly initialFamily: string;
+  /** The body's first family, as a native renderer finds it: a system
+   *  family by name, or (`role`) the desktop's bundled face for that role. */
+  readonly nativeFamily: { readonly name: string; readonly role?: "ui" };
+  /** The body's size, px. */
+  readonly size: number;
+  /** The body's line height, a multiple of its size. */
+  readonly lineHeight: number;
+  /** The space between the editor's edge and its text, px. */
+  readonly padding: {
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly left: number;
+  };
+}
+
+export const RICH_TEXT_PROFILE_LOOKS: Readonly<Record<RichTextProfile, RichTextProfileLook>> = {
+  // Page: a serif page with generous margins.
+  "word-processor": {
+    fontFamily: "'Times New Roman', Times, serif",
+    initialFamily: "serif",
+    nativeFamily: { name: "Times New Roman" },
+    size: 14,
+    lineHeight: 1.5,
+    padding: { top: 16, right: 20, bottom: 16, left: 20 },
+  },
+  // A text box on a card (Slide): the desktop's UI type, edited where it sits.
+  "text-box": {
+    fontFamily: "'VT323', monospace",
+    initialFamily: "monospace",
+    nativeFamily: { name: "VT323", role: "ui" },
+    size: 14,
+    lineHeight: 1.3,
+    padding: { top: 4, right: 6, bottom: 4, left: 6 },
+  },
+};

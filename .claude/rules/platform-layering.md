@@ -213,7 +213,8 @@ today. Epic #1491 tracks the fixes.
    (`required`, `owner`).
    *Example:* Skia admitted Slide's `slide-object` and `slide-paint-layer`
    and never painted them, so the author view opened with invisible objects
-   (A2). Admission now refuses them (#1493). Paint recipes whose look exists
+   (A2). Admission refused them (#1493); #1513 then deleted both kinds and
+   composed Slide from widgets Skia already paints. Paint recipes whose look exists
    only as DOM CSS are listed `unrealized` in `SKIA_RECIPE_DISPOSITION`.
    They are reported once rather than refused only because the native
    desktop's own taskbar, file manager and first-boot sticky use them. When

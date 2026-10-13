@@ -10,6 +10,7 @@
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -165,16 +166,13 @@ export function create() {
     folderIcon: "px-card",
     draftBody,
     open: (p: string) => show(p),
-    exporter: {
-      formats: ["pdf"],
-      async build(win: SlideWin) {
-        return (await getWindowInstance(win, slideWindowInstanceKey)?.driver?.exportPdf()) ?? null;
-      },
-    },
     extraMenuItems: (win: SlideWin) => {
       const entry = getWindowInstance(win, slideWindowInstanceKey);
       return [
         new Menu().separator(),
+        new Menu("Print…")
+          .shortcutHint(standardShortcut("print"))
+          .onClick(() => entry?.driver?.print()),
         new Menu("Card").replaceItems(entry?.driver?.cardMenuItems() ?? []),
         new Menu().separator(),
         new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {

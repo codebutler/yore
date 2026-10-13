@@ -14,7 +14,7 @@ import {
 import * as M from "../../../../gui/content.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
-import type { SlideObject as S_SlideObject } from "../../../../platform/renderer/slide-contract.ts";
+import type { SlideObject as S_SlideObject } from "../../../../gui/internal/slide-document.ts";
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
@@ -886,8 +886,8 @@ export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
       stopPresentation: (_a, _c) => {
         o.stopPresentation();
       },
-      exportPdf: async (a, _c) =>
-        await o.exportPdf(
+      printCards: (a, _c) => {
+        o.printCards(
           ((r) => ({
             ...compact(r),
             backgrounds: r.backgrounds.map((x) =>
@@ -921,7 +921,9 @@ export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
               }))(x),
             ),
           }))(a.document),
-        ),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
+      },
     },
     events: {
       ...base.events,
@@ -1099,12 +1101,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.RichTextEditor, {
-    new: (a, _c) =>
-      wrapRichTextEditor.wrap(
-        new M.RichTextEditor(
-          a.profile == null ? undefined : literal(a.profile, ["word-processor"] as const),
-        ),
-      ),
+    new: (a, _c) => wrapRichTextEditor.wrap(new M.RichTextEditor(opt(a.profile))),
   }),
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),
   constructorsOf(D.MediaControls, {

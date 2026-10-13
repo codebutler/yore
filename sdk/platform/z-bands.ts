@@ -31,6 +31,9 @@ export const Z_LAYERS = Object.freeze({
   modal: 800,
   taskbar: 1000,
   vignette: 1800,
+  /** A full-screen presentation (Slide's Present): over the windows, the
+   *  taskbar and the vignette, under the boot curtain and dialogs. */
+  presentation: 10000,
   /** The boot curtain (shell/boot-session.ts). */
   curtain: 100000,
   // Above the boot curtain; below menus opened from a modal dialog.

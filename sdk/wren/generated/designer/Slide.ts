@@ -40,7 +40,7 @@ export const SlideDesign: DesignerControl = {
       theme: true,
       setter: "background",
       reader: "getBackground",
-      default: null,
+      default: "foreground@0.06",
     },
     {
       key: "draggable",
@@ -163,7 +163,7 @@ export const SlideDesign: DesignerControl = {
     },
     {
       name: "PlayNavigation",
-      description: "The presentation moved to another card (arrows or a click).",
+      description: "The presentation moved to another card (the arrow keys, Space, Home or End).",
       sample: "SlidePlayNavigation",
     },
     {

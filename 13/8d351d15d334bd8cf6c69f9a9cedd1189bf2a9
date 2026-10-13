@@ -1,0 +1,21 @@
+blog/2026-10-13-hosts-supply-mechanisms.md
+  s_c71516a8c4fc29::t_ae7ce1c9c50b86 92-93
+  s_c71516a8c4fc29::t_b531db01dc4abf 1-39,44-87,90-91,94-100
+  s_c71516a8c4fc29::t_7bf45a6d919a15 40-43,88-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "138d351d15d334bd8cf6c69f9a9cedd1189bf2a9",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

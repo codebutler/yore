@@ -1,5 +1,6 @@
 import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
+import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type {
   PrepareRichEditingHost,
@@ -597,6 +598,8 @@ export interface CanvasSurfaceState {
 export type CanvasWorkerContext = "offscreen" | "webgl";
 
 export type CanvasSurfaceAction =
+  | { readonly type: "begin-drawing"; readonly width: number; readonly height: number }
+  | { readonly type: "drawing-picture"; readonly value: DrawingPicture }
   | {
       readonly type: "set-backing";
       readonly width: number;
@@ -1612,6 +1615,7 @@ export interface ScrollMetrics {
 }
 
 export type RenderResult =
+  | { readonly type: "canvas-drawing"; readonly target: DrawingTarget }
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }

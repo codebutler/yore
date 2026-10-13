@@ -3,6 +3,7 @@
 // the camera surface, a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
+import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
 import type {
   CanvasSurfaceAction,
   CanvasWorkerContext,
@@ -66,6 +67,8 @@ let paintingOf: (canvas: Canvas) => CanvasPainting;
  *  reach them through sdk/gui/canvas-surface.ts (TypeScript only — in Wren
  *  every canvas is a Painter canvas). */
 export interface CanvasModes {
+  beginDrawing(width: number, height: number): DrawingTarget;
+  drawingPicture(value: DrawingPicture): void;
   painterWorker(url: URL | string): PainterWorker;
   transferToWorker(
     width: number,
@@ -165,6 +168,11 @@ export class Canvas extends Widget {
     );
     modesOf = (canvas) => ({
       painterWorker: (url) => canvas.#painterWorker(url),
+      beginDrawing: (width, height) => canvas.#beginDrawing(width, height),
+      drawingPicture: (value) => {
+        if (canvas.lifecycle === "mounted")
+          canvas.#expectNone(canvas.#write({ type: "drawing-picture", value }));
+      },
       transferToWorker: (width, height, context) =>
         canvas.#transferToWorker(width, height, context),
       workerFrameCommitted: () => canvas.#workerFrameCommitted(),
@@ -337,6 +345,23 @@ export class Canvas extends Widget {
   keepFocused(value = true): this {
     this.#refocusWithinWindow = value;
     return this.#commitSurface();
+  }
+
+  #beginDrawing(width: number, height: number): DrawingTarget {
+    if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
+    if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
+    this.#claim("worker");
+    this.backing(width, height);
+    this.#workerTransfer = "transferring";
+    try {
+      const result = this.#write({ type: "begin-drawing", width, height });
+      if (result.type !== "canvas-drawing") throw new Error("renderer returned no drawing target");
+      this.#workerTransfer = "transferred";
+      return result.target;
+    } catch (error) {
+      this.#workerTransfer = "terminal-failure";
+      throw error;
+    }
   }
 
   #transferToWorker(

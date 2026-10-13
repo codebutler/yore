@@ -313,6 +313,10 @@ export class YogaLayoutBox {
       node.setMargin(edge, layout.margin?.[side] ?? 0);
       node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
       const value = layout[side];
+      if (value?.unit === "auto") {
+        node.setPositionAuto(edge);
+        continue;
+      }
       node.setPosition(
         edge,
         value

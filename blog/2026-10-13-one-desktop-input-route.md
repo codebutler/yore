@@ -47,9 +47,12 @@ the presentation.
 
 Keyboard delivery takes the same detour through the router without replacing
 the keyboard broker. Its exact local and desktop lanes, initial text context,
-and repeat/key-up ownership remain intact. Modal presentation and removal of
-the old renderer Escape/inert policy belong to the concurrent #1503 slice;
-this change consumes that shared policy rather than inventing another one.
+and repeat/key-up ownership remain intact. The #1503 presentation slice merged
+during review. Integrating it removed the renderer Escape handler and its
+modal-policy counters: the shared presentation now owns dismissal, admission
+and focus restoration. DOM `inert` remains the physical realization of that
+accepted block, alongside backdrop painting and animation. The backdrop owner
+mapping survives that integration for both modals and sheets.
 
 ![The DOM prompt accepts text while Calculator remains at 72.](./assets/one-desktop-input-route/dom.png)
 
@@ -63,7 +66,8 @@ activity shield actually shielded.
 
 `InputObservers` now has two methods: subscribe to raw input, and report
 whether an application captures input. The shared module derives its public
-subscriptions from pointer, wheel, key, blur and context-menu observations.
+subscriptions from pointer, touch contact, wheel, key, blur and context-menu
+observations.
 The context-menu shield suppresses context menus. It no longer becomes a
 native-only blanket rejection of scrolling, text input and external drops.
 Wallpaper right-click ownership and the default desktop menu are selected
@@ -78,6 +82,17 @@ while shielded, then delivered one context callback after removing the
 shield. Review also caught an unreleased drag capture and outdated rollback
 fixtures; the latter led to testing cleanup after late input attachment
 fails, not just after runtime construction fails.
+
+CI caught a real omission behind a stale structural assertion. The old test
+looked for the literal browser event list in shared input code. Moving event
+listeners to the host made that assertion obsolete, but the adapter had also
+dropped `touchstart`. Pointer events often accompany touch, which had hidden
+the loss during mouse verification. The browser now sends an explicit touch
+contact observation, and shared policy preserves its awareness, idle-reset
+and saver-wake effects. A behavior test drives the actual adapter listeners
+for all four awareness events and checks that move, release, cancellation and
+blur do not become awareness activity. Browser event tables matched current
+main in both DOM and canvas mode after the fix.
 
 Native still has two different transport envelopes: the FFI pump and the
 sequenced helper protocol. Their pointer and wheel payloads now go through

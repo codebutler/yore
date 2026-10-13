@@ -4,12 +4,14 @@
 // bindings.
 
 /** Bootstrap files, in load order: pure-Wren plumbing compiled into every
- *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime, Droplet). */
+ *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime, Droplet,
+ *  TestieHost_). */
 export const STDLIB_FILES = [
   "sdk/wren/stdlib/json-parser.wren",
   "sdk/wren/stdlib/ensure.wren",
   "sdk/wren/stdlib/runtime.wren",
   "sdk/wren/stdlib/droplet.wren",
+  "sdk/wren/stdlib/testing-host.wren",
 ] as const;
 
 /** Hand-written Wren library modules a program imports, by module name →
@@ -21,4 +23,8 @@ export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "lib/store": "sdk/lib/store.wren",
   "lib/share": "sdk/lib/share.wren",
   "wren/stdlib/folder-action": "sdk/wren/stdlib/folder-action.wren",
+  "wren-testie/testie": "sdk/wren/stdlib/testie/testie.wren",
+  "wren-testie/src/expect": "sdk/wren/stdlib/testie/expect.wren",
+  "wren-testie/vendor/colors": "sdk/wren/stdlib/testie/colors.wren",
+  "wren-testie/reporters/tap": "sdk/wren/stdlib/testie/tap.wren",
 };

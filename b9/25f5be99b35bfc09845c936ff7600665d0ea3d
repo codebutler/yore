@@ -1,0 +1,58 @@
+apps/wrench/view.test.ts
+  s_6e14a536df9991::t_bb9e6e769d0511 228,243
+docs/wren/declarations/gui/toolkit.wren
+  s_6e14a536df9991::t_9c22cc2f2594b7 3292-3301,3316-3327
+  s_6e14a536df9991::t_dd9d1154133ce9 3328
+apps/wrench/view.ts
+  s_6e14a536df9991::t_c7e62c33548e3a 1995,2001
+  s_6e14a536df9991::t_116f2596144697 1837,1996-2000,2166-2167
+  s_6e14a536df9991::t_718f1355f98ded 126,138,540,1768-1793,1807,1826,1924,1990-1993,2085,2104,2148,2165
+  s_6e14a536df9991::t_e44d21ae3fc7f0 3315,3320-3334
+  s_6e14a536df9991::t_6fb3ea0b47ad38 3335-3336
+apps/calc/calc.wrap
+  s_6e14a536df9991::t_ea764e60d59ab3 88,418,426,431
+  s_6e14a536df9991::t_84c00b38c9e200 69,87,90,169,230
+  s_6e14a536df9991::t_6489019e2aed10 291,352,398
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_ad0bbb6917cb86 328-329,344-345,360-361,376,391,406,421,436,451,466,481,496,511,526,541-543,558,573,588,603,618,633,648,663,678,693,708,723,738,753,768,783,798,813,828,843-844,859-860,875-876,891-892,907-908,923-924,939-940,955-956
+  s_6e14a536df9991::t_095f500e56512b 217,233,249,265,281,297,313
+  s_6e14a536df9991::t_175f26ae2fce41 61,104,120,149
+sdk/wren/generated/designer/Text.ts
+  s_6e14a536df9991::t_9c22cc2f2594b7 73-82
+  s_6e14a536df9991::t_ae6c0b5a31a2b6 72
+sdk/wren/generated/designer/EmptyState.ts
+  s_6e14a536df9991::t_9c22cc2f2594b7 46-55
+  s_6e14a536df9991::t_4039b6f8536016 45
+sdk/wren/generated/designer/Box.ts
+  s_6e14a536df9991::t_92c9e026c3d234 168-176
+  s_6e14a536df9991::t_c4a18e4bbfd020 167
+apps/wrench/help.md
+  s_6e14a536df9991::t_bb9e6e769d0511 207-210
+sdk/wren/generated/gui/toolkit/host.ts
+  s_6e14a536df9991::t_9c22cc2f2594b7 2207-2213
+sdk/wren/generated/gui/toolkit/Text.ts
+  s_6e14a536df9991::t_9c22cc2f2594b7 30-34,57-67
+docs/wren/SIGNATURES.md
+  s_6e14a536df9991::t_9c22cc2f2594b7 3621-3622,3625-3627
+sdk/gui/internal/widgets/box.ts
+  s_6e14a536df9991::t_479016fcf604bd 30
+sdk/gui/internal/widgets/text.ts
+  s_6e14a536df9991::t_d52873fa488357 86,100-114
+  s_6e14a536df9991::t_d84b77db079820 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b925f5be99b35bfc09845c936ff7600665d0ea3d",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

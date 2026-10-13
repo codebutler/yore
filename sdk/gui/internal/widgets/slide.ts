@@ -145,6 +145,10 @@ export class Slide extends Widget {
   #mode: SlideMode = "author";
   /** What the card shows now: the document and card it was built for. */
   #shown: { document: SlideDocument; card: number } | null = null;
+  /** The card and mode the last render showed: a card change while playing
+   *  is a transition, whatever document object the program passed. */
+  #shownCard = -1;
+  #shownMode: SlideMode | null = null;
   readonly #frame: Box;
   readonly #face: Box;
   readonly #printHost = new PrintHost();
@@ -158,7 +162,8 @@ export class Slide extends Widget {
     super("box");
     this.#document = copyDocument(document);
     this.#face = new Box().relative().clip().focusStop();
-    this.#frame = new Box().relative().flexNone().child(this.#face);
+    // The frame clips the card, so a wipe comes in within it.
+    this.#frame = new Box().relative().flexNone().clip().child(this.#face);
     this.grow()
       .flexCol()
       .minW(0)
@@ -242,6 +247,8 @@ export class Slide extends Widget {
     if (!document.cards.length) return this;
     const copy = copyDocument(document);
     const index = clampCard(copy, card);
+    // The card (what moves in a transition) inside a clipped, scaled frame.
+    const stage = new Box().relative().w(copy.width).h(copy.height);
     const face = new Box()
       .relative()
       .clip()
@@ -249,7 +256,8 @@ export class Slide extends Widget {
       .w(copy.width)
       .h(copy.height)
       .background(inputColor())
-      .transformOrigin("center", "center");
+      .transformOrigin("center", "center")
+      .child(stage);
     const surface = new Surface()
       .fixed()
       .inset(0)
@@ -271,7 +279,7 @@ export class Slide extends Widget {
     surface.open(environment);
     const presentation: Presentation = {
       surface,
-      card: face,
+      card: stage,
       document: copy,
       index,
       unregister: environment.services.keyboard.push("slide-present", (event) => {
@@ -287,7 +295,7 @@ export class Slide extends Widget {
       }),
     };
     this.#presentation = presentation;
-    this.#fill(face, copy, index);
+    this.#fill(stage, copy, index);
     return this;
   }
 
@@ -385,12 +393,14 @@ export class Slide extends Widget {
       )
       .background(inputColor());
     this.#face.w(document.width).h(document.height);
+    const enters = playing && this.#shownMode === "present" && this.#shownCard !== this.#card;
+    this.#shownCard = this.#card;
+    this.#shownMode = this.#mode;
     const shown = this.#shown;
     if (shown?.document === document && shown.card === this.#card) return this;
-    const changedCard = shown?.document === document && shown.card !== this.#card;
     this.#shown = { document, card: this.#card };
     this.#fill(this.#face, document, this.#card);
-    if (playing && changedCard) this.#transition(this.#face, document.cards[this.#card]);
+    if (enters) this.#transition(this.#face, document.cards[this.#card]);
     return this;
   }
 

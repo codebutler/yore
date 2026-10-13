@@ -105,3 +105,23 @@ test("playing keys ask to move or stop; the program decides", () => {
   expect(slide.getActiveCard()).toBe(0);
   mounted.dispose();
 });
+
+test("a card change while playing comes in with its transition, whatever document object arrives", () => {
+  const renderer = new RecordingRenderer();
+  const slide = new Slide(document).mode("present");
+  const mounted = slide.mount(renderer, "test");
+  const entered: unknown[] = [];
+  // The recording renderer has no environment to animate in: record the pose.
+  const card = face(slide) as WidgetNode & { enter(frame: unknown): unknown };
+  card.enter = (frame: unknown) => {
+    entered.push(frame);
+    return card;
+  };
+  // The app maps its stack afresh on every sync: a new document object.
+  slide.document(structuredClone(document)).activeCard(1);
+  expect(entered).toEqual([{ opacity: 0 }]);
+  // Showing a card still (author mode) is no transition.
+  slide.mode("author").activeCard(0);
+  expect(entered).toHaveLength(1);
+  mounted.dispose();
+});

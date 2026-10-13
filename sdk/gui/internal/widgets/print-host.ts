@@ -18,6 +18,23 @@
 import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { Image } from "./image.ts";
+
+/** The longest a print waits for its pictures, ms: a picture that never
+ *  settles must not hold the print forever. */
+const IMAGE_WAIT_MS = 5000;
+
+/** The pictures in `root` that will load: they have an address and are not
+ *  lazy (a lazy picture loads near the view, and paper is never near it). */
+function loadingImages(root: WidgetNode): Image[] {
+  const found: Image[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node instanceof Image && node.getSource() && !node.isLazy()) found.push(node);
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(root);
+  return found;
+}
 
 /** An invisible place for what is only for paper: `Window.printContent`
  *  puts content in its window's host and prints it without ever showing it.
@@ -32,12 +49,35 @@ export class PrintHost extends Box {
   }
 
   /** Print `content` without ever showing it. It replaces — and disposes —
-   *  whatever the previous print left here. The host must be mounted. */
+   *  whatever the previous print left here. The host must be mounted.
+   *  Content with pictures prints once each has loaded (or failed): a
+   *  renderer may decode a picture after it mounts (Skia does), and the
+   *  print would otherwise show it blank. */
   printContent(content: WidgetNode, options: PrintOptions = {}): this {
     this.#release();
     this.#content = content;
+    // Listen before mounting, so a picture that loads at once is heard.
+    const images = loadingImages(content);
+    const settled = images.map(
+      (image) =>
+        new Promise<void>((resolve) => {
+          image.onLoad(resolve).onError(resolve);
+        }),
+    );
     this.child(content);
-    content.print(options);
+    if (!settled.length) {
+      content.print(options);
+      return this;
+    }
+    let cancelTimeout = () => {};
+    const timedOut = new Promise<void>((resolve) => {
+      cancelTimeout = this.requireEnvironment().services.scheduler.delay(IMAGE_WAIT_MS, resolve);
+    });
+    void Promise.race([Promise.all(settled), timedOut]).then(() => {
+      cancelTimeout();
+      // A later print (or disposal) replaced this content: it is not printed.
+      if (this.#content === content && content.lifecycle === "mounted") content.print(options);
+    });
     return this;
   }
 

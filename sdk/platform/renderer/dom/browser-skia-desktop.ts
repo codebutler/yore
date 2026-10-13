@@ -45,6 +45,7 @@ export interface BrowserSkiaDesktop {
   readonly keyboard: UiKeyboard;
   /** The key event being delivered, for the keyboard ingress. */
   keyDelivery(): SkiaKeyDelivery | null;
+  backgroundAt(x: number, y: number): boolean;
   /** Start delivering DOM input. Call once the router exists. */
   attach(input: BrowserSkiaDesktopInput): () => void;
   dispose(): Promise<void>;
@@ -533,7 +534,14 @@ export async function createBrowserSkiaDesktop(
       };
     };
 
-    return { host, keyboard, keyDelivery, attach, dispose };
+    return {
+      host,
+      keyboard,
+      keyDelivery,
+      backgroundAt: (x, y) => skiaDesktopBackgroundAt(host, x, y),
+      attach,
+      dispose,
+    };
   } catch (error) {
     try {
       await dispose();

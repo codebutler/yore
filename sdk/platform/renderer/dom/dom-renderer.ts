@@ -1,4 +1,5 @@
 import { prepareCopiedText } from "../../clipboard.ts";
+import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -111,8 +112,6 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
-import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
-import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
@@ -196,9 +195,6 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
-  slideSurface: DomSlideSurface | null;
-  slidePaintLayer: DomSlidePaintLayer | null;
-  slideObjectView: DomSlideObjectView | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -2307,11 +2303,6 @@ function applyContent(
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
-  if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
-  if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
-  if ("slide" in changes && changes.slide && attachment.slideSurface) {
-    attachment.slideSurface.update(changes.slide);
-  }
   if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
     attachment.vectorCanvasSurface.update(changes.vectorCanvas);
   }
@@ -2751,9 +2742,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
-    slideSurface: null,
-    slidePaintLayer: null,
-    slideObjectView: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
@@ -2893,50 +2881,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
-    const view = new DomSlideObjectView(
-      attachment.element,
-      snapshot.state.content.slideObject,
-      (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      (hint) => tree.inputs.tooltip({ id: attachment.id, hint }),
-    );
-    attachment.slideObjectView = view;
-    attachment.capabilityDisposers.push(() => view.dispose());
-  }
-  if (snapshot.kind === "slide-paint-layer" && snapshot.state.content.slidePaintLayer) {
-    const surface = new DomSlidePaintLayer(
-      attachment.element,
-      snapshot.state.content.slidePaintLayer,
-      (change) => {
-        tree.events({ type: "slide-paint-layer-change", id: attachment.id, change });
-      },
-    );
-    attachment.slidePaintLayer = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide") {
-    const state = snapshot.state.content.slide;
-    if (!state) throw new Error("slide requires initial state");
-    const surface = new DomSlideSurface(attachment.element, state, {
-      onPlayLink: (link) => {
-        tree.events({ type: "slide-play-link", id: attachment.id, link });
-      },
-      onPlayNavigation: (navigation) => {
-        tree.events({
-          type: "slide-play-navigation",
-          id: attachment.id,
-          navigation,
-        });
-      },
-      onPlayStop: (stop) => {
-        tree.events({ type: "slide-play-stop", id: attachment.id, stop });
-      },
-    });
-    attachment.slideSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "vector-canvas") {
@@ -5906,12 +5850,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
-      case "slide":
-        if (!current.slideSurface) throw new Error("slide command requires a slide surface");
-        return {
-          type: "slide",
-          result: current.slideSurface.command(command.action),
-        };
       case "vector-canvas":
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");
@@ -5985,5 +5923,63 @@ export class DomWidgetRenderer
     tree.portalRoot?.remove();
     tree.portalRoot = null;
     tree.attachments.clear();
+  }
+}
+
+/** Native hit testing already accounts for portals, transforms and shadow
+ * trees. Translate that exact path into the semantic desktop identity. */
+export function domDesktopInputTarget(event: Event): {
+  windowId: WidgetId | null;
+  background: boolean;
+} {
+  const path = event.composedPath();
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      if (id === undefined) continue;
+      const frame = tree.attachments.get(tree.rootId)?.windowFrame;
+      if (frame) return { windowId: tree.rootId, background: false };
+      // Surface children (icons, menus, taskbar controls) own their input.
+      const root = tree.attachments.get(tree.rootId);
+      return {
+        windowId: null,
+        background: id === tree.rootId && root?.element.id === "yore-desktop",
+      };
+    }
+  }
+  return { windowId: null, background: true };
+}
+
+export function cancelDomDesktopPointers(): void {
+  for (const tree of Array.from(mountedTrees)) {
+    for (const [id, record] of Array.from(tree.genericPointerCaptures)) {
+      tree.genericPointerCaptures.delete(id);
+      if (record.attachment.element.hasPointerCapture(id))
+        record.attachment.element.releasePointerCapture(id);
+    }
+    for (const [pointerId, track] of Array.from(tree.drags)) {
+      tree.drags.delete(pointerId);
+      if (track.attachment.element.hasPointerCapture(pointerId))
+        track.attachment.element.releasePointerCapture(pointerId);
+      tree.events({
+        type: "drag",
+        id: track.attachment.id,
+        phase: "cancel",
+        pointerId,
+        pointerType: track.pointerType,
+        startX: track.startX,
+        startY: track.startY,
+        clientX: track.lastX,
+        clientY: track.lastY,
+        deltaX: track.lastX - track.startX,
+        deltaY: track.lastY - track.startY,
+        stepX: 0,
+        stepY: 0,
+        bounds: rect(track.attachment.element),
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    }
   }
 }

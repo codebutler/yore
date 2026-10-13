@@ -1,5 +1,6 @@
 import { releaseBrowserHost } from "./bootstrap-host.ts";
 import { releaseBrowserPreferences } from "./bootstrap-preferences.ts";
+import { releaseBrowserInput } from "./bootstrap-input.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
 import { closeSessionDatabases } from "../sdk/system/database.ts";
@@ -23,6 +24,7 @@ export const BROWSER_HOST_RELEASES: ReadonlyArray<() => void | Promise<void>> = 
   releaseBrowserServiceStorage,
   releaseBrowserStorage,
   releaseBrowserWorkers,
+  releaseBrowserInput,
 ];
 
 /** Run every step; one failure never skips the rest. */

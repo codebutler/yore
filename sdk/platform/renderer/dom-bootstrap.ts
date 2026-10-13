@@ -1,3 +1,4 @@
+import { createBrowserDesktopInput } from "./dom/browser-desktop-input.ts";
 import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
 import { adoptStartMenuRendererStyles, adoptTaskbarRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
@@ -16,6 +17,8 @@ import { createDomWindowRoot, type DomWindowComposition } from "./dom/desktop-wi
 /** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
 export function bootstrapDomUi(): {
   environment: UiEnvironment;
+  input: ReturnType<typeof createBrowserDesktopInput>;
+  keyboard: BrowserKeyboardComposition;
   loadCanvasKit: CanvasKitLoader;
   scrollY(): number;
   /** The DOM window root, given the window system's side of it. */
@@ -68,6 +71,8 @@ export function bootstrapDomUi(): {
   const windowsRevealable = new Promise<void>((resolve) => (revealWindows = resolve));
   return {
     environment,
+    input: createBrowserDesktopInput(document),
+    keyboard: keyboardOwner,
     loadCanvasKit,
     scrollY: () => window.scrollY,
     windowRoot: (composition) =>

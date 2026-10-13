@@ -1,11 +1,9 @@
-// Renderer-neutral contract for Slide content.
+// A card stack as values: what Slide's player shows and its designer edits.
 //
-// `Slide` is the player (in-window Play, Present, PDF); authoring is the
-// DesignSurface composition over `SlideObjectView` + `SlidePaintLayer`. The
-// application supplies closed value documents and receives semantic edits;
-// no native nodes or selectors cross this boundary.
-
-import type { ThemeColor } from "./types.ts";
+// The player (`Slide`) and the designer's views (`SlideObjectView`,
+// `SlidePaintLayer`) are compositions of ordinary toolkit widgets — text,
+// buttons, images, vector shapes and a pixel canvas — so no renderer knows
+// what a card is (renderer-boundary audit A2).
 
 /** `"present"`: the stack plays (buttons follow links); `"author"`: a card shown still. */
 export type SlideMode = "author" | "present";
@@ -115,38 +113,14 @@ export interface SlideDocument {
   readonly cards: readonly SlideCard[];
 }
 
-/** What the player shows: the document, the card, and whether Play is on. */
-export interface SlideState {
-  readonly document: SlideDocument;
-  readonly card: number;
-  readonly mode: SlideMode;
-}
-
-export type SlideAction =
-  | { readonly type: "focus" }
-  | {
-      readonly type: "start-presentation";
-      readonly document: SlideDocument;
-      readonly card: number;
-    }
-  | { readonly type: "navigate-presentation"; readonly card: number }
-  | { readonly type: "stop-presentation" }
-  | { readonly type: "export-pdf"; readonly document: SlideDocument };
-
-export type SlideResult =
-  | { readonly type: "none" }
-  | { readonly type: "bytes-task"; readonly value: Promise<Uint8Array> };
-
+/** A text object's edit, reported when in-place editing ends. */
 export interface SlideTextEdit {
-  readonly layer: SlideLayer;
+  /** The object's id. */
   readonly id: string;
+  /** Its text, plain. */
   readonly text: string;
+  /** Its text in styled stretches. */
   readonly runs: readonly SlideTextRun[];
-}
-
-export interface SlidePaintChange {
-  readonly layer: SlideLayer;
-  readonly paint: string;
 }
 
 /** A linked object pressed while the stack plays. */
@@ -162,27 +136,3 @@ export interface SlidePlayNavigation {
   /** The card it shows now (0 is the first). */
   readonly card: number;
 }
-
-export type SlidePlayStop = Record<string, never>;
-
-/** Standalone retained object content; geometry is supplied by its parent. */
-export interface SlideObjectViewState {
-  readonly object: SlideObject;
-  /** Text objects only: in-place editing is active. Leaving it commits. */
-  readonly editing?: boolean;
-}
-
-/** One canvas, with no knowledge of the document's layers or selection. */
-export interface SlidePaintLayerState {
-  readonly paint?: string;
-  readonly width: number;
-  readonly height: number;
-  readonly active: boolean;
-  readonly tool: SlidePaintTool;
-  /** The brush colour. A theme colour or a light/dark pair is resolved when a
-   *  stroke starts — pixels cannot hold a token — so each new stroke follows
-   *  the current accent and mode. */
-  readonly color: ThemeColor;
-  readonly size: number;
-}
-export type SlidePaintLayerChange = Omit<SlidePaintChange, "layer">;

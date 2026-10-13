@@ -9,10 +9,7 @@ export type SkiaUnsupportedDomainKind =
   | "web-view"
   | "engine-surface"
   | "flash-console"
-  | "wasm4-console"
-  | "slide"
-  | "slide-object"
-  | "slide-paint-layer";
+  | "wasm4-console";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
@@ -24,8 +21,7 @@ export type SkiaRequiredCapability =
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
-  | "wasm4-surface"
-  | "slide-surface";
+  | "wasm4-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:canvas"
@@ -37,8 +33,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
-  | "native-runtime:wasm4"
-  | "native-editor:slide";
+  | "native-runtime:wasm4";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -80,11 +75,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  slide: { required: "slide-surface", owner: "native-editor:slide" },
-  // Slide's author view: Skia admitted these and never painted them, so the
-  // card's objects were invisible with no error (renderer-boundary audit A2).
-  "slide-object": { required: "slide-surface", owner: "native-editor:slide" },
-  "slide-paint-layer": { required: "slide-surface", owner: "native-editor:slide" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -143,10 +133,12 @@ export function admitSkiaSnapshots(
     const editor = snapshot.state.content.codeEditor;
     const supportedEditor =
       (snapshot.kind === "code-editor" && !!editor) ||
-      // The native document profile is a word processor's. Its layout admits
-      // each presented document itself and refuses what it cannot draw.
+      // The native document profiles (a word processor's page, a card's text
+      // box). Their layout admits each presented document itself and refuses
+      // what it cannot draw.
       (snapshot.kind === "rich-text-editor" &&
-        snapshot.state.content.richTextProfile === "word-processor");
+        (snapshot.state.content.richTextProfile === "word-processor" ||
+          snapshot.state.content.richTextProfile === "text-box"));
     const requirement =
       snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement) {

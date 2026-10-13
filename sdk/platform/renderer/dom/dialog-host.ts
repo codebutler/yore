@@ -1,3 +1,4 @@
+import { bindDomInputOwner } from "./input-owner.ts";
 // Browser dialog realization. Native hosts are kept below the semantic shell.
 
 import type { Dispose, KeyboardRegistrationPort, KeyHandler } from "../../keyboard.ts";
@@ -253,6 +254,7 @@ export function hostModal(
   },
 ): (() => void) & { dispose(): void; closed: Promise<void> } {
   const host = modalHostElement(hostCapability);
+  const releaseInputOwner = bindDomInputOwner(host, frame._platformElement());
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let resolveClosed!: () => void;
   const closed = new Promise<void>((resolve) => {
@@ -293,6 +295,7 @@ export function hostModal(
   const release = (mode: "rollback" | "close"): unknown[] => {
     if (finished) return [];
     finished = true;
+    releaseInputOwner();
     const failures: unknown[] = [];
     try {
       offResize?.();
@@ -433,6 +436,7 @@ export function attachSheet(
     nativeFrame = frame._platformElement();
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";
+  const releaseInputOwner = bindDomInputOwner(dim, nativeFrame);
   sheetOpen++;
   const parentHost = windowHostOf(nativeParent) ?? nativeParent;
   (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
@@ -621,6 +625,7 @@ export function attachSheet(
   const finish = () => {
     if (finished) return;
     finished = true;
+    releaseInputOwner();
     parentObserver.disconnect();
     stopRestoringParent();
     cancelSheetSlide(parent);

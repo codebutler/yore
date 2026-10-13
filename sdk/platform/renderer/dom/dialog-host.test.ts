@@ -1,3 +1,4 @@
+import { domInputOwner } from "./input-owner.ts";
 import { expect, test } from "bun:test";
 import type { KeyHandler, KeyInput } from "../../keyboard.ts";
 import type { WindowHandle } from "./window.ts";
@@ -110,7 +111,9 @@ function withModalDom(
   }
 }
 
+const nativeFrame = new FakeElement();
 const frame = {
+  _platformElement: () => nativeFrame,
   frame: () => ({ width: 200, height: 100 }),
   setFrame: () => {},
 } as unknown as WindowHandle;
@@ -167,6 +170,7 @@ test("hostModal rolls back inert state count host and pending frame when registr
     expect(prior.focusCount).toBe(1);
     expect(cancelledFrames).toEqual([1]);
     expect(host.removed).toBe(true);
+    expect(domInputOwner(host as unknown as Element)).toBe(host);
   });
 });
 
@@ -186,10 +190,12 @@ test("hostModal teardown attempts every owned cleanup after keyboard disposal th
       keyboard,
       onDismiss: () => dismissals++,
     });
+    expect(domInputOwner(host as unknown as Element)).toBe(nativeFrame);
     host.dispatchEvent(new Event("mousedown"));
 
     expect(() => teardown()).toThrow("keyboard disposal failed");
     expect(disposals).toBe(1);
+    expect(domInputOwner(host as unknown as Element)).toBe(host);
     expect(dialogPolicyState().modalPolicyCount).toBe(0);
     expect(prior.inert).toBe(false);
     expect(prior.focusCount).toBe(1);

@@ -1,3 +1,4 @@
+import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -6076,7 +6077,7 @@ export function domDesktopInputTarget(event: Event): {
     if (!(node instanceof Element)) continue;
     for (const tree of mountedTrees) {
       if (tree.stopped) continue;
-      const id = tree.elements.get(node);
+      const id = tree.elements.get(domInputOwner(node));
       if (id === undefined) continue;
       const frame = tree.attachments.get(tree.rootId)?.windowFrame;
       if (frame) return { windowId: tree.rootId, background: false };
@@ -6100,6 +6101,8 @@ export function cancelDomDesktopPointers(): void {
     }
     for (const [pointerId, track] of Array.from(tree.drags)) {
       tree.drags.delete(pointerId);
+      if (track.attachment.element.hasPointerCapture(pointerId))
+        track.attachment.element.releasePointerCapture(pointerId);
       tree.events({
         type: "drag",
         id: track.attachment.id,

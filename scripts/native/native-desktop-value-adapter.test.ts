@@ -743,10 +743,14 @@ describe("native desktop value adapter", () => {
     install(host.adapter, 1n, 1n, host.order);
     synchronize(host.adapter, 1n, 1n, 1n);
     const before = host.roots.cancelSessions;
+    const selected = host.windows.windows()[0]!;
+    host.windows.bringToFront(selected);
+    expect(selected.frameState().active).toBe(true);
     host.adapter.consumeInputBatch(
       admitted({ kind: 6, focused: false }, { kind: 8, reason: 2, previousEpoch: 1n, epoch: 2n }),
     );
     expect(host.roots.cancelSessions - before).toBe(1);
+    expect(selected.frameState().active).toBe(true);
     host.adapter.handleEof();
     expect(host.roots.cancelSessions - before).toBe(1);
     expect(host.transport.acknowledgements).toHaveLength(1); // initial synchronization only

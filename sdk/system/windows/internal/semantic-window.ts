@@ -141,9 +141,6 @@ export const browserDesktopPolicy = Object.freeze({
     if (!semanticWindow) return;
     desktopWindowSystem().setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
   },
-  deactivateDesktop() {
-    desktopWindowSystem().deactivateDesktop();
-  },
   workingArea,
 });
 

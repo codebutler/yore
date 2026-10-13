@@ -1,3 +1,4 @@
+import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
 // Browser-owned realization. Application and window policy live in the common owner.
 import { bootstrapDomUi } from "../sdk/platform/renderer/dom-bootstrap.ts";
 import { installDomStyles } from "../sdk/platform/renderer/dom/dom-styles.ts";
@@ -22,6 +23,21 @@ async function bootstrapBrowserUi() {
       scrollY: host.scrollY,
       root: host.windowRoot(browserWindowComposition),
     });
+    const router = new DesktopInputRouter(host.input.source, owner.windows, host.keyboard.ingress);
+    let active = true;
+    const admission = { current: () => active };
+    const stopKeys = host.keyboard.routeDesktop((sample) => router.key(sample, admission));
+    const stopPointer = host.input.attach({
+      pointer: (sample) => router.pointer(sample, admission),
+      wheel: (sample) => router.wheel(sample, admission),
+      blur: () => router.blur(),
+    });
+    const stopInput = () => {
+      active = false;
+      stopKeys();
+      stopPointer();
+      router.dispose();
+    };
     const ownedHost = host;
     let disposal: Promise<void> | null = null;
     return {
@@ -30,7 +46,7 @@ async function bootstrapBrowserUi() {
       revealWindows: ownedHost.revealWindows,
       dispose(): Promise<void> {
         return (disposal ??= runReleases(
-          [owner.dispose, ...BROWSER_HOST_RELEASES, () => ownedHost.dispose()],
+          [stopInput, owner.dispose, ...BROWSER_HOST_RELEASES, () => ownedHost.dispose()],
           "Browser desktop cleanup failed",
         ));
       },

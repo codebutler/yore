@@ -11,7 +11,6 @@ import {
   type ModalHost,
 } from "./dialog-host.ts";
 import {
-  registerDesktopPointerBridge,
   registerWindowFrameDetachBridge,
   registerWindowFrameOwnerBridge,
 } from "./window-frame-renderer.ts";
@@ -53,8 +52,6 @@ export interface DomDesktopPolicy {
   detach(frame: WindowHandle): void;
   /** A frame was given (or lost) an owner window. */
   setOwner(frame: WindowHandle, owner: WindowHandle | null): void;
-  /** The bare desktop was pressed. */
-  deactivateDesktop(): void;
   /** Where dialogs centre and maximized sheets fit. */
   workingArea(): DialogArea;
 }
@@ -74,7 +71,6 @@ export function createDomWindowRoot(
   const { policy } = presentation;
   registerWindowFrameDetachBridge((frame) => policy.detach(frame));
   registerWindowFrameOwnerBridge((frame, owner) => policy.setOwner(frame, owner));
-  registerDesktopPointerBridge(() => policy.deactivateDesktop());
   setDialogWorkingAreaProvider(() => policy.workingArea());
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination

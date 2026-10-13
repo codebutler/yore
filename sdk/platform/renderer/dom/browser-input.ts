@@ -1,0 +1,107 @@
+import {
+  bindInputObservers,
+  keySampleFrom,
+  type RawInputSample,
+  type KeySample,
+} from "../../input.ts";
+import { isDesktopBackgroundTarget, overInteractiveChrome } from "./chrome-hit.ts";
+
+/** The browser's physical stream, shared by DOM and canvas desktops. Install
+ * before the keyboard broker so observers see even consumed transitions. */
+export function bindBrowserInput(
+  document: Document = globalThis.document,
+  context: {
+    background?(x: number, y: number, event: Event): boolean;
+    key?(sample: KeySample): KeySample;
+  } = {},
+): () => void {
+  const view = document.defaultView;
+  if (!view) throw new Error("Browser input requires a Window");
+  const observers = new Set<(input: RawInputSample) => void>();
+  const emit = (input: RawInputSample) => {
+    for (const callback of Array.from(observers)) if (observers.has(callback)) callback(input);
+  };
+  const listeners: Array<[string, EventListener]> = [];
+  const listen = <E extends Event>(type: string, callback: (event: E) => void) => {
+    const listener = callback as EventListener;
+    view.addEventListener(type, listener, { capture: true });
+    listeners.push([type, listener]);
+  };
+  const unbind = bindInputObservers({
+    onInput(callback) {
+      observers.add(callback);
+      return () => {
+        observers.delete(callback);
+      };
+    },
+    isAppInputCaptured() {
+      if (document.pointerLockElement) return true;
+      const active = document.activeElement;
+      return (
+        (active?.shadowRoot?.activeElement ?? active)?.hasAttribute("data-capture-input") ?? false
+      );
+    },
+  });
+  const background = (event: MouseEvent) =>
+    context.background?.(event.clientX, event.clientY, event) ??
+    isDesktopBackgroundTarget(event.target);
+  for (const [type, phase] of [
+    ["pointerdown", "down"],
+    ["pointermove", "move"],
+    ["pointerup", "up"],
+  ] as const)
+    listen(type, (event: PointerEvent) =>
+      emit({
+        type: "pointer",
+        movementX: event.movementX || 0,
+        movementY: event.movementY || 0,
+        sample: {
+          phase,
+          button: phase === "move" ? -1 : event.button,
+          buttons: event.buttons,
+          x: event.clientX,
+          y: event.clientY,
+          overChrome: context.background ? !background(event) : overInteractiveChrome(event),
+          shift: event.shiftKey,
+          ctrl: event.ctrlKey,
+          alt: event.altKey,
+          meta: event.metaKey,
+        },
+      }),
+    );
+  listen("wheel", () => emit({ type: "wheel" }));
+  for (const [type, kind] of [
+    ["keydown", "down"],
+    ["keyup", "up"],
+  ] as const)
+    listen(type, (event: KeyboardEvent) => {
+      const sample = keySampleFrom(event, kind);
+      emit({ type: "key", sample: context.key?.(sample) ?? sample });
+    });
+  listen("blur", (event) => {
+    if (event.target === view) emit({ type: "blur" });
+  });
+  listen("contextmenu", (event: MouseEvent) =>
+    emit({
+      type: "contextmenu",
+      background: background(event),
+      sample: {
+        x: event.clientX,
+        y: event.clientY,
+        shift: event.shiftKey,
+        ctrl: event.ctrlKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+      },
+      consume() {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+    }),
+  );
+  return () => {
+    for (const [type, listener] of listeners) view.removeEventListener(type, listener, true);
+    unbind();
+    observers.clear();
+  };
+}

@@ -1,0 +1,46 @@
+sdk/platform/terminal/model.test.ts
+  s_7048671581d21f::t_fa3fd69156d54c 238-249,251-307,325-326,328-332
+  s_be2b5b85501504::t_ba8dbcc0ed0901 232-237,250,308-324,327,333-351
+sdk/platform/terminal/term-protocol.ts
+  s_be2b5b85501504::t_129aaf07460d85 177-181
+docs/terminal.md
+  s_be2b5b85501504::t_4be42f4ecd0471 358-362
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_4be42f4ecd0471 257-284
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_be2b5b85501504::t_13cc9eefcfbb7b 1,239,258,310,481-490
+sdk/platform/renderer/skia-renderer.ts
+  s_be2b5b85501504::t_ffc875e2e67ad1 1,4522
+sdk/platform/renderer/skia-terminal.test.ts
+  s_be2b5b85501504::t_7a079f0b1435b5 165-175
+sdk/platform/renderer/skia-terminal.ts
+  s_be2b5b85501504::t_66b3c65bf102d8 177,343
+sdk/platform/terminal/grid.ts
+  s_be2b5b85501504::t_9ee9523d85d739 115
+sdk/platform/terminal/model.ts
+  s_be2b5b85501504::t_29c4de9ae05614 70,81-89,346,385,393,412,418-419,422,430,444,456-461,463-468,476,660
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d605f7b6a148e23ce3a4b26ad1f7f855260a3743",
+  "prompts": {},
+  "sessions": {
+    "s_7048671581d21f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1359c-1c71-72a0-9c33-71732e82f3fa",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

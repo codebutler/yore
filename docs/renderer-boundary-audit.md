@@ -186,7 +186,8 @@ in `sdk/gui` composes `Icon`, `Text` (the former Label), and a plain
 `VectorCanvas`; its waveform envelope is pure shared math and its closed
 `AssistantGesture` union selects shared typed keyframes. The toolkit's host-clock
 keyframe player supplies the same transforms, opacity and saturation to both
-renderers. Full Skia character admission depends on VectorCanvas support (#1539).
+renderers. With VectorCanvas support (#1539) merged, the complete character is
+verified on DOM and real CanvasKit, including gestures, sleep and speaking.
 
 ### A13. `canvas` camera profile
 Cam's decisions live in the renderer: the mask's chroma green `#00b140`, an

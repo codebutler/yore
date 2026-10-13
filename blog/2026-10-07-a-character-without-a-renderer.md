@@ -68,7 +68,7 @@ Theme colors remain live values in the vector scene.
 
 ![The composed character's gestures, sleeping label, and speech envelopes in the dark theme.](./assets/2026-10-07-a-character-without-a-renderer/gestures.png)
 
-## Matching poses, and stating the remaining dependency
+## Matching poses on both renderers
 
 The comparison used the actual character widget from a separate `origin/main`
 worktree. The reference's CSS animations were paused at 150, 350 and 550
@@ -83,11 +83,18 @@ the pictures was also necessary to catch an incorrect browser media command
 that initially left the supposed dark captures in the light theme.
 
 Real CanvasKit tests exercise the shared keyframe player through transformed
-painting, group opacity and saturation. The complete Skia character still
-needs the separately developed VectorCanvas implementation in #1539. This
-change leaves that refusal intact until the backend can actually paint the
-mouth; deleting a character-specific rejection would not justify admitting an
-unsupported drawing surface.
+painting, group opacity and saturation. Initially the complete character
+waited for the separately developed VectorCanvas implementation in #1539.
+After that and the browser Skia host landed, the same gallery ran through
+Skia at all three times in both themes. The icon, mouth, sleeping label and
+gestures now paint together, with the expected differences in text and edge
+rasterization between the two backends.
+
+The final speech check used Butler's actual driver and the SAM voice engine.
+Its audio waveform changed the composed mouth during playback on both DOM
+and Skia, and completion restored the closed mouth. No language model was
+needed: speech and character motion can be tested independently of a chat
+response.
 
 The useful boundary is smaller now. The renderers know how to draw and
 transform primitives. The toolkit knows how a robot nods, sleeps, and speaks.

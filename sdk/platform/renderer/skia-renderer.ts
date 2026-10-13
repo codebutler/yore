@@ -1,4 +1,6 @@
+import { heldMouseButton } from "../terminal/term-protocol.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
+import { SkiaTerminal } from "./skia-terminal.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -256,6 +258,7 @@ interface SkiaHostPointerSnapshot {
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
   readonly sample: SkiaPointerSample | undefined;
+  readonly terminal: SkiaTree["terminalDrag"];
   readonly button: ReturnType<SkiaTree["buttonPointerOperations"]["get"]>;
   readonly check: ReturnType<SkiaTree["checkPointerOperations"]["get"]>;
   readonly slider: ReturnType<SkiaTree["sliderPointerOperations"]["get"]>;
@@ -328,6 +331,8 @@ export class SkiaTree {
   readonly contextMenuListeners = new Set<{
     readonly handler: (sample: WindowFrameContextSample) => void;
   }>();
+  readonly terminals = new Map<WidgetId, SkiaTerminal>();
+  terminalDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly editors = new Map<WidgetId, SkiaEditorSurface>();
   /** Each mounted rich-text editor's projection of its shared owner. */
   readonly richTexts = new Map<WidgetId, SkiaRichText>();
@@ -438,6 +443,74 @@ export class SkiaTree {
       this.scene.has(id) &&
       ["code-editor", "text-field", "text-area"].includes(this.scene.get(id).kind)
     );
+  }
+
+  isTerminal(id: WidgetId): boolean {
+    return this.scene.has(id) && this.scene.get(id).kind === "terminal-surface";
+  }
+  terminal(id: WidgetId): SkiaTerminal {
+    let terminal = this.terminals.get(id);
+    if (!terminal) {
+      const state = this.scene.get(id).state.content.terminalSurface;
+      if (!state) throw new Error("Terminal requires initial state");
+      terminal = new SkiaTerminal(
+        this.target.kit,
+        this.target.text,
+        state,
+        {
+          onData: (bytes) => {
+            this.events({ type: "terminal-data", id, bytes });
+          },
+          onReady: (state) => {
+            this.events({ type: "terminal-ready", id, state });
+          },
+          onResize: (size) => {
+            this.events({ type: "terminal-resize", id, size });
+          },
+          onSearch: (result) => {
+            this.events({ type: "terminal-search", id, result });
+          },
+          onError: (message) => {
+            this.events({ type: "terminal-error", id, message });
+          },
+          onTitle: (title) => {
+            this.events({ type: "terminal-title", id, title });
+          },
+          onBell: () => {
+            this.events({ type: "terminal-bell", id });
+          },
+          onCwd: (path) => {
+            this.events({ type: "terminal-cwd", id, path });
+          },
+          onClipboard: (text) => {
+            this.events({ type: "terminal-clipboard", id, text });
+          },
+          onNotification: (notification) => {
+            this.events({ type: "terminal-notification", id, notification });
+          },
+          onLink: (url) => {
+            this.events({ type: "terminal-link", id, url });
+          },
+          onMarks: (marks) => {
+            this.events({ type: "terminal-marks", id, marks });
+          },
+          onViewport: (viewport) => {
+            this.events({ type: "terminal-viewport", id, viewport });
+          },
+          onKey: (key) => {
+            const response = this.events({ type: "terminal-key", id, key });
+            return response.type !== "consume" && response.type !== "prevent-default";
+          },
+        },
+        () => this.target.invalidate?.(),
+        this.target.palette,
+        this.target.colorScheme === "dark",
+        id,
+      );
+      this.terminals.set(id, terminal);
+    }
+    terminal.theme(this.target.palette, this.target.colorScheme === "dark");
+    return terminal;
   }
 
   editor(id: WidgetId): SkiaEditorSurface {
@@ -617,6 +690,7 @@ export class SkiaTree {
         makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       },
     );
+    this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
     this.painter.richTextFocused = (id) =>
@@ -1932,6 +2006,12 @@ export class SkiaWidgetRenderer
 
   #reconcileInput(tree: SkiaTree): void {
     tree.flush();
+    for (const [id, terminal] of tree.terminals) {
+      if (attachedSceneNode(tree, id)) continue;
+      terminal.dispose();
+      tree.terminals.delete(id);
+      if (tree.terminalDrag?.id === id) tree.terminalDrag = null;
+    }
     for (const [id, editor] of tree.editors) {
       if (attachedSceneNode(tree, id)) continue;
       editor.dispose();
@@ -2052,6 +2132,8 @@ export class SkiaWidgetRenderer
     const revision = ++tree.focusRevision;
     tree.focusVisible = visible;
     if (old !== id) {
+      if (old !== null && tree.terminals.has(old)) tree.terminals.get(old)!.focus(false);
+      if (id !== null && tree.isTerminal(id)) tree.terminal(id).focus(true);
       if (old !== null && tree.editors.has(old))
         tree.editor(old).apply({ type: "focus", focused: false });
       if (id !== null && tree.isEditor(id)) tree.editor(id).apply({ type: "focus", focused: true });
@@ -2062,8 +2144,10 @@ export class SkiaWidgetRenderer
           ? tree.editorCaret(id)
           : id !== null && tree.isRichText(id)
             ? tree.richCaret(id)
-            : null,
-        id !== null && (tree.isEditor(id) || tree.isRichText(id)),
+            : id !== null && tree.isTerminal(id)
+              ? tree.editorFrame(id, tree.terminal(id).caret)
+              : null,
+        id !== null && (tree.isEditor(id) || tree.isRichText(id) || tree.isTerminal(id)),
       );
       if (id !== null && tree.scene.get(id).kind === "code-editor")
         tree.events({ type: "code-editor-focus", id });
@@ -2222,6 +2306,22 @@ export class SkiaWidgetRenderer
         tree.flush();
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };
+      }
+      case "terminal-surface": {
+        const terminal = tree.terminal(command.id);
+        terminal.sync(tree.layout.get(command.id).contentRect);
+        if (command.action.type === "focus") {
+          this.#focus(tree, command.id, false);
+          return { type: "none" };
+        }
+        terminal.session.command(command.action);
+        if (command.action.type === "fit")
+          return { type: "terminal-size", size: terminal.session.size };
+        if (command.action.type === "read-marks")
+          return { type: "terminal-marks", marks: terminal.session.grid?.marks ?? [] };
+        if (command.action.type === "read-viewport")
+          return { type: "terminal-viewport", viewport: terminal.session.viewport() };
+        return { type: "none" };
       }
       case "code-editor": {
         if (command.action.type === "focus") {
@@ -3168,6 +3268,20 @@ export class SkiaWidgetRenderer
     });
     if (tree.stopped || response.type === "consume" || response.type === "prevent-default")
       return true;
+    const terminalHit = path.find((id) => tree.isTerminal(id));
+    if (terminalHit !== undefined) {
+      const terminal = tree.terminal(terminalHit);
+      const point = this.#sliderPoint(tree, terminalHit, sample);
+      const ticks = Math.max(
+        1,
+        Math.round(
+          Math.abs(sample.deltaY) / (unit === "pixel" ? terminal.session.cellHeight * 3 : 3),
+        ),
+      );
+      for (let i = 0; i < Math.min(ticks, 100); i++)
+        terminal.pointer("wheel", point?.x ?? 0, point?.y ?? 0, sample.deltaY < 0 ? 64 : 65, keys);
+      return true;
+    }
     const richHit = path.find((id) => tree.isRichText(id));
     if (richHit !== undefined && !keys.ctrl && !path.some((id) => tree.isEditor(id))) {
       const factor =
@@ -3994,6 +4108,7 @@ export class SkiaWidgetRenderer
           ? this.#fileDrag
           : null,
       sample: tree.pointerSamples.get(pointerId),
+      terminal: tree.terminalDrag?.pointerId === pointerId ? tree.terminalDrag : null,
       button: tree.buttonPointerOperations.get(pointerId),
       check: tree.checkPointerOperations.get(pointerId),
       slider: tree.sliderPointerOperations.get(pointerId),
@@ -4043,6 +4158,7 @@ export class SkiaWidgetRenderer
       pointerId,
       lifetime,
       fileDrag,
+      terminal,
       sample,
       button,
       check,
@@ -4069,6 +4185,10 @@ export class SkiaWidgetRenderer
       }
     };
 
+    if (terminal && tree.terminalDrag === terminal) {
+      tree.terminalDrag = null;
+      attempt(() => tree.terminals.get(terminal.id)?.cancelPointer());
+    }
     attempt(() => this.#finishFrameResize(tree, lifetime));
     attempt(() => this.#finishFrameDrag(tree, lifetime, false));
     if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
@@ -4397,6 +4517,41 @@ export class SkiaWidgetRenderer
     )
       return delivered();
     this.#pdfSelectionPointer(tree, sample, id, targetWidgets);
+    const terminalHit = targetWidgets.find((candidate) => tree.isTerminal(candidate));
+    const frameGesture =
+      lifetime?.frameResize ||
+      lifetime?.frameDrag ||
+      presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize");
+    if (!frameGesture && (terminalHit !== undefined || tree.terminalDrag?.pointerId === id)) {
+      const terminalId = tree.terminalDrag?.id ?? terminalHit!;
+      if (this.#eligible(tree, terminalId)) {
+        if (sample.type === "down") {
+          this.#focus(tree, terminalId, false);
+          tree.terminalDrag = { id: terminalId, pointerId: id };
+        }
+        const point = this.#sliderPoint(tree, terminalId, sample);
+        if (point)
+          tree
+            .terminal(terminalId)
+            .pointer(
+              sample.type,
+              point.x,
+              point.y,
+              sample.type === "move" ? heldMouseButton(sample.buttons ?? 0) : (sample.button ?? 0),
+              sample.modifiers ?? modifiers,
+            );
+        if (sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0)) {
+          tree.terminalDrag = null;
+          if (tree.pointerLifetimes.get(id) === lifetime) {
+            tree.pointerLifetimes.delete(id);
+            tree.pointerStreamCaptures.delete(id);
+            tree.pointerSamples.delete(id);
+            tree.activePointers.delete(id);
+          }
+        }
+        return delivered({ type: "consume" });
+      }
+    }
     const richHit = targetWidgets.find((candidate) => tree.isRichText(candidate));
     if (
       sample.type === "down" &&
@@ -4942,6 +5097,11 @@ export class SkiaWidgetRenderer
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
     tree.lastPress = null;
+    if (tree.terminalDrag?.pointerId === pointerId) {
+      const terminal = tree.terminalDrag;
+      tree.terminalDrag = null;
+      tree.terminals.get(terminal.id)?.cancelPointer();
+    }
     const lifetime = tree.pointerLifetimes.get(pointerId);
     const drag =
       this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
@@ -5013,6 +5173,20 @@ export class SkiaWidgetRenderer
     return null;
   }
 
+  #focusedTerminal() {
+    for (const tree of this.#trees.values())
+      if (
+        !tree.stopped &&
+        tree.visible &&
+        tree.focus !== null &&
+        (tree.inputs.editingFocused?.(tree.focus) ??
+          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
+        tree.isTerminal(tree.focus) &&
+        this.#eligible(tree, tree.focus)
+      )
+        return { tree, id: tree.focus, port: tree.terminal(tree.focus) };
+    return null;
+  }
   /** The focused editor, if any. `multiline` is whether a plain Enter types
    * a new line there (a text area, a code editor's document, rich text) —
    * what the DOM derives from a focused textarea or contenteditable. */
@@ -5025,6 +5199,13 @@ export class SkiaWidgetRenderer
         multiline: target.tree.scene.get(target.id).kind !== "text-field",
       };
     }
+    const terminal = this.#focusedTerminal();
+    if (terminal)
+      return {
+        composing: terminal.port.composing,
+        multiline: true,
+        caret: terminal.tree.editorFrame(terminal.id, terminal.port.caret),
+      };
     const rich = this.#focusedRichText();
     return rich
       ? { composing: rich.port.composing, caret: rich.tree.richCaret(rich.id), multiline: true }
@@ -5106,6 +5287,16 @@ export class SkiaWidgetRenderer
       target.editor.apply(input);
       return true;
     }
+    const terminal = this.#focusedTerminal();
+    if (terminal && (input.type === "text" || input.type === "preedit")) {
+      terminal.port.textInput(
+        input.text,
+        input.type === "preedit",
+        input.type === "text" && input.source === "paste",
+      );
+      terminal.tree.target.invalidate?.();
+      return true;
+    }
     const rich = this.#focusedRichText();
     if (!rich) return false;
     if (input.type === "text" || input.type === "preedit") rich.port.textInput(input);
@@ -5184,6 +5375,23 @@ export class SkiaWidgetRenderer
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
+    if (tree.isTerminal(id)) {
+      const terminal = tree.terminal(id);
+      if (sample.kind === "down" && (sample.meta || (sample.ctrl && sample.shift))) {
+        if (sample.key.toLowerCase() === "c") {
+          const text = terminal.session.grid?.selection?.text;
+          if (text) tree.target.editingHost?.writeClipboard(text);
+          return { handled: true, nativeDefault: "suppress" };
+        }
+        if (sample.key.toLowerCase() === "v") {
+          const text = tree.target.editingHost?.readClipboard();
+          if (text) terminal.session.send({ type: "text", text, paste: true });
+          return { handled: true, nativeDefault: "suppress" };
+        }
+      }
+      const handled = terminal.key({ ...sample, inText: true });
+      return { handled, nativeDefault: handled ? "suppress" : "allow" };
+    }
     // Copy a PDF page's selected text, unless an editor has the keys.
     if (
       sample.kind === "down" &&
@@ -5789,6 +5997,9 @@ export class SkiaWidgetRenderer
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();
     tree.editorDrag = null;
+    tree.terminalDrag = null;
+    for (const terminal of tree.terminals.values()) terminal.dispose();
+    tree.terminals.clear();
     for (const port of tree.richTexts.values()) this.#retireRichText(tree, port);
     tree.richTexts.clear();
     tree.richDrag = null;

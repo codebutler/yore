@@ -1,3 +1,4 @@
+import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
@@ -66,6 +67,7 @@ export class SkiaPainter {
   vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
     console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  terminal: (id: WidgetId) => SkiaTerminal | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
@@ -1168,6 +1170,7 @@ export class SkiaPainter {
               this.editorFocused(id),
             );
           }
+          this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
             richText.sync(content);

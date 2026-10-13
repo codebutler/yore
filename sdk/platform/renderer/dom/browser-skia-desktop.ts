@@ -485,7 +485,12 @@ export async function createBrowserSkiaDesktop(
       listen(field, "input", (event: InputEvent) => {
         if (composing || event.isComposing) return;
         const value = take();
-        if (value) host.renderer.textInput({ type: "text", text: value });
+        if (value)
+          host.renderer.textInput({
+            type: "text",
+            text: value,
+            ...(event.inputType === "insertFromPaste" ? { source: "paste" as const } : {}),
+          });
       });
       listen(view, "blur", (event: FocusEvent) => {
         if (event.target !== view) return;

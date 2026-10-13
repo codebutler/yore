@@ -253,7 +253,7 @@ export class Slide extends Widget {
     const surface = new Surface()
       .fixed()
       .inset(0)
-      .z(Z_LAYERS.game)
+      .z(Z_LAYERS.presentation)
       .background(rgbColor(0, 0, 0))
       .flexCol()
       .items("center")

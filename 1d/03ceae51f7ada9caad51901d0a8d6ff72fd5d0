@@ -1,0 +1,69 @@
+apps/wine/wine-worker-shell.ts
+  s_01953a17a9941e::t_e56a69fc99a859 35,107-115,706,715,739-740,744,747,749,801,809-816
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_01953a17a9941e::t_dc50dca6422bc0 333-336,339-340,342
+apps/atlas/map-canvas.ts
+  s_01953a17a9941e::t_5c390e269cfc75 5-6,461-463,469,489,494,496
+sdk/wren/gen/not-generated.ts
+  s_01953a17a9941e::t_a5f1f77e2c359f 20
+apps/scummvm/engine.ts
+  s_01953a17a9941e::t_7b2820613b3e59 275-277,280-283,285-286
+apps/turing/game.ts
+  s_01953a17a9941e::t_eb84aae668d169 27,256,261-262,291-295
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_01953a17a9941e::t_54f11bc739ac80 316-318
+sdk/platform/input.ts
+  s_01953a17a9941e::t_a5f1f77e2c359f 12-54
+apps/machines/backends/v86.ts
+  s_01953a17a9941e::t_54a5dad1d047f7 43,667,719-724,726
+  s_01953a17a9941e::t_e04486e180c6f0 31
+apps/dosbox/engine.ts
+  s_01953a17a9941e::t_aea6e344056eb9 28,34-45,241,259-262,265-266
+sdk/gui/internal/widgets/artboard.ts
+  s_01953a17a9941e::t_19628bf9083bca 19-25
+  s_01953a17a9941e::t_5536156037b41b 165-169,176,384-386,401-405,422
+apps/machines/backends/qemu.ts
+  s_01953a17a9941e::t_e04486e180c6f0 40
+  s_01953a17a9941e::t_54a5dad1d047f7 48,774-779,781
+sdk/gui/mesh.ts
+  s_01953a17a9941e::t_5536156037b41b 48-65
+sdk/lib/toy-shell.ts
+  s_01953a17a9941e::t_a5f1f77e2c359f 21
+  s_01953a17a9941e::t_2790a06432f764 22
+  s_01953a17a9941e::t_eb84aae668d169 55-56,63,85,228,230-237,345,348-354
+sdk/lib/emulator.ts
+  s_01953a17a9941e::t_dc50dca6422bc0 180-183,187,189
+apps/tic80/engine.ts
+  s_01953a17a9941e::t_780454c6f19fb2 47,52-62,224,241-244,247-248
+sdk/platform/renderer/dom/dom.ts
+  s_01953a17a9941e::t_a5f1f77e2c359f 17,22
+sdk/lib/toy-shell/internal/types.ts
+  s_01953a17a9941e::t_eb84aae668d169 27,30-35,92-95
+apps/executor/executor-window.ts
+  s_01953a17a9941e::t_4a1b63267cb18f 59,65-76,347,359,369,389-397,403,405
+apps/brush/brush-window.ts
+  s_01953a17a9941e::t_5c390e269cfc75 659
+  s_01953a17a9941e::t_27f348ca8911db 5-6,811-812,814-817,819
+apps/executor/rootless-window.ts
+  s_01953a17a9941e::t_e2f4c6214c933c 33,40-45,354,365,371-372,376-377,379,392-393,395,866-870,872
+shell/taskbar/volume.ts
+  s_01953a17a9941e::t_a4d11031500fd8 102-104,107-109,111
+sdk/gui/toolkit.ts
+  s_01953a17a9941e::t_54a5dad1d047f7 210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d03ceae51f7ada9caad51901d0a8d6ff72fd5d0",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

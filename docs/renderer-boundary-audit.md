@@ -233,6 +233,12 @@ Enter/Escape and the default button are correctly shared
 **Fix:** `retainedPresentation` + `DesktopWindowSystem.modalityState()` are
 the only policy, Escape and focus restoration included; DOM realizes backdrop
 and animation.
+**Status:** fixed (#1503). `transient-window-presentation.ts` decides
+placement, the parent's move and move-back, backdrop rect and z, Escape on a
+screen modal and focus restoration for every host; hosts implement the closed
+`WindowPresentationPeer` (`sdk/platform/renderer/transient-presentation-contract.ts`),
+and the DOM dialog host keeps only the backdrop fade, `inert` and the sheet
+genie. `dialogPolicyState` is deleted.
 
 ### B4. Tooltips
 Delay (350 ms), placement and flip, coarse-pointer suppression and
@@ -600,8 +606,7 @@ DOM-event-shaped samples with `preventDefault()`/`consume()` methods,
 ### H1
 - `sdk/platform/code-editor-search.ts`, `sdk/platform/code-editor-history.ts`
   (CodeMirror era; only tests import them).
-- The `pixel` canvas profile (F3); DOM title editors (B12);
-  `dialogPolicyState` (B3).
+- The `pixel` canvas profile (F3); DOM title editors (B12).
 - Never-constructed widget kinds: `select`, `menu`, `dialog`, `tooltip`,
   `split-view`; `Option` only via `OptionGroup`, which nothing builds.
 - `renderer/dom/dom.ts:672,685,833,841` re-define `isMobileUserAgent`,
@@ -645,7 +650,7 @@ Patterns to copy:
   whether native `inText: false` dispatch changes key behavior.
 - Skia's group-box notch (C4), plain non-fixed `Table` layout in Skia (C3),
   popover clipping inside Skia scroll ancestors.
-- DOM double tooltip (B4); two stacked Escape handlers in DOM modals (B3).
+- DOM double tooltip (B4).
 - Text-field behavior parity (B10).
 - `onLocalChange` timing impact on native (E8); whether native's wider
   context-menu shield is deliberate (E3).

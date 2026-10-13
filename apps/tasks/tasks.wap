@@ -53,8 +53,8 @@ forms:
     form:
       name: TasksForm
       text: Tasks
-      width: 480
-      height: 560
+      width: 420
+      height: 480
       handlers:
         Load: formLoad
         Unload: formUnload
@@ -67,76 +67,32 @@ forms:
         name: body
         x: 0
         y: 0
-        width: 480
-        height: 560
+        width: 420
+        height: 480
         tabIndex: 0
         props:
           flow: column
-          gap: 12
-          padding: 18
           heightSizing: fill
           widthSizing: fill
         mobile:
           width: 390
           height: 784
-          padding: 14
-          gap: 10
-      - id: c_hero
-        type: Box
-        name: hero
-        parent: c_body
-        width: 444
-        height: 64
-        tabIndex: 1
-        props:
-          flow: column
-          gap: 2
-          widthSizing: fill
-      - id: c_heading
-        type: Text
-        name: heading
-        parent: c_hero
-        width: 444
-        height: 36
-        tabIndex: 2
-        props:
-          text: Tasks
-          font: display 30px
-          foreground: foreground
-          widthSizing: fill
-      - id: c_summary
-        type: Text
-        name: summary
-        parent: c_hero
-        width: 444
-        height: 20
-        tabIndex: 3
-        props:
-          text: No tasks due today
-          foreground: foreground@0.68
-          widthSizing: fill
       - id: c_capture
-        type: Box
+        type: Toolbar
         name: capture
         parent: c_body
-        width: 444
-        height: 58
-        tabIndex: 4
+        width: 420
+        height: 34
+        tabIndex: 1
         props:
-          flow: row
-          items: center
-          gap: 6
-          padding: 8
           widthSizing: fill
-          background: accent@0.06
-          borderColor: accent@0.16
       - id: c_quickadd
         type: Input
         name: quickAdd
         parent: c_capture
-        width: 250
-        height: 36
-        tabIndex: 5
+        width: 270
+        height: 25
+        tabIndex: 2
         handlers:
           KeyDown: addKey
         props:
@@ -145,133 +101,96 @@ forms:
         type: Button
         name: dateButton
         parent: c_capture
-        width: 88
-        height: 36
-        tabIndex: 6
+        width: 74
+        height: 26
+        tabIndex: 3
         handlers:
           Click: chooseAddDate
         props:
-          text: Add date
+          text: Due…
+          look: tool
       - id: c_addbutton
         type: Button
         name: addButton
         parent: c_capture
-        width: 72
-        height: 36
-        tabIndex: 7
+        width: 28
+        height: 26
+        tabIndex: 4
         handlers:
           Click: addClick
         props:
-          text: Add
+          text: ''
+          iconName: plus
+          look: tool
+          tooltip: Add task
           default: true
-          background: accent@0.18
       - id: c_filters
-        type: Box
-        name: filters
+        type: Segmented
+        name: filterTabs
         parent: c_body
-        width: 444
-        height: 34
-        tabIndex: 8
-        props:
-          flow: row
-          gap: 4
-          widthSizing: fill
-      - id: c_today
-        type: Button
-        name: todayButton
-        parent: c_filters
-        width: 104
-        height: 32
-        tabIndex: 9
+        width: 420
+        height: 29
+        tabIndex: 5
         handlers:
-          Click: filterClick
+          Change: filterChanged
         props:
-          text: Today
-          tag: today
-          widthSizing: fill
-      - id: c_upcoming
-        type: Button
-        name: upcomingButton
-        parent: c_filters
-        width: 104
-        height: 32
-        tabIndex: 10
-        handlers:
-          Click: filterClick
-        props:
-          text: Upcoming
-          tag: upcoming
-          widthSizing: fill
-      - id: c_all
-        type: Button
-        name: allButton
-        parent: c_filters
-        width: 104
-        height: 32
-        tabIndex: 11
-        handlers:
-          Click: filterClick
-        props:
-          text: All
-          tag: all
-          widthSizing: fill
-          background: accent@0.16
-      - id: c_done
-        type: Button
-        name: doneButton
-        parent: c_filters
-        width: 104
-        height: 32
-        tabIndex: 12
-        handlers:
-          Click: filterClick
-        props:
-          text: Done
-          tag: done
+          segmentLabels: |-
+            All
+            Today
+            Upcoming
+            Done
+          variant: tabs
           widthSizing: fill
       - id: c_tasklist
         type: ListView
         name: taskList
         parent: c_body
-        width: 444
-        height: 330
-        tabIndex: 13
+        width: 420
+        height: 389
+        tabIndex: 6
         props:
           heightSizing: fill
           widthSizing: fill
       - id: c_footer
-        type: Box
+        type: StatusBar
         name: footer
         parent: c_body
-        width: 444
-        height: 30
-        tabIndex: 14
+        width: 420
+        height: 26
+        tabIndex: 7
         props:
-          flow: row
-          items: center
-          justify: between
           widthSizing: fill
       - id: c_status
         type: Text
         name: status
         parent: c_footer
-        width: 250
-        height: 22
-        tabIndex: 15
+        width: 220
+        height: 20
+        tabIndex: 8
         props:
-          text: All caught up
-          foreground: foreground@0.65
+          text: No tasks
+          widthSizing: fill
+      - id: c_summary
+        type: Text
+        name: summary
+        parent: c_footer
+        width: 72
+        height: 20
+        tabIndex: 9
+        props:
+          text: ''
       - id: c_clear
         type: Button
         name: clearButton
         parent: c_footer
-        width: 138
-        height: 26
-        tabIndex: 16
+        width: 108
+        height: 20
+        tabIndex: 10
         handlers:
           Click: clearClick
         props:
-          text: Clear completed
+          text: Clear Done
+          look: ghost
     menus:
       - id: m_print
         name: printTasks
@@ -281,6 +200,7 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/toolkit" for Box, Button, Text, KeySample, PressSample
+      import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListViewRowRequest
       import "std/color" for Color
       import "std/timers" for Timers
@@ -297,20 +217,12 @@ forms:
           _lastToday = TaskDates.today
           taskList.picking(false)
           taskList.onRowNeeded {|request| drawRow_(request) }
-          quickAdd.placeholder("What needs doing?")
+          quickAdd.placeholder("New task…")
           quickAdd.maxLen(500)
           quickAdd.ariaLabel("New task")
+          addButton.ariaLabel("Add task")
           this.background = Color.window
-          heading.size(Screen.mobile() ? 26 : 30).weight("bold")
-          summary.foreground(Color.foreground.withOpacity(0.68))
-          status.foreground(Color.foreground.withOpacity(0.65))
-          capture.background(Color.accent.withOpacity(0.06))
-            .border(Color.accent.withOpacity(0.16)).rounded(7)
-          dateButton.look("ghost")
-          for (button in [todayButton, upcomingButton, allButton, doneButton]) {
-            button.look("ghost").rounded(5)
-          }
-          clearButton.look("ghost")
+          filterTabs.variant("tabs").value("All")
           _store.start()
           _store.onChange { refresh_() }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
@@ -340,11 +252,12 @@ forms:
           var chosen = Dialog.promptDate({"title": "New task due date", "defaultValue": _addDue == null ? TaskDates.today : _addDue})
           if (chosen != null) {
             _addDue = chosen == "" ? null : chosen
-            dateButton.text = TaskDates.label(_addDue)
+            dateButton.text = _addDue == null ? "Due…" : TaskDates.label(_addDue)
           }
         }
-        filterClick(e as PressSample(of Button)) {
-          _filter = e.source.tag
+        filterChanged(e as SegmentedChangeEvent) {
+          _filter = e.value == "All" ? "all" : e.value == "Today" ? "today" :
+            e.value == "Upcoming" ? "upcoming" : "done"
           refresh_()
         }
         clearClick(e as PressSample(of Button)) { _store.clearCompleted() }
@@ -358,7 +271,7 @@ forms:
           _store.create(title, _addDue)
           quickAdd.value = ""
           _addDue = null
-          dateButton.text = "Add date"
+          dateButton.text = "Due…"
           quickAdd.focus()
         }
 
@@ -399,14 +312,10 @@ forms:
           taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
             _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
             _filter == "done" ? "No completed tasks yet." : "No tasks yet. Add one above."
-          summary.text = due == 0 ? "No tasks due today" : due == 1 ? "1 task needs attention" : "%(due) tasks need attention"
-          status.text = active == 0 ? "All caught up" : active == 1 ? "1 task left" : "%(active) tasks left"
+          summary.text = due == 0 ? "" : "%(due) due"
+          summary.visible = due > 0
+          status.text = active == 0 ? "No tasks" : active == 1 ? "1 task left" : "%(active) tasks left"
           clearButton.visible = done > 0
-          for (button in [todayButton, upcomingButton, allButton, doneButton]) {
-            var selected = button.tag == _filter
-            button.background(selected ? Color.accent.withOpacity(0.16) : Color.transparent)
-              .foreground(selected ? Color.accent : Color.foreground.withOpacity(0.72))
-          }
           Tray.update("tasks", {"attention": due > 0,
             "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
           Awareness.setTasksDueToday(due)
@@ -417,19 +326,20 @@ forms:
           if (task == null) return
           var id = task["id"]
           var completed = task["done"] == true
-          var text = Text.new(task["text"]).grow().minW(0).wrapAnywhere().size(15)
+          var text = Text.new(task["text"]).grow().minW(0).wrapAnywhere().size(14)
           if (completed) text.strike().foreground(Color.foreground.withOpacity(0.45))
           text.onDoubleClick {|click| edit_(id) }
           var check = Button.new().look("ghost").icon(completed ? "checkbox-on" : "checkbox")
             .ariaLabel(completed ? "Mark as not done" : "Mark as done")
             .onClick {|click| _store.setDone(id, !completed) }
-          var date = Button.new().look("ghost").text(TaskDates.label(task["due"]))
-            .size(12).tooltip("Set due date").onClick {|click| chooseDate_(id) }
+          var date = Button.new().look("ghost").size(12)
+            .tooltip("Set due date").onClick {|click| chooseDate_(id) }
+          if (task["due"] == null) date.icon("clock") else date.text(TaskDates.label(task["due"]))
           if (task["due"] != null && TaskDates.key(task["due"]) <= TaskDates.key(TaskDates.today) && !completed) {
-            date.foreground(Color.accent).background(Color.accent.withOpacity(0.12))
+            date.foreground(Color.accent)
           }
           var remove = Button.new().look("ghost").icon("trash")
-            .ariaLabel("Delete task").tooltip("Delete task")
+            .ariaLabel("Delete task").tooltip("Delete task").opacity(0.55)
             .onClick {|click| _store.delete(id) }
           e.row.rule().leading(check).child(text)
             .trailing(Box.new().flexRow().items("center").gap(5).child(date).child(remove))
@@ -480,7 +390,7 @@ modules:
           return fromDate(Date.fromEpoch(noon + 86400000))
         }
         static label(due) {
-          if (due == null || due == "") return "Add date"
+          if (due == null || due == "") return "Due…"
           if (due == today) return "Today"
           if (due == tomorrow) return "Tomorrow"
           return due
@@ -645,6 +555,6 @@ resources:
 
       Keep a small list of what matters. **Today** shows overdue and due-today tasks, **Upcoming** shows later dates, **All** shows every unfinished task, and **Done** keeps completed work close by.
 
-      Type a task and press Enter or **Add**. Choose **Add date** before adding when you know its deadline. Click a task's date to change or clear it; double-click its title to edit. Click the checkbox to finish or reopen it. The tray icon shows how many tasks are due and keeps reminders active when you close the window.
+      Type a task and press Enter or the **+** button. Choose **Due…** before adding when you know its deadline. Click a task's date or clock icon to change or clear it; double-click its title to edit. Click the checkbox to finish or reopen it. The tray icon shows how many tasks are due and keeps reminders active when you close the window.
 
       Scripts can call `Tasks.add`, `Tasks.complete`, and `Tasks.pending`; see the Scripting Reference.

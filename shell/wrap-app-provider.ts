@@ -27,6 +27,10 @@ export const SHIPPED_WRAP_PROJECTS: readonly ShippedProject[] = [
     path: "/Apps/Accessories/Clock.wrap",
     url: new URL("../apps/clock/clock.wrap", import.meta.url).href,
   },
+  {
+    path: "/Apps/Internet/Telnet.wrap",
+    url: new URL("../apps/telnet/telnet.wrap", import.meta.url).href,
+  },
   ...SAMPLES.filter((sample) => sample.category === "games").map((sample) => ({
     path: `/Apps/Games/${sample.title}.wrap`,
     url: new URL(`../apps/wrench/samples/${sample.file}`, import.meta.url).href,

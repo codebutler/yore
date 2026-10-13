@@ -97,7 +97,8 @@ test("original default manifests use host assets, retry failed reads and preserv
     await seedSystemDefaults(assets);
     expect(reads).toEqual(["documents/manifest.json"]);
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
-    expect(local.getItem("yore.documents-seed-version")).toBe("2");
+    expect(local.getItem("yore.documents-seed-version")).toBe("3");
+    expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
 
     // Upgrade an existing profile without resetting its customized folders.

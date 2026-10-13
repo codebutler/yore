@@ -602,6 +602,23 @@
     <content type="text/markdown" src="2026-10-08-ordinary-behavior-without-a-browser.md"/>
   </entry>
   <entry>
+    <title>Plain boxes, one shade off: moving control recipes out of CSS</title>
+    <id>2026-10-08-typed-paint-recipes</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-typed-paint-recipes.md"/>
+    <published>2026-10-08T00:40:14Z</published>
+    <updated>2026-10-08T00:40:14Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="css"/>
+    <category term="toolkit"/>
+    <category term="refactor"/>
+    <summary>Select, Input, the list box, the Start button and the Throbber had looks that only DOM CSS knew, so the Skia renderer drew them as plain boxes. They are typed values now, the DOM&#39;s stylesheet is generated from them, and a golden-CSS diff plus pixel diffs proved the DOM did not move a pixel — twice, because main deleted half the slice while it was in review.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1553" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-typed-paint-recipes.md"/>
+  </entry>
+  <entry>
     <title>A canvas does not need to know which game it runs</title>
     <id>2026-10-08-engines-without-app-names</id>
     <link rel="alternate" type="text/markdown" href="2026-10-08-engines-without-app-names.md"/>

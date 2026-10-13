@@ -1,0 +1,32 @@
+docs/terminal.md
+  s_be2b5b85501504::t_50e1317bc28fb5 829
+  s_be2b5b85501504::t_c3178cd8c72713 349-352,825-828
+scripts/native/terminal-gpu.test.ts
+  s_be2b5b85501504::t_3857bffc15b0b6 16-21,52-58
+  s_be2b5b85501504::t_f5c687096bcdb4 31,41-42
+  s_be2b5b85501504::t_93fd253766d62a 23-30,43-47,50-51,59-60,70,77
+  s_be2b5b85501504::t_7b4d6f690e8080 32-40,63
+sdk/lib/sh/internal/readline.ts
+  s_be2b5b85501504::t_9b34d990e9602d 50,149-153,199,245,480
+sdk/lib/sh/internal/readline.test.ts
+  s_be2b5b85501504::t_dfb7ae8858e30a 32-61
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_be2b5b85501504::t_3e8bb54c7d4490 191-222,228-250
+  s_be2b5b85501504::t_7b170808a468ce 223-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0729d1cf6d27146651b2bbd437c0f9f762222e4",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

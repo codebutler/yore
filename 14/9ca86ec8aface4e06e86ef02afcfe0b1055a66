@@ -1,0 +1,19 @@
+apps/slide/slide-window.ts
+  s_01953a17a9941e::t_24d6dab68240e5 845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "149ca86ec8aface4e06e86ef02afcfe0b1055a66",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

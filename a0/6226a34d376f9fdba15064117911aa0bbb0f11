@@ -1,0 +1,19 @@
+blog/2026-10-13-sharing-native-lifetimes.md
+  s_dd5ae0bb203651::t_1a6373b5a99359 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a06226a34d376f9fdba15064117911aa0bbb0f11",
+  "prompts": {},
+  "sessions": {
+    "s_dd5ae0bb203651": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1372d-dfd7-7893-85bd-779c35758c65",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

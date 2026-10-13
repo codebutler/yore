@@ -55,15 +55,47 @@ function lowered(what: string, value: object, keys: ReadonlySet<string>): void {
     if (!keys.has(key)) throw new Error(`recipe CSS cannot lower ${what}.${key}`);
 }
 
+// Every layout mode, lowered as the renderer's inline styles lower it
+// (`applyLayout`), so a recipe can name any mode a widget can.
+function modeDeclarations(mode: NonNullable<LayoutState["mode"]>, inline: boolean): Declarations {
+  switch (mode) {
+    case "row":
+    case "column":
+      return [
+        ["display", inline ? "inline-flex" : "flex"],
+        ["flex-direction", mode],
+      ];
+    case "grid":
+      return [["display", "grid"]];
+    case "contents":
+      return [["display", "contents"]];
+    case "flow":
+      // A block formatting context: it contains its floats.
+      return [["display", inline ? "inline-block" : "flow-root"]];
+    case "stack":
+      return [
+        ["display", inline ? "inline-block" : "block"],
+        ["position", "relative"],
+      ];
+    case "block":
+      return [["display", inline ? "inline-block" : "block"]];
+    default: {
+      const unknown: never = mode;
+      throw new Error(`recipe CSS cannot lower layout mode ${String(unknown)}`);
+    }
+  }
+}
+
+/** A recipe layout's declarations (exported for tests). */
+export function lowerRecipeLayout(layout: LayoutState): Declarations {
+  return layoutDeclarations(layout);
+}
+
 function layoutDeclarations(layout: LayoutState): Declarations {
   lowered("layout", layout, LAYOUT_KEYS);
   const out: Declarations = [];
   if (layout.boxSizing) out.push(["box-sizing", layout.boxSizing]);
-  if (layout.mode === "row" || layout.mode === "column") {
-    out.push(["display", layout.inline ? "inline-flex" : "flex"]);
-    if (layout.mode === "column") out.push(["flex-direction", "column"]);
-  } else if (layout.mode === "block")
-    out.push(["display", layout.inline ? "inline-block" : "block"]);
+  if (layout.mode !== undefined) out.push(...modeDeclarations(layout.mode, layout.inline ?? false));
   const lengths = [
     ["width", layout.width],
     ["height", layout.height],

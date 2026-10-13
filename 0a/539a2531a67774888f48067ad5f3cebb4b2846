@@ -1,0 +1,57 @@
+apps/wrench/bill-splitter.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 13-16
+apps/wrench/semantic.test.ts
+  s_6e14a536df9991::t_406e68e90cdc3c 32-34
+  s_6e14a536df9991::t_1fb063e0ed425c 36-39
+apps/wrench/new-project.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 63
+  s_6e14a536df9991::t_4064bcfb85787a 62,68
+scripts/e2e/wrench-samples-smoke.mjs
+  s_6e14a536df9991::t_3b53850b71ad54 138-143,157-161,1152-1154
+  s_6e14a536df9991::t_dcfb2dc5dccfc4 130-137,144,146,1175
+apps/wrench/language-provider.test.ts
+  s_6e14a536df9991::t_1fb063e0ed425c 35-41
+  s_6e14a536df9991::t_7977fe4106ab67 34
+apps/wrench/samples.test.ts
+  s_6e14a536df9991::t_dcfb2dc5dccfc4 10,41-45,78,92-93,121,128,166
+  s_6e14a536df9991::t_3b53850b71ad54 74-77
+sdk/wren/runtime/prelude-boot.test.ts
+  s_6e14a536df9991::t_dcfb2dc5dccfc4 26
+sdk/gui/internal/widgets/menu-surface.ts
+  s_6e14a536df9991::t_26e288ccf79f3c 13
+apps/wrench/sample-catalog.ts
+  s_6e14a536df9991::t_ce0249edf71db0 1-2
+shell/taskbar/surface.ts
+  s_6e14a536df9991::t_26e288ccf79f3c 36
+apps/wrench/make-usercontrol.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 156-159
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_26e288ccf79f3c 30-31,36-70,89-91,96-104,107-110
+  s_6e14a536df9991::t_3b53850b71ad54 4,6-13
+  s_6e14a536df9991::t_d846d9dda00625 92-95
+  s_6e14a536df9991::t_f840e4091269c2 5,105-106
+apps/wrench/telnet.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 7-10
+scripts/native/teapot-gpu.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 48-51
+sdk/wren/runtime/print-model.test.ts
+  s_6e14a536df9991::t_3b53850b71ad54 7-10
+apps/wrench/references.test.ts
+  s_6e14a536df9991::t_205abe8b91723a 35-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a539a2531a67774888f48067ad5f3cebb4b2846",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

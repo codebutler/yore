@@ -2246,10 +2246,19 @@ function applyContent(
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {
-      if (changes.mediaSource === undefined) element.removeAttribute("src");
-      else element.src = changes.mediaSource;
+      // Cross-root adoption reprojects the complete snapshot. Reassigning an
+      // unchanged src restarts native playback even though the peer survived.
+      if (changes.mediaSource === undefined) {
+        if (element.hasAttribute("src")) {
+          element.removeAttribute("src");
+          element.load();
+        }
+      } else if (element.getAttribute("src") !== changes.mediaSource) {
+        element.src = changes.mediaSource;
+      }
     }
-    if ("mediaControls" in changes) element.controls = changes.mediaControls ?? false;
+    if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
+    if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)
       element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
@@ -2456,6 +2465,7 @@ function applySemantics(
   if ("valueNow" in changes) setAttribute(element, "aria-valuenow", changes.valueNow?.toString());
   if ("valueMin" in changes) setAttribute(element, "aria-valuemin", changes.valueMin?.toString());
   if ("valueMax" in changes) setAttribute(element, "aria-valuemax", changes.valueMax?.toString());
+  if ("valueText" in changes) setAttribute(element, "aria-valuetext", changes.valueText);
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
@@ -3128,12 +3138,16 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     media.addEventListener("loadedmetadata", reportLoaded);
     media.addEventListener("timeupdate", reportTime);
+    media.addEventListener("durationchange", reportTime);
+    media.addEventListener("emptied", reportTime);
     media.addEventListener("play", reportPlaying);
     media.addEventListener("pause", reportStopped);
     media.addEventListener("ended", reportStopped);
     attachment.capabilityDisposers.push(() => {
       media.removeEventListener("loadedmetadata", reportLoaded);
       media.removeEventListener("timeupdate", reportTime);
+      media.removeEventListener("durationchange", reportTime);
+      media.removeEventListener("emptied", reportTime);
       media.removeEventListener("play", reportPlaying);
       media.removeEventListener("pause", reportStopped);
       media.removeEventListener("ended", reportStopped);

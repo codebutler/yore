@@ -640,6 +640,7 @@ export type CanvasSurfaceAction =
     }
   | {
       readonly type: "camera-sample";
+      readonly mirror: boolean;
       readonly frame: DrawableFrame;
       readonly width: number;
       readonly height: number;
@@ -658,8 +659,13 @@ export type CanvasSurfaceAction =
       readonly scanlines?: { readonly step: number; readonly height: number };
     }
   | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
-  | { readonly type: "camera-snapshot" }
-  | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | { readonly type: "camera-pixels" }
+  | {
+      readonly type: "camera-mask";
+      readonly mask: DrawableFrame;
+      readonly mirror: boolean;
+      readonly background: ThemeColor;
+    }
   | { readonly type: "draw"; readonly commands: readonly PainterCommand[] }
   | {
       readonly type: "read-pixels";
@@ -1090,7 +1096,8 @@ export interface ContentState {
   readonly imageLoading?: "lazy" | "eager";
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
-  readonly mediaControls?: boolean;
+  readonly mediaVolume?: number;
+  readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
   readonly cameraSource?: boolean;
@@ -1267,6 +1274,8 @@ export interface SemanticsState {
   readonly valueNow?: number;
   readonly valueMin?: number;
   readonly valueMax?: number;
+  /** Human-readable alternative to a control's numeric value. */
+  readonly valueText?: string;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;

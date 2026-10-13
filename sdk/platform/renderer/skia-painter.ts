@@ -1299,10 +1299,17 @@ export class SkiaPainter {
                   : 14;
             // A field also sets its face and leading in its recipe's type (a
             // note pad's handwriting, whose ruled lines follow the leading).
+            // A face the host does not bundle (Buzz's chat face) keeps the
+            // UI face fields always drew in, as a VectorCanvas text does.
             const leading = style.typography?.lineHeight;
+            const face = field ? style.typography?.family : undefined;
             editor.style = {
               family:
-                node.kind === "code-editor" ? "mono" : (field && style.typography?.family) || "ui",
+                node.kind === "code-editor"
+                  ? "mono"
+                  : face && this.text.hasFontFamily(face)
+                    ? face
+                    : "ui",
               size,
               lineHeight:
                 field &&

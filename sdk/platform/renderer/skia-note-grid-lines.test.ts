@@ -97,3 +97,9 @@ test("an icon grid draws a 1px line along the left and top of every 10px cell", 
     frame.dispose();
   }
 });
+
+test("a field whose face the host does not bundle still draws, in the UI face", () => {
+  const field = new TextArea().chatFont().value("hello").w(100).h(40);
+  const frame = render(field);
+  frame.dispose();
+});

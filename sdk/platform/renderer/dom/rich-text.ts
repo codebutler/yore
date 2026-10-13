@@ -1,3 +1,4 @@
+import { preparePastedText } from "../../clipboard.ts";
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
@@ -1913,7 +1914,7 @@ export class RichTextSurface {
       const cd = e.clipboardData;
       const verdict =
         fn({
-          text: cd?.getData("text/plain") ?? "",
+          text: preparePastedText(cd?.getData("text/plain") ?? ""),
           html: cd?.getData("text/html") ?? "",
           shift: this.shiftHeld,
         }) ?? "default";

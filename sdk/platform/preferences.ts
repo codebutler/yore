@@ -13,7 +13,10 @@ export function preferences(): AppearancePreferences {
 export function bindPreferences(value: AppearancePreferences): () => void {
   if (current) throw new Error("Appearance preferences are already bound");
   current = value;
+  let active = true;
   return () => {
+    if (!active) return;
+    active = false;
     if (current === value) current = null;
   };
 }

@@ -123,14 +123,9 @@ export function readLocalStoragePrefix(prefix: string): Record<string, string> {
   return values;
 }
 
-/** Observe cross-document updates to one persisted key. */
+/** Observe local and external updates to one persisted key, including clear. */
 export function onLocalStorageKeyChange(key: string, fn: () => void): () => void {
-  let host;
-  try {
-    host = storageHost();
-  } catch {
-    return () => {};
-  }
+  const host = storageHost();
   return host.onLocalChange((changed) => {
     if (changed.key === null || changed.key === key) fn();
   });

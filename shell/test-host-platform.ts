@@ -10,6 +10,7 @@ export function testHostPlatform(options: { isApple?: boolean; launchLink?: stri
   let restarts = 0;
   const platform: DesktopHostPlatform = {
     isApple: options.isApple ?? false,
+    portableLinkBase: "https://desktop.test/",
     faults: {
       onFault(fn) {
         faults.add(fn);

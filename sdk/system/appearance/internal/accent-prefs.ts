@@ -59,7 +59,7 @@ export function setAccent(id: AccentId | string): AccentId {
   return next;
 }
 
-/** Re-apply the stored choice to <html>. Safe to call more than once.
+/** Normalize the persisted choice before constructing appearance preferences.
  *  Retired ids (e.g. the old "multicolor" swatch) parse as blue and get
  *  rewritten so boot.js doesn't stamp a dead attribute next load. */
 export function applyStoredAccent(): AccentId {

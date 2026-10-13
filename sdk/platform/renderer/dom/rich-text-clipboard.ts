@@ -1,3 +1,4 @@
+import { prepareCopiedRichText } from "../../clipboard.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import { richTextColorAttribute } from "../rich-text-color-value.ts";
@@ -18,8 +19,9 @@ export function writeRichClipboard(
     resolve = yes;
     reject = no;
   });
-  const text = content.then((value) => new Blob([value.text], { type: "text/plain" }));
-  const html = content.then((value) => new Blob([value.html], { type: "text/html" }));
+  const prepared = content.then((value) => prepareCopiedRichText(value.text, value.html));
+  const text = prepared.then((value) => new Blob([value.text], { type: "text/plain" }));
+  const html = prepared.then((value) => new Blob([value.html], { type: "text/html" }));
   void text.catch(() => {});
   void html.catch(() => {});
   let publication: Promise<void>;

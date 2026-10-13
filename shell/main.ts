@@ -1,3 +1,4 @@
+import "./bootstrap-host.ts";
 import "./bootstrap-preferences.ts";
 import { resetBrowserDatabases } from "../sdk/platform/browser-session-reset.ts";
 import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";

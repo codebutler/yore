@@ -40,6 +40,7 @@ function observers(failVisibility = false) {
     isAppInputCaptured: () => false,
   };
   const lifecycle = {
+    onUnhandledRejection: () => () => {},
     isPageHidden: () => hidden,
     onPageHide: (fn: () => void) => subscribe(suspend, fn),
     onVisibilityChange: (fn: (value: boolean) => void) => {

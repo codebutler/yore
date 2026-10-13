@@ -18,7 +18,7 @@ test("browser-only platform capabilities degrade safely without browser globals"
   Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
 
   try {
-    await expect(fontsReady()).resolves.toBeUndefined();
+    await expect(fontsReady()).rejects.toThrow("Font host is not bound");
     expect(hasOpenModalLayer()).toBe(false);
 
     await new Promise<void>((resolve) => scheduleIdle(resolve));

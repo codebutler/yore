@@ -252,6 +252,8 @@ const symbols = {
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_read_png: { args: ["u32"], returns: "u32" },
+  ys_host_clipboard_write_png: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read_html: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write_rich: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
@@ -402,6 +404,8 @@ export interface NativeSkiaWindow {
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   /** The clipboard's HTML, or null when it holds none. */
+  readClipboardImage(): Uint8Array | null;
+  writeClipboardImage(png: Uint8Array): boolean;
   readClipboardHtml(): string | null;
   /** Offer one piece of content as both plain text and HTML. */
   writeClipboardRich(text: string, html: string): boolean;
@@ -1549,6 +1553,23 @@ export function createNativeSkia(
         if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
         const bytes = encoder.encode(text + "\0");
         return status(s.ys_host_clipboard_write(h, bytes, bytes)) === 1;
+      },
+      readClipboardImage() {
+        assertWindow();
+        const dataHandle = s.ys_host_clipboard_read_png(h);
+        if (!dataHandle) return null;
+        const data = new Resource(dataHandle);
+        try {
+          const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+          if (bytes.length) status(s.ys_bytes_copy(data.handle, bytes, bytes));
+          return bytes;
+        } finally {
+          data.delete();
+        }
+      },
+      writeClipboardImage(png) {
+        assertWindow();
+        return status(s.ys_host_clipboard_write_png(h, png, png)) === 1;
       },
       readClipboardHtml() {
         assertWindow();

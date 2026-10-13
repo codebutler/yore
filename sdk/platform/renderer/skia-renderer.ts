@@ -1,3 +1,4 @@
+import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
@@ -574,7 +575,7 @@ export class SkiaTree {
         surface.onHoverPosition = (offset) =>
           this.events({ type: "code-editor-hover-position", id, offset });
       }
-      surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
+      surface.keyboardPlatform = this.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);
     }
     return surface;
@@ -604,18 +605,18 @@ export class SkiaTree {
           emit: (event) => this.events(event),
           color: (value) => this.painter.themeColor(value),
           invalidate: () => this.target.invalidate?.(),
-          keyboardPlatform: this.target.editingHost?.keyboardPlatform,
-          clipboard: this.target.editingHost
+          keyboardPlatform: this.editingHost?.keyboardPlatform,
+          clipboard: this.editingHost
             ? {
-                read: () => this.target.editingHost!.readClipboard(),
-                write: (text) => this.target.editingHost!.writeClipboard(text),
-                ...(this.target.editingHost.readClipboardHtml
-                  ? { readHtml: () => this.target.editingHost!.readClipboardHtml!() }
+                read: () => this.editingHost!.readClipboard(),
+                write: (text) => this.editingHost!.writeClipboard(text),
+                ...(this.editingHost.readClipboardHtml
+                  ? { readHtml: () => this.editingHost!.readClipboardHtml!() }
                   : {}),
-                ...(this.target.editingHost.writeClipboardRich
+                ...(this.editingHost.writeClipboardRich
                   ? {
                       writeRich: (text: string, html: string) =>
-                        this.target.editingHost!.writeClipboardRich!(text, html),
+                        this.editingHost!.writeClipboardRich!(text, html),
                     }
                   : {}),
               }
@@ -637,6 +638,8 @@ export class SkiaTree {
     return port;
   }
 
+  readonly editingHost: SkiaTarget["editingHost"];
+
   constructor(
     root: RenderSnapshot,
     readonly target: SkiaTarget,
@@ -644,6 +647,31 @@ export class SkiaTree {
     readonly inputs: WidgetHostInputSink,
     progressStart?: number,
   ) {
+    const clipboard = target.editingHost;
+    let pastedLink = false;
+    this.editingHost = clipboard
+      ? {
+          ...clipboard,
+          readClipboard: () => {
+            const text = clipboard.readClipboard();
+            const prepared = text === null ? null : preparePastedText(text);
+            pastedLink = prepared !== text;
+            return prepared;
+          },
+          ...(clipboard.readClipboardHtml
+            ? { readClipboardHtml: () => (pastedLink ? null : clipboard.readClipboardHtml!()) }
+            : {}),
+          writeClipboard: (text) => clipboard.writeClipboard(prepareCopiedText(text)),
+          ...(clipboard.writeClipboardRich
+            ? {
+                writeClipboardRich: (text: string, html: string) => {
+                  const prepared = prepareCopiedRichText(text, html);
+                  return clipboard.writeClipboardRich!(prepared.text, prepared.html);
+                },
+              }
+            : {}),
+        }
+      : undefined;
     const pendingSliders = new Set<WidgetId>();
     this.scene = new RetainedScene(
       stageSliderSnapshot(stageCheckSnapshot(root), () => undefined, pendingSliders),
@@ -2139,7 +2167,7 @@ export class SkiaWidgetRenderer
       if (id !== null && tree.isEditor(id)) tree.editor(id).apply({ type: "focus", focused: true });
       if (old !== null && tree.richTexts.has(old)) tree.richTexts.get(old)!.focus(false);
       if (id !== null && tree.isRichText(id)) tree.richText(id).focus(true);
-      tree.target.editingHost?.textInput(
+      tree.editingHost?.textInput(
         id !== null && tree.isEditor(id)
           ? tree.editorCaret(id)
           : id !== null && tree.isRichText(id)
@@ -5282,6 +5310,8 @@ export class SkiaWidgetRenderer
   }
 
   textInput(input: EditingInput): boolean {
+    if (input.type === "text" && input.source === "paste")
+      input = { ...input, text: preparePastedText(input.text) };
     const target = this.#focusedEditor();
     if (target) {
       target.editor.apply(input);
@@ -5380,11 +5410,11 @@ export class SkiaWidgetRenderer
       if (sample.kind === "down" && (sample.meta || (sample.ctrl && sample.shift))) {
         if (sample.key.toLowerCase() === "c") {
           const text = terminal.session.grid?.selection?.text;
-          if (text) tree.target.editingHost?.writeClipboard(text);
+          if (text) tree.editingHost?.writeClipboard(text);
           return { handled: true, nativeDefault: "suppress" };
         }
         if (sample.key.toLowerCase() === "v") {
-          const text = tree.target.editingHost?.readClipboard();
+          const text = tree.editingHost?.readClipboard();
           if (text) terminal.session.send({ type: "text", text, paste: true });
           return { handled: true, nativeDefault: "suppress" };
         }
@@ -5397,12 +5427,12 @@ export class SkiaWidgetRenderer
       sample.kind === "down" &&
       !sample.composing &&
       sample.key.toLowerCase() === "c" &&
-      editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
+      editorPrimaryModifier(sample, tree.editingHost?.keyboardPlatform) &&
       !tree.isEditor(id) &&
       !tree.isRichText(id)
     ) {
       const text = tree.pdfPages.selectedText();
-      const host = tree.target.editingHost;
+      const host = tree.editingHost;
       if (text && host?.writeClipboard(text)) return { handled: true, nativeDefault: "suppress" };
     }
     if (tree.isRichText(id) && sample.kind === "down") {
@@ -5431,10 +5461,10 @@ export class SkiaWidgetRenderer
       if (sample.composing || editor.composing) return { handled: false, nativeDefault: "allow" };
       const key = sample.key.toLowerCase();
       if (
-        editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
+        editorPrimaryModifier(sample, tree.editingHost?.keyboardPlatform) &&
         ["c", "x", "v"].includes(key)
       ) {
-        const host = tree.target.editingHost;
+        const host = tree.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
         editor.dispatchInput(() => {
           if (key !== "c" && editor.readOnly) return;

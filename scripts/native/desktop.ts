@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
   validateServiceRow,
@@ -21,7 +22,7 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
-import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
+import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
@@ -823,6 +824,12 @@ export async function startNativeDesktop(options: {
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
+        onUnhandledRejection(callback) {
+          process.on("unhandledRejection", callback);
+          return () => {
+            process.off("unhandledRejection", callback);
+          };
+        },
         isPageHidden: () => hidden,
         onPageHide(callback) {
           suspendListeners.add(callback);
@@ -892,6 +899,21 @@ export async function startNativeDesktop(options: {
         isAppInputCaptured: () => false,
       }),
     );
+    const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
+    cleanups.push(
+      bindNetworkHost(
+        createNativeNetwork(() =>
+          Object.values(networkInterfaces()).some((addresses) =>
+            addresses?.some((address) => !address.internal),
+          ),
+        ),
+      ),
+    );
+    const { bindFontsReady } = await import("../../sdk/platform/fonts.ts");
+    cleanups.push(
+      bindFontsReady(() => renderer.host.environment.services.fonts.ready(["ui", "mono"])),
+    );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
       bindClipboardHost({
@@ -900,6 +922,12 @@ export async function startNativeDesktop(options: {
         },
         async writeText(text) {
           return renderer.window.writeClipboardText(text);
+        },
+        async readImage() {
+          return renderer.window.readClipboardImage();
+        },
+        async writeImage(png) {
+          return renderer.window.writeClipboardImage(png);
         },
       }),
     );
@@ -934,6 +962,7 @@ export async function startNativeDesktop(options: {
       vfs,
       platform: {
         isApple: process.platform === "darwin",
+        portableLinkBase: "https://yore.computer/",
         faults: {
           // Listening replaces Bun's own report, so print the fault too.
           onFault(fn) {

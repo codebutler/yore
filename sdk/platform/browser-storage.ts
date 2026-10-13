@@ -2,7 +2,8 @@ import type { KeyValueStorage, StorageChange, StorageHost } from "./storage-host
 
 const listeners = new Set<(change: StorageChange) => void>();
 function changed(key: string | null, origin: StorageChange["origin"]): void {
-  for (const listener of [...listeners]) listener({ key, origin });
+  const observers = Array.from(listeners);
+  for (const listener of observers) if (listeners.has(listener)) listener({ key, origin });
 }
 function browserMap(
   storage: () => Storage,

@@ -1,3 +1,4 @@
+import { prepareCopiedText } from "../../clipboard.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -5936,9 +5937,11 @@ export class DomWidgetRenderer
           console.warn("[retained-renderer] clipboard is unavailable");
           return { type: "none" };
         }
-        void navigator.clipboard.writeText(command.text).catch((error: unknown) => {
-          console.warn("[retained-renderer] clipboard write failed:", error);
-        });
+        void navigator.clipboard
+          .writeText(prepareCopiedText(command.text))
+          .catch((error: unknown) => {
+            console.warn("[retained-renderer] clipboard write failed:", error);
+          });
         return { type: "none" };
       case "window-title-label":
         windowTitleLabelCommand(tree, current, command.action);

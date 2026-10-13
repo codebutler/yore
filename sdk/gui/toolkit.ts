@@ -230,7 +230,6 @@ export type {
   Length,
   Rect,
 } from "../platform/renderer/types.ts";
-export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.ts";

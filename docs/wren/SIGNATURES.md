@@ -4061,8 +4061,8 @@ A window frame's place and size on the desktop, in pixels.
 
 A right-click on the window's frame (`Window.onContextMenu`): where, on the page.
 
-- `clientX` — `clientX as Num`. The pointer's x on the page.
-- `clientY` — `clientY as Num`. The pointer's y on the page.
+- `x` — `x as Num`. Where the pointer was, in pixels from the left of the page.
+- `y` — `y as Num`. Where the pointer was, in pixels from the top of the page.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 

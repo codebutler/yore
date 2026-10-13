@@ -195,7 +195,7 @@ the claimed surface profile:
 | `set-geometry-persistence-key` | Delegates to native window handle persistence | **Late generic unsupported** | Move persistence to environment-owned window policy; do not add a Skia global fallback |
 | `on-context-menu` | Installs handler and returns disposer | **Late generic unsupported** | Typed optional operation or renderer-neutral frame event route |
 | `set-title` | Sets frame label and leading title | Updates retained `window-title-label` nodes | Implemented both |
-| `set-key-handler` | Accepted; actual handler ownership remains semantic `Window` | **Late generic unsupported** | This command is effectively a DOM no-op and should be removed from renderer protocol or accepted uniformly |
+| `set-key-handler` | Removed (#1523) | Removed (#1523) | The window key handler is the widget kernel's state on the frame node; no renderer sees it |
 | `begin-title-edit` | Creates renderer-owned editor and returns disposer | **Late generic unsupported** | Mount-time editable-title capability admission |
 | `set-body-size` | Measures native body/chrome and applies exact body size | Iterative Yoga realization with rollback/AggregateError cleanup | Implemented both; strong validation tests, but no cross-adapter exact-size fixture |
 | `activate` | Emits typed activate intent | Emits typed activate intent | Implemented both |

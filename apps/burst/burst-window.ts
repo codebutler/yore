@@ -68,7 +68,7 @@ import {
   type VectorCanvasDoubleClick,
   type VectorCanvasPointerSample,
   type VectorCanvasTextEdit,
-  type WindowKeyInfo,
+  type WindowKeySample,
 } from "../../sdk/gui/toolkit.ts";
 import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
@@ -1231,7 +1231,7 @@ function ungroupSelection(entry: BurstEntry): void {
   scheduleSave(entry);
 }
 
-function onKey(entry: BurstEntry, e: WindowKeyInfo): boolean {
+function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
   if (e.inText) return false;
   if (entry.symbolEdit && e.key === "Escape") {
     exitSymbolEdit(entry);

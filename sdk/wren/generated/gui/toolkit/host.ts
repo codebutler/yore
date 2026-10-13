@@ -2082,7 +2082,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       ContextMenu: (fire) => {
         o.onContextMenu((p0) => {
-          fire({ e: { clientX: p0.clientX, clientY: p0.clientY } });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
     },

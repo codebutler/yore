@@ -222,8 +222,6 @@ export type {
   WindowFrameGeometry,
   WindowFrameIdentity,
   WindowFrameIntent,
-  WindowFrameKeyHandler,
-  WindowFrameKeyInfo,
   WindowFrameLength,
   WindowFrameOptions,
   WindowFramePositionClamp,
@@ -1120,14 +1118,7 @@ export interface ControlState {
    *  only thing that could let it back in. Deleting it makes the compiler the
    *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
    *  routes a type cannot see. */
-  readonly inputType?:
-    | "text"
-    | "search"
-    | "url"
-    | "date"
-    | "time"
-    | "number"
-    | "password";
+  readonly inputType?: "text" | "search" | "url" | "date" | "time" | "number" | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;

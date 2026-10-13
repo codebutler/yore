@@ -4304,11 +4304,11 @@ class WindowFrameRect(of T as Window) {
 // A right-click on the window's frame (`Window.onContextMenu`): where, on the
 // page.
 class WindowContextSample(of T as Window) {
-  // The pointer's x on the page.
-  clientX as Num
+  // Where the pointer was, in pixels from the left of the page.
+  x as Num
 
-  // The pointer's y on the page.
-  clientY as Num
+  // Where the pointer was, in pixels from the top of the page.
+  y as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

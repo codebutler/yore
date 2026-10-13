@@ -26,7 +26,6 @@ import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract
 import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
   PreparedWindowFrameProjection,
-  WindowFrameKeyHandler,
   WindowFrameProjectionInput,
   WindowFrameProjectionState,
 } from "../platform/renderer/window-frame-contract.ts";
@@ -219,6 +218,24 @@ export type WidgetEventPhase = "capture" | "bubble";
 export type WidgetEventHandler<E extends WidgetEvent = WidgetEvent> = (
   event: E,
 ) => WidgetEventResponse | void;
+
+/** A key pressed while a window leads input, before its content hears it. */
+export interface WindowKeyInfo {
+  readonly key: string;
+  /** The physical key (`KeyF`), for a chord whose `key` a modifier changes
+   *  (⌥⇧F types "Ï" on a Mac). */
+  readonly code?: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+}
+
+/** Answers a window key: `consume` takes it from the content, `prevent-default`
+ *  leaves it to the content but stops the platform's own default for it. */
+export type WindowKeyHandler = (key: WindowKeyInfo) => WidgetEventResponse | void;
 
 type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
 
@@ -1542,6 +1559,19 @@ export class WidgetNode {
     this._root?.flush();
   }
 
+  #windowKeyHandler: WindowKeyHandler | null = null;
+
+  /** The handler that hears this window root's keys before its content. */
+  protected setWindowKeyHandler(handler: WindowKeyHandler | null): this {
+    this.#windowKeyHandler = handler;
+    return this;
+  }
+
+  /** @internal The mounted root's route to its window key handler. */
+  _windowKeyHandler(): WindowKeyHandler | null {
+    return this.#windowKeyHandler;
+  }
+
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
   protected setInputRouteLead(selected: boolean): this {
@@ -2135,7 +2165,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   #inputScope: InputRoutingScope | null = null;
-  #keyHandler: WindowFrameKeyHandler | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -3357,14 +3386,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   command(command: RenderCommand): RenderResult {
     this.flush();
     if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
-    if (
-      this.#inputScope &&
-      command.type === "window-frame" &&
-      command.command.type === "set-key-handler"
-    ) {
-      this.#keyHandler = command.command.handler;
-      return { type: "none" };
-    }
     if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
       if (command.type === "blur") {
         const current = this.#inputScope.focus.current();
@@ -3782,26 +3803,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   shortcut = (input: KeyInput): WidgetEventResponse => {
     if (!this.#windowRootInputAvailable()) return { type: "ignored" };
-    if (!this.#keyHandler || input.kind !== "down") return { type: "ignored" };
-    let prevented = false;
-    const handled = this.#keyHandler({
-      key: input.key,
-      code: input.code,
-      ctrl: input.ctrl,
-      meta: input.meta,
-      alt: input.alt,
-      shift: input.shift,
-      inText: input.inText,
-      inLocalControl: input.inLocalControl,
-      preventDefault: () => {
-        prevented = true;
-      },
-    });
-    return handled
-      ? { type: "consume" }
-      : prevented
-        ? { type: "prevent-default" }
-        : { type: "ignored" };
+    const handler = this.node._windowKeyHandler();
+    if (!handler || input.kind !== "down") return { type: "ignored" };
+    return (
+      handler({
+        key: input.key,
+        code: input.code,
+        ctrl: input.ctrl,
+        meta: input.meta,
+        alt: input.alt,
+        shift: input.shift,
+        inText: input.inText,
+        inLocalControl: input.inLocalControl,
+      }) ?? { type: "ignored" }
+    );
   };
 
   /** Set by Escape while a control that declares `tabKey: "input"` holds

@@ -650,6 +650,20 @@
     <content type="text/markdown" src="2026-10-08-engines-without-app-names.md"/>
   </entry>
   <entry>
+    <title>A video player is not its controls</title>
+    <id>2026-10-08-media-controls-belong-to-the-toolkit</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-media-controls-belong-to-the-toolkit.md"/>
+    <published>2026-10-08T00:21:00Z</published>
+    <updated>2026-10-08T00:21:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="renderer-boundaries"/>
+    <category term="media"/>
+    <category term="toolkit"/>
+    <summary>Chirp and Archiver get shared toolkit transport controls. Cam keeps its mirrored picture and green mask, but those choices finally belong to Cam.</summary>
+    <link rel="related" href="codex-thread:01a118d4-c968-7ae1-a47e-1664aa3977db" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-media-controls-belong-to-the-toolkit.md"/>
+  </entry>
+  <entry>
     <title>A character without its own renderer</title>
     <id>2026-10-07-a-character-without-a-renderer</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-a-character-without-a-renderer.md"/>

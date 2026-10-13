@@ -248,7 +248,7 @@ while (true) {}
     });
     await handle.done;
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatchObject({ file: null, line: 1 });
+    expect(problems[0]).toMatchObject({ file: null, unit: id, line: 1 });
     expect(results.map((r) => [r.file, r.path, r.status])).toEqual([
       ["t_1", [], "fail"],
       ["t_2", [], "fail"],
@@ -345,7 +345,7 @@ Testie.test("A") {|it|
     expect(summary).toMatchObject({ passed: 1, failed: 0 });
   });
 
-  test("stop() during a test lets it finish and reports it as usual", async () => {
+  test("stop() during a test disposes the VM; the interrupted test is not reported", async () => {
     const results: TestResult[] = [];
     let stoppedWith = -1;
     const handle = runTests({
@@ -356,15 +356,15 @@ Testie.test("A") {|it|
           name: "T",
           code: `import "wren-testie/testie" for Testie
 Testie.test("A") {|it|
-  it.test("slow") {
+  it.test("spin") {
     System.print("started")
-    var i = 0
-    while (i < 3000000) i = i + 1
+    while (true) {}
   }
   it.test("next") {}
 }
 `,
         },
+        { id: "t_2", name: "U", code: `import "wren-testie/testie" for Testie\n` },
       ],
       onResult: (r) => results.push(r),
       onOutput: (text) => {
@@ -373,9 +373,128 @@ Testie.test("A") {|it|
         handle.stop();
       },
     });
-    await handle.done;
-    // Stop arrived while "slow" was running.
+    const begun = performance.now();
+    const summary = await handle.done;
+    // Stop arrived while "spin" was running, and did not wait for its timeout.
     expect(stoppedWith).toBe(0);
-    expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([["slow", "pass"]]);
+    expect(performance.now() - begun).toBeLessThan(3000);
+    expect(results).toEqual([]);
+    expect(summary).toMatchObject({ passed: 0, failed: 0, skipped: 0 });
+  }, 10000);
+
+  test("stop() during a test parked in a host call resolves done promptly", async () => {
+    const results: TestResult[] = [];
+    const handle = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "t_1",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("A") {|it|
+  it.test("parked") { Host.call("never", "") }
+}
+`,
+        },
+      ],
+      methods: {
+        never: () => {
+          setTimeout(() => handle.stop(), 50);
+          return new Promise(() => {});
+        },
+      },
+      onResult: (r) => results.push(r),
+    });
+    const begun = performance.now();
+    await handle.done;
+    expect(performance.now() - begun).toBeLessThan(3000);
+    expect(results).toEqual([]);
+  }, 10000);
+
+  test("a test parked in a host call that never answers times out by the page timer; the file's rest is not run, the next file runs", async () => {
+    const results: TestResult[] = [];
+    const handle = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "t_1",
+          name: "Parked",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("P", {"timeout": 300}) {|it, skip|
+  it.test("parked") { Host.call("never", "") }
+  it.test("later") {}
+  skip.test("skipped") {}
+}
+`,
+        },
+        {
+          id: "t_2",
+          name: "Fast",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("Fast") {|it| it.test("fresh") {} }
+`,
+        },
+      ],
+      methods: { never: () => new Promise(() => {}) },
+      onResult: (r) => results.push(r),
+    });
+    const begun = performance.now();
+    const summary = await handle.done;
+    expect(performance.now() - begun).toBeLessThan(5000);
+    expect(results.map((r) => [r.file, r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["t_1", "parked", "fail", "Timed out after 300 ms"],
+      ["t_1", "later", "fail", "Not run: an earlier test in this file timed out"],
+      ["t_1", "skipped", "skip", undefined],
+      ["t_2", "fresh", "pass", undefined],
+    ]);
+    expect(summary).toMatchObject({ passed: 1, failed: 2, skipped: 1 });
+  }, 10000);
+
+  test("a worker that dies mid-test fails that test and the next file still runs", async () => {
+    const results: TestResult[] = [];
+    let vms = 0;
+    let killFirst: (() => void) | null = null;
+    const handle = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "t_1",
+          name: "Dies",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("D") {|it|
+  it.test("dies") { Host.call("kill", "") }
+  it.test("later") {}
+}
+`,
+        },
+        {
+          id: "t_2",
+          name: "Fast",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("Fast") {|it| it.test("fresh") {} }
+`,
+        },
+      ],
+      onVM: (vm) => {
+        vms++;
+        if (vms === 1) killFirst = () => void vm.dispose();
+      },
+      methods: {
+        kill: () => {
+          killFirst?.();
+          return new Promise(() => {});
+        },
+      },
+      onResult: (r) => results.push(r),
+    });
+    const summary = await handle.done;
+    expect(results.map((r) => [r.file, r.path.at(-1), r.status])).toEqual([
+      ["t_1", "dies", "fail"],
+      ["t_1", "later", "fail"],
+      ["t_2", "fresh", "pass"],
+    ]);
+    expect(results[0]!.failure!.message).toBe("The test VM stopped: wren: VM disposed");
+    expect(results[1]!.failure!.message).toBe("Not run: the test VM stopped");
+    expect(summary).toMatchObject({ passed: 1, failed: 2 });
   });
 });

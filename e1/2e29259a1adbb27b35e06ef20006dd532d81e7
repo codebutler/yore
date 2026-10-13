@@ -1,0 +1,23 @@
+scripts/native/page-blocks-gpu.test.ts
+  s_a0a50e54287eb5::t_fcad49069e52ce 70-71
+  s_a0a50e54287eb5::t_4a7384999b1c11 80
+  s_a0a50e54287eb5::t_8fdbbb8d6b004b 63-66,68-69,72
+scripts/native/page-journey.ts
+  s_a0a50e54287eb5::t_d86be591091504 47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e12e29259a1adbb27b35e06ef20006dd532d81e7",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

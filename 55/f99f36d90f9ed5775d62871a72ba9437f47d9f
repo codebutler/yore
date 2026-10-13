@@ -1,0 +1,67 @@
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_6aa422105ec524 1007-1008
+  s_6e14a536df9991::t_e7fa6d298de63d 69,943,960,962-964,986,991,994,998-1004,1009-1010,1048,1152-1232
+  s_6e14a536df9991::t_6338f201940d84 942,961
+  s_6e14a536df9991::t_cfddb157ac5b70 1233
+sdk/wren/runtime/control-preview.ts
+  s_6e14a536df9991::t_eac1169a03bdea 6
+  s_6e14a536df9991::t_542566f6b04717 84-85
+  s_6e14a536df9991::t_6ef774e2bc2518 20-24,67-77,80,160-161,163,165-166,168,185-193
+  s_6e14a536df9991::t_9e2fcf34c299bd 94-99
+  s_6e14a536df9991::t_488a4b68ee9183 7,150-159,164,169-178
+  s_6e14a536df9991::t_94e284388dd104 87,128,130
+  s_6e14a536df9991::t_cb9878634314b5 1-5,8,10-19,25-65,78-79,81-83,86,89-91,101,103-106,112-123,126,131-142,144-145,147-149,179-181,183-184,194
+  s_6e14a536df9991::t_157175efc55aaa 9
+  s_6e14a536df9991::t_1c4fe67c5b4503 88,93,100,102,107-111,146,162,167,182
+  s_6e14a536df9991::t_dcb5ef34c9a70a 66,92,127,129
+  s_6e14a536df9991::t_21cdea55cb9391 124-125,143
+sdk/wren/runtime/controls/types.ts
+  s_6e14a536df9991::t_8bc3625be050fc 238
+  s_6e14a536df9991::t_6ef774e2bc2518 74-77
+  s_6e14a536df9991::t_e881b558d6dbd3 73
+apps/wrench/view.ts
+  s_6e14a536df9991::t_c7afd742ca0484 1788,1795,1801
+  s_6e14a536df9991::t_9e2fcf34c299bd 1923-1925
+  s_6e14a536df9991::t_1368964b11b756 137,1922,1926-1952
+  s_6e14a536df9991::t_21cdea55cb9391 1789-1794
+  s_6e14a536df9991::t_e881b558d6dbd3 1784
+sdk/wren/runtime/run-view.ts
+  s_6e14a536df9991::t_b77e5915e45e63 486-492
+sdk/wren/runtime/controls/user-control.ts
+  s_6e14a536df9991::t_cd0ee58b338021 289
+  s_6e14a536df9991::t_dcb5ef34c9a70a 314-315
+  s_6e14a536df9991::t_e881b558d6dbd3 22,312-313,316
+sdk/wren/types.ts
+  s_6e14a536df9991::t_927f82e991cfb8 244-246
+sdk/wren/index.ts
+  s_6e14a536df9991::t_927f82e991cfb8 127,131
+sdk/wren/runtime/control-preview.test.ts
+  s_6e14a536df9991::t_21cdea55cb9391 7-8
+  s_6e14a536df9991::t_7e45edef75f6f3 1-6,9-29
+sdk/wren/runtime/prelude.ts
+  s_6e14a536df9991::t_927f82e991cfb8 981
+sdk/wren/runtime/print-view.ts
+  s_6e14a536df9991::t_c4d803e4f1ba1b 25-29,107-108
+  s_6e14a536df9991::t_cd0ee58b338021 34,104-106,109-136
+  s_6e14a536df9991::t_c0c2aad762a18f 137
+scripts/check-public-imports.mjs
+  s_6e14a536df9991::t_ee97c7969acd5e 62
+apps/wrench/help.md
+  s_6e14a536df9991::t_976e2a6fd23573 983-984,1008-1018
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55f99f36d90f9ed5775d62871a72ba9437f47d9f",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

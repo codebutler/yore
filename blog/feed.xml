@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T21:38:49Z</updated>
+  <updated>2026-10-13T21:39:00Z</updated>
+  <entry>
+    <title>Sharing native lifetimes without moving the data</title>
+    <id>2026-10-13-sharing-native-lifetimes</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-sharing-native-lifetimes.md"/>
+    <published>2026-10-13T21:39:00Z</published>
+    <updated>2026-10-13T21:39:00Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="storage"/>
+    <category term="refactoring"/>
+    <summary>Three native audio producers and three SQLite adapters shared mechanics, but not every contract. Extracting the common ownership rules kept the playback delay and existing profile files intact.</summary>
+    <link rel="related" href="codex://thread/01a1372d-dfd7-7893-85bd-779c35758c65" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-sharing-native-lifetimes.md"/>
+  </entry>
   <entry>
     <title>The last rectangle rasterizer</title>
     <id>2026-10-13-the-last-rectangle-rasterizer</id>

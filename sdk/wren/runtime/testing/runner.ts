@@ -248,7 +248,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       }
     } finally {
       current = null;
-      void vm.dispose();
+      // Not awaited: the next file need not wait for this thread to exit.
+      vm.dispose().catch(() => {});
     }
   }
 

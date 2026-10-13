@@ -121,7 +121,7 @@ Testie.test("A", {"reporter": R}) {|it|
     expect(output.join("")).toBe(`fail:${message}\n`);
   });
 
-  test("an afterEach that aborts after a success: one fail result, the reporter hears one outcome, afterEach runs once", async () => {
+  test("an afterEach that aborts after a success: one fail result, afterEach runs once", async () => {
     const { results, output, summary } = await run(`import "wren-testie/testie" for Testie
 class R {
   construct new(name) {}
@@ -145,7 +145,23 @@ Testie.test("A", {"reporter": R}) {|it|
       ["one", "fail", "teardown broke"],
       ["two", "fail", "teardown broke"],
     ]);
-    expect(output.join("")).toBe("after\nfail one\nafter\nfail two\ndone\n");
+    // The reporter hears upstream's success-then-afterEach, then the fail
+    // (upstream leaves an aborting afterEach undefined); the result stream
+    // records one fail per test.
+    expect(output.join("")).toBe(
+      "success one\nafter\nfail one\nsuccess two\nafter\nfail two\ndone\n",
+    );
     expect(summary).toMatchObject({ passed: 0, failed: 2 });
+  });
+
+  test("a reporter hears success before afterEach runs, as upstream orders them", async () => {
+    const { output } = await run(`import "wren-testie/testie" for Testie, Expect
+import "wren-testie/reporters/tap" for TapReporter
+Testie.test("T", {"reporter": TapReporter}) {|it|
+  it.afterEach { System.print("cleanup") }
+  it.test("x") { Expect.value(1).toEqual(1) }
+}
+`);
+    expect(output.join("")).toBe("TAP version 13\n1..1\nok 1 x\ncleanup\n");
   });
 });

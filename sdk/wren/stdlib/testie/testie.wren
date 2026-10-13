@@ -179,12 +179,13 @@ class Testie {
     }
     _beforeEach.call()
     test.fn.call()
-    // success after afterEach (upstream reports it before): an afterEach
-    // that aborts fails the test, and the reporter must hear one outcome.
+    reporter_().success(test.name)
+    // Upstream's order: success, then afterEach. An afterEach that aborts
+    // fails the test (the host records one fail); the reporter then hears
+    // fail after success, and failed_ must not run afterEach again.
     _inAfterEach = t
     _afterEach.call()
     _inAfterEach = null
-    reporter_().success(test.name)
   }
   failed_(t, message, line) {
     _fails = _fails + 1

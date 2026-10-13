@@ -37,6 +37,7 @@ describe("wren-testie/testie", () => {
           return "driven";
         },
         "testing.expect": (arg) => void expects.push(JSON.parse(arg)),
+        "testing.failure": () => JSON.stringify({ message: "boom", line: 5 }),
       },
     });
     expect(await vm.interpret(SUITE)).toBe(0);
@@ -57,7 +58,7 @@ describe("wren-testie/testie", () => {
       "expect(received).toEqual(expected)\n\nExpected: 3\nReceived: 2",
     );
     expect(expects).toEqual([{ matcher: "toEqual", expected: "3", actual: "2" }]);
-    expect(await vm.interpret('TestieHost_.failed_(0, 1, "boom", 5)', { library: true })).toBe(0);
+    expect(await vm.interpret("TestieHost_.failed_(0, 1)", { library: true })).toBe(0);
     expect(await vm.interpret("TestieHost_.run_(0, 2)", { library: true })).toBe(0);
     expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
     // The default reporter is silent under a runner: results stream from the host.
@@ -83,7 +84,11 @@ Testie.test("Slow", {"timeout": 12000, "colour": "blue"}) {|it| it.test("x") {} 
   test("a user reporter receives upstream's call order with a String fiber.error", async () => {
     const vm = await createTestVM({
       stdlib: true,
-      methods: { "testing.suite": () => "driven", "testing.expect": () => null },
+      methods: {
+        "testing.suite": () => "driven",
+        "testing.expect": () => null,
+        "testing.failure": () => JSON.stringify({ message: "msg", line: 10 }),
+      },
     });
     expect(
       await vm.interpret(`import "wren-testie/testie" for Testie, Expect
@@ -107,7 +112,7 @@ s.run()
     ).toBe(0);
     await vm.interpret("TestieHost_.run_(0, 0)", { library: true });
     await vm.interpret("TestieHost_.run_(0, 1)", { library: true });
-    await vm.interpret('TestieHost_.failed_(0, 1, "msg", 10)', { library: true });
+    await vm.interpret("TestieHost_.failed_(0, 1)", { library: true });
     await vm.interpret("TestieHost_.run_(0, 2)", { library: true });
     await vm.interpret("TestieHost_.finish_(0)", { library: true });
     // start(n) counts skipped tests too, as upstream's run() does.
@@ -195,9 +200,14 @@ Testie.test("Empty") {|it| }
   });
 
   test("TapReporter prints TAP, with the failing line from the runner", async () => {
+    let failure = { message: "", line: 5 };
     const vm = await createTestVM({
       stdlib: true,
-      methods: { "testing.suite": () => "driven", "testing.expect": () => null },
+      methods: {
+        "testing.suite": () => "driven",
+        "testing.expect": () => null,
+        "testing.failure": () => JSON.stringify(failure),
+      },
     });
     expect(
       await vm.interpret(`import "wren-testie/testie" for Testie, Expect
@@ -211,10 +221,8 @@ Testie.test("T", {"reporter": TapReporter}) {|do, skip|
     ).toBe(0);
     await vm.interpret("TestieHost_.run_(0, 0)", { library: true });
     expect(await vm.interpret("TestieHost_.run_(0, 1)", { library: true })).toBe(2);
-    const message = vm.errors().find((e) => e.type === 1)!.message;
-    await vm.interpret(`TestieHost_.failed_(0, 1, ${JSON.stringify(message)}, 5)`, {
-      library: true,
-    });
+    failure = { message: vm.errors().find((e) => e.type === 1)!.message, line: 5 };
+    await vm.interpret("TestieHost_.failed_(0, 1)", { library: true });
     await vm.interpret("TestieHost_.run_(0, 2)", { library: true });
     await vm.interpret("TestieHost_.finish_(0)", { library: true });
     expect(vm.output()).toBe(

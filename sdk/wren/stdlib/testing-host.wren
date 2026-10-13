@@ -9,8 +9,6 @@ class TestieHost_ {
   }
   static register_(suite) { suites_.add(suite) }
   static run_(s, t) { suites_[s].runOne_(t) }
-  // The failure as arguments, for a caller that writes them as Wren literals.
-  static failed_(s, t, message, line) { suites_[s].failed_(t, message, line) }
   // The failure read from the host ("testing.failure" answers
   // {"message": String, "line": Num or null}), so no message text is ever
   // spliced into Wren source (a `%(` in it would be interpolation).

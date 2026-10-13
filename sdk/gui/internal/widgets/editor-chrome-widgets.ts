@@ -1,5 +1,9 @@
 import type { EditorChrome } from "../../../platform/renderer/editor-chrome-contract.ts";
-import type { EditingInput, EditingRequest } from "../../../platform/renderer/editing-contract.ts";
+import type {
+  EditingInput,
+  EditingPresentation,
+  EditingRequest,
+} from "../../../platform/renderer/editing-contract.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
@@ -28,6 +32,7 @@ export class EditorChromeWidgets {
   #hoverOffset: number | null = null;
   #tipHovered = false;
   #view: EditorChrome | null = null;
+  #attachmentGeneration = -1;
   #queued = false;
   #observationKey = "";
   #closed = false;
@@ -53,6 +58,7 @@ export class EditorChromeWidgets {
     readonly owner: Widget,
     readonly edit: (request: EditingRequest) => void,
     readonly readOnly: () => boolean,
+    readonly currentSession: () => EditingPresentation["session"] | null,
   ) {
     owner.own(() => {
       this.#closed = true;
@@ -67,12 +73,20 @@ export class EditorChromeWidgets {
     for (const popup of [this.#search, this.#line, this.#completion, this.#signature, this.#tip])
       popup?.close();
     this.#view = null;
+    this.#attachmentGeneration = -1;
     this.#observationKey = "";
     this.#searchFocusRevision = -1;
   }
 
   hover(offset: number | null): void {
     if (this.#closed || this.owner.lifecycle !== "mounted") return;
+    if (
+      this.#view &&
+      (this.#attachmentGeneration !== this.owner._attachmentGeneration ||
+        this.#view.session !== this.currentSession())
+    )
+      this.detach();
+    if (!this.#view) return;
     if (offset === this.#hoverOffset) return;
     this.#hoverOffset = offset;
     this.#cancelHover?.();
@@ -85,10 +99,18 @@ export class EditorChromeWidgets {
   }
 
   observe(view: EditorChrome): void {
+    if (view.session !== this.currentSession()) return;
+    const generation = this.owner._attachmentGeneration;
+    if (
+      this.#view &&
+      (this.#view.session !== view.session || this.#attachmentGeneration !== generation)
+    )
+      this.detach();
     const key = JSON.stringify(view);
     if (key === this.#observationKey) return;
     this.#observationKey = key;
     this.#view = view;
+    this.#attachmentGeneration = generation;
     if (this.#queued || this.#closed) return;
     this.#queued = true;
     queueMicrotask(() => {
@@ -99,6 +121,13 @@ export class EditorChromeWidgets {
 
   #send(input: EditingInput): void {
     if (!this.#view || this.owner.lifecycle !== "mounted") return;
+    if (
+      this.#attachmentGeneration !== this.owner._attachmentGeneration ||
+      this.#view.session !== this.currentSession()
+    ) {
+      this.detach();
+      return;
+    }
     this.edit({ session: this.#view.session, input });
   }
 

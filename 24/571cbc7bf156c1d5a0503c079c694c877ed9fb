@@ -1,0 +1,25 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_9c8ed149345100::t_e0fefea3181cc8 179-180,183-203,208-288,343,345-349,351-359,361,363-369,375-376,379
+  s_9c8ed149345100::t_d3ad63b7c3debc 204-207,360,362,370,374
+  s_9c8ed149345100::t_464716a402c789 171-173,330-334
+  s_9c8ed149345100::t_127e4591904f4a 291-292,295-297,325-329,335-337,350,371-373,377-378
+  s_9c8ed149345100::t_c43b6c55fb8dab 167-170,174-178,181-182,289-290,293-294,298-324,338-342,344,380
+sdk/wren/runtime/testing/runner.ts
+  s_9c8ed149345100::t_aac6d1bc7dd5c0 5,107-114,118-127,156-164,190-200,220,224-226,234,244-245,251,277,280,286-298,311-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24571cbc7bf156c1d5a0503c079c694c877ed9fb",
+  "prompts": {},
+  "sessions": {
+    "s_9c8ed149345100": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28bd92d2-3ddc-4e18-99c2-c7d8b7f7d58d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

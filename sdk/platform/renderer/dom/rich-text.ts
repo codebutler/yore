@@ -1158,11 +1158,7 @@ export class RichTextSurface {
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
       this.sharedInput!.observeCommand(
-        this.sharedOwner!.apply({
-          session: this.sharedOwner!.session,
-          baseRevision: snapshot.state.revision,
-          command: { type: "select", selection: { anchor: r.from, focus: r.to } },
-        }),
+        this.sharedOwner!.selectText(snapshot.state.text, { anchor: r.from, focus: r.to }),
       );
       return;
     }

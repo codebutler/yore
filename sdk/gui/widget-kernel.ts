@@ -4746,6 +4746,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           return selection;
         });
       },
+      selectText: async (text, selection) => {
+        assertActive();
+        return controller.selectText(
+          text,
+          selection,
+          widgetKernel(node).state.control.readOnly ?? false,
+        );
+      },
       refreshPresentation: async () => {
         assertActive();
         return controller.refreshPresentation();

@@ -1097,13 +1097,9 @@ export class SkiaRichText {
       case "set-selection": {
         const snapshot = this.#presented();
         this.#observe(
-          this.#owner.apply({
-            session: this.#owner.session,
-            baseRevision: snapshot.state.revision,
-            command: {
-              type: "select",
-              selection: { anchor: action.selection.from, focus: action.selection.to },
-            },
+          this.#owner.selectText(snapshot.state.text, {
+            anchor: action.selection.from,
+            focus: action.selection.to,
           }),
         );
         return null;

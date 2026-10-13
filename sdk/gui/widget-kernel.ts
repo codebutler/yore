@@ -5133,15 +5133,13 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "web-view",
 ]);
 
-/** Whether a widget declares itself a Tab stop: by its kind (a media player
- *  only while it shows its own controls), by focusable or tab-index
+/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
  *  semantics, or as a capability with a private focusable peer. The caller
  *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
 function declaresTabStop(node: WidgetNode): boolean {
-  const { semantics, control, content } = widgetKernel(node).state;
+  const { semantics, control } = widgetKernel(node).state;
   return (
     NATURAL_TAB_STOP_KINDS.has(node.kind) ||
-    (node.kind === "media-player" && content.mediaControls === true) ||
     semantics.focusable === true ||
     semantics.tabIndex !== undefined ||
     control.focusStop === true

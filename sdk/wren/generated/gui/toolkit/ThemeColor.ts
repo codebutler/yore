@@ -30,6 +30,7 @@ export const ThemeColor = defineValue("ThemeColor", {
         "window",
         "button",
         "input",
+        "start",
         "inherit",
       ]),
     ),

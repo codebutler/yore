@@ -6,10 +6,12 @@ import {
   modalHostElement,
   hostModal,
   attachSheet,
-  setDialogWorkingAreaProvider,
-  type DialogArea,
   type ModalHost,
 } from "./dialog-host.ts";
+import type {
+  WindowPresentationPeer,
+  WindowPresentationRequest,
+} from "../transient-presentation-contract.ts";
 import {
   registerWindowFrameDetachBridge,
   registerWindowFrameOwnerBridge,
@@ -31,7 +33,6 @@ export interface DomWindowComposition {
   register(win: Window, frame: WindowHandle): void;
   /** The window system registered `win`; bind its DOM frame's observers. */
   attach(win: Window, frame: WindowHandle): void;
-  genieEnabled(): boolean;
   // The window system's half of a Window (its frame identity, geometry and
   // mount) is not program API; the composition hands it in.
   mount<TTarget, TTree>(
@@ -41,7 +42,6 @@ export interface DomWindowComposition {
     environment: UiEnvironment,
   ): UiMount;
   frameId(win: Window): WidgetId;
-  zIndex(win: Window): number | null;
   policy: DomDesktopPolicy;
 }
 
@@ -52,15 +52,6 @@ export interface DomDesktopPolicy {
   detach(frame: WindowHandle): void;
   /** A frame was given (or lost) an owner window. */
   setOwner(frame: WindowHandle, owner: WindowHandle | null): void;
-  /** Where dialogs centre and maximized sheets fit. */
-  workingArea(): DialogArea;
-}
-
-interface DomWindowPresentationRequest {
-  readonly modal: boolean;
-  readonly sheet: Window | null;
-  readonly fillWorkingArea: boolean;
-  dismiss(): void;
 }
 
 /** DOM destinations and effects; the composition supplies semantic registration. */
@@ -71,7 +62,6 @@ export function createDomWindowRoot(
   const { policy } = presentation;
   registerWindowFrameDetachBridge((frame) => policy.detach(frame));
   registerWindowFrameOwnerBridge((frame, owner) => policy.setOwner(frame, owner));
-  setDialogWorkingAreaProvider(() => policy.workingArea());
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination
   // through nested sheets so a child of a screen modal cannot fall behind the
@@ -128,36 +118,33 @@ export function createDomWindowRoot(
       if (!destination && hostsEnabled()) wrapWindow(frame);
       return mounted;
     },
-    presentWindow(win: Window, request: DomWindowPresentationRequest) {
+    /** Realize a modal's or sheet's backdrop and animation; the shared
+     *  presentation policy decides everything else. */
+    presentWindow(win: Window, request: WindowPresentationRequest): WindowPresentationPeer {
       const frame = frames.get(win);
       if (!frame) throw new Error("Window DOM peer is not mounted");
       if (request.modal) {
         const modal = modals.get(win);
         if (!modal) throw new Error("Modal destination is not mounted");
-        const dispose = hostModal(frame, modal, {
-          fillWorkingArea: request.fillWorkingArea,
-          keyboard: environment.services.keyboard,
-          onDismiss: request.dismiss,
-        });
+        const backdrop = hostModal(frame, modal, { onDismiss: request.dismiss });
         return {
+          backdrop: backdrop.place,
           appear() {},
-          async dismiss(hide: () => { current(): boolean; visible: boolean } | null) {
+          async dismiss(hide) {
             const receipt = hide();
             if (!receipt?.current() || receipt.visible) return false;
-            dispose();
-            await dispose.closed;
+            backdrop.close();
+            await backdrop.closed;
             return true;
           },
-          dispose: dispose.dispose,
+          dispose: backdrop.dispose,
         };
       }
       const parent = request.sheet && frames.get(request.sheet);
       if (!parent || !request.sheet) throw new Error("Sheet parent DOM peer is not mounted");
-      const owner = request.sheet;
       return attachSheet(frame, parent, {
         onDismiss: request.dismiss,
-        parentZIndex: () => presentation.zIndex(owner) ?? 0,
-        genieEnabled: presentation.genieEnabled,
+        genie: () => request.genie(),
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });
     },

@@ -11,6 +11,7 @@ import {
   Icon,
   Image,
   AudioPlayer,
+  MediaControls,
   VideoPlayer,
   WebView,
   each,
@@ -288,6 +289,15 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     }),
   );
 
+  const audioControls = new MediaControls(audio).bindVisible(
+    computed(() => store.preview.get().kind === "audio"),
+  );
+  const videoControls = new MediaControls(video).bindVisible(
+    computed(() => store.preview.get().kind === "video"),
+  );
+  audio.h(0);
+  video.minH(120);
+
   const frame = new WebView().fill().noBorder();
   frame.bindVisible(computed(() => store.preview.get().kind === "pdf"));
   frame.bindSource(
@@ -328,7 +338,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .p(10)
     .child(img)
     .child(audio)
+    .child(audioControls)
     .child(video)
+    .child(videoControls)
     .child(frame)
     .child(textPre)
     .child(unsupported);

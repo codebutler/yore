@@ -1,14 +1,7 @@
-import { domInputOwner } from "./input-owner.ts";
 import { expect, test } from "bun:test";
-import type { KeyHandler, KeyInput } from "../../keyboard.ts";
+import { domInputOwner } from "./input-owner.ts";
 import type { WindowHandle } from "./window.ts";
-import {
-  createModalHost,
-  dialogPolicyState,
-  hostModal,
-  registerModalDismissKeyboard,
-  type ModalKeyboardRegistration,
-} from "./dialog-host.ts";
+import { createModalHost, hostModal } from "./dialog-host.ts";
 
 class FakeClassList {
   readonly values = new Set<string>();
@@ -23,6 +16,7 @@ class FakeClassList {
 class FakeElement extends EventTarget {
   readonly classList = new FakeClassList();
   readonly children: FakeElement[] = [];
+  readonly style: Record<string, string> = {};
   className = "";
   inert = false;
   isConnected = true;
@@ -38,6 +32,9 @@ class FakeElement extends EventTarget {
   }
   focus(): void {
     this.focusCount++;
+  }
+  querySelector(selector: string): FakeElement | null {
+    return this.children.find((child) => `.${child.className}` === selector) ?? null;
   }
   remove(): void {
     this.removed = true;
@@ -112,113 +109,59 @@ function withModalDom(
 }
 
 const nativeFrame = new FakeElement();
-const frame = {
-  _platformElement: () => nativeFrame,
-  frame: () => ({ width: 200, height: 100 }),
-  setFrame: () => {},
-} as unknown as WindowHandle;
+const frame = { _platformElement: () => nativeFrame } as unknown as WindowHandle;
 
-const key = (value: string): KeyInput => ({
-  kind: "down",
-  key: value,
-  code: value,
-  keyCode: value === "Escape" ? 27 : 13,
-  location: 0,
-  repeat: false,
-  shift: false,
-  alt: false,
-  ctrl: false,
-  meta: false,
-  inText: false,
-  composing: false,
-  preventDefault() {},
-  consume() {},
-});
-
-test("modal dismiss registration owns only its injected keyboard receipt", () => {
-  let handler: KeyHandler | null = null;
-  const calls: string[] = [];
-  const keyboard: ModalKeyboardRegistration = {
-    push: (name, value) => {
-      calls.push(`register:${name}`);
-      handler = value;
-      return () => calls.push(`dispose:${name}`);
-    },
-  };
-  const off = registerModalDismissKeyboard(keyboard, () => calls.push("dismiss"));
-
-  expect(handler?.(key("Enter"))).toBe(false);
-  expect(handler?.(key("Escape"))).toBe(true);
-  off();
-
-  expect(calls).toEqual(["register:modal-host", "dismiss", "dispose:modal-host"]);
-});
-
-test("hostModal rolls back inert state count host and pending frame when registration fails", () => {
-  withModalDom(({ body, prior, cancelledFrames }) => {
-    const capability = createModalHost();
-    const host = body.children.at(-1)!;
-    const keyboard: ModalKeyboardRegistration = {
-      push: () => {
-        throw new Error("keyboard unavailable");
-      },
-    };
-
-    expect(() => hostModal(frame, capability, { keyboard })).toThrow("keyboard unavailable");
-    expect(dialogPolicyState().modalPolicyCount).toBe(0);
-    expect(prior.inert).toBe(false);
-    expect(prior.focusCount).toBe(1);
-    expect(cancelledFrames).toEqual([1]);
-    expect(host.removed).toBe(true);
-    expect(domInputOwner(host as unknown as Element)).toBe(host);
-  });
-});
-
-test("hostModal teardown attempts every owned cleanup after keyboard disposal throws", () => {
+test("hostModal blocks the page, reports a backdrop press, and gives everything back on close", () => {
   withModalDom(({ body, prior, cancelledFrames, closeTimers }) => {
     const capability = createModalHost();
     const host = body.children.at(-1)!;
     let dismissals = 0;
-    let disposals = 0;
-    const keyboard: ModalKeyboardRegistration = {
-      push: () => () => {
-        disposals++;
-        throw new Error("keyboard disposal failed");
-      },
-    };
-    const teardown = hostModal(frame, capability, {
-      keyboard,
-      onDismiss: () => dismissals++,
-    });
+    const backdrop = hostModal(frame, capability, { onDismiss: () => dismissals++ });
     expect(domInputOwner(host as unknown as Element)).toBe(nativeFrame);
-    host.dispatchEvent(new Event("mousedown"));
-
-    expect(() => teardown()).toThrow("keyboard disposal failed");
-    expect(disposals).toBe(1);
-    expect(domInputOwner(host as unknown as Element)).toBe(host);
-    expect(dialogPolicyState().modalPolicyCount).toBe(0);
-    expect(prior.inert).toBe(false);
-    expect(prior.focusCount).toBe(1);
-    expect(cancelledFrames).toEqual([1]);
-    expect(host.classList.contains("closing")).toBe(true);
-    expect(closeTimers).toHaveLength(1);
+    expect(prior.inert).toBe(true);
+    expect(host.inert).toBe(false);
+    backdrop.place({ left: 0, top: 0, width: 800, height: 600, zIndex: 801 });
+    expect(host.children[0]!.style).toMatchObject({ width: "800px", height: "600px" });
     host.dispatchEvent(new Event("mousedown"));
     expect(dismissals).toBe(1);
-    closeTimers[0]();
+
+    backdrop.close();
+    expect(domInputOwner(host as unknown as Element)).toBe(host);
+    expect(prior.inert).toBe(false);
+    // Focus is the shared policy's to restore, not the backdrop's.
+    expect(prior.focusCount).toBe(0);
+    expect(cancelledFrames).toEqual([1]);
+    expect(host.classList.contains("closing")).toBe(true);
+    host.dispatchEvent(new Event("mousedown"));
+    expect(dismissals).toBe(1);
+    closeTimers[0]!();
     expect(host.removed).toBe(true);
-    expect(() => teardown()).not.toThrow();
-    expect(disposals).toBe(1);
+    expect(() => backdrop.close()).not.toThrow();
   });
 });
 
-test("modal Escape registration is supplied by the exact browser mount environment", async () => {
-  const dialogHost = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
-  const browserMounts = await Bun.file(new URL("./desktop-window-root.ts", import.meta.url)).text();
+test("hostModal disposal removes the host at once", () => {
+  withModalDom(({ body, prior }) => {
+    const capability = createModalHost();
+    const host = body.children.at(-1)!;
+    const backdrop = hostModal(frame, capability, {});
+    backdrop.dispose();
+    expect(prior.inert).toBe(false);
+    expect(host.removed).toBe(true);
+  });
+});
 
-  expect(dialogHost).toContain("readonly keyboard: ModalKeyboardRegistration");
-  expect(dialogHost).toContain("registerModalDismissKeyboard(options.keyboard");
-  expect(dialogHost).not.toContain("pushKeyboardHandler");
-  expect(browserMounts).toContain("keyboard: environment.services.keyboard");
+test("the DOM dialog host realizes backdrop and animation only", async () => {
+  const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
+  // Placement, the parent's move, z, Escape and focus are the shared policy's
+  // (sdk/system/windows/internal/transient-window-presentation.ts).
+  expect(source).not.toContain("sheetLayout(");
+  expect(source).not.toContain("modalFrameLayout(");
+  expect(source).not.toMatch(/setFrame\(\{\s*left/);
+  expect(source).not.toContain('"Escape"');
+  expect(source).not.toContain("keyboard.");
+  expect(source).not.toContain("activeElement");
+  expect(source).not.toContain("onViewportResize");
 });
 
 test("sheet open holds composite alpha at 0 until the genie overlay is primed", async () => {
@@ -233,54 +176,16 @@ test("sheet open holds composite alpha at 0 until the genie overlay is primed", 
   expect(primed).not.toContain("setWindowHostAlpha(nativeFrame, 1)");
 });
 
-test("sheet genie drives the parent slide on the mesh clock", async () => {
+test("the sheet genie steps the shared motion on the mesh clock", async () => {
   const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
   const appear = source.slice(
     source.indexOf("const appear ="),
     source.indexOf("const performDismiss"),
   );
   const dismiss = source.slice(source.indexOf("const performDismiss"));
-  expect(appear).toContain("onFrame:");
-  expect(appear).toContain("easeOutCubic(raw)");
-  expect(appear).toContain("onBeforeFinish");
-  expect(appear).toContain("genieOwnsSlide = true");
-  expect(dismiss).toContain("onFrame:");
-  expect(dismiss).toContain("easeInCubic(raw)");
-  expect(dismiss).toContain("onBeforeFinish");
-  const primed = appear.slice(appear.indexOf("onPrimed"), appear.indexOf("onFrame"));
-  expect(primed).not.toContain("slideFrame");
-  const dismissPrimed = dismiss.slice(dismiss.indexOf("onPrimed"), dismiss.indexOf("onFrame"));
-  expect(dismissPrimed).not.toContain("slideFrame");
-});
-
-test("sheet parent close slide is the time-reverse of the open ease", async () => {
-  const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
-  expect(source).toContain("function easeOutCubic");
-  expect(source).toContain("function easeInCubic");
-  const openSlide = source.slice(
-    source.indexOf("const startParentSlide"),
-    source.indexOf("const appear ="),
-  );
-  const dismiss = source.slice(source.indexOf("const performDismiss"));
-  expect(openSlide).toContain("slideFrame(parent");
-  expect(openSlide).not.toContain("easeInCubic");
-  expect(dismiss).toContain("easeInCubic");
-  const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
-  const easeInCubic = (t: number) => t * t * t;
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-    expect(easeInCubic(t)).toBeCloseTo(1 - easeOutCubic(1 - t));
+  for (const part of [appear, dismiss]) {
+    expect(part).toContain("onFrame: (raw) => motion.step(raw)");
+    expect(part).toContain("onBeforeFinish: () => motion.step(1)");
+    expect(part).toContain("motion.slide()");
   }
-});
-
-test("sheet pin loop only writes frame geometry when the glue actually moved", async () => {
-  const source = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
-  const pin = source.slice(source.indexOf("const pin = () => {"), source.indexOf("pin();"));
-  // setFrame requests a host paint unconditionally; an unguarded write per
-  // animation frame kept the sheet, its parent and the screen composite
-  // repainting for as long as the sheet was open.
-  expect(pin).toContain("if (changed) {");
-  expect(pin).toContain("frame.setFrame({ left, top });");
-  expect(pin).not.toContain("frame.setFrame({ left, top, zIndex });");
-  expect(pin.indexOf("if (changed) {")).toBeLessThan(pin.indexOf("frame.setFrame({ left, top });"));
-  expect(pin.indexOf("if (changed) {")).toBeLessThan(pin.indexOf("dim.style.left ="));
 });

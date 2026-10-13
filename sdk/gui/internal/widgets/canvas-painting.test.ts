@@ -65,8 +65,8 @@ function setup(displayPaced: boolean) {
   canvas.onPaint((e) => paints.push(e), t.thread);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   return {
@@ -205,8 +205,8 @@ test("a painter worker runs Update and Paint itself: the canvas asks it for each
   canvasPainting(canvas).remote(thread, () => released++);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   expect(t.log).toEqual(["attach 200x100@2 light"]);
@@ -229,8 +229,8 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
   canvas.onPaint((e) => paints.push(e), t.thread);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 180, height: 180 });
   expect(t.log).toEqual(["attach 140x140@1 light"]);
@@ -268,8 +268,8 @@ test("a picture with no program thread goes to the desktop's one picture worker,
     canvasPainting(canvas).picture([{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
     canvas.mount(host.renderer, "painting", host.environment);
     host.renderer.commandResults.push({
-      type: "canvas-transfer",
-      transfer: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+      type: "canvas-drawing",
+      target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
     });
     host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
   }

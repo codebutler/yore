@@ -122,6 +122,7 @@ export function admitSkiaSnapshots(
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
+          canvas.profile !== "blit" &&
           (canvas.profile !== "drawing" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||
@@ -221,9 +222,9 @@ export type SkiaRecipeDisposition = "realized" | "structural" | "unrealized";
 
 export const SKIA_RECIPE_DISPOSITION = {
   plain: "structural",
-  link: "structural", // color: inherit
-  window: "structural", // box-sizing: border-box
-  "list-row": "structural", // box-sizing: border-box
+  link: "realized", // typed defaults: color: inherit
+  window: "realized", // typed defaults: box-sizing: border-box
+  "list-row": "realized", // typed defaults: box-sizing: border-box
   "scroll-region": "structural", // positioned as layout state (Widget)
   "bare-input": "structural", // no rules
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
@@ -251,11 +252,11 @@ export const SKIA_RECIPE_DISPOSITION = {
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
-  input: "unrealized",
-  select: "unrealized",
-  listbox: "unrealized",
-  "taskbar-start": "unrealized",
-  throbber: "unrealized",
+  input: "realized",
+  select: "realized",
+  listbox: "realized",
+  "taskbar-start": "realized",
+  throbber: "realized",
   "paper-window": "unrealized",
   "ruled-note": "unrealized",
   "empty-state": "unrealized",

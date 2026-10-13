@@ -1,5 +1,6 @@
 import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
+import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type {
   PrepareRichEditingHost,
@@ -299,10 +300,7 @@ export type WidgetKind =
   | "application-window"
   | "window-body"
   | "surface"
-  | "screensaver-backdrop"
   | "preview-stamp"
-  | "desktop-icon-label"
-  | "selection-marquee"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -320,7 +318,6 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
@@ -538,7 +535,9 @@ export type ThemeColor =
       /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
-  | { readonly token: "window" | "button" | "input" | "inherit" }
+  /** A theme surface: the window, a button, a field, the taskbar's Start
+   *  button wash (`start`), or the parent's colour (`inherit`). */
+  | { readonly token: "window" | "button" | "input" | "start" | "inherit" }
   | {
       /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
@@ -599,6 +598,8 @@ export interface CanvasSurfaceState {
 export type CanvasWorkerContext = "offscreen" | "webgl";
 
 export type CanvasSurfaceAction =
+  | { readonly type: "begin-drawing"; readonly width: number; readonly height: number }
+  | { readonly type: "drawing-picture"; readonly value: DrawingPicture }
   | {
       readonly type: "set-backing";
       readonly width: number;
@@ -639,6 +640,7 @@ export type CanvasSurfaceAction =
     }
   | {
       readonly type: "camera-sample";
+      readonly mirror: boolean;
       readonly frame: DrawableFrame;
       readonly width: number;
       readonly height: number;
@@ -657,8 +659,13 @@ export type CanvasSurfaceAction =
       readonly scanlines?: { readonly step: number; readonly height: number };
     }
   | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
-  | { readonly type: "camera-snapshot" }
-  | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | { readonly type: "camera-pixels" }
+  | {
+      readonly type: "camera-mask";
+      readonly mask: DrawableFrame;
+      readonly mirror: boolean;
+      readonly background: ThemeColor;
+    }
   | { readonly type: "draw"; readonly commands: readonly PainterCommand[] }
   | {
       readonly type: "read-pixels";
@@ -782,6 +789,22 @@ export type AnimationState =
       readonly durationMs: number;
       readonly from: ThemeColor;
       readonly to: ThemeColor;
+    }
+  /** A steady turn about the box's centre, one revolution per `durationMs`:
+   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
+   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
+   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "z";
+    }
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "y";
+      readonly perspective: number;
+      readonly tiltXDegrees: number;
     };
 
 export interface PaintRefinementState {
@@ -1073,7 +1096,8 @@ export interface ContentState {
   readonly imageLoading?: "lazy" | "eager";
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
-  readonly mediaControls?: boolean;
+  readonly mediaVolume?: number;
+  readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
   readonly cameraSource?: boolean;
@@ -1250,6 +1274,8 @@ export interface SemanticsState {
   readonly valueNow?: number;
   readonly valueMin?: number;
   readonly valueMax?: number;
+  /** Human-readable alternative to a control's numeric value. */
+  readonly valueText?: string;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;
@@ -1598,6 +1624,7 @@ export interface ScrollMetrics {
 }
 
 export type RenderResult =
+  | { readonly type: "canvas-drawing"; readonly target: DrawingTarget }
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }

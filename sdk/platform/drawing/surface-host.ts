@@ -9,13 +9,14 @@
 // it (`ready`), so a Paint always finds its surface.
 
 import type * as Surfaces from "./canvaskit-surface.ts";
-import type { SurfaceRequest } from "./thread.ts";
+import type { SurfaceRequest, DrawingPicture } from "./thread.ts";
 
 export interface SurfaceHostEvents {
   /** A trace line (the page's yore.wrench.frameDebug). */
   trace(text: string): void;
   /** A picture (op "picture") reached its surface. */
   pictureDrawn(surface: number): void;
+  picture(surface: number, value: DrawingPicture): void;
   /** A surface request failed. */
   failed(message: string): void;
 }
@@ -38,12 +39,19 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
       const step = chain.then(async () => {
         const s = await m;
         if (data.op === "attach")
-          await s.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
-            root: data.root,
-            ...(data.kitModule ? { kitModule: data.kitModule } : {}),
-            ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
-            ...(data.software ? { software: true } : {}),
-          });
+          await s.attachSurface(
+            data.surface,
+            data.canvas,
+            data.size,
+            data.appearance,
+            {
+              root: data.root,
+              ...(data.kitModule ? { kitModule: data.kitModule } : {}),
+              ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
+              ...(data.software ? { software: true } : {}),
+            },
+            (value) => events.picture(data.surface, value),
+          );
         else if (data.op === "resize") s.resizeSurface(data.surface, data.size);
         else if (data.op === "appearance") s.setSurfaceAppearance(data.surface, data.appearance);
         else if (data.op === "picture") {

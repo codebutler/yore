@@ -1,7 +1,8 @@
 // A Canvas that paints: its surface handed to a drawing thread (a Wren
-// program's VM worker), where the Paint event's Painter draws immediate-mode
-// with no trip back to the page. This is the page's half — when to ask for a
-// frame, the Update/Paint split, pacing — and it never sees a pixel.
+// program's VM worker), where the Paint event's Painter draws immediate-mode.
+// The renderer chooses a transferred surface or replay of command frames.
+// This is the page's half — when to ask for a frame, the Update/Paint split,
+// pacing — and it never sees a pixel.
 //
 // Frames follow .claude/rules/workers.md:
 //   - display-paced (a compositor shows the surface): each frame the thread
@@ -236,10 +237,9 @@ export class CanvasPainting {
       this.#warned = true;
       return false;
     }
-    const transfer = canvasModes(this.#canvas).transferToWorker(
+    const transfer = canvasModes(this.#canvas).beginDrawing(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),
-      "offscreen",
     );
     this.#displayPaced = transfer.displayPaced;
     // A canvas that only shows a retained picture is drawn in software: no
@@ -250,6 +250,7 @@ export class CanvasPainting {
       size,
       this.#appearance(),
       {
+        picture: (value) => canvasModes(this.#canvas).drawingPicture(value),
         committed: () => {
           this.#committed = true;
           // The browser presents a self-paced surface itself: nothing to report.

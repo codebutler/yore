@@ -131,7 +131,7 @@ const DEFAULT_PAINT: PaintSpec = {
   imageFilter: null,
 };
 
-function paintSpec(color: string, stroke: number | null): PaintSpec {
+export function picturePaint(color: string, stroke: number | null = null): PaintSpec {
   return {
     ...DEFAULT_PAINT,
     color,
@@ -181,8 +181,8 @@ export function shapePicture(
     return { op: "rect", x: box.x, y: box.y, width: box.width, height: box.height, paint };
   };
   const commands: PictureCommand[] = [];
-  if (look.fill) commands.push(commandFor(paintSpec(look.fill, null)));
-  if (look.border) commands.push(commandFor(paintSpec(look.border, look.borderWidth)));
+  if (look.fill) commands.push(commandFor(picturePaint(look.fill, null)));
+  if (look.border) commands.push(commandFor(picturePaint(look.border, look.borderWidth)));
   return commands;
 }
 
@@ -199,7 +199,7 @@ export function linePicture(
       y0: from[1],
       x1: to[0],
       y1: to[1],
-      paint: paintSpec(look.color, look.width),
+      paint: picturePaint(look.color, look.width),
     },
   ];
 }

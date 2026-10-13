@@ -602,6 +602,24 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
   };
 };
 export const wrapWebView = handleClass(D.WebView, M.WebView, membersWebView);
+export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.MediaControls> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      player: (a, _c) => {
+        o.player(wrapMediaPlayer.unwrap(a.value));
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapMediaControls = handleClass(
+  D.MediaControls,
+  M.MediaControls,
+  membersMediaControls,
+);
 export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPlayer> => {
   const base = membersWidget(o);
   return {
@@ -611,9 +629,18 @@ export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPl
       source: (a, _c) => {
         o.source(nul(a.value));
       },
-      controls: (a, _c) => {
-        o.controls(opt(a.value));
+      getSource: (_a, _c) => {
+        const r = o.getSource();
+        return nul(r);
       },
+      volume: (a, _c) => {
+        o.volume(a.value);
+      },
+      getVolume: (_a, _c) => o.getVolume(),
+      muted: (a, _c) => {
+        o.muted(a.value);
+      },
+      isMuted: (_a, _c) => o.isMuted(),
       load: async (a, _c) => {
         await o.load(a.url);
       },
@@ -1080,6 +1107,12 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),
+  constructorsOf(D.MediaControls, {
+    new: (a, _c) =>
+      wrapMediaControls.wrap(
+        new M.MediaControls(a.player == null ? undefined : wrapMediaPlayer.unwrap(a.player)),
+      ),
+  }),
   constructorsOf(D.MediaPlayer, {}),
   constructorsOf(D.AudioPlayer, { new: (_a, _c) => wrapAudioPlayer.wrap(new M.AudioPlayer()) }),
   constructorsOf(D.VideoPlayer, { new: (_a, _c) => wrapVideoPlayer.wrap(new M.VideoPlayer()) }),

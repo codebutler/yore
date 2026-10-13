@@ -1,9 +1,18 @@
+// The one modal and sheet policy, for every renderer and host.
+//
+// Shared here: where a modal or sheet goes, how its parent moves to make room
+// and moves back, the backdrop's rect and z, Escape on a screen modal, input
+// admission (DesktopWindowSystem.presentTransient) and focus going back where
+// it was. A host realizes only the backdrop and the animation, through a
+// WindowPresentationPeer: the DOM renderer's dialog host, or the retained
+// Surface + window-effects peer below that every other host uses.
+
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
 import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
-import { sheetGlueRects } from "../../../platform/renderer/sheet-layout.ts";
 import { effect, untrack } from "../../../std/signal.ts";
 import { Surface, rgbColor, foregroundColor, type Window } from "../../../gui/toolkit.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
@@ -13,8 +22,15 @@ import {
   MODAL_BACKDROP_OPACITY,
   SHEET_DIM_OPACITY,
 } from "../../../platform/renderer/dialog-layout.ts";
-import { sheetLayout } from "../../../platform/renderer/sheet-layout.ts";
+import {
+  sheetGlueRects,
+  sheetLayout,
+  SHEET_SLIDE_MS,
+} from "../../../platform/renderer/sheet-layout.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type {
+  SheetMotion,
+  TransientBackdropRect,
   WindowPresentationPeer,
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
@@ -28,169 +44,351 @@ import {
   setPresentationTeardown,
 } from "./window-presentation-state.ts";
 
-/** Retained realization of dimming and geometry; no application-specific UI. */
-function retainedPresentation(
+/** Arrival gets out of the way fast, then settles. Departure is its time
+ * reverse, or the parent lurches home while the sheet is still large. */
+const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
+const easeInCubic = (t: number): number => t * t * t;
+
+type Point = { readonly left: number; readonly top: number };
+
+function sameBackdrop(a: TransientBackdropRect | null, b: TransientBackdropRect): boolean {
+  return (
+    !!a &&
+    a.left === b.left &&
+    a.top === b.top &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.zIndex === b.zIndex
+  );
+}
+
+function titlebarHeight(win: Window): number {
+  return windowTitlebarHeight(widgetKernel(windowFrameNode(win)).state.content.windowFrame!);
+}
+
+interface TransientGeometry {
+  /** Place everything for the current frames. */
+  update(): void;
+  /** The parent's arrival or departure move (null for a screen modal). */
+  motion(direction: "restore" | "minimize"): SheetMotion | null;
+  /** The arrival has been handed to the host: later size changes slide. */
+  appeared(): void;
+  /** A departure was superseded: the sheet follows its parent again. */
+  stayed(): void;
+  dispose(): void;
+}
+
+/**
+ * Geometry and z for one transient. A sheet hangs from its parent's
+ * titlebar and follows the parent every frame. When the pair does not fit
+ * the working area the parent moves (computed from where it was before the
+ * sheet) and moves back when the sheet closes — unless it is maximized or
+ * the user has moved it since. A screen modal is centred in the working area
+ * (or fills it on a phone). The backdrop sits in the z slot the window
+ * system left: between a parent and its sheet, or just below a modal.
+ */
+function transientGeometry(
   win: Window,
-  request: WindowPresentationRequest,
-  dependencies: DesktopWindowMountDependencies,
-): WindowPresentationPeer {
-  const { environment } = dependencies;
-  const parent = request.sheet;
-  const original = parent?.frame();
-  const dim = new Surface()
-    .fixed()
-    .background(parent ? foregroundColor() : rgbColor(0, 0, 0))
-    .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
-  dim.onClick(() => request.dismiss());
+  parent: Window | null,
+  fillWorkingArea: boolean,
+  environment: UiEnvironment,
+  peer: WindowPresentationPeer,
+  dismiss: () => void,
+): TransientGeometry {
+  const { scheduler, geometry, preferences } = environment.services;
+  const original: Point | null = parent ? parent.frame() : null;
+  let target: Point | null = null;
+  let placedFor = { width: 0, height: 0 };
+  let movedByUser = false;
+  let appeared = false;
+  // Departing: only the departure's motion places the pair now.
+  let leaving = false;
   let disposed = false;
   let updating = false;
-  let sliding = false;
+  let backdrop: TransientBackdropRect | null = null;
+  // The move in progress: a newer one retires it.
+  let active: { readonly token: object; sliding: boolean } | null = null;
+  let stopSlide: (() => void) | null = null;
+  const stops: Array<() => void> = [];
+
+  const live = () =>
+    !disposed && win.lifecycle === "mounted" && (!parent || parent.lifecycle === "mounted");
+  const movable = () => !!parent && !movedByUser && !parent.isMaximized();
+  const showBackdrop = (rect: TransientBackdropRect) => {
+    if (sameBackdrop(backdrop, rect)) return;
+    backdrop = rect;
+    peer.backdrop(rect);
+  };
+  const glue = (size: { width: number; height: number } = win.frame()) => {
+    if (!parent) return;
+    const frame = parent.frame();
+    const title = titlebarHeight(parent);
+    const current = win.frame();
+    const { sheet } = sheetGlueRects(frame, size, title);
+    if (current.left !== sheet.left || current.top !== sheet.top)
+      win.setGeometry({ left: sheet.left, top: sheet.top });
+    showBackdrop({
+      left: frame.left,
+      top: frame.top + title,
+      width: frame.width,
+      height: Math.max(0, frame.height - title),
+      zIndex: (frameSystem(parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 1,
+    });
+  };
+  const moveParent = (to: Point) => {
+    const frame = parent!.frame();
+    if (frame.left !== to.left || frame.top !== to.top) parent!.setGeometry(to);
+  };
+  const atTarget = () => {
+    if (!parent || !target) return false;
+    const frame = parent.frame();
+    return Math.abs(frame.left - target.left) < 1 && Math.abs(frame.top - target.top) < 1;
+  };
+
+  const motion = (direction: "restore" | "minimize"): SheetMotion | null => {
+    if (!parent || !original) return null;
+    // Decided before the move in progress is stopped: a parent still sliding
+    // out goes back too.
+    const back: Point | null =
+      direction === "minimize" && movable() && target && (active !== null || atTarget())
+        ? original
+        : null;
+    // Arriving follows the live target: the sheet may only now have a size.
+    const destination = () => (direction === "restore" ? target : back);
+    // A leaving sheet keeps the size it had: hidden, it may measure 0.
+    const size = direction === "minimize" ? win.frame() : null;
+    if (direction === "minimize") leaving = true;
+    stopSlide?.();
+    stopSlide = null;
+    const from: Point = parent.frame();
+    const token = {};
+    const record = { token, sliding: false };
+    active = record;
+    const current = () => active === record && live();
+    const ease = direction === "restore" ? easeOutCubic : easeInCubic;
+    const step = (progress: number) => {
+      if (!current()) return;
+      const t = ease(Math.min(1, Math.max(0, progress)));
+      const to = destination();
+      if (to && movable())
+        moveParent({
+          left: from.left + (to.left - from.left) * t,
+          top: from.top + (to.top - from.top) * t,
+        });
+      glue(size ?? undefined);
+      if (progress >= 1 && !record.sliding) active = null;
+    };
+    const glueRects = () =>
+      sheetGlueRects(parent.frame(), size ?? win.frame(), titlebarHeight(parent));
+    return {
+      step,
+      sheetRect: () => glueRects().sheet,
+      neck: () => glueRects().neck,
+      slide: () =>
+        new Promise<void>((resolve) => {
+          // Reduced motion: the move is made, not shown.
+          if (!current() || !destination() || preferences.read().reducedMotion) {
+            step(1);
+            resolve();
+            return;
+          }
+          record.sliding = true;
+          let started: number | null = null;
+          let cancel = () => {};
+          const end = () => {
+            record.sliding = false;
+            if (active === record) active = null;
+            if (stopSlide === stop) stopSlide = null;
+            resolve();
+          };
+          const stop = () => {
+            cancel();
+            end();
+          };
+          stopSlide = stop;
+          const frame = (now: number) => {
+            if (!current()) return end();
+            started ??= now;
+            const progress = Math.min(1, (now - started) / SHEET_SLIDE_MS);
+            record.sliding = progress < 1;
+            step(progress);
+            if (progress < 1) cancel = scheduler.frame(frame);
+            else end();
+          };
+          cancel = scheduler.frame(frame);
+        }),
+    };
+  };
+
   const update = () => {
-    if (disposed || updating || sliding || win.lifecycle !== "mounted") return;
+    if (disposed || updating || win.lifecycle !== "mounted") return;
     updating = true;
     try {
       if (parent) {
         if (parent.lifecycle !== "mounted") {
-          request.dismiss();
+          dismiss();
           return;
         }
-        const frame = parent.frame();
-        const options = widgetKernel(windowFrameNode(parent)).state.content.windowFrame!;
-        const title = windowTitlebarHeight(options);
-        const layout = sheetLayout(frame, win.frame(), workingArea(), title);
-        if (frame.left !== layout.parentLeft || frame.top !== layout.parentTop)
-          parent.setGeometry({ left: layout.parentLeft, top: layout.parentTop });
-        win.setGeometry({
-          left: layout.sheetLeft,
-          top: layout.sheetTop,
-          zIndex: (frameSystem(parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2,
-        });
-        dim
-          .left(layout.parentLeft)
-          .top(layout.parentTop + title)
-          .w(frame.width)
-          .h(Math.max(0, frame.height - title))
-          .z((frameSystem(parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 1);
+        if (leaving) return;
+        const size = win.frame();
+        if (
+          original &&
+          size.width &&
+          size.height &&
+          (Math.abs(size.width - placedFor.width) >= 0.5 ||
+            Math.abs(size.height - placedFor.height) >= 0.5)
+        ) {
+          placedFor = { width: size.width, height: size.height };
+          const frame = parent.frame();
+          const area = workingArea();
+          const layout = sheetLayout(
+            { ...original, width: frame.width, height: frame.height },
+            size,
+            area,
+            titlebarHeight(parent),
+          );
+          // An area with no size (no viewport yet) says nothing about fit.
+          const known = area.right > area.left && area.bottom > area.top;
+          const next =
+            known &&
+            movable() &&
+            (layout.parentLeft !== original.left || layout.parentTop !== original.top)
+              ? { left: layout.parentLeft, top: layout.parentTop }
+              : null;
+          // A target, once set, stays until the sheet leaves: a sheet that
+          // shrinks so the pair would now fit leaves the parent where it is,
+          // and its departure still takes the parent home.
+          if (next && (next.left !== target?.left || next.top !== target?.top)) {
+            target = next;
+            // A sheet that grows after it arrived slides the parent again.
+            if (appeared && active === null) void motion("restore")!.slide();
+          }
+        }
+        glue();
       } else {
-        win.setGeometry({
-          ...modalFrameLayout(workingArea(), win.frame(), request.fillWorkingArea),
-          zIndex: Math.max(WINDOW_Z.dialog + 1, frameSystem(win).authoredGeometry().zIndex ?? 0),
+        const layout = modalFrameLayout(workingArea(), win.frame(), fillWorkingArea);
+        const frame = win.frame();
+        if (
+          frame.left !== layout.left ||
+          frame.top !== layout.top ||
+          (layout.width !== undefined && frame.width !== layout.width) ||
+          (layout.height !== undefined && frame.height !== layout.height)
+        )
+          win.setGeometry(layout);
+        const size = geometry.read();
+        showBackdrop({
+          left: 0,
+          top: 0,
+          width: size.width,
+          height: size.height,
+          zIndex: (frameSystem(win).authoredGeometry().zIndex ?? WINDOW_Z.dialog + 1) - 1,
         });
-        const size = environment.services.geometry.read();
-        dim
-          .left(0)
-          .top(0)
-          .w(size.width)
-          .h(size.height)
-          .z((frameSystem(win).authoredGeometry().zIndex ?? WINDOW_Z.dialog + 1) - 1);
       }
     } finally {
       updating = false;
     }
   };
-  const stops: Array<() => void> = [];
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    const failures: unknown[] = [];
-    for (const stop of stops.splice(0).reverse()) {
+
+  stops.push(geometry.subscribe(update));
+  stops.push(
+    frameSystem(win).onFrameEvent((event) => {
+      if (event.type === "geometry-settled") update();
+    }),
+  );
+  if (parent) {
+    stops.push(
+      frameSystem(parent).onFrameEvent((event) => {
+        // The user took the parent: it stays where they put it.
+        if (event.type === "drag-start" || event.type === "resize-start") {
+          movedByUser = true;
+          stopSlide?.();
+        }
+      }),
+    );
+    // A sheet stays glued to its parent while the parent is dragged, carried
+    // with its group or resized, and re-centres when its own size changes.
+    let cancel = () => {};
+    const pin = () => {
+      if (disposed) return;
+      update();
+      if (live()) cancel = scheduler.frame(pin);
+    };
+    cancel = scheduler.frame(pin);
+    stops.push(() => cancel());
+  }
+
+  return {
+    update,
+    motion,
+    stayed() {
+      leaving = false;
+      if (active && !active.sliding) active = null;
+    },
+    appeared() {
+      appeared = true;
+      // A host that played neither the genie nor the slide ended the move.
+      if (active && !active.sliding) active = null;
+    },
+    dispose() {
+      if (disposed) return;
+      const restore = !!parent && !!original && movable() && !!target && (!!active || atTarget());
+      stopSlide?.();
+      disposed = true;
+      const failures: unknown[] = [];
+      for (const stop of stops.splice(0).reverse()) {
+        try {
+          stop();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      // Retired without its departure (a forced close): put the parent back.
       try {
-        stop();
+        if (restore && parent!.lifecycle === "mounted") moveParent(original!);
       } catch (error) {
         failures.push(error);
       }
-    }
-    try {
-      dim.dispose();
-    } catch (error) {
-      failures.push(error);
-    }
-    try {
-      if (parent?.lifecycle === "mounted" && original)
-        parent.setGeometry({ left: original.left, top: original.top });
-    } catch (error) {
-      failures.push(error);
-    }
-    if (failures.length)
-      throw new AggregateError(failures, "Transient presentation disposal failed");
+      if (failures.length) throw new AggregateError(failures, "Transient geometry disposal failed");
+    },
   };
-  try {
-    dim.open(environment);
-    stops.push(environment.services.geometry.subscribe(update));
-    stops.push(
-      frameSystem(win).onFrameEvent((event) => {
-        if (event.type === "geometry-settled") update();
-      }),
-    );
-    if (parent)
-      stops.push(
-        frameSystem(parent).onFrameEvent((event) => {
-          if (event.type === "geometry-settled") update();
-        }),
-      );
-    update();
-    const slide = async (direction: "minimize" | "restore") => {
-      if (!parent || !original || !fxEnabled("genie") || !windowEffects().hostsEnabled()) return;
-      const title = windowTitlebarHeight(
-        widgetKernel(windowFrameNode(parent)).state.content.windowFrame!,
-      );
-      const start = direction === "restore" ? original : parent.frame();
-      const end = direction === "restore" ? parent.frame() : original;
-      sliding = true;
-      const position = (raw: number) => {
-        if (disposed || parent.lifecycle !== "mounted" || win.lifecycle !== "mounted") return;
-        const t = 1 - Math.pow(1 - raw, 3);
-        parent.setGeometry({
-          left: start.left + (end.left - start.left) * t,
-          top: start.top + (end.top - start.top) * t,
-        });
-        const frame = parent.frame();
-        const glue = sheetGlueRects(frame, win.frame(), title);
-        win.setGeometry({ left: glue.sheet.left, top: glue.sheet.top });
-        dim
-          .left(frame.left)
-          .top(frame.top + title)
-          .w(frame.width)
-          .h(Math.max(0, frame.height - title));
-      };
-      try {
-        const played = await windowEffects().sheet(
-          frameSystem(win).frameId(),
-          () => sheetGlueRects(parent.frame(), win.frame(), title).neck,
-          direction,
-          position,
-        );
-        if (!played) position(1);
-      } finally {
-        sliding = false;
-      }
-    };
-    return {
-      async appear() {
-        update();
-        if (parent) await slide("restore");
-        else if (windowEffects().hostsEnabled())
-          await windowEffects().reveal([frameSystem(win).frameId()]);
-      },
-      dispose,
-      setVisible: (visible) => dim.hidden(!visible),
-      async dismiss(hide) {
-        await slide("minimize");
-        if (disposed) return false;
-        const receipt = hide();
-        if (!receipt?.current() || receipt.visible) return false;
-        dispose();
-        return true;
-      },
-    };
-  } catch (error) {
-    try {
-      dispose();
-    } catch (cleanup) {
-      throw new AggregateError([error, cleanup], "Transient presentation rollback failed");
-    }
-    throw error;
-  }
+}
+
+/** The realization every host without its own dialog host uses: a retained
+ * Surface backdrop and the registered window effects. */
+function retainedPresentation(
+  win: Window,
+  request: WindowPresentationRequest,
+  environment: UiEnvironment,
+): WindowPresentationPeer {
+  const parent = request.sheet;
+  const dim = new Surface()
+    .fixed()
+    .background(parent ? foregroundColor() : rgbColor(0, 0, 0))
+    .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
+  dim.onClick(() => request.dismiss());
+  dim.open(environment);
+  const genie = async (motion: SheetMotion, direction: "minimize" | "restore") =>
+    request.genie() &&
+    windowEffects().hostsEnabled() &&
+    (await windowEffects().sheet(frameSystem(win).frameId(), motion.neck, direction, motion.step));
+  return {
+    backdrop(rect) {
+      dim.left(rect.left).top(rect.top).w(rect.width).h(rect.height).z(rect.zIndex);
+    },
+    async appear(motion) {
+      if (motion) {
+        if (!(await genie(motion, "restore"))) void motion.slide();
+      } else if (windowEffects().hostsEnabled())
+        await windowEffects().reveal([frameSystem(win).frameId()]);
+    },
+    async dismiss(hide, motion) {
+      if (motion && !(await genie(motion, "minimize"))) await motion.slide();
+      const receipt = hide();
+      return !!receipt?.current() && !receipt.visible;
+    },
+    setVisible: (visible) => dim.hidden(!visible),
+    dispose: () => dim.dispose(),
+  };
 }
 
 /** Shared lifetime, dismissal and ownership policy for both host realizations. */
@@ -203,27 +401,47 @@ export async function presentTransientWindow(
   const { environment, windowSystem, root } = dependencies;
   if (parent && !windowSystem.registration(parent)?.current())
     throw new Error("Sheet parent is not mounted");
+  // Focus goes back where it was when the transient closes. Taken first:
+  // admission moves the input lead, and a host's block may blur the owner.
+  const focus = captureFocus(environment);
   const presentation: WindowPresentationRequest = {
     modal: request.modal,
     sheet: parent,
-    fillWorkingArea:
-      widgetKernel(windowFrameNode(win)).state.content.windowFrame?.mobile === true &&
-      request.dialog !== "floating",
+    genie: () => !!parent && fxEnabled("genie"),
     dismiss: () => dismissDialog(win),
   };
-  const peer =
-    root.presentWindow?.(win, presentation) ??
-    retainedPresentation(win, presentation, dependencies);
+  const fillWorkingArea =
+    widgetKernel(windowFrameNode(win)).state.content.windowFrame?.mobile === true &&
+    request.dialog !== "floating";
+  let peer: WindowPresentationPeer;
+  try {
+    peer =
+      root.presentWindow?.(win, presentation) ??
+      retainedPresentation(win, presentation, environment);
+  } catch (error) {
+    restoreFocus(focus);
+    throw error;
+  }
   let disposed = false;
   let closing: Promise<void> | null = null;
+  let geometry: TransientGeometry | null = null;
   let releaseInput = () => {};
   let stopParent = () => {};
   let stopVisibility = () => {};
+  let stopEscape = () => {};
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     const failures: unknown[] = [];
-    for (const stop of [stopParent, stopVisibility, peer.dispose, releaseInput]) {
+    for (const stop of [
+      stopParent,
+      stopVisibility,
+      stopEscape,
+      () => geometry?.dispose(),
+      peer.dispose,
+      releaseInput,
+      () => restoreFocus(focus),
+    ]) {
       try {
         stop();
       } catch (error) {
@@ -240,12 +458,15 @@ export async function presentTransientWindow(
       if (disposed) return;
       let accepted: boolean;
       try {
-        accepted = await peer.dismiss(() => {
-          if (win.lifecycle !== "mounted") return null;
-          const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
-          if (receipt.current()) frameSystem(win).selectInputLead(false);
-          return { current: receipt.current, visible: receipt.state.visible };
-        });
+        accepted = await peer.dismiss(
+          () => {
+            if (win.lifecycle !== "mounted") return null;
+            const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
+            if (receipt.current()) frameSystem(win).selectInputLead(false);
+            return { current: receipt.current, visible: receipt.state.visible };
+          },
+          geometry?.motion("minimize") ?? null,
+        );
       } catch (error) {
         const failures = [error];
         for (const cleanup of [dispose, () => win.dispose()]) {
@@ -259,6 +480,7 @@ export async function presentTransientWindow(
         throw error;
       }
       if (!accepted) {
+        geometry?.stayed();
         restorePresentationTeardown(win, kind, teardown);
         throw new Error("Transient dismissal was superseded");
       }
@@ -273,11 +495,29 @@ export async function presentTransientWindow(
     return closing;
   };
   try {
+    // A screen modal answers Escape the way its backdrop answers a press.
+    // Pushed before the dialog's own Enter/Escape handler (which is pushed
+    // once the mount resolves), so that handler stays the first responder.
+    if (!parent)
+      stopEscape = environment.services.keyboard.push("modal-host", (event) => {
+        if (event.kind !== "down" || event.key !== "Escape") return false;
+        presentation.dismiss();
+        return true;
+      });
     releaseInput = windowSystem.presentTransient(win, parent);
     if (disposed) {
       releaseInput();
       throw new Error("Transient window retired during input admission");
     }
+    geometry = transientGeometry(
+      win,
+      parent,
+      fillWorkingArea,
+      environment,
+      peer,
+      presentation.dismiss,
+    );
+    geometry.update();
     stopParent = parent
       ? windowSystem.registration(parent)!.onTerminal(() => {
           try {
@@ -293,7 +533,14 @@ export async function presentTransientWindow(
       throw new SheetOwnerRetired(parent);
     if (win.lifecycle !== "mounted") throw new Error("Transient window retired during mount");
     frameSystem(win).reveal(!!parent);
-    await peer.appear();
+    geometry.update();
+    await peer.appear(geometry.motion("restore"));
+    geometry.appeared();
+    if (!parent) {
+      // Its measured size may only settle after the first laid-out frame.
+      const stop = environment.services.scheduler.frame(() => geometry?.update());
+      win.own(stop);
+    }
     if (parent && !disposed)
       stopVisibility = effect(() => {
         parent.isSuspended();

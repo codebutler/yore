@@ -16,10 +16,8 @@ import {
 } from "../../../platform/renderer/dom/window.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
-import { workingArea } from "./index.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
-import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
 
@@ -141,7 +139,6 @@ export const browserDesktopPolicy = Object.freeze({
     if (!semanticWindow) return;
     desktopWindowSystem().setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
   },
-  workingArea,
 });
 
 /** The window system's side of the browser's DOM window root: its policy
@@ -151,7 +148,6 @@ export const browserWindowComposition = {
   policy: browserDesktopPolicy,
   register: registerSemanticWindow,
   attach: (win: Window, frame: WindowHandleType) => bindWindowFrame(win, frame),
-  genieEnabled: () => fxEnabled("genie"),
   mount<TTarget, TTree>(
     win: Window,
     renderer: WidgetRenderer<TTarget, TTree>,
@@ -161,5 +157,4 @@ export const browserWindowComposition = {
     return widgetKernel(win).mount(renderer, root, environment);
   },
   frameId: (win: Window) => windowSystem(win).frameId(),
-  zIndex: (win: Window) => windowSystem(win).authoredGeometry().zIndex,
 };

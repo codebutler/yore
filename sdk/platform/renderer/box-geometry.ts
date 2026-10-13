@@ -76,6 +76,26 @@ function normalizedRadii(
   ]);
 }
 
+/** `box`'s corners, each radius grown by `spread` (a shadow's), on `rect`. */
+export function spreadRoundedBox(box: RoundedBox, rect: Rect, spread: number): RoundedBox {
+  return {
+    rect,
+    radii: normalizePairs(
+      rect,
+      box.radii.map((radius) => Math.max(0, radius + spread)) as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ],
+    ),
+  };
+}
+
 export function roundedBox(rect: Rect, paint: PaintState, edge: "border" | "padding"): RoundedBox {
   const radii = normalizedRadii(rect, paint.radius);
   if (edge === "border") return { rect, radii };

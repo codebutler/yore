@@ -1,0 +1,25 @@
+sdk/platform/z-bands.ts
+  s_c958bfb59b1f5e::t_05e40384d789ba 34-36
+sdk/platform/renderer/dom/styles/tokens.css
+  s_c958bfb59b1f5e::t_05e40384d789ba 25
+sdk/gui/internal/widgets/slide.ts
+  s_c958bfb59b1f5e::t_05e40384d789ba 256
+sdk/platform/z-bands.test.ts
+  s_c958bfb59b1f5e::t_05e40384d789ba 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d0126378bcd99b5994f40c756c476848f1a3a55",
+  "prompts": {},
+  "sessions": {
+    "s_c958bfb59b1f5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5433b501-88a0-408d-ba76-c3d536bc8e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

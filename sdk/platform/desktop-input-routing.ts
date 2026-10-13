@@ -16,6 +16,8 @@ export interface DesktopPointerSample {
   readonly type: "move" | "down" | "up" | "cancel";
   /** Host hit projection: this press landed on the bare desktop. */
   readonly background?: boolean;
+  /** Shared admission of the secondary context default, independent of pointer delivery. */
+  readonly suppressContextMenu?: boolean;
   readonly x: number;
   readonly y: number;
   readonly pointerId?: number;

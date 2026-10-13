@@ -1,3 +1,4 @@
+import { contextMenuShielded } from "../../../platform/input.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
@@ -149,6 +150,8 @@ export class DesktopInputRouter {
   pointer(sample: DesktopPointerSample, admission: DesktopInputAdmission): boolean {
     this.#assertLive();
     validatePointer(sample);
+    if (sample.type === "down" && sample.button === 2 && contextMenuShielded())
+      sample = { ...sample, suppressContextMenu: true };
     if (this.#blocked || !admission.current()) return false;
     if (this.#native) {
       const target = this.#native.target();

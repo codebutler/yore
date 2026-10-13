@@ -1035,3 +1035,24 @@ test("native-control targets share activation, desktop deactivation and modal ad
     system.dispose();
   }
 });
+
+test("secondary shielding does not skip pointer routing or background deactivation", async () => {
+  const { onContextMenuShield } = await import("../../../platform/input.ts");
+  const f = fixture();
+  const win = f.add(900, "editor", rect(0, 0, 100, 100));
+  const off = onContextMenuShield(() => true);
+  try {
+    f.router.pointer({ type: "down", x: 10, y: 10, button: 2, buttons: 2 }, admitted);
+    expect(win.window.frameState().active).toBe(true);
+    expect(win.root.pointers[0]?.suppressContextMenu).toBe(true);
+    f.router.pointer({ type: "up", x: 10, y: 10, button: 2, buttons: 0 }, admitted);
+    f.router.pointer(
+      { type: "down", x: 200, y: 200, button: 2, buttons: 2, background: true },
+      admitted,
+    );
+    expect(win.window.frameState().active).toBe(false);
+  } finally {
+    off();
+    f.dispose();
+  }
+});

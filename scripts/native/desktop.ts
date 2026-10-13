@@ -1197,21 +1197,18 @@ export async function startNativeDesktop(options: {
             deltaY: 0,
             sampleCount: 1,
           });
-          let shielded = false;
+          router.pointer(
+            { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
+            admission,
+          );
           if (kind === 3 && button === 2)
             observeInput({
               type: "contextmenu",
               sample: { x: v[2], y: v[3], ...mods },
               background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]),
-              consume() {
-                shielded = true;
-              },
+              // There is no additional OS context-menu default after observation.
+              consume() {},
             });
-          if (!shielded)
-            router.pointer(
-              { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
-              admission,
-            );
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
           observeInput({ type: "wheel" });

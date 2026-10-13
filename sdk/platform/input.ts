@@ -115,7 +115,7 @@ function observe(callback: (sample: RawInputSample) => void): Dispose {
 }
 /** Shared shield applies only to context menus, never typing, scrolling or
  * pointer releases. Hosts do not reinterpret this as an input takeover. */
-function contextMenuShielded(): boolean {
+export function contextMenuShielded(): boolean {
   return [...shields].some((block) => block());
 }
 export function bindInputObservers(host: InputObservers): Dispose {

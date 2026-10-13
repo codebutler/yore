@@ -1,6 +1,8 @@
 // Retained source-code editor capability. A shared editing session owns behavior;
 // DOM and native projections consume its document-shaped state.
 
+import { EditorChromeWidgets } from "./editor-chrome-widgets.ts";
+
 import type { Bounds } from "../floating-layer.ts";
 import type {
   CodeEditorAction,
@@ -38,6 +40,8 @@ const FIT_PAD = 24 + 2;
  *  COMMAND_MAX_ROWS, then scrolls. */
 const COMMAND_LINE = 19.5;
 const COMMAND_PAD = 6 + 2;
+const COMPACT_COMMAND_LINE = 18;
+const COMPACT_COMMAND_PAD = 4;
 const COMMAND_MAX_ROWS = 6;
 
 /**
@@ -56,6 +60,7 @@ const COMMAND_MAX_ROWS = 6;
  * @wren-category Content
  */
 export class CodeEditor extends Widget {
+  readonly #chrome: EditorChromeWidgets;
   #fit = false;
   #commandLine = false;
   #state: CodeEditorState = {
@@ -79,9 +84,15 @@ export class CodeEditor extends Widget {
     inlayHints: [],
     codeActions: null,
     commandLine: false,
+    transparentBackground: false,
     placeholder: null,
     collaboration: null,
   };
+
+  /** @internal Floating controls follow the editor's mounted lifetime. */
+  override _publishLifecycle(): void {
+    if (this.lifecycle !== "mounted") this.#chrome.detach();
+  }
 
   /** An empty editor, in plain text. */
   constructor() {
@@ -96,6 +107,16 @@ export class CodeEditor extends Widget {
     // A Tab stop in its own right: its focusable content element is private
     // to the renderer, which forwards traversal focus there.
     this.focusStop();
+    const chrome = (this.#chrome = new EditorChromeWidgets(
+      this,
+      (request) => {
+        this.applyEditing(request);
+      },
+      () => this.#state.readOnly,
+      () => this._root?.editing(this.id, { input: { type: "read" } }).session ?? null,
+    ));
+    this.onCodeEditorHoverPositionEvent((event) => chrome.hover(event.offset));
+    this.onCodeEditorChromeEvent((event) => chrome.observe(event.chrome));
     this.onCodeEditorChangeEvent((event) => {
       this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();
@@ -117,13 +138,22 @@ export class CodeEditor extends Widget {
   #setState(changes: Partial<CodeEditorState>): this {
     this.#state = { ...this.#state, ...changes };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
-    if (this.#commandLine && changes.document !== undefined) this.#commandHeight();
+    if (
+      this.#commandLine &&
+      (changes.document !== undefined || changes.transparentBackground !== undefined)
+    )
+      this.#commandHeight();
     return this.content({ codeEditor: this.#state });
   }
 
   #commandHeight(): void {
     const lines = Math.min(Math.max(1, this.#state.document.split("\n").length), COMMAND_MAX_ROWS);
-    this.h(Math.ceil(lines * COMMAND_LINE + COMMAND_PAD));
+    this.h(
+      Math.ceil(
+        lines * (this.#state.transparentBackground ? COMPACT_COMMAND_LINE : COMMAND_LINE) +
+          (this.#state.transparentBackground ? COMPACT_COMMAND_PAD : COMMAND_PAD),
+      ),
+    );
   }
 
   #fitHeight(): void {
@@ -180,6 +210,11 @@ export class CodeEditor extends Widget {
       this.#commandHeight();
     }
     return this.#setState({ commandLine: on });
+  }
+
+  /** Let a surrounding prompt row supply the editor's background. */
+  transparentBackground(on = true): this {
+    return this.#setState({ transparentBackground: on });
   }
 
   /** Text shown while the document is empty; null for none. */

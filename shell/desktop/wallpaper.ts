@@ -14,8 +14,8 @@ export function getWallpaper() {
 }
 
 // Anything in the wallpaper category can be set — that includes
-// kind:'wallpaper' (ambient) and kind:'game' with category:'wallpaper'
-// (e.g. Snake/Mines as live backgrounds).
+// kind:'wallpaper' (ambient or interactive) and kind:'game' with
+// category:'wallpaper' (other toy games as live backgrounds).
 function isWallpaperEligible(id: string) {
   const e = (APPS as Record<string, { category?: string; kind?: string } | undefined>)[id];
   if (!e) return false;

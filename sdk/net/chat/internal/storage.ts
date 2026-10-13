@@ -10,6 +10,7 @@ import { createBrowserDatabaseCache } from "../../../system/database.ts";
 // dependency — small inlined helpers around the native API.
 
 import type { MessageBody } from "../message.ts";
+import type { SignedProof } from "../../../system/proof.ts";
 
 const DB_NAME = "yore-chat";
 const DB_VERSION = 1;
@@ -27,6 +28,8 @@ export interface StoredMessage {
   screenName?: string;
   local?: boolean;
   state?: string;
+  proof?: SignedProof;
+  signedTs?: number;
 }
 
 export interface BuddyRecord {
@@ -126,6 +129,8 @@ export async function addMessage(
     screenName?: string;
     local?: boolean;
     state?: string;
+    proof?: SignedProof;
+    signedTs?: number;
   },
 ) {
   return reqP((await tx("messages", "readwrite")).put({ scope, ts, ...rec }));

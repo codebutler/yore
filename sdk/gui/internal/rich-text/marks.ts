@@ -11,7 +11,7 @@ import {
   type RichFontEmphasis,
 } from "../../../platform/renderer/rich-text-style.ts";
 import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 export type RichInlineMark =
   | "bold"

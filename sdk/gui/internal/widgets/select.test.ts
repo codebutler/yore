@@ -39,15 +39,22 @@ test("Select preserves its subtle caret and disabled trigger contracts", () => {
 
   expect(select.snapshot()).toMatchObject({
     state: {
+      layout: { mode: "row", align: "center" },
       paint: { opacity: 0.55, cursor: "default", pointerEvents: "none" },
       semantics: { disabled: true, focusable: false, tabIndex: -1 },
     },
     children: [
-      { state: { content: { text: "First" } } },
+      {
+        state: {
+          layout: { grow: 1, minWidth: { unit: "px", value: 0 } },
+          content: { text: "First" },
+        },
+      },
       {
         state: {
           layout: {
-            right: { unit: "px", value: 6 },
+            grow: 0,
+            shrink: 0,
             width: { unit: "px", value: 11 },
             height: { unit: "px", value: 11 },
           },

@@ -24,11 +24,11 @@ import {
   Box,
   Input,
   Notice,
-  SelectList,
   foregroundColor as fg,
   inputColor as input,
-  type SelectListItem,
+  type ListViewItem,
   Text,
+  ListView,
 } from "../../sdk/gui/toolkit.ts";
 
 /** 64 lowercase hex — the one shape openRemoteSession accepts. */
@@ -94,14 +94,14 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     /* offline / lobby unavailable — the manual field still works */
   }
 
-  const items = computed<SelectListItem<string>[]>(() =>
+  const items = computed<ListViewItem<string>[]>(() =>
     servers.get().map((s) => ({
       id: s.pubkey,
       label: `${s.hostname} — ${s.pubkey.slice(0, 12)}…`,
     })),
   );
 
-  const list = new SelectList<string>()
+  const list = new ListView<string>()
     .bindRows(items)
     .bindValue(selected)
     .empty("No computers are announcing a shell.")

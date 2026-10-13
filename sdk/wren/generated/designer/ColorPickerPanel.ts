@@ -8,6 +8,7 @@ export const ColorPickerPanelDesign: DesignerControl = {
   module: "gui/values",
   file: "sdk/gui/internal/widgets/color-picker-panel.ts",
   category: "Values",
+  toolbox: "hidden",
   icon: "paint-eyedropper",
   size: {
     width: 240,

@@ -72,12 +72,12 @@ export const ShapeDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "rectangle",
-          label: "Rectangle",
-        },
-        {
           value: "square",
           label: "Square",
+        },
+        {
+          value: "rectangle",
+          label: "Rectangle",
         },
         {
           value: "oval",
@@ -94,6 +94,22 @@ export const ShapeDesign: DesignerControl = {
         {
           value: "roundedSquare",
           label: "Rounded Square",
+        },
+        {
+          value: "horizontalLine",
+          label: "Horizontal Line",
+        },
+        {
+          value: "verticalLine",
+          label: "Vertical Line",
+        },
+        {
+          value: "diagonalDown",
+          label: "Diagonal Down",
+        },
+        {
+          value: "diagonalUp",
+          label: "Diagonal Up",
         },
       ],
       setter: "figure",

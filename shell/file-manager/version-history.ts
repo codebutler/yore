@@ -125,7 +125,9 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     return;
   }
   if (isImageBody(snapshot)) {
-    const img = new tk.Img()
+    const img = new tk.Image()
+      .lazy()
+      .pixelated()
       .w(tk.autoLength())
       .h(tk.autoLength())
       .maxW(tk.percent(100))
@@ -138,7 +140,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     // set `display: block` to collapse the panel to the image's own height.
     img.block();
     img.alt("Version preview");
-    img.src(snapshot.body as string);
+    img.source(snapshot.body as string);
     panel.child(img);
     return;
   }

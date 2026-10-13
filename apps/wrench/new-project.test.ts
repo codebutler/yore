@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ICON_ASSETS } from "../../sdk/platform/renderer/icon-assets.ts";
-import { SAMPLES, TEMPLATES } from "./sample-catalog.ts";
+import { SAMPLE_CATEGORIES, SAMPLES, TEMPLATES } from "./sample-catalog.ts";
 import { existingStartFolder, existingTiles, parentFolder, recentRows } from "./new-project.ts";
 
 test("recentRows keeps paths once, newest first, and splits name from folder", () => {
@@ -57,4 +57,36 @@ test("existingTiles puts folders first, picks projects and dims other files", ()
     ["Bills.wrench", true, false],
     ["notes.txt", false, true],
   ]);
+});
+
+test("shipped projects contain games and their reusable library", () => {
+  expect(SAMPLE_CATEGORIES.map((category) => category.label)).toEqual(["Games", "Libraries"]);
+  expect(
+    SAMPLES.filter((s) => s.category === "libraries")
+      .map((s) => s.title)
+      .sort(),
+  ).toEqual(["Card Table Library"]);
+  expect(
+    SAMPLES.filter((s) => s.category === "games")
+      .map((s) => s.title)
+      .sort(),
+  ).toEqual([
+    "20Q",
+    "Arkanoid",
+    "Asteroids",
+    "Chomp",
+    "Hearts",
+    "Invaders",
+    "Mines",
+    "Pinball",
+    "Reversi",
+    "Serpent",
+    "Solitaire",
+    "Tetris",
+    "Tic-Tac-Toe",
+    "Walls",
+  ]);
+  for (const entry of SAMPLES)
+    for (const file of Object.values(entry.libraries ?? {}))
+      expect(SAMPLES.find((s) => s.file === file)?.category).toBe("libraries");
 });

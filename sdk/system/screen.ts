@@ -13,6 +13,7 @@
  */
 
 import { viewport } from "../platform/viewport.ts";
+import { isMobile } from "./environment.ts";
 import { CELL } from "./windows/internal/state.ts";
 import { getObstacleRects } from "./wallpaper/internal/desktop-obstacles.ts";
 import { onDesktopPointer, onDesktopRightClick } from "../platform/input.ts";
@@ -57,6 +58,12 @@ export interface ScreenRect {
  */
 export function width(): number {
   return viewport().width;
+}
+
+/** Whether this desktop is using the phone layout. Unlike width, this follows
+ * the desktop's mobile mode, including its manual override. */
+export function mobile(): boolean {
+  return isMobile();
 }
 
 /**

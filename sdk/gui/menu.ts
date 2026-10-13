@@ -20,6 +20,7 @@ import {
  *  name in a Recents menu). */
 export { literalCaption } from "./internal/mnemonic.ts";
 export type { MenuHandle };
+export { onMenuItemHover } from "./internal/menu-engine.ts";
 
 /** Where a menu opens and what happens when it closes. */
 export interface MenuOpenOpts {

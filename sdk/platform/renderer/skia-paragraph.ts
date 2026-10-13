@@ -1,6 +1,7 @@
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
+  SkiaPaint as Paint,
   SkiaParagraph as Paragraph,
   InputColor,
   SkiaParagraphBuilder as ParagraphBuilder,
@@ -26,6 +27,16 @@ export type ParagraphTypography = TypographyState & {
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
   readonly lineHeight?: TypographyState["lineHeight"];
+  /** A document run's resolved baseline offset in pixels (positive lowers it):
+   *  real text that stays editable, unlike `baseline`'s inline placeholder. */
+  readonly baselineShift?: number;
+  /** The colour of the box that drew the underline or line-through, when it
+   *  is not the run's own text colour (CSS propagates decorations). */
+  readonly decorationColor?: ThemeColor;
+  /** An atomic object the host draws (a document's embedded art): the range
+   *  covers one U+FFFC laid out as a box of this size, `baseline` pixels from
+   *  its top to the line's baseline. */
+  readonly box?: { readonly width: number; readonly height: number; readonly baseline: number };
 };
 export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
   readonly format: ParagraphRangeFormat;
@@ -39,6 +50,13 @@ export interface StyledParagraph {
   readonly state: ParagraphTextState;
   /** The link the pointer is over; its hover style applies. */
   readonly hoverLink?: number | null;
+}
+
+/** A paint a paragraph's glyphs are drawn with (`drawPainted`). */
+interface PaintedForeground {
+  readonly paint: Paint;
+  readonly background: Paint;
+  readonly everyRun: boolean;
 }
 
 /** Paint-time services for a styled paragraph: range colours and icons. */
@@ -57,7 +75,7 @@ interface Piece {
   readonly text: string;
   readonly range: ParagraphRangeState | null;
   readonly format: ParagraphRangeFormat;
-  readonly kind: "text" | "icon" | "shift";
+  readonly kind: "text" | "icon" | "shift" | "box";
 }
 
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
@@ -77,13 +95,20 @@ function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve 
       text,
       range,
       format: range?.format ?? {},
-      kind: "text",
+      kind: range?.format.box ? "box" : "text",
     }));
   const out: Piece[] = [];
   let pendingSpace = false;
   let started = false;
   for (const { text, range } of raw) {
     const style = range?.format ?? {};
+    if (range?.format.box) {
+      if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
+      pendingSpace = false;
+      started = true;
+      out.push({ text: "\uFFFC", range, format: style, kind: "box" });
+      continue;
+    }
     if (range?.icon) {
       if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
       pendingSpace = false;
@@ -164,10 +189,20 @@ const MEASURE_CACHE_LIMIT = 4096;
 // transient. Styled paragraphs keep their live range-color/placeholder path.
 const DRAW_CACHE_LIMIT = 256;
 const DRAW_CACHE_CODE_UNITS = 65_536;
+// Once frames are counted (`beginFrame`), what the current and the previous
+// frame drew is the working set: it is kept past the soft bounds above, so a
+// window that shows more distinct texts than they allow (a spreadsheet's
+// visible cells) does not reshape every one of them on every frame. LRU
+// eviction at the soft bounds made a 377-cell grid cost ~300 ms a frame
+// instead of ~10. The hard bounds still hold whatever a frame draws.
+const DRAW_CACHE_HARD_LIMIT = 8192;
+const DRAW_CACHE_HARD_CODE_UNITS = 1_048_576;
 interface DrawEntry {
   readonly paragraph: Paragraph;
   readonly metrics: ParagraphMetrics;
   readonly cost: number;
+  /** The frame that last drew it (`beginFrame`). */
+  frame: number;
 }
 
 function throwFailures(errors: readonly unknown[], message: string): void {
@@ -180,6 +215,26 @@ function numericWeight(weight: "normal" | "medium" | "bold" | number | undefined
   return weight === "bold" ? 700 : weight === "medium" ? 500 : 400;
 }
 
+/** A character no face in a paragraph's stack draws. */
+export interface MissingGlyph {
+  readonly codePoint: number;
+  /** The paragraph's font role (or "document" for a document stack). */
+  readonly family: string;
+}
+
+export type MissingGlyphSink = (missing: MissingGlyph) => void;
+
+export function formatMissingGlyph({ codePoint, family }: MissingGlyph): string {
+  const hex = codePoint.toString(16).toUpperCase().padStart(4, "0");
+  return (
+    `[skia-text] U+${hex} (${String.fromCodePoint(codePoint)}) has no glyph in font ${family}: ` +
+    `drawn as a missing-glyph box. Reported once per character.`
+  );
+}
+
+export const consoleMissingGlyphSink: MissingGlyphSink = (missing) =>
+  console.warn(formatMissingGlyph(missing));
+
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
   readonly kit: CanvasKit;
@@ -189,10 +244,72 @@ export class SkiaParagraphText {
   readonly #measured = new Map<string, ParagraphMetrics>();
   readonly #drawn = new Map<string, DrawEntry>();
   #drawnCodeUnits = 0;
+  readonly #missingGlyphs: MissingGlyphSink;
+  readonly #reportedMissing = new Set<number>();
+  #frame = 0;
 
-  constructor(kit: CanvasKit, fonts: NativeFontCollection) {
+  constructor(
+    kit: CanvasKit,
+    fonts: NativeFontCollection,
+    options: { readonly missingGlyphs?: MissingGlyphSink } = {},
+  ) {
     this.kit = kit;
     this.fonts = fonts;
+    this.#missingGlyphs = options.missingGlyphs ?? consoleMissingGlyphSink;
+  }
+
+  /** Code points no face in the stack drew, reported once each. A missing
+   * glyph never fails layout: text the bundled fonts cannot draw (an emoji
+   * in a file name, CJK in a document) shows as a box. Returns the code
+   * points to restyle with the missing-glyph face, or null when there are
+   * none or the collection lacks that face. */
+  #unresolved(paragraph: Paragraph, family: string): ReadonlySet<number> | null {
+    // Skia lists them in no particular order; report in code point order.
+    const points = [...new Set(paragraph.unresolvedCodepoints())].sort((a, b) => a - b);
+    if (!points.length) return null;
+    for (const codePoint of points) {
+      if (this.#reportedMissing.has(codePoint)) continue;
+      this.#reportedMissing.add(codePoint);
+      try {
+        this.#missingGlyphs({ codePoint, family });
+      } catch {
+        // A diagnostic sink never takes a frame down.
+      }
+    }
+    return this.fonts.missingGlyphFamilies() ? new Set(points) : null;
+  }
+
+  /** Adds `text` in the builder's current style, each missing code point in
+   * the missing-glyph face so its `.notdef` box shows. Offsets are unchanged. */
+  #addText(
+    builder: ParagraphBuilder,
+    text: string,
+    style: TextStyle,
+    missing: ReadonlySet<number> | null,
+  ): void {
+    const tofu = missing && this.fonts.missingGlyphFamilies();
+    if (!missing || !tofu) {
+      builder.addText(text);
+      return;
+    }
+    let run = "";
+    for (const character of text) {
+      if (!missing.has(character.codePointAt(0)!)) {
+        run += character;
+        continue;
+      }
+      if (run) builder.addText(run);
+      run = "";
+      builder.pushStyle(new this.kit.TextStyle({ ...style, fontFamilies: [...tofu] }));
+      builder.addText(character);
+      builder.pop();
+    }
+    if (run) builder.addText(run);
+  }
+
+  /** A frame starts: what this frame and the previous one draw stays cached. */
+  beginFrame(): void {
+    this.#frame++;
   }
 
   /** Explicit native handles owned by this service, including transient layouts. */
@@ -231,9 +348,9 @@ export class SkiaParagraphText {
     const emergencyWrap = style.wordBreak === "break-word";
     if (style.wrapAnywhere || style.wordBreak === "break-all")
       throw new Error("Paragraph emergency word breaking is not implemented yet");
-    if (style.pre || style.preLine || (style.preWrap && styled))
+    if (style.preLine || ((style.pre || style.preWrap) && styled))
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
-    if (style.preWrap && value.includes("\t"))
+    if ((style.pre || style.preWrap) && value.includes("\t"))
       throw new Error("Paragraph tab-stop layout is not implemented yet");
     const collapsed = editing
       ? {
@@ -249,14 +366,15 @@ export class SkiaParagraphText {
       ? value
       : pieces
         ? pieces.map((piece) => piece.text).join("")
-        : canvasText && !style.preWrap
+        : canvasText && !style.preWrap && !style.pre
           ? value.replace(/[\t\n\f\r]/g, " ")
           : range
             ? collapsed.content.slice(range.from, range.to)
             : collapsed.content;
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
-    const singleLine = style.nowrap || style.ellipsis;
+    // `pre` preserves hard line breaks but never wraps at the available width.
+    const singleLine = style.nowrap || style.ellipsis || style.pre;
     const cssLineHeight =
       typeof style.lineHeight === "number"
         ? style.lineHeight * size
@@ -382,6 +500,7 @@ export class SkiaParagraphText {
     retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
     editing = false,
     range: IndexRange | null = null,
+    foreground: PaintedForeground | null = null,
   ): ParagraphMetrics {
     const {
       builder,
@@ -406,17 +525,52 @@ export class SkiaParagraphText {
     );
     let paragraph: Paragraph | undefined;
     let retained = false;
+    let current: ParagraphBuilder | null = builder;
     const errors: unknown[] = [];
     try {
-      if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
-      else builder.addText(content);
+      const fill = (into: ParagraphBuilder, missing: ReadonlySet<number> | null) => {
+        if (foreground)
+          into.pushPaintStyle(
+            new this.kit.TextStyle({ ...baseTextStyle, shadows: [] }),
+            foreground.paint,
+            foreground.background,
+          );
+        if (pieces)
+          this.#addPieces(into, pieces, baseTextStyle, style, styled, paint, missing, foreground);
+        else this.#addText(into, content, baseTextStyle, missing);
+      };
+      fill(builder, null);
       paragraph = builder.build();
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
       // max-content beyond it (covered by the 1,040,000px regression probe).
       paragraph.layout(1e6);
-      if (paragraph.unresolvedCodepoints().length)
-        throw new Error(`Missing glyph in paragraph font ${family}`);
+      const missing = this.#unresolved(paragraph, family);
+      if (missing) {
+        // Rare: lay the paragraph out again with its missing characters in
+        // the face that draws them as boxes.
+        const replaced = paragraph;
+        paragraph = undefined;
+        this.#deleteParagraph(replaced);
+        current = null;
+        builder.delete();
+        const again = this.#prepare(
+          value,
+          style,
+          width,
+          color,
+          paintEllipsis,
+          styled,
+          canvasText,
+          editing,
+          range,
+        ).builder;
+        current = again;
+        fill(again, missing);
+        paragraph = again.build();
+        this.#paragraphs++;
+        paragraph.layout(1e6);
+      }
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
@@ -482,7 +636,7 @@ export class SkiaParagraphText {
         errors.push(error);
       }
       try {
-        builder.delete();
+        current?.delete();
       } catch (error) {
         errors.push(error);
       }
@@ -500,7 +654,7 @@ export class SkiaParagraphText {
     const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
     const content = pieces
       ? pieces.map((piece) => piece.text).join("")
-      : style.preWrap
+      : style.preWrap || style.pre
         ? (style.uppercase ? value.toUpperCase() : value)
             .replace(/\r\n?/g, "\n")
             .replace(/\f/g, " ")
@@ -518,7 +672,12 @@ export class SkiaParagraphText {
     wrap: readonly WrapBand[] | null,
   ): wrap is readonly WrapBand[] {
     return (
-      !!wrap?.length && width !== undefined && !style.vertical && !style.nowrap && !style.ellipsis
+      !!wrap?.length &&
+      width !== undefined &&
+      !style.vertical &&
+      !style.nowrap &&
+      !style.ellipsis &&
+      !style.pre
     );
   }
 
@@ -593,11 +752,20 @@ export class SkiaParagraphText {
     // was borrowed. Only entries in the map may be deleted or evicted.
     const replaced = this.#drawn.get(key);
     if (replaced) this.#evictDraw(key, replaced);
+    entry.frame = this.#frame;
     while (
       this.#drawn.size >= DRAW_CACHE_LIMIT ||
       this.#drawnCodeUnits + entry.cost > DRAW_CACHE_CODE_UNITS
     ) {
       const [oldKey, oldEntry] = this.#drawn.entries().next().value!;
+      // The least recently drawn entry is in the working set, so all are.
+      const working = this.#frame > 0 && oldEntry.frame >= this.#frame - 1;
+      if (
+        working &&
+        this.#drawn.size < DRAW_CACHE_HARD_LIMIT &&
+        this.#drawnCodeUnits + entry.cost <= DRAW_CACHE_HARD_CODE_UNITS
+      )
+        break;
       this.#evictDraw(oldKey, oldEntry);
     }
     this.#drawn.set(key, entry);
@@ -842,10 +1010,61 @@ export class SkiaParagraphText {
               paragraph,
               metrics: Object.freeze(metrics),
               cost,
+              frame: this.#frame,
             }),
       false,
       range,
     );
+  }
+
+  /**
+   * Draw a paragraph's glyphs with a paint rather than a colour — a
+   * gradient's shader, an outline's stroke, a blur — for a drawing's text.
+   * `everyRun`: a run with its own colour takes the paint too (an outline);
+   * otherwise it keeps its colour, as an SVG tspan's fill does. Never cached:
+   * the paint is the caller's. Faux bold is drawn as a second pass a pixel
+   * to the right, since a shadow cannot carry a shader.
+   */
+  drawPainted(
+    canvas: Canvas,
+    value: string,
+    style: ParagraphTypography,
+    x: number,
+    y: number,
+    width: number,
+    foreground: { readonly paint: Paint; readonly everyRun: boolean },
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+  ): ParagraphMetrics {
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    const background = new this.kit.Paint();
+    try {
+      background.setColor(this.kit.TRANSPARENT);
+      const faux = this.#isFauxBold(
+        style.fontFamilies ? null : (style.family ?? "ui"),
+        style.weight,
+      );
+      return this.#layout(
+        value,
+        style,
+        width,
+        this.kit.BLACK,
+        (paragraph) => {
+          canvas.drawParagraph(paragraph, x, y);
+          if (faux) canvas.drawParagraph(paragraph, x + 1, y);
+        },
+        false,
+        styled,
+        paint,
+        false,
+        undefined,
+        false,
+        null,
+        { ...foreground, background },
+      );
+    } finally {
+      background.delete();
+    }
   }
 
   /** A surface-owned shaped paragraph. Caret moves and hit tests reuse it;
@@ -927,16 +1146,17 @@ export class SkiaParagraphText {
       const { builder, pieces, baseTextStyle, content, family, singleLine, inlineWidth, vertical } =
         prepared;
       let paragraph: Paragraph | undefined;
+      let current: ParagraphBuilder | null = builder;
       const errors: unknown[] = [];
       let lineWidth = 0;
       let lineHeight = 0;
-      try {
-        if (!builder.prepareAsync || !builder.buildAsync)
+      const build = async (into: ParagraphBuilder, missing: ReadonlySet<number> | null) => {
+        if (!into.prepareAsync || !into.buildAsync)
           throw new Error("Asynchronous paragraph builder is unavailable");
-        builder.prepareAsync();
-        if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
-        else builder.addText(content);
-        paragraph = await builder.buildAsync({
+        into.prepareAsync();
+        if (pieces) this.#addPieces(into, pieces, baseTextStyle, style, styled, paint, missing);
+        else this.#addText(into, content, baseTextStyle, missing);
+        const built = await into.buildAsync({
           width: inlineWidth ?? 1,
           mode:
             inlineWidth !== undefined && singleLine && style.align && style.align !== "left"
@@ -946,10 +1166,34 @@ export class SkiaParagraphText {
                 : "fixed",
         });
         this.#paragraphs++;
+        return built;
+      };
+      try {
+        paragraph = await build(builder, null);
         if (signal?.aborted) throw signal.reason;
         if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-        if (paragraph.unresolvedCodepoints().length)
-          throw new Error(`Missing glyph in paragraph font ${family}`);
+        const missing = this.#unresolved(paragraph, family);
+        if (missing) {
+          const replaced = paragraph;
+          paragraph = undefined;
+          this.#deleteParagraph(replaced);
+          current = null;
+          builder.delete();
+          const again = this.#prepare(
+            value + "\u200b",
+            style,
+            width,
+            color,
+            false,
+            styled,
+            false,
+            true,
+          ).builder;
+          current = again;
+          paragraph = await build(again, missing);
+          if (signal?.aborted) throw signal.reason;
+          if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+        }
         lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
         lineHeight = paragraph.getHeight();
         if (!Number.isFinite(lineWidth) || lineWidth < 0)
@@ -958,7 +1202,7 @@ export class SkiaParagraphText {
         errors.push(error);
       }
       try {
-        builder.delete();
+        current?.delete();
       } catch (error) {
         errors.push(error);
       }
@@ -988,9 +1232,14 @@ export class SkiaParagraphText {
       if (!retained) throw new Error("Editing layout is disposed");
       return retained;
     };
-    const ranges = (start: number, end: number) =>
+    const ranges = (start: number, end: number, tight = false) =>
       current()
-        .getRectsForRange(start, end, this.kit.RectHeightStyle.Max, this.kit.RectWidthStyle.Tight)
+        .getRectsForRange(
+          start,
+          end,
+          tight ? this.kit.RectHeightStyle.Tight : this.kit.RectHeightStyle.Max,
+          this.kit.RectWidthStyle.Tight,
+        )
         .map(({ rect, dir }) => ({
           left: rect[0],
           top: rect[1],
@@ -1001,6 +1250,22 @@ export class SkiaParagraphText {
     return {
       width: metrics.width,
       height: metrics.height,
+      /** CSS min-content and max-content widths (a table sizes its columns
+       * from them). */
+      /** The object boxes' rectangles, in text order. */
+      placeholders: () =>
+        current()
+          .getRectsForPlaceholders()
+          .map(({ rect }) => ({
+            left: rect[0],
+            top: rect[1],
+            width: rect[2] - rect[0],
+            height: rect[3] - rect[1],
+          })),
+      intrinsic: () => ({
+        min: current().getMinIntrinsicWidth(),
+        max: current().getMaxIntrinsicWidth(),
+      }),
       getLineMetrics: () =>
         current()
           .getLineMetrics()
@@ -1293,13 +1558,21 @@ export class SkiaParagraphText {
       shadows: this.#fauxBold(role, weight, color).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
-      decorationColor: color,
+      decorationColor: range.decorationColor && paint ? paint.color(range.decorationColor) : color,
       decorationThickness: 1,
       ...(range.underlineStyle === "dotted"
         ? { decorationStyle: this.kit.DecorationStyle.Dotted }
         : {}),
       ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
+      ...(range.baselineShift ? { baselineShift: this.#baselineShift(range.baselineShift) } : {}),
     };
+  }
+
+  #baselineShift(value: number): number {
+    if (!this.kit.textBaselineShift)
+      throw new Error("This Skia host does not draw shifted baselines (sub/superscript)");
+    if (!Number.isFinite(value)) throw new Error("Invalid paragraph baseline shift");
+    return value;
   }
 
   /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
@@ -1348,11 +1621,29 @@ export class SkiaParagraphText {
     style: ParagraphTypography,
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint | null,
+    missing: ReadonlySet<number> | null = null,
+    foreground: PaintedForeground | null = null,
   ): void {
     for (const piece of pieces) {
       const effective = this.#effective(piece, styled);
       const text = this.#rangeTextStyle(base, style, effective, paint);
       const size = text.fontSize ?? 16;
+      if (piece.kind === "box") {
+        const box = piece.format.box!;
+        if (
+          piece.text !== "\uFFFC" ||
+          ![box.width, box.height, box.baseline].every(Number.isFinite)
+        )
+          throw new Error("A paragraph box covers exactly one object character");
+        builder.addPlaceholder(
+          box.width,
+          box.height,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          box.baseline,
+        );
+        continue;
+      }
       if (piece.kind === "icon") {
         // Like `.px-icon`: a 1em square sitting 0.125em below the baseline.
         builder.addPlaceholder(
@@ -1376,8 +1667,14 @@ export class SkiaParagraphText {
         );
         continue;
       }
-      builder.pushStyle(new this.kit.TextStyle(text));
-      builder.addText(piece.text);
+      if (foreground && (foreground.everyRun || !effective.foreground))
+        builder.pushPaintStyle(
+          new this.kit.TextStyle({ ...text, shadows: [] }),
+          foreground.paint,
+          foreground.background,
+        );
+      else builder.pushStyle(new this.kit.TextStyle(text));
+      this.#addText(builder, piece.text, text, missing);
       builder.pop();
     }
   }
@@ -1422,7 +1719,8 @@ export class SkiaParagraphText {
     const rects = paragraph.getRectsForPlaceholders();
     boxes.forEach((piece, index) => {
       const placed = rects[index];
-      if (!placed) return;
+      // An object box is the host's to draw.
+      if (!placed || piece.kind === "box") return;
       const [l, t, r, b] = placed.rect;
       const effective = this.#effective(piece, styled);
       let tint: InputColor = effective.foreground ? paint.color(effective.foreground) : color;

@@ -67,12 +67,23 @@ export function end(program: Program): void {
 }
 
 /**
- * A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+ * Opens a file in this program's document window, raising its existing
+ * window when it is already open. The request runs after the current
+ * handler returns. Only programs with a document form support this.
+ */
+export function openFile(program: Program, path: string): void {
+  const open = programSpec(program).openFile;
+  if (!open) throw new YoreError("This program has no document form.", "NOT_SUPPORTED");
+  if (!path.startsWith("/")) throw new YoreError("A file path must be absolute.", "INVALID_PATH");
+  open(path);
+}
+
+/**
+ * A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
  *
- * A game keeps its music or pictures in the folder its project is saved
- * in and reads them here, wherever the project is copied or shipped: in
- * Wrench that is the project's folder, and an app that ships with the
- * desktop reads its own folder. `name` is relative (`"music/theme.mid"`);
+ * A Wrench project can carry a resource inside its own file; a file beside
+ * the project is used when that name is not embedded. An app that ships with
+ * the desktop can also read a file in its own folder. `name` is relative (`"music/theme.mid"`);
  * it cannot leave the folder. A file that is not there aborts with
  * `NOT_FOUND`; a program with no project folder (a script, a made app from
  * the Droplets folder) aborts with `NO_RESOURCES`.
@@ -233,7 +244,7 @@ export function onLaunch(program: Program, handler: () => void, options: ListenO
  * The first time, the user is shown Setup (and may cancel: the call then
  * aborts with `CANCELLED`); after that it is instant and works offline.
  * Declare the packages a made app needs in Project Properties ▸ App so
- * Add/Remove Programs lists them under it.
+ * Packages lists them under it.
  *
  * @example
  * ```wren

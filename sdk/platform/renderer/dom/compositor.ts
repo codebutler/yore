@@ -1426,6 +1426,10 @@ function paintScreenHost(host: HostCanvas) {
       ctx.globalAlpha = alpha;
       if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
       drawChild(ctx, child, x, y);
+      // drawElementImage misses canvases nested in the desktop, including
+      // Pro icons. Window hosts blit their descendants in paintWindowHost;
+      // the desktop is drawn directly into the screen host.
+      if (child.classList.contains("yore-desktop")) paintDescendantCanvases(ctx, host, child);
       ctx.globalAlpha = 1;
       if (winChild) drawn.push({ host: child as HostCanvas, alpha });
     }
@@ -1480,6 +1484,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
     height: win.style.height || null,
     zIndex: win.style.zIndex || null,
   };
+  dbg("geometry seed", winId(win), JSON.stringify(seed));
   windowHandle(win).setFrame(seed);
 
   // Position/z live on the host only; clear them from the child so a stray
@@ -1500,15 +1505,35 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   host.style.transformOrigin = "0 0";
   watchFrameTransitions(host);
 
-  // If width/height still missing (fluent size pending), measure after layout.
-  requestAnimationFrame(() => {
-    if (!host.style.width || !host.style.height) {
-      const r = win.getBoundingClientRect();
-      const patch: { width?: string; height?: string } = {};
-      if (!host.style.width && r.width) patch.width = `${Math.ceil(r.width)}px`;
-      if (!host.style.height && r.height) patch.height = `${Math.ceil(r.height)}px`;
-      if (patch.width || patch.height) windowHandle(win).setFrame(patch);
+  // A staged window can still be display:none on the first animation frame.
+  // Keep observing its intrinsic box until each unauthored host dimension is
+  // available; observing only the canvas traps it at its initial 1x1 bitmap.
+  const adoptPendingSize = () => {
+    if (!host.isConnected || win.parentElement !== host) return;
+    const patch: { width?: number; height?: number } = {};
+    if (!host.style.width && win.offsetWidth > 0) patch.width = win.offsetWidth;
+    if (!host.style.height && win.offsetHeight > 0) patch.height = win.offsetHeight;
+    if (patch.width || patch.height) {
+      dbg("geometry realized", winId(win), JSON.stringify(patch));
+      windowHandle(win).setFrame(patch);
     }
+  };
+  const contentSize = new ResizeObserver(adoptPendingSize);
+  contentSize.observe(win);
+  requestAnimationFrame(() => {
+    if (!host.isConnected || win.parentElement !== host) return;
+    dbg(
+      "geometry pending",
+      winId(win),
+      JSON.stringify({
+        width: win.offsetWidth,
+        height: win.offsetHeight,
+        visible: win.classList.contains("visible"),
+        hostWidth: host.style.width,
+        hostHeight: host.style.height,
+      }),
+    );
+    adoptPendingSize();
     const r = host.getBoundingClientRect();
     syncBackingStore(host, Math.max(1, r.width), Math.max(1, r.height));
     requestHostPaint(host);
@@ -1548,6 +1573,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   syncVisibility();
 
   host._cbGeomUnbind = () => {
+    contentSize.disconnect();
     ro.disconnect();
     mo.disconnect();
   };

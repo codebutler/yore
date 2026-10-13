@@ -13,7 +13,7 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   readById,
-  writeById,
+  patchById,
   write as vfsWrite,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
@@ -72,7 +72,7 @@ import {
   pathLabel,
   previewKindForPath,
   languageForPath,
-  previewHtml,
+  previewDocument,
   statusCounts,
   WORD_WRAP_KEY,
 } from "./text-model.ts";
@@ -502,10 +502,11 @@ export function create() {
   function renderPreview(entry: TextEntry): void {
     const kind = previewKindForPath(entry.path);
     if (!kind || !entry.previewOn) return;
-    const html = previewHtml(kind, entry.view.editor.getValue());
-    if (html === entry.lastPreview) return; // avoid reload flicker on no-op
-    entry.lastPreview = html;
-    entry.view.setPreviewHtml(html);
+    const text = entry.view.editor.getValue();
+    const key = `${kind}:${text}`;
+    if (key === entry.lastPreview) return; // avoid rebuilding on a no-op
+    entry.lastPreview = key;
+    entry.view.setPreview(previewDocument(kind, text));
   }
 
   // ── Writability / banner / status ───────────────────────────────────────
@@ -583,7 +584,7 @@ export function create() {
       .then(async () => {
         lifecycleTrace("save-start", { id: entry.id, path: entry.path });
         try {
-          await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+          await patchById(entry.id!, { body }, { window: entry.win });
           lifecycleTrace("save-complete", { id: entry.id });
         } catch (error) {
           lifecycleTrace("save-failed", { id: entry.id, error });

@@ -3,6 +3,7 @@
 // path validation, and folder-completion interaction.
 
 import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import {
@@ -19,6 +20,7 @@ import {
   Style,
   Text,
   Button,
+  openListbox,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -36,6 +38,8 @@ function splitPath(path: string): string[] {
 
 export interface PathBarOptions {
   path?: string;
+  /** Use the standard unframed tool buttons and compact address field. */
+  variant?: "framed" | "toolbar";
   onNavigate: (path: string) => void;
   goBack?: () => void;
   goForward?: () => void;
@@ -62,6 +66,7 @@ function initializePathBar(
   root: PathBar,
   {
     path = "/",
+    variant = "framed",
     onNavigate,
     goBack,
     goForward,
@@ -85,23 +90,22 @@ function initializePathBar(
 
   const navBox = new Box()
     .flexRow()
-    .items("stretch")
-    .flexNone()
-    .boxBorder()
-    .border(accent(0.35))
-    .background(accent(0.06));
+    .items(variant === "toolbar" ? "center" : "stretch")
+    .gap(variant === "toolbar" ? 4 : 0)
+    .flexNone();
+  if (variant === "framed") navBox.boxBorder().border(accent(0.35)).background(accent(0.06));
   root.child(navBox);
 
   const crumbsBox = new Box()
     .relative()
     .growAuto()
     .minW(0)
-    .minH(32)
+    .minH(variant === "toolbar" ? 24 : 32)
     .flexRow()
     .items("center")
     .padL(6)
     .padR(24)
-    .padY(4)
+    .padY(variant === "toolbar" ? 2 : 4)
     .boxBorder()
     .border(accent(0.35))
     .background(accent(0.06));
@@ -115,6 +119,12 @@ function initializePathBar(
     disabled: boolean,
     first: boolean,
   ): Button {
+    if (variant === "toolbar") {
+      const button = new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label);
+      if (disabled) button.enabled(false);
+      else if (activate) button.onClick(activate);
+      return button;
+    }
     const button = new Button()
       .look("ghost")
       .inlineFlex()
@@ -184,7 +194,10 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      const handle: Listbox = new Listbox({ anchor: fieldWidget, matchWidth: true })
+      const handle: Listbox = openListbox(
+        { anchor: fieldWidget, matchWidth: true },
+        environmentOf(fieldWidget),
+      )
         .onActivate(({ index }) => {
           const item = completions[index];
           if (item) acceptCompletion(item);

@@ -10,7 +10,7 @@
 //
 // Contract highlights:
 //   - The widget NEVER mutates the tab list. `onClose`/`onReorder`/`onAdopt`
-//     are REQUESTS; the app changes its own signal (the CardTable contract),
+//     are REQUESTS; the app changes its own signal,
 //     so dirty-close prompts stay app policy.
 //   - The strip is built on the shared `Widget.reorderable`/`.reorderItem`/
 //     `.noDrag()` primitives (sdk/gui/drag-reorder.ts), so two strips sharing
@@ -28,7 +28,7 @@ import { Style } from "../style.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
 import { Box } from "./box.ts";
-import { Dot } from "./dot.ts";
+import { Badge } from "./badge.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
@@ -400,7 +400,8 @@ export class DocumentTabs extends Box {
     if (tab.icon) row.child(new Icon(tab.icon).size(13).opacity(0.7));
     row.child(new Text().bindText(title).size(15).maxW(ch(16)).ellipsis());
     row.child(
-      new Dot(6)
+      new Badge()
+        .dot(6)
         .background(foregroundColor(0.75))
         .bindHidden(computed(() => !dirty.get()))
         .lineAlign("middle"),

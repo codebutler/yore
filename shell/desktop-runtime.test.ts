@@ -8,7 +8,7 @@ import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { APPS, listRunningProcesses } from "../sdk/system/apps.ts";
 import {
   bindDesktopWindowSystem,
@@ -16,6 +16,10 @@ import {
   desktopWindowSystem,
 } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { testHostPlatform } from "./test-host-platform.ts";
+import { shortcutPlatform } from "../sdk/gui/shortcuts.ts";
+import { openLink } from "../sdk/platform/link-opener.ts";
+import { faultFromError } from "../sdk/platform/lifecycle.ts";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "yore-desktop-owner-"));
@@ -24,7 +28,12 @@ async function fixture() {
   const host = recordingEnvironment();
   return {
     host,
-    options: { environment: host.environment, vfs: applicationVfs(vfs), onSuspend: () => () => {} },
+    options: {
+      environment: host.environment,
+      vfs: applicationVfs(vfs),
+      onSuspend: () => () => {},
+      platform: testHostPlatform().platform,
+    },
     async dispose() {
       host.environment.dispose();
       await vfs.dispose();
@@ -39,7 +48,7 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
   const calls: string[] = [];
   let reentrant: Promise<void> | null = null;
   try {
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // providers have not run yet
     expect(viewport()).toEqual({ width: 320, height: 240 });
     expect(workingArea()).toMatchObject({ width: 320, height: 240 });
     expect(verticalScrollOffset()).toBe(0);
@@ -139,7 +148,7 @@ test("async shell cleanup settles before public bindings retire and does not ski
     expect(calls).toEqual(["pending"]);
     expect(desktopWindowSystem()).toBe(owner.windows);
     expect(desktopEnvironment()).toBe(f.host.environment);
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // boot has not registered files
     release();
     const failure = await result;
     expect(failure).toBeInstanceOf(AggregateError);
@@ -158,6 +167,41 @@ test("async shell cleanup settles before public bindings retire and does not ski
   } finally {
     release();
     await owner.dispose().catch(() => {});
+    await f.dispose();
+  }
+});
+
+test("every host's runtime installs the boot policy from its platform values, and releases it", async () => {
+  const f = await fixture();
+  const host = testHostPlatform({ isApple: true });
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    const owner = await createDesktopRuntime({ ...f.options, platform: host.platform });
+    try {
+      // Shortcut hints spell the host's keyboard.
+      expect(shortcutPlatform()).toBe("mac");
+      // A styled-text link has a handler (it is not dropped).
+      openLink("not-a-url");
+      expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(false);
+      // An injected fault shows the crash screen; Escape asks the host to restart.
+      expect(host.listeners).toBe(2);
+      const before = f.host.renderer.mounts.length;
+      host.fault(faultFromError(new Error("injected fault")));
+      const screen = f.host.renderer.mounts
+        .slice(before)
+        .find((tree) => tree.root.state.content.elementId === "bsod");
+      expect(screen).toBeDefined();
+    } finally {
+      await owner.dispose();
+    }
+    expect(shortcutPlatform()).toBe("other");
+    expect(host.listeners).toBe(0);
+    openLink("not-a-url");
+    expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(true);
+  } finally {
+    console.warn = warn;
     await f.dispose();
   }
 });

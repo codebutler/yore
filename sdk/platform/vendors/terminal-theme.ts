@@ -4,7 +4,7 @@
 // renderer vendor wrappers (xterm-terminal.ts / ghostty-terminal.ts) build
 // their startup theme from `currentTheme()` and re-apply on
 // `onThemeChange()`; a program's own OSC 10/11/12/4 overrides
-// (./term/term-colors.ts) are layered on top and survive the flip.
+// (../terminal/term-colors.ts) are layered on top and survive the flip.
 //
 // fg / bg / cursor / selection come straight from the tokens (--c-fg,
 // --bg-input, --c-accent), so token edits propagate; the 16 ANSI slots are

@@ -114,8 +114,8 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     });
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
     // One line, the OS name — no engine subtitle (that's the footer dropdown's
-    // job now). lineHeight(18) keeps the name row a fixed height.
-    tile.child(new Text(entry.profile.name).style("inline").weight(700).lineHeight(18));
+    // job now). Use pixels here: a numeric lineHeight is a font-size multiplier.
+    tile.child(new Text(entry.profile.name).style("inline").weight(700).lineHeight("18px"));
     return tile;
   });
   grid.grow().minH(0).scroll().gridAutoColumns(132).gap(8).p(10).alignContent("start");

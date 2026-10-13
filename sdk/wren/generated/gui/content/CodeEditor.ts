@@ -54,6 +54,12 @@ export const CodeEditor = defineClass("CodeEditor", {
       "A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.",
       { fluent: true },
     ),
+    transparentBackground: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Let a surrounding prompt row supply the editor's background.",
+      { fluent: true },
+    ),
     placeholder: method(
       { text: t.optional(t.string) },
       t.void,

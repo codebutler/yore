@@ -140,6 +140,7 @@ const symbols = {
     args: ["f32", "f32", "f32", "f32", "buffer", "buffer_length", "u32"],
     returns: "u32",
   },
+  ys_filter_blur: { args: ["f32", "f32", "i32", "u32"], returns: "u32" },
   ys_mask_blur: { args: ["i32", "f32", "i32"], returns: "u32" },
   ys_dash: { args: ["buffer", "buffer_length", "f32"], returns: "u32" },
   ys_gradient_linear: {
@@ -194,6 +195,13 @@ const symbols = {
     returns: "u32",
   },
   ys_color_named: { args: ["cstring", "buffer", "buffer_length"], returns: "i32" },
+  ys_svg_make: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_svg_size: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_svg_render: { args: ["u32", "u32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_font_metrics: {
+    args: ["u32", "cstring", "f64", "f64", "f64", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_fonts_create: { args: [], returns: "u32" },
   ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
@@ -213,6 +221,7 @@ const symbols = {
     returns: "u32",
   },
   ys_builder_push: { args: ["u32", "u32"], returns: "i32" },
+  ys_builder_push_paint: { args: ["u32", "u32", "u32", "u32"], returns: "i32" },
   ys_builder_pop: { args: ["u32"], returns: "i32" },
   ys_builder_placeholder: { args: ["u32", "f32", "f32", "i32", "i32", "f32"], returns: "i32" },
   ys_paragraph_lines: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -243,6 +252,11 @@ const symbols = {
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_read_html: { args: ["u32"], returns: "u32" },
+  ys_host_clipboard_write_rich: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_file_export: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
@@ -387,6 +401,10 @@ export interface NativeSkiaWindow {
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
+  /** The clipboard's HTML, or null when it holds none. */
+  readClipboardHtml(): string | null;
+  /** Offer one piece of content as both plain text and HTML. */
+  writeClipboardRich(text: string, html: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
@@ -482,6 +500,13 @@ export function createNativeSkia(
     if (value == null) return 0;
     if (!(value instanceof Resource)) throw new Error("Foreign Skia resource");
     return value.handle;
+  }
+  class SvgDocument extends Resource implements API.SkiaSvgDocument {
+    width: number | null = null;
+    height: number | null = null;
+    render(canvas: API.SkiaCanvas, x: number, y: number, width: number, height: number) {
+      status(s.ys_svg_render(handle(canvas), this.handle, x, y, width, height));
+    }
   }
   class Paint extends Resource implements API.SkiaPaint {
     constructor() {
@@ -804,6 +829,7 @@ export function createNativeSkia(
       ...floats(value.color ?? black, 4),
       ...floats(value.decorationColor ?? black, 4),
       ...floats(value.backgroundColor ?? black, 4),
+      value.baselineShift ?? 0,
       ...(value.shadows?.length
         ? [
             value.shadows.length,
@@ -1011,6 +1037,22 @@ export function createNativeSkia(
         style.delete();
       }
     }
+    pushPaintStyle(value: object, foreground: API.SkiaPaint, background: API.SkiaPaint) {
+      if (!(value instanceof TextStyle)) throw new Error("Foreign text style");
+      const style = textStyle(value.value);
+      try {
+        status(
+          s.ys_builder_push_paint(
+            this.handle,
+            style.handle,
+            handle(foreground),
+            handle(background),
+          ),
+        );
+      } finally {
+        style.delete();
+      }
+    }
     addPlaceholder(
       width = 0,
       height = 0,
@@ -1036,7 +1078,7 @@ export function createNativeSkia(
     TextStyle,
     ParagraphStyle,
     PaintStyle: { Fill: enumeration(0), Stroke: enumeration(1) },
-    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1) },
+    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1), Decal: enumeration(3) },
     FilterMode: { Nearest: enumeration(0), Linear: enumeration(1) },
     MipmapMode: { None: enumeration(0) },
     BlendMode: { SrcIn: enumeration(5) },
@@ -1058,12 +1100,13 @@ export function createNativeSkia(
       Justify: enumeration(3),
     },
     TextDirection: { RTL: enumeration(0), LTR: enumeration(1) },
-    RectHeightStyle: { Max: enumeration(1) },
+    RectHeightStyle: { Max: enumeration(1), Tight: enumeration(0) },
     RectWidthStyle: { Tight: enumeration(0) },
     DecorationStyle: { Dotted: enumeration(2) },
     PlaceholderAlignment: { Baseline: enumeration(0) },
     TextBaseline: { Alphabetic: enumeration(0) },
     UnderlineDecoration: 1,
+    textBaselineShift: true,
     LineThroughDecoration: 4,
     get TRANSPARENT() {
       return Float32Array.of(0, 0, 0, 0);
@@ -1111,6 +1154,23 @@ export function createNativeSkia(
       const h = s.ys_image_pixels(info.width, info.height, bytes, bytes, stride);
       return h ? new Image(h) : null;
     },
+    MakeSVG(fonts, input) {
+      const bytes = byteView(input);
+      const h = s.ys_svg_make(handle(fonts), bytes, bytes);
+      if (!h) throw new Error(`Native SVG document refused: ${error()}`);
+      const document = new SvgDocument(h);
+      const size = new Float32Array(2);
+      status(s.ys_svg_size(h, size, size));
+      document.width = size[0] >= 0 ? size[0] : null;
+      document.height = size[1] >= 0 ? size[1] : null;
+      return document;
+    },
+    fontMetrics(fonts, family, size, weight, slant) {
+      if (family.includes("\0")) throw new Error("Invalid font family");
+      const out = new Float32Array(3);
+      status(s.ys_font_metrics(handle(fonts), family, size, weight, slant.value, out, out));
+      return { ascent: out[0], descent: out[1], xHeight: out[2] };
+    },
     MakeImageFromEncoded(input) {
       const bytes = byteView(input);
       const h = s.ys_image_decode(bytes, bytes);
@@ -1137,6 +1197,9 @@ export function createNativeSkia(
       },
     },
     ImageFilter: {
+      MakeBlur(sx, sy, mode, input) {
+        return new Resource(s.ys_filter_blur(sx, sy, mode.value, handle(input)));
+      },
       MakeDropShadow(x, y, sx, sy, value, input) {
         const c = floats(value, 4);
         return new Resource(s.ys_filter_shadow(x, y, sx, sy, c, c, handle(input)));
@@ -1486,6 +1549,27 @@ export function createNativeSkia(
         if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
         const bytes = encoder.encode(text + "\0");
         return status(s.ys_host_clipboard_write(h, bytes, bytes)) === 1;
+      },
+      readClipboardHtml() {
+        assertWindow();
+        const dataHandle = s.ys_host_clipboard_read_html(h);
+        if (!dataHandle) return null;
+        const data = new Resource(dataHandle);
+        try {
+          const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+          if (bytes.length) status(s.ys_bytes_copy(data.handle, bytes, bytes));
+          return decoder.decode(bytes);
+        } finally {
+          data.delete();
+        }
+      },
+      writeClipboardRich(text, html) {
+        assertWindow();
+        if (text.includes("\0") || html.includes("\0"))
+          throw new Error("Clipboard content contains NUL");
+        const plain = encoder.encode(text + "\0"),
+          markup = encoder.encode(html + "\0");
+        return status(s.ys_host_clipboard_write_rich(h, plain, plain, markup, markup)) === 1;
       },
       capture(value) {
         assertWindow();

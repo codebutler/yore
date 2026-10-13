@@ -1,4 +1,5 @@
-import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
+import { editorKey, editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
+import type { RichEditingInput } from "./rich-editing-contract.ts";
 import type { EventModifiers } from "./types.ts";
 
 export interface RichEditorNavigation {
@@ -64,5 +65,33 @@ export function richEditorNavigation(
           ? "documentboundary"
           : "lineboundary",
     };
+  return null;
+}
+
+/** Editing keys every host interprets the same way: the command the shared
+ * owner receives, `select-all`, or null for a key that is not an editing key
+ * here. Undo and redo are listed so a host without an application history
+ * (Page during a live share) still undoes; an application that handles them
+ * prevents the key before this is consulted. */
+export type RichEditorKeyCommand =
+  | Extract<RichEditingInput, { type: "delete" | "break" | "undo" | "redo" }>
+  | { readonly type: "select-all" };
+
+export function richEditorKeyCommand(
+  key: string,
+  modifiers: EventModifiers,
+  platform: EditorKeyboardPlatform,
+): RichEditorKeyCommand | null {
+  const primary = editorPrimaryModifier(modifiers, platform) && !modifiers.alt;
+  const lower = key.toLowerCase();
+  if (primary && lower === "a") return { type: "select-all" };
+  if (primary && lower === "z") return { type: modifiers.shift ? "redo" : "undo" };
+  if (platform === "other" && modifiers.ctrl && !modifiers.alt && !modifiers.shift && lower === "y")
+    return { type: "redo" };
+  const plain = !modifiers.ctrl && !modifiers.meta && !modifiers.alt;
+  if ((key === "Backspace" || key === "Delete") && plain)
+    return { type: "delete", direction: key === "Backspace" ? -1 : 1 };
+  if (key === "Enter" && plain)
+    return { type: "break", kind: modifiers.shift ? "line" : "paragraph" };
   return null;
 }

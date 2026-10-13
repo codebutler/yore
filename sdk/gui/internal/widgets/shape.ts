@@ -1,18 +1,29 @@
-// Shape — a drawn figure: a rectangle, square, oval, circle or a rounded one,
-// with a fill and an outline, painted at the widget's own size (shape-geom.ts)
-// so it looks the same wherever it is laid out, printed or previewed.
+// Shape — a drawn figure: a rectangle, square, oval, circle or a rounded one
+// with a fill and an outline, or a line across the box (toolkit
+// consolidation PR 5 folded Line in), painted at the widget's own size
+// (shape-geom.ts) so it looks the same wherever it is laid out, printed or
+// previewed.
 
 import { Color } from "../../../std/color.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
-import { shapePicture, type ShapeFigure } from "../shape-geom.ts";
+import {
+  isLineFigure,
+  lineDirection,
+  linePicture,
+  shapePicture,
+  type ShapeFigure,
+} from "../shape-geom.ts";
 import { Drawn } from "./drawn.ts";
 
 export type { ShapeFigure } from "../shape-geom.ts";
 
 /**
  * A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or
- * square — with a fill and an outline. The square kinds are centred in the
- * widget's box; the outline is drawn inside it.
+ * square — with a fill and an outline, or a line across the widget's box
+ * (`horizontalLine`, `verticalLine`, `diagonalDown` from top left to bottom
+ * right, `diagonalUp` from bottom left to top right), drawn in the outline's
+ * colour and width. The square kinds are centred in the widget's box; the
+ * outline is drawn inside it.
  *
  * @example
  * ```wren
@@ -20,6 +31,7 @@ export type { ShapeFigure } from "../shape-geom.ts";
  * import "std/color" for Color
  * var dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)
  * System.print(dot.figure) //> circle
+ * var rule = Shape.new("horizontalLine").strokeWidth(2)
  * ```
  *
  * @wren-control icon=wrench-shape size=80x60 min=4x4 omit=enabled,background,foreground,font,tooltip,Click,DoubleClick,MouseDown,MouseUp,MouseMove,KeyDown,KeyUp,Focus,Blur
@@ -99,6 +111,18 @@ export class Shape extends Drawn {
   }
 
   protected picture(width: number, height: number): PictureCommand[] {
+    if (isLineFigure(this.#figure))
+      return this.#stroke === null
+        ? []
+        : linePicture(
+            {
+              direction: lineDirection(this.#figure),
+              color: this.#stroke.toString(),
+              width: this.#strokeWidth,
+            },
+            width,
+            height,
+          );
     return shapePicture(
       {
         shape: this.#figure,

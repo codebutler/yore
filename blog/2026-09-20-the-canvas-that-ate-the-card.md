@@ -143,11 +143,11 @@ and the word "HELLO", both of which CSS stacks above it.
 
 - Brush (a transparent preview canvas over white paper, plus a mouse stroke):
   pixel-identical to main.
-- Calc, Terminal, Tama's LCD and Glider: pixel-identical to main. Tama and
-  Glider were checked at DPR 1 and DPR 2.
+- Calc, Terminal and Glider: pixel-identical to main. Glider was checked at
+  DPR 1 and DPR 2.
 - Teapot's worker canvas: masked, hit-testable, 180 composites in 180 frames,
   same as main.
-- Idle repaints with Slide, Calc, Brush and Tama open: zero composites over
+- Idle repaints with Slide, Calc and Brush open: zero composites over
   three seconds, before and after.
 - Compositor off: Slide and Calc are byte-identical to main.
 

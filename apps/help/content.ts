@@ -30,23 +30,23 @@ export interface AppManifestLike {
   help?: string;
   verbs?: Record<string, VerbSpec>;
   _dynamic?: boolean;
+  installedPath?: string;
 }
 export type AppsMapLike = Record<string, AppManifestLike | undefined> | null | undefined;
 export interface AppRow extends AppManifestLike {
   id: string;
 }
 
-// Apps that take over the whole screen / desktop chrome aren't documented as
-// windowed apps in the index.
-const DOC_KINDS = new Set(["app", "game"]);
+// Desktop visuals aren't documented as windowed apps in the index.
+const DOC_KINDS = new Set(["app"]);
 
 function byLabel(a: AppRow, b: AppRow): number {
   return String(a.label || a.id).localeCompare(String(b.label || b.id));
 }
 
 // Visible, user-facing apps from the registry as a sorted array of
-// `{ id, ...manifest }`. Dynamic (Wren droplet) apps and shell-only
-// categories are skipped — they aren't part of the documented surface.
+// `{ id, ...manifest }`. Installed Wrap apps publish their own Help from
+// YAML; transient script droplets and shell-only categories are skipped.
 export function listedApps(apps: AppsMapLike): AppRow[] {
   return Object.entries(apps || {})
     .filter(
@@ -54,13 +54,13 @@ export function listedApps(apps: AppsMapLike): AppRow[] {
         !!entry[1] &&
         DOC_KINDS.has(entry[1].kind ?? "") &&
         entry[1].category !== "shell" &&
-        !entry[1]._dynamic,
+        (!entry[1]._dynamic || !!entry[1].installedPath),
     )
     .map(([id, m]) => ({ id, ...m }))
     .sort(byLabel);
 }
 
-// Apps that declare a `help` page (string path or inline markdown), sorted
+// Apps that declare a `help` page (Markdown path or Wrench project URL), sorted
 // by label. The Help app's "Applications" section is built from this.
 export function appsWithHelp(apps: AppsMapLike): AppRow[] {
   return listedApps(apps).filter((a) => typeof a.help === "string" && a.help.length > 0);
@@ -72,7 +72,7 @@ function escapeCell(s: unknown): string {
     .replace(/\n/g, " ");
 }
 
-// A reference table of every windowed app + game: name, id, what it's for.
+// A reference table of every windowed app: name, id, what it's for.
 export function appIndexMarkdown(apps: AppsMapLike): string {
   const rows = listedApps(apps);
   const lines = [
@@ -85,10 +85,7 @@ export function appIndexMarkdown(apps: AppsMapLike): string {
     "| --- | --- | --- |",
   ];
   for (const a of rows) {
-    const kind = a.kind === "game" ? "Game" : "App";
-    lines.push(
-      `| ${escapeCell(a.label || a.id)} | ${kind} | ${escapeCell(a.description || "—")} |`,
-    );
+    lines.push(`| ${escapeCell(a.label || a.id)} | App | ${escapeCell(a.description || "—")} |`);
   }
   return lines.join("\n") + "\n";
 }

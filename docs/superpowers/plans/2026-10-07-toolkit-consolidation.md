@@ -20,7 +20,7 @@ samples, templates and tests change to the new widgets and that is all.
 | 1 | Text | one `Text` with a `style` | Label, Span, Para/Paragraph, Heading, Bold, FieldLabel, Legend, SectionHeader, InlineCode, CodeBlock, Article |
 | 2 | Button | one `Button` with a `look` | Button, GhostButton, ToolButton, IconButton, LabeledToolButton |
 | 3 | Box | one `Box` with a `flow` (free / row / column / grid) | Box, Row, Column, Grid |
-| 4 | List | one `List` (row template, automatic virtualization) | ListBox, SelectList, VirtualList, ListRow; `Listbox` (completion popup) goes internal |
+| 4 | List | one `ListView` (program rows on request, automatic virtualization) | ListBox, SelectList, VirtualList, ListRow; `Listbox` (completion popup) goes internal |
 | 5 | Rest | ComboBox → Select (editable option); GroupBox + Fieldset + Panel → `Frame`; PictureBox → Canvas/Image/Box; Shape + Line → Shape; Image + Img → Image; Tabs + Segmented + ViewToggle → Segmented; Badge + Dot → Badge; Table parts → Table | |
 | 6 | Internal | DesignSurface, WindowFramePreview, PrintHost, CardTableBar, CardTableButton, IconGridLabel, FileTile, Listbox leave the public surface | |
 
@@ -104,7 +104,7 @@ access key) comes along from Label and applies to any style.
 Everything that used a non-Label text widget plus two Label-heavy apps:
 settings-display, settings-network, settings-yorenet (status, sharing),
 settings-security, chirp, executor (hub, compat), scribe, calendar, spin,
-slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
+slide, beacon, internals, archiver, buzz (scripts console), wrench
 (options, a sample form), page, groove, doom/scummvm windows, the Log On
 panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
 History panel.
@@ -172,3 +172,124 @@ populated Box between free and a flow keeps the children's stored x/y
 per-control-block hook so a `type: Row` control gets `props.flow: row`
 (blocks nest: a form's `- id:` holds its controls'), and the samples were
 written back through the canonical writer.
+
+## PR 4 — ListView (branch `toolkit-consolidate-listview`, off main)
+
+Named `ListView` because `List` is Wren's core class: a toolkit `List`
+cannot be imported ("Module variable is already defined", verified on the
+VM). One widget replaces List, ListBox, SelectList, VirtualList and ListRow:
+`ListViewItem` rows by default (SelectList's row: label, glyph, detail,
+shortcut, marks), the classic string-options face kept verbatim for the
+Wrench list box (`options`, `addOption`, `sorted`, `selectedIndex`, …;
+string rows are keyed by index), and the program's own rows on request:
+`onRowNeeded(({ key, index, row }) => …)` hands it a `ListViewRow`
+(`leading`/`trailing`/`rule`, made only by the list) to fill for each row it
+shows. The first cut had a TypeScript-only `template(items, key, render)`
+under `@wren-hidden`; Eric rejected that, so the program side became the
+toolkit's on-request idiom (`onPaneNeeded`, `onItemNeeded`), the same in
+both languages. The VM-side `each(signal)` route was considered first and
+rejected: it builds every row up front, which a windowed list cannot afford
+(Omnia's dictionary search returns tens of thousands of entries). A row is
+asked for again only when its item says something new (compared by what it
+says, not by object, since a Wren program's items cross as new objects).
+Making it work in Wren exposed a generator gap: a system-made handle class
+named only by a value's field (`classRef`) was never bound, so a script
+could not call it; the generator now lists every handle class in its
+module's host bindings. Virtualization is `virtual(opts)` or automatic past
+`AUTO_VIRTUAL_ROWS` (default rows only — a program's rows have no known height); Console's `scrollToIndex`/`visibleRange`/`restoreTop`/
+`onContentHeightChange` stay. `picking(false)` keeps the hover wash for rows
+that are not choices (Tasks, the installer, Filer's columns). `Listbox` (the
+popup) got a private constructor behind `openListbox`, and the G1.5 gate's
+exclusion for it went. The old `List` widget's SelectionModel multi-select
+had no consumers and was not carried over. The codemod had to learn two
+things: never list a Wren core name as a replaced class (a first run renamed
+`is List` across the stdlib and docs; reverted line by line against HEAD),
+and type-alias renames (`SelectListItem` → `ListViewItem`, the event classes)
+apply to Wren files too. Eleven standalone ListRow sites and the three
+VirtualList pull-protocol sites were rewritten by hand onto `onRowNeeded`.
+
+Review follow-ups on PR 4: a program's row is asked for again when its item
+changes; a windowed list sizes its window from the measured viewport; keyboard
+reveals coalesce on the owning clock; and the direct draws in
+`onRowNeeded()`/`virtual()` are `untrack`ed — drawing inside the caller's effect
+made the Installer's page effect depend on the list it was building (a
+5,706-ListView loop the host-driver smoke caught as a stale-attachment page
+error). The lesson is now a bullet in `.claude/rules/gui-apps.md`.
+
+## PR 5 — Rest (branch `toolkit-consolidate-rest`, stacked on PR 4)
+
+Eight merges, one codemod (`scripts/migrate-rest-widgets.mjs`, tested by
+`scripts/migrate-rest-widgets.test.js`) plus hand edits where a merge changed
+shape:
+
+- **Select ← ComboBox.** ComboBox was never editable (a Select over
+  StringListWidget's options), so the plan's "editable option" was not needed.
+  Select keeps its rich `entries()` (renamed from `options()`) and gains the
+  classic string face ComboBox and ListView's list box share: `options`,
+  `addOption`, `insertOption`, `setOption`, `removeOptionAt`, `clearOptions`,
+  `sorted`, `selectedIndex`, `selectedOption`. `string-list-widget.ts` went.
+- **Frame ← GroupBox + Fieldset + Panel.** One box with a `look`: `group`
+  (the native group box), `panel` (the tinted box with a small caption),
+  `section` (the settings section: border, band with glyph and title) and
+  `plain`. The first cut made the group look a `<fieldset>` holding the
+  children, and Wrench's Booking sample moved: a fieldset measures an
+  absolutely placed child from below its legend. The border and legend are
+  now a face (`FrameFace`, internal) drawn behind the children, as GroupBox's
+  was, so a placed child measures from the frame's top-left and the
+  settings panels that used Fieldset stay byte-identical (the legend follows
+  `padX`, as a fieldset's does).
+- **Canvas / Image / Box ← PictureBox.** No designer widget drew pictures
+  that Canvas cannot: the analog-clock and beat-box samples paint on a Canvas
+  with `gui/drawing`'s Paint; the tic-tac-toe boards are Boxes.
+  `framed.ts` and the internal drawing helper went with it.
+- **Shape ← Line.** A Shape's `figure` gains the four line figures
+  (`horizontalLine`, `verticalLine`, `diagonalDown`, `diagonalUp`); a Line's
+  direction became its figure.
+- **Image ← Img.** `lazy()` is the one thing Img added.
+- **Segmented ← Tabs + ViewToggle.** `variant`: `tabs`, `pill`, `strip`
+  (the tinted tab strip Tabs drew), `subtle`, `icons` (ViewToggle's pair).
+- **Badge ← Dot.** `dot(size)` plus `light`/`ring`/`glow`.
+- **Table parts.** TableHead/Body/Row/Cell/HeaderCell have private
+  constructors; a program makes them through `Table.head()`, `Table.body()`,
+  `row()`, `cell(text)` and `headerCell(text)`, so only `Table` is a control.
+
+Visual parity against PR 4: the 36 app windows and 45 `--scenes all`
+windows unchanged apart from Spin's random hostname; the Frame consumers
+(chirp, executor, internals, machines, settings-display, -network,
+-security, -yorenet) 0 of 16 changed after the face rework.
+
+Review follow-ups on PR 5: Segmented's look was constructor-only, so a
+Segmented dropped in Wrench (built with no arguments) could never be a strip
+or an icon toggle once Tabs and ViewToggle were gone; `variant(v)` is now a
+design row that rebuilds the look over the same segments and value
+(`TabStripFill`/`TabStripOverflow` gained `dispose`). `Table.head()`/`body()`
+make a section again when the cached one was taken out by
+`clearChildren`/`replaceChildren`.
+
+## PR 6 — Internal (branch `toolkit-consolidate-internal`, stacked on PR 5)
+
+The seven widgets are used by apps (Wrench, Slide, Solitaire, Hearts, Filer),
+so "leave the public surface" could not mean `internal/` (apps may not import
+it), `@wren-hidden` (one public API) or a TypeScript-only module. Each became
+a system-made handle instead — the class stays public for its methods, its
+constructor is private, and what it belongs to makes it:
+
+- **PrintHost** → internal. `Window.printContent` already did the job; Wrench
+  prints through its window.
+- **DesignSurface** → `Artboard.designSurface()` (made and shown as the
+  artboard's surface).
+- **WindowFramePreview** → `Artboard.windowFrame()` (wraps the surface and
+  follows the frame's insets itself, deleting Wrench's hand wiring); Wrench's
+  printouts use the internal maker.
+- **CardTableBar / CardTableButton** → `cardTableBar()` (`Cards.cardTableBar()`
+  in Wren: handle classes cannot have generated statics yet, and the module
+  is the `Cards` service) and `bar.button(label)`.
+- **FileTile** → `IconGrid.fileTile(opts, glyph)` (glyph is a parameter: a
+  record field may not mix a value with scalars); `IconGrid.iconTile(opts)`
+  replaces Wrench's hand-built icon-over-label tile.
+- **IconGridLabel** → the desktop's (`sdk/gui/desktop.ts`): desktop icons and
+  Filer's list and column rows use it.
+
+The Toolbox went from 115 controls before PR 1 to 74. Visual parity against
+main: 4 of 53 windows changed (`--scenes all` over solitaire, hearts, filer,
+slide, wrench), all of them dealt card faces, which are random.

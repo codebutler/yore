@@ -36,6 +36,7 @@ import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
 import { pictureThread } from "../picture-thread.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { ACCENT_IDS, themePalette } from "../../../platform/theme-palette.ts";
 
 /** What a Canvas's Paint event carries. */
 export interface CanvasPaintEvent {
@@ -90,7 +91,7 @@ export class CanvasPainting {
   #cleanups: (() => void)[] = [];
   #warned = false;
   /** A retained picture drawn whole in the thread instead of Paint events
-   *  (a PictureBox's pen drawing), when set. */
+   *  (a Shape's figure), when set. */
   #picture: readonly PictureCommand[] | null = null;
   /** The thread runs the Update and Paint handlers itself (a TypeScript
    *  app's painter worker): frames are asked of it, not fired here. */
@@ -100,6 +101,8 @@ export class CanvasPainting {
    *  draws in those pixels at density 1, whatever the box's size. */
   #fixed: { readonly width: number; readonly height: number } | null = null;
   #owned: (() => void) | null = null;
+  /** A designer preview may paint this surface in a different mode from the desktop. */
+  #previewColorScheme: "light" | "dark" | null = null;
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -138,6 +141,14 @@ export class CanvasPainting {
   }
 
   refresh(): void {
+    this.#request("paint");
+  }
+
+  previewColorScheme(mode: "light" | "dark" | null): void {
+    if (this.#previewColorScheme === mode) return;
+    this.#previewColorScheme = mode;
+    if (this.#surface === null) return;
+    this.#thread!.appearance(this.#surface, this.#appearance());
     this.#request("paint");
   }
 
@@ -281,7 +292,14 @@ export class CanvasPainting {
   #appearance(): DrawingAppearance {
     const prefs = widgetKernel(this.#canvas).environment?.services.preferences.read();
     if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
-    return { colorScheme: prefs.colorScheme, palette: prefs.palette };
+    const mode = this.#previewColorScheme ?? prefs.colorScheme;
+    if (mode === prefs.colorScheme) return { colorScheme: mode, palette: prefs.palette };
+    const accent = ACCENT_IDS.find((id) =>
+      themePalette(prefs.colorScheme, id).accent.rgb.every(
+        (channel, index) => channel === prefs.palette.accent.rgb[index],
+      ),
+    );
+    return { colorScheme: mode, palette: accent ? themePalette(mode, accent) : prefs.palette };
   }
 
   #now(): number {

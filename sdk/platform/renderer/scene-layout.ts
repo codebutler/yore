@@ -7,6 +7,7 @@ import {
   FRAME_DEFAULTS,
   FRAME_INACTIVE_OPACITY,
   FRAME_INACTIVE_PAINT,
+  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "./frame-defaults.ts";
 import { RetainedScene, type SceneNode } from "./retained-scene.ts";
@@ -65,6 +66,8 @@ export interface SceneLayoutEnvironment {
   readonly frameActive?: boolean;
   readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
   readonly frameCollapsed?: boolean;
+  /** The window's accepted `unsaved` frame state (its close control's mark). */
+  readonly frameUnsaved?: boolean;
   readonly frameGeometry?: { readonly width: number; readonly height: number };
   /** Private application-window presentation. It changes only realized Yoga
    * input; the retained authored scene remains untouched. */
@@ -95,6 +98,7 @@ export interface LaidOutNode {
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
   readonly frameTouchDialog: boolean;
+  readonly frameUnsaved: boolean;
 }
 
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
@@ -400,6 +404,13 @@ export class SceneLayout {
             overflowX: overflowX === "visible" ? "auto" : overflowX,
             overflowY: overflowY === "visible" ? "auto" : overflowY,
           };
+        if (node.kind === "window-close" && environment.frameUnsaved)
+          resolved.paint = {
+            ...resolved.paint,
+            background: interaction?.pressed
+              ? FRAME_UNSAVED_CLOSE.pressedBackground
+              : FRAME_UNSAVED_CLOSE.background,
+          };
         if (
           environment.frameActive === false &&
           !environment.frameOptions?.dialog &&
@@ -435,8 +446,9 @@ export class SceneLayout {
           },
         };
         const text = node.state.content.text ?? node.state.content.windowTitleLabel ?? null;
-        if (node.kind === "icon") resolved.layout = { ...ICON_LAYOUT_DEFAULTS, ...resolved.layout };
-        if (node.kind === "glyph" && node.state.content.glyph) {
+        if (node.kind === "icon" && !node.state.content.glyph)
+          resolved.layout = { ...ICON_LAYOUT_DEFAULTS, ...resolved.layout };
+        if (node.kind === "icon" && node.state.content.glyph) {
           const size = node.state.content.glyph.metrics.box;
           resolved.layout = {
             width: { unit: "px", value: size },
@@ -529,6 +541,7 @@ export class SceneLayout {
             !!environment.frameOptions?.mobile &&
             !!environment.frameOptions?.dialog &&
             environment.frameOptions.dialog !== "floating",
+          frameUnsaved: environment.frameUnsaved ?? false,
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;

@@ -1,4 +1,4 @@
-// Add/Remove Programs view, on the sdk/gui toolkit (DOM-free). Lists every
+// Packages view, on the sdk/gui toolkit (DOM-free). Lists every
 // catalog package with install status / size / version / owning app, and
 // offers Install / Update / Remove. Install + Update run the shared Setup
 // wizard via ensurePackage(); Remove ejects the mounted volume and moves the
@@ -15,13 +15,13 @@ import {
   Button,
   Icon,
   StatusBar,
-  ListRow,
-  each,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   inputColor as bgInput,
   Text,
+  ListView,
+  type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -126,7 +126,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     return danger ? button.foreground(accent(1)) : button;
   }
 
-  function buildRow(pkg: PackageInfo): Box {
+  function buildRow(pkg: PackageInfo, row: ListViewRow): ListViewRow {
     const { state } = pkg;
     const statusText =
       state === "current" ? "Installed" : state === "stale" ? "Update available" : "Not installed";
@@ -147,43 +147,46 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     // Normalization ledger vs the pre-ListRow hand-roll: gap 10→8, padY 8→6
     // (converged onto the canonical density instead of reproducing the
     // one-off values); padX was already 10, unchanged.
-    return new ListRow({
-      // .px-icon masks size at 1em (16px here), so the CD/disc glyphs were
-      // dwarfed by their 28px box. Pin the box font-size so the mask fills it
-      // and center it (raster app icons already fill via yore-blueprint-img).
-      leading: new Box()
-        .w(28)
-        .h(28)
-        .flexNone()
-        .flexRow()
-        .items("center")
-        .justify("center")
-        .size(24)
+    return (
+      row
+        // .px-icon masks size at 1em (16px here), so the CD/disc glyphs were
+        // dwarfed by their 28px box. Pin the box font-size so the mask fills it
+        // and center it (raster app icons already fill via yore-blueprint-img).
+        .leading(
+          new Box()
+            .w(28)
+            .h(28)
+            .flexNone()
+            .flexRow()
+            .items("center")
+            .justify("center")
+            .size(24)
+            .child(
+              new Text().style("inline").child(new Icon((pkg.icon || "px-cd").replace(/^px-/, ""))),
+            ),
+        )
+        .trailing(actions)
+        .border(fg(0.18))
+        .background(bgInput())
         .child(
-          new Text().style("inline").child(new Icon((pkg.icon || "px-cd").replace(/^px-/, ""))),
-        ),
-      trailing: actions,
-    })
-      .border(fg(0.18))
-      .background(bgInput())
-      .child(
-        new Box()
-          .grow()
-          .minW(0)
-          .flexCol()
-          .child(new Text().weight("bold").text(pkg.title))
-          .child(
-            new Text()
-              .foreground(fg(0.65))
-              .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`),
-          ),
-      );
+          new Box()
+            .grow()
+            .minW(0)
+            .flexCol()
+            .child(new Text().weight("bold").text(pkg.title))
+            .child(
+              new Text()
+                .foreground(fg(0.65))
+                .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`),
+            ),
+        )
+    );
   }
 
   void refresh();
 
   const root = cx.window;
-  root.title("Add/Remove Programs").fill().background(bgWindow());
+  root.title("Packages").fill().background(bgWindow());
   root
     .child(
       new Text()
@@ -195,7 +198,27 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           "Currently available packages. Install a package to download and mount it; remove one to free its storage.",
         ),
     )
-    .child(each(rows, buildRow).grow().scrollY().p(6).flexCol().gap(4))
+    .child(
+      new ListView<string>()
+
+        .picking(false)
+        .onRowNeeded(({ index, row }) => {
+          const pkg = rows.get()[index];
+          if (pkg) buildRow(pkg, row);
+        })
+        .bindRows(
+          computed(() =>
+            rows.get().map((pkg) => ({
+              id: pkg.id,
+              label: pkg.title,
+              detail: `${pkg.state} ${pkg.installedVersion ?? ""} ${pkg.version}`,
+            })),
+          ),
+        )
+        .grow()
+        .p(6)
+        .gap(4),
+    )
     .child(new StatusBar().child(new Text().bindText(status)));
 
   return { root, refresh: () => void refresh() };

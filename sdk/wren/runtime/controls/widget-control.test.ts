@@ -11,6 +11,7 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
+import { Box } from "../../../gui/toolkit.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -27,6 +28,29 @@ function another(
 }
 
 describe("the Toolbox's controls are the toolkit widgets", () => {
+  test("TerminalSurface is inert with a steady cursor only in the designer", () => {
+    const type = BUILTIN_CONTROLS.type("TerminalSurface");
+    const props = type.defaultProps("terminal1");
+    const designed = type.build("design", props);
+    const running = type.build("run", props);
+    try {
+      expect(designed.widget.isDesignMode()).toBe(true);
+      expect(designed.widget.snapshot().state.semantics.inert).toBe(true);
+      expect(designed.widget.snapshot().state.content.terminalSurface).toEqual({
+        mode: "interactive",
+        cursorBlink: false,
+      });
+      expect(running.widget.isDesignMode()).toBe(false);
+      expect(running.widget.snapshot().state.semantics.inert).toBeUndefined();
+      expect(running.widget.snapshot().state.content.terminalSurface).toEqual({
+        mode: "interactive",
+      });
+    } finally {
+      designed.dispose();
+      running.dispose();
+    }
+  });
+
   test("every type builds from its defaults, in the designer and at run time", () => {
     expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
     for (const kind of CONTROL_TYPES) {
@@ -80,11 +104,11 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     }
   });
 
-  test("the name stem is the widget's: button1, input1, listBox1", () => {
+  test("the name stem is the widget's: button1, input1, listView1", () => {
     const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
     expect(stems.Button).toBe("Button");
     expect(BUILTIN_CONTROLS.type("Input").events[0]?.name).toBe("Input");
-    expect(BUILTIN_CONTROLS.type("ListBox").events[0]?.name).toBe("Change");
+    expect(BUILTIN_CONTROLS.type("ListView").events[0]?.name).toBe("Change");
     expect(BUILTIN_CONTROLS.type("Button").events[0]?.name).toBe("Click");
   });
 
@@ -109,11 +133,10 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 });
 
-// The G1.5 gate: every public widget a program can make and place is in the
-// Toolbox, with a glyph of its own and a size to draw a new one at — so a
-// widget the SDK adds appears there with no extra step (the generator fails
-// the build for one that lacks its glyph or size).
-describe("every public widget is a Toolbox control", () => {
+// The G1.5 gate: every public widget has designer metadata. Specialized
+// controls may remain loadable from existing forms while hidden from the
+// Toolbox's new-placement list.
+describe("every public widget has designer metadata", () => {
   interface Desc {
     readonly name: string;
     readonly kind?: string;
@@ -130,17 +153,29 @@ describe("every public widget is a Toolbox control", () => {
       !lineage(d).includes("Window") &&
       // A floating surface is a root a program opens, not a form control.
       !lineage(d).includes("Surface") &&
-      !lineage(d).includes("Popover") &&
-      !lineage(d).includes("Listbox"),
+      !lineage(d).includes("Popover"),
   );
 
-  test("each placeable widget has designer metadata and a Toolbox tool", () => {
+  test("each placeable widget has designer metadata; visible ones have a Toolbox tool", () => {
     expect(placeable.length).toBeGreaterThanOrEqual(28);
     const designed = new Set(DESIGNER_CONTROLS.filter((c) => !c.tray).map((c) => c.widget));
+    const visible = new Set(
+      DESIGNER_CONTROLS.filter((c) => !c.tray && c.toolbox !== "hidden").map((c) => c.widget),
+    );
     const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
     expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
-    expect(placeable.map((d) => d.name).filter((n) => !inToolbox.has(n))).toEqual([]);
-    expect([...designed].filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...visible].filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...inToolbox].filter((n) => !visible.has(n))).toEqual([]);
+  });
+
+  test("hidden controls remain supported for existing forms and Wren code", () => {
+    const hidden = DESIGNER_CONTROLS.filter((c) => c.toolbox === "hidden").map((c) => c.widget);
+    expect(hidden).toEqual(["ColorPickerPanel"]);
+    for (const type of hidden) {
+      expect(CONTROL_TYPES.some((control) => control.type === type)).toBe(false);
+      expect(BUILTIN_CONTROLS.has(type)).toBe(true);
+      expect(BUILTIN_CONTROLS.type(type).type).toBe(type);
+    }
   });
 
   test("each tool has a glyph of its own and a size", () => {
@@ -155,6 +190,21 @@ describe("every public widget is a Toolbox control", () => {
 });
 
 describe("slots (@wren-slot)", () => {
+  test("split controls keep their pane layout when designer defaults are replayed", () => {
+    for (const type of ["SplitView", "ListDetail"]) {
+      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const props = kind.defaultProps("split1");
+      expect(props.flow).toBeUndefined();
+      expect(props.gridColumns).toBeUndefined();
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, props);
+        for (const [key, value] of Object.entries(props)) instance.set(key, value);
+        expect(instance.widget.state.layout.mode).toBe("row");
+        instance.dispose();
+      }
+    }
+  });
+
   test("every slot is a container inside its control's widget, in both modes", () => {
     const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
     expect(slotted.map((k) => k.type).sort()).toEqual(["Artboard", "ListDetail", "SplitView"]);
@@ -208,5 +258,13 @@ describe("slots (@wren-slot)", () => {
     const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
     for (const type of own) expect(CONTROL_TYPES.find((k) => k.type === type)!.flow).toBe("row");
+    const toolbar = CONTROL_TYPES.find((k) => k.type === "Toolbar")!;
+    expect(toolbar.props.some((p) => p.key === "flow")).toBe(false);
+    expect(toolbar.defaultProps("bar1")).not.toHaveProperty("flow");
+    const design = toolbar.build("design", toolbar.defaultProps("bar1"));
+    expect((design.widget as Box).getFlow()).toBe("row");
+    design.set("flow", "column"); // An older form may still carry Box's Flow row.
+    expect((design.widget as Box).getFlow()).toBe("row");
+    design.dispose();
   });
 });

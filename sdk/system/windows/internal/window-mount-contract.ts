@@ -44,6 +44,8 @@ export interface WindowManifest {
   width?: number | null;
   height?: number | null;
   center?: boolean;
+  /** Space reserved at the right edge for a window's first placement. */
+  defaultRightInset?: number;
   startClosed?: boolean;
   userClosed?: boolean;
   group?: string;

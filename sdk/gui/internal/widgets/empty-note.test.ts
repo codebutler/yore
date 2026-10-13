@@ -2,9 +2,8 @@
 // text, then a note that shows exactly while the widget has nothing.
 
 import { describe, expect, test } from "bun:test";
-import { CardTable } from "../../card-table.ts";
 import { DataTable } from "./data-table.ts";
-import { DesignSurface } from "./design-surface.ts";
+import { makeDesignSurface } from "./design-surface.ts";
 import { DockLayout } from "./dock-layout.ts";
 import { DocumentTabs } from "./document-tabs.ts";
 import { EmptyState } from "./empty-state.ts";
@@ -13,14 +12,13 @@ import { Text } from "./text.ts";
 import { PropertyGrid } from "./property-grid.ts";
 import { Sidebar } from "./sidebar.ts";
 import { PdfPages } from "./pdf-pages.ts";
-import { PdfThumbnails } from "./pdf-thumbnails.ts";
 import { EngineSurface } from "./engine-surface.ts";
 import { CameraSource } from "./camera-source.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
-import { Tabs } from "./tabs.ts";
+import { Segmented } from "./segmented.ts";
 import { ToolPalette } from "./tool-palette.ts";
 import { Tree } from "./tree.ts";
-import { VirtualList } from "./virtual-list.ts";
+import { ListView } from "./list-view.ts";
 import type { Widget } from "./widget.ts";
 
 /** Every EmptyState anywhere under `root`. */
@@ -51,14 +49,12 @@ describe("a record-driven widget's empty note", () => {
       new Tree(),
       new DockLayout(),
       new IconGrid(),
-      new VirtualList(),
-      new DesignSurface(),
-      new CardTable(),
-      new Tabs(),
+      new ListView(),
+      makeDesignSurface(),
+      new Segmented([], { variant: "strip" }),
       new TabbedPane(),
       new Sidebar(),
       new PdfPages(),
-      new PdfThumbnails(),
       new EngineSurface(),
       new CameraSource(),
     ]) {
@@ -108,16 +104,5 @@ describe("a record-driven widget's empty note", () => {
     const dock = new DockLayout().empty("No panels");
     dock.center(new Text("work"));
     expect(shown(dock)).toBeNull();
-  });
-
-  test("PdfThumbnails follows its PdfPages: shown until a document is open", () => {
-    const pdf = new PdfPages();
-    const thumbs = new PdfThumbnails().empty("No document").pages(pdf);
-    expect(shown(thumbs)).toBe("No document");
-    pdf.open(new Uint8Array([37, 80, 68, 70]));
-    expect(shown(thumbs)).toBeNull();
-    expect(shown(pdf.empty("No document"))).toBeNull();
-    pdf.close();
-    expect(shown(thumbs)).toBe("No document");
   });
 });

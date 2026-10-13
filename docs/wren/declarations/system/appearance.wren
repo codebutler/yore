@@ -11,7 +11,10 @@ class Appearance {
   // The close effects a window can play (`fade` is the plain close).
   static closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")
 
-  // Whether the window effects can play in this browser (they need windows
+  // The effects a window can play as it opens.
+  static openEffects() as List(of "fade" or "interlace")
+
+  // Whether the window effects can play on this desktop (they need windows
   // drawn as textures).
   static effectsAvailable() as Bool
 
@@ -26,23 +29,30 @@ class Appearance {
   // Reads storage each time (a close is rare and the read is trivial) so the
   // panel, the console and another tab always agree. Migrates the old
   // `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire,
-  // one who had switched it off gets the plain fade — as does everyone else,
-  // since fade is the default now (wipe while Cyber FX is on).
+  // one who had switched it off gets the plain fade. The old Cyber FX setting
+  // supplies wipe as the initial choice until a close effect is selected.
   static closeEffect() as "fade" or "burn" or "dust" or "wipe"
 
-  // Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from
-  // storage each time (like `closeEffect`) so the panel, the console and
-  // another tab always agree — the reads happen at gesture starts, not per
-  // frame.
-  static fxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds") as Bool
+  // Which effect plays as a window opens: a plain fade or interlaced bands.
+  static openEffect() as "fade" or "interlace"
+
+  // Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the
+  // effect's default applies. Read from storage each time (like
+  // `closeEffect`) so the panel, the console and another tab always agree —
+  // the reads happen at gesture starts, not per frame.
+  static fxEnabled(name as "wobbly" or "genie" or "uiSounds") as Bool
 
   // Chooses the effect a window plays as it closes (remembered); an unknown
   // one is `fade`.
   static setCloseEffect(style as "fade" or "burn" or "dust" or "wipe") as "fade" or "burn" or "dust" or "wipe"
 
+  // Chooses the window opening effect (remembered); an unknown one becomes
+  // fade.
+  static setOpenEffect(style as "fade" or "interlace") as "fade" or "interlace"
+
   // Turns the effect `name` on or off (remembered); it answers the setting it
   // stored.
-  static setFxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds", on as Bool) as Bool
+  static setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool
 
   // The desktop's accent colour, by id ("blue", "green"…).
   static accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"

@@ -1,32 +1,39 @@
-version: 9
+version: 11
 project:
   name: Tic-Tac-Toe
-  description: ""
-  startup: f_1
+  description: Play on one desktop or host and join a YoreLink game with the same board.
+  defaultTarget: tic-tac-toe
+  icon: grid-2x2
+  app:
+    entries:
+      - id: tic-tac-toe
+        label: Tic-Tac-Toe
+        kind: app
+        category: game
+        startup: f_1
 forms:
   - id: f_1
     form:
-      name: Game
+      name: Match
       text: Tic-Tac-Toe
       width: 300
-      height: 380
+      height: 470
       resizable: false
       maximizable: false
       handlers:
         Load: formLoad
     controls:
       - id: c_board
-        type: PictureBox
+        type: Box
         name: board
         x: 30
         y: 20
         width: 240
         height: 240
         tabIndex: 0
-        props:
-          bordered: false
+        props: {}
       - id: c_v1
-        type: Line
+        type: Shape
         name: gridV1
         x: 75
         y: 0
@@ -35,10 +42,10 @@ forms:
         tabIndex: 1
         parent: c_board
         props:
-          direction: vertical
+          figure: verticalLine
           strokeWidth: 3
       - id: c_v2
-        type: Line
+        type: Shape
         name: gridV2
         x: 155
         y: 0
@@ -47,10 +54,10 @@ forms:
         tabIndex: 2
         parent: c_board
         props:
-          direction: vertical
+          figure: verticalLine
           strokeWidth: 3
       - id: c_h1
-        type: Line
+        type: Shape
         name: gridH1
         x: 0
         y: 75
@@ -59,9 +66,10 @@ forms:
         tabIndex: 3
         parent: c_board
         props:
+          figure: horizontalLine
           strokeWidth: 3
       - id: c_h2
-        type: Line
+        type: Shape
         name: gridH2
         x: 0
         y: 155
@@ -70,6 +78,7 @@ forms:
         tabIndex: 4
         parent: c_board
         props:
+          figure: horizontalLine
           strokeWidth: 3
       - id: c_cell0
         type: Text
@@ -225,34 +234,124 @@ forms:
         height: 24
         tabIndex: 15
         props:
-          text: X to move
+          text: Host a game or join one
           font: default 18px
           textAlign: center
+      - id: c_host
+        type: Button
+        name: hostButton
+        x: 10
+        y: 330
+        width: 85
+        height: 30
+        tabIndex: 16
+        handlers:
+          Click: hostButtonClick
+        props:
+          text: "&Host"
+      - id: c_join
+        type: Button
+        name: joinButton
+        x: 105
+        y: 330
+        width: 85
+        height: 30
+        tabIndex: 17
+        handlers:
+          Click: joinButtonClick
+        props:
+          text: "&Join"
       - id: c_new
         type: Button
         name: newButton
-        x: 100
+        x: 200
         y: 330
-        width: 100
+        width: 90
         height: 30
-        tabIndex: 16
+        tabIndex: 18
         handlers:
           Click: newButtonClick
         props:
           text: "&New Game"
+      - id: c_invite
+        type: Input
+        name: invite
+        x: 10
+        y: 370
+        width: 280
+        height: 30
+        tabIndex: 19
+        props:
+          placeholder: Paste an invite, then Join
+      - id: c_people
+        type: Text
+        name: people
+        x: 10
+        y: 408
+        width: 280
+        height: 24
+        tabIndex: 20
+        props:
+          text: ""
+      - id: c_local
+        type: Button
+        name: localButton
+        x: 16
+        y: 390
+        width: 120
+        height: 28
+        tabIndex: 21
+        handlers:
+          Click: localClick
+        props:
+          text: Local Game
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
+      import "net/yorelink" for YoreLink, Session, SharedMap, SharedMapChange, SessionMembersChangeEvent, SessionStatus, SessionMember
       import "std/color" for Color
       import "gui/toolkit" for PressSample, Button, Text
 
-      class Game is Form {
+      // Two desktops, one board. Host starts a YoreLink session and puts its
+      // invite in the box: send it to a friend (a Buzz line, a letter), who
+      // pastes it and presses Join. The host plays X and moves first; the
+      // guest plays O. The board is the session's shared map "board", one
+      // key per taken cell, and both sides redraw whenever it changes.
+      class Match is Form {
+        _session as Session or Null
+        _board as Map(of String, String) or SharedMap
+        _me as String or Null
+
         formLoad(e as FormLoadEvent) {
-          newGame_()
+          _session = null
+          _board = {}
+          _me = null
+          draw_()
+        }
+
+        hostButtonClick(e as PressSample(of Button)) {
+          if (_session != null) return
+          start_(YoreLink.host({"name": "Tic-Tac-Toe"}), "X")
+          invite.value = _session.invite
+          draw_()
+        }
+
+        joinButtonClick(e as PressSample(of Button)) {
+          if (_session != null) return
+          var text = invite.value.trim()
+          if (text == "") {
+            status.text = "Paste an invite first"
+            return
+          }
+          start_(YoreLink.join(text), "O")
+          draw_()
+          _session.waitForHost()
+          draw_()
         }
 
         newButtonClick(e as PressSample(of Button)) {
-          newGame_()
+          if (_session == null || _session.canEdit) _board.clear()
+          draw_()
         }
 
         cell0Click(e as PressSample(of Text)) { play_(0) }
@@ -265,42 +364,90 @@ forms:
         cell7Click(e as PressSample(of Text)) { play_(7) }
         cell8Click(e as PressSample(of Text)) { play_(8) }
 
-        newGame_() {
-          _board = List.filled(9, "")
-          _turn = "X"
-          _over = false
-          for (cell in cells_) cell.text = ""
-          status.text = "X to move"
-          banner.strokeColor = null
+        start_(session as Session, mark as String) {
+          _session = session
+          _me = mark
+          _board = session.map("board")
+          _board.onChange {|e as SharedMapChange| draw_() }
+          _session.onMembersChange {|e as SessionMembersChangeEvent| draw_() }
+          _session.onStatusChange {|e as SessionStatus| draw_() }
+          hostButton.enabled = false
+          joinButton.enabled = false
+        }
+
+        localClick(e as PressSample(of Button)) {
+          if (_session != null) _session.leave()
+          _session = null
+          _board = {}
+          _me = null
+          hostButton.enabled = true
+          joinButton.enabled = true
+          draw_()
         }
 
         cells_ { [cell0, cell1, cell2, cell3, cell4, cell5, cell6, cell7, cell8] }
 
-        play_(i) {
-          if (_over || _board[i] != "") return
-          _board[i] = _turn
-          cells_[i].text = _turn
-          var won = winner_
-          if (won != null) {
-            status.text = "%(won) wins!"
-            banner.strokeColor = Color.red
-            _over = true
-          } else if (!_board.contains("")) {
-            status.text = "A draw."
-            _over = true
-          } else {
-            _turn = _turn == "X" ? "O" : "X"
-            status.text = "%(_turn) to move"
+        mark_(i as Num) {
+          if (_session == null) return _board.containsKey("%(i)") ? _board["%(i)"] : ""
+          var mark = _board.get("%(i)")
+          return mark == null ? "" : mark
+        }
+
+        // X moves first, so an even number of marks is X's turn.
+        turn_ { _board.count % 2 == 0 ? "X" : "O" }
+
+        play_(i as Num) {
+          if (winner_ != null || mark_(i) != "") return
+          if (_session == null) {
+            _board["%(i)"] = turn_
+            draw_()
+            return
           }
+          if (!_session.canEdit || _session.members().count < 2 || turn_ != _me) return
+          _board.set("%(i)", _me)
         }
 
         winner_ {
           var lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
           for (line in lines) {
-            var a = _board[line[0]]
-            if (a != "" && a == _board[line[1]] && a == _board[line[2]]) return a
+            var a = mark_(line[0])
+            if (a != "" && a == mark_(line[1]) && a == mark_(line[2])) return a
           }
           return null
         }
+
+        draw_() {
+          for (i in 0...9) cells_[i].text = mark_(i)
+          var won = winner_
+          banner.strokeColor = won == null ? null : Color.red
+          if (_session == null) {
+            status.text = won != null ? "%(won) wins" : (_board.count == 9 ? "A draw." : "%(turn_) to play")
+            people.text = "Local game · Host or Join to play over YoreLink"
+            return
+          }
+          var names = _session.members().map {|m as SessionMember| "%(m.name) (%(m.role))" }.toList
+          people.text = names.join(", ")
+          if (_session.state == "connecting") {
+            status.text = "Waiting for the host"
+          } else if (_session.state != "connected") {
+            status.text = "The game is over: the host left"
+          } else if (won != null) {
+            status.text = won == _me ? "You win!" : "%(won) wins"
+          } else if (_board.count == 9) {
+            status.text = "A draw."
+          } else if (names.count < 2) {
+            status.text = "Waiting for a second player"
+          } else {
+            status.text = turn_ == _me ? "Your move (%(_me))" : "Their move"
+          }
+        }
       }
 modules: []
+resources:
+  - name: Help.md
+    text: |
+      # Tic-Tac-Toe
+
+      Take turns placing marks on the board. Play with someone at the same computer, or use Host and Join to play over YoreLink.
+
+      This game is a Wrench project. Use **Open in Wrench** from its app menu to edit a copy.

@@ -36,11 +36,6 @@ export function isPageHidden(): boolean {
   return typeof document !== "undefined" && document.hidden;
 }
 
-/** Whether this host is a browser main thread capable of spawning workers. */
-export function canUseBackgroundWorker(): boolean {
-  return typeof document !== "undefined" && typeof Worker !== "undefined";
-}
-
 export function onPageHide(fn: () => void): Dispose {
   if (lifecycleHost) return lifecycleHost.onPageHide(fn);
   window.addEventListener("pagehide", fn);
@@ -116,9 +111,14 @@ export function faultFromEvent(event: FaultEventLike): BrowserFault {
   };
 }
 
+/** A thrown value with no event around it (a process's uncaught exception). */
+export function faultFromError(thrown: unknown): BrowserFault {
+  const error = errorFromRejection(thrown);
+  return { error, message: error.message, filename: "", line: 0, column: 0, rethrownAt: "" };
+}
+
 /** Observe uncaught browser faults as immutable language-level values. */
 export function onBrowserFault(fn: (fault: BrowserFault) => void): Dispose {
-  if (typeof window === "undefined") return () => {};
   const handler = (event: ErrorEvent): void => fn(faultFromEvent(event));
   window.addEventListener("error", handler);
   return () => window.removeEventListener("error", handler);
@@ -147,7 +147,6 @@ export function errorFromRejection(reason: unknown): Error {
 
 /** Observe unhandled promise failures normalized to Error. */
 export function onUnhandledError(fn: (error: Error) => void): Dispose {
-  if (typeof window === "undefined") return () => {};
   const handler = (event: PromiseRejectionEvent): void => {
     fn(errorFromRejection(event.reason));
   };
@@ -157,6 +156,11 @@ export function onUnhandledError(fn: (error: Error) => void): Dispose {
 
 export function pageOrigin(): string {
   return typeof location === "undefined" ? "" : location.origin;
+}
+
+/** The page's full address, fragment included. */
+export function pageHref(): string {
+  return location.href;
 }
 
 export function pageSearch(): string {

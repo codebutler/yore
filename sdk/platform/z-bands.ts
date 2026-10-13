@@ -9,7 +9,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < game < curtain < dialog < saver < lock < menu
+//   < modal < taskbar < vignette < curtain < dialog < saver < lock < menu
+//   < crash
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -30,20 +31,21 @@ export const Z_LAYERS = Object.freeze({
   modal: 800,
   taskbar: 1000,
   vignette: 1800,
-  /** A game's full-desktop takeover (the desktop layer, G5): over the
-   *  windows and the taskbar, under the boot curtain and dialogs. */
-  game: 10000,
   /** The boot curtain (shell/boot-session.ts). */
   curtain: 100000,
   // Above the boot curtain; below menus opened from a modal dialog.
   dialog: 100500,
-  // The screensaver and BSOD paint above an open dialog: a full-screen
+  // The screensaver paints above an open dialog: a full-screen
   // takeover always wins.
   saver: 100600,
   lock: 100700,
   // Above every dialog host; shared by menus, standalone listboxes, and the
   // retained popover portal.
   menu: 110000,
+  /** Passive hover hints above ordinary floating UI. */
+  tooltip: 110100,
+  /** The crash screen (shell/bsod.ts): over everything, menus included. */
+  crash: 120000,
 });
 
 export type ZLayer = keyof typeof Z_LAYERS;

@@ -1,3 +1,4 @@
+import type { EditorChrome } from "./editor-chrome-contract.ts";
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
 import type { EditingPointerRun } from "./editing-contract.ts";
@@ -25,6 +26,8 @@ const pendingEditorLayout = Symbol("Pending editor layout");
  * selection, composition and undo. This object owns viewport and shaping. */
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
+  onHoverPosition?: (offset: number | null) => void;
+  onChrome?: (chrome: EditorChrome) => void;
   readonly #inputQueue = new EditorInputQueue();
   #replayingInput = false;
   #watchingInput = false;
@@ -73,13 +76,6 @@ export class SkiaEditorSurface {
   #accessibilityRows: readonly EditorVisualRow[] | null = null;
   #accessibilityLines: readonly (readonly [number, number])[] | null = null;
   #accessibilityProjection = 0;
-  #signature: ReturnType<SkiaText["editingLayout"]> | null = null;
-  #signatureKey = "";
-  #tipShape: ReturnType<SkiaText["editingLayout"]> | null = null;
-  #tipKey = "";
-  #tipBox: Rect | null = null;
-  #tipLink: Rect | null = null;
-  #hoverTimer: ReturnType<typeof setTimeout> | null = null;
   #hoverOffset: number | null = null;
   #shapeKey = "";
   #offsets: EditorOffsetMap | null = null;
@@ -96,28 +92,9 @@ export class SkiaEditorSurface {
   #rangeColors: ThemeColor[] = [];
   #rangeRevision = 0;
   #color: InputColor | undefined;
-  #panelTargets: { box: Rect; run: (x: number, y: number) => void }[] = [];
-  #completionTargets: { box: Rect; index: number }[] = [];
   #foldTargets: { box: Rect; from: number }[] = [];
   #gutterTargets: { box: Rect; input: EditingInput }[] = [];
   #diagnosticTargets: { box: Rect; offset: number }[] = [];
-  #panelFields = new Map<
-    "text" | "replacement" | "line",
-    {
-      key: string;
-      value: string;
-      shape: ReturnType<SkiaText["editingLayout"]>;
-      box: Rect;
-      left: number;
-    }
-  >();
-  #panelDrag: "text" | "replacement" | "line" | null = null;
-  #panelRows = new WeakMap<
-    ReturnType<SkiaText["editingLayout"]>,
-    readonly (readonly [number, number])[]
-  >();
-  #panelSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
-
   dispose(): void {
     this.#pointerRuns = null;
     this.#pointerSegments = null;
@@ -129,18 +106,10 @@ export class SkiaEditorSurface {
     this.#stopDrag();
     this.#dragScroll.dispose();
     this.#blink.dispose();
-    if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-    this.#hoverTimer = null;
-    this.#tipShape?.dispose();
-    this.#tipShape = null;
     this.#shaped?.dispose();
     this.#shaped = null;
     this.#accessibilityRows = null;
     this.#accessibilityLines = null;
-    this.#signature?.dispose();
-    this.#signature = null;
-    for (const field of this.#panelFields.values()) field.shape.dispose();
-    this.#panelFields.clear();
   }
   #left = 0;
   #top = 0;
@@ -187,6 +156,7 @@ export class SkiaEditorSurface {
     );
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
+  transparentBackground = false;
 
   constructor(
     readonly kit: SkiaApi,
@@ -286,21 +256,20 @@ export class SkiaEditorSurface {
       this.#stopDrag();
       this.#blink.enable(false);
     }
+    const next = this.execute({ session: this.#presentation?.session, input });
     if (
-      !["read", "copy", "hover", "data-tip-link"].includes(input.type) ||
+      (!["read", "copy", "hover", "data-tip-link"].includes(input.type) &&
+        (input.type !== "key" || next.handled)) ||
       (input.type === "hover" && input.offset === null)
     ) {
-      if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-      this.#hoverTimer = null;
+      this.onHoverPosition?.(null);
       this.#hoverOffset = null;
       this.#blink.reset();
     }
-    const next = this.execute({ session: this.#presentation?.session, input });
     if (next.revealRevision !== this.#presentation?.revealRevision && next.revealRevision)
       this.#reveal = true;
     if (this.#presentation && next.document !== this.#presentation.document) {
-      if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-      this.#hoverTimer = null;
+      this.onHoverPosition?.(null);
       this.#hoverOffset = null;
     }
     if (
@@ -326,11 +295,7 @@ export class SkiaEditorSurface {
   }
 
   get composing(): boolean {
-    return !!(
-      this.#presentation?.state.composing ||
-      this.#presentation?.search.field?.state.composing ||
-      this.#presentation?.goToLine?.state.composing
-    );
+    return !!this.#presentation?.state.composing;
   }
 
   hover(point: { x: number; y: number } | null): void {
@@ -341,7 +306,6 @@ export class SkiaEditorSurface {
       point.x <= box.right &&
       point.y >= box.top &&
       point.y <= box.bottom;
-    if (contains(this.#tipBox)) return;
     let offset: number | null =
       this.#diagnosticTargets.find((item) => contains(item.box))?.offset ?? null;
     if (offset === null && point && point.x >= this.box.left + this.#gutter && contains(this.box)) {
@@ -354,17 +318,8 @@ export class SkiaEditorSurface {
         offset = layout.hit;
     }
     if (offset === this.#hoverOffset) return;
-    if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-    this.#hoverTimer = null;
     this.#hoverOffset = offset;
-    if (offset === null) {
-      if (this.#presentation?.hover || this.#presentation?.dataTip)
-        this.apply({ type: "hover", offset: null });
-    } else
-      this.#hoverTimer = setTimeout(() => {
-        this.#hoverTimer = null;
-        this.apply({ type: "hover", offset });
-      }, 200);
+    this.onHoverPosition?.(offset);
   }
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
@@ -381,8 +336,6 @@ export class SkiaEditorSurface {
         (!prepared || preparedRevision !== view.state.revision) &&
         this.prepareNavigation &&
         !view.state.composing &&
-        !view.search.field &&
-        !view.goToLine &&
         (shortcut.key === "ArrowLeft" || shortcut.key === "ArrowRight") &&
         !m.meta &&
         !m.ctrl &&
@@ -411,8 +364,6 @@ export class SkiaEditorSurface {
   #keyReady(key: string, modifiers: EventModifiers): EditingPresentation {
     const platform = this.keyboardPlatform;
     const shortcut = editorKey(key, modifiers, platform);
-    if (this.#presentation?.search.field || this.#presentation?.goToLine)
-      return this.apply({ type: "key", key, modifiers, platform });
     const lineDelete =
       (modifiers.meta || modifiers.ctrl) && modifiers.shift && key.toLowerCase() === "k";
     if (
@@ -569,19 +520,7 @@ export class SkiaEditorSurface {
 
   /** Advance exact visual-line indexing one block per host publication. The
    * OS sees source UTF-16 ranges, never offsets into inserted display text. */
-  accessibilityLines(field: "document" | "text" | "replacement" | "line", value: string) {
-    if (field !== "document") {
-      const panel = this.#panelFields.get(field);
-      if (!panel || panel.value !== value) return null;
-      let rows = this.#panelRows.get(panel.shape);
-      if (!rows) {
-        rows = panel.shape
-          .getLineMetrics()
-          .map((row) => [row.startIndex, row.endIncludingNewline] as const);
-        this.#panelRows.set(panel.shape, rows);
-      }
-      return rows;
-    }
+  accessibilityLines(_field: "document", _value: string) {
     if (!this.#queryLayout()) return null;
     const shaped = this.#shaped!;
     const nextOffset = shaped.nextUnmeasuredOffset;
@@ -606,12 +545,7 @@ export class SkiaEditorSurface {
     return this.#accessibilityLines;
   }
 
-  accessibilityFrame(
-    field: "document" | "text" | "replacement" | "line",
-    value: string,
-    start: number,
-    end: number,
-  ): Rect | null {
+  accessibilityFrame(_field: "document", value: string, start: number, end: number): Rect | null {
     if (
       !Number.isInteger(start) ||
       !Number.isInteger(end) ||
@@ -622,31 +556,12 @@ export class SkiaEditorSurface {
       return null;
     let frame: { left: number; top: number; width: number; height: number } | null;
     let left: number, top: number;
-    if (field === "document") {
-      if (!this.#queryLayout()) return null;
-      if (
-        !this.#prepareGeometry(this.#shaped!, [], [this.#toRendered(start), this.#toRendered(end)])
-      )
-        return null;
-      frame = this.#shaped!.rangeFrame(this.#toRendered(start), this.#toRendered(end));
-      left = this.box.left + 6 + this.#gutter - this.#left;
-      top = this.box.top + 4 - this.#top;
-    } else {
-      const panel = this.#panelFields.get(field);
-      if (!panel || panel.value !== value) return null;
-      const rects = start === end ? [panel.shape.caret(start)] : panel.shape.ranges(start, end);
-      if (!rects.length) return null;
-      const x = Math.min(...rects.map((r) => r.left)),
-        y = Math.min(...rects.map((r) => r.top));
-      frame = {
-        left: x,
-        top: y,
-        width: Math.max(...rects.map((r) => r.left + r.width)) - x,
-        height: Math.max(...rects.map((r) => r.top + r.height)) - y,
-      };
-      left = panel.box.left + 4 - panel.left;
-      top = panel.box.top + 2;
-    }
+    if (!this.#queryLayout()) return null;
+    if (!this.#prepareGeometry(this.#shaped!, [], [this.#toRendered(start), this.#toRendered(end)]))
+      return null;
+    frame = this.#shaped!.rangeFrame(this.#toRendered(start), this.#toRendered(end));
+    left = this.box.left + 6 + this.#gutter - this.#left;
+    top = this.box.top + 4 - this.#top;
     if (!frame) return null;
     return {
       left: left + frame.left,
@@ -659,25 +574,12 @@ export class SkiaEditorSurface {
   }
 
   accessibilityRangeAt(
-    field: "document" | "text" | "replacement" | "line",
+    _field: "document",
     value: string,
     x: number,
     y: number,
   ): { start: number; end: number } | null {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (field !== "document") {
-      const panel = this.#panelFields.get(field);
-      if (
-        !panel ||
-        panel.value !== value ||
-        x < panel.box.left ||
-        x >= panel.box.right ||
-        y < panel.box.top ||
-        y >= panel.box.bottom
-      )
-        return null;
-      return panel.shape.hitRange(x - panel.box.left - 4 + panel.left, y - panel.box.top - 2);
-    }
     if (
       x < this.box.left + 6 + this.#gutter ||
       x >= this.box.right ||
@@ -1044,12 +946,6 @@ export class SkiaEditorSurface {
       this.#stopDrag();
     }
     if (type === "down") {
-      const tip = this.#tipLink;
-      if (tip && x >= tip.left && x <= tip.right && y >= tip.top && y <= tip.bottom) {
-        this.apply({ type: "data-tip-link" });
-        this.apply({ type: "hover", offset: null });
-        return true;
-      }
       const gutter = this.#gutterTargets.find(
         ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
       );
@@ -1064,45 +960,6 @@ export class SkiaEditorSurface {
         this.apply({ type: "fold", from: fold.from });
         return true;
       }
-      const completion = this.#completionTargets.find(
-        ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-      );
-      if (completion) {
-        this.apply({
-          type: "completion",
-          action: "accept",
-          index: completion.index,
-        });
-        return true;
-      }
-      const target = this.#panelTargets.find(
-        ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-      );
-      if (target) {
-        target.run(x, y);
-        return true;
-      }
-    }
-    if (this.#panelDrag) {
-      const field = this.#panelDrag,
-        geometry = this.#panelFields.get(field)!;
-      const offset = geometry.shape.hit(
-        x - geometry.box.left - 4 + geometry.left,
-        y - geometry.box.top - 2,
-      );
-      this.#panelInput(
-        field,
-        {
-          type: "pointer",
-          phase: type,
-          offset,
-          extend: shift,
-          add: false,
-        },
-        this.#panelSession,
-      );
-      if (type === "up" || type === "cancel") this.#panelDrag = null;
-      return true;
     }
     if (type === "down") this.#dragging = true;
     if (type === "move" && this.#dragging) {
@@ -1226,13 +1083,9 @@ export class SkiaEditorSurface {
       if (!this.#pendingGeometry(error)) throw error;
       // Geometry is unavailable until this exact document has been shaped.
       this.caret = null;
-      this.#panelTargets = [];
-      this.#completionTargets = [];
       this.#foldTargets = [];
       this.#gutterTargets = [];
       this.#diagnosticTargets = [];
-      this.#tipBox = null;
-      this.#tipLink = null;
       const paint = new this.kit.Paint();
       try {
         paint.setColor(color);
@@ -1262,13 +1115,7 @@ export class SkiaEditorSurface {
     focused: boolean,
   ): void {
     this.#blink.enable(focused && !this.composing && !this.reducedMotion);
-    const outer = box;
-    const presentation = this.apply({ type: "read" });
-    const search = presentation.search;
-    if (search.open || presentation.goToLine) {
-      const height = Math.max(1, box.height - (presentation.goToLine ? 62 : 90));
-      box = { ...box, height, bottom: box.top + height };
-    }
+    this.apply({ type: "read" });
     this.box = box;
     if (box.width <= 0 || box.height <= 0) return;
     let geometry = this.#layout(undefined, undefined, color);
@@ -1336,7 +1183,7 @@ export class SkiaEditorSurface {
         false,
       );
       paint.setColor(this.colorFor?.({ token: "accent", opacity: 0.05 }) ?? selectionColor);
-      for (const line of geometry.view.activeLines) {
+      for (const line of this.transparentBackground ? [] : geometry.view.activeLines) {
         const first = this.#shaped!.row(this.#toRendered(line.from));
         const last = this.#shaped!.row(this.#toRendered(line.to));
         canvas.drawRect(
@@ -1516,8 +1363,8 @@ export class SkiaEditorSurface {
           paint,
         );
       paint.setColor(selectionColor);
-      if (search.open)
-        for (const match of search.matches)
+      if (geometry.view.search.open)
+        for (const match of geometry.view.search.matches)
           for (const r of geometry.range(match.from, match.to))
             canvas.drawRect(
               this.kit.LTRBRect(x + r.left, y + r.top, x + r.left + r.width, y + r.top + r.height),
@@ -1555,7 +1402,7 @@ export class SkiaEditorSurface {
       }
       this.#layout(undefined, canvas, color);
       paint.setColor(color);
-      if (focused && !search.field && !presentation.goToLine && this.#blink.visible)
+      if (focused && this.#blink.visible)
         for (const c of geometry.carets)
           canvas.drawRect(
             this.kit.LTRBRect(x + c.left, y + c.top, x + c.left + 1, y + c.top + c.height),
@@ -1593,508 +1440,36 @@ export class SkiaEditorSurface {
             paint,
           );
       }
-      const signature = geometry.view.signatureHelp;
-      if (signature && focused) {
-        const width = Math.max(1, Math.min(420, box.width - 16));
-        const style: TypographyState = {
-          family: "mono",
-          size: 13,
-          lineHeight: 1.4,
-        };
-        const accent = this.colorFor?.({ token: "accent", opacity: 1 }) ?? color;
-        const key = JSON.stringify([signature.text, signature.ranges, width, color, accent]);
-        if (!this.#signature || key !== this.#signatureKey) {
-          const next = this.text.editingLayout(
-            signature.text,
-            style,
-            width,
-            color,
-            {
-              state: {
-                text: signature.text,
-                ranges: signature.ranges,
-                links: [],
-              },
-            },
-            {
-              color: (value) => this.colorFor?.(value) ?? color,
-              icon: () => {},
-            },
-          );
-          this.#signature?.dispose();
-          this.#signature = next;
-          this.#signatureKey = key;
-        }
-        const shaped = this.#signature;
-        const anchor = this.#shaped!.caret(
-          this.#toRendered(Math.min(this.#source.length, signature.offset)),
-        );
-        const popupWidth = Math.min(box.width, shaped.width + 12);
-        const popupHeight = Math.min(box.height, shaped.height + 12);
-        const left = Math.max(box.left, Math.min(box.right - popupWidth, x + anchor.left));
-        const above = y + anchor.top - popupHeight;
-        const top = Math.max(
-          box.top,
-          Math.min(
-            box.bottom - popupHeight,
-            above >= box.top ? above : y + anchor.top + anchor.height,
-          ),
-        );
-        paint.setColor(this.colorFor?.({ token: "window", opacity: 1 }) ?? this.kit.WHITE);
-        canvas.drawRect(this.kit.LTRBRect(left, top, left + popupWidth, top + popupHeight), paint);
-        paint.setColor(accent);
-        canvas.drawRect(this.kit.LTRBRect(left, top, left + popupWidth, top + 1), paint);
-        canvas.save();
-        try {
-          canvas.clipRect(
-            this.kit.LTRBRect(left + 6, top + 6, left + popupWidth - 6, top + popupHeight - 6),
-            this.kit.ClipOp.Intersect,
-            false,
-          );
-          shaped.draw(canvas, left + 6, top + 6);
-        } finally {
-          canvas.restore();
-        }
-      } else if (this.#signature) {
-        this.#signature.dispose();
-        this.#signature = null;
-        this.#signatureKey = "";
-      }
     } finally {
       canvas.restore();
       paint.delete();
     }
-    this.#drawPanels(canvas, outer, search, color, selectionColor, focused, presentation.goToLine);
-    this.#drawTip(canvas, outer, geometry.view, color);
-    this.#drawCompletion(canvas, outer, geometry.view, color, selectionColor, focused);
-  }
-
-  #drawTip(canvas: SkiaCanvas, box: Rect, view: EditingPresentation, color: InputColor): void {
-    this.#tipBox = this.#tipLink = null;
-    const tip = view.dataTip;
-    if (!tip) {
-      this.#tipShape?.dispose();
-      this.#tipShape = null;
-      this.#tipKey = "";
-      return;
-    }
-    let width = Math.max(1, Math.min(420, box.width - 12));
-    const value = tip.text + (tip.detail ? `\n\n${tip.detail}` : "");
-    const style: TypographyState = {
-      family: "ui",
-      size: 12,
-      lineHeight: 1.3,
-      wordBreak: "break-word",
+    const anchorAt = (offset: number) => {
+      const caret = this.#shaped!.caret(this.#toRendered(offset));
+      const left = box.left + 6 + this.#gutter - this.#left + caret.left;
+      const top = box.top + 4 - this.#top + caret.top;
+      return { left, top, right: left + 1, bottom: top + caret.height };
     };
-    const key = JSON.stringify([value, width, color]);
-    if (!this.#tipShape || key !== this.#tipKey) {
-      const shape = this.text.editingLayout(value, style, width, color);
-      this.#tipShape?.dispose();
-      this.#tipShape = shape;
-      this.#tipKey = key;
-    }
-    const shape = this.#tipShape;
-    width = Math.min(
-      width,
-      Math.max(
-        shape.width,
-        tip.link ? this.text.measure(tip.link, { ...style, nowrap: true }).width : 0,
-      ),
-    );
-    const height = Math.min(box.height, shape.height + 12 + (tip.link ? 24 : 0));
-    const anchor = this.#shaped!.caret(this.#toRendered(tip.offset));
-    const left = Math.max(
-      box.left,
-      Math.min(box.right - width - 12, box.left + 6 + this.#gutter - this.#left + anchor.left),
-    );
-    const below = box.top + 4 - this.#top + anchor.top + anchor.height;
-    const top = Math.max(
-      box.top,
-      below + height <= box.bottom ? below : below - anchor.height - height,
-    );
-    this.#tipBox = {
-      left,
-      top,
-      right: left + width + 12,
-      bottom: top + height,
-      width: width + 12,
-      height,
-    };
-    const paint = new this.kit.Paint();
-    canvas.save();
-    try {
-      canvas.clipRect(
-        this.kit.LTRBRect(left, top, Math.min(box.right, left + width + 12), top + height),
-        this.kit.ClipOp.Intersect,
-        false,
-      );
-      paint.setColor(this.colorFor?.({ token: "window", opacity: 1 }) ?? this.kit.WHITE);
-      canvas.drawRect(this.kit.LTRBRect(left, top, left + width + 12, top + height), paint);
-      paint.setColor(this.colorFor?.({ token: "accent", opacity: 1 }) ?? color);
-      for (const [l, t, r, b] of [
-        [left, top, left + width + 12, top + 1],
-        [left, top + height - 1, left + width + 12, top + height],
-        [left, top, left + 1, top + height],
-        [left + width + 11, top, left + width + 12, top + height],
-      ])
-        canvas.drawRect(this.kit.LTRBRect(l, t, r, b), paint);
-      shape.draw(canvas, left + 6, top + 6);
-      if (tip.link) {
-        const linkTop = top + height - 24;
-        paint.setColor(this.colorFor?.({ token: "accent", opacity: 1 }) ?? color);
-        this.text.draw(
-          canvas,
-          tip.link,
-          { ...style, nowrap: true, underline: true },
-          left + 6,
-          linkTop + 3,
-          width,
-          paint,
-        );
-        this.#tipLink = {
-          left,
-          top: linkTop,
-          right: left + width + 12,
-          bottom: top + height,
-          width: width + 12,
-          height: 24,
-        };
-      }
-    } finally {
-      canvas.restore();
-      paint.delete();
-    }
-  }
-
-  #drawCompletion(
-    canvas: SkiaCanvas,
-    outer: Rect,
-    view: EditingPresentation,
-    color: InputColor,
-    selected: InputColor,
-    focused: boolean,
-  ): void {
-    this.#completionTargets = [];
-    const completion = view.completion;
-    if (!completion || !focused || !this.caret) return;
-    const rowHeight = 23;
-    const count = Math.min(
-      8,
-      completion.options.length,
-      Math.max(1, Math.floor((outer.height - 8) / rowHeight)),
-    );
-    const start = Math.max(
-      0,
-      Math.min(completion.options.length - count, completion.selected - count + 1),
-    );
-    const width = Math.max(1, Math.min(380, outer.width - 8));
-    const info = completion.options[completion.selected].info;
-    const style: TypographyState = {
-      family: "ui",
-      size: 12,
-      lineHeight: 1.3,
-      wordBreak: "break-word",
-    };
-    const infoHeight = info
-      ? Math.min(
-          64,
-          Math.max(0, outer.height - count * rowHeight - 8),
-          this.text.measure(info, style, Math.max(1, width - 12)).height + 8,
-        )
-      : 0;
-    const height = count * rowHeight + infoHeight + 4;
-    const left = Math.max(outer.left, Math.min(outer.right - width, this.caret.left));
-    const top = Math.max(
-      outer.top,
-      this.caret.bottom + height <= outer.bottom ? this.caret.bottom : this.caret.top - height,
-    );
-    const paint = new this.kit.Paint();
-    canvas.save();
-    try {
-      canvas.clipRect(
-        this.kit.LTRBRect(left, top, left + width, Math.min(outer.bottom, top + height)),
-        this.kit.ClipOp.Intersect,
-        false,
-      );
-      paint.setColor(this.colorFor?.({ token: "window", opacity: 1 }) ?? this.kit.WHITE);
-      canvas.drawRect(this.kit.LTRBRect(left, top, left + width, top + height), paint);
-      for (let row = 0; row < count; row++) {
-        const index = start + row;
-        const y = top + 2 + row * rowHeight;
-        const box = {
-          left,
-          top: y,
-          right: left + width,
-          bottom: y + rowHeight,
-          width,
-          height: rowHeight,
-        };
-        if (index === completion.selected) {
-          paint.setColor(selected);
-          canvas.drawRect(this.kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
-        }
-        paint.setColor(color);
-        const option = completion.options[index];
-        this.text.draw(
-          canvas,
-          option.name + (option.detail ? `  ${option.detail}` : ""),
-          { ...style, nowrap: true },
-          left + 6,
-          y + 3,
-          Math.max(1, width - 12),
-          paint,
-        );
-        this.#completionTargets.push({ box, index });
-      }
-      if (info && infoHeight) {
-        paint.setColor(color);
-        this.text.draw(
-          canvas,
-          info,
-          style,
-          left + 6,
-          top + count * rowHeight + 6,
-          Math.max(1, width - 12),
-          paint,
-        );
-      }
-    } finally {
-      canvas.restore();
-      paint.delete();
-    }
-  }
-
-  #panelInput(
-    field: "line" | "text" | "replacement",
-    input: EditingInput,
-    session?: NonNullable<EditingPresentation["goToLine"]>["session"],
-  ): void {
-    this.apply(
-      field === "line"
-        ? { type: "line-field", session, input }
-        : { type: "search-field", field, input },
-    );
-  }
-
-  #drawPanels(
-    canvas: SkiaCanvas,
-    outer: Rect,
-    search: EditingPresentation["search"],
-    color: InputColor,
-    selected: InputColor,
-    focused: boolean,
-    navigation: EditingPresentation["goToLine"],
-  ): void {
-    this.#panelTargets = [];
-    if (!search.open && !navigation) {
-      for (const field of this.#panelFields.values()) field.shape.dispose();
-      this.#panelFields.clear();
-      this.#panelDrag = null;
-      return;
-    }
-    const paint = new this.kit.Paint();
-    const background = this.colorFor?.({ token: "window", opacity: 1 }) ?? this.kit.WHITE;
-    const top = Math.max(outer.top, outer.bottom - (navigation ? 62 : 90));
-    const rect = (left: number, top: number, width: number, height: number): Rect => ({
-      left,
-      top,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
+    const view = geometry.view;
+    this.onChrome?.({
+      session: view.session,
+      search: {
+        open: view.search.open,
+        focusRevision: view.search.focusRevision,
+        query: view.search.query,
+        matchCount: view.search.matches.length,
+        error: view.search.error,
+        pending: view.search.pending,
+      },
+      goToLine: view.goToLine,
+      completion: view.completion,
+      signatureHelp: view.signatureHelp,
+      dataTip: view.dataTip,
+      focused,
+      space: box,
+      caret: anchorAt(view.state.selection.focus),
+      signature: view.signatureHelp ? anchorAt(view.signatureHelp.offset) : null,
+      tip: view.dataTip ? anchorAt(view.dataTip.offset) : null,
     });
-    const fill = (box: Rect, value: InputColor) => {
-      paint.setColor(value);
-      canvas.drawRect(this.kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
-    };
-    const label = (value: string, box: Rect) => {
-      paint.setColor(color);
-      this.text.draw(
-        canvas,
-        value,
-        { family: "ui", size: 12, lineHeight: 1.3 },
-        box.left + 4,
-        box.top + 3,
-        Math.max(1, box.width - 8),
-        paint,
-      );
-    };
-    const fieldWidth = Math.max(24, outer.width - 186);
-    const buttonWidth = Math.max(16, Math.min(54, (outer.width - fieldWidth - 20) / 3));
-    const buttonStart = outer.left + fieldWidth + 10;
-    canvas.save();
-    try {
-      canvas.clipRect(
-        this.kit.LTRBRect(outer.left, top, outer.right, outer.bottom),
-        this.kit.ClipOp.Intersect,
-        false,
-      );
-      fill(rect(outer.left, top, outer.width, outer.bottom - top), background);
-      fill(rect(outer.left, top, outer.width, 1), color);
-      if (navigation) label("Go to line", rect(outer.left, top + 2, outer.width, 22));
-      const names = navigation ? (["line"] as const) : (["text", "replacement"] as const);
-      for (const [index, name] of names.entries()) {
-        const box = rect(outer.left + 4, top + (navigation ? 28 : 5) + index * 28, fieldWidth, 23);
-        const active =
-          name === "line"
-            ? navigation!.state
-            : search.field?.name === name
-              ? search.field.state
-              : null;
-        const value = active?.text ?? (name === "line" ? navigation!.document : search.query[name]);
-        const key = JSON.stringify([value, color]);
-        let field = this.#panelFields.get(name);
-        if (!field || field.key !== key) {
-          const shape = this.text.editingLayout(
-            value,
-            { family: "mono", size: 13, lineHeight: 1.4, nowrap: true },
-            Math.max(1, box.width - 8),
-            color,
-          );
-          field?.shape.dispose();
-          field = { key, value, shape, box, left: 0 };
-          this.#panelFields.set(name, field);
-        }
-        field.box = box;
-        const caret = active ? field.shape.caret(active.selection.focus) : null;
-        if (caret)
-          field.left = Math.max(
-            0,
-            Math.max(caret.left + 2 - box.width + 8, Math.min(field.left, caret.left)),
-          );
-        fill(box, color);
-        fill(rect(box.left + 1, box.top + 1, box.width - 2, box.height - 2), background);
-        canvas.save();
-        try {
-          canvas.clipRect(
-            this.kit.LTRBRect(box.left + 2, box.top + 1, box.right - 2, box.bottom - 1),
-            this.kit.ClipOp.Intersect,
-            false,
-          );
-          if (active)
-            for (const range of field.shape.ranges(
-              Math.min(active.selection.anchor, active.selection.focus),
-              Math.max(active.selection.anchor, active.selection.focus),
-            ))
-              fill(
-                rect(
-                  box.left + 4 + range.left - field.left,
-                  box.top + 2 + range.top,
-                  range.width,
-                  range.height,
-                ),
-                selected,
-              );
-          if (value) field.shape.draw(canvas, box.left + 4 - field.left, box.top + 2);
-          else if (!active) label(name === "text" ? "Find" : "Replace with", box);
-          if (active?.composing)
-            for (const range of field.shape.ranges(active.composing.start, active.composing.end))
-              fill(
-                rect(
-                  box.left + 4 + range.left - field.left,
-                  box.top + 2 + range.top + range.height - 1,
-                  range.width,
-                  1,
-                ),
-                color,
-              );
-          if (caret && focused) {
-            this.caret = rect(
-              box.left + 4 + caret.left - field.left,
-              box.top + 2 + caret.top,
-              1,
-              caret.height,
-            );
-            fill(this.caret, color);
-          }
-        } finally {
-          canvas.restore();
-        }
-        const geometry = field;
-        this.#panelTargets.push({
-          box,
-          run: (x, y) => {
-            this.#panelDrag = name;
-            this.#panelSession = navigation?.session;
-            this.#panelInput(
-              name,
-              {
-                type: "pointer",
-                phase: "down",
-                offset: geometry.shape.hit(x - box.left - 4 + geometry.left, y - box.top - 2),
-                extend: false,
-                add: false,
-              },
-              navigation?.session,
-            );
-          },
-        });
-      }
-      for (const [index, [title, action]] of (navigation
-        ? ([
-            ["Go", "submit"],
-            ["Close", "close"],
-          ] as const)
-        : ([
-            ["Prev", "previous"],
-            ["Next", "next"],
-            ["Close", "close"],
-            ["Replace", "replace"],
-            ["All", "replace-all"],
-          ] as const)
-      ).entries()) {
-        const row = index < 3 ? 0 : 1,
-          column = index < 3 ? index : index - 3;
-        const box = rect(
-          buttonStart + column * (buttonWidth + 3),
-          top + (navigation ? 28 : 5) + row * 28,
-          buttonWidth,
-          23,
-        );
-        fill(box, color);
-        fill(rect(box.left + 1, box.top + 1, box.width - 2, box.height - 2), background);
-        label(title, box);
-        if (!this.readOnly || (action !== "replace" && action !== "replace-all"))
-          this.#panelTargets.push({
-            box,
-            run: () => {
-              if (navigation)
-                this.apply({
-                  type: "go-to-line",
-                  session: navigation.session,
-                  action: action === "submit" ? "submit" : "close",
-                });
-              else if (action !== "submit") this.apply({ type: "search", input: { action } });
-            },
-          });
-      }
-      if (navigation) return;
-      let left = outer.left + 4;
-      for (const [key, title] of [
-        ["caseSensitive", "Case"],
-        ["wholeWord", "Word"],
-        ["regexp", "Regex"],
-      ] as const) {
-        const box = rect(left, top + 62, 76, 22);
-        left += 76;
-        label(`${search.query[key] ? "[x]" : "[ ]"} ${title}`, box);
-        this.#panelTargets.push({
-          box,
-          run: () => {
-            this.apply({
-              type: "search",
-              input: { action: "update", query: { [key]: !search.query[key] } },
-            });
-          },
-        });
-      }
-      label(
-        search.pending ? "Searching…" : (search.error ?? `${search.matches.length} matches`),
-        rect(left, top + 62, Math.max(1, outer.right - left), 22),
-      );
-    } finally {
-      canvas.restore();
-      paint.delete();
-    }
   }
 }

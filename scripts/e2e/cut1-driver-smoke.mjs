@@ -11,7 +11,7 @@
 // change again.
 //
 // Opens the complete driver-app inventory established when this harness was
-// added (now 36 apps) and asserts its window paints with ZERO `pageerror`s
+// added (now 35 apps) and asserts its window paints with ZERO `pageerror`s
 // (an uncaught exception/rejection — the real crash signal). Console.error
 // noise (a sandboxed test box has no real YoreNet relays, no reachable disc-
 // package host, iframe-sandbox warnings on an about:blank preview before its
@@ -92,7 +92,7 @@ const BASE = (process.argv[2] || "http://127.0.0.1:8199/").replace(/\/?$/, "/");
 const URL_PARAMS = "?user=CutOne&saver=0&welcome=0&mocknet=1";
 
 // ── App groups ───────────────────────────────────────────────────────────
-// The full 36-app driver set captured by this regression harness.
+// The full 35-app driver set captured by this regression harness.
 const SOLO = ["classicube", "doom", "machines", "scummvm", "tic80"]; // exclusive emscripten slot
 const PACKAGE = ["atlas", "butler", "omnia"]; // pull discs/models on open
 const HEAVY = ["wine", "executor"]; // hub-first; guest boot is a bonus check
@@ -105,11 +105,8 @@ const MAIN = [
   "cam",
   "chirp",
   "dosbox",
-  "egg",
   "filer",
   "flash",
-  "flick",
-  "glider",
   "mail",
   "page",
   "pinball",

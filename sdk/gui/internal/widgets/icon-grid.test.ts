@@ -3,6 +3,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
+import { IconGridLabel } from "./icon-grid-label.ts";
 import { type Widget, accentColor, transparentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
 
@@ -123,4 +124,38 @@ test("IconGrid is one Tab stop with one focus ring: its own, or the selected til
 
   grid.clear();
   expect(ring(grid)).toEqual(own);
+});
+
+test("an icon tile's name follows tileWidth set after it", () => {
+  const grid = new IconGrid().iconTile({ id: "a", icon: "file", label: "A long name" });
+  const label = () => {
+    const walk = (w: Widget): Widget | null =>
+      w instanceof IconGridLabel
+        ? w
+        : ((w.childNodes as Widget[]).map(walk).find((x) => x !== null) ?? null);
+    return walk(grid)!;
+  };
+  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 72 });
+  grid.tileWidth(48);
+  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 40 });
+});
+
+test("IconGrid groups share one selection and clear with their headings", () => {
+  const grid = new IconGrid()
+    .group("Apps")
+    .iconTile({ id: "a", icon: "file", label: "A", selected: true })
+    .group("Libraries")
+    .iconTile({ id: "b", icon: "file", label: "B" });
+  expect(grid.childNodes).toHaveLength(2);
+  expect(grid.childNodes[0]?.state.semantics).toMatchObject({ role: "group", label: "Apps" });
+  expect(grid.childNodes[1]?.state.semantics).toMatchObject({ role: "group", label: "Libraries" });
+  expect(grid.selectedIds()).toEqual(["a"]);
+  grid.tileWidth(96);
+  expect(grid.state.layout.mode).toBe("column");
+  expect(grid.tileWidget("b")?.state.layout.width).toEqual({ unit: "px", value: 96 });
+  grid.value(["b"]);
+  expect(grid.selectedIds()).toEqual(["b"]);
+  grid.clear();
+  expect(grid.childNodes).toHaveLength(0);
+  expect(grid.selectedIds()).toEqual([]);
 });

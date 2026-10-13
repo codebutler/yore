@@ -1,0 +1,488 @@
+version: 11
+project:
+  name: Address Book
+  description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.
+  defaultTarget: address-book
+  icon: contact
+  app:
+    entries:
+      - id: address-book
+        label: Address Book
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Book
+      text: Address Book
+      width: 680
+      height: 440
+      handlers:
+        Load: formLoad
+        MouseUp: formMouseUp
+        Resize: formResize
+    controls:
+      - id: c_bar
+        type: Toolbar
+        name: bar
+        x: 0
+        y: 0
+        width: 680
+        height: 34
+        tabIndex: 0
+        props:
+          widthSizing: fill
+      - id: c_addButton
+        type: Button
+        name: addButton
+        width: 64
+        height: 26
+        tabIndex: 1
+        parent: c_bar
+        handlers:
+          Click: addClick
+        props:
+          text: "&Add"
+      - id: c_editButton
+        type: Button
+        name: editButton
+        width: 64
+        height: 26
+        tabIndex: 2
+        parent: c_bar
+        handlers:
+          Click: editClick
+        binds:
+          enabled: rolodex.selection.value != null
+        props:
+          text: "&Edit"
+      - id: c_deleteButton
+        type: Button
+        name: deleteButton
+        width: 64
+        height: 26
+        tabIndex: 3
+        parent: c_bar
+        handlers:
+          Click: deleteClick
+        binds:
+          enabled: rolodex.selection.value != null
+        props:
+          text: "&Delete"
+      - id: c_search
+        type: Input
+        name: search
+        width: 300
+        height: 26
+        tabIndex: 4
+        parent: c_bar
+        props:
+          placeholder: Search contacts and notes
+      - id: c_contacts
+        type: DataTable
+        name: contacts
+        x: 0
+        y: 34
+        width: 680
+        height: 380
+        tabIndex: 5
+        binds:
+          items: "search.value == \"\" ? rolodex : Contacts.matching(rolodex, search.value)"
+          selected:
+            formula: rolodex.selection
+            twoWay: true
+        table:
+          source: items
+          columns:
+            - id: name
+              header: Name
+              cell: item.name.value
+              width: 160
+              align: left
+              sortable: true
+            - id: phone
+              header: Phone
+              cell: item.phone.value
+              width: 120
+              align: left
+              sortable: true
+            - id: email
+              header: Email
+              cell: item.email.value
+              width: 190
+              align: left
+              sortable: true
+            - id: notes
+              header: Notes
+              cell: item.notes.value
+              width: 200
+              align: left
+              sortable: true
+          rows: []
+        props:
+          anchor: top bottom left right
+          empty: No matching contacts. Click Add to create one.
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 414
+        width: 680
+        height: 26
+        tabIndex: 17
+        props:
+          anchor: bottom left
+          widthSizing: fill
+      - id: c_status
+        type: Text
+        name: status
+        width: 380
+        height: 20
+        tabIndex: 18
+        parent: c_statusBar
+        binds:
+          text: "\"%(rolodex.count) contacts · %(rolodex.selection.value == null ? 0 : rolodex.selection.value.notes.value.split(\" \").where {|w| w != \"\" }.count) note words\""
+        props:
+          verticalAlignment: middle
+      - id: c_sizeLabel
+        type: Text
+        name: sizeLabel
+        width: 150
+        height: 20
+        tabIndex: 19
+        parent: c_statusBar
+        props: {}
+    tray:
+      - id: t_rolodex
+        kind: Store
+        name: rolodex
+        of: Contact
+        props:
+          persist: /Home/Documents/Contacts.json
+    menus:
+      - id: mn_file
+        name: file
+        text: File
+      - id: mn_new
+        parent: mn_file
+        name: fileNew
+        text: New
+        handler: fileNewClick
+      - id: mn_open
+        parent: mn_file
+        name: fileOpen
+        text: "Import Contacts…"
+        shortcut: Ctrl+O
+        handler: fileOpenClick
+      - id: mn_save
+        parent: mn_file
+        name: fileSave
+        text: "Export Contacts…"
+        shortcut: Ctrl+S
+        handler: fileSaveClick
+      - id: mn_sep1
+        parent: mn_file
+        separator: true
+      - id: mn_recent
+        parent: mn_file
+        name: fileRecent
+        text: Recent
+        enabled: false
+      - id: mn_sep2
+        parent: mn_file
+        separator: true
+      - id: mn_exit
+        parent: mn_file
+        name: fileExit
+        text: Exit
+        handler: fileExitClick
+      - id: mn_view
+        name: view
+        text: View
+      - id: mn_words
+        parent: mn_view
+        name: viewWordCount
+        text: Status Bar
+        checked: true
+        handler: viewWordCountClick
+      - id: mn_edit
+        name: edit
+        text: Edit
+        visible: false
+      - id: mn_upper
+        parent: mn_edit
+        name: editUpper
+        text: UPPERCASE
+        handler: convert
+        tag: upper
+      - id: mn_lower
+        parent: mn_edit
+        name: editLower
+        text: lowercase
+        handler: convert
+        tag: lower
+      - id: mn_printContact
+        parent: mn_file
+        name: printContact
+        text: Print Contact
+        handler: printContactClick
+      - id: mn_printDirectory
+        parent: mn_file
+        name: printDirectory
+        text: Print Directory
+        handler: printDirectoryClick
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Button, PressSample, Menu, MenuClickEvent, MouseSample, WidgetResizeEvent
+      import "system/dialog" for Dialog
+      import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+
+      // The table binds to the Store and its selection; the separate editor
+      // returns a draft, applied as one undoable change only when accepted.
+      class Book is Form {
+        _path as String
+
+        formLoad(e as FormLoadEvent) {
+          _path = Contacts.file
+        }
+        formResize(e as WidgetResizeEvent) { sizeLabel.text = "%(this.width) × %(this.height)" }
+        addClick(e as PressSample(of Button)) { add_() }
+        fileNewClick(e as MenuClickEvent) { add_() }
+        add_() {
+          var data = Forms.Card.showDialog({"contact": Contact.new("").data, "title": "Add Contact"})
+          if (data == null) return
+          var contact = rolodex.add(Contact.from(data))
+          rolodex.selection.set(contact)
+        }
+        editClick(e as PressSample(of Button)) {
+          var contact = rolodex.selection.value
+          if (contact == null) return
+          var data = Forms.Card.showDialog({"contact": contact.data, "title": "Edit Contact"})
+          if (data == null) return
+          rolodex.transact("Edit contact") {
+            contact.name.set(data["name"])
+            contact.phone.set(data["phone"])
+            contact.email.set(data["email"])
+            contact.notes.set(data["notes"])
+          }
+        }
+        deleteClick(e as PressSample(of Button)) {
+          var contact = rolodex.selection.value
+          if (contact != null && Dialog.confirm("Delete %(contact.name.value)?")) rolodex.remove(contact)
+        }
+        printContactClick(e as MenuClickEvent) {
+          var contact = rolodex.selection.value
+          if (contact != null) Contacts.printDirectory([contact.data])
+        }
+        printDirectoryClick(e as MenuClickEvent) {
+          Contacts.printDirectory(rolodex.items.value.map {|c as Contact| c.data }.toList)
+        }
+        fileOpenClick(e as MenuClickEvent) {
+          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Import Contacts"})
+          if (path != null) import_(path)
+        }
+        import_(path as String) {
+          var records = Contacts.read(path)
+          rolodex.transact("Import contacts") {
+            rolodex.clear()
+            for (data in records) rolodex.add(Contact.from(data))
+          }
+          remember_(path)
+        }
+        fileSaveClick(e as MenuClickEvent) {
+          var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Contacts.json", "title": "Export Contacts"})
+          if (path == null) return
+          Contacts.write(path, rolodex.items.value.map {|c as Contact| c.data }.toList)
+          remember_(path)
+        }
+        remember_(path as String) {
+          _path = path
+          for (item in fileRecent.items()) {
+            if (item.tag == path) fileRecent.remove(item)
+          }
+          fileRecent.add(Menu.new(path).tag(path).onClick {|e as MenuClickEvent| import_(path) }, 0)
+          fileRecent.enabled = true
+        }
+        fileExitClick(e as MenuClickEvent) { this.close() }
+        viewWordCountClick(e as MenuClickEvent) {
+          viewWordCount.checked = !viewWordCount.checked
+          statusBar.visible = viewWordCount.checked
+        }
+        formMouseUp(e as MouseSample) {
+          if (e.button == "right") this.popupMenu(edit)
+        }
+        convert(e as MenuClickEvent) {
+          var contact = rolodex.selection.value
+          if (contact == null) return
+          var from = e.source.tag == "upper" ? 97 : 65
+          var to = from + 25
+          var by = e.source.tag == "upper" ? -32 : 32
+          contact.notes.set(contact.notes.value.codePoints.map {|c as Num| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join())
+        }
+      }
+  - id: f_card
+    form:
+      name: Card
+      text: Contact
+      width: 330
+      height: 300
+      resizable: false
+      minimizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: card_c_nl
+        type: Text
+        name: nameLabel
+        x: 10
+        y: 14
+        width: 70
+        height: 26
+        tabIndex: 0
+        props:
+          text: "&Name:"
+      - id: card_c_name
+        type: Input
+        name: nameText
+        x: 90
+        y: 10
+        width: 230
+        height: 30
+        tabIndex: 1
+        props: {}
+      - id: card_c_pl
+        type: Text
+        name: phoneLabel
+        x: 10
+        y: 54
+        width: 70
+        height: 26
+        tabIndex: 2
+        props:
+          text: "&Phone:"
+      - id: card_c_phone
+        type: Input
+        name: phoneText
+        x: 90
+        y: 50
+        width: 230
+        height: 30
+        tabIndex: 3
+        props: {}
+      - id: card_c_el
+        type: Text
+        name: emailLabel
+        x: 10
+        y: 94
+        width: 70
+        height: 26
+        tabIndex: 4
+        props:
+          text: "E&mail:"
+      - id: card_c_email
+        type: Input
+        name: emailText
+        x: 90
+        y: 90
+        width: 230
+        height: 30
+        tabIndex: 5
+        props: {}
+      - id: card_c_ok
+        type: Button
+        name: okButton
+        x: 120
+        y: 255
+        width: 95
+        height: 30
+        tabIndex: 6
+        handlers:
+          Click: okButtonClick
+        props:
+          text: OK
+          default: true
+      - id: card_c_cancel
+        type: Button
+        name: cancelButton
+        x: 225
+        y: 255
+        width: 95
+        height: 30
+        tabIndex: 7
+        handlers:
+          Click: cancelButtonClick
+        props:
+          text: Cancel
+          cancel: true
+      - id: c_notesText
+        type: TextArea
+        name: notesText
+        x: 90
+        y: 126
+        width: 230
+        height: 90
+        tabIndex: 8
+        props:
+          placeholder: Notes
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "system/dialog" for Dialog
+      import "gui/toolkit" for PressSample, Button
+
+      class Card is Form {
+        // showDialog(arg) hands the card what to show; close(result) hands the
+        // edited contact back (close() alone is Cancel: null).
+        formLoad(e as FormLoadEvent) {
+          var arg = e.arg
+          this.title = arg["title"]
+          nameText.value = arg["contact"]["name"]
+          phoneText.value = arg["contact"]["phone"]
+          emailText.value = arg["contact"]["email"]
+          notesText.value = arg["contact"]["notes"]
+        }
+
+        okButtonClick(e as PressSample(of Button)) {
+          if (nameText.value.trim() == "") {
+            Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
+            nameText.focus()
+            return
+          }
+          if (emailText.value.trim() != "" && !emailText.value.contains("@")) {
+            Dialog.show("An email needs an @.", {"title": "Address Book", "icon": "warning"})
+            emailText.focus()
+            return
+          }
+          close({
+            "name": nameText.value.trim(),
+            "phone": phoneText.value.trim(),
+            "email": emailText.value.trim(),
+            "notes": notesText.value
+          })
+        }
+
+        cancelButtonClick(e as PressSample(of Button)) { close() }
+      }
+modules: []
+records:
+  - id: r_contact
+    name: Contact
+    fields:
+      - name: name
+        type: String
+      - name: phone
+        type: String
+        default: "\"\""
+      - name: email
+        type: String
+        default: "\"\""
+      - name: notes
+        type: String
+        default: "\"\""
+    rules:
+      - when: "name.value.trim() != \"\""
+        message: A contact needs a name.
+      - when: "email.value == \"\" || email.value.contains(\"@\")"
+        message: An email needs an @.

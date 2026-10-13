@@ -2,8 +2,10 @@ import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { richTextStep } from "./rich-text-words.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
+import type { WrapBand } from "./float-wrap.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
@@ -23,6 +25,9 @@ export interface RichParagraphPlan {
   readonly ranges: readonly ParagraphRangeState[];
   readonly whitespace: "normal" | "pre-wrap";
   readonly hardBreaks?: readonly number[];
+  /** Source offsets of floated boxes' anchors, which white space collapses
+   * across (rich-text-whitespace.ts). */
+  readonly outOfFlow?: readonly number[];
   readonly gapBefore: number;
   readonly gapAfter?: number;
   /** Empty authored block boxes can have zero flow height while retaining a
@@ -30,6 +35,94 @@ export interface RichParagraphPlan {
   readonly collapseEmpty?: boolean;
   readonly insetLeft: number;
   readonly insetRight: number;
+  /** The paragraph's box width, when it is not the document's less the
+   * insets: a table cell past the editor's right edge (a table whose columns'
+   * min-content widths do not fit overflows, as in the browser). */
+  readonly boxWidth?: number;
+  /** Inline highlights, painted behind their runs' glyphs only (the font's
+   * ascent to descent, as the browser paints an inline box's background). */
+  readonly backgrounds?: readonly RichParagraphBackground[];
+}
+export interface RichParagraphBackground {
+  readonly start: number;
+  readonly end: number;
+  readonly color: InputColor;
+}
+
+/** Box paint a document layout adds around its paragraphs: block
+ * backgrounds and borders behind the text, list markers in front of it. */
+export type RichBoxPaint =
+  | {
+      readonly kind: "rect";
+      readonly layer: "background" | "foreground";
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+      readonly color: InputColor;
+    }
+  | {
+      readonly kind: "oval";
+      readonly layer: "foreground";
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+      readonly color: InputColor;
+      /** A stroke width draws a ring centred on the rect's edge. */
+      readonly stroke?: number;
+    }
+  | {
+      readonly kind: "text";
+      readonly layer: "foreground";
+      readonly paragraph: SkiaRichParagraph;
+      readonly left: number;
+      readonly top: number;
+    }
+  | {
+      /** Embedded art: an SVG document drawn into its box. The document
+       * belongs to the editor's art cache, not to this layout. */
+      readonly kind: "art";
+      readonly layer: "foreground";
+      readonly document: SkiaSvgDocument;
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    };
+
+/** An embedded object as laid out: its tree path and its art's box. */
+export interface RichObjectBox {
+  readonly path: readonly number[];
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One shaped paragraph as a layout sees it before placing it. */
+export interface RichShapedParagraph {
+  readonly paragraph: SkiaRichParagraph;
+  readonly plan: RichParagraphPlan;
+}
+
+/** Where a layout put the shaped paragraphs (in plan order), the document's
+ * height, and the box paint it adds. Text paints pass to the document, which
+ * disposes them with itself. */
+export interface RichArrangement {
+  readonly tops: readonly number[];
+  /** Per paragraph: false for an empty block with no line box (it keeps a
+   * structural caret but takes no height). */
+  readonly lineBoxes: readonly boolean[];
+  readonly height: number;
+  readonly paints: readonly RichBoxPaint[];
+  /** Per paragraph, the box that reaches it (a table cell), or null. */
+  readonly areas?: readonly (AreaRect | null)[];
+  /** The embedded objects, in document order. */
+  readonly objects?: readonly RichObjectBox[];
+  /** How far right the arranged content reaches (a table wider than the
+   * document), for the scrollable width. */
+  readonly width?: number;
 }
 
 interface Block {
@@ -37,6 +130,17 @@ interface Block {
   readonly left: number;
   readonly top: number;
   readonly end: number;
+  readonly height: number;
+  /** The width it was laid out in (its column, for a table cell's). */
+  readonly width: number;
+  /** The box a pointer inside reaches this paragraph from (a table cell's
+   * row), when it is larger than the paragraph's own lines. */
+  readonly area: AreaRect | null;
+}
+interface AreaRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
   readonly height: number;
 }
 
@@ -81,6 +185,9 @@ export class SkiaRichDocument {
     private readonly blocks: readonly Block[],
     private readonly source?: RichDocumentSource,
     readonly missingFamilies: readonly string[] = Object.freeze([]),
+    private readonly paints: readonly RichBoxPaint[] = Object.freeze([]),
+    /** The embedded objects' art boxes, in document order. */
+    readonly objects: readonly RichObjectBox[] = Object.freeze([]),
   ) {}
 
   /** Compile an admitted styled tree before allocating shapes. Block placement
@@ -143,6 +250,13 @@ export class SkiaRichDocument {
     signal: AbortSignal,
     source?: RichDocumentSource,
     missingFamilies: readonly string[] = [],
+    arrange?: (
+      shaped: readonly RichShapedParagraph[],
+      signal: AbortSignal,
+      /** Shape a paragraph again wrapped beside floats (its old shape is
+       * released); `shaped` then holds the new one. */
+      reshape: (index: number, bands: readonly WrapBand[]) => Promise<SkiaRichParagraph>,
+    ) => Promise<RichArrangement>,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
@@ -162,6 +276,8 @@ export class SkiaRichDocument {
     )
       throw new Error("Rich layout plans do not match the document source");
     const capturedMissing = Object.freeze([...missingFamilies]);
+    const boxWidth = (plan: RichParagraphPlan) =>
+      plan.boxWidth ?? Math.max(0, width - plan.insetLeft - plan.insetRight);
     const captured = plans.map((plan) => ({
       ...plan,
       style: {
@@ -169,6 +285,7 @@ export class SkiaRichDocument {
         fontFamilies: plan.style.fontFamilies && [...plan.style.fontFamilies],
       },
       hardBreaks: [...(plan.hardBreaks ?? [])],
+      outOfFlow: [...(plan.outOfFlow ?? [])],
       ranges: plan.ranges.map((range) => ({
         ...range,
         format: {
@@ -183,39 +300,142 @@ export class SkiaRichDocument {
     }));
     for (const plan of captured) {
       if (
-        [plan.gapBefore, plan.gapAfter ?? 0, plan.insetLeft, plan.insetRight].some(
-          (value) => !Number.isFinite(value) || value < 0,
-        )
+        [
+          plan.gapBefore,
+          plan.gapAfter ?? 0,
+          plan.insetLeft,
+          plan.insetRight,
+          plan.boxWidth ?? 0,
+        ].some((value) => !Number.isFinite(value) || value < 0)
       )
         throw new RangeError("Invalid rich paragraph placement");
     }
-    const blocks: Block[] = [];
-    let top = 0;
-    let contentWidth = width;
+    const shaped: RichShapedParagraph[] = [];
+    let paints: readonly RichBoxPaint[] = [];
     try {
       for (const plan of captured) {
         const paragraph = await SkiaRichParagraph.prepare(
           text,
           plan.source,
           plan.style,
-          Math.max(0, width - plan.insetLeft - plan.insetRight),
+          boxWidth(plan),
           plan.color,
           plan.ranges,
           paint,
           signal,
           plan.whitespace,
           plan.hardBreaks,
+          plan.backgrounds,
+          [],
+          plan.outOfFlow,
         );
-        top += plan.gapBefore;
-        const height = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
-        blocks.push({ paragraph, left: plan.insetLeft, top, end: plan.source.length, height });
-        top += height + (plan.gapAfter ?? 0);
-        contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
+        shaped.push({ paragraph, plan });
       }
       if (signal.aborted) throw signal.reason;
-      return new SkiaRichDocument(contentWidth, top, blocks, source, capturedMissing);
+      let tops: number[];
+      let heights: number[];
+      let height: number;
+      let areas: readonly (AreaRect | null)[] = [];
+      let objects: readonly RichObjectBox[] = [];
+      let arranged = 0;
+      if (arrange) {
+        const reshape = async (index: number, bands: readonly WrapBand[]) => {
+          const { plan, paragraph: old } = shaped[index];
+          const paragraph = await SkiaRichParagraph.prepare(
+            text,
+            plan.source,
+            plan.style,
+            boxWidth(plan),
+            plan.color,
+            plan.ranges,
+            paint,
+            signal,
+            plan.whitespace,
+            plan.hardBreaks,
+            plan.backgrounds,
+            bands,
+            plan.outOfFlow,
+          );
+          shaped[index] = { paragraph, plan };
+          old.dispose();
+          return paragraph;
+        };
+        const arrangement = await arrange(shaped, signal, reshape);
+        paints = arrangement.paints;
+        if (signal.aborted) throw signal.reason;
+        if (
+          arrangement.tops.length !== shaped.length ||
+          arrangement.lineBoxes.length !== shaped.length ||
+          ![...arrangement.tops, arrangement.height].every(Number.isFinite)
+        )
+          throw new RangeError("Invalid rich document arrangement");
+        tops = [...arrangement.tops];
+        areas = arrangement.areas ?? [];
+        objects = arrangement.objects ?? [];
+        arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
+        heights = shaped.map(({ paragraph }, index) =>
+          arrangement.lineBoxes[index] ? paragraph.height : 0,
+        );
+        height = arrangement.height;
+      } else {
+        tops = [];
+        heights = [];
+        let top = 0;
+        for (const { paragraph, plan } of shaped) {
+          top += plan.gapBefore;
+          const value = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
+          tops.push(top);
+          heights.push(value);
+          top += value + (plan.gapAfter ?? 0);
+        }
+        height = top;
+      }
+      let contentWidth = Math.max(width, arranged);
+      const blocks = shaped.map(({ paragraph, plan }, index) => {
+        contentWidth = Math.max(
+          contentWidth,
+          plan.insetLeft + Math.max(paragraph.width, boxWidth(plan)) + plan.insetRight,
+        );
+        return {
+          paragraph,
+          left: plan.insetLeft,
+          top: tops[index],
+          end: plan.source.length,
+          height: heights[index],
+          width: boxWidth(plan),
+          area: areas[index] ?? null,
+        };
+      });
+      return new SkiaRichDocument(
+        contentWidth,
+        height,
+        blocks,
+        source,
+        capturedMissing,
+        Object.freeze([...paints]),
+        Object.freeze([...objects]),
+      );
     } catch (error) {
-      release(blocks, [error]);
+      const errors: unknown[] = [error];
+      for (const item of paints)
+        if (item.kind === "text")
+          try {
+            item.paragraph.dispose();
+          } catch (failure) {
+            errors.push(failure);
+          }
+      release(
+        shaped.map(({ paragraph }) => ({
+          paragraph,
+          left: 0,
+          top: 0,
+          end: 0,
+          height: 0,
+          width: 0,
+          area: null,
+        })),
+        errors,
+      );
       throw error;
     }
   }
@@ -238,21 +458,70 @@ export class SkiaRichDocument {
     return placedRect(box, block);
   }
 
+  /** The paragraph a pointer reaches: one whose box (a table cell) holds the
+   * point, else the nearest with a line box — beside it before above or
+   * below it, so a point in a column reaches that column's paragraph. */
+  #blockAt(x: number, y: number): number {
+    const distance = (start: number, size: number, at: number) =>
+      at < start ? start - at : at > start + size ? at - (start + size) : 0;
+    let best = -1;
+    let score = [Infinity, Infinity, Infinity];
+    this.blocks.forEach((block, index) => {
+      if (block.height === 0) return;
+      const area = block.area;
+      const inside =
+        !!area &&
+        distance(area.left, area.width, x) === 0 &&
+        distance(area.top, area.height, y) === 0;
+      const dx = distance(block.left, block.width, x);
+      const dy = distance(block.top, block.height, y);
+      const next = [inside ? 0 : dx > 0 ? 2 : 1, dy, dx];
+      const order = next.findIndex((value, at) => value !== score[at]);
+      if (order < 0 || next[order] > score[order]) return;
+      best = index;
+      score = next;
+    });
+    return best < 0 ? 0 : best;
+  }
+
+  /** The paragraph a vertical move leaves a line for: the nearest one wholly
+   * below (or above) it, and among those beside each other (a table row's
+   * cells) the one under the desired x. */
+  #blockBeyond(from: number, line: Rect, direction: -1 | 1, x: number): number | null {
+    const candidates = this.blocks
+      .map((block, index) => ({ block, index }))
+      .filter(
+        ({ block, index }) =>
+          index !== from &&
+          block.height > 0 &&
+          (direction > 0
+            ? block.top >= line.bottom - 0.5
+            : block.top + block.height <= line.top + 0.5),
+      );
+    if (!candidates.length) return null;
+    const gap = ({ block }: (typeof candidates)[number]) =>
+      direction > 0 ? block.top - line.bottom : line.top - (block.top + block.height);
+    const nearest = candidates.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+    const row = candidates.filter(({ block }) =>
+      direction > 0
+        ? block.top < nearest.block.top + nearest.block.height
+        : block.top + block.height > nearest.block.top,
+    );
+    const dx = ({ block }: (typeof candidates)[number]) =>
+      x < block.left
+        ? block.left - x
+        : x > block.left + block.width
+          ? x - block.left - block.width
+          : 0;
+    return row.reduce((a, b) => (dx(b) < dx(a) || (dx(b) === dx(a) && gap(b) < gap(a)) ? b : a))
+      .index;
+  }
+
   hit(x: number, y: number, affinity: -1 | 1 = 1): RichParagraphPosition {
     this.#check();
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new RangeError("Invalid rich pointer position");
-    let low = 0,
-      high = this.blocks.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (this.blocks[middle].top <= y) low = middle + 1;
-      else high = middle;
-    }
-    let index = Math.max(0, low - 1);
-    const current = this.blocks[index],
-      next = this.blocks[index + 1];
-    if (next && y > (current.top + current.height + next.top) / 2) index++;
+    const index = this.#blockAt(x, y);
     const block = this.blocks[index];
     return { block: index, offset: block.paragraph.hit(x - block.left, y - block.top, affinity) };
   }
@@ -310,11 +579,9 @@ export class SkiaRichDocument {
     let block = this.blocks[index];
     let line = block.paragraph.line(position.offset, affinity) + direction;
     if (line < 0 || line >= block.paragraph.lineCount) {
-      do {
-        index += direction;
-      } while (this.blocks[index]?.height === 0);
-      if (index < 0 || index >= this.blocks.length)
-        return { point: source.point(position, affinity), x, affinity };
+      const next = this.#blockBeyond(index, this.caret(position, affinity), direction, x);
+      if (next === null) return { point: source.point(position, affinity), x, affinity };
+      index = next;
       block = this.blocks[index];
       line = direction > 0 ? 0 : block.paragraph.lineCount - 1;
     }
@@ -326,6 +593,51 @@ export class SkiaRichDocument {
     };
   }
 
+  /** The logical step (-1 back, 1 forward) the Left or Right key takes from a
+   * point. As in Chromium, the paragraph's base direction decides: Left moves
+   * forward in a right-to-left paragraph, including through runs of the other
+   * direction, which keep logical order. */
+  #logical(position: RichParagraphPosition, physical: "left" | "right"): -1 | 1 {
+    const rtl = this.#block(position).paragraph.direction === "rtl";
+    return (physical === "right") !== rtl ? 1 : -1;
+  }
+
+  /** Move by one grapheme or word in the paragraph's displayed text (collapsed
+   * white space is one step, as in the browser), or across to the next
+   * paragraph with a line box: a step off an edge lands on the neighbour's
+   * near edge, skipping collapsed empty blocks. Left and Right are resolved by
+   * the paragraph's direction. */
+  treeHorizontal(
+    point: RichTextTreePoint,
+    physical: "left" | "right",
+    granularity: "character" | "word",
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
+    const source = this.#treeSource();
+    const position = source.position(point, affinity);
+    const block = this.#block(position);
+    const direction = this.#logical(position, physical);
+    const offsets = block.paragraph.offsets;
+    const next = richTextStep(
+      offsets.text,
+      offsets.toDisplay(position.offset, affinity),
+      direction,
+      granularity,
+    );
+    if (next !== null) {
+      const offset = offsets.toSource(next, direction);
+      return { point: source.point({ block: position.block, offset }, 1), affinity: 1 };
+    }
+    let index = position.block;
+    do {
+      index += direction;
+    } while (this.blocks[index]?.height === 0);
+    if (index < 0 || index >= this.blocks.length)
+      return { point: source.point(position, affinity), affinity };
+    const offset = direction > 0 ? 0 : this.blocks[index].end;
+    return { point: source.point({ block: index, offset }, direction), affinity: 1 };
+  }
+
   treeRanges({ anchor, focus }: RichTextTreeSelection): readonly Rect[] {
     const source = this.#treeSource();
     const order = source.compare(anchor, focus);
@@ -335,6 +647,17 @@ export class SkiaRichDocument {
     // A range entirely between paragraph subtrees contains no painted content.
     if (from.block > to.block || (from.block === to.block && from.offset > to.offset)) return [];
     return this.ranges(from, to);
+  }
+
+  /** The line edge the Left or Right key reaches with the line modifier: the
+   * paragraph's direction decides which logical end that is. */
+  treeLineEdge(
+    point: RichTextTreePoint,
+    physical: "left" | "right",
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
+    const position = this.#treeSource().position(point, affinity);
+    return this.treeBoundary(point, "line", this.#logical(position, physical), affinity);
   }
 
   /** Visual line edges use shaping; paragraph/document edges retain structural
@@ -351,9 +674,15 @@ export class SkiaRichDocument {
       throw new RangeError("Invalid rich boundary navigation");
     if (kind === "line") {
       const paragraph = this.#block(position).paragraph;
+      // The logical start is the left edge of a left-to-right line and the
+      // right edge of a right-to-left one (aligned anywhere in its box).
+      const left = direction < 0 !== (paragraph.direction === "rtl");
       const hit = paragraph.hitLine(
         paragraph.line(position.offset, affinity),
-        direction < 0 ? -1 : paragraph.width + 1,
+        left ? -1e9 : 1e9,
+        // Inside the line's shown text: after hidden leading white space at
+        // its start, before hidden trailing white space at its end.
+        direction < 0 ? 1 : -1,
       );
       return {
         point: source.point({ block: position.block, offset: hit.offset }, hit.affinity),
@@ -366,18 +695,112 @@ export class SkiaRichDocument {
     return { point: source.point({ block, offset }, direction), affinity: direction };
   }
 
-  draw(canvas: SkiaCanvas, x: number, y: number, viewport: { top: number; bottom: number }): void {
+  #drawPaints(
+    kit: SkiaApi,
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+    layer: "background" | "foreground",
+  ): void {
+    const paint = new kit.Paint();
+    try {
+      for (const item of this.paints) {
+        if (item.layer !== layer) continue;
+        if (item.kind === "text") {
+          if (item.top <= viewport.bottom && item.top + item.paragraph.height >= viewport.top)
+            item.paragraph.draw(canvas, x + item.left, y + item.top);
+          continue;
+        }
+        if (item.kind === "art") {
+          if (item.top <= viewport.bottom && item.top + item.height >= viewport.top)
+            item.document.render(canvas, x + item.left, y + item.top, item.width, item.height);
+          continue;
+        }
+        if (item.top > viewport.bottom || item.top + item.height < viewport.top) continue;
+        paint.setColor(item.color);
+        const rect = kit.LTRBRect(
+          x + item.left,
+          y + item.top,
+          x + item.left + item.width,
+          y + item.top + item.height,
+        );
+        if (item.kind === "rect") {
+          paint.setStyle(kit.PaintStyle.Fill);
+          canvas.drawRect(rect, paint);
+        } else {
+          paint.setAntiAlias(true);
+          if (item.stroke) {
+            paint.setStyle(kit.PaintStyle.Stroke);
+            paint.setStrokeWidth(item.stroke);
+          } else paint.setStyle(kit.PaintStyle.Fill);
+          canvas.drawOval(rect, paint);
+          paint.setAntiAlias(false);
+        }
+      }
+    } finally {
+      paint.delete();
+    }
+  }
+
+  /** Everything behind the selection: block backgrounds and borders, and the
+   * inline highlights behind runs. */
+  drawBackground(
+    kit: SkiaApi,
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+  ): void {
     this.#check();
+    this.#drawPaints(kit, canvas, x, y, viewport, "background");
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
     for (const block of this.blocks) {
-      if (block.top > viewport.bottom) break;
-      if (block.height > 0 && block.top + block.height >= viewport.top)
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
+        block.paragraph.drawBackground(kit, canvas, x + block.left, y + block.top);
+    }
+  }
+
+  draw(
+    canvas: SkiaCanvas,
+    x: number,
+    y: number,
+    viewport: { top: number; bottom: number },
+    kit?: SkiaApi,
+  ): void {
+    this.#check();
+    // Blocks are in document order, not vertical order (a table's cells), so
+    // every one is checked.
+    for (const block of this.blocks) {
+      if (
+        block.height > 0 &&
+        block.top <= viewport.bottom &&
+        block.top + block.height >= viewport.top
+      )
         block.paragraph.draw(canvas, x + block.left, y + block.top);
+    }
+    if (this.paints.length) {
+      if (!kit) throw new Error("Rich document box paint requires the Skia API");
+      this.#drawPaints(kit, canvas, x, y, viewport, "foreground");
     }
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    release(this.blocks);
+    const errors: unknown[] = [];
+    for (const item of this.paints)
+      if (item.kind === "text")
+        try {
+          item.paragraph.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+    release(this.blocks, errors);
   }
 }

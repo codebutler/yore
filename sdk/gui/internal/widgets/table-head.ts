@@ -1,17 +1,33 @@
-// Retained TableHead widget (#950).
+// Retained TableHead widget (#950). A part of a Table, made only by the table
+// and its parts (toolkit consolidation PR 5), so it is not a Toolbox control.
 
 import { Widget } from "./widget.ts";
+import { makeTableRow, type TableRow } from "./table-row.ts";
+
+let make: () => TableHead;
+
+/** Makes a TableHead. Toolkit plumbing. */
+export function makeTableHead(): TableHead {
+  return make();
+}
 
 /**
- * The header rows of a table.
- *
- * @wren-control icon=arrow-bar-up size=240x24 min=40x16 event=Click
- * @wren-category Tables
- * @wren-container
+ * The header rows of a table: made by its table (`Table.head()`).
  */
 export class TableHead extends Widget {
+  static {
+    make = () => new TableHead();
+  }
+
   /** Makes an empty header. */
-  constructor() {
+  private constructor() {
     super("table-head");
+  }
+
+  /** Adds a row at the end and gives it back. */
+  row(): TableRow {
+    const row = makeTableRow();
+    this.child(row);
+    return row;
   }
 }

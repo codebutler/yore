@@ -20,6 +20,7 @@ record PlayOptions {
 
 record SongOptions {
   loop as Bool or Null
+  fromSeconds as Num or Null
 }
 
 record ToneFilter {

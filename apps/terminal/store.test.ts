@@ -3,7 +3,7 @@ import { signal } from "../../sdk/std/signal.ts";
 import { createTerminalStore, type TerminalTab } from "./store.ts";
 
 function tab(n: number, id: string): TerminalTab {
-  return { id, n, shell: "ash", rendererKind: "ghostty", title: signal(String(n)) };
+  return { id, n, shell: "ash", title: signal(String(n)), icon: "terminal", tooltip: "Yore Shell" };
 }
 
 test("tab ids are unique across windows (tabs move between them)", () => {

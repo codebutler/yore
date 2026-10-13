@@ -82,7 +82,7 @@ judgment is spent only where a shared abstraction has to be *named*.
 
 Twelve files (~3,300 lines: crosshair, matrix, mandelbrot wallpapers; glider's
 sim; chopper's input+lobby; butler's MS-Agent engine; buzz's Wren console and
-runtime; omnia's reader host; egg's alerts; help's frame links), two commits,
+runtime; omnia's reader host; help's frame links), two commits,
 zero builder agents. The strict drivers unit then surfaced its usual
 nullability sweep — `| null` unions, `getContext` guards — which is bounded,
 boring work, done inline. All four gates green; every converted surface

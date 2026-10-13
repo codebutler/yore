@@ -11,7 +11,7 @@ export interface RichParagraphPosition {
 
 // Container offsets are child boundaries, not character offsets. In particular,
 // a boundary before a block sorts before every position inside that block.
-function compare(a: RichTextTreePoint, b: RichTextTreePoint): number {
+export function compareRichTreePoints(a: RichTextTreePoint, b: RichTextTreePoint): number {
   let common = 0;
   while (common < a.path.length && common < b.path.length && a.path[common] === b.path[common])
     common++;
@@ -65,7 +65,7 @@ export class RichDocumentSource {
   compare(a: RichTextTreePoint, b: RichTextTreePoint): number {
     this.#check(a);
     this.#check(b);
-    return compare(a, b);
+    return compareRichTreePoints(a, b);
   }
 
   /** A boundary already inside a paragraph stays there. Between block subtrees,
@@ -77,11 +77,11 @@ export class RichDocumentSource {
       high = this.#bounds.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (compare(this.#bounds[middle].start, point) <= 0) low = middle + 1;
+      if (compareRichTreePoints(this.#bounds[middle].start, point) <= 0) low = middle + 1;
       else high = middle;
     }
     const before = low - 1;
-    if (before >= 0 && compare(point, this.#bounds[before].end) <= 0)
+    if (before >= 0 && compareRichTreePoints(point, this.#bounds[before].end) <= 0)
       return { block: before, offset: this.paragraphs[before].source.offset(point) };
     if (affinity > 0 && low < this.paragraphs.length) return { block: low, offset: 0 };
     if (before < 0) return { block: 0, offset: 0 };

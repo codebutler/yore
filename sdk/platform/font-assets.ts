@@ -24,20 +24,42 @@ export const CORE_FONT_FACES = {
     path: "fonts/NotoSansSymbols-Regular.ttf",
     probe: "←→",
   },
+  symbols2: {
+    id: "core-noto-symbols-2",
+    family: "Noto Sans Symbols 2",
+    path: "fonts/NotoSansSymbols2-Regular.ttf",
+    probe: "⌘⌥",
+  },
 } as const;
 
+/** The face a Skia host draws a character no face in a stack covers with:
+ * its `.notdef` is a visible box (tofu), where VT323's is blank. */
+export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
+
 // Krypton also covers geometric symbols (including the shell submenu arrow U+25B8)
-// absent from VT323 and Noto Sans Symbols. Keep it last so existing glyphs retain their face.
+// absent from VT323 and Noto Sans Symbols. Noto Sans Symbols 2 carries the Mac
+// shortcut glyphs (⌘ ⌥ ⌫ ⌦) no other face has; a Skia host has no OS font to
+// fall back on for them. Each comes after the faces before it so existing
+// glyphs retain their face.
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
 export const CORE_FONT_ASSETS = {
-  ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols, CORE_FONT_FACES.krypton],
+  ui: [
+    CORE_FONT_FACES.vt323,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
   mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
+  // One monospace face, as in the DOM renderer: "code" is the programming-text
+  // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
+  code: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   display: [
     CORE_FONT_FACES.bitcount,
     CORE_FONT_FACES.vt323,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
   ],
 } as const;
 
@@ -60,6 +82,23 @@ export function requireNativeFontRoles<Family extends string>(
   for (const family of families) {
     if (!fonts.stacks[family]) throw new Error(`Font ${family} is unavailable in this host`);
   }
+}
+
+/** The core faces and role stacks as a Skia host registers them. `read`
+ * fetches one face's bytes by its repository-relative path — a file read on
+ * native, a same-origin fetch in the browser. */
+export async function loadCoreFontAssets(
+  read: (path: string) => Promise<ArrayBuffer>,
+): Promise<NativeFontAssets> {
+  const faces = Object.fromEntries(
+    await Promise.all(
+      Object.values(CORE_FONT_FACES).map(async (face) => [face.id, await read(face.path)] as const),
+    ),
+  );
+  const stacks = Object.fromEntries(
+    Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map((face) => face.id)]),
+  );
+  return { faces, stacks };
 }
 
 export function coreFontStackNames(role: CoreFontRole): string {

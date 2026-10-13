@@ -27,17 +27,18 @@ import {
   Select,
   StatusBar,
   Spacer,
-  StatusToggle,
-  SplitView,
+  DockLayout,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   Toolbar,
-  TabbedPane,
   WebView,
   Tree,
   Badge,
   Notice,
   Table,
-  TableRow,
-  TableCell,
   Button,
   EmptyState,
   CodeEditor,
@@ -48,7 +49,8 @@ import {
   Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
@@ -84,9 +86,26 @@ import {
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
-// Pre-widget key: the split now persists tree visibility itself and reads
-// this once to carry an existing preference over.
-const TREE_SHOWN_KEY = "yore.spin.treeShown";
+const PREVIEW_TAB = "spin:preview";
+const SPIN_DOCK_LAYOUT = closePanel(
+  closePanel(
+    closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [
+            dockTabs(["pages"]),
+            dockSplit("y", [dockCenter(), dockTabs(["console", "request", "store"])], [1, 170]),
+          ],
+          [180, 1],
+        ),
+      ),
+      "console",
+    ),
+    "request",
+  ),
+  "store",
+);
 
 export interface SpinView {
   onShown(): Promise<void>;
@@ -97,7 +116,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // Spin edits the site in THIS window — every prompt/confirm is a sheet.
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
+  let layoutReady = false;
+  const openPages = signal<string[]>([]);
+  const activeTab = signal<string | null>(null);
+  const editors = new Map<string, CodeEditor>();
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingSavePath: string | null = null;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   // The "preview store" — an in-memory shadow of the real IDB that backs
@@ -113,10 +137,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   let selectedFolder: string | null = null;
   let treeSel: string | null = null; // mirrors yore-tree's selection for keyboard ops
 
-  const previewingSig = signal(false);
-  const treeShown = signal(true);
   const statusText = signal("");
-  const devView = signal("preview");
   const consoleEntries = signal<ConsoleEntry[]>([]);
   const storeTick = signal(0);
 
@@ -128,20 +149,20 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // to hand-roll here anymore. No local CSS for it either: CodeMirror's own
   // EditorView.theme (`&: { height: "100%" }` in the renderer vendor adapter) already
   // sizes .cm-editor to fill it.
-  const editor = new CodeEditor()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .clip()
-    .onChange(() => {
-      scheduleSave();
-      schedulePreview();
-    });
-
-  // The SplitView's ratio mode gives pane A (this wrap) the sheet-backed
-  // resting `flex: 1 1 0` itself (its `yore-split-ratio-a` class) — no local
-  // micro-sheet needed here anymore.
-  const areaWrap = new Box().flexRow().items("stretch").minW(0).child(editor);
+  function makeEditor(path: string): CodeEditor {
+    return new CodeEditor()
+      .grow()
+      .minW(0)
+      .minH(0)
+      .clip()
+      .language(isHtmlPath(path) ? "html" : "markdown")
+      .lineNumbers(isHtmlPath(path))
+      .onChange(() => {
+        scheduleSave(path);
+        if (currentPath === path) schedulePreview();
+      });
+  }
+  const activeEditor = () => (currentPath ? editors.get(currentPath) : undefined);
 
   // ── Preview pane (tabs + views) ─────────────────────────────────────
   const errorCount = computed(() => consoleEntries.get().filter((e) => e.kind === "error").length);
@@ -154,7 +175,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .sandbox("allow-same-origin allow-forms")
     .ariaLabel("Preview")
     .grow()
-    .wFull()
+    .fill()
     .minH(0)
     .noBorder()
     .background(bgWindow())
@@ -229,41 +250,36 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
     const table = new Table().wFull().borderCollapse();
     for (const k of keys) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
-      const tr = new TableRow()
-        .child(td().weight(600).nowrap().foreground(accent(1)).text(k))
+      const tr = table.body().row();
+      const td = () => tr.cell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
+      td().weight(600).nowrap().foreground(accent(1)).text(k);
+      td()
+        .wFull()
+        .preWrap()
+        .wordBreak("break-word")
+        .cursor("text")
+        .hover(new Style().background(accent(0.08)))
+        .text(String(snap[k]))
+        .tooltip("Click to edit")
+        .onClick(async () => {
+          const next = await promptDialog(`Value for "${k}"`, {
+            parent: cx.window,
+            defaultValue: String(snap[k]),
+          });
+          if (next == null) return;
+          previewStore.set(k, coerceValue(next));
+          schedulePreview();
+        });
+      td()
+        .align("right")
         .child(
-          td()
-            .wFull()
-            .preWrap()
-            .wordBreak("break-word")
-            .cursor("text")
-            .hover(new Style().background(accent(0.08)))
-            .text(String(snap[k]))
-            .tooltip("Click to edit")
-            .onClick(async () => {
-              const next = await promptDialog(`Value for "${k}"`, {
-                parent: cx.window,
-                defaultValue: String(snap[k]),
-              });
-              if (next == null) return;
-              previewStore.set(k, coerceValue(next));
-              schedulePreview();
-            }),
-        )
-        .child(
-          td()
-            .align("right")
-            .child(
-              storeBtn("", "close", () => {
-                previewStore.delete(k);
-                schedulePreview();
-              })
-                .padY(1)
-                .padX(4),
-            ),
+          storeBtn("", "close", () => {
+            previewStore.delete(k);
+            schedulePreview();
+          })
+            .padY(1)
+            .padX(4),
         );
-      table.child(tr);
     }
     box.child(table);
     return box;
@@ -359,39 +375,37 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     }),
   );
 
-  // One dev view shows, the rest hide (TabbedPane.pane wires the
-  // bindVisible). The iframe ("preview") keeps its content across switches;
-  // the Store view rebuilds each time it's shown. Bumping storeTick from a
-  // plain onChange callback (not a `devView`-observing effect) matters:
-  // firing the bump reactively re-entered Solid's update batch mid-flush
-  // (the store tab's rebuild touches other signals) and blew the call stack.
-  // The activation callback runs outside that batch, exactly like the classic
-  // `showDevView` it replaces.
-  const devtabs = new TabbedPane(
-    [
-      { value: "preview", label: "Preview" },
-      { value: "store", label: "Store" },
-      { value: "request", label: "Request" },
-      { value: "console", label: "Console", trailing: consoleBadge },
-    ],
-    { variant: "subtle" },
-  )
-    .bindValue(devView)
-    .onChange((value) => devView.set(value))
-    .pane("preview", previewFrame)
-    .pane("store", storePane)
-    .pane("request", requestPane)
-    .pane("console", consolePane)
-    .onChange((value) => {
-      if (value === "store") storeTick.set(storeTick.get() + 1);
+  const documentTabs = computed<readonly DocumentLayoutTab[]>(() => [
+    ...openPages.get().map((path) => ({
+      id: path,
+      title: path.slice(path.lastIndexOf("/") + 1),
+      icon: "file-text",
+      closable: true,
+    })),
+    { id: PREVIEW_TAB, title: "Preview", icon: "eye", closable: false },
+  ]);
+  const documents = new DocumentLayout({ key: "spin", persistKey: "spin.documents" })
+    .grow()
+    .minW(0)
+    .minH(0)
+    .bindTabs(documentTabs)
+    .bindActiveTab(activeTab)
+    .pane((tab) =>
+      tab.id === PREVIEW_TAB
+        ? previewFrame
+        : (editors.get(tab.id) ?? new EmptyState("Page unavailable.")),
+    )
+    .onActivate((id) => {
+      if (id === PREVIEW_TAB) void doPreview();
+      else void selectPage(id);
+    })
+    .onClose((id) => {
+      if (id === PREVIEW_TAB) return;
+      void closePage(id);
     });
 
-  devtabs.strip.borderBottom(fg(0.15));
-  devtabs.panes.flexRow().items("stretch");
-  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs);
-
   // ── Pages tree ──────────────────────────────────────────────────────
-  const tree = new Tree().flexNone().w(168).minW(0).dnd();
+  const tree = new Tree().grow().minW(0).minH(0).dnd();
   tree.onSelect((id, kind) => {
     treeSel = id;
     if (kind === "leaf") {
@@ -453,54 +467,33 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
   // ── Statusbar ───────────────────────────────────────────────────────
-  const treeToggle = new StatusToggle({
-    icon: "sidebar",
-    tipOn: "Hide pages",
-    tipOff: "Show pages",
-  })
-    .bindPressed(treeShown)
-    .onToggle((on) => treeShown.set(on))
-    .mR(6);
-  const previewToggle = new StatusToggle({
-    icon: "eye",
-    offIcon: "eye-off",
-    tipOn: "Hide preview",
-    tipOff: "Show preview",
-  })
-    .bindPressed(previewingSig)
-    .onToggle((on) => previewingSig.set(on));
-  previewToggle.own(
-    effect(() => {
-      if (previewingSig.get()) void doPreview();
-    }),
-  );
+  const dock = new DockLayout({ persistKey: "spin.dock", defaultLayout: SPIN_DOCK_LAYOUT })
+    .panel({ id: "pages", title: "Pages", icon: "folder", minWidth: 140, content: tree })
+    .panel({ id: "store", title: "Store", minWidth: 180, content: storePane })
+    .panel({ id: "request", title: "Request", minWidth: 200, content: requestPane })
+    .panel({
+      id: "console",
+      title: "Console",
+      minWidth: 180,
+      content: consolePane,
+      headerTools: [consoleBadge],
+    })
+    .floating()
+    .center(documents)
+    .grow()
+    .minW(0)
+    .minH(0);
   const status = new StatusBar()
     .selectable()
     .tabularNums()
     .flexNone()
-    .child(treeToggle)
     .child(new Text().bindText(statusText))
     .child(new Spacer())
-    .child(previewToggle);
+    .child(dock.panelsButton());
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const edit = new SplitView(areaWrap, previewPane, {
-    mode: "ratio",
-    persistKey: "yore.spin.previewSplit",
-    min: 0.2,
-    max: 0.8,
-  }).bindShowB(previewingSig);
-
-  const main = new SplitView(tree, edit, {
-    persistKey: "spin.tree.w",
-    persistShown: true,
-    min: 120,
-    max: 360,
-  });
-  treeShown.set(main.storedShown("a", TREE_SHOWN_KEY) ?? treeShown.get());
-  main.bindShowA(treeShown);
   const root = cx.window;
-  root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
+  root.fill().minW(360).minH(240).child(toolbar).child(dock).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
@@ -510,7 +503,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     storeRefreshScheduled = true;
     queueMicrotask(() => {
       storeRefreshScheduled = false;
-      if (devView.get() === "store") storeTick.set(storeTick.get() + 1);
+      if (dock.isPanelVisible("store")) storeTick.set(storeTick.get() + 1);
     });
   });
 
@@ -544,8 +537,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (idx) await selectPage(idx.path);
       else {
         currentPath = null;
-        editor.setValue("");
-        editor.readOnly(true);
+        activeTab.set(PREVIEW_TAB);
       }
     }
     updateStatus();
@@ -562,20 +554,38 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function selectPage(path: string): Promise<void> {
+    if (currentPath && currentPath !== path) await doSave(currentPath);
+    let pageEditor = editors.get(path);
+    if (!pageEditor) {
+      const rec = await loadPageRecord(path);
+      if (!rec) return;
+      pageEditor = makeEditor(path);
+      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+      editors.set(path, pageEditor);
+      openPages.set([...openPages.get(), path]);
+    }
     currentPath = path;
+    activeTab.set(path);
     tree.value(path);
     treeSel = path;
-    const rec = await loadPageRecord(path);
-    editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
-    // HTML pages are code (with nested CSS, JS and <?wren ?>): line numbers.
-    // Markdown pages are prose and read better without a gutter.
-    editor.language(isHtmlPath(path) ? "html" : "markdown").lineNumbers(isHtmlPath(path));
-    editor.readOnly(false);
     // Page-specific simulator state doesn't apply to the new page — reset so
     // the preview starts as a plain GET of it.
     resetSimulator();
-    if (previewingSig.get()) void doPreview();
+    schedulePreview();
     updateStatus();
+  }
+
+  async function closePage(path: string): Promise<void> {
+    await doSave(path);
+    editors.get(path)?.dispose();
+    editors.delete(path);
+    openPages.set(openPages.get().filter((id) => id !== path));
+    if (currentPath === path) {
+      const next = openPages.get().at(-1);
+      currentPath = null;
+      if (next) await selectPage(next);
+      else activeTab.set(PREVIEW_TAB);
+    }
   }
 
   // Reset the request simulator to a plain GET of the current page (silent —
@@ -587,15 +597,22 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     reqPost.value("");
   }
 
-  function scheduleSave(): void {
+  function scheduleSave(path: string): void {
     markStatus("Editing…");
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void doSave(), 500);
+    pendingSavePath = path;
+    saveTimer = setTimeout(() => void doSave(path), 500);
   }
 
-  async function doSave(): Promise<void> {
-    if (!currentPath) return;
-    const ok = await savePage(currentPath, editor.getValue());
+  async function doSave(path = currentPath): Promise<void> {
+    if (!path) return;
+    if (pendingSavePath === path) {
+      clearTimeout(saveTimer);
+      pendingSavePath = null;
+    }
+    const pageEditor = editors.get(path);
+    if (!pageEditor) return;
+    const ok = await savePage(path, pageEditor.getValue());
     markStatus(ok ? "Saved" : "Save failed");
   }
 
@@ -630,7 +647,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
     await selectPage(created.path);
-    editor.focus();
+    activeEditor()?.focus();
   }
 
   // The folder new items land in: an explicitly selected folder, else the
@@ -684,12 +701,13 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       return;
     }
     // Keep the open page / expansion pointed at the new path.
-    currentPath = reparentPath(currentPath, path, result.to);
+    const selected = reparentPath(currentPath, path, result.to);
+    await remapOpenPages(path, result.to);
+    currentPath = selected;
     if (expanded.delete(path)) expanded.add(result.to);
     await renderPageList();
     if (currentPath) {
-      tree.value(currentPath);
-      treeSel = currentPath;
+      await selectPage(currentPath);
     }
   }
 
@@ -713,6 +731,13 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!ok) return;
     if (!(await deletePath(path))) return;
     expanded.delete(path);
+    for (const id of openPages.get()) {
+      if (id === path || id.startsWith(path + "/")) {
+        editors.get(id)?.dispose();
+        editors.delete(id);
+      }
+    }
+    openPages.set(openPages.get().filter((id) => id !== path && !id.startsWith(path + "/")));
     if (currentPath === path || (currentPath && currentPath.startsWith(path + "/"))) {
       currentPath = null;
     }
@@ -723,8 +748,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
       if (idx) await selectPage(idx.path);
       else {
-        editor.setValue("");
-        editor.readOnly(true);
+        activeTab.set(PREVIEW_TAB);
         tree.value(null);
         treeSel = null;
       }
@@ -742,13 +766,38 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       });
       return;
     }
-    currentPath = reparentPath(currentPath, sourceId, result.to);
+    const selected = reparentPath(currentPath, sourceId, result.to);
+    await remapOpenPages(sourceId, result.to);
+    currentPath = selected;
     if (expanded.delete(sourceId)) expanded.add(result.to);
     if (targetId) expanded.add(targetId);
     await renderPageList();
     if (currentPath) {
-      tree.value(currentPath);
-      treeSel = currentPath;
+      await selectPage(currentPath);
+    }
+  }
+
+  async function remapOpenPages(from: string, to: string): Promise<void> {
+    const before = openPages.get();
+    const affected = before.filter((id) => id === from || id.startsWith(from + "/"));
+    for (const id of affected) {
+      const next = reparentPath(id, from, to);
+      editors.get(id)?.dispose();
+      editors.delete(id);
+      if (!next) continue;
+      const rec = await loadPageRecord(next);
+      if (!rec) continue;
+      const pageEditor = makeEditor(next);
+      editors.set(next, pageEditor);
+      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+    }
+    openPages.set(
+      before
+        .map((id) => reparentPath(id, from, to))
+        .filter((id): id is string => Boolean(id && editors.has(id))),
+    );
+    if (currentPath && affected.includes(currentPath)) {
+      activeTab.set(reparentPath(currentPath, from, to));
     }
   }
 
@@ -783,7 +832,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   function schedulePreview(): void {
-    if (!previewingSig.get()) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => void doPreview(), PREVIEW_DEBOUNCE_MS);
   }
@@ -792,11 +840,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // always against the sandbox overlay. Errors and Console.log calls are
   // collected and shown in the Console tab.
   async function doPreview(): Promise<void> {
-    if (!previewingSig.get()) return;
+    const pageEditor = activeEditor();
+    if (!pageEditor || !currentPath) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
     await ensurePreviewStore(previewStore);
-    const { html, entries } = await renderPreviewSource(editor.getValue(), sim, previewStore);
+    const { html, entries } = await renderPreviewSource(pageEditor.getValue(), sim, previewStore);
     previewFrame.document(wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
     consoleEntries.set(entries);
   }
@@ -864,12 +913,25 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
-    editor.dispose();
+    for (const pageEditor of editors.values()) pageEditor.dispose();
     unsubPreviewStore();
   }
 
   async function onShown(): Promise<void> {
     await refresh();
+    if (layoutReady) return;
+    layoutReady = true;
+    const savedTabs = documents.restoredTabs();
+    if (savedTabs.length) {
+      for (const path of savedTabs) {
+        if (path !== PREVIEW_TAB && pages.some((page) => page.path === path))
+          await selectPage(path);
+      }
+      await documents.restore();
+    } else if (currentPath) {
+      documents.splitTab(PREVIEW_TAB, "right");
+      activeTab.set(currentPath);
+    }
   }
 
   return { root, onShown, onQuit };

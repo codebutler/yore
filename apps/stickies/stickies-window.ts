@@ -19,6 +19,7 @@ import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
+import { windowWorkArea } from "../../sdk/system/windows.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Color, type Window } from "../../sdk/gui/toolkit.ts";
@@ -72,6 +73,11 @@ export interface Geom {
   h: number;
 }
 
+export const MOBILE_CARD_TOP_GAP = 8;
+export const MOBILE_CARD_SIDE_GAP = 12;
+export const MOBILE_CARD_HEIGHT = 224;
+export const MOBILE_ICON_INSET = 240;
+
 export function liveStickyWindows(): Window[] {
   return getAllInstanceWindows("stickies");
 }
@@ -99,19 +105,21 @@ export function openStickyPositions(): { x: number; y: number }[] {
   return out;
 }
 
-// Places a freshly-mounted sticky window at its stored geometry, applying
-// the mobile width clamp the classic app used.
+// Desktop notes keep their saved geometry. On phones the active note uses
+// the reserved desktop card area; saved desktop geometry stays untouched.
 export function placeStickyWindow(winEl: Window, geom: Geom): void {
-  let dispX = geom.x;
   if (isMobile()) {
-    const m = 8;
-    const vw = viewport().width;
-    const dispW = Math.min(geom.w, vw - m * 2);
-    dispX = Math.max(m, Math.min(vw - dispW - m, geom.x));
-    winEl.setGeometry({ width: dispW });
+    const area = windowWorkArea();
+    winEl.setGeometry({
+      left: area.left + MOBILE_CARD_SIDE_GAP,
+      top: area.top + MOBILE_CARD_TOP_GAP,
+      width: Math.max(0, area.width - MOBILE_CARD_SIDE_GAP * 2),
+      height: Math.max(80, Math.min(MOBILE_CARD_HEIGHT, area.height - 160)),
+    });
+    return;
   }
   winEl.setGeometry({
-    left: dispX,
+    left: geom.x,
     top: geom.y + TITLEBAR_H,
     height: geom.h - TITLEBAR_H,
   });
@@ -140,6 +148,7 @@ export function applyPinned(winEl: Window, pinned: boolean): void {
 // region visible) so the bottom edge + textarea contents stay pinned to
 // their current screen position.
 export function applyActiveOffset(winEl: Window, isActive: boolean): void {
+  if (isMobile()) return;
   const { top, height } = winEl.frame();
   if (!Number.isFinite(top) || !(height > 0)) return;
   const delta = isActive ? -TITLEBAR_H : TITLEBAR_H;

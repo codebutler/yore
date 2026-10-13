@@ -1,15 +1,14 @@
 // Appearance control panel — system accent color, window effects
-// (Compiz-era html-in-canvas extras), and snap-to-grid. Effect toggles
+// (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
-// the checkboxes stay disabled with a short explanation. Snap-to-grid
-// and accent are always available.
+// their controls stay disabled with a short explanation. UI sounds,
+// snap-to-grid and accent remain available.
 
 import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Checkbox,
-  Fieldset,
   FormRow,
   Select,
   foregroundColor as fg,
@@ -18,15 +17,19 @@ import {
   Style,
   Text,
   Button,
+  Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
 import {
   closeEffect,
+  openEffect,
   fxEnabled,
   setCloseEffect,
+  setOpenEffect,
   setFxEnabled,
   type CloseEffect,
+  type OpenEffect,
   type FxName,
   accentSwatches,
   accentId,
@@ -37,9 +40,15 @@ import {
   type AccentId,
 } from "../../sdk/system/appearance.ts";
 
-const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
-  { id: "wobbly", label: "Wobbly windows" },
-  { id: "genie", label: "Genie minimize" },
+const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
+  { id: "wobbly", label: "Wobbly windows", needsTextures: true },
+  { id: "genie", label: "Genie minimize", needsTextures: true },
+  { id: "uiSounds", label: "UI sounds" },
+];
+
+const OPEN_OPTIONS: ReadonlyArray<{ value: OpenEffect; label: string }> = [
+  { value: "fade", label: "Fade" },
+  { value: "interlace", label: "Interlace" },
 ];
 
 // One choice, not a toggle: burn, dust and wipe are alternative looks for
@@ -138,17 +147,15 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   // console or another tab — refresh() re-reads them.
   const canFx = effectsAvailable();
   const fx = signal(FX_ROWS.map((r) => fxEnabled(r.id)));
+  const open = signal<string>(openEffect());
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
-  const cyber = signal(fxEnabled("cyber"));
-  const cyberSnd = signal(fxEnabled("cyberSounds"));
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
+    open.set(openEffect());
     close.set(closeEffect());
-    cyber.set(fxEnabled("cyber"));
-    cyberSnd.set(fxEnabled("cyberSounds"));
     snap.set(snapEnabled());
     accent.set(accentId());
   }
@@ -158,15 +165,13 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .opacity(0.75)
     .lineHeight(1.35)
     .text(
-      "Window effects need html-in-canvas (Canvas2D drawElementImage). " +
-        "This browser doesn’t support it, so the options below are unavailable. " +
-        "Chrome Canary with the CanvasDrawElement / Experimental Web Platform " +
-        "features flag can enable them.",
+      "This browser can't draw window textures, so Wobbly windows, Genie " +
+        "minimize and the open/close effects are unavailable.",
     );
 
   const fxBoxes = FX_ROWS.map((row, i) =>
     new Checkbox(row.label)
-      .enabled(canFx)
+      .enabled(!row.needsTextures || canFx)
       .bindChecked(computed(() => !!fx.get()[i]))
       .onChange((on) => {
         setFxEnabled(row.id, on);
@@ -176,8 +181,23 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       }),
   );
 
+  const openSelect = new Select(OPEN_OPTIONS)
+    .w(126)
+    .enabled(canFx)
+    .bindValue(open)
+    .onChange((raw) => {
+      const style = OPEN_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
+      setOpenEffect(style);
+      open.set(style);
+    });
+  const openRow = new FormRow("On open", openSelect, {
+    labelWidth: "auto",
+    gap: 8,
+    labelAlign: "left",
+  });
+
   const closeSelect = new Select(CLOSE_OPTIONS)
-    .w(150)
+    .w(126)
     .enabled(canFx)
     .bindValue(close)
     .onChange((raw) => {
@@ -187,103 +207,38 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     });
   const closeRow = new FormRow("On close", closeSelect, {
     labelWidth: "auto",
-    gap: 10,
+    gap: 8,
     labelAlign: "left",
   });
 
-  const theme = new Fieldset()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
-    .gap(4)
-    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Theme"))
-    .child(
-      (() => {
-        const colorRow = new FormRow("Color", accentPicker(accent), {
-          labelWidth: 44,
-          gap: 6,
-          align: "start",
-          labelAlign: "left",
-        });
-        colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
-        return colorRow;
-      })(),
-    );
+  const theme = new Frame("Theme").gap(4).child(
+    (() => {
+      const colorRow = new FormRow("Color", accentPicker(accent), {
+        labelWidth: 44,
+        gap: 6,
+        align: "start",
+        labelAlign: "left",
+      });
+      colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
+      return colorRow;
+    })(),
+  );
 
-  const effects = new Fieldset()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
+  const effects = new Frame("Window effects")
     .gap(8)
-    .child(
-      new Text()
-        .style("legend")
-        .size(14)
-        .foreground(fg(0.7))
-        .padY(0)
-        .padX(4)
-        .text("Window effects"),
-    )
     .children(canFx ? [] : [unsupportedNote])
-    .children(fxBoxes)
-    .child(closeRow);
-
-  // Not gated on canFx: the overlay, boot readout and sounds work in plain
-  // DOM; the GL transitions no-op there like every other effect.
-  const cyberBox = new Checkbox("Cyber FX (scanlines, boot readout, transitions)")
-    .bindChecked(cyber)
-    .onChange((on) => {
-      setFxEnabled("cyber", on);
-      cyber.set(on);
-      close.set(closeEffect());
-    });
-  const cyberSoundBox = new Checkbox("UI sounds")
-    .bindEnabled(computed(() => cyber.get()))
-    .bindChecked(cyberSnd)
-    .onChange((on) => {
-      setFxEnabled("cyberSounds", on);
-      cyberSnd.set(on);
-    });
-  const cyberSet = new Fieldset()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
-    .gap(8)
-    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
-    .child(cyberBox)
-    .child(cyberSoundBox);
+    .children(fxBoxes.slice(0, 2))
+    .child(openRow)
+    .child(closeRow)
+    .child(fxBoxes[2]!);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
     snap.set(on);
   });
 
-  const placement = new Fieldset()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
+  const placement = new Frame("Window placement")
     .gap(8)
-    .child(
-      new Text()
-        .style("legend")
-        .size(14)
-        .foreground(fg(0.7))
-        .padY(0)
-        .padX(4)
-        .text("Window placement"),
-    )
     .child(snapBox)
     .child(
       new Text()
@@ -305,7 +260,6 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .foreground(fg(0.9))
     .child(theme)
     .child(effects)
-    .child(cyberSet)
     .child(placement);
 
   return { root, refresh };

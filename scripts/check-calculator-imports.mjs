@@ -27,6 +27,12 @@ const vendorRoots = [
   "vendor/editor-language/",
   // Existing Yjs authority for the shared editor. No y-codemirror DOM plugin.
   "vendor/yjs/",
+  // css-tree: the rich-text style parser the Skia document profile shares
+  // with the editing worker. A pure string parser; no DOM or browser API.
+  "vendor/css-parser/",
+  // parse5: the rich-text HTML codec the editing worker and the Skia port's
+  // clipboard share. A pure string parser/serializer; no DOM or browser API.
+  "vendor/html-parser/",
 ];
 const trusted = (name, dependency = {}) =>
   vendorRoots.some((prefix) => name.startsWith(prefix)) ||

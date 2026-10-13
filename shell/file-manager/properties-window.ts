@@ -166,7 +166,7 @@ async function buildBody(
   existing?: PropsBody,
 ) {
   const tk = await loadToolkit();
-  const { Box, Text, Button, Glyph } = tk;
+  const { Box, Text, Button, Icon } = tk;
 
   // Resolve async metadata before touching a mounted body, so a repaint keeps
   // showing the previous complete view until its replacement is ready.
@@ -190,7 +190,7 @@ async function buildBody(
     .gap(10)
     .padB(8)
     .borderBottom(tk.accentColor(0.35));
-  const glyph = new Glyph(glyphForEntry(entry), {
+  const glyph = new Icon(glyphForEntry(entry), {
     box: 28,
     icon: 24,
     overlay: 12,

@@ -32,6 +32,7 @@ import type { Window } from "../../gui/toolkit.ts";
 import type { Program } from "../../system/program/internal/program.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type { DrawingThread } from "../../platform/drawing/thread.ts";
+import type { ProgramContext } from "../../std/program-context.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -50,6 +51,8 @@ export interface Caller {
   readonly signal: AbortSignal;
   /** The calling program itself (its title, its folder, ending it). */
   readonly program: Program;
+  /** The app identity of this program, for windows it creates without an owner. */
+  readonly app?: ProgramContext;
   /** The desktop a floating surface (a Surface, an Overlay, a Popover) opens
    *  on: the shell's, unless the embedder supplies another. */
   readonly environment: UiEnvironment;

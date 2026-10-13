@@ -5,12 +5,14 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
+import { SelectEntry } from "../toolkit/SelectEntry.ts";
 
 export const Select = defineClass("Select", {
   module: "gui/lists",
   wire: "gui/lists.Select",
-  description: "A drop-down list: the user picks one of its options.",
-  docs: "",
+  description:
+    "A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.",
+  docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new().options(["Small", "Medium", "Large"])\nsize.selectedIndex = 2\nSystem.print(size.selectedOption) //> Large\nvar unit = Select.new([{"value": "mm", "label": "Millimetres"}, {"value": "in", "label": "Inches"}])\nSystem.print(unit.value) //> mm\n```',
   extends: Box,
   constructors: {
     new: ctor(
@@ -42,12 +44,44 @@ export const Select = defineClass("Select", {
         bind: "bindCaretVisible",
       },
     ),
+    entries: prop(
+      t.list(
+        t.record(
+          {
+            value: t.optional(t.string),
+            label: t.optional(t.string),
+            trailingIcon: t.optional(t.string),
+            header: t.optional(t.string),
+          },
+          "SelectEntry",
+        ),
+      ),
+      "Sets the entries the list offers: options (a value and its label) and headers.",
+      {
+        wren: { get: "return this.getEntries()", set: "this.entries(value)" },
+        bind: "bindEntries",
+      },
+    ),
     value: prop(t.string, "Picks the option with this value.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
       bind: "bindValue",
+    }),
+    options: prop(
+      t.list(t.string),
+      "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
+      { wren: { get: "return this.getOptions()", set: "this.options(value)" } },
+    ),
+    sorted: prop(t.bool, "Shows the options in alphabetical order.", {
+      wren: { get: "return this.isSorted()", set: "this.sorted(value)" },
+    }),
+    selectedIndex: prop(t.optional(t.num), "Selects the option at an index (null for none).", {
+      wren: { get: "return this.getSelectedIndex()", set: "this.selectedIndex(value)" },
+    }),
+    selectedOption: prop(t.optional(t.string), "Selects an option by its text (null for none).", {
+      wren: { get: "return this.getSelectedOption()", set: "this.selectedOption(value)" },
     }),
   },
   methods: {
@@ -76,7 +110,7 @@ export const Select = defineClass("Select", {
       "Preserve controls whose historical dropdown used the context-menu presentation.",
       { fluent: true },
     ),
-    options: method(
+    entries: method(
       {
         entries: t.list(
           t.record(
@@ -91,10 +125,11 @@ export const Select = defineClass("Select", {
         ),
       },
       t.void,
-      "Sets the options the list offers.",
-      { fluent: true },
+      "Sets the entries the list offers: options (a value and its label) and headers.",
+      { fluent: true, nowait: true },
     ),
-    bindOptions: method(
+    getEntries: method({}, t.list(t.value(SelectEntry)), "The entries the list offers."),
+    bindEntries: method(
       {
         signal: t.follows(
           t.list(
@@ -111,8 +146,8 @@ export const Select = defineClass("Select", {
         ),
       },
       t.void,
-      "Follows a signal with the options the list offers.",
-      { wren: "Signal.bind_(this, signal) {|v| this.options(v) }\nreturn this", fluent: true },
+      "Follows a signal with the entries the list offers.",
+      { wren: "Signal.bind_(this, signal) {|v| this.entries(v) }\nreturn this", fluent: true },
     ),
     value: method({ value: t.string }, t.void, "Picks the option with this value.", {
       fluent: true,
@@ -125,6 +160,59 @@ export const Select = defineClass("Select", {
       { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
     ),
     getValue: method({}, t.string, "The picked option's value."),
+    options: method(
+      { options: t.list(t.string) },
+      t.void,
+      "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
+      { fluent: true, nowait: true },
+    ),
+    getOptions: method({}, t.list(t.string), "The options, in the order shown."),
+    getOptionCount: method({}, t.num, "How many options there are."),
+    getOption: method({ index: t.num }, t.string, "The option at an index."),
+    indexOfOption: method({ option: t.string }, t.num, "The index of an option, or -1."),
+    addOption: method(
+      { option: t.string },
+      t.void,
+      "Adds an option at the end (in order, when sorted).",
+      { fluent: true },
+    ),
+    insertOption: method(
+      { index: t.num, option: t.string },
+      t.void,
+      "Adds an option at an index.",
+      { fluent: true },
+    ),
+    setOption: method(
+      { index: t.num, option: t.string },
+      t.void,
+      "Changes the option at an index.",
+      { fluent: true },
+    ),
+    removeOptionAt: method({ index: t.num }, t.void, "Removes the option at an index.", {
+      fluent: true,
+    }),
+    clearOptions: method({}, t.void, "Removes every option.", { fluent: true }),
+    sorted: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Shows the options in alphabetical order.",
+      { fluent: true, nowait: true },
+    ),
+    isSorted: method({}, t.bool, "Whether the options are shown sorted."),
+    selectedIndex: method(
+      { index: t.optional(t.num) },
+      t.void,
+      "Selects the option at an index (null for none).",
+      { fluent: true, nowait: true },
+    ),
+    getSelectedIndex: method({}, t.optional(t.num), "The selected option's index, or null."),
+    selectedOption: method(
+      { option: t.optional(t.string) },
+      t.void,
+      "Selects an option by its text (null for none).",
+      { fluent: true, nowait: true },
+    ),
+    getSelectedOption: method({}, t.optional(t.string), "The selected option's text, or null."),
     linkValue: method(
       { cell: t.cell(t.string) },
       t.void,

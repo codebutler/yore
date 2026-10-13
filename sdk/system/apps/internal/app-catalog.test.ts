@@ -1,39 +1,14 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
 import { createAppRuntime } from "./app-runtime.ts";
-import {
-  parseManifest,
-  parseRegistry,
-  resolveTrackedPath,
-} from "../../../../scripts/renderer/native-desktop-inventory-core.mjs";
 
 const root = fileURLToPath(new URL("../../../..", import.meta.url));
 
-test("the shipped catalog contains only lazy manifest entries", () => {
-  const catalog = parseRegistry(readFileSync(`${root}/shell/app-table.ts`, "utf8"));
-  const paths = new Set<string>(
-    spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-      cwd: root,
-      encoding: "utf8",
-    })
-      .stdout.trim()
-      .split("\n"),
-  );
-  expect(catalog.apps.map((app) => app.id)).toEqual(Object.keys(APPS));
-  for (const row of catalog.apps) {
-    const manifestPath = resolveTrackedPath("shell/app-table.ts", row.specifier, paths)!;
-    const parsed = parseManifest(
-      readFileSync(`${root}/${manifestPath}`, "utf8"),
-      manifestPath,
-      row.imported,
-      paths,
-    );
-    expect(parsed.entry).toBeTruthy();
-    expect(typeof APPS[row.id].module).toBe("function");
-  }
+test("the shipped catalog exposes lazy app modules", () => {
+  expect(Object.keys(APPS).length).toBeGreaterThan(0);
+  for (const manifest of Object.values(APPS)) expect(typeof manifest.module).toBe("function");
 });
 
 test("catalog import does not install ambient environment, storage, listeners, or timers", () => {

@@ -21,7 +21,7 @@
 // failure this script cannot attribute — fails the run at once, unretried.
 //
 // Every `bun test` in the workflows goes through here, so both apply
-// everywhere: `bun run test` (the unit tests, --parallel=4) and
+// everywhere: `bun run test` (the unit tests, --parallel=2) and
 // `bun run test:renderer` (scripts/renderer/, whose canvas hosts have always
 // run in one process: `--serial` keeps that, and without workers there is no
 // worker to crash, so only the timeout retry applies).
@@ -37,11 +37,22 @@ import {
   parseWorkerCrashes,
 } from "./test-crash-report.mjs";
 
-const PARALLEL = "--parallel=4";
+// Match the 2-vCPU CI runner. Four CPU-bound test processes contend with each
+// other and with emulator jobs on the same host, causing timeout retries.
+const PARALLEL = "--parallel=2";
+// Bun does not read a default timeout from bunfig.toml. Apply the same budget
+// on the first pass and any serial rerun; per-test timeout arguments still win.
+const DEFAULT_TIMEOUT = "--timeout=15000";
 
 /** Runs `bun test` with output streamed through and returns it with the exit code. */
 async function bunTest(args) {
-  const proc = Bun.spawn(["bun", "test", ...args], { stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(["bun", "test", ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    // The suite shares CPUs across test workers locally as well as in CI.
+    // Tests with wall-clock budgets already use CI to log instead of assert.
+    env: { ...process.env, CI: process.env.CI ?? "1" },
+  });
   let output = "";
   const pump = async (stream, sink) => {
     const decoder = new TextDecoder();
@@ -98,7 +109,9 @@ const args = process.argv.slice(2).filter((a) => a !== "--serial");
 // exactly the files it reruns.
 const flags = args.filter((a) => a.startsWith("-"));
 
-const first = await bunTest(serial ? args : [PARALLEL, ...args]);
+const first = await bunTest(
+  serial ? [DEFAULT_TIMEOUT, ...args] : [PARALLEL, DEFAULT_TIMEOUT, ...args],
+);
 // Bun's own verdict wins when it passed: a test that prints `(fail)`-shaped
 // text must not fail a green run.
 if (first.code === 0) process.exit(0);
@@ -127,7 +140,7 @@ if (hard.length > 0) {
 let ok = true;
 if (crashed) {
   console.error(`Running the ${crashFiles.length} crashed and aborted file(s) in one worker.`);
-  const second = await rerun(["--parallel=1", ...flags], crashFiles);
+  const second = await rerun(["--parallel=1", DEFAULT_TIMEOUT, ...flags], crashFiles);
   const again = parseWorkerCrashes(second.output);
   ok &&= second.code === 0;
   report("bun test worker crash: second pass", [
@@ -141,7 +154,7 @@ const slow = timedOut.filter((f) => !crashFiles.includes(f.file));
 if (slow.length > 0) {
   const files = filesOf(slow);
   console.error(`\nRunning the ${files.length} file(s) with timed-out tests again, serially.`);
-  const retry = await rerun(flags, files);
+  const retry = await rerun([DEFAULT_TIMEOUT, ...flags], files);
   ok &&= retry.code === 0;
   report("bun test retried after timeout under load", [
     `Retried after timeout under load: ${slow.length} test(s) in ${files.length} file(s).`,

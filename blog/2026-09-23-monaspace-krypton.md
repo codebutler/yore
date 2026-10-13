@@ -181,8 +181,7 @@ programming-ligature sets (`ss01`–`ss08`) stay off. Krypton's default `liga`
 only tightens a few same-width pairs (`//`, `///`, `...`, `;;`, `||`, `!!`), so
 it stays at the browser default.
 
-Deliberately left alone: `classic-mono` (Courier, for Flick's ASCIImation and
-Page's font list), `technical` (Share Tech Mono, the BSOD), Workbench, emulator
+Deliberately left alone: `classic-mono` (Courier, for Page's font list), `technical` (Share Tech Mono, the BSOD), Workbench, emulator
 bitmap fonts, and the in-world web page templates that use VT323 on purpose.
 
 ## Lessons

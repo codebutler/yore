@@ -184,6 +184,88 @@ below the renderer boundary and report success, failure, or loss explicitly.
 Never solve a window migration by adding another public handle method that
 spells a CSS/class/dataset operation differently.
 
+## Renderer-boundary rules
+
+There are three renderers: DOM, Skia/CanvasKit in the browser, and
+Skia/Metal on the native desktop. There are two hosts: the browser and
+native. Every mistake below multiplies work by that count.
+`docs/renderer-boundary-audit.md` lists where the tree breaks these rules
+today. Epic #1491 tracks the fixes.
+
+1. **A renderer capability widget is for vendor or native behavior only.**
+   App and domain policy composes shared primitives: selection, navigation,
+   editing, catalogs, document models, export formats. A capability widget
+   is justified only when no composition of primitives can do the job:
+   CodeMirror's text engine, a camera, a PDF rasterizer.
+   *Example:* Sheet's grid selection, keyboard movement, fill handle and
+   cell editing used to live in a DOM `sheet-surface.ts`, so Skia could only
+   refuse the `sheet` kind (audit A1). #1514 moved the behaviour into a pure
+   model (`sdk/gui/internal/sheet-grid.ts`) and drew the grid with ordinary
+   widgets: pooled `Text` cells for the visible window, `Box` overlays, an
+   `Input` as the cell editor. The kind is gone and Sheet runs on both
+   renderers. Code and plain-text editing (#1400) is the same shape: one
+   TypeScript editing session in shared code, with a DOM projection and a
+   Skia projection that only realize it.
+
+2. **Skia admission rejects anything it does not paint.** A plain-box
+   fallback is a silent failure: the window opens, looks plausible, and is
+   wrong. `skia-capability-admission.ts` refuses such a widget by name
+   (`required`, `owner`).
+   *Example:* Skia admitted Slide's `slide-object` and `slide-paint-layer`
+   and never painted them, so the author view opened with invisible objects
+   (A2). Admission now refuses them (#1493). Paint recipes whose look exists
+   only as DOM CSS are listed `unrealized` in `SKIA_RECIPE_DISPOSITION`.
+   They are reported once rather than refused only because the native
+   desktop's own taskbar, file manager and first-boot sticky use them. When
+   a recipe gets typed defaults (C1, C2) it becomes `realized`. A new
+   recipe or kind is either realized or refused; it never joins the
+   diagnostic list.
+
+3. **An unbound host seam fails loudly. It never falls back to the
+   browser.** A seam a host has not bound throws or reports an explicit
+   "unavailable". It does not silently return a default, and it does not
+   reach for `window`, `document` or a DOM-renderer module.
+   *Example:* `appearance.ts`'s `effectsAvailable()` returns the DOM
+   compositor's `hostsEnabled()`, which is false on native even though Skia
+   has the effects (D4). `openExternal` and the network probe do nothing on
+   native, so YoreNet is silently offline (E11). The fix is a contract the
+   host binds (`windowEffects().hostsEnabled()`, a host's `openExternal`),
+   or an error naming the missing binding.
+
+4. **`sdk/system`, `sdk/lib`, `sdk/net` and `shell` do not import
+   `sdk/platform/renderer/dom/`.** The tier ladder allows those imports,
+   since platform sits below all four. The DOM renderer, though, is one
+   host's realization. A service that imports it cannot run on the native
+   desktop, and it reads DOM state where a renderer-neutral contract
+   belongs. `shell/` is covered even though it is the composition root. Its
+   exemption is from the tier ladder, not from hosts: `shell/` runs on both
+   hosts (`desktop-session.ts` is native chrome too), so a DOM import there
+   is a browser-only file inside shared chrome. The browser-host edges in
+   `main.ts` and `boot.ts` leave when one host-neutral boot binds a host
+   (D3, E1).
+   *Example:* `accent-prefs.ts` reads `renderer/dom/theme.ts`, and the
+   window services read the DOM `WindowHandle`, which is `null` on native,
+   so their paths silently do nothing there (D1). Instead, read a contract
+   under `sdk/platform/` (`window-policy-state.ts`, the UI environment's
+   preferences) that each host binds.
+   **Gate:** `scripts/check-renderer-dom-imports.mjs`, run by
+   `bun run typecheck`. Type-only imports count. Its ledger
+   (`scripts/check-renderer-dom-imports.ledger.json`) is delete-only, and
+   each line names the finding whose fix removes it.
+
+5. **A policy that exists in one renderer is shared before a second
+   renderer implements it.** Do not port browser behavior into Skia (or the
+   reverse). First move the policy into shared code that both renderers
+   report to. Then the second renderer implements only realization.
+   *Example:* a `Link` is the browser's `<a target=_blank>`, and a
+   `FieldGroup` submits through the browser's implicit form submission.
+   Skia has neither (B5, B6). The fix is not Skia link and form code. It is
+   a shared rule: press or Enter on a link raises the toolkit `link` event,
+   which goes to `dispatchUrl`, and Enter in a single-line field inside a
+   `FieldGroup` raises `submit`. The DOM then drops `externalHref` and
+   implicit submission. Tab stops (B1) are the same shape: derive them in
+   the kernel from semantics, and delete the DOM's `tabIndex` reading.
+
 ## Enforcement
 
 `bun run typecheck` runs the architecture gates. In particular:
@@ -197,6 +279,9 @@ spells a CSS/class/dataset operation differently.
 - tag-bearing generic widgets and retired host/mount APIs are rejected;
 - `sdk/` imports follow the tier ladder, and apps import public modules
   only (both with delete-only ledgers);
+- `sdk/system`, `sdk/net`, `sdk/lib` and `shell` stay off
+  `sdk/platform/renderer/dom/` (renderer-boundary rule 4, delete-only
+  ledger);
 - remaining temporary DOM ledgers are delete-only and must reach zero before
   #950 is complete.
 
@@ -217,5 +302,7 @@ For every boundary change, ask:
 5. Did the slice delete the old path instead of adding a compatibility layer?
 6. Is each new module in the right tier, and public or `internal/` as its
    callers need?
+7. Does it work on every renderer and host, or refuse loudly where it
+   cannot? Does any policy live in only one renderer?
 
 If any answer is no, the migration is not complete.

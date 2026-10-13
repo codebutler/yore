@@ -17,6 +17,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { signal } from "../../sdk/std/signal.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { reserveDesktopIconTop } from "../../sdk/system/desktop-icon-area.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
@@ -35,7 +36,11 @@ import {
 } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  onWindowViewportResize,
+} from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -65,6 +70,7 @@ import {
   isMobileViewport,
   openStickyPositions,
   placeStickyWindow,
+  MOBILE_ICON_INSET,
   applyColor,
   isPinned,
   applyPinned,
@@ -98,6 +104,7 @@ interface StickyEntry {
   lastH: number;
   detached: boolean;
   colorId: string;
+  mobileCardLabel: { set(value: string): void } | null;
 }
 
 // One-time legacy migration, kicked off at module load exactly like the
@@ -165,10 +172,62 @@ export function create() {
   let unsubscribeDir: FileWatch | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
+  let releaseIconInset: (() => void) | null = null;
+  let stopMobileResize: (() => void) | null = null;
+  let mobileSelectedId: string | null = null;
+  let mobileOrder: Window[] = [];
   const instances = new WeakMap<Window, StickyEntry>();
 
   function entryOf(win: Window): StickyEntry | undefined {
     return instances.get(win);
+  }
+
+  function layoutMobileCards(): void {
+    if (!isMobileViewport()) return;
+    for (const [index, win] of mobileOrder.entries()) {
+      const entry = entryOf(win);
+      if (!entry) continue;
+      placeStickyWindow(win, {
+        x: entry.lastX,
+        y: entry.lastY,
+        w: entry.lastW,
+        h: entry.lastH,
+      });
+      entry.mobileCardLabel?.set(`${pathLabel(entry.path)}  ·  ${index + 1}/${mobileOrder.length}`);
+      win.setVisibility(entry.id === mobileSelectedId);
+    }
+    const selected = mobileOrder.find((win) => entryOf(win)?.id === mobileSelectedId);
+    selected?.activate();
+  }
+
+  function selectMobileCard(step: number): void {
+    const index = mobileOrder.findIndex((win) => entryOf(win)?.id === mobileSelectedId);
+    if (index < 0 || mobileOrder.length < 2) return;
+    mobileSelectedId = entryOf(
+      mobileOrder[(index + step + mobileOrder.length) % mobileOrder.length],
+    )!.id;
+    layoutMobileCards();
+  }
+
+  function showMobileCards(
+    files: ReadonlyArray<{ id: string; path: string }>,
+    focusPath: string | null,
+  ) {
+    if (!isMobileViewport()) return;
+    mobileOrder = files
+      .map((file) => liveStickyWindows().find((win) => entryOf(win)?.id === file.id))
+      .filter((win): win is Window => !!win);
+    const focused = focusPath && files.find((file) => file.path === focusPath);
+    if (focused) mobileSelectedId = focused.id;
+    if (!mobileOrder.some((win) => entryOf(win)?.id === mobileSelectedId))
+      mobileSelectedId = entryOf(mobileOrder[0])?.id ?? null;
+    if (mobileOrder.length && !releaseIconInset)
+      releaseIconInset = reserveDesktopIconTop(MOBILE_ICON_INSET);
+    if (!mobileOrder.length && releaseIconInset) {
+      releaseIconInset();
+      releaseIconInset = null;
+    }
+    layoutMobileCards();
   }
 
   function bindLifecycleListeners(): void {
@@ -178,6 +237,7 @@ export function create() {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
     unwireDarkMode = wireDarkModeSync();
+    if (isMobileViewport()) stopMobileResize = onWindowViewportResize(layoutMobileCards);
     if (!unsubscribeDir) {
       unsubscribeDir = vfsWatch(STICKIES_DIR, () => {
         if (syncTimer) return;
@@ -210,8 +270,10 @@ export function create() {
       ensureTrayIcon();
       return;
     }
-    const visible = liveStickyWindows().filter(isWinVisible);
-    const label = visible.length ? `Stickies (${visible.length})` : "Stickies";
+    const count = isMobileViewport()
+      ? mobileOrder.length
+      : liveStickyWindows().filter(isWinVisible).length;
+    const label = count ? `Stickies (${count})` : "Stickies";
     tray.update(TRAY_ID, { label });
   }
   function openTrayMenu(e: { x: number; y: number } | undefined): void {
@@ -267,7 +329,7 @@ export function create() {
       clearTimeout(entry.geomTimer);
       entry.geomTimer = null;
     }
-    if (!isWritablePath(entry.path)) return;
+    if (isMobileViewport() || !isWritablePath(entry.path)) return;
     const geom = readGeom(entry.win);
     if (!geom) return;
     if (
@@ -308,7 +370,7 @@ export function create() {
     }
   }
   async function setPinned(entry: StickyEntry, pinned: boolean): Promise<void> {
-    applyPinned(entry.win, pinned);
+    if (!isMobileViewport()) applyPinned(entry.win, pinned);
     try {
       await patchById<StickyRecord>(entry.id, { pinned });
     } catch (e) {
@@ -347,13 +409,15 @@ export function create() {
       ),
     );
     menu.add(new Menu().separator());
-    menu.add(
-      new Menu("Pin to Desktop")
-        .indicator("check")
-        .checked(pinned)
-        .onClick(() => void setPinned(entry, !pinned)),
-    );
-    menu.add(new Menu().separator());
+    if (!isMobileViewport()) {
+      menu.add(
+        new Menu("Pin to Desktop")
+          .indicator("check")
+          .checked(pinned)
+          .onClick(() => void setPinned(entry, !pinned)),
+      );
+      menu.add(new Menu().separator());
+    }
     menu.add(new Menu("Rename…").onClick(() => void renameSticky(entry)));
     menu.add(new Menu("Delete").onClick(() => void confirmDelete(entry.win)));
     openMenu({ menu, x, y }, desktopEnvironment());
@@ -393,7 +457,8 @@ export function create() {
         if ("color" in fresh) applyColor(entry.win, normalizeColor(fresh.color));
         if ("pinned" in fresh) {
           const desired = fresh.pinned !== false;
-          if (desired !== isPinned(entry.win)) applyPinned(entry.win, desired);
+          if (!isMobileViewport() && desired !== isPinned(entry.win))
+            applyPinned(entry.win, desired);
         }
       },
     });
@@ -421,6 +486,7 @@ export function create() {
     const pinned = rec?.pinned !== false;
 
     const readOnly = signal(!isWritablePath(entryStat.path!));
+    let mobileCardLabel: ReturnType<typeof signal<string>> | null = null;
     const { win, value: body } = await mountToolkitInstanceWindow(
       {
         app: "stickies",
@@ -428,8 +494,8 @@ export function create() {
         title: "sticky:" + id,
         label: pathLabel(entryStat.path!),
         paper: true,
-        sticky: pinned,
-        noTaskButton: pinned, // keep paired with sticky; applyPinned uses Window.setPinned
+        sticky: isMobileViewport() || pinned,
+        noTaskButton: isMobileViewport() || pinned,
         noMaximize: true,
         noMinimize: true,
         minimized: true,
@@ -438,12 +504,22 @@ export function create() {
         rememberGeom: false,
         onClose: (closedWin) => confirmDelete(closedWin),
       },
-      (window): ReturnType<typeof buildStickyBody> =>
-        buildStickyBody(window, {
+      (window): ReturnType<typeof buildStickyBody> => {
+        mobileCardLabel = isMobileViewport() ? signal(pathLabel(entryStat.path!)) : null;
+        return buildStickyBody(window, {
           readOnly,
           onInput: () => scheduleSave(entryOf(win)),
           onBlur: () => flushSave(entryOf(win)),
-        }),
+          mobileCard: mobileCardLabel
+            ? {
+                label: mobileCardLabel,
+                onPrevious: () => selectMobileCard(-1),
+                onNext: () => selectMobileCard(1),
+                onClose: () => void confirmDelete(window),
+              }
+            : undefined,
+        });
+      },
     );
     const mountedWin = win;
 
@@ -469,6 +545,7 @@ export function create() {
         lastH: initialH,
         detached: false,
         colorId: normalizeColor(rec?.color) ?? "yellow",
+        mobileCardLabel,
         lastSavedBody: "",
       };
       instances.set(mountedWin, entry);
@@ -605,6 +682,7 @@ export function create() {
         console.error("[stickies] open failed:", it.path, e),
       );
     }
+    showMobileCards(files, focusPath);
     refreshTray();
   }
 
@@ -658,12 +736,18 @@ export function create() {
         hideWindowGroup(win);
       }
     }
+    releaseIconInset?.();
+    releaseIconInset = null;
     refreshTray();
   }
   function openFile(entry: { path?: string } | null | undefined): void {
     if (entry?.path) showStickies(entry.path);
   }
   function onQuit(): void {
+    releaseIconInset?.();
+    releaseIconInset = null;
+    stopMobileResize?.();
+    stopMobileResize = null;
     for (const win of liveStickyWindows()) tearDownWindow(win);
     unbindPageHide?.();
     unbindPageHide = null;

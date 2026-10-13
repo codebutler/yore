@@ -1,6 +1,6 @@
 import { editRichListItems } from "./list-items.ts";
 import type { RichDocumentState, RichDocumentOptions } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Move selected items beneath their preceding sibling in one transaction. */
 export function indentRichList(

@@ -905,7 +905,7 @@ export function setSurfaceAppearance(id: number, appearance: DrawingAppearance):
   surfaces.get(id)?.appearance(appearance);
 }
 
-/** Draw a whole picture as one frame of a surface (a PictureBox's pen
+/** Draw a whole picture as one frame of a surface (a Shape's
  *  drawing) and show it. True when it drew. */
 export function drawPicture(
   id: number,

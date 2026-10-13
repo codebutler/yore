@@ -49,8 +49,11 @@ test("every Sheet toolbar button dispatches to the app", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = buildSheetView(recordingWindow(renderer), recordingOpts(calls));
+  // The grid's own buttons (an image's Edit/Delete) are the Sheet widget's.
+  const grid = new Set(descendants(view.sheet));
   const buttons = descendants(view.root).filter(
-    (node) => node.kind === "button" && typeof node.state.content.tooltip === "string",
+    (node) =>
+      node.kind === "button" && typeof node.state.content.tooltip === "string" && !grid.has(node),
   );
   expect(buttons.length).toBeGreaterThan(10);
   for (const button of buttons) {

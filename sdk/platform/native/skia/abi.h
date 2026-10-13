@@ -265,6 +265,8 @@ YORE_EXPORT uint32_t ys_filter_blend(const float *p, size_t n,
                                      int mode) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_filter_compose(uint32_t outer,
                                        uint32_t inner) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_blur(float sx, float sy, int tile,
+                                    uint32_t input) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_filter_shadow(float x, float y, float sx, float sy,
                                       const float *p, size_t n,
                                       uint32_t input) YORE_NOEXCEPT;
@@ -318,6 +320,8 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
                                        const uint8_t *ellipsis,
                                        size_t en) YORE_NOEXCEPT;
 YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_push_paint(uint32_t h, uint32_t style, uint32_t foreground,
+                                      uint32_t background) YORE_NOEXCEPT;
 YORE_EXPORT int ys_builder_pop(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_builder_placeholder(uint32_t h, float width, float height,
                                        int alignment, int baseline,
@@ -366,6 +370,12 @@ YORE_EXPORT uint32_t ys_gradient_sweep(float x, float y, const float *colors,
 YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
                                         size_t n) YORE_NOEXCEPT;
+/* The clipboard's HTML (text/html), or 0 when it holds none. */
+YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) YORE_NOEXCEPT;
+/* Offer the same content as plain text and HTML, both NUL-terminated. */
+YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
+                                             size_t n, const uint8_t *html,
+                                             size_t m) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
                                     size_t n) YORE_NOEXCEPT;

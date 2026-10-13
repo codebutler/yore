@@ -30,8 +30,58 @@
  */
 
 import { marked } from "../../vendor/marked/marked.mjs";
-import { run, type Run } from "./styled-text.ts";
+import { run, Run } from "./styled-text.ts";
+import { Color } from "../std/color.ts";
 import { inlineRuns } from "./internal/markdown-runs.ts";
+
+/** An image in a paragraph, heading or table cell, optionally inside a link. */
+export interface InlineImage {
+  /** The inline piece is an image. */
+  readonly kind: "image";
+  /** The image address, or a key resolved by MarkdownView.resources. */
+  readonly source: string;
+  /** The image description, retained in the text-only projection. */
+  readonly alt: string;
+  /** An enclosing link's address, when the image is clickable. */
+  readonly href?: string;
+}
+
+/** One piece of a document's inline content. */
+export type DocumentInline =
+  | {
+      /** What this inline piece contains: text or image. */
+      readonly kind: "text";
+      /** The styled text of a text piece. */
+      readonly text: Run;
+    }
+  | InlineImage;
+
+// A Run remains the text-only projection (including image descriptions).
+// Document readers additionally consume its retained inline content. Keeping
+// the Run identity preserves existing text consumers and Wren's Run handles.
+class DocumentRun extends Run {
+  constructor(readonly inlines: readonly DocumentInline[]) {
+    super(
+      ...inlines.map((part) =>
+        part.kind === "text"
+          ? part.text
+          : part.href
+            ? run(part.alt).link(part.href)
+            : run(part.alt),
+      ),
+    );
+  }
+}
+
+/** Compose styled text and images for a paragraph, heading or table cell. */
+export function documentRun(inlines: readonly DocumentInline[]): Run {
+  return new DocumentRun(inlines.slice());
+}
+
+/** A document run's inline content; ordinary runs contain only styled text. */
+export function documentInlines(text: Run): readonly DocumentInline[] {
+  return text instanceof DocumentRun ? text.inlines : [{ kind: "text", text }];
+}
 
 /** Horizontal alignment of a table column. */
 export type ColumnAlign = "left" | "center" | "right";
@@ -201,6 +251,7 @@ interface BlockToken {
   readonly type: string;
   readonly raw: string;
   readonly text?: string;
+  readonly href?: string;
   readonly depth?: number;
   readonly lang?: string;
   readonly ordered?: boolean;
@@ -215,7 +266,56 @@ interface BlockToken {
   readonly rows?: readonly (readonly { readonly tokens: readonly BlockToken[] }[])[];
 }
 
-const inline = (tokens: readonly BlockToken[] | undefined): Run => run(...inlineRuns(tokens ?? []));
+function inline(tokens: readonly BlockToken[] | undefined): Run {
+  const parts: (Run | InlineImage)[] = [];
+  let pending: Run[] = [];
+  const flush = () => {
+    if (pending.length) parts.push(run(...pending));
+    pending = [];
+  };
+  const walk = (list: readonly BlockToken[], style: (text: Run) => Run, href?: string) => {
+    for (const token of list) {
+      if (token.type === "image") {
+        flush();
+        parts.push({
+          kind: "image",
+          source: token.href ?? "",
+          alt: run(...inlineRuns([token])).text,
+          ...(href ? { href } : {}),
+        });
+      } else if (token.tokens) {
+        const format = (text: Run): Run => {
+          switch (token.type) {
+            case "strong":
+              return text.bold().color(Color.foreground);
+            case "em":
+              return text.italic();
+            case "del":
+              return text.strike();
+            case "link":
+              return text
+                .color(Color.accent)
+                .underline()
+                .link(token.href ?? "");
+            default:
+              return text;
+          }
+        };
+        walk(
+          token.tokens,
+          (text) => style(format(run(text))),
+          token.type === "link" ? token.href : href,
+        );
+      } else pending.push(style(run(...inlineRuns([token]))));
+    }
+  };
+  walk(tokens ?? [], (text) => text);
+  flush();
+  if (parts.every((part) => part instanceof Run)) return run(...parts);
+  return documentRun(
+    parts.map((part) => (part instanceof Run ? { kind: "text", text: part } : part)),
+  );
+}
 
 function blocksFrom(tokens: readonly BlockToken[]): Block[] {
   const out: Block[] = [];
@@ -235,9 +335,13 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
         if (text) out.push({ kind: "paragraph", text: run(text) });
         break;
       }
-      case "paragraph":
-        out.push({ kind: "paragraph", text: inline(token.tokens) });
+      case "paragraph": {
+        const parts = (token.tokens ?? []).filter((part) => part.raw.trim());
+        const image = parts.length === 1 && parts[0]?.type === "image" ? parts[0] : null;
+        if (image) out.push({ kind: "image", source: image.href ?? "", alt: image.text ?? "" });
+        else out.push({ kind: "paragraph", text: inline(token.tokens) });
         break;
+      }
       case "text":
         // A tight list item's content: inline tokens with no paragraph.
         out.push({
@@ -296,9 +400,22 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
 /**
  * A document from markdown (GitHub-flavoured: tables, task lists, fenced
  * code, strikethrough). Explicit: a plain string is never parsed.
+ * `baseUrl`, when given, resolves relative links and images against the source document.
  *
  * @wren-name markdown
  */
-export function markdownDocument(source: string): StyledDocument {
-  return { blocks: blocksFrom(marked.lexer(String(source ?? "")) as readonly BlockToken[]) };
+export function markdownDocument(source: string, baseUrl?: string): StyledDocument {
+  const tokens = marked.lexer(String(source ?? ""));
+  if (baseUrl) {
+    marked.walkTokens(tokens, (token: { type: string; href?: string }) => {
+      if ((token.type === "link" || token.type === "image") && token.href) {
+        try {
+          token.href = new URL(token.href, baseUrl).href;
+        } catch {
+          /* Keep an invalid address as written. */
+        }
+      }
+    });
+  }
+  return { blocks: blocksFrom(tokens as readonly BlockToken[]) };
 }

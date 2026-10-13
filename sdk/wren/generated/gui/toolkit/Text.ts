@@ -13,7 +13,7 @@ export const Text = defineClass("Text", {
   wire: "gui/toolkit.Text",
   description:
     'Text, in one of the toolkit\'s styles: a string, or runs composed like widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.',
-  docs: '`style` picks what the text is: `body` (a block of text, the default),\n`inline` (a run inside a line of other widgets), `bold`, `code` (inline,\nmonospace), `codeBlock` (a preformatted block), `caption` (a form field\'s\ncaption), `legend` (a Fieldset\'s caption), `section` (the small uppercase\ncaption over a group or list) and `heading1` to `heading6` (the type scale\'s\nsizes, bold, with the heading role). A style\'s typography sticks only while\nthe caller has not set that property themselves: `size(20)` on a heading\nkeeps 20 through a later style change.\n\n```wren\nimport "gui/toolkit" for Text\nvar title = Text.new("Inventory").style("heading1")\nSystem.print(title.style) //> heading1\ntitle.style = "section"\nSystem.print(title.style) //> section\n```',
+  docs: '`style` picks what the text is: `body` (a block of text, the default),\n`inline` (a run inside a line of other widgets), `bold`, `code` (inline,\nmonospace), `codeBlock` (a preformatted block), `caption` (a form field\'s\ncaption), `legend` (a Frame\'s title), `section` (the small uppercase\ncaption over a group or list) and `heading1` to `heading6` (the type scale\'s\nsizes, bold, with the heading role). A style\'s typography sticks only while\nthe caller has not set that property themselves: `size(20)` on a heading\nkeeps 20 through a later style change.\n\n```wren\nimport "gui/toolkit" for Text\nvar title = Text.new("Inventory").style("heading1")\nSystem.print(title.style) //> heading1\ntitle.style = "section"\nSystem.print(title.style) //> section\n```',
   extends: Widget,
   constructors: {
     new: ctor(
@@ -27,6 +27,11 @@ export const Text = defineClass("Text", {
     ),
   },
   props: {
+    borderColor: prop(
+      t.optional(t.value(Color)),
+      "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
+    ),
     style: prop(
       t.enum([
         "body",
@@ -49,6 +54,17 @@ export const Text = defineClass("Text", {
     ),
   },
   methods: {
+    borderColor: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      { fluent: true, nowait: true },
+    ),
+    getBorderColor: method(
+      {},
+      t.optional(t.value(Color)),
+      "The frame colour chosen with `borderColor`, or null.",
+    ),
     style: method(
       {
         value: t.enum([

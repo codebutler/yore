@@ -3,6 +3,7 @@ import { themeAccent, themePreferences } from "../../theme-palette.ts";
 import { DomUiScheduler } from "../dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "../browser-keyboard-composition.ts";
 import { openLink } from "../../link-opener.ts";
+import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -10,12 +11,13 @@ export function createBrowserUiServices(
   target: HTMLElement,
   bindings: {
     readonly fonts: UiEnvironmentServices["fonts"];
-    readonly keyboard: BrowserKeyboardBinding;
+    readonly keyboard: Pick<BrowserKeyboardBinding, "registrations" | "dispose">;
   },
 ): { services: UiEnvironmentServices; dispose(): void } {
   const document = target.ownerDocument;
   const view = document.defaultView;
   if (!view) throw new Error("UI target has no browser window");
+  observeProIconCanvases(document);
   const scheduler = new DomUiScheduler(view);
   const geometryListeners = new Set<() => void>();
   const preferenceListeners = new Set<() => void>();
@@ -61,6 +63,22 @@ export function createBrowserUiServices(
   const pointerTarget = wholeDocument ? view : target;
   pointerTarget.addEventListener("pointermove", pointerMoved, true);
   pointerTarget.addEventListener("pointerdown", pointerMoved, true);
+  const readAsset = async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
+    assertLive();
+    const controller = new AbortController();
+    requests.add(controller);
+    try {
+      const response = await view.fetch(new URL(path, document.baseURI), {
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+      });
+      if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assertLive();
+      return bytes;
+    } finally {
+      requests.delete(controller);
+    }
+  };
 
   return {
     services: {
@@ -99,25 +117,52 @@ export function createBrowserUiServices(
       scheduler,
       keyboard: bindings.keyboard.registrations,
       assets: {
-        read: async (path, signal) => {
+        read: readAsset,
+        rasterizeSvg: async (bytes, signal) => {
           assertLive();
-          const controller = new AbortController();
-          requests.add(controller);
+          signal?.throwIfAborted();
+          const blob = new Blob([new Uint8Array(bytes)], { type: "image/svg+xml" });
+          const url = URL.createObjectURL(blob);
+          const image = document.createElement("img");
           try {
-            const response = await view.fetch(new URL(path, document.baseURI), {
-              signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+            await new Promise<void>((resolve, reject) => {
+              const cleanup = () => {
+                image.onload = null;
+                image.onerror = null;
+                signal?.removeEventListener("abort", aborted);
+              };
+              const aborted = () => {
+                cleanup();
+                reject(signal?.reason);
+              };
+              image.onload = () => {
+                cleanup();
+                resolve();
+              };
+              image.onerror = () => {
+                cleanup();
+                reject(new Error("Browser could not decode SVG icon"));
+              };
+              signal?.addEventListener("abort", aborted, { once: true });
+              image.src = url;
             });
-            if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
-            const bytes = new Uint8Array(await response.arrayBuffer());
-            assertLive();
-            return bytes;
+            signal?.throwIfAborted();
+            const canvas = new OffscreenCanvas(96, 96);
+            const context = canvas.getContext("2d", { willReadFrequently: true });
+            if (!context) throw new Error("Browser SVG rasterizer is unavailable");
+            context.drawImage(image, 0, 0, 96, 96);
+            return { width: 96, height: 96, data: context.getImageData(0, 0, 96, 96).data };
           } finally {
-            requests.delete(controller);
+            image.src = "";
+            URL.revokeObjectURL(url);
           }
         },
       },
       links: { open: (href) => openLink(href) },
-      pointer: { read: () => pointerAt },
+      pointer: {
+        read: () => pointerAt,
+        coarse: () => view.matchMedia("(pointer: coarse)").matches,
+      },
       fonts: {
         ready: async (families) => {
           assertLive();

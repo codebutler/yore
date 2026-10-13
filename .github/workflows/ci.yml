@@ -30,6 +30,12 @@ on:
     branches:
       - main
       - wrench-integration
+    # rebuild-catalogs.yml commits only these generated files after a merge.
+    # The merge itself already ran CI; skip the follow-up push when it contains
+    # no source changes. PR checks above are unaffected.
+    paths-ignore:
+      - blog/feed.xml
+      - apps/help/sdk-index.json
 
 permissions:
   contents: read
@@ -40,36 +46,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # oxfmt is single-threaded and trivial (xxs = 1 vCPU) and has its own pool,
-  # so it never contends with anything below — kept as its own job.
-  format:
-    name: check (format:check, xxs)
-    runs-on: [self-hosted, linux, ARM64, lima]
-    steps:
-      - uses: actions/checkout@v4.2.2
-        with:
-          # Test the PR's own code: pull_request_target defaults to the base
-          # ref, so pull the PR head explicitly. Falls back to the pushed
-          # commit for push:main (no pull_request payload there).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      - run: bun run format:check
-
+  # Format, lint, typecheck, and test share one checkout and dependency install.
   # lint / typecheck / test used to be three separate matrix jobs sharing the
   # xs pool (2 vCPU). Each individually runs in well under a minute, but under
   # concurrent-PR load the xs pool — also shared with e2e.yml's `changes` gate
   # and rebuild-catalogs.yml — queued each one for 5-6+ minutes waiting on a
   # free runner: the bottleneck was queue depth (one runner request per job),
   # not job runtime. Merged into one job so a push costs the pool one queue
-  # slot instead of three. Each gate step runs `if: ${{ !cancelled() }}` so,
-  # e.g., a lint failure doesn't hide a typecheck/test failure in the same
-  # run — they still all surface, just in one job's log instead of three
-  # separate check rows. NOT `if: always()`: that also runs on cancellation,
-  # so a superseded run (the exact concurrent-push scenario this change
-  # targets) would still burn xs-pool time instead of tearing down cleanly.
+  # slot instead of three. Lint/typecheck/test all report even if one fails.
+  # `!cancelled()` lets a superseded run tear down without burning more runner time.
   #
   # NOTE: this retires the `check (lint, xs)` / `check (typecheck, sm)` /
   # `check (test, sm)` required-status contexts in favor of one
@@ -79,6 +64,14 @@ jobs:
   checks:
     name: check (checks, xs)
     runs-on: [self-hosted, linux, ARM64, lima]
+    # Several of these jobs running at once share the Lima host's CPUs. Under
+    # that load typecheck and tests balloon from minutes to 15+ minutes and
+    # otherwise healthy tests time out. Queue every checks job, including
+    # post-merge main runs, rather than oversubscribing the host. The workflow
+    # concurrency above still cancels superseded runs of the same PR.
+    concurrency:
+      group: ci-checks-lima
+      queue: max
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -87,7 +80,11 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - name: format
+        if: ${{ !cancelled() }}
+        run: bun run format:check
       - name: lint # oxlint (zero warnings tolerated)
+        if: ${{ !cancelled() }}
         run: bun run lint
       - name: typecheck # parallel tsc projects + no-DOM / purity gates
         if: ${{ !cancelled() }}

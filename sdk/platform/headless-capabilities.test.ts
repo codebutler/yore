@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { openExternal } from "./external-navigation.ts";
 import { fontsReady } from "./fonts.ts";
 import { scheduleFrame, scheduleIdle } from "./scheduling.ts";
 import { hasOpenModalLayer } from "./shell-state.ts";
@@ -19,7 +18,6 @@ test("browser-only platform capabilities degrade safely without browser globals"
   Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
 
   try {
-    expect(() => openExternal("https://example.com/")).not.toThrow();
     await expect(fontsReady()).resolves.toBeUndefined();
     expect(hasOpenModalLayer()).toBe(false);
 

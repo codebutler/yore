@@ -1,42 +1,8 @@
-// sdk/platform/vendors/ghostty-terminal.ts — the default Ghostty renderer.
-// Wraps ghostty-web (Ghostty's VT100 parser compiled to WASM + a Canvas
-// renderer) in the exact same byte-duplex interface as xterm-terminal.ts, so
-// the Terminal app and session are renderer-agnostic — only the "+" menu
-// picks which one.
-//
-// Built from current ghostty-org/ghostty libghostty-vt sources. The source-built
-// browser bridge paints Kitty direct RGB/RGBA/PNG images and placements from
-// the native C API; PNG decoding runs inside WASM through Ghostty's Wuffs.
-// Sixel and iTerm2 graphics remain unsupported.
-//
-// Several escape features need wrapper help here that xterm.js does natively:
-// ghostty-web only runs its OSC/title detection and convertEol for STRING input
-// (we write bytes), and although its engine *tracks* the mouse/focus DECSET
-// modes it never emits the reports — so this wrapper scans OSC out of the byte
-// stream (term-protocol.ts) and synthesizes mouse/focus reports from getMode().
-// OSC 8 and detected URLs use the source bridge's onLinkActivate hook to
-// route through onLink to the desktop.
-//
-// init() (idempotent, module-cached) compiles the same-origin WASM once before any
-// Terminal is constructed; the module is dynamically imported only when a
-// Ghostty tab is opened (via apps/terminal/renderer-ghostty.ts's re-export),
-// so it is paid for lazily on first launch.
-//
-// PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
-// apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
-// header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
-// contract (./term/renderer-types.ts): `open()` takes a platform `Host` and
-// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward.
-// term-protocol.ts and term-marks.ts live in ./term/ (pure OSC/mark parsing, zero DOM) —
-// hoisted out of apps/terminal/ so platform never imports upward into
-// js/** (the check-platform-imports gate).
-//
-// Real `dom` lib (part of the strict `tsconfig.json` project like every other
-// sdk/platform/ file): the vendored ghostty-web bundle
-// (vendor/ghostty/ghostty.mjs) ships no types, so the `Terminal`/`FitAddon`
-// constructors are cast ONCE at the import seam below to the structural
-// `GhosttyTerminal`/`GhosttyFitAddon` shapes this file actually touches —
-// everything past that seam is real TypeScript.
+// DOM adapter for the source-built ghostty-web bundle. The bundle owns VT,
+// input and painting for now; shared protocol, marks and search live outside
+// vendors in ../terminal/. The app never chooses or holds a vendor.
+// Ghostty tracks DEC modes but needs mouse/focus byte reports here.
+// Constructors are typed once at the untyped vendor import seam below.
 
 import {
   init,
@@ -44,16 +10,12 @@ import {
   FitAddon as FitAddonCtorUntyped,
 } from "../../../vendor/ghostty/ghostty.mjs";
 import {
-  createOscScanner,
-  pathFromOsc7,
-  textFromOsc52,
-  parseSimpleNotification,
-  createKittyNotifications,
+  createProtocolWriter,
+  createTerminalProtocol,
   encodeMouse,
   mouseTrackingMode,
-} from "./term/term-protocol.ts";
+} from "../terminal/term-protocol.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
-import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
@@ -64,7 +26,7 @@ import {
   ScrollbackSearch,
   type SearchBuffer,
   type SearchResult,
-} from "./term/scrollback-search.ts";
+} from "../terminal/scrollback-search.ts";
 
 const enc = new TextEncoder();
 
@@ -146,14 +108,14 @@ function ensureInit(): Promise<void> {
   return (initPromise ||= init());
 }
 
-export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
+export async function createGhosttyRenderer(cursorBlink = true): Promise<TerminalRenderer> {
   await ensureInit();
 
   const initialTheme = currentTheme();
   const term = new Terminal({
     fontFamily: MONO_FONT_STACK,
     fontSize: TERMINAL_FONT_SIZE,
-    cursorBlink: true,
+    cursorBlink,
     theme: initialTheme,
     scrollback: 2000,
     scrollbar: false,
@@ -165,26 +127,6 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   const offTheme = onThemeChange(() => {
     term.options.theme = currentTheme();
   });
-
-  // OSC 133 prompt marks (FinalTerm/iTerm2 shell integration): the scanner
-  // queues them during the chunk scan, and they resolve to buffer lines after
-  // term.write() lands the same chunk — ghostty's write is synchronous, and
-  // the shell emits 133;A immediately before the prompt text in the same
-  // flush, so the post-write cursor row IS the prompt row.
-  const marks = createPromptMarks();
-  let pendingMarks: { kind: string; status?: number }[] = [];
-  const flushMarks = () => {
-    if (!pendingMarks.length) return;
-    const queued = pendingMarks;
-    pendingMarks = [];
-    const buf = term.buffer?.active;
-    if (!buf || buf.type === "alternate") return; // no marks on the alt screen
-    for (const m of queued) {
-      if (m.kind === "prompt") marks.prompt(term.getScrollbackLength() + buf.cursorY);
-      else if (m.kind === "start") marks.commandStart();
-      else marks.commandEnd(m.status ?? 0);
-    }
-  };
 
   // The v1 session emits bare \n (no ONLCR through the pty), which staircases
   // unless converted to \r\n. ghostty-web HAS a convertEol option, but it only
@@ -262,43 +204,21 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   // this hook so links reach the desktop dispatcher instead of a browser tab.
   term.onLinkActivate = (uri: string) => fire(linkCbs, uri);
 
-  // OSC handling. ghostty-web's own detector is string-only, so scan the byte
-  // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard,
-  // 9/777/99 → desktop notification. (OSC 8 hyperlink CLICKS are detected inside
-  // Ghostty's Zig engine; the source bridge routes their activation to
-  // onLinkActivate above → onLink, so they reach the desktop like on xterm.)
-  // The bell comes from the scanner too — NOT term.onBell: ghostty-web fires
-  // its bell event for any 0x07 anywhere in a write chunk, including the BEL
-  // that terminates an OSC, so the shell's per-prompt title/cwd reports would
-  // ring it constantly. The scanner knows OSC state and only reports real BELs.
-  const kittyNotify = createKittyNotifications((n: { title?: string; body?: string }) =>
-    fire(notifyCbs, n),
-  );
-  const scanOsc = createOscScanner(
-    (code: string, payload: string) => {
-      if (code === "133") {
-        const m = parseOsc133(payload);
-        if (m) pendingMarks.push(m); // resolved post-write (see flushMarks)
-      } else if (code === "0" || code === "2") fire(titleCbs, payload);
-      else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));
-      else if (code === "52") {
-        const text = textFromOsc52(payload);
-        if (text != null) fire(clipboardCbs, text);
-      } else if (code === "99") {
-        // kitty: OSC 99 ; <metadata> ; <payload> — split off the metadata (the
-        // outer scanner already stripped the leading "99;").
-        const semi = payload.indexOf(";");
-        kittyNotify(
-          semi >= 0 ? payload.slice(0, semi) : "",
-          semi >= 0 ? payload.slice(semi + 1) : "",
-        );
-      } else {
-        const n = parseSimpleNotification(code, payload); // OSC 9 / 777
-        if (n) fire(notifyCbs, n);
-      }
+  const protocol = createTerminalProtocol({
+    title: (text) => fire(titleCbs, text),
+    cwd: (path) => fire(cwdCbs, path),
+    clipboard: (text) => fire(clipboardCbs, text),
+    notify: (notification) => fire(notifyCbs, notification),
+    bell: () => fire(bellCbs, undefined),
+    prompt: () => {
+      const buffer = term.buffer?.active;
+      return !buffer || buffer.type === "alternate"
+        ? null
+        : { line: term.getScrollbackLength() + buffer.cursorY };
     },
-    () => fire(bellCbs, undefined),
-  );
+  });
+  const marks = protocol.marks;
+  const write = createProtocolWriter((bytes) => term.write(convertEol(bytes)), protocol);
 
   term.onData((s: string) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
@@ -388,10 +308,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   return {
     write: (bytes: Uint8Array) => {
       if (bytes.length === 0) return; // ghostty's ring buffer faults on len-0 writes
-      scanOsc(bytes);
-      term.write(convertEol(bytes)); // synchronous — wasm parses before return
+      write(bytes);
       search.invalidate();
-      flushMarks();
       scrollback?.sync();
     },
     onData: subscribe(dataCbs),

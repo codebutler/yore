@@ -32,13 +32,15 @@ const TOOLTIP_SITES = [
 /** Whole directories the rule does not apply to. */
 const EXEMPT_APPS: Record<string, string> = {
   // Games: Undo is a game move, not an edit.
-  solitaire: "game — Undo takes back a move",
-  hearts: "game",
 };
 
-/** Individual buttons whose tooltip starts with a command word but whose
- *  action is the app's own domain command, not the system one. */
+/** Individual domain commands and explicitly requested layout exceptions. */
 const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
+  {
+    file: "buzz/buddy-list-view.ts",
+    tooltip: "Preferences",
+    why: "requested Buzz layout: Preferences replaces Sign Off in the footer; Sign Out moves to status",
+  },
   {
     file: "mail/view.ts",
     tooltip: "Copy full pubkey",

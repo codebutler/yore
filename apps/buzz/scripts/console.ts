@@ -4,17 +4,36 @@
 import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
 import { update as updateTray } from "../../../sdk/system/tray.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
+import {
+  buildInterpretSource,
+  needsMore,
+  type WrenDebugVariable,
+} from "../../../sdk/wren/index.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
 
 const LINE_CAP = 1000;
-const lines: { text: string; isError: boolean }[] = [];
+const lines: { text: string; kind: ConsoleEntryKind }[] = [];
 let consoleWin: Window | null = null;
 let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
+type ScriptVM = {
+  vm: {
+    interpret(src: string): Promise<unknown>;
+    inspectGlobals?: () => Promise<WrenDebugVariable[]>;
+  };
+};
+let scriptVMs: ReadonlyMap<string, ScriptVM> = new Map();
+let selectedScript: string | null = null;
+let inspectorTimer: ReturnType<typeof setInterval> | null = null;
+let inspectorPending = false;
+let replEpoch = 0;
+let replBuffer = "";
+let replCounter = 0;
+let replQueue: Promise<void> = Promise.resolve();
 
 function timeStr() {
   const d = new Date();
@@ -33,11 +52,93 @@ function renderStats() {
   consoleView?.setStats(statsText());
 }
 
-function appendView(text: string, isError: boolean) {
-  consoleView?.append(text, isError);
+function appendLine(text: string, kind: ConsoleEntryKind) {
+  lines.push({ text, kind });
+  if (lines.length > LINE_CAP) lines.shift();
+  consoleView?.append(text, kind);
+}
+
+function stopRepl(): void {
+  replEpoch++;
+  replBuffer = "";
+  replQueue = Promise.resolve();
+}
+
+async function refreshInspector(): Promise<void> {
+  const view = consoleView;
+  const name = selectedScript;
+  if (!view) return;
+  const inspect = name ? scriptVMs.get(name)?.vm.inspectGlobals : null;
+  if (!inspect) {
+    view.setInspector([name ? "VM unavailable." : "No VM selected."]);
+    return;
+  }
+  if (inspectorPending) return;
+  inspectorPending = true;
+  try {
+    const globals = await inspect();
+    if (view === consoleView && name === selectedScript)
+      view.setInspector(globals.map((g) => `${g.name}: ${g.type}\n  ${g.value}`));
+  } catch {
+    if (view === consoleView && name === selectedScript) view.setInspector(["VM unavailable."]);
+  } finally {
+    inspectorPending = false;
+  }
+}
+
+async function runRepl(source: string, name: string, epoch: number): Promise<void> {
+  if (epoch !== replEpoch) return;
+  try {
+    const script = scriptVMs.get(name);
+    if (!script) {
+      appendLine(`${name} is no longer loaded.`, "info");
+      return;
+    }
+    await script.vm.interpret(buildInterpretSource(source, replCounter++));
+    void refreshInspector();
+  } catch (error) {
+    if (epoch === replEpoch)
+      appendLine(error instanceof Error ? error.message : String(error), "error");
+  }
+}
+
+function submitRepl(line: string): void {
+  const name = selectedScript;
+  if (!name || !scriptVMs.has(name)) {
+    appendLine("Load a script and select its VM to run Wren.", "info");
+    return;
+  }
+  appendLine(`${replBuffer ? "…" : ">"} ${line}`, "input");
+  replBuffer += (replBuffer ? "\n" : "") + line;
+  if (needsMore(replBuffer)) {
+    consoleView?.continuation(true);
+    return;
+  }
+  const source = replBuffer;
+  replBuffer = "";
+  consoleView?.continuation(false);
+  if (!source.trim()) return;
+  const epoch = replEpoch;
+  replQueue = replQueue.then(() => runRepl(source, name, epoch));
+}
+
+/** The registry calls this after load/reload so the picker lists live VMs. */
+export function setScriptVMs(vms: ReadonlyMap<string, ScriptVM>): void {
+  scriptVMs = vms;
+  const names = [...vms.keys()];
+  if (!names.length) {
+    stopRepl();
+    replCounter = 0;
+  }
+  if (!selectedScript || !vms.has(selectedScript)) selectedScript = names[0] ?? null;
+  consoleView?.setScripts(names, selectedScript);
+  void refreshInspector();
 }
 
 function releaseConsole(view: ConsoleViewHandle): void {
+  stopRepl();
+  if (inspectorTimer) clearInterval(inspectorTimer);
+  inspectorTimer = null;
   view.dispose();
   if (consoleView !== view) return;
   // A view's dispose only clears content; drop the ad-hoc frame as well so a
@@ -56,17 +157,26 @@ async function ensureConsole(): Promise<void> {
       {
         app: "buzz",
         title: "Buzz Console",
-        width: 640,
-        height: 360,
+        width: 820,
+        height: 400,
       },
-      (chrome) => buildConsoleView(chrome),
+      (chrome) =>
+        buildConsoleView(chrome, submitRepl, (name) => {
+          selectedScript = name;
+          replBuffer = "";
+          consoleView?.continuation(false);
+          void refreshInspector();
+        }),
     );
     if (!value) throw new Error("Buzz Console view did not mount");
     consoleWin = win;
     consoleView = value;
     value.clear();
-    for (const { text, isError } of lines) value.append(text, isError);
+    for (const { text, kind } of lines) value.append(text, kind);
     value.setStats(statsText());
+    value.setScripts([...scriptVMs.keys()], selectedScript);
+    void refreshInspector();
+    inspectorTimer = setInterval(() => void refreshInspector(), 1000);
     onWindowClose(win, () => releaseConsole(value));
   })().finally(() => {
     consoleMount = null;
@@ -77,8 +187,7 @@ async function ensureConsole(): Promise<void> {
 export function append(scriptName: string, line: string, isError = false) {
   const prefix = `[${timeStr()}] [${scriptName}]`;
   const text = isError ? `${prefix} ERROR: ${line}` : `${prefix} ${line}`;
-  lines.push({ text, isError });
-  if (lines.length > LINE_CAP) lines.shift();
+  appendLine(text, isError ? "error" : "stdout");
   if (isError) {
     errorCount++;
     if (!autoShownThisSession) {
@@ -87,7 +196,6 @@ export function append(scriptName: string, line: string, isError = false) {
       updateTray("buzz", { attention: true });
     }
   }
-  appendView(text, isError);
   renderStats();
 }
 
@@ -109,11 +217,13 @@ export function resetForReload() {
 
 export function disposeConsole(): void {
   if (consoleView) releaseConsole(consoleView);
+  else stopRepl();
 }
 
 export async function showConsole() {
   await ensureConsole();
   if (!consoleWin) throw new Error("Buzz Console window did not mount");
   showWindowGroup(consoleWin);
+  consoleView?.focusPrompt();
   return consoleWin;
 }

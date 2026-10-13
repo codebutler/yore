@@ -1,6 +1,7 @@
 import type {
   PrepareRichCheckpoint,
   PrepareRichSelection,
+  RichEditingTrace,
 } from "../../../platform/renderer/rich-editing-host.ts";
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
@@ -37,6 +38,7 @@ export class RichEditingController {
   #current: RichWorkerSnapshot | null = null;
   #committed: RichWorkerSnapshot | null = null;
   #failed = false;
+  #queueSeq = 0;
   #failure: unknown;
   #disposal: Promise<void> | null = null;
   readonly #transfers = new Set<Promise<void>>();
@@ -46,9 +48,10 @@ export class RichEditingController {
   constructor(
     allowCustomLink: (href: string) => boolean,
     prepare: PrepareRichPresentation,
-    worker = new RichEditingWorker(allowCustomLink),
+    worker?: RichEditingWorker,
+    private readonly trace?: RichEditingTrace,
   ) {
-    this.#worker = worker;
+    this.#worker = worker ?? new RichEditingWorker(allowCustomLink, undefined, trace);
     this.#prepare = prepare;
   }
 
@@ -89,6 +92,7 @@ export class RichEditingController {
   }
 
   input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {
+    this.trace?.("controller:input", { command: command.type, readOnly });
     return this.#afterOpen(() => this.#worker.input(command, readOnly));
   }
 
@@ -327,12 +331,22 @@ export class RichEditingController {
     operation: () => Promise<RichWorkerSnapshot>,
     refresh = false,
   ): Promise<RichWorkerSnapshot> {
+    const seq = ++this.#queueSeq;
+    this.trace?.("controller:enqueue", {
+      seq,
+      refresh,
+      failed: this.#failed,
+      presented: this.#current?.state.revision,
+      committed: this.#committed?.state.revision,
+    });
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
     if (this.#failed) return Promise.reject(this.#failure);
     const run = async () => {
+      this.trace?.("controller:start", { seq, presented: this.#current?.state.revision });
       if (this.#lifetime.signal.aborted) throw this.#disposedError;
       if (this.#failed) throw this.#failure;
       const snapshot = await operation();
+      this.trace?.("controller:worker-result", { seq, revision: snapshot.state.revision });
       this.#committed = snapshot;
       if (this.#lifetime.signal.aborted) throw this.#disposedError;
       // Read-only queries return new transport objects for the same revision.
@@ -340,6 +354,7 @@ export class RichEditingController {
       // retire valid geometry solely because a clipboard read was requested.
       if (!refresh && this.#current?.state.revision === snapshot.state.revision) {
         this.#current = snapshot;
+        this.trace?.("controller:same-revision", { seq, revision: snapshot.state.revision });
         return snapshot;
       }
       const projection = new AbortController();
@@ -353,8 +368,10 @@ export class RichEditingController {
           },
           projection.signal,
         );
+        this.trace?.("controller:prepared", { seq, revision: snapshot.state.revision });
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
         commit();
+        this.trace?.("controller:committed", { seq, revision: snapshot.state.revision });
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
         this.#installed?.abort(new DOMException("Rich presentation superseded", "AbortError"));
         this.#installed = projection;
@@ -365,6 +382,12 @@ export class RichEditingController {
           this.#failed = true;
           this.#failure = error;
         }
+        this.trace?.("controller:projection-failed", {
+          seq,
+          revision: snapshot.state.revision,
+          error: String(error),
+          latched: this.#failed,
+        });
         projection.abort(error);
         this.#installed?.abort(error);
         throw error;
@@ -376,6 +399,9 @@ export class RichEditingController {
     // explicit input. Preparation failures instead latch above. Every caller
     // receives its own rejection; this catch only orders the following work.
     const result = this.#tail ? this.#tail.then(run, run) : run();
+    void result.catch((error) =>
+      this.trace?.("controller:rejected", { seq, error: String(error) }),
+    );
     this.#tail = result;
     void result.catch(() => {});
     return result;

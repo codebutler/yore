@@ -1,6 +1,7 @@
 // Retained anchored popover widget (#950).
 
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -14,6 +15,10 @@ import { Widget } from "./widget.ts";
 export interface PopoverOptions {
   /** The rectangle it hangs from, in screen pixels. */
   readonly anchor: Bounds;
+  /** Optional containing pane, in the same screen coordinates as the anchor. */
+  readonly boundary?: Bounds;
+  /** Whether Escape dismisses this panel. False lets an owning interaction handle it. */
+  readonly dismissOnEscape?: boolean;
   /** What it shows. */
   readonly content: Widget;
   /** Which side of the anchor it opens on ("bottom-start" by default). */
@@ -47,16 +52,17 @@ export interface PopoverOptions {
  * ```
  */
 export class Popover extends Widget {
-  readonly #options: PopoverOptions;
+  #options: PopoverOptions;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
-  readonly #dismiss: (() => void)[] = [];
+  readonly #dismiss: ((reason: "escape" | "outside" | "close") => void)[] = [];
 
   /** A popover showing `options.content`, hung from `options.anchor`. */
   constructor(options: PopoverOptions) {
     super("popover");
     this.#options = options;
     this.fixed()
+      .pointerEvents("auto")
       .z(Z_BANDS[options.band ?? "modal"])
       .opacity(0)
       .inert()
@@ -67,8 +73,11 @@ export class Popover extends Widget {
         if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;
         }
-        this.close();
+        this.close("outside");
       });
+    this.onResize((event) => {
+      if (event.id === this.id && !this.#closed && this.#unmountOverlay) this.#place(false);
+    });
   }
 
   /** Opens the popover on the desktop's floating layer (it must not be in a tree). */
@@ -89,14 +98,21 @@ export class Popover extends Widget {
     return this;
   }
 
+  /** Follow a moving anchor, constrained to a containing pane when supplied. */
+  anchor(anchor: Bounds, boundary?: Bounds): this {
+    this.#options = { ...this.#options, anchor, boundary };
+    if (this.lifecycle === "mounted" && !this.#closed) this.#place(false);
+    return this;
+  }
+
   /** The popover closed: Escape, a press outside it, or `close()`. */
-  onDismiss(handler: () => void): this {
+  onDismiss(handler: (reason: "escape" | "outside" | "close") => void): this {
     this.#dismiss.push(handler);
     return this;
   }
 
   /** Closes the popover. */
-  close(): void {
+  close(reason: "escape" | "outside" | "close" = "close"): void {
     if (this.#closed) return;
     this.#closed = true;
     this.inert();
@@ -112,23 +128,54 @@ export class Popover extends Widget {
       this.motion(["opacity", "transform"], 100, "ease").opacity(0).scale(0.94);
       this.own(environment.services.scheduler.delay(100, finalize));
     }
-    for (const handler of this.#dismiss) handler();
+    for (const handler of this.#dismiss) handler(reason);
   }
 
-  #place(): void {
+  #place(animate = true): void {
     const { anchor } = this.#options;
     if (this.#options.matchWidth) this.minW(anchor.right - anchor.left);
     this.flush();
+    const workArea = desktopWorkArea();
+    const pane =
+      this.#options.boundary ??
+      (workArea && {
+        left: workArea.left,
+        top: workArea.top,
+        right: workArea.left + workArea.width,
+        bottom: workArea.top + workArea.height,
+      });
+    const viewport = this.requireEnvironment().services.geometry.read();
+    const boundary = pane && {
+      left: Math.max(0, Math.min(viewport.width, pane.left)),
+      top: Math.max(0, Math.min(viewport.height, pane.top)),
+      right: Math.max(0, Math.min(viewport.width, pane.right)),
+      bottom: Math.max(0, Math.min(viewport.height, pane.bottom)),
+    };
+    this.maxW(Math.max(1, boundary ? boundary.right - boundary.left - 8 : viewport.width - 16))
+      .maxH(Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : viewport.height - 16))
+      .scrollY();
     const size = this.measure();
     const placed = computePlacement(
-      anchor,
+      boundary
+        ? {
+            left: anchor.left - boundary.left,
+            right: anchor.right - boundary.left,
+            top: anchor.top - boundary.top,
+            bottom: anchor.bottom - boundary.top,
+          }
+        : anchor,
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
-      this.requireEnvironment().services.geometry.read(),
+      boundary
+        ? { width: boundary.right - boundary.left, height: boundary.bottom - boundary.top }
+        : viewport,
+      boundary ? 4 : undefined,
     );
-    this.left(placed.left).top(placed.top).inert(false);
-    if (this.requireEnvironment().services.preferences.read().reducedMotion) {
+    this.left(placed.left + (boundary?.left ?? 0))
+      .top(placed.top + (boundary?.top ?? 0))
+      .inert(false);
+    if (!animate || this.requireEnvironment().services.preferences.read().reducedMotion) {
       this.scale(1).opacity(1);
       return;
     }
@@ -140,10 +187,10 @@ export class Popover extends Widget {
   #wireEscape(): void {
     let unregister: (() => void) | null = null;
     let cancelled = false;
-    if (!cancelled && !this.#closed) {
+    if (!cancelled && !this.#closed && this.#options.dismissOnEscape !== false) {
       unregister = this.requireEnvironment().services.keyboard.push("popover", (event) => {
-        if (event.kind !== "down" || event.key !== "Escape") return;
-        this.close();
+        if (this.#closed || event.kind !== "down" || event.key !== "Escape") return;
+        this.close("escape");
         return true;
       });
     }

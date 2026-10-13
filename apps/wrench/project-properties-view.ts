@@ -1,11 +1,8 @@
-// The Project Properties dialog's body — widgets only. index.ts opens it in
-// the toolkit dialog (`customDialog`) on the IDE window and applies what
-// comes back through the project store.
+// Project Preferences tab. Valid edits are reported as they are made so the
+// project store's normal autosave can persist them.
 //
-// Two tabs: General (name, description, the startup object) and App (G3:
-// what a made app is to the system — the files it opens, its URL scheme,
-// its New ▸ rows and the disc packages it needs). The App tab's fields are
-// stamped onto the app by Make App.
+// General, Run Targets, Manifest, Document and Scripting settings. Make App
+// stamps the manifest and selected run target onto the app.
 
 import {
   Box,
@@ -16,11 +13,15 @@ import {
   TextArea,
   Button,
   Checkbox,
+  DataTable,
+  Icon,
+  Toolbar,
   computed,
   dangerColor,
   each,
   foregroundColor as fg,
   signal,
+  transparentColor,
   type ReadSignal,
   type Widget,
   Text,
@@ -34,6 +35,7 @@ import {
   splitExts,
   splitList,
   type AppCreate,
+  type AppEntry,
   type AppEvent,
   type AppVerb,
   type AppSpec,
@@ -57,7 +59,7 @@ export interface ProjectPropertiesBody {
   readonly problem: ReadSignal<string | null>;
 }
 
-type PropertiesTab = "general" | "app" | "document" | "scripting";
+type PropertiesTab = "general" | "run-targets" | "manifest" | "document" | "scripting";
 
 /** A verb or event row being edited: its fields as typed, so a half-typed
  *  parameter list stays in its box until it reads. */
@@ -76,18 +78,38 @@ interface CreateRow {
   defaultName: string;
 }
 
-const NOTE_WIDTH = 560;
-/** The App tab's height with one New ▸ row: the sheet's steady size. */
-const PANES_HEIGHT = 400;
+interface EntryRow {
+  rowKey: string;
+  id: string;
+  label: string;
+  kind: AppEntry["kind"];
+  category: string;
+  startup: string;
+}
 
-/** Name (Program.title; blank = the file's name), Description, the Startup
- *  Object (a form, or `Main.run()` when a module declares it), and the App
- *  tab. */
+const NOTE_WIDTH = 560;
+
+/** Name, description, Run Targets, manifest and scripting settings. */
 export function projectPropertiesBody(
   project: ProjectDoc,
   fileTitle: string,
+  onChange?: (value: ProjectInfo) => void,
+  onRunEntry?: (id: string | null) => void,
+  formChoices?: ReadSignal<readonly { value: string; label: string }[]>,
 ): ProjectPropertiesBody {
   let current: ProjectInfo = project.project;
+  const forms =
+    formChoices ??
+    signal(project.forms.map((form) => ({ value: form.id, label: form.doc.form.name })));
+  let queued = false;
+  const changed = () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (problem.get() === null) onChange?.(current);
+    });
+  };
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 110, labelAlign: "left", gap: 8, align: "center" });
   const note = (text: string) =>
@@ -101,6 +123,7 @@ export function projectPropertiesBody(
     .ariaLabel("Project name");
   name.onInput((raw) => {
     current = { ...current, name: raw.trim() };
+    changed();
   });
   const description = new TextArea()
     .w(240)
@@ -109,24 +132,15 @@ export function projectPropertiesBody(
     .ariaLabel("Project description");
   description.onInput((raw) => {
     current = { ...current, description: raw };
+    changed();
   });
   const mainReady = hasMainRun(project);
-  const startup = signal(current.startup);
-  const choose = new Select()
-    .options([
-      ...project.forms.map((f) => ({ value: f.id, label: f.doc.form.name })),
-      // Offered once a module declares it, so it can never be a dead choice.
-      ...(mainReady || current.startup === STARTUP_MAIN
-        ? [{ value: STARTUP_MAIN, label: STARTUP_MAIN }]
-        : []),
-    ])
-    .bindValue(startup)
-    .w(240)
-    .ariaLabel("Startup object")
-    .onChange((value) => {
-      startup.set(value);
-      current = { ...current, startup: value };
-    });
+  const startupChoices = computed(() => [
+    ...forms.get(),
+    ...(mainReady || current.startup === STARTUP_MAIN
+      ? [{ value: STARTUP_MAIN, label: STARTUP_MAIN }]
+      : []),
+  ]);
   const checkTypes = new Checkbox(
     "Check types while running in Wrench",
     current.checkTypes === true,
@@ -134,6 +148,7 @@ export function projectPropertiesBody(
     .m(0)
     .onChange((on) => {
       current = { ...current, checkTypes: on };
+      changed();
     });
   const general = new Box()
     .flexCol()
@@ -141,23 +156,18 @@ export function projectPropertiesBody(
     .children([
       row("Project Name", name),
       row("Description", description),
-      row("Startup Object", choose),
-      note(
-        mainReady
-          ? "Main.run() starts the program from a module; it shows a form, or builds its windows in code."
-          : "To start from code instead of a form, add a module that declares class Main with static run().",
-      ),
       checkTypes,
       note(
         "Each annotated parameter and result is tested as the program runs (as Contact, as List(of Item)): a value that does not fit stops it with a TypeError at that call. A made app never checks.",
       ),
     ]);
 
-  // ── App ──────────────────────────────────────────────────────────────
+  // ── Run targets and manifest ─────────────────────────────────────────
   const app = signal<AppSpec>(current.app);
   const setApp = (change: Partial<AppSpec>) => {
     app.set({ ...app.get(), ...change });
     current = { ...current, app: app.get() };
+    changed();
   };
   const scheme = new Input()
     .w(240)
@@ -184,44 +194,9 @@ export function projectPropertiesBody(
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
 
-  // What it is to the desktop (G5): a game, wallpaper or screensaver shows
-  // its startup form full-desktop once made.
-  const kind = signal<string>(current.app.kind);
-  const kindChoice = new Select()
-    .options([
-      { value: "app", label: "App (in windows)" },
-      { value: "game", label: "Game (the whole screen)" },
-      { value: "wallpaper", label: "Wallpaper (behind the windows)" },
-      { value: "saver", label: "Screensaver" },
-    ])
-    .bindValue(kind)
-    .w(240)
-    .ariaLabel("What it is to the desktop")
-    .onChange((value) => {
-      kind.set(value);
-      setApp({ kind: APP_KINDS.find((k) => k === value) ?? "app" });
-    });
-
-  // A game on the desktop takes the pointer, or leaves it to the windows
-  // beneath it and watches it with Screen.onPointer (B4).
-  const pointer = signal<string>(current.app.pointer);
-  const pointerChoice = new Select()
-    .options([
-      { value: "own", label: "The game's (it is on top)" },
-      { value: "desktop", label: "The desktop's (Screen.onPointer)" },
-    ])
-    .bindValue(pointer)
-    .w(240)
-    .ariaLabel("Who gets the pointer while the game plays")
-    .onChange((value) => {
-      pointer.set(value);
-      setApp({ pointer: value === "desktop" ? "desktop" : "own" });
-    });
-  const isGame = computed(() => kind.get() === "game");
-
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
-    .options([
+    .entries([
       { value: "raise", label: "Bring its windows forward" },
       { value: "new-window", label: "Open a new window" },
     ])
@@ -239,6 +214,194 @@ export function projectPropertiesBody(
     .m(0)
     .onChange((on) => setApp({ closeToTray: on }));
 
+  let nextEntryKey = 0;
+  const entryRows = signal<readonly EntryRow[]>(
+    current.app.entries.map((entry) => ({ ...entry, rowKey: String(++nextEntryKey) })),
+  );
+  const selectedEntry = signal<string | null>(entryRows.get()[0]?.rowKey ?? null);
+  const defaultRowKey = signal<string | null>(
+    entryRows.get().find((entry) => entry.id === current.defaultTarget)?.rowKey ?? null,
+  );
+  const syncEntries = () => {
+    const entries = entryRows.get().map(({ id, label, kind, category, startup }) => ({
+      id,
+      label,
+      kind,
+      category,
+      startup,
+    }));
+    const chosen = entryRows.get().find((entry) => entry.rowKey === defaultRowKey.get());
+    const nextApp = { ...app.get(), entries, kind: chosen?.kind ?? "app" };
+    app.set(nextApp);
+    current = {
+      ...current,
+      defaultTarget: chosen?.id ?? "",
+      startup: chosen?.startup ?? current.startup,
+      app: nextApp,
+    };
+    changed();
+  };
+  const entryInput = (entry: EntryRow, key: "id" | "label" | "category", label: string) =>
+    new Input({ bare: true })
+      .value(entry[key])
+      .ariaLabel(label)
+      .wFull()
+      .h(18)
+      .padX(0)
+      .padY(0)
+      .border(transparentColor())
+      .background(transparentColor())
+      .onInput((value) => {
+        entry[key] = value.trim();
+        syncEntries();
+      });
+  const entryCells = new Map<string, readonly Widget[]>();
+  const RUN_MODE_LABELS: Record<AppEntry["kind"], string> = {
+    app: "Window",
+    terminal: "Terminal",
+    wallpaper: "Wallpaper",
+    saver: "Screensaver",
+  };
+  const LISTINGS = [
+    { value: "app", label: "Apps" },
+    { value: "game", label: "Games" },
+    { value: "wallpaper", label: "Wallpaper" },
+    { value: "saver", label: "Screensavers" },
+    { value: "hidden", label: "Hidden" },
+    { value: "game-beta", label: "Games/Beta" },
+  ];
+  const cellsForEntry = (entry: EntryRow): readonly Widget[] => {
+    const known = entryCells.get(entry.rowKey);
+    if (known) return known;
+    const entryKind = signal(entry.kind);
+    const entryCategory = signal(entry.category);
+    const entryStartup = signal(entry.startup);
+    const cells: readonly Widget[] = [
+      new Icon("target")
+        .w(16)
+        .h(16)
+        .tooltip("Default run target")
+        .ariaLabel("Default run target")
+        .bindVisible(computed(() => defaultRowKey.get() === entry.rowKey)),
+      entryInput(entry, "id", "Run target ID"),
+      entryInput(entry, "label", "Run target label"),
+      new Select()
+        .entries(APP_KINDS.map((value) => ({ value, label: RUN_MODE_LABELS[value] })))
+        .bindValue(entryKind)
+        .wFull()
+        .ariaLabel("Run mode")
+        .onChange((value) => {
+          entry.kind = APP_KINDS.find((kind) => kind === value) ?? "app";
+          entryKind.set(entry.kind);
+          syncEntries();
+        }),
+      new Select()
+        .entries([
+          ...LISTINGS,
+          ...(LISTINGS.some((item) => item.value === entry.category)
+            ? []
+            : [{ value: entry.category, label: entry.category }]),
+        ])
+        .bindValue(entryCategory)
+        .wFull()
+        .ariaLabel("Listed in")
+        .onChange((value) => {
+          entry.category = value;
+          entryCategory.set(value);
+          syncEntries();
+        }),
+      new Select()
+        .bindEntries(startupChoices)
+        .bindValue(entryStartup)
+        .wFull()
+        .ariaLabel("Run target startup object")
+        .onChange((value) => {
+          entry.startup = value;
+          entryStartup.set(value);
+          syncEntries();
+        }),
+    ];
+    entryCells.set(entry.rowKey, cells);
+    return cells;
+  };
+  const entryTable = new DataTable()
+    .columns([
+      { id: "default", header: "Default", width: 74, sortable: false, resizable: false },
+      { id: "id", header: "ID", width: 75, sortable: false, resizable: false },
+      { id: "label", header: "Name", width: 90, sortable: false, resizable: false },
+      { id: "kind", header: "Run mode", width: 95, sortable: false, resizable: false },
+      { id: "category", header: "Listed in", width: 100, sortable: false, resizable: false },
+      { id: "startup", header: "Starts at", width: 100, sortable: false, resizable: false },
+    ])
+    .bindData(
+      computed(() =>
+        entryRows.get().map((entry) => ({
+          id: entry.rowKey,
+          cells: cellsForEntry(entry),
+          selected: selectedEntry.get() === entry.rowKey,
+        })),
+      ),
+    )
+    .onRowClick(({ id }) => selectedEntry.set(id))
+    .rowSelection()
+    .empty("No run targets")
+    .grow()
+    .minH(0);
+  const addEntry = () => {
+    const used = new Set(entryRows.get().map((entry) => entry.id));
+    let number = 1;
+    while (used.has(`target-${number}`)) number++;
+    const rowKey = String(++nextEntryKey);
+    entryRows.set([
+      ...entryRows.get(),
+      {
+        rowKey,
+        id: `target-${number}`,
+        label: `Target ${number}`,
+        kind: "wallpaper",
+        category: "wallpaper",
+        startup: current.startup,
+      },
+    ]);
+    selectedEntry.set(rowKey);
+    if (defaultRowKey.get() === null) defaultRowKey.set(rowKey);
+    syncEntries();
+  };
+  const removeEntry = () => {
+    const key = selectedEntry.get();
+    if (!key) return;
+    const remaining = entryRows.get().filter((row) => row.rowKey !== key);
+    entryCells.delete(key);
+    entryRows.set(remaining);
+    if (defaultRowKey.get() === key) defaultRowKey.set(remaining[0]?.rowKey ?? null);
+    selectedEntry.set(remaining[0]?.rowKey ?? null);
+    syncEntries();
+  };
+  const entryTool = (label: string, icon: string, run: () => void) =>
+    new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label).onClick(run);
+  const entryToolbar = new Toolbar()
+    .flexNone()
+    .ariaLabel("Run targets")
+    .children([
+      entryTool("Add Run Target", "plus", addEntry),
+      entryTool("Remove Run Target", "minus", removeEntry).bindEnabled(
+        computed(() => selectedEntry.get() !== null),
+      ),
+      entryTool("Set Default", "target", () => {
+        defaultRowKey.set(selectedEntry.get());
+        syncEntries();
+      }).bindEnabled(
+        computed(() => selectedEntry.get() !== null && selectedEntry.get() !== defaultRowKey.get()),
+      ),
+      ...(onRunEntry
+        ? [
+            entryTool("Preview Run Target", "play", () => {
+              const row = entryRows.get().find((entry) => entry.rowKey === selectedEntry.get());
+              if (row) onRunEntry(row.id);
+            }).bindEnabled(computed(() => selectedEntry.get() !== null)),
+          ]
+        : []),
+    ]);
   const rows = signal<readonly CreateRow[]>(current.app.creates.map((c) => ({ ...c })));
   const syncCreates = () =>
     setApp({
@@ -360,7 +523,7 @@ export function projectPropertiesBody(
         scriptField(r, "name", 90, "Verb name", "newNote"),
         scriptField(r, "params", 130, "Verb arguments", "text: string"),
         new Select()
-          .options([
+          .entries([
             { value: "void", label: "returns nothing" },
             ...PARAM_TYPES.map((t) => ({ value: t, label: `returns ${t}` })),
           ])
@@ -400,20 +563,14 @@ export function projectPropertiesBody(
     new FormRow(label, content, { labelWidth: 70, labelAlign: "left", gap: 8, align: "start" });
 
   const problem = computed(() => paramsProblem.get() ?? appSpecProblem(app.get()));
-  const error = new Text("")
-    .size(12)
-    .foreground(dangerColor())
-    .maxW(NOTE_WIDTH)
-    .preWrap()
-    .bindText(computed(() => problem.get() ?? ""))
-    .bindVisible(computed(() => problem.get() !== null));
-  const scriptingError = new Text("")
-    .size(12)
-    .foreground(dangerColor())
-    .maxW(NOTE_WIDTH)
-    .preWrap()
-    .bindText(computed(() => problem.get() ?? ""))
-    .bindVisible(computed(() => problem.get() !== null));
+  const error = () =>
+    new Text("")
+      .size(12)
+      .foreground(dangerColor())
+      .maxW(NOTE_WIDTH)
+      .preWrap()
+      .bindText(computed(() => problem.get() ?? ""))
+      .bindVisible(computed(() => problem.get() !== null));
   const scriptingTab = new Box()
     .flexCol()
     .gap(10)
@@ -435,15 +592,33 @@ export function projectPropertiesBody(
           .gap(6)
           .children([eventList, addRow("Add Event", eventRows)]),
       ),
-      scriptingError,
+      error(),
     ]);
-  const appTab = new Box()
+  const runTargetsTab = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .gap(0)
+    .children([
+      entryToolbar,
+      entryTable,
+      new Box()
+        .p(10)
+        .children([
+          note(
+            mainReady
+              ? "Choose a form or Main.run() for each target, then set the target Start uses by default."
+              : "Choose a form for each target. To start from code, add a module with class Main and static run().",
+          ),
+          error(),
+        ]),
+    ]);
+  const manifestTab = new Box()
     .flexCol()
     .gap(10)
     .children([
-      note(
-        "What the app does for the desktop once Make App has made it. Its program hears each one through Program.onOpen and Program.onUrl.",
-      ),
+      row("Launched again", launchChoice),
+      row("Close to tray", toTray),
       row("Opens types", opens),
       row("Opens files", exts),
       row("URL scheme", scheme),
@@ -455,14 +630,7 @@ export function projectPropertiesBody(
         align: "start",
       }),
       row("Disc packages", packages),
-      row("Type", kindChoice),
-      note(
-        "A game, wallpaper or screensaver shows its startup form on the whole desktop once made (Escape ends a game). Run shows it in a window.",
-      ),
-      row("Pointer", pointerChoice).bindVisible(isGame),
-      row("Launched again", launchChoice),
-      row("Close to tray", toTray),
-      error,
+      error(),
     ]);
 
   // ── Document (G7) ────────────────────────────────────────────────────
@@ -476,10 +644,7 @@ export function projectPropertiesBody(
   };
   const docFormChoice = signal(current.app.document?.form ?? "");
   const docForm = new Select()
-    .options([
-      { value: "", label: "None: not a document app" },
-      ...project.forms.map((f) => ({ value: f.id, label: f.doc.form.name })),
-    ])
+    .bindEntries(computed(() => [{ value: "", label: "None: not a document app" }, ...forms.get()]))
     .bindValue(docFormChoice)
     .w(240)
     .ariaLabel("Document form")
@@ -529,7 +694,7 @@ export function projectPropertiesBody(
   docIcon.onInput((raw) => setDoc({ icon: raw.trim().replace(/^px-/, "") }));
   const docContent = signal<string>(current.app.document?.content ?? "text");
   const docContentChoice = new Select()
-    .options([
+    .entries([
       { value: "text", label: "Text" },
       { value: "json", label: "A Map or List (saved as JSON)" },
     ])
@@ -600,7 +765,7 @@ export function projectPropertiesBody(
         "Each format is a row of the document menu's Export. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
       ),
       note(
-        "A shared document's invite opens with the app's URL scheme (App ▸ Scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",
+        "A shared document's invite opens with the app's URL scheme (Manifest ▸ URL scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",
       ),
       new Text("")
         .size(12)
@@ -614,7 +779,8 @@ export function projectPropertiesBody(
   const tabs = new TabbedPane<PropertiesTab>(
     [
       { value: "general", label: "General" },
-      { value: "app", label: "App" },
+      { value: "run-targets", label: "Run Targets" },
+      { value: "manifest", label: "Manifest" },
       { value: "document", label: "Document" },
       { value: "scripting", label: "Scripting" },
     ],
@@ -623,13 +789,16 @@ export function projectPropertiesBody(
     .bindValue(tab)
     .onChange((value) => tab.set(value))
     .pane("general", general)
-    .pane("app", appTab)
+    .pane("run-targets", runTargetsTab)
+    .pane("manifest", manifestTab)
     .pane("document", documentTab)
     .pane("scripting", scriptingTab);
-  // A dialog body has no height of its own to grow into: the panes take
-  // their content's, at least the taller (App) tab's, so switching tabs
-  // does not resize the sheet.
-  tabs.panes.p(10).flexNone().minH(PANES_HEIGHT);
-  const body = new Box().flexCol().minW(600).children([tabs]);
+  tabs.grow().minH(0);
+  tabs.panes.p(0).grow().minH(0).scrollY();
+  general.p(10);
+  manifestTab.p(10);
+  documentTab.p(10);
+  scriptingTab.p(10);
+  const body = new Box().flexCol().grow().minW(0).minH(0).children([tabs]);
   return { body, value: () => current, problem };
 }

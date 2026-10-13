@@ -1,13 +1,26 @@
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
-import type { InputColor, SkiaCanvas } from "./skia-api.ts";
+import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type {
   StyledParagraphPaint,
   ParagraphTypography,
   ParagraphRangeState,
 } from "./skia-paragraph.ts";
+import type { WrapBand } from "./float-wrap.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
+type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
+
+/** A run of consecutive lines shaped at one width: the display text
+ * [start, end) placed at (left, top) in the paragraph. A paragraph beside a
+ * floating object has one per width it wraps at; any other has one. */
+interface Segment {
+  readonly shape: Shape;
+  readonly start: number;
+  readonly end: number;
+  readonly left: number;
+  readonly top: number;
+}
 
 /** One native rich paragraph's geometry, in authored UTF-16 offsets. The
  * admitted tree and its revision remain owned by the shared editing session.
@@ -15,9 +28,21 @@ type Shape = ReturnType<SkiaText["editingLayout"]>;
 export class SkiaRichParagraph {
   private constructor(
     readonly offsets: RichTextWhitespace,
-    private readonly shape: Shape,
+    private readonly segments: readonly Segment[],
+    /** The paragraph's base direction, which maps the Left and Right keys. */
+    readonly direction: "ltr" | "rtl",
+    /** Inline highlights in shaped offsets. */
+    private readonly backgrounds: readonly {
+      readonly start: number;
+      readonly end: number;
+      readonly color: InputColor;
+    }[] = [],
   ) {}
 
+  /** Shape a paragraph `width` wide, or, with `bands`, wrapped beside the
+   * floats they describe: each line takes the width of the band its top
+   * falls in (the CSS line box rule), so the text is shaped once per run of
+   * lines that share a width. */
   static async prepare(
     text: Pick<SkiaText, "editingLayoutAsync">,
     source: string,
@@ -29,59 +54,174 @@ export class SkiaRichParagraph {
     signal: AbortSignal,
     whitespace: "normal" | "pre-wrap" = "normal",
     hardBreaks: readonly number[] = [],
+    backgrounds: readonly {
+      readonly start: number;
+      readonly end: number;
+      readonly color: InputColor;
+    }[] = [],
+    bands: readonly WrapBand[] = [],
+    outOfFlow: readonly number[] = [],
   ): Promise<SkiaRichParagraph> {
     if (signal.aborted) throw signal.reason;
-    const offsets = new RichTextWhitespace(source, whitespace, hardBreaks);
+    const offsets = new RichTextWhitespace(source, whitespace, hardBreaks, outOfFlow);
     const projected = ranges.flatMap((range) => {
       // A collapsed space keeps the style of its first authored code unit.
       const start = offsets.toDisplay(range.start, 1);
       const end = offsets.toDisplay(range.end, 1);
       return start < end ? [{ ...range, start, end }] : [];
     });
-    const shape = await text.editingLayoutAsync(
-      offsets.text,
-      style,
-      width,
-      color,
-      { state: { text: offsets.text + "\u200b", ranges: projected, links: [] } },
-      paint,
-      signal,
-    );
-    if (signal.aborted) {
-      try {
-        shape.dispose();
-      } catch (error) {
-        throw new AggregateError([signal.reason, error], "Rich paragraph cancellation failed");
+    const display = offsets.text;
+    const shapeSlice = (from: number, to: number, at: number) => {
+      const slice = display.slice(from, to);
+      const local = projected.flatMap((range) => {
+        const start = Math.max(range.start, from) - from;
+        const end = Math.min(range.end, to) - from;
+        return start < end ? [{ ...range, start, end }] : [];
+      });
+      return text.editingLayoutAsync(
+        slice,
+        style,
+        at,
+        color,
+        { state: { text: slice + "\u200b", ranges: local, links: [] } },
+        paint,
+        signal,
+      );
+    };
+    const segments: Segment[] = [];
+    const release = (errors: unknown[]) => {
+      for (const segment of segments)
+        try {
+          segment.shape.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+      return errors;
+    };
+    try {
+      if (!bands.length) {
+        segments.push({
+          shape: await shapeSlice(0, display.length, width),
+          start: 0,
+          end: display.length,
+          left: 0,
+          top: 0,
+        });
+      } else {
+        let y = 0,
+          from = 0;
+        for (let guard = 0; guard <= display.length + bands.length; guard++) {
+          const band = bands.find((candidate) => y < candidate.bottom) ?? bands[bands.length - 1];
+          const lineWidth = Math.max(0, width - band.left - band.right);
+          const rest = await shapeSlice(from, display.length, lineWidth);
+          const lines = rest.getLineMetrics();
+          let taken = 0,
+            height = 0;
+          while (taken < lines.length && (taken === 0 || y + height < band.bottom)) {
+            height += lines[taken].height;
+            taken++;
+          }
+          if (taken >= lines.length) {
+            segments.push({
+              shape: rest,
+              start: from,
+              end: display.length,
+              left: band.left,
+              top: y,
+            });
+            break;
+          }
+          const end = from + lines[taken].startIndex;
+          rest.dispose();
+          if (end <= from) throw new Error("Rich paragraph wrapping made no progress");
+          const shape = await shapeSlice(from, end, lineWidth);
+          segments.push({ shape, start: from, end, left: band.left, top: y });
+          y += shape.height;
+          from = end;
+        }
       }
-      throw signal.reason;
+      if (signal.aborted) throw signal.reason;
+    } catch (error) {
+      const errors = release([error]);
+      if (errors.length > 1) throw new AggregateError(errors, "Rich paragraph layout failed");
+      throw error;
     }
-    return new SkiaRichParagraph(offsets, shape);
+    const shaped = backgrounds.flatMap((range) => {
+      const start = offsets.toDisplay(range.start, 1);
+      const end = offsets.toDisplay(range.end, 1);
+      return start < end ? [{ start, end, color: range.color }] : [];
+    });
+    return new SkiaRichParagraph(
+      offsets,
+      Object.freeze(segments),
+      style.direction ?? "ltr",
+      shaped,
+    );
   }
 
   get height(): number {
-    return this.shape.height;
+    const last = this.segments[this.segments.length - 1];
+    return last.top + last.shape.height;
   }
   get width(): number {
-    return this.shape.width;
+    return Math.max(...this.segments.map((segment) => segment.left + segment.shape.width));
+  }
+
+  /** The segment holding a display offset; at a boundary between two, the
+   * affinity picks the earlier one's end or the later one's start. */
+  #segmentAt(at: number, affinity: -1 | 1): Segment {
+    for (let index = 0; index < this.segments.length; index++) {
+      const segment = this.segments[index];
+      const last = index === this.segments.length - 1;
+      if (at < segment.end || last || (at === segment.end && affinity < 0)) return segment;
+    }
+    return this.segments[this.segments.length - 1];
+  }
+
+  #place<T extends { left: number; top: number }>(segment: Segment, box: T): T {
+    return { ...box, left: box.left + segment.left, top: box.top + segment.top };
   }
 
   caret(offset: number, affinity: -1 | 1 = 1) {
-    return this.shape.caret(this.offsets.toDisplay(offset, affinity), affinity);
+    const at = this.offsets.toDisplay(offset, affinity);
+    const segment = this.#segmentAt(at, affinity);
+    return this.#place(segment, segment.shape.caret(at - segment.start, affinity));
+  }
+
+  #segmentAtY(y: number): Segment {
+    return (
+      this.segments.find((segment) => y < segment.top + segment.shape.height) ??
+      this.segments[this.segments.length - 1]
+    );
   }
 
   hit(x: number, y: number, affinity: -1 | 1 = 1): number {
-    return this.offsets.toSource(this.shape.hit(x, y), affinity);
+    const segment = this.#segmentAtY(y);
+    const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
+    return this.offsets.toSource(Math.min(at, segment.end), affinity);
+  }
+
+  /** Every line, in display offsets and paragraph coordinates. */
+  #lines(): (LineMetrics & { readonly segment: Segment })[] {
+    return this.segments.flatMap((segment) =>
+      segment.shape.getLineMetrics().map((line) => ({
+        ...line,
+        startIndex: line.startIndex + segment.start,
+        baseline: line.baseline + segment.top,
+        segment,
+      })),
+    );
   }
 
   get lineCount(): number {
-    return this.shape.getLineMetrics().length;
+    return this.#lines().length;
   }
 
   /** Line membership is determined in shaped offsets, including collapsed
    * whitespace and the affinity of a caret at a soft wrap. */
   line(offset: number, affinity: -1 | 1 = 1): number {
     const at = this.offsets.toDisplay(offset, affinity);
-    const lines = this.shape.getLineMetrics();
+    const lines = this.#lines();
     for (let index = 0; index < lines.length - 1; index++) {
       const next = lines[index + 1].startIndex;
       if (at < next || (at === next && affinity < 0 && this.offsets.text[at - 1] !== "\n"))
@@ -90,11 +230,31 @@ export class SkiaRichParagraph {
     return lines.length - 1;
   }
 
-  hitLine(index: number, x: number): { readonly offset: number; readonly affinity: -1 | 1 } {
-    const line = Number.isInteger(index) ? this.shape.getLineMetrics()[index] : undefined;
+  /** `source` picks between the authored boundaries of collapsed white space
+   * at the hit: a line's end is before a trailing space it does not show. */
+  hitLine(
+    index: number,
+    x: number,
+    source: -1 | 1 = 1,
+  ): { readonly offset: number; readonly affinity: -1 | 1 } {
+    const line = Number.isInteger(index) ? this.#lines()[index] : undefined;
     if (!line || !Number.isFinite(x)) throw new RangeError("Invalid rich visual line hit");
-    const offset = this.hit(x, line.baseline + (line.descent - line.ascent) / 2);
+    const y = line.baseline + (line.descent - line.ascent) / 2;
+    const segment = line.segment;
+    const at = segment.start + segment.shape.hit(x - segment.left, y - segment.top);
+    const offset = this.offsets.toSource(Math.min(at, segment.end), source);
     return { offset, affinity: this.line(offset, 1) === index ? 1 : -1 };
+  }
+
+  #shapedRanges(from: number, to: number, tight = false) {
+    return this.segments.flatMap((segment) => {
+      const start = Math.max(from, segment.start),
+        end = Math.min(to, segment.end);
+      if (start >= end) return [];
+      return segment.shape
+        .ranges(start - segment.start, end - segment.start, tight)
+        .map((box) => this.#place(segment, box));
+    });
   }
 
   ranges(from: number, to: number) {
@@ -102,13 +262,122 @@ export class SkiaRichParagraph {
       this.offsets.toDisplay(from);
       return [];
     }
-    return this.shape.ranges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1));
+    return this.#shapedRanges(this.offsets.toDisplay(from, -1), this.offsets.toDisplay(to, 1));
+  }
+
+  /** A paragraph's CSS min-content and max-content widths. Shaped as the
+   * editor shapes it, terminator included: its letter spacing makes the
+   * widths 0.42px wider than Chromium's, but SkParagraph needs that much to
+   * fit a word in a column of exactly its width (the half-letter-spacing
+   * line shift, docs/native-rich-text-editing.md), so the cells wrap where
+   * Chromium's do. */
+  static async intrinsic(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    source: string,
+    style: ParagraphTypography,
+    color: InputColor,
+    ranges: readonly ParagraphRangeState[],
+    paint: StyledParagraphPaint | null,
+    signal: AbortSignal,
+    whitespace: "normal" | "pre-wrap" = "normal",
+    hardBreaks: readonly number[] = [],
+  ): Promise<{ readonly min: number; readonly max: number }> {
+    const shape = await SkiaRichParagraph.prepare(
+      text,
+      source,
+      style,
+      1e6,
+      color,
+      ranges,
+      paint,
+      signal,
+      whitespace,
+      hardBreaks,
+    );
+    try {
+      return shape.offsets.text.length ? shape.intrinsic : { min: 0, max: 0 };
+    } finally {
+      shape.dispose();
+    }
+  }
+
+  /** The object boxes (embedded art) laid out in the paragraph, in order. */
+  get placeholders(): readonly {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  }[] {
+    return this.segments.flatMap((segment) =>
+      segment.shape.placeholders().map((box) => this.#place(segment, box)),
+    );
+  }
+
+  /** Min-content and max-content widths (of an unwrapped paragraph). */
+  get intrinsic(): { readonly min: number; readonly max: number } {
+    return this.segments[0].shape.intrinsic();
+  }
+
+  /** The first line's baseline, from the paragraph's top. */
+  get firstBaseline(): number {
+    const line = this.segments[0].shape.getLineMetrics()[0];
+    if (!line) throw new Error("Rich paragraph has no line");
+    return line.baseline;
+  }
+
+  /** The first line's font ascent (a paragraph shaped with a normal line
+   * height reports its primary font's). */
+  get firstAscent(): number {
+    const line = this.segments[0].shape.getLineMetrics()[0];
+    if (!line) throw new Error("Rich paragraph has no line");
+    return line.ascent;
+  }
+
+  /** Each line's top and bottom, from the paragraph's top (a float is placed
+   * against the line its anchor is on). */
+  lineBox(index: number): { readonly top: number; readonly bottom: number } {
+    const line = this.#lines()[index];
+    if (!line) throw new RangeError("Invalid rich line");
+    const top = line.baseline - line.ascent;
+    return { top, bottom: top + line.height };
+  }
+
+  /** Inline highlights: each run's font box, ascent to descent. */
+  drawBackground(kit: SkiaApi, canvas: SkiaCanvas, x: number, y: number): void {
+    if (!this.backgrounds.length) return;
+    const paint = new kit.Paint();
+    try {
+      for (const { start, end, color } of this.backgrounds) {
+        paint.setColor(color);
+        for (const box of this.#shapedRanges(start, end, true))
+          canvas.drawRect(
+            kit.LTRBRect(
+              x + box.left,
+              y + box.top,
+              x + box.left + box.width,
+              y + box.top + box.height,
+            ),
+            paint,
+          );
+      }
+    } finally {
+      paint.delete();
+    }
   }
 
   draw(canvas: SkiaCanvas, x: number, y: number): void {
-    this.shape.draw(canvas, x, y);
+    for (const segment of this.segments)
+      segment.shape.draw(canvas, x + segment.left, y + segment.top);
   }
   dispose(): void {
-    this.shape.dispose();
+    const errors: unknown[] = [];
+    for (const segment of this.segments)
+      try {
+        segment.shape.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, "Rich paragraph retirement failed");
   }
 }

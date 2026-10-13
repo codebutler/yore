@@ -80,9 +80,20 @@ export class RichTextEditor extends Widget {
     this.#profile = profile;
     this.flexCol().minH(0).content({ richTextProfile: profile });
     // A Tab stop in its own right: its editable surface is private to the
-    // renderer, which forwards traversal focus there. Tab still traverses
-    // (no `tabKey("input")`): nothing in the rich-text surface acts on it.
+    // renderer, which forwards traversal focus there. Tab traverses (no
+    // `tabKey("input")`) except where the document takes it: in a list item
+    // it indents (Shift+Tab outdents), in a table cell it moves to the next
+    // cell (rich-tab-target.ts). The renderer answers from the presented
+    // document, so a Tab it does not take still moves the focus on.
     this.focusStop();
+    this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.key !== "Tab" || event.composing) return;
+      const { ctrl, meta, alt, shift } = event.modifiers;
+      if (ctrl || meta || alt || this.lifecycle !== "mounted") return;
+      const result = this.#result({ type: "tab", backward: shift });
+      if (result.type !== "boolean") throw new Error("renderer returned no rich-text Tab answer");
+      return result.value ? { type: "consume" } : undefined;
+    });
   }
 
   #result(action: RichTextAction): RichTextResult {
@@ -383,6 +394,7 @@ export class RichTextEditor extends Widget {
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.control({ readOnly: !editable });
+    if (this.lifecycle !== "mounted") return this;
     return this.#write({ type: "set-editable", editable });
   }
 

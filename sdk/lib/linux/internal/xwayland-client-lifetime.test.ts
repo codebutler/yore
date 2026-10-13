@@ -14,7 +14,7 @@ const compositor = readFileSync(
 );
 
 test("window × safety net must not closeClient (shared Xwayland client)", () => {
-  const m = compositor.match(/win\.setCloseAction\(\(\) => \{([\s\S]*?)\n    \}\);/);
+  const m = compositor.match(/host\.setCloseAction\(win, \(\) => \{([\s\S]*?)\n    \}\);/);
   expect(m).toBeTruthy();
   const body = m![1];
   expect(body).toMatch(/requestSurfaceClose/);

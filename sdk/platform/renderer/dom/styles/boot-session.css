@@ -5,13 +5,14 @@
 .boot-curtain {
   position: fixed;
   inset: 0;
-  z-index: var(--z-curtain); /* above the z-index:10000 full-window game/effect layer */
+  z-index: var(--z-curtain);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 1;
   transition: opacity 200ms ease-out;
-  background:
+  background-color: var(--bg-window);
+  background-image:
     repeating-linear-gradient(
       0deg,
       transparent 0px, transparent 1px,
@@ -22,12 +23,9 @@
 /* Used by makeCurtain() for the Log Off re-entry path — not during initial boot. */
 .boot-curtain.fade-in  { opacity: 0; }
 .boot-curtain.visible  { opacity: 1; }
-.boot-curtain.closing  { opacity: 0; }
+.boot-curtain.closing  { opacity: 0; pointer-events: none; }
 
-/* Cyber FX loading readout (setBootCurtainReadout). Behind the Log On modal. */
-/* The readout holds the curtain up over a finished desktop for the 1.2 s
-   legibility floor; the plain curtain's gradient starts translucent, so give
-   it an opaque base while the readout is showing. */
+/* Milestone progress. No simulated loading or minimum display duration. */
 .boot-curtain:has(> .boot-readout) { background-color: var(--bg-window); }
 .boot-readout {
   position: absolute;
@@ -41,7 +39,7 @@
   color: rgb(var(--c-accent));
   font-family: 'VT323', monospace;
 }
-.boot-readout-title { letter-spacing: 0.35em; font-size: 14px; opacity: 0.8; }
+.boot-readout-title { letter-spacing: 0.12em; font-size: 32px; }
 .boot-readout-bar { display: flex; gap: 3px; }
 .boot-readout-bar span {
   width: 10px;
@@ -49,10 +47,7 @@
   border: 1px solid rgb(var(--c-accent) / 0.5);
 }
 .boot-readout-bar span.on { background: rgb(var(--c-accent) / 0.85); }
-/* VT323, not Bitcount Single Ink: Bitcount is a colour font and paints its
-   own palette (pink) instead of the accent. */
-.boot-readout-pct { font-size: 32px; letter-spacing: 0.1em; }
-.boot-readout-label { letter-spacing: 0.2em; font-size: 14px; min-height: 1em; opacity: 0.85; }
+.boot-readout-label { letter-spacing: 0.05em; font-size: 18px; min-height: 1em; opacity: 0.85; }
 .boot-readout-ticks {
   position: absolute;
   top: 10%;
@@ -66,3 +61,21 @@
 }
 .boot-readout-ticks.left { left: 24px; }
 .boot-readout-ticks.right { right: 24px; }
+
+/* Unknown duration uses the very same segment geometry as milestone progress. */
+.boot-readout-bar.indeterminate span {
+  animation: boot-segment 1.8s linear infinite;
+  animation-delay: calc(var(--segment) * 60ms);
+}
+@keyframes boot-segment {
+  0%, 40%, 100% { background: transparent; }
+  15% { background: rgb(var(--c-accent) / 0.85); }
+}
+.boot-readout-label { text-align: center; max-width: 85vw; }
+@media (prefers-reduced-motion: reduce) {
+  .boot-curtain { transition: none; }
+  .boot-readout-bar.indeterminate span {
+    animation: none;
+    background: rgb(var(--c-accent) / 0.25);
+  }
+}

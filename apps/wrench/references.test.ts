@@ -28,7 +28,19 @@ beforeAll(async () => {
 });
 
 async function sample(file: string): Promise<ProjectDoc> {
-  return parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+  return parseProject(
+    await Bun.file(
+      join(
+        import.meta.dir,
+        file === "address-book.wrench"
+          ? "../../test-fixtures/wrench"
+          : file === "bill-splitter.wrench"
+            ? "../../test-fixtures/wrench/legacy-samples"
+            : "samples",
+        file,
+      ),
+    ).text(),
+  );
 }
 
 function serviceFor(project: ProjectDoc): WrenLanguageService {
@@ -93,7 +105,7 @@ describe("Address Book", () => {
     const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
     const code = after(plan, "f_book");
     expect(code).toContain("people.options = Contacts.all");
-    expect(code).toContain("namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox))");
+    expect(code).toContain("namesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView))");
     expect(code).not.toMatch(/\bnames\b/);
   });
 
@@ -120,7 +132,7 @@ describe("Address Book", () => {
     });
     const plan = svc.rename("f_book", pos, "openContact");
     expect(after(plan, "f_book")).toContain(
-      "openContact(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }",
+      "openContact(e as ListViewItemDoubleClickEvent(of ListView)) { edit_() }",
     );
   });
 
@@ -183,53 +195,7 @@ describe("Address Book", () => {
       error: "showDialog belongs to Form (Desktop library), so it can't be renamed.",
     });
     const options = at(p, "f_book", "names.options =", "options");
-    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListBox");
-  });
-});
-
-describe("Minesweeper", () => {
-  let p: ProjectDoc;
-  let svc: WrenLanguageService;
-  beforeAll(async () => {
-    p = await sample("minesweeper.wrench");
-    svc = serviceFor(p);
-  });
-
-  test("a method called from closures and handlers", () => {
-    const unit = p.forms[0]!.id;
-    const refs = svc.references(unit, at(p, unit, "  newGame() {", "newGame"))!;
-    expect(refs.symbol.key).toBe("member:Minesweeper:i:newGame");
-    expect(refs.references).toHaveLength(4);
-    const open = svc.references(unit, at(p, unit, "open(at)", "open"))!;
-    expect(open.symbol.key).toBe("member:Minesweeper:i:open");
-    expect(open.references.filter((r) => r.declaration)).toHaveLength(1);
-  });
-
-  test("a control and a field of the same stem are different symbols", () => {
-    const unit = p.forms[0]!.id;
-    const control = svc.references(unit, at(p, unit, 'mines.text = "Mines:', "mines"))!;
-    expect(control.symbol.kind).toBe("object");
-    const field = svc.references(unit, at(p, unit, "_mines = 10", "_mines"))!;
-    expect(field.symbol.kind).toBe("field");
-    expect(control.references.every((r) => r.lineText.includes("mines.text"))).toBe(true);
-    const plan = svc.rename(unit, at(p, unit, "newGameButton.left", "newGameButton"), "restart");
-    const code = after(plan, unit);
-    // Its handler keeps its name: a method's name says nothing.
-    expect(code).toContain("newGameButtonClick(e as PressSample(of Button))");
-    expect(code).toContain("restart.left = ((this.width - restart.width) / 2).floor");
-    // The method newGame is untouched.
-    expect(code.match(/newGame\(\)/g)).toHaveLength(4);
-  });
-
-  test("a local shadowed by nothing, and one that would collide", () => {
-    const unit = p.forms[0]!.id;
-    const cell = at(p, unit, "var cell = Button.new()", "cell");
-    expect(svc.references(unit, cell)!.references.length).toBeGreaterThan(4);
-    expect(svc.rename(unit, cell, "at")).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("already in scope"),
-    });
-    expect(svc.rename(unit, cell, "square")).toMatchObject({ ok: true });
+    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListView");
   });
 });
 
@@ -249,7 +215,7 @@ describe("Bill Splitter", () => {
     expect(refs.references.some((r) => r.unit === mod && r.declaration)).toBe(true);
     expect(refs.references.filter((r) => r.unit === form).length).toBeGreaterThanOrEqual(2);
     const plan = svc.rename(form, at(p, form, "_bill.addPerson(name)", "addPerson"), "addGuest");
-    expect(after(plan, mod)).toContain("addGuest(name) {");
+    expect(after(plan, mod)).toContain("addGuest(name as String) {");
     expect(after(plan, form)).toContain("_bill.addGuest(name)");
     expect(after(plan, form)).not.toContain("addPerson(");
   });

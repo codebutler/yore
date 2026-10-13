@@ -22,9 +22,9 @@ declarations take precedence.
 The gateway reserves `/.yore/fonts.css` and `/.yore/fonts/<basename>` for bundled
 application fonts. This route never exposes the reader's VFS.
 
-Published pages run no client JavaScript. The gateway applies
-`allow-same-origin allow-forms` sandbox permissions and CSP that disallows
-scripts, objects, and base URL changes. Wren runs only on the publisher.
+Published pages can run client JavaScript inside Gecko. The gateway applies
+`allow-same-origin allow-forms allow-scripts` sandbox permissions and CSP that
+disallows objects and base URL changes. Wren runs only on the publisher.
 
 ## Navigation and forms
 
@@ -52,7 +52,7 @@ The probe uses only the repository-pinned agent-browser CLI. It publishes real
 VFS pages and exercises the normal YoreNet SELF request path, then opens those
 pages in Gecko without an opt-in flag. It checks Markdown, Wren output, bundled fonts,
 relative and explicit links, public-key links, GET/POST and submitter actions,
-HEAD mutation avoidance, script blocking, native dropdown selection, authored
+HEAD mutation avoidance, client JavaScript, native dropdown selection, authored
 HTML/CSS, and live accent changes preserving text selection.
 
 Set `YORE_PROBE_PEERS=1` to run the same checks with an independent publisher

@@ -1,61 +1,21 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../widget-kernel.ts";
-import { Sheet } from "./sheet.ts";
+import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
+import type { WidgetEvent } from "../../../platform/renderer/types.ts";
+import { Sheet, type SheetDocument } from "./sheet.ts";
 
 const position = { col: 2, row: 3 };
 const selection = { start: { col: 1, row: 1 }, end: position };
+const NO_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false };
 
-test("Sheet retains immutable document and view state", () => {
-  const document = {
-    version: 1,
-    cells: { A1: { v: "hello" } },
-    cols: { A: 96 },
-    rows: {},
-    images: [
-      {
-        id: "logo",
-        kind: "image" as const,
-        anchor: { col: 1, row: 1 },
-        w: 32,
-        h: 24,
-        src: "data:image/png;base64,AA==",
-        alt: "Logo",
-      },
-    ],
-  };
-  const sheet = new Sheet(document)
-    .activeCell(position)
-    .selection(selection)
-    .selectedImage("logo")
-    .editable(true);
+function descendants(root: WidgetNode): WidgetNode[] {
+  return [root, ...root.childNodes.flatMap(descendants)];
+}
 
-  expect(sheet.snapshot()).toMatchObject({
-    kind: "sheet",
-    state: {
-      content: {
-        sheet: {
-          document,
-          active: position,
-          selection,
-          selectedImageId: "logo",
-          editable: true,
-        },
-      },
-    },
-  });
-
-  document.cells.A1.v = "changed outside";
-  position.col = 9;
-  expect(sheet.snapshot().state.content.sheet).toMatchObject({
-    document: { cells: { A1: { v: "hello" } } },
-    active: { col: 2, row: 3 },
-  });
-});
-
-test("Sheet routes focus and semantic renderer events through the recording renderer", () => {
+function mounted(document?: SheetDocument) {
   const renderer = new RecordingRenderer();
-  const seen: unknown[] = [];
-  const sheet = new Sheet()
+  const sheet = new Sheet(document).editable(true);
+  const seen: unknown[][] = [];
+  sheet
     .onSelectionChange((change) => seen.push(["selection", change]))
     .onCellCommit((commit) => seen.push(["commit", commit]))
     .onCellResize((resize) => seen.push(["resize", resize]))
@@ -67,57 +27,233 @@ test("Sheet routes focus and semantic renderer events through the recording rend
       request.preventDefault();
     });
   sheet.mount(renderer, "sheet");
+  const nodes = () => descendants(sheet);
+  // The grid body: the scroller's one child.
+  const scroller = nodes().find((node) => node.kind === "scroll-view")!;
+  const content = scroller.childNodes[0];
+  const editor = nodes().find((node) => node.kind === "text-field")!;
+  const key = (name: string, modifiers: Partial<typeof NO_MODIFIERS> = {}, id = sheet.id) =>
+    renderer.emit({
+      type: "key",
+      id,
+      kind: "down",
+      key: name,
+      code: "",
+      repeat: false,
+      composing: false,
+      modifiers: { ...NO_MODIFIERS, ...modifiers },
+    });
+  const pointer = (
+    id: WidgetNode["id"],
+    phase: "down" | "move" | "up",
+    x: number,
+    y: number,
+    extra: { button?: number; shift?: boolean; bounds?: boolean } = {},
+  ) =>
+    renderer.emit({
+      type: "pointer",
+      id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: extra.button ?? 0,
+      buttons: 1,
+      clientX: x,
+      clientY: y,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      // The grid body sits at the window's origin, unscrolled.
+      bounds: { left: 0, top: 0, right: 2116, bottom: 2222, width: 2116, height: 2222 },
+      modifiers: { ...NO_MODIFIERS, shift: !!extra.shift },
+    } satisfies WidgetEvent);
+  const shownCells = () =>
+    descendants(content)
+      .filter((node) => node.kind === "text" && !node.state.layout.hidden)
+      .map((node) => node.state.content.text);
+  return { renderer, sheet, seen, nodes, scroller, content, editor, key, pointer, shownCells };
+}
 
-  sheet.focus();
-  expect(renderer.commands).toEqual([{ type: "sheet", id: sheet.id, action: { type: "focus" } }]);
-
-  const change = { active: position, selection };
-  const commit = { position, text: "=A1+1" };
-  const resize = { axis: "column" as const, index: 2, size: 120 };
-  const image = { type: "move" as const, imageId: "logo", anchor: position };
-  const clear = { selection };
-  const fill = { origin: { col: 1, row: 1 }, selection };
-  renderer.emit({ type: "sheet-selection-change", id: sheet.id, change });
-  renderer.emit({ type: "sheet-cell-commit", id: sheet.id, commit });
-  renderer.emit({ type: "sheet-resize", id: sheet.id, resize });
-  renderer.emit({ type: "sheet-image-action", id: sheet.id, action: image });
-  renderer.emit({ type: "sheet-clear", id: sheet.id, clear });
-  renderer.emit({ type: "sheet-fill", id: sheet.id, fill });
-  const historyResponse = renderer.emit({
-    type: "sheet-history",
-    id: sheet.id,
-    action: "undo",
-  });
-
-  expect(seen).toEqual([
-    ["selection", change],
-    ["commit", commit],
-    ["resize", resize],
-    ["image", image],
-    ["clear", clear],
-    ["fill", fill],
-    ["history", "undo"],
-  ]);
-  expect(historyResponse).toEqual({ type: "prevent-default" });
-  expect(sheet.snapshot().state.content.sheet).toMatchObject({ active: position, selection });
+test("Sheet keeps copies of its document and view state, and renders no capability kind", () => {
+  const document = {
+    version: 1,
+    cells: { A1: { v: "hello" } },
+    cols: { A: 96 },
+    rows: {},
+    images: [],
+  };
+  const sheet = new Sheet(document).activeCell(position).selection(selection).editable(true);
+  expect(sheet.snapshot().kind).toBe("box");
+  document.cells.A1.v = "changed outside";
+  position.col = 9;
+  expect(sheet.getDocument().cells.A1.v).toBe("hello");
+  expect(sheet.getActiveCell()).toEqual({ col: 2, row: 3 });
+  expect(sheet.getSelection()).toEqual({ start: { col: 1, row: 1 }, end: { col: 2, row: 3 } });
+  expect(sheet.isEditable()).toBe(true);
+  position.col = 2;
 });
 
-test("Sheet's state reads back, and an unanswered history request leaves the editor's own undo", () => {
-  const renderer = new RecordingRenderer();
-  const document = { version: 1, cells: { A1: { v: 3 } }, cols: {}, rows: {}, images: [] };
-  const sheet = new Sheet()
-    .document(document)
-    .activeCell({ col: 2, row: 3 })
-    .selectedImage("logo")
-    .editable(true)
-    .onHistory(() => {});
-  expect(sheet.getDocument()).toEqual(document);
-  expect(sheet.getActiveCell()).toEqual({ col: 2, row: 3 });
-  expect(sheet.getSelection()).toBeNull();
-  expect(sheet.getSelectedImage()).toBe("logo");
-  expect(sheet.isEditable()).toBe(true);
-  sheet.mount(renderer, "sheet");
-  expect(renderer.emit({ type: "sheet-history", id: sheet.id, action: "redo" })).not.toEqual({
-    type: "prevent-default",
+test("only the cells in view are widgets, and they show the document", () => {
+  const cells: Record<string, { v: string | number; fmt?: "currency" }> = {};
+  for (let row = 1; row <= 100; row++) cells[`A${row}`] = { v: `r${row}` };
+  cells.B1 = { v: 3.5, fmt: "currency" };
+  const { shownCells, scroller, renderer } = mounted({
+    version: 1,
+    cells,
+    cols: {},
+    rows: {},
+    images: [],
   });
+  renderer.emit({ type: "resize", id: scroller.id, width: 300, height: 110 } as WidgetEvent);
+  const first = shownCells();
+  // 300×110 shows ~4 columns and 5 rows; with two more each side that is 6×7.
+  expect(first.length).toBeLessThanOrEqual(6 * 7 + 1);
+  expect(first).toContain("r1");
+  expect(first).toContain("$3.50");
+  expect(first).not.toContain("r50");
+  renderer.emit({
+    type: "scroll",
+    id: scroller.id,
+    left: 0,
+    top: 49 * 22,
+    width: 2116,
+    height: 2200,
+  } as WidgetEvent);
+  const scrolled = shownCells();
+  expect(scrolled).toContain("r50");
+  expect(scrolled).not.toContain("r1");
+  expect(scrolled.length).toBeLessThanOrEqual(6 * 10);
+});
+
+test("keys move and extend the selection, edit, clear and ask for undo", () => {
+  const { sheet, seen, key, editor } = mounted({
+    version: 1,
+    cells: { B2: { f: "=1+1", v: 2 } },
+    cols: {},
+    rows: {},
+    images: [],
+  });
+  key("ArrowRight");
+  key("ArrowDown");
+  expect(sheet.getActiveCell()).toEqual({ col: 2, row: 2 });
+  key("ArrowDown", { shift: true });
+  expect(sheet.getSelection()).toEqual({ start: { col: 2, row: 2 }, end: { col: 2, row: 3 } });
+  expect(key("Delete")).toEqual({ type: "consume" });
+  expect(seen.at(-1)).toEqual([
+    "clear",
+    { selection: { start: { col: 2, row: 2 }, end: { col: 2, row: 3 } } },
+  ]);
+  // F2 edits what the active cell holds (its formula); Escape leaves it unchanged.
+  key("F2");
+  expect(editor.state.layout.hidden).toBeFalsy();
+  expect(editor.state.control.value).toBe("=1+1");
+  key("Escape", {}, editor.id);
+  expect(editor.state.layout.hidden).toBe(true);
+  expect(seen.some(([type]) => type === "commit")).toBe(false);
+  // Typing starts an edit with the key; Enter commits and moves down.
+  key("7");
+  expect(editor.state.control.value).toBe("7");
+  key("Enter", {}, editor.id);
+  expect(seen.find(([type]) => type === "commit")).toEqual([
+    "commit",
+    { position: { col: 2, row: 2 }, text: "7" },
+  ]);
+  expect(sheet.getActiveCell()).toEqual({ col: 2, row: 3 });
+  expect(key("z", { ctrl: true })).toEqual({ type: "consume" });
+  expect(seen.at(-1)).toEqual(["history", "undo"]);
+});
+
+test("pointer presses select, drags select a block, and the fill handle fills along one axis", () => {
+  const { sheet, seen, pointer, content, nodes } = mounted();
+  // B3 is at 80..160 × 44..66 in the grid body.
+  pointer(content.id, "down", 100, 50);
+  expect(sheet.getActiveCell()).toEqual({ col: 2, row: 3 });
+  pointer(content.id, "move", 250, 100);
+  pointer(content.id, "up", 250, 100);
+  expect(sheet.getSelection()).toEqual({ start: { col: 2, row: 3 }, end: { col: 4, row: 5 } });
+  pointer(content.id, "down", 300, 50, { shift: true });
+  expect(sheet.getSelection()).toEqual({ start: { col: 2, row: 3 }, end: { col: 4, row: 3 } });
+  // A secondary press inside the selection keeps it.
+  pointer(content.id, "down", 250, 50, { button: 2 });
+  expect(sheet.getSelection()).not.toBeNull();
+
+  pointer(content.id, "down", 100, 50);
+  pointer(content.id, "up", 100, 50);
+  const fillHandle = nodes().find(
+    (node) => node.kind === "box" && node.state.paint.cursor === "crosshair",
+  )!;
+  pointer(fillHandle.id, "down", 160, 66);
+  pointer(content.id, "move", 110, 200);
+  pointer(content.id, "up", 110, 200);
+  expect(seen.at(-1)).toEqual([
+    "fill",
+    {
+      origin: { col: 2, row: 3 },
+      selection: { start: { col: 2, row: 3 }, end: { col: 2, row: 10 } },
+    },
+  ]);
+});
+
+test("a header grip drag resizes its column; an image drag moves it", () => {
+  const { seen, pointer, nodes } = mounted({
+    version: 1,
+    cells: {},
+    cols: {},
+    rows: {},
+    images: [
+      {
+        id: "logo",
+        kind: "markup",
+        anchor: { col: 2, row: 2, dx: 4, dy: 4 },
+        w: 40,
+        h: 30,
+        markup: "<svg xmlns='http://www.w3.org/2000/svg'/>",
+      },
+    ],
+  });
+  const grip = nodes().find(
+    (node) => node.kind === "box" && node.state.paint.cursor === "col-resize",
+  )!;
+  pointer(grip.id, "down", 78, 10);
+  pointer(grip.id, "move", 98, 10);
+  pointer(grip.id, "up", 98, 10);
+  expect(seen.at(-1)).toEqual(["resize", { axis: "column", index: 1, size: 100 }]);
+
+  const image = nodes().find((node) => node.kind === "image")!;
+  expect(image.state.content.imageSource).toStartWith("data:image/svg+xml,");
+  pointer(image.id, "down", 90, 30);
+  expect(seen.at(-1)).toEqual(["image", { type: "select", imageId: "logo" }]);
+  pointer(image.id, "move", 130, 52);
+  pointer(image.id, "up", 130, 52);
+  expect(seen.at(-1)).toEqual([
+    "image",
+    { type: "move", imageId: "logo", anchor: { col: 2, row: 3, dx: 44, dy: 4 } },
+  ]);
+});
+
+test("a retained image follows its record's description", () => {
+  const image = (alt: string) => ({
+    id: "logo",
+    kind: "image" as const,
+    anchor: { col: 1, row: 1 },
+    w: 20,
+    h: 20,
+    src: "data:image/png;base64,AA==",
+    alt,
+  });
+  const document = (alt: string) => ({
+    version: 1,
+    cells: {},
+    cols: {},
+    rows: {},
+    images: [image(alt)],
+  });
+  const { sheet, nodes } = mounted(document("Logo"));
+  const picture = () => nodes().find((node) => node.kind === "image")!;
+  const first = picture();
+  expect(first.state.content.imageAlt).toBe("Logo");
+  sheet.document(document("Company logo"));
+  expect(picture()).toBe(first);
+  expect(picture().state.content.imageAlt).toBe("Company logo");
 });

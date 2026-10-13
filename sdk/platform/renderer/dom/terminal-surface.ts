@@ -1,5 +1,7 @@
 // Renderer-private xterm.js/Ghostty capability for the TerminalSurface widget.
 
+import { isInteractiveTerminal } from "../../terminal/options.ts";
+import { readLocalStorage } from "../../storage.ts";
 import { createRawXtermTerminal, createXtermRenderer } from "../../vendors/xterm-terminal.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../font-assets.ts";
 import type { KeySample } from "./dom.ts";
@@ -12,6 +14,7 @@ import type {
   TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "../terminal-surface-contract.ts";
@@ -20,7 +23,7 @@ export interface TerminalSurfaceEvents {
   readonly onSearch: (result: TerminalSearchResult) => void;
   readonly onData: (bytes: Uint8Array) => void;
   readonly onResize: (size: TerminalSurfaceSize) => void;
-  readonly onReady: (size: TerminalSurfaceSize) => void;
+  readonly onReady: (state: TerminalSurfaceReady) => void;
   readonly onError: (message: string) => void;
   readonly onTitle: (title: string) => void;
   readonly onBell: () => void;
@@ -76,6 +79,7 @@ export class TerminalSurface {
   #queued: QueuedAction[] = [];
   #size: TerminalSurfaceSize = { cols: 0, rows: 0 };
   #disposers: (() => void)[] = [];
+  #imageProtocol: TerminalSurfaceReady["imageProtocol"] = "none";
   #disposed = false;
   #failed = false;
   #bindingGeneration = 0;
@@ -86,25 +90,28 @@ export class TerminalSurface {
     this.#resizeObserver = new ResizeObserver(() => this.#fitCurrent());
 
     const faceReady = monoFaceReady();
-    if ("renderer" in state && state.renderer === "ghostty") {
+    if (!isInteractiveTerminal(state)) {
+      void faceReady.then(() => this.#openConsole(state));
+      return;
+    }
+    // A private adapter preference, never a widget/app option. Existing
+    // surfaces retain their backend when this setting changes.
+    if (readLocalStorage("yore.terminal.backend") !== "xterm") {
+      this.#imageProtocol = "kitty";
       void Promise.all([import("../../vendors/ghostty-terminal.ts"), faceReady])
-        .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
+        .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer(state.cursorBlink !== false))
         .then((terminal) => this.#openInteractive(terminal))
         .catch((error) => this.#fail(error));
       return;
     }
-    if ("renderer" in state && state.renderer === "xterm") {
-      void faceReady.then(() => {
-        if (this.#disposed) return;
-        try {
-          this.#openInteractive(createXtermRenderer());
-        } catch (error) {
-          this.#fail(error);
-        }
-      });
-      return;
-    }
-    if (!("renderer" in state)) void faceReady.then(() => this.#openConsole(state));
+    void faceReady.then(() => {
+      if (this.#disposed) return;
+      try {
+        this.#openInteractive(createXtermRenderer(state.cursorBlink !== false));
+      } catch (error) {
+        this.#fail(error);
+      }
+    });
   }
 
   #openConsole(state: TerminalConsoleState): void {
@@ -186,7 +193,7 @@ export class TerminalSurface {
     const generation = this.#bindingGeneration;
     queueMicrotask(() => {
       if (!this.#disposed && !this.#failed && generation === this.#bindingGeneration) {
-        this.#events.onReady(this.#size);
+        this.#events.onReady({ ...this.#size, imageProtocol: this.#imageProtocol });
       }
     });
   }

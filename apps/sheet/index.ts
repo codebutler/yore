@@ -122,8 +122,8 @@ export function create() {
   const sheetDocumentCfg: DocumentCfg = {
     type: "sheet",
     appLabel: "Sheet",
-    fileIcon: "px-grid-2x2",
-    folderIcon: "px-grid-2x2",
+    fileIcon: "px-data-table",
+    folderIcon: "px-data-table",
     draftBody: () => ({ type: "sheet", creator: "sheet", body: emptyBodyJson() }),
     open: (p: string) => show(p),
     exporter: {

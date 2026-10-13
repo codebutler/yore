@@ -1,38 +1,120 @@
-// PdfPages: a PDF document's pages. Its state (the document, zoom, find and
-// navigation requests) is values; the renderer reports the document, the page
-// in view, the zoom in effect and what Find found as events. pdf.js and every
-// native node stay below sdk/platform (vendors/pdfjs.ts).
+// PdfPages: a PDF document's pages, built from toolkit widgets. The host's
+// PDF engine (sdk/platform/pdf.ts) opens the document and answers its page
+// sizes, table of contents and text; this widget lays the pages out, works out
+// fits and the page in view, draws only the pages near the view, runs Find
+// over the page text and marks what it found. Each page is a PdfPageView, the
+// one renderer capability here: it rasterizes one page at a scale. Apps can
+// read page dimensions and request a preview without handling PDF internals.
 
-import {
-  PDF_PAGES_DEFAULT,
-  type PdfDocumentInfo,
-  type PdfFindResults,
-  type PdfFit,
-  type PdfLoadError,
-  type PdfPagesAction,
-  type PdfPagesState,
-  type PdfPasswordRequest,
-} from "../../../platform/renderer/pdf-viewer-contract.ts";
-import { Widget, foregroundColor } from "./widget.ts";
-import { EmptyNote } from "./empty-note.ts";
+import { findMatches, snippet } from "../../../std/occurrences.ts";
+import { Color } from "../../../std/color.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import {
+  PdfOpenError,
+  pdfEngine,
+  type PdfDocument,
+  type PdfOutlineEntry,
+} from "../../../platform/pdf.ts";
+import type { PdfTextRange } from "../../../platform/renderer/pdf-page-contract.ts";
+import {
+  clampScale,
+  fitScale,
+  layoutPages,
+  pageAtCenter,
+  pagesNear,
+  scaledSize,
+  PAGES_GAP,
+  PAGES_PADDING,
+  type ColumnLayout,
+  type PdfFit,
+} from "../pdf-layout.ts";
+import { Widget, foregroundColor, percent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { PdfPageView } from "./pdf-page-view.ts";
 
-export type {
-  PdfDocumentInfo,
-  PdfFindMatch,
-  PdfFindResults,
-  PdfFit,
-  PdfLoadError,
-  PdfOutlineEntry,
-  PdfPasswordRequest,
-} from "../../../platform/renderer/pdf-viewer-contract.ts";
+export type { PdfOutlineEntry } from "../../../platform/pdf.ts";
+export type { PdfFit } from "../pdf-layout.ts";
+
+/** A PDF page's dimensions at 100% zoom, in PDF points. */
+export interface PdfPageSize {
+  /** The page's width at 100% zoom, in PDF points. */
+  readonly width: number;
+  /** The page's height at 100% zoom, in PDF points. */
+  readonly height: number;
+}
+
+/** A document that opened. */
+export interface PdfDocumentInfo {
+  /** How many pages it has. */
+  readonly pages: number;
+  /** Its table of contents (empty when it has none). */
+  readonly outline: readonly PdfOutlineEntry[];
+}
+
+/** One place Find found the query. */
+export interface PdfFindMatch {
+  /** The page (0-based). */
+  readonly page: number;
+  /** The text just before it ("…" first when it goes on). */
+  readonly before: string;
+  /** The text found, as the page spells it. */
+  readonly match: string;
+  /** The text just after it ("…" last when it goes on). */
+  readonly after: string;
+}
+
+/** What Find found, in page order. */
+export interface PdfFindResults {
+  /** What was looked for. */
+  readonly query: string;
+  /** Every place it was found. */
+  readonly matches: readonly PdfFindMatch[];
+  /** The match shown as current (-1 when there are none). */
+  readonly current: number;
+}
+
+/** The document asked for its password. */
+export interface PdfPasswordRequest {
+  /** The last password given was wrong. */
+  readonly retry: boolean;
+}
+
+/** Why a document did not open: it wanted a password nobody gave, or it
+ *  could not be read (`message` says what the engine found wrong). */
+export interface PdfLoadError {
+  /** "password": no password was given; "invalid": the file is not a PDF it can read. */
+  readonly reason: "password" | "invalid";
+  /** What went wrong, when it was "invalid" ("" otherwise). */
+  readonly message: string;
+}
+
+/** A page's size when the document says nothing (US Letter). */
+const LETTER: PdfPageSize = { width: 612, height: 792 };
+/** Pages within this many views of the view are drawn ahead of scrolling. */
+const DRAW_AHEAD = 1.5;
+/** A fit follows the view's size this long after it settles, ms. */
+const RESIZE_SETTLE_MS = 120;
+
+const NO_RANGES: readonly PdfTextRange[] = [];
+
+/** The paper look, the same in dark mode: white, with a black drop shadow. */
+const PAPER = Color.hex("#ffffff");
+const PAPER_SHADOW = Color.hex("#000000").withOpacity(0.35);
+
+interface Match {
+  readonly page: number;
+  readonly range: PdfTextRange;
+  readonly found: PdfFindMatch;
+}
 
 /**
  * A PDF document's pages, one under another on a grey desk, each drawn as
  * it scrolls into view. Give it a file's bytes with `open`; it reports the
  * document (`onLoad`: its pages and table of contents), the page in view
  * (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds
- * (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+ * (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own
+ * page navigation without access to the PDF engine's document handle.
  *
  * @example
  * ```wren
@@ -54,63 +136,134 @@ export type {
  * @wren-category Content
  */
 export class PdfPages extends Widget {
-  #state: PdfPagesState = PDF_PAGES_DEFAULT;
-  #revision = 0;
-  #page = 0;
-  #pageCount = 0;
-  /** The scale a fit last came to (the renderer works it out). */
-  #zoomScale = 1;
-
-  /** Whether a document is open. */
+  /** The open document, once it has opened. */
+  readonly #document = signal<PdfDocument | null>(null);
+  /** The page in view. */
+  readonly #page = signal(0);
+  /** Whether a document is open (from `open` until `close`). */
   readonly #open = signal(false);
   /** "No document" while none is open. */
   readonly #emptyNote = new EmptyNote(
     () => !this.#open.get(),
     (note) => this.child(note),
   );
+  /** The column the pages sit in. */
+  readonly #column = new Box()
+    .flexCol()
+    .items("center")
+    .gap(PAGES_GAP)
+    .p(PAGES_PADDING)
+    .minH(percent(100))
+    .boxBorder();
+
+  #views: PdfPageView[] = [];
+  #layout: ColumnLayout = { tops: [], heights: [] };
+  /** Pages drawn at the current scale (a page stays drawn once it has been). */
+  #drawn = new Set<number>();
+  #fit: PdfFit | null = "width";
+  /** The scale asked for when there is no fit. */
+  #scale = 1;
+  /** The scale in effect (a fit's follows the view). */
+  #zoomScale = 1;
+  #view = { width: 0, height: 0 };
+  #scrollTop = 0;
+  #resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  #loadSeq = 0;
+  #searchSeq = 0;
+  /** The answer a password request waits for. */
+  #password: { readonly seq: number; answer(password: string | null): void } | null = null;
+  /** A navigation that arrived before its document was ready. */
+  #pendingNavigation: { readonly page: number; readonly smooth: boolean } | null = null;
+  #query = "";
+  #matches: Match[] = [];
+  readonly #rangesByPage = new Map<number, PdfTextRange[]>();
+  #current = -1;
+  /** The page whose current highlight is to be centred once it is placed. */
+  #revealPage: number | null = null;
+
+  readonly #loadHandlers: ((document: PdfDocumentInfo) => void)[] = [];
+  readonly #loadErrorHandlers: ((error: PdfLoadError) => void)[] = [];
+  readonly #passwordHandlers: ((request: PdfPasswordRequest) => void)[] = [];
+  readonly #pageHandlers: ((page: number) => void)[] = [];
+  readonly #zoomHandlers: ((zoom: number, fit: PdfFit | null) => void)[] = [];
+  readonly #findHandlers: ((results: PdfFindResults) => void)[] = [];
 
   /** Pages with no document, fitted to their width. */
   constructor() {
-    super("pdf-pages");
+    super("box");
     this.minW(0).minH(0).relative().scrollY().paintBackground(foregroundColor(0.1));
-    this.#commit({});
-    this.onPdfPageEvent((event) => {
-      this.#page = event.page;
+    this.child(this.#column);
+    this.onScroll((sample) => {
+      this.#scrollTop = sample.top;
+      this.#followScroll();
     });
-    this.onPdfLoadEvent((event) => {
-      this.#pageCount = event.document.pages;
+    this.onResize((sample) => {
+      if (sample.id !== this.id) return;
+      const first = this.#view.height === 0;
+      this.#view = { width: sample.width, height: sample.height };
+      if (first) {
+        this.#applyScale();
+        return;
+      }
+      clearTimeout(this.#resizeTimer);
+      this.#resizeTimer = setTimeout(() => {
+        if (this.#fit) this.#applyScale();
+        else this.#drawNear();
+      }, RESIZE_SETTLE_MS);
     });
-    this.onPdfZoomEvent((event) => {
-      this.#zoomScale = event.zoom.scale;
+    // Its children (the pages) are disposed with it; the document is not.
+    this.own(() => {
+      clearTimeout(this.#resizeTimer);
+      this.#loadSeq++;
+      this.#searchSeq++;
+      this.#abandonPassword();
+      const document = this.#document.get();
+      this.#document.set(null);
+      this.#open.set(false);
+      document?.close();
     });
-  }
-
-  #commit(changes: Partial<PdfPagesState>): this {
-    this.#state = { ...this.#state, ...changes };
-    return this.content({ pdfPages: this.#state });
-  }
-
-  #command(action: PdfPagesAction): this {
-    if (this.lifecycle !== "mounted") return this;
-    const response = this.invokeRenderer({ type: "pdf-pages", id: this.id, action });
-    if (response.type !== "none") throw new Error("renderer returned a PDF pages value");
-    return this;
   }
 
   /** Opens a document: a `.pdf` file's bytes. */
   open(bytes: Uint8Array): this {
-    this.#page = 0;
-    this.#pageCount = 0;
+    const engine = pdfEngine();
+    const seq = ++this.#loadSeq;
+    this.#teardown();
     this.#open.set(true);
-    return this.#commit({ document: { bytes, revision: ++this.#revision } });
+    engine
+      .open(bytes, {
+        password: (retry) =>
+          new Promise<string | null>((resolve) => {
+            if (seq !== this.#loadSeq) return resolve(null);
+            this.#password = { seq, answer: resolve };
+            for (const handler of this.#passwordHandlers) handler({ retry });
+          }),
+      })
+      .then(
+        (document) => {
+          if (seq !== this.#loadSeq) document.close();
+          else void this.#build(document, seq);
+        },
+        (error: unknown) => {
+          if (seq !== this.#loadSeq) return;
+          const refused = error instanceof PdfOpenError && error.reason === "password";
+          if (!refused) console.warn("[pdf] open failed", error);
+          const failure: PdfLoadError =
+            error instanceof PdfOpenError
+              ? { reason: error.reason, message: error.message }
+              : { reason: "invalid", message: (error as { message?: string })?.message ?? "" };
+          for (const handler of this.#loadErrorHandlers) handler(failure);
+        },
+      );
+    return this;
   }
 
   /** Closes the document. */
   close(): this {
-    this.#page = 0;
-    this.#pageCount = 0;
+    this.#loadSeq++;
+    this.#teardown();
     this.#open.set(false);
-    return this.#commit({ document: null });
+    return this;
   }
 
   /** Whether a document is open (from `open` until `close`). */
@@ -141,13 +294,30 @@ export class PdfPages extends Widget {
 
   /** Answers `onPasswordRequest` with the document's password. */
   password(value: string): this {
-    return this.#command({ type: "password", value });
+    this.#answerPassword(value);
+    return this;
   }
 
   /** Answers `onPasswordRequest` with no password: the document does not
    *  open, and `onLoadError` says why (`reason` "password"). */
   cancelPassword(): this {
-    return this.#command({ type: "cancel-password" });
+    this.#answerPassword(null);
+    return this;
+  }
+
+  /** A load still waiting for its password is given up: answering null
+   *  lets the engine release it (its failure is stale, so not reported). */
+  #abandonPassword(): void {
+    const asked = this.#password;
+    this.#password = null;
+    asked?.answer(null);
+  }
+
+  #answerPassword(value: string | null): void {
+    const asked = this.#password;
+    if (!asked || asked.seq !== this.#loadSeq) return;
+    this.#password = null;
+    asked.answer(value);
   }
 
   /**
@@ -157,22 +327,29 @@ export class PdfPages extends Widget {
    * @wren-design
    */
   fit(mode: PdfFit): this {
-    return this.#commit({ fit: mode });
+    if (this.#fit === mode) return this;
+    this.#fit = mode;
+    this.#applyScale();
+    return this;
   }
 
   /** How the zoom fits the pages to the view, or null for a fixed scale. */
   getFit(): PdfFit | null {
-    return this.#state.fit;
+    return this.#fit;
   }
 
   /** Shows the pages at a zoom (1 is 100%; 0.1 to 10). */
   zoom(value: number): this {
-    return this.#commit({ fit: null, scale: value });
+    if (this.#fit === null && this.#scale === value) return this;
+    this.#fit = null;
+    this.#scale = value;
+    this.#applyScale();
+    return this;
   }
 
   /** The zoom the pages show at (a fit's, for a fit; 1 is 100%). */
   getZoom(): number {
-    return this.#state.fit ? this.#zoomScale : this.#state.scale;
+    return this.#fit ? this.#zoomScale : this.#scale;
   }
 
   /** Scrolls smoothly to a page (0 is the first). */
@@ -182,7 +359,7 @@ export class PdfPages extends Widget {
 
   /** The page in view (0 is the first). */
   getPage(): number {
-    return this.#page;
+    return this.#page.get();
   }
 
   /** Shows a page at once (0 is the first), without scrolling to it. */
@@ -190,24 +367,53 @@ export class PdfPages extends Widget {
     return this.#navigate(index, false);
   }
 
-  #navigate(page: number, smooth: boolean): this {
-    return this.#commit({ navigation: { page, smooth, revision: ++this.#revision } });
-  }
-
   /** How many pages the open document has (0 before it opens). */
   pageCount(): number {
-    return this.#pageCount;
+    return this.#document.get()?.pageSizes.length ?? 0;
+  }
+
+  /** Page dimensions of the loaded document, or null while none is ready.
+   * A reactive caller follows document changes by reading this in an effect. */
+  pageSizes(): readonly PdfPageSize[] | null {
+    const document = this.#document.get();
+    return document?.pageSizes.map(({ width, height }) => ({ width, height })) ?? null;
+  }
+
+  /** A page picture at `width` pixels, without selectable text. It goes blank
+   * when this document closes. The caller owns the returned widget. */
+  pagePreview(page: number, width: number): Widget {
+    const document = this.#document.get();
+    const size = document?.pageSizes[page];
+    if (!document || !Number.isInteger(page) || !size || !Number.isFinite(width) || width <= 0)
+      throw new RangeError("PDF page preview needs a loaded page and positive width");
+    const preview = new PdfPageView()
+      .textLayer(false)
+      .width(width)
+      .height(Math.round(width * (size.height / size.width)));
+    const openedAt = this.#loadSeq;
+    preview.own(
+      effect(() =>
+        preview.show(
+          this.#document.get() === document && this.#loadSeq === openedAt ? document.id : null,
+          page,
+          width / size.width,
+        ),
+      ),
+    );
+    return preview;
   }
 
   /** Finds text in every page and marks it (case ignored; "" finds nothing).
    *  `onFindResults` lists what it found, and the first is shown. */
   find(query: string): this {
-    return this.#commit({ find: query });
+    void this.#runSearch(query);
+    return this;
   }
 
   /** Shows a match `onFindResults` listed (its index) and marks it current. */
   showMatch(index: number): this {
-    return this.#commit({ match: { index, revision: ++this.#revision } });
+    this.#showMatch(index);
+    return this;
   }
 
   /**
@@ -216,18 +422,21 @@ export class PdfPages extends Widget {
    * @wren-design
    */
   onLoad(handler: (document: PdfDocumentInfo) => void): this {
-    return this.onPdfLoadEvent((event) => handler(event.document));
+    this.#loadHandlers.push(handler);
+    return this;
   }
 
   /** The document did not open. */
   onLoadError(handler: (error: PdfLoadError) => void): this {
-    return this.onPdfLoadErrorEvent((event) => handler(event.error));
+    this.#loadErrorHandlers.push(handler);
+    return this;
   }
 
   /** The document wants a password: answer with `password` or
    *  `cancelPassword`. */
   onPasswordRequest(handler: (request: PdfPasswordRequest) => void): this {
-    return this.onPdfPasswordEvent((event) => handler(event.request));
+    this.#passwordHandlers.push(handler);
+    return this;
   }
 
   /**
@@ -236,17 +445,229 @@ export class PdfPages extends Widget {
    * @wren-design
    */
   onPageChange(handler: (page: number) => void): this {
-    return this.onPdfPageEvent((event) => handler(event.page));
+    this.#pageHandlers.push(handler);
+    return this;
   }
 
   /** The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom
    *  after the view changed size. `fit` is null for a fixed zoom. */
   onZoomChange(handler: (zoom: number, fit: PdfFit | null) => void): this {
-    return this.onPdfZoomEvent((event) => handler(event.zoom.scale, event.zoom.fit));
+    this.#zoomHandlers.push(handler);
+    return this;
   }
 
   /** `find` finished looking. */
   onFindResults(handler: (results: PdfFindResults) => void): this {
-    return this.onPdfFindEvent((event) => handler(event.results));
+    this.#findHandlers.push(handler);
+    return this;
+  }
+
+  // ── document ──
+
+  async #build(document: PdfDocument, seq: number): Promise<void> {
+    this.#document.set(document);
+    const outline = await document.outline();
+    if (seq !== this.#loadSeq) return;
+    const sizes = document.pageSizes;
+    this.#views = sizes.map((_, page) => {
+      const view = new PdfPageView().background(PAPER).shadow(PAPER_SHADOW, 0, 2, 8);
+      view.onHighlight((placement) => {
+        if (this.#revealPage !== page || !this.#view.height) return;
+        this.#revealPage = null;
+        const top = this.#layout.tops[page]! + placement.top + placement.height / 2;
+        this.#scrollTo(Math.max(0, top - this.#view.height / 2), false);
+      });
+      return view;
+    });
+    this.#column.replaceChildren(this.#views);
+    this.#page.set(0);
+    this.#applyScale(); // sizes the pages, draws those in view
+    this.#scrollTo(0, false);
+    this.#scrollTop = 0;
+    // The document first, so the page in view arrives with its page count.
+    for (const handler of this.#loadHandlers) handler({ pages: sizes.length, outline });
+    this.#setPage(0, true);
+    if (this.#query) void this.#runSearch(this.#query);
+    const pending = this.#pendingNavigation;
+    this.#pendingNavigation = null;
+    if (pending) this.#goToPage(pending.page, pending.smooth);
+  }
+
+  #teardown(): void {
+    this.#abandonPassword();
+    this.#pendingNavigation = null;
+    this.#revealPage = null;
+    this.#matches = [];
+    this.#rangesByPage.clear();
+    this.#current = -1;
+    const views = this.#views;
+    this.#views = [];
+    this.#layout = { tops: [], heights: [] };
+    this.#drawn.clear();
+    this.#column.clearChildren();
+    for (const view of views) view.dispose();
+    this.#document.get()?.close();
+    this.#document.set(null);
+    this.#page.set(0);
+  }
+
+  /** The document once its pages are laid out. */
+  #ready(): PdfDocument | null {
+    const document = this.#document.get();
+    return document && this.#views.length === document.pageSizes.length ? document : null;
+  }
+
+  // ── zoom and drawing ──
+
+  #applyScale(): void {
+    const document = this.#ready();
+    if (document && this.#fit && this.#view.height) {
+      const sizes = document.pageSizes;
+      const size = sizes[this.#page.get()] ?? sizes[0] ?? LETTER;
+      this.#zoomScale = fitScale(this.#fit, size, this.#view.width, this.#view.height);
+    } else if (!this.#fit) this.#zoomScale = clampScale(this.#scale);
+    if (document) {
+      const sizes = document.pageSizes;
+      this.#layout = layoutPages(sizes, this.#zoomScale);
+      this.#drawn.clear();
+      this.#views.forEach((view, page) => {
+        const box = scaledSize(sizes[page]!, this.#zoomScale);
+        view.width(box.width).height(box.height).show(null, page, this.#zoomScale);
+      });
+      this.#drawNear();
+    }
+    for (const handler of this.#zoomHandlers) handler(this.#zoomScale, this.#fit);
+  }
+
+  /** Draws the pages near the view (a fit waits for the view's size). */
+  #drawNear(): void {
+    const document = this.#ready();
+    if (!document || !this.#view.height) return;
+    const near = pagesNear(
+      this.#layout,
+      this.#scrollTop,
+      this.#view.height,
+      this.#view.height * DRAW_AHEAD,
+    );
+    if (!near) return;
+    for (let page = near[0]; page <= near[1]; page++) {
+      if (this.#drawn.has(page)) continue;
+      this.#drawn.add(page);
+      this.#views[page]!.show(document.id, page, this.#zoomScale);
+    }
+  }
+
+  #followScroll(): void {
+    if (!this.#ready()) return;
+    this.#drawNear();
+    const page = pageAtCenter(this.#layout, this.#scrollTop, this.#view.height);
+    if (page !== this.#page.get()) this.#setPage(page, false);
+  }
+
+  // ── the page in view ──
+
+  #navigate(page: number, smooth: boolean): this {
+    if (this.#ready()) this.#goToPage(page, smooth);
+    else this.#pendingNavigation = { page, smooth };
+    return this;
+  }
+
+  #goToPage(index: number, smooth: boolean): void {
+    const count = this.#views.length;
+    if (!count) return;
+    const page = Math.max(0, Math.min(count - 1, index));
+    const top = this.#layout.tops[page]!;
+    this.#scrollTo(top, smooth);
+    this.#setPage(page, false);
+  }
+
+  #scrollTo(top: number, smooth: boolean): void {
+    if (this.lifecycle !== "mounted") return;
+    if (smooth) this.scrollSmoothlyTo(0, top);
+    else this.scrollTo(0, top);
+  }
+
+  #setPage(index: number, always: boolean): void {
+    const page = Math.max(0, Math.min(this.#views.length - 1, index));
+    const changed = page !== this.#page.get();
+    this.#page.set(page);
+    if (changed || always) for (const handler of this.#pageHandlers) handler(page);
+  }
+
+  // ── find ──
+
+  async #runSearch(raw: string): Promise<void> {
+    const query = raw.trim();
+    const seq = ++this.#searchSeq;
+    this.#query = query;
+    this.#setMatches([], -1);
+    const document = this.#ready();
+    if (!query || !document) {
+      if (document || !query) this.#reportFind();
+      return;
+    }
+    const matches: Match[] = [];
+    for (let page = 0; page < document.pageSizes.length; page++) {
+      let text: string;
+      try {
+        text = await document.pageText(page);
+      } catch {
+        return; // the document closed under the search
+      }
+      if (seq !== this.#searchSeq) return;
+      for (const at of findMatches(text, query))
+        matches.push({
+          page,
+          range: { start: at, end: at + query.length },
+          found: { page, ...snippet(text, at, query.length) },
+        });
+    }
+    if (seq !== this.#searchSeq) return;
+    this.#setMatches(matches, matches.length ? 0 : -1);
+    this.#reportFind();
+    if (this.#current >= 0) this.#showMatch(0);
+  }
+
+  #reportFind(): void {
+    const results: PdfFindResults = {
+      query: this.#query,
+      matches: this.#matches.map((m) => m.found),
+      current: this.#current,
+    };
+    for (const handler of this.#findHandlers) handler(results);
+  }
+
+  /** Hands each page its matches. */
+  #setMatches(matches: Match[], current: number): void {
+    this.#matches = matches;
+    this.#current = current;
+    this.#rangesByPage.clear();
+    for (const m of matches) {
+      let ranges = this.#rangesByPage.get(m.page);
+      if (!ranges) this.#rangesByPage.set(m.page, (ranges = []));
+      ranges.push(m.range);
+    }
+    this.#markCurrent();
+  }
+
+  /** Marks each page's matches, the current one on its page as current. */
+  #markCurrent(): void {
+    const current = this.#matches[this.#current];
+    this.#views.forEach((view, page) => {
+      const ranges = this.#rangesByPage.get(page) ?? NO_RANGES;
+      const index = current?.page === page ? ranges.indexOf(current.range) : -1;
+      view.highlights(ranges, index);
+    });
+  }
+
+  #showMatch(index: number): void {
+    const count = this.#matches.length;
+    if (!count) return;
+    this.#current = ((index % count) + count) % count;
+    this.#markCurrent();
+    const match = this.#matches[this.#current]!;
+    this.#goToPage(match.page, false);
+    this.#revealPage = match.page;
+    this.#views[match.page]?.reveal();
   }
 }

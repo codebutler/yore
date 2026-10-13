@@ -6,13 +6,13 @@ import type {
   AppCatalogVerbMetadata,
   AppFactoryContext,
   AppInstance,
-  AppContextItem,
   AppManifest,
   AppModule,
   AppProcessScope,
   CreatableFile,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { appsInCategory } from "./app-categories.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
 
@@ -91,6 +91,7 @@ export function createAppRuntime({
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
+  const providedOwners = new Map<string, string>();
 
   const projectVerbs = (
     verbs: AppManifest["verbs"],
@@ -219,42 +220,26 @@ export function createAppRuntime({
     });
   };
   // ── Dynamic (synthetic) registration ─────────────────────────────────
-  // Runtime-generated apps — Wren droplets (sdk/wren/droplets.js) —
-  // register here instead of shipping a manifest file. The entry shape is
-  // identical to a static manifest; everything downstream (openApp,
-  // appsByCategory → /Apps listing → Start menu, file-opener creator
-  // lookup, process records) works unmodified because it all reads APPS
-  // at call time. Callers own VFS invalidation (the registry doesn't know
-  // which listing paths an entry surfaces under) and must killApp(id)
-  // before unregistering a running app.
-  function registerDynamicApp(
-    id: string,
-    manifest: {
-      label: string;
-      kind: string;
-      category: string;
-      icon: string;
-      fileIcon: string;
-      description: string;
-      module: () => Promise<{
-        create: () =>
-          | {
-              show: () => Promise<void>;
-              hide: () => void;
-              isVisible: () => boolean;
-              openFile(entry: unknown): Promise<void>;
-              openUrl?(url: string | URL, params?: unknown): unknown;
-              onQuit: () => void;
-            }
-          // A visual kind (game, wallpaper, saver): started and stopped.
-          | { start: () => void; stop: () => void; isActive: () => boolean };
-      }>;
-      contextItems?: () => readonly AppContextItem[];
-    } & Pick<
-      AppManifest,
-      "scheme" | "opens" | "openExts" | "creates" | "packages" | "verbs" | "events" | "scripting"
-    >,
-  ) {
+  // Installed-file discovery owns provided rows by path. Droplets use
+  // dynamic rows for scripts outside the installed app folders. Both feed
+  // launch, Start, file handlers, and process records through APPS. Callers
+  // must kill a running app before removing its registration.
+  function registerProvidedApp(id: string, manifest: AppManifest, owner: string) {
+    if (!id || !manifest || !owner)
+      throw new Error("registerProvidedApp: id, manifest and owner required");
+    if (APPS[id] && providedOwners.get(id) !== owner)
+      throw new Error("registerProvidedApp: app id already registered: " + id);
+    APPS[id] = { ...manifest };
+    providedOwners.set(id, owner);
+    notifyProcessesChanged();
+  }
+  function unregisterProvidedApp(id: string, owner: string) {
+    if (providedOwners.get(id) !== owner) return;
+    providedOwners.delete(id);
+    delete APPS[id];
+    notifyProcessesChanged();
+  }
+  function registerDynamicApp(id: string, manifest: AppManifest) {
     if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
     if (APPS[id] && !APPS[id]._dynamic) {
       throw new Error("registerDynamicApp: id collides with a static app: " + id);
@@ -273,7 +258,7 @@ export function createAppRuntime({
   // Full-screen-visual kinds: any of these takes over the desktop layer.
   // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
   // spans this whole set — they can't coexist visually.
-  const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
+  const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
 
   // ── Process records ──────────────────────────────────────────────────
   //
@@ -1220,7 +1205,7 @@ export function createAppRuntime({
         const nextSeam = developmentSeamOf(probed);
         if (nextSeam) {
           // Tray-resident apps: the old hooks.onQuit usually removes the tray
-          // icon and the new hooks.onShow puts it back (Tasks, Wire, Egg,
+          // icon and the new hooks.onShow puts it back (Tasks, Wire,
           // Butler all `ensureTray` on show). If the rebuilt instance did NOT
           // restore it, the icon would be gone until the next launch — so fall
           // through to the full relaunch below, which rebuilds it.
@@ -1466,7 +1451,7 @@ export function createAppRuntime({
   }
 
   // Toggle visibility: show ↔ hide for app windows; start ↔ stop for
-  // visuals (with mutual exclusion across game / wallpaper / saver).
+  // visuals (with mutual exclusion across wallpaper and saver).
   // Args forwarded to mod.start() / mod.show(). Use for tray icon
   // onClick — launchers (Start menu, Run dialog, file open, Quick
   // Launch) must call openApp instead so they never accidentally close
@@ -1534,7 +1519,7 @@ export function createAppRuntime({
       const entry = APPS[id];
       if (!entry) throw new Error("Unknown app: " + id);
       if (!VISUAL_KINDS.has(entry.kind)) {
-        throw new Error("startApp only valid for visual kinds (game/wallpaper/saver): " + id);
+        throw new Error("startApp only valid for visual kinds (wallpaper/saver): " + id);
       }
       mod = await raceOperation(operation, loadApp(id, operation));
       assertOperation(operation);
@@ -1572,9 +1557,9 @@ export function createAppRuntime({
     if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
   }
 
-  // id of the currently-active visual (game/wallpaper/saver), or null.
+  // id of the currently-active visual (wallpaper/saver), or null.
   // Used by the screensaver orchestrator to honour the "saver replaces
-  // wallpaper / game" rule.
+  // wallpaper" rule.
   function currentVisualId() {
     for (const [id, entry] of Object.entries(APPS)) {
       if (!VISUAL_KINDS.has(entry.kind)) continue;
@@ -1584,18 +1569,10 @@ export function createAppRuntime({
     return null;
   }
 
-  // True when a `kind: 'game'` toy is the active full-screen visual. Used
-  // by the desktop's arrow-key icon nav to step aside — while Snake is
-  // running, arrows steer the snake, not the icon selection.
-  function isGameActive() {
-    const id = currentVisualId();
-    return id != null && APPS[id].kind === "game";
-  }
-
   // All ids eligible for the screensaver pool — only `kind: 'saver'`.
-  // Games and wallpapers stay out of the saver rotation, but the visual
+  // Wallpapers stay out of the saver rotation, but the visual
   // mutual exclusion in launchApp/startApp/currentVisualId still spans
-  // all three because they share the full-desktop layer (one at a time).
+  // both because they share the full-desktop layer (one at a time).
   function eligibleSaverIds() {
     return Object.entries(APPS)
       .filter(([, entry]) => entry.kind === "saver")
@@ -1610,8 +1587,8 @@ export function createAppRuntime({
   // /System/Savers.
   //
   // `category` defaults to `kind` but can be overridden per entry to place
-  // a windowed app elsewhere (e.g. Solitaire is kind:'app' for launch
-  // semantics but category:'game-beta' so it sits in /Apps/Games/Beta).
+  // a windowed app elsewhere (e.g. kind:'app' for launch semantics but
+  // category:'game-beta' so it sits in /Apps/Games/Beta).
   function appsByKind(kind: string) {
     const out = [];
     for (const [id, entry] of Object.entries(APPS)) {
@@ -1631,20 +1608,7 @@ export function createAppRuntime({
   // /Apps/Games mounts use this so entries can opt into the Games
   // folder without changing their launch kind.
   function appsByCategory(category: string) {
-    const out = [];
-    for (const [id, entry] of Object.entries(APPS)) {
-      const cat = entry.category || entry.kind;
-      if (cat !== category) continue;
-      out.push({
-        id,
-        label: entry.label,
-        kind: entry.kind,
-        category: cat,
-        icon: entry.icon,
-        formerLabels: entry.formerLabels,
-      });
-    }
-    return out;
+    return appsInCategory(APPS, category);
   }
 
   // Disc packages (issue #288) an app declares via its `packages` manifest
@@ -1702,7 +1666,7 @@ export function createAppRuntime({
     const cat = entry.category || entry.kind;
     const base = CATEGORY_PATHS[cat];
     if (!base) return null; // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
-    return base + entry.label + ".app";
+    return entry.installedPath ?? base + entry.label + ".app";
   }
 
   // Flat list of every `creates` entry across the registry, paired with
@@ -1841,6 +1805,8 @@ export function createAppRuntime({
   return {
     APPS,
     registerDynamicApp,
+    registerProvidedApp,
+    unregisterProvidedApp,
     unregisterDynamicApp,
     captureProcessScope,
     getProc,
@@ -1865,7 +1831,6 @@ export function createAppRuntime({
     startApp,
     stopApp,
     currentVisualId,
-    isGameActive,
     eligibleSaverIds,
     appsByKind,
     appsByCategory,

@@ -71,7 +71,7 @@ If Tools BSODs mid-install or the mouse dies afterward: **Shift+click** the
 VM screen to force classic pointer-lock capture (Esc releases it). To repair
 the guest with the keyboard only — spam **F8** while XP boots → **Safe Mode**
 → Start → Run → `devmgmt.msc` → Mice → roll back / uninstall the VMware
-pointing device (or uninstall VMware Tools from Add/Remove Programs) → reboot.
+pointing device (or uninstall VMware Tools from Packages) → reboot.
 If the disk isn't precious, Machines → **Reset Hard Disk** returns the gallery
 image.
 

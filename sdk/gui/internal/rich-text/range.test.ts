@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml, serializeRichHtml, type RichHtmlPolicy } from "./html.ts";
+import {
+  parseRichHtml,
+  serializeRichHtml,
+  type RichHtmlPolicy,
+} from "../../../platform/renderer/rich-text-html.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
 import { createRichDocument, transactRichDocument, undoRichDocument } from "./document.ts";
 const policy: RichHtmlPolicy = {

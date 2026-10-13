@@ -10,7 +10,7 @@
 // `<content src>` (RFC 4287 §4.1.3.2) which fetchRssFeed dereferences.
 // pubDate/published→ts.
 
-import { mdToHtml } from "../../../sdk/lib/markdown.ts";
+import { escapeHtml } from "../../../sdk/lib/markdown.ts";
 import { parseFrontmatter } from "../../../sdk/lib/blog/posts.ts";
 
 export interface RssRelatedLink {
@@ -25,12 +25,14 @@ export interface RssItem {
   author: string;
   ts: number;
   title: string;
-  /** Item HTML (inline content, else summary until `content src` is fetched). */
+  /** Item body: inline HTML, or Markdown when fetched as Markdown. */
   body: string;
   /** Item link, resolved against the feed URL when relative. */
   link?: string;
-  /** Marks the body as prerendered HTML (P2P posts carry markdown). */
-  format: "html";
+  /** The body format selects the semantic document or isolated HTML reader. */
+  format: "html" | "md";
+  /** Base address for relative Markdown links and images. */
+  baseUrl?: string;
   /** Atom `<content src>` — fetched by `fetchRssFeed`. */
   contentSrc?: string;
   /** Atom `<content type>` (advisory MIME type). */
@@ -140,12 +142,6 @@ function parseContentSrc(xml: string): { src: string; type: string } | null {
   return { src, type: attr(m[1], "type") };
 }
 
-function escapeHtml(s: string): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) =>
-    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;",
-  );
-}
-
 /** Calendar day for the in-article meta line (`YYYY-MM-DD`). */
 function dateLabel(ts: number, guid?: string): string {
   const fromSlug = guid && /^(\d{4}-\d{2}-\d{2})/.exec(guid);
@@ -158,35 +154,18 @@ function dateLabel(ts: number, guid?: string): string {
   return `${d.getUTCFullYear()}-${mo}-${day}`;
 }
 
-/**
- * The entry's meta header (date · author · related links + tag pills) as
- * SEMANTIC markup — `.blog-meta` and `.blog-tags`/`.blog-tag`, no inline
- * styles. A feed carries content and structure; the look is the reader's job
- * (`ARTICLE_CSS` in sdk/lib/markdown.ts).
- */
-export function entryMetaHtml(item: RssItem): string {
-  const bits: string[] = [];
-  const label = dateLabel(item.ts, item.guid);
-  if (label) {
-    const iso = item.ts ? new Date(item.ts).toISOString().replace(/\.\d{3}Z$/, "Z") : "";
-    bits.push(
-      iso ? `<time datetime="${escapeHtml(iso)}">${escapeHtml(label)}</time>` : escapeHtml(label),
-    );
+/** Metadata remains Markdown too, so the article has one document pipeline. */
+export function entryMetaMarkdown(item: RssItem): string {
+  const literal = (text: string) => escapeHtml(text).replace(/[\\`*_[\]]/g, "\\$&");
+  const meta = [dateLabel(item.ts, item.guid), item.creator]
+    .filter(Boolean)
+    .map((text) => literal(text!));
+  for (const link of item.related || []) {
+    if (link.href)
+      meta.push(`[${literal(link.title || link.href)}](<${link.href.replace(/>/g, "%3E")}>)`);
   }
-  if (item.creator) bits.push(escapeHtml(item.creator));
-  for (const rel of item.related || []) {
-    if (!rel.href) continue;
-    bits.push(`<a href="${escapeHtml(rel.href)}">${escapeHtml(rel.title || rel.href)}</a>`);
-  }
-  const line = bits.length ? `<p class="blog-meta">${bits.join(" · ")}</p>` : "";
-  const tags = item.categories || [];
-  const tagLine =
-    tags.length > 0
-      ? `<p class="blog-tags">${tags
-          .map((t) => `<span class="blog-tag">${escapeHtml(t)}</span>`)
-          .join("")}</p>`
-      : "";
-  return line + tagLine;
+  const tags = (item.categories || []).map(literal).join(" · ");
+  return [meta.join(" · "), tags].filter(Boolean).join("\n\n");
 }
 
 function looksLikeMarkdown(type: string, src: string): boolean {
@@ -299,7 +278,9 @@ async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
         : item.title && item.title !== "(untitled)"
           ? `# ${item.title}\n\n${body}`
           : body;
-      item.body = entryMetaHtml(item) + mdToHtml(bodyMd);
+      item.body = [entryMetaMarkdown(item), bodyMd].filter(Boolean).join("\n\n");
+      item.format = "md";
+      item.baseUrl = srcUrl;
     } else {
       item.body = raw;
     }
@@ -322,7 +303,7 @@ export async function fetchRssFeed(url: string): Promise<RssFeed> {
   await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
   const resolve = (rel: string) => resolveUrl(rel, base);
   for (const item of feed.items) {
-    item.body = absolutizeItemHtml(item.body, resolve);
+    if (item.format === "html") item.body = absolutizeItemHtml(item.body, resolve);
     item.link = absolutizeIfRelative(item.link, base);
     if (item.related) {
       for (const rel of item.related) rel.href = absolutizeIfRelative(rel.href, base) || rel.href;

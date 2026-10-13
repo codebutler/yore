@@ -379,6 +379,19 @@ interface MenuContext {
   sequence: number;
 }
 const contexts = new WeakMap<UiEnvironment, MenuContext>();
+const hoverListeners = new Set<() => void>();
+
+/** Observe pointer entry into enabled menu rows. */
+export function onMenuItemHover(listener: () => void): () => void {
+  hoverListeners.add(listener);
+  return () => hoverListeners.delete(listener);
+}
+
+/** The Start menu uses its own rows but shares the menu hover cue. */
+export function notifyMenuItemHover(): void {
+  for (const listener of hoverListeners) listener();
+}
+
 function menuContext(environment: UiEnvironment): MenuContext {
   let context = contexts.get(environment);
   if (!context) {
@@ -900,7 +913,10 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
 
   if (it.disabled) return { el: row, kb: null };
 
-  row.onHoverChange((hovered) => row.setHovered(hovered));
+  row.onHoverChange((hovered) => {
+    row.setHovered(hovered);
+    if (hovered && !ctrl.environment.services.pointer?.coarse?.()) notifyMenuItemHover();
+  });
 
   let activate: (() => void) | null = null;
 

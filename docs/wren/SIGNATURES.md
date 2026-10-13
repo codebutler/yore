@@ -47,17 +47,21 @@ A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar
 
 ## Segmented (class is Box, import "gui/bars")
 
-A row of mutually exclusive filter buttons (All / Active / Completed). Its `value` is the selected segment's; a click changes it and reports the new one through `onChange`.
+A control that picks one of a few values: filter buttons (All / Active / Completed), a tab strip over a body the caller owns, or the icon buttons that switch a list between views. Its `value` is the selected segment's; a click (or, on a tab strip, an arrow key) changes it and reports the new one through `onChange`. A strip over panes that should read as one framed control is a `TabbedPane`.
 
-- `static new()` (Wren) — `new()`. Makes the control over `options`, the first selected.
-- `static new(_)` (Wren) — `new(options as List(of SegmentedOption))`. Makes the control over `options`, the first selected.
-- `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options`, the first selected.
+- `static new()` (Wren) — `new()`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
+- `static new(_)` (Wren) — `new(options as List(of SegmentedOption))`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
+- `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
+- `variant` (Wren) — `variant as "tabs" or "pill" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
+- `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
@@ -68,44 +72,6 @@ A row of mutually exclusive filter buttons (All / Active / Completed). Its `valu
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Segmented.onChange` — `onChange(fn as Fn(SegmentedChangeEvent))`. Runs when the user selects another segment, with its value.
-
-## Tabs (class is Box, import "gui/bars")
-
-A bare tab strip over a body the caller owns. Its `value` is the selected tab's value; a click or an arrow key changes it and reports the new one through `onChange`. It has no panel to connect to, so it draws `strip` (or `subtle`); a strip over panes that should read as one framed control is a `TabbedPane`.
-
-- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected.
-- `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected.
-- `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected.
-- `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
-- `value` (Wren) — `value as String`. Selects the tab whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the tab whose value is `value`.
-- `tabLabels(_)` → `gui/bars.Tabs.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `getTabLabels()` → `gui/bars.Tabs.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
-- `empty(_)` → `gui/bars.Tabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
-- `getEmpty()` → `gui/bars.Tabs.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
-- `value(_)` → `gui/bars.Tabs.value` — `value(value as String)`. Selects the tab whose value is `value`.
-- `getValue()` → `gui/bars.Tabs.getValue` — `getValue() as String`. The selected tab's value.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
-- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
-- `onChange(_)` → `gui/bars.Tabs.onChange` — `onChange(fn as Fn(TabsChangeEvent))`. Runs when the user selects another tab, with its value.
-
-## ViewToggle (class is Box, import "gui/bars")
-
-The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
-
-- `static new()` (Wren) — `new()`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
-- `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
-- `value` (Wren) — `value as String`. Selects the view whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the view whose value is `value`.
-- `value(_)` → `gui/bars.ViewToggle.value` — `value(value as String)`. Selects the view whose value is `value`.
-- `getValue()` → `gui/bars.ViewToggle.getValue` — `getValue() as String`. The selected view's value.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
-- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
-- `onChange(_)` → `gui/bars.ViewToggle.onChange` — `onChange(fn as Fn(ViewToggleChangeEvent))`. Runs when the user selects another view, with its value.
 
 ## Toolbar (class is Box, import "gui/bars")
 
@@ -151,136 +117,6 @@ What a Segmented's Change event carries.
 - `value` — `value as String`. Runs when the user selects another segment, with its value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## TabsChangeEvent (value, import "gui/bars")
-
-What a Tabs's Change event carries.
-
-- `value` — `value as String`. Runs when the user selects another tab, with its value.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ViewToggleChangeEvent (value, import "gui/bars")
-
-What a ViewToggle's Change event carries.
-
-- `value` — `value as String`. Runs when the user selects another view, with its value.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## Cards (service, import "gui/card-table")
-
-Card games' table: `CardTable`, the retained scene of piles and cards with drag, deal, flip and win animations, and its `CardTableBar` of commands. The game's rules stay the game's: a press asks which cards lift, a drop proposes a move, and the game commits or refuses it.
-
-- `static BOARD_PAD` (Wren) — `BOARD_PAD = 14`. The board's own padding (the classic `.solitaire-board { padding: 14px }`), exported so a game centering on the board's client width (Pyramid) can compute it deterministically instead of reading layout.
-- `static CARD_H` (Wren) — `CARD_H = 84`. A card's height, in pixels.
-- `static CARD_W` (Wren) — `CARD_W = 60`. A card's width, in pixels.
-- `static DEAL_STAGGER_MS` (Wren) — `DEAL_STAGGER_MS = 35`. The pause between two cards of a deal, in milliseconds.
-- `static FLIP_MS` (Wren) — `FLIP_MS = 180`. How long a card's flip takes, in milliseconds.
-- `static MOVE_MS` (Wren) — `MOVE_MS = 200`. How long a card's move takes, in milliseconds.
-- `static pyramidSlotPos(_,_,_)` → `gui/card-table.Cards.pyramidSlotPos` — `pyramidSlotPos(layout as PyramidLayout, row as Num, col as Num) as CardSlotPos`. Where the card at (row, col) sits in a centered card pyramid — row r holds r + 1 cards, each straddling the two it covers, so consecutive rows are offset by half a step.
-
-## CardSlotPos (value, import "gui/card-table")
-
-Where a card sits on the board, in pixels.
-
-- `x` — `x as Num`. Its left edge.
-- `y` — `y as Num`. Its top edge.
-
-## CardTableBar (class is Box, import "gui/card-table")
-
-The strip across the top of a card game, over its table: the game's title or game buttons, a Spacer, then its commands (CardTableButton).
-
-- `static new()` (Wren) — `new()`. An empty bar: give it children.
-
-## CardTableButton (class is Button, import "gui/card-table")
-
-A command on a card game's CardTableBar (New, Undo, Mute): a compact button with an accent border, larger text than a dialog's, the standard hover and press washes.
-
-- `static new()` (Wren) — `new()`. A command button reading `label`.
-- `static new(_)` (Wren) — `new(label as String)`. A command button reading `label`.
-
-## CardTable (class is Box, import "gui/card-table")
-
-A card game's table: piles, cards on them, and the gestures and motion of a card game — drag between piles, deal, flip, shake, the win waterfall. The table holds where every card is; the game decides what may move: a press asks `onDragRequest` which cards lift (`dragCards`), a drop proposes `onMove`, and the game commits it with `moveCards` or refuses it with `rejectMove`.
-
-- `static new()` (Wren) — `new()`. An empty table: give it `setPiles`, then `place` its cards.
-- `empty` (Wren) — `empty as String`. The note shown while it has no piles ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no piles ("" shows none).
-- `empty(_)` → `gui/card-table.CardTable.empty` — `empty(text as String)`. The note shown while it has no piles ("" shows none).
-- `getEmpty()` → `gui/card-table.CardTable.getEmpty` — `getEmpty() as String`. The note shown while it has no piles.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no piles (see `empty`).
-- `felt()` → `gui/card-table.CardTable.felt` — `felt()`. Paints the table as green felt.
-- `dragCards(_)` → `gui/card-table.CardTable.dragCards` — `dragCards(ids as List(of String))`. The answer to `onDragRequest`: these cards lift with the pointer.
-- `rejectMove()` → `gui/card-table.CardTable.rejectMove` — `rejectMove()`. Refuses the move `onMove` proposed: the cards snap back with a shake and the "invalid" cue.
-- `reset()` → `gui/card-table.CardTable.reset` — `reset()`. Clear the whole table for a fresh game mount: piles, cards, handlers, sounds, status. Widget children (overlay panels) survive.
-- `setPiles(_)` → `gui/card-table.CardTable.setPiles` — `setPiles(specs as List(of PileSpec))`. (Re)build the pile layout. Removes existing piles AND cards (a new deal starts clean) — but never the widget's other children.
-- `clearCards()` → `gui/card-table.CardTable.clearCards` — `clearCards()`. Remove every card element and empty every pile — piles/handlers stay (hearts' new hand re-deals into the same table).
-- `place(_,_)` → `gui/card-table.CardTable.place` — `place(pileId as String, cards as List(of CardSpec))`. Set a pile's contents authoritatively (create/adopt/re-home cards, apply each spec's faceUp). `animate: true` FLIPs every listed card from its current position to its slot (hearts' pass exchange); default teleports (relayout) — restores, deals, resyncs. Cards previously in this pile but absent from `cards` are orphaned untouched (a multi-pile exchange claims them with subsequent `place` calls).
-- `place(_,_,_)` → `gui/card-table.CardTable.place` — `place(pileId as String, cards as List(of CardSpec), opts as CardMotionOptions)`. Set a pile's contents authoritatively (create/adopt/re-home cards, apply each spec's faceUp). `animate: true` FLIPs every listed card from its current position to its slot (hearts' pass exchange); default teleports (relayout) — restores, deals, resyncs. Cards previously in this pile but absent from `cards` are orphaned untouched (a multi-pile exchange claims them with subsequent `place` calls).
-- `card(_)` → `gui/card-table.CardTable.card` — `card(id as String) as CardSpec or Null`. The card `id` as it is now, or null.
-- `cardsIn(_)` → `gui/card-table.CardTable.cardsIn` — `cardsIn(pileId as String) as List(of CardSpec)`. The cards on a pile, bottom first.
-- `topCardOf(_)` → `gui/card-table.CardTable.topCardOf` — `topCardOf(pileId as String) as CardSpec or Null`. The card on top of a pile, or null when it is empty.
-- `allCards()` → `gui/card-table.CardTable.allCards` — `allCards() as List(of String)`. Every card currently on the table, in creation order (pyramid's win waterfall sweeps them all, stock and waste included).
-- `pileSnapshot()` → `gui/card-table.CardTable.pileSnapshot` — `pileSnapshot() as Map(of String, List(of CardSpec))`. The exact persisted-savegame shape: every pile's cards as plain specs.
-- `moveCards(_,_)` → `gui/card-table.CardTable.moveCards` — `moveCards(cardIds as List(of String), toPile as String)`. Move cards (in order) onto `toPile`: splice from their current piles, append, FLIP each to its new slot, relayout the vacated source piles. Resolves when the motion settles. No sound — the widget's own "place" cue belongs to the drag gesture, not to programmatic moves.
-- `flip(_,_)` → `gui/card-table.CardTable.flip` — `flip(cardId as String, faceUp as Bool)`. Flip a card face-up/down. Animated: the classic two-half rotateY with the face swapped at the midpoint; `animate: false` swaps instantly.
-- `flip(_,_,_)` → `gui/card-table.CardTable.flip` — `flip(cardId as String, faceUp as Bool, opts as CardMotionOptions)`. Flip a card face-up/down. Animated: the classic two-half rotateY with the face swapped at the midpoint; `animate: false` swaps instantly.
-- `dealAnimate(_,_)` → `gui/card-table.CardTable.dealAnimate` — `dealAnimate(originPile as String, cardIds as List(of String))`. Stagger-animate already-placed cards from `originPile`'s spot to their slots — the deal. Cards are parked at the origin (z 999) first; each step then FLIPs one card home. Returns a cancel fn. Under reduced motion the whole deal settles immediately.
-- `dealAnimate(_,_,_)` → `gui/card-table.CardTable.dealAnimate` — `dealAnimate(originPile as String, cardIds as List(of String), staggerMs as Num)`. Stagger-animate already-placed cards from `originPile`'s spot to their slots — the deal. Cards are parked at the origin (z 999) first; each step then FLIPs one card home. Returns a cancel fn. Under reduced motion the whole deal settles immediately.
-- `cancelDeal()` → `gui/card-table.CardTable.cancelDeal` — `cancelDeal()`. Stops a deal `dealAnimate` started; the cards not dealt yet stay at the origin until the next layout.
-- `setCardState(_,_,_)` → `gui/card-table.CardTable.setCardState` — `setCardState(cardId as String, state as "selected" or "covered" or "raised" or "dragging", on as Bool)`. Toggle a per-card presentation state class.
-- `removeCards(_)` → `gui/card-table.CardTable.removeCards` — `removeCards(cardIds as List(of String))`. Remove cards from the table (spider's completed runs, pyramid's matched pairs — the latter with `fade: true` for the shrink-out).
-- `removeCards(_,_)` → `gui/card-table.CardTable.removeCards` — `removeCards(cardIds as List(of String), opts as CardRemoveOptions)`. Remove cards from the table (spider's completed runs, pyramid's matched pairs — the latter with `fade: true` for the shrink-out).
-- `shake(_)` → `gui/card-table.CardTable.shake` — `shake(cardId as String)`. The invalid-drop wiggle (also used by spider's refused stock deal? no — games trigger it explicitly where the classic engine did).
-- `winWaterfall(_)` → `gui/card-table.CardTable.winWaterfall` — `winWaterfall(cardIds as List(of String))`. The classic Windows-Solitaire winning waterfall: cards launch with random horizontal velocity, fall under gravity, bounce off the board's bottom edge, roll offscreen. rAF-driven (per-frame trajectories).
-- `setStatus(_)` → `gui/card-table.CardTable.setStatus` — `setStatus(text as String)`. The board's bottom-center status line (pyramid's win/lose text, hearts' turn prompt). Empty string hides nothing — it's just empty text.
-- `onDragRequest(_)` → `gui/card-table.CardTable.onDragRequest` — `onDragRequest(fn as Fn(CardTap))`. A card was pressed: which cards does it lift? Answer with `dragCards(ids)` (the card and those above it that move with it), or not at all — then the press is only a tap. Without a handler no card drags.
-- `onMove(_)` → `gui/card-table.CardTable.onMove` — `onMove(fn as Fn(CardMove))`. Cards were dropped on another pile: a proposal. The game commits it — its undo snapshot first, then `moveCards(move.cards, move.to)` — or refuses it with `rejectMove()`, and the cards go back. Nothing has moved in the model when this fires.
-- `onTap(_)` → `gui/card-table.CardTable.onTap` — `onTap(fn as Fn(CardTap))`. A card was tapped (pressed and released without a drag).
-- `onDoubleTap(_)` → `gui/card-table.CardTable.onDoubleTap` — `onDoubleTap(fn as Fn(CardTap))`. A card was tapped twice in quick succession.
-- `onPileTap(_)` → `gui/card-table.CardTable.onPileTap` — `onPileTap(fn as Fn(CardTablePileTapEvent))`. A press on a pile's empty frame (below its cards) — stock clicks.
-- `onCardPress(_)` → `gui/card-table.CardTable.onCardPress` — `onCardPress(fn as Fn(CardTap))`. A pointerdown on a card, fired immediately (before any drag/tap resolution) — hearts and pyramid act on press, not release.
-- `onSound(_)` → `gui/card-table.CardTable.onSound` — `onSound(fn as Fn(CardTableSoundEvent))`. The widget's own gesture cues ("place" on a committed drop, "invalid" on a rejected one) — the game plays its sound for each.
-
-## CardTap (value, import "gui/card-table")
-
-A pointer landing on a card — the value shape `canDrag`/`onTap`/`onPress` receive. `index` is the card's position in its pile at press time.
-
-- `card` — `card as String`. The card pressed.
-- `pile` — `pile as String`. The pile it is on.
-- `index` — `index as Num`. Its place in that pile, bottom first.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## CardMove (value, import "gui/card-table")
-
-A committed drag-drop between piles, as the value event the widget emits.
-
-- `cards` — `cards as List(of String)`. The cards dropped, bottom first.
-- `from` — `from as String`. The pile they came from.
-- `to` — `to as String`. The pile they were dropped on.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## CardSpec (value, import "gui/card-table")
-
-One card, as pure data — the shared model AND serialization shape (games' saved-state snapshots are `Record<PileId, CardSpec[]>`, unchanged from the pre-widget format). `id` is stable ("spade-1-0") so undo/restore can target the same rendered card across state swaps. rank: 1..13 (A, …, J, Q, K).
-
-- `id` — `id as String`. The card's stable id.
-- `suit` — `suit as "♠" or "♥" or "♦" or "♣"`. Its suit: ♠ ♥ ♦ or ♣.
-- `rank` — `rank as Num`. Its rank, 1 (ace) to 13 (king).
-- `faceUp` — `faceUp as Bool`. Whether its face shows.
-
-## CardTablePileTapEvent (value, import "gui/card-table")
-
-What a CardTable's PileTap event carries.
-
-- `pile` — `pile as String`. A press on a pile's empty frame (below its cards) — stock clicks.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## CardTableSoundEvent (value, import "gui/card-table")
-
-What a CardTable's Sound event carries.
-
-- `cue` — `cue as "place" or "invalid"`. The widget's own gesture cues ("place" on a committed drop, "invalid" on a rejected one) — the game plays its sound for each.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## CodeEditor (class is Widget, import "gui/content")
 
 A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.
@@ -294,6 +130,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `lineNumbers(_)` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers(lineNumbers as Bool)`. Shows line numbers in a gutter.
 - `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
 - `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on as Bool)`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
+- `transparentBackground()` → `gui/content.CodeEditor.transparentBackground` — `transparentBackground()`. Let a surrounding prompt row supply the editor's background.
+- `transparentBackground(_)` → `gui/content.CodeEditor.transparentBackground` — `transparentBackground(on as Bool)`. Let a surrounding prompt row supply the editor's background.
 - `placeholder()` → `gui/content.CodeEditor.placeholder` — `placeholder()`. Text shown while the document is empty; null for none.
 - `placeholder(_)` → `gui/content.CodeEditor.placeholder` — `placeholder(text as String)`. Text shown while the document is empty; null for none.
 - `fitContent()` → `gui/content.CodeEditor.fitContent` — `fitContent()`. A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.
@@ -373,7 +211,7 @@ An output transcript and an optional command line. Evaluation, continuation pars
 - `setHistory(_)` → `gui/content.Console.setHistory` — `setHistory(history as List(of String))`. Replaces the history (a saved session's, say).
 - `promptEditor()` → `gui/content.Console.promptEditor` — `promptEditor() as CodeEditor or Null`. The prompt's editor, for a language service to wire (completion, hover, signature help); null for a print sink.
 - `focusPrompt()` → `gui/content.Console.focusPrompt` — `focusPrompt()`. Puts the keyboard in the prompt.
-- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value as Bool)`. Marks the prompt as continuing an unfinished entry (it shows … instead of >).
+- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value as Bool)`. Marks the prompt as continuing an unfinished entry.
 - `clear()` → `gui/content.Console.clear` — `clear()`. Empties the transcript.
 - `onSubmit(_)` → `gui/content.Console.onSubmit` — `onSubmit(fn as Fn(ConsoleSubmission))`. The user entered a line at the prompt.
 - `onLinkActivate(_)` → `gui/content.Console.onLinkActivate` — `onLinkActivate(fn as Fn(ConsoleEntry))`. A linked entry (`ConsoleEntry.link`) was clicked.
@@ -509,7 +347,7 @@ Plays a video, scaled to fit its box, with the player's own controls.
 
 ## PdfPages (class is Widget, import "gui/content")
 
-A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own page navigation without access to the PDF engine's document handle.
 
 - `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
 - `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
@@ -536,6 +374,8 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `getPage()` → `gui/content.PdfPages.getPage` — `getPage() as Num`. The page in view (0 is the first).
 - `jumpToPage(_)` → `gui/content.PdfPages.jumpToPage` — `jumpToPage(index as Num)`. Shows a page at once (0 is the first), without scrolling to it.
 - `pageCount()` → `gui/content.PdfPages.pageCount` — `pageCount() as Num`. How many pages the open document has (0 before it opens).
+- `pageSizes()` → `gui/content.PdfPages.pageSizes` — `pageSizes() as List(of PdfPageSize) or Null`. Page dimensions of the loaded document, or null while none is ready. A reactive caller follows document changes by reading this in an effect.
+- `pagePreview(_,_)` → `gui/content.PdfPages.pagePreview` — `pagePreview(page as Num, width as Num) as Widget`. A page picture at `width` pixels, without selectable text. It goes blank when this document closes. The caller owns the returned widget.
 - `find(_)` → `gui/content.PdfPages.find` — `find(query as String)`. Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.
 - `showMatch(_)` → `gui/content.PdfPages.showMatch` — `showMatch(index as Num)`. Shows a match `onFindResults` listed (its index) and marks it current.
 - `onLoad(_)` → `gui/content.PdfPages.onLoad` — `onLoad(fn as Fn(PdfDocumentInfo))`. The document opened: how many pages it has and its table of contents.
@@ -544,22 +384,6 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `onPageChange(_)` → `gui/content.PdfPages.onPageChange` — `onPageChange(fn as Fn(PdfPagesPageChangeEvent))`. Another page came into view (0 is the first).
 - `onZoomChange(_)` → `gui/content.PdfPages.onZoomChange` — `onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
 - `onFindResults(_)` → `gui/content.PdfPages.onFindResults` — `onFindResults(fn as Fn(PdfFindResults))`. `find` finished looking.
-
-## PdfThumbnails (class is Widget, import "gui/content")
-
-The pages of a `PdfPages`, small, one under another: the page in view is marked, and pressing one scrolls the pages to it.
-
-- `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
-- `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
-- `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
-- `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no document ("" shows none).
-- `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
-- `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
-- `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
-- `empty(_)` → `gui/content.PdfThumbnails.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
-- `getEmpty()` → `gui/content.PdfThumbnails.getEmpty` — `getEmpty() as String`. The note shown while it has no document.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no document (see `empty`).
 
 ## Slide (class is Widget, import "gui/content")
 
@@ -752,6 +576,13 @@ Where an embed is now (`onEmbedGeometry`).
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## PdfPageSize (value, import "gui/content")
+
+A PDF page's dimensions at 100% zoom, in PDF points.
+
+- `width` — `width as Num`. The page's width at 100% zoom, in PDF points.
+- `height` — `height as Num`. The page's height at 100% zoom, in PDF points.
+
 ## PdfDocumentInfo (value, import "gui/content")
 
 A document that opened.
@@ -762,7 +593,7 @@ A document that opened.
 
 ## PdfLoadError (value, import "gui/content")
 
-Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what the engine found wrong).
 
 - `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
 - `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).
@@ -1398,16 +1229,16 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.
+A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.
 
-- `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
-- `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
-- `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `static new()` (Wren) — `new()`. A surface for a registered engine; an unselected surface cannot load.
+- `static new(_)` (Wren) — `new(kind as String)`. A surface for a registered engine; an unselected surface cannot load.
+- `engine` (Wren) — `engine as String`. The registered engine identity. It can change only until the first `load`.
+- `engine=(_)` (Wren) — `engine=(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no program ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
-- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
-- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
+- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
+- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
 - `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
@@ -1427,8 +1258,8 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 
 A terminal: bytes in, bytes out. `write` shows a program's output (escape sequences and all); what the user types arrives as `onData`. Connect the two to a shell, a serial line or a guest machine's console.
 
-- `static new()` (Wren) — `new()`. A terminal; an interactive xterm one if no options are given.
-- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive xterm one if no options are given.
+- `static new()` (Wren) — `new()`. A terminal; an interactive one if no options are given.
+- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive one if no options are given.
 - `write(_)` → `gui/engines.TerminalSurface.write` — `write(bytes as Bytes)`. Shows a program's output: text and escape sequences.
 - `fit()` → `gui/engines.TerminalSurface.fit` — `fit() as TerminalSurfaceSize`. Fits the rows and columns to the surface's size and returns them.
 - `focusTerminal()` → `gui/engines.TerminalSurface.focusTerminal` — `focusTerminal()`. Puts the keyboard focus in the terminal.
@@ -1440,7 +1271,7 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onSearchChange(_)` → `gui/engines.TerminalSurface.onSearchChange` — `onSearchChange(fn as Fn(TerminalSearchResult))`. The scrollback search's matches changed: how many, and which is current.
 - `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
 - `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.
-- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceSize))`. The terminal is ready, at this size.
+- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceReady))`. The terminal is ready, at this size.
 - `onError(_)` → `gui/engines.TerminalSurface.onError` — `onError(fn as Fn(TerminalSurfaceErrorEvent))`. The terminal could not start.
 - `onTitle(_)` → `gui/engines.TerminalSurface.onTitle` — `onTitle(fn as Fn(TerminalSurfaceTitleEvent))`. The program set the window title.
 - `onBell(_)` → `gui/engines.TerminalSurface.onBell` — `onBell(fn as Fn(TerminalSurfaceBellEvent))`. The program rang the bell.
@@ -1464,29 +1295,6 @@ The computer's camera, live. `start()` asks the user for the camera and shows wh
 - `empty(_)` → `gui/engines.CameraSource.empty` — `empty(text as String)`. The note shown while the camera is not running ("" shows none).
 - `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
-
-## Wasm4Console (class is Widget, import "gui/engines")
-
-A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a cart's bytes with `openCart`; its launcher's Open button asks with `onOpenFileRequested`.
-
-- `static new()` (Wren) — `new()`. The console, showing its launcher.
-- `openCart(_,_)` → `gui/engines.Wasm4Console.openCart` — `openCart(bytes as Bytes, diskName as String)`. Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's name.
-- `showError(_)` → `gui/engines.Wasm4Console.showError` — `showError(message as String)`. Shows an error in the launcher.
-- `onOpenFileRequested(_)` → `gui/engines.Wasm4Console.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(Wasm4ConsoleOpenFileRequestedEvent))`. The launcher's Open button was pressed: pick a cart and `openCart` it.
-
-## FlashConsole (class is Widget, import "gui/engines")
-
-A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's bytes with `loadMovie`; its Open button asks with `onOpenFileRequested`.
-
-- `static new()` (Wren) — `new()`. The player, showing its catalog.
-- `loadMovie(_,_)` → `gui/engines.FlashConsole.loadMovie` — `loadMovie(bytes as Bytes, name as String)`. Plays a movie (a `.swf` file's bytes) called `name`.
-- `backToCatalog()` → `gui/engines.FlashConsole.backToCatalog` — `backToCatalog()`. Stops the movie and shows the catalog.
-- `rewind()` → `gui/engines.FlashConsole.rewind` — `rewind()`. Starts the movie over.
-- `play()` → `gui/engines.FlashConsole.play` — `play()`. Plays the movie.
-- `pause()` → `gui/engines.FlashConsole.pause` — `pause()`. Pauses the movie.
-- `onOpenFileRequested(_)` → `gui/engines.FlashConsole.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))`. The Open button was pressed: pick a movie and `loadMovie` it.
-- `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
-- `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. The player opened a movie, started it, or went back to the catalog.
 
 ## EngineSurfaceBusySample (value, import "gui/engines")
 
@@ -1539,6 +1347,15 @@ Where a terminal's scrollback search stands.
 - `searching` — `searching as Bool`. Whether the search is still running.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## TerminalSurfaceReady (value, import "gui/engines")
+
+A ready terminal's geometry and supported image transport. These describe the byte protocol a program can use, not the engine that implements it.
+
+- `imageProtocol` — `imageProtocol as "kitty" or "none"`. Direct Kitty graphics transfers, or text-only output.
+- `cols` — `cols as Num`. The number of columns.
+- `rows` — `rows as Num`. The number of rows.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## TerminalNotification (value, import "gui/engines")
 
 A desktop notification the program in the terminal asked for (OSC 9 / 777).
@@ -1565,14 +1382,6 @@ A key pressed or released in a terminal.
 - `composing` — `composing as Bool`. The key is part of an input-method composition.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `consume()` (Wren) — `consume()`. Takes the key: the terminal does not send it to its program.
-
-## FlashConsoleState (value, import "gui/engines")
-
-What a Flash player is showing.
-
-- `name` — `name as String or Null`. The movie's name; null while the catalog shows.
-- `started` — `started as Bool`. The movie has started playing.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
 
@@ -1653,25 +1462,6 @@ What a TerminalSurface's MarksChange event carries.
 - `marks` — `marks as List(of TerminalMark)`. The marked prompts changed.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## Wasm4ConsoleOpenFileRequestedEvent (value, import "gui/engines")
-
-What a Wasm4Console's OpenFileRequested event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FlashConsoleOpenFileRequestedEvent (value, import "gui/engines")
-
-What a FlashConsole's OpenFileRequested event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FlashConsoleStatusEvent (value, import "gui/engines")
-
-What a FlashConsole's Status event carries.
-
-- `message` — `message as String`. The player reports what it is doing.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## Form (class is Window, import "gui/form")
 
 A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
@@ -1704,8 +1494,9 @@ What a Form's Unload event carries.
 
 ## Lists (service, import "gui/lists")
 
-Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
+Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
 
+- `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
 ## DataTable (class is Box, import "gui/lists")
@@ -1731,16 +1522,12 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 - `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn as Fn(DataTableRowDblClickEvent))`. Runs when a row is double-clicked, or Enter is pressed on it.
 - `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn as Fn(DataTableRowContext))`. Runs when a row is right-clicked.
 - `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))`. Runs when the table's empty area is right-clicked.
-- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.
 
 ## FileTile (class is Text, import "gui/lists")
 
-A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
+A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. `IconGrid.fileTile` makes one in a tile.
 
-- `static new()` (Wren) — `new()`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_)` (Wren) — `new(title as String)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
-- `static new(_,_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `title` (Wren) — `title as String`. The file's name, under its glyph.
 - `title=(_)` (Wren) — `title=(value as String)`. The file's name, under its glyph.
 - `title(_)` → `gui/lists.FileTile.title` — `title(text as String)`. The file's name, under its glyph.
@@ -1749,42 +1536,7 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 - `spec(_)` → `gui/lists.FileTile.spec` — `spec(value as String or GlyphComposite)`. A better glyph, once the file's content type is known.
 - `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
 - `syncing(_)` → `gui/lists.FileTile.syncing` — `syncing(value as "up" or "down")`. The syncing badge, and the tooltip naming its direction.
-- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() as String or Null`. Edits the name in place (see `IconGridLabel.beginRename`): the new name, or null when the edit was cancelled or changed nothing.
-
-## ComboBox (class is Widget, import "gui/lists")
-
-A drop-down list of one-line texts the user picks one of: the same options, sorting and selection as a ListBox, shown in a drop-down.
-
-- `static new()` (Wren) — `new()`. Makes a drop-down of those options.
-- `static new(_)` (Wren) — `new(options as List(of String))`. Makes a drop-down of those options.
-- `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
-- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options (the selection is cleared).
-- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order (or, given false, as added).
-- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order (or, given false, as added).
-- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null: none). Raises no change event.
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null: none). Raises no change event.
-- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects the option with that text (null: none). Raises no change event.
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects the option with that text (null: none). Raises no change event.
-- `options(_)` → `gui/lists.ComboBox.options` — `options(options as List(of String))`. Replaces the options (the selection is cleared).
-- `getOptions()` → `gui/lists.ComboBox.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
-- `getOptionCount()` → `gui/lists.ComboBox.getOptionCount` — `getOptionCount() as Num`. How many options there are.
-- `getOption(_)` → `gui/lists.ComboBox.getOption` — `getOption(index as Num) as String`. The option at an index.
-- `indexOfOption(_)` → `gui/lists.ComboBox.indexOfOption` — `indexOfOption(option as String) as Num`. Where an option is, or -1.
-- `addOption(_)` → `gui/lists.ComboBox.addOption` — `addOption(option as String)`. Adds an option at the end (where sorting puts it, when sorted).
-- `insertOption(_,_)` → `gui/lists.ComboBox.insertOption` — `insertOption(index as Num, option as String)`. Inserts an option at an index.
-- `setOption(_,_)` → `gui/lists.ComboBox.setOption` — `setOption(index as Num, option as String)`. Replaces the option at an index.
-- `removeOptionAt(_)` → `gui/lists.ComboBox.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index (the selection stays on its option, or clears).
-- `clearOptions()` → `gui/lists.ComboBox.clearOptions` — `clearOptions()`. Removes every option.
-- `sorted()` → `gui/lists.ComboBox.sorted` — `sorted()`. Shows the options in alphabetical order (or, given false, as added).
-- `sorted(_)` → `gui/lists.ComboBox.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order (or, given false, as added).
-- `isSorted()` → `gui/lists.ComboBox.isSorted` — `isSorted() as Bool`. Whether the options are shown in alphabetical order.
-- `selectedIndex()` → `gui/lists.ComboBox.selectedIndex` — `selectedIndex()`. Selects the option at an index (null: none). Raises no change event.
-- `selectedIndex(_)` → `gui/lists.ComboBox.selectedIndex` — `selectedIndex(index as Num)`. Selects the option at an index (null: none). Raises no change event.
-- `getSelectedIndex()` → `gui/lists.ComboBox.getSelectedIndex` — `getSelectedIndex() as Num or Null`. Which option is selected, counting from 0; null when none is.
-- `selectedOption()` → `gui/lists.ComboBox.selectedOption` — `selectedOption()`. Selects the option with that text (null: none). Raises no change event.
-- `selectedOption(_)` → `gui/lists.ComboBox.selectedOption` — `selectedOption(option as String)`. Selects the option with that text (null: none). Raises no change event.
-- `getSelectedOption()` → `gui/lists.ComboBox.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
-- `onChange(_)` → `gui/lists.ComboBox.onChange` — `onChange(fn as Fn(ComboBoxChangeEvent))`. The user picked an option: its index (null when the pick cleared it).
+- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() as String or Null`. Edits the name in place: the new name, or null when the edit was cancelled or changed nothing.
 
 ## FileList (class is Widget, import "gui/lists")
 
@@ -1825,51 +1577,19 @@ The folders from the root down to the open folder, then the folders inside it, i
 - `reload()` → `gui/lists.FolderList.reload` — `reload()`. Reads the open folder again (folders added or removed since show up).
 - `onChange(_)` → `gui/lists.FolderList.onChange` — `onChange(fn as Fn(FolderListChangeEvent))`. The user opened a folder (double-clicked its row): the open folder now.
 
-## ListBox (class is Widget, import "gui/lists")
-
-A list of one-line texts the user picks one of. Options are changed by index (`addOption`, `insertOption`, `setOption`, `removeOptionAt`, `clearOptions`) or all at once (`options`); `sorted` shows them in alphabetical order. The pick is `selectedIndex` (or `selectedOption`, its text); `onChange` reports the user's.
-
-- `static new()` (Wren) — `new()`. Makes a list of those options.
-- `static new(_)` (Wren) — `new(options as List(of String))`. Makes a list of those options.
-- `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
-- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options (the selection is cleared).
-- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order (or, given false, as added).
-- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order (or, given false, as added).
-- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null: none). Raises no change event.
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null: none). Raises no change event.
-- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects the option with that text (null: none). Raises no change event.
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects the option with that text (null: none). Raises no change event.
-- `options(_)` → `gui/lists.ListBox.options` — `options(options as List(of String))`. Replaces the options (the selection is cleared).
-- `getOptions()` → `gui/lists.ListBox.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
-- `getOptionCount()` → `gui/lists.ListBox.getOptionCount` — `getOptionCount() as Num`. How many options there are.
-- `getOption(_)` → `gui/lists.ListBox.getOption` — `getOption(index as Num) as String`. The option at an index.
-- `indexOfOption(_)` → `gui/lists.ListBox.indexOfOption` — `indexOfOption(option as String) as Num`. Where an option is, or -1.
-- `addOption(_)` → `gui/lists.ListBox.addOption` — `addOption(option as String)`. Adds an option at the end (where sorting puts it, when sorted).
-- `insertOption(_,_)` → `gui/lists.ListBox.insertOption` — `insertOption(index as Num, option as String)`. Inserts an option at an index.
-- `setOption(_,_)` → `gui/lists.ListBox.setOption` — `setOption(index as Num, option as String)`. Replaces the option at an index.
-- `removeOptionAt(_)` → `gui/lists.ListBox.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index (the selection stays on its option, or clears).
-- `clearOptions()` → `gui/lists.ListBox.clearOptions` — `clearOptions()`. Removes every option.
-- `sorted()` → `gui/lists.ListBox.sorted` — `sorted()`. Shows the options in alphabetical order (or, given false, as added).
-- `sorted(_)` → `gui/lists.ListBox.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order (or, given false, as added).
-- `isSorted()` → `gui/lists.ListBox.isSorted` — `isSorted() as Bool`. Whether the options are shown in alphabetical order.
-- `selectedIndex()` → `gui/lists.ListBox.selectedIndex` — `selectedIndex()`. Selects the option at an index (null: none). Raises no change event.
-- `selectedIndex(_)` → `gui/lists.ListBox.selectedIndex` — `selectedIndex(index as Num)`. Selects the option at an index (null: none). Raises no change event.
-- `getSelectedIndex()` → `gui/lists.ListBox.getSelectedIndex` — `getSelectedIndex() as Num or Null`. Which option is selected, counting from 0; null when none is.
-- `selectedOption()` → `gui/lists.ListBox.selectedOption` — `selectedOption()`. Selects the option with that text (null: none). Raises no change event.
-- `selectedOption(_)` → `gui/lists.ListBox.selectedOption` — `selectedOption(option as String)`. Selects the option with that text (null: none). Raises no change event.
-- `getSelectedOption()` → `gui/lists.ListBox.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
-- `onItemDoubleClick(_)` → `gui/lists.ListBox.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListBoxItemDoubleClickEvent))`. The user double-clicked an option: its index.
-- `onChange(_)` → `gui/lists.ListBox.onChange` — `onChange(fn as Fn(ListBoxChangeEvent))`. The user picked an option: its index (null when the pick cleared it).
-
 ## IconGrid (class is Widget, import "gui/lists")
 
-A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
+A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. A tile shows a file (`fileTile`), an icon over its name (`iconTile`), or any widget of the caller's (`tile`).
 
 - `static new()` (Wren) — `new()`. An empty grid.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tiles ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tiles ("" shows none).
 - `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px as Num)`. The width of every tile and of the grid's columns (80 by default).
+- `group(_)` → `gui/lists.IconGrid.group` — `group(label as String)`. Starts a labelled group. Tiles added after this call belong to it.
 - `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content as Widget, opts as IconGridTileOptions)`. Adds a tile showing `content`.
+- `iconTile(_)` → `gui/lists.IconGrid.iconTile` — `iconTile(opts as IconGridIconTileOptions)`. Adds a tile of an icon over its name.
+- `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
+- `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
 - `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
@@ -1883,58 +1603,131 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
 - `onEmptyContextMenu(_)` → `gui/lists.IconGrid.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(IconGridPoint))`. The grid's empty area was right-clicked.
 
-## IconGridLabel (class is Widget, import "gui/lists")
+## ListView (class is Widget, import "gui/lists")
 
-The name under an icon grid tile, editable in place.
+A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters), a plain string, or a row the program fills itself (`onRowNeeded`). One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click. A long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail. The string-options members (`options`, `addOption`, `sorted`, `selectedIndex`, …) are the classic list-box face over string items, whose keys are their indexes.
 
-- `static new()` (Wren) — `new()`. A label showing `text`.
-- `static new(_)` (Wren) — `new(text as String)`. A label showing `text`.
-- `beginRename()` → `gui/lists.IconGridLabel.beginRename` — `beginRename() as String or Null`. Edits the name in place: the label becomes a field until Enter, Escape or a click elsewhere. Resolves with the new name, or null when the edit was cancelled or left the name as it was (the label shows the new name either way; refusing it is the caller's, by setting the text back).
+- `static new()` (Wren) — `new()`. Makes a list of those items (ListViewItems; strings go in with `options`).
+- `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items (ListViewItems; strings go in with `options`).
+- `rows` (Wren) — `rows as List(of ListViewItem)`. Replaces the rows: items the default row draws.
+- `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
+- `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
+- `value=(_)` (Wren) — `value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
+- `empty` (Wren) — `empty as String`. The text shown when there are no items.
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text shown when there are no items.
+- `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
+- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options (the selection is cleared).
+- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
+- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null for none).
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null for none).
+- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
+- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
+- `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
+- `getRows()` → `gui/lists.ListView.getRows` — `getRows() as List(of ListViewItem)`. The rows' items.
+- `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. `rows()` that follows a signal.
+- `keyAt(_)` → `gui/lists.ListView.keyAt` — `keyAt(index as Num) as String or Num or Null`. The key of the item at `index`.
+- `indexOfKey(_)` → `gui/lists.ListView.indexOfKey` — `indexOfKey(id as String or Num) as Num`. The index of the item with key `id`, or -1.
+- `value()` → `gui/lists.ListView.value` — `value()`. Selects the row with key `id` (null for none).
+- `value(_)` → `gui/lists.ListView.value` — `value(id as String or Num)`. Selects the row with key `id` (null for none).
+- `getValue()` → `gui/lists.ListView.getValue` — `getValue() as String or Num or Null`. The selected row's key, or null.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String or Num) or Computed(of String or Num) or (Fn() as String or Num))`. `value()` that follows a signal.
+- `picking(_)` → `gui/lists.ListView.picking` — `picking(on as Bool)`. Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.
+- `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do, so a press that goes on to drag has already picked its row.
+- `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do, so a press that goes on to drag has already picked its row.
+- `empty(_)` → `gui/lists.ListView.empty` — `empty(text as String)`. The text shown when there are no items.
+- `getEmpty()` → `gui/lists.ListView.getEmpty` — `getEmpty() as String`. The text shown when there are no items.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `empty()` that follows a signal.
+- `options(_)` → `gui/lists.ListView.options` — `options(options as List(of String))`. Replaces the options (the selection is cleared).
+- `getOptions()` → `gui/lists.ListView.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
+- `getOptionCount()` → `gui/lists.ListView.getOptionCount` — `getOptionCount() as Num`. How many options there are.
+- `getOption(_)` → `gui/lists.ListView.getOption` — `getOption(index as Num) as String`. The option at an index.
+- `indexOfOption(_)` → `gui/lists.ListView.indexOfOption` — `indexOfOption(option as String) as Num`. The index of an option, or -1.
+- `addOption(_)` → `gui/lists.ListView.addOption` — `addOption(option as String)`. Adds an option at the end (in order, when sorted).
+- `insertOption(_,_)` → `gui/lists.ListView.insertOption` — `insertOption(index as Num, option as String)`. Adds an option at an index.
+- `setOption(_,_)` → `gui/lists.ListView.setOption` — `setOption(index as Num, option as String)`. Changes the option at an index.
+- `removeOptionAt(_)` → `gui/lists.ListView.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index.
+- `clearOptions()` → `gui/lists.ListView.clearOptions` — `clearOptions()`. Removes every option.
+- `sorted()` → `gui/lists.ListView.sorted` — `sorted()`. Shows the options in alphabetical order.
+- `sorted(_)` → `gui/lists.ListView.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order.
+- `isSorted()` → `gui/lists.ListView.isSorted` — `isSorted() as Bool`. Whether the options are shown sorted.
+- `selectedIndex()` → `gui/lists.ListView.selectedIndex` — `selectedIndex()`. Selects the option at an index (null for none).
+- `selectedIndex(_)` → `gui/lists.ListView.selectedIndex` — `selectedIndex(index as Num)`. Selects the option at an index (null for none).
+- `getSelectedIndex()` → `gui/lists.ListView.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The selected option's index, or null.
+- `selectedOption()` → `gui/lists.ListView.selectedOption` — `selectedOption()`. Selects an option by its text (null for none).
+- `selectedOption(_)` → `gui/lists.ListView.selectedOption` — `selectedOption(option as String)`. Selects an option by its text (null for none).
+- `getSelectedOption()` → `gui/lists.ListView.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
+- `virtual(_)` → `gui/lists.ListView.virtual` — `virtual(opts as ListVirtualOptions)`. Windows the rows: only the ones near the viewport exist.
+- `scrollToIndex(_)` → `gui/lists.ListView.scrollToIndex` — `scrollToIndex(index as Num) as Bool`. Scrolls so the row at `index` is at the top; true when it moved.
+- `restoreTop(_,_)` → `gui/lists.ListView.restoreTop` — `restoreTop(index as Num, heights as List(of Num))`. Puts the row at `index` under the top edge again, with the heights the rows had, after the list was rebuilt (a transcript that keeps its place).
+- `visibleRange()` → `gui/lists.ListView.visibleRange` — `visibleRange() as IndexRange`. The rows that exist now (a windowed list; every row otherwise).
+- `onRowNeeded(_)` → `gui/lists.ListView.onRowNeeded` — `onRowNeeded(fn as Fn(ListViewRowRequest))`. Draws the rows as the program's own: for each row it shows, the list hands the program a `ListViewRow` to fill (`e.row`, with the row's `key` and `index`), and keeps it while the row's item says the same. A long list asks only for the rows in view (`virtual`). A row whose item changes — another label, detail, key hint, mark or glyph — is asked for again; content that follows the program's own data can bind to it.
+- `onChange(_)` → `gui/lists.ListView.onChange` — `onChange(fn as Fn(ListViewChangeEvent))`. The user picked a row: its key (an options list's index).
+- `onItemDoubleClick(_)` → `gui/lists.ListView.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))`. The user double-clicked a row: its key.
+- `onContentHeightChange(_)` → `gui/lists.ListView.onContentHeightChange` — `onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))`. Reports the rows' total height when it changes (a windowed list).
 
-## SelectList (class is Widget, import "gui/lists")
+## ListViewRow (class is Box, import "gui/lists")
 
-A scrolling single-select list with keyed rows: a row kept by identity keeps its widget. One Tab stop: a click focuses the list, and Up/Down/ Home/End/PageUp/PageDown move the selection through `onChange`, as a click does. The list shows `value` as selected; it never changes it itself, so the caller writes the pick back.
+A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.
 
-- `static new()` (Wren) — `new()`. Makes a list of those rows.
-- `static new(_)` (Wren) — `new(initial as List(of SelectListItem))`. Makes a list of those rows.
-- `value` (Wren) — `value as String or Num or Null`. Shows the row with that id as selected (null: none).
-- `value=(_)` (Wren) — `value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Shows the row with that id as selected (null: none).
-- `empty` (Wren) — `empty as String`. Sets the text shown when there are no rows.
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when there are no rows.
-- `rows(_)` → `gui/lists.SelectList.rows` — `rows(value as List(of SelectListItem))`. Sets the rows.
-- `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of SelectListItem)) or Computed(of List(of SelectListItem)) or (Fn() as List(of SelectListItem)))`. Follows a signal with the rows.
-- `value()` → `gui/lists.SelectList.value` — `value()`. Shows the row with that id as selected (null: none).
-- `value(_)` → `gui/lists.SelectList.value` — `value(id as String or Num)`. Shows the row with that id as selected (null: none).
-- `getValue()` → `gui/lists.SelectList.getValue` — `getValue() as String or Num or Null`. The id of the row shown as selected, or null.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String or Num) or Computed(of String or Num) or (Fn() as String or Num))`. Follows a signal with the selected row's id.
-- `empty(_)` → `gui/lists.SelectList.empty` — `empty(text as String)`. Sets the text shown when there are no rows.
-- `getEmpty()` → `gui/lists.SelectList.getEmpty` — `getEmpty() as String`. The text shown when there are no rows.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the text shown when there are no rows.
-- `selectOnPress()` → `gui/lists.SelectList.selectOnPress` — `selectOnPress()`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
-- `selectOnPress(_)` → `gui/lists.SelectList.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
-- `onChange(_)` → `gui/lists.SelectList.onChange` — `onChange(fn as Fn(SelectListChangeEvent))`. The user picked a row (a click, or a navigation key): its id.
-- `onItemDoubleClick(_)` → `gui/lists.SelectList.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(SelectListItemDoubleClickEvent))`. The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).
+- `leading()` → `gui/lists.ListViewRow.leading` — `leading()`. A widget at the row's start (a glyph, a checkbox).
+- `leading(_)` → `gui/lists.ListViewRow.leading` — `leading(widget as WidgetNode)`. A widget at the row's start (a glyph, a checkbox).
+- `trailing()` → `gui/lists.ListViewRow.trailing` — `trailing()`. A widget kept at the row's end, after anything added later.
+- `trailing(_)` → `gui/lists.ListViewRow.trailing` — `trailing(widget as WidgetNode)`. A widget kept at the row's end, after anything added later.
+- `plain()` → `gui/lists.ListViewRow.plain` — `plain()`. Makes the row its content alone: no padding, gap, hover or selected wash and the default cursor — for content that is a row by itself (a transcript's line).
+- `rule()` → `gui/lists.ListViewRow.rule` — `rule()`. Draws a hairline under the row.
+- `rule(_)` → `gui/lists.ListViewRow.rule` — `rule(on as Bool)`. Draws a hairline under the row.
 
 ## Select (class is Box, import "gui/lists")
 
-A drop-down list: the user picks one of its options.
+A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.
 
 - `static new()` (Wren) — `new()`. Makes a drop-down list of options.
 - `static new(_)` (Wren) — `new(entries as List(of SelectEntry))`. Makes a drop-down list of options.
 - `caretVisible` (Wren) — `caretVisible as Bool`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `caretVisible=(_)` (Wren) — `caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
+- `entries` (Wren) — `entries as List(of SelectEntry)`. Sets the entries the list offers: options (a value and its label) and headers.
+- `entries=(_)` (Wren) — `entries=(value as List(of SelectEntry) or Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Sets the entries the list offers: options (a value and its label) and headers.
 - `value` (Wren) — `value as String`. Picks the option with this value.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Picks the option with this value.
+- `options` (Wren) — `options as List(of String)`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
+- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
+- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
+- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null for none).
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num)`. Selects the option at an index (null for none).
+- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
+- `selectedOption=(_)` (Wren) — `selectedOption=(value as String)`. Selects an option by its text (null for none).
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `caretVisible(_)` → `gui/lists.Select.caretVisible` — `caretVisible(on as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `isCaretVisible()` → `gui/lists.Select.isCaretVisible` — `isCaretVisible() as Bool`. Whether the disclosure chevron shows.
 - `bindCaretVisible(_)` (Wren) — `bindCaretVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the disclosure chevron shows.
 - `popupStyle(_)` → `gui/lists.Select.popupStyle` — `popupStyle(value as "select" or "context")`. Preserve controls whose historical dropdown used the context-menu presentation.
-- `options(_)` → `gui/lists.Select.options` — `options(entries as List(of SelectEntry))`. Sets the options the list offers.
-- `bindOptions(_)` (Wren) — `bindOptions(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Follows a signal with the options the list offers.
+- `entries(_)` → `gui/lists.Select.entries` — `entries(entries as List(of SelectEntry))`. Sets the entries the list offers: options (a value and its label) and headers.
+- `getEntries()` → `gui/lists.Select.getEntries` — `getEntries() as List(of SelectEntry)`. The entries the list offers.
+- `bindEntries(_)` (Wren) — `bindEntries(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Follows a signal with the entries the list offers.
 - `value(_)` → `gui/lists.Select.value` — `value(value as String)`. Picks the option with this value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picked option.
 - `getValue()` → `gui/lists.Select.getValue` — `getValue() as String`. The picked option's value.
+- `options(_)` → `gui/lists.Select.options` — `options(options as List(of String))`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
+- `getOptions()` → `gui/lists.Select.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
+- `getOptionCount()` → `gui/lists.Select.getOptionCount` — `getOptionCount() as Num`. How many options there are.
+- `getOption(_)` → `gui/lists.Select.getOption` — `getOption(index as Num) as String`. The option at an index.
+- `indexOfOption(_)` → `gui/lists.Select.indexOfOption` — `indexOfOption(option as String) as Num`. The index of an option, or -1.
+- `addOption(_)` → `gui/lists.Select.addOption` — `addOption(option as String)`. Adds an option at the end (in order, when sorted).
+- `insertOption(_,_)` → `gui/lists.Select.insertOption` — `insertOption(index as Num, option as String)`. Adds an option at an index.
+- `setOption(_,_)` → `gui/lists.Select.setOption` — `setOption(index as Num, option as String)`. Changes the option at an index.
+- `removeOptionAt(_)` → `gui/lists.Select.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index.
+- `clearOptions()` → `gui/lists.Select.clearOptions` — `clearOptions()`. Removes every option.
+- `sorted()` → `gui/lists.Select.sorted` — `sorted()`. Shows the options in alphabetical order.
+- `sorted(_)` → `gui/lists.Select.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order.
+- `isSorted()` → `gui/lists.Select.isSorted` — `isSorted() as Bool`. Whether the options are shown sorted.
+- `selectedIndex()` → `gui/lists.Select.selectedIndex` — `selectedIndex()`. Selects the option at an index (null for none).
+- `selectedIndex(_)` → `gui/lists.Select.selectedIndex` — `selectedIndex(index as Num)`. Selects the option at an index (null for none).
+- `getSelectedIndex()` → `gui/lists.Select.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The selected option's index, or null.
+- `selectedOption()` → `gui/lists.Select.selectedOption` — `selectedOption()`. Selects an option by its text (null for none).
+- `selectedOption(_)` → `gui/lists.Select.selectedOption` — `selectedOption(option as String)`. Selects an option by its text (null for none).
+- `getSelectedOption()` → `gui/lists.Select.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an option: its value.
 
@@ -1971,13 +1764,6 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 - `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn as Fn(TreeRowToggleEvent))`. A row toggle was pressed: `on` is the state it asks for.
 - `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn as Fn(TreeReorder))`. A `sortable` drag landed: the rows, their new parent and place.
 
-## ListRow (class is Box, import "gui/lists")
-
-A selectable list row: leading and trailing slots around its content, the hover wash, and the selected wash while `selected` (or `bindSelected`) says so. A click is its `onClick`.
-
-- `static new()` (Wren) — `new()`. Makes a row with its slots.
-- `static new(_)` (Wren) — `new(opts as ListRowOptions)`. Makes a row with its slots.
-
 ## Repeater (class is Widget, import "gui/lists")
 
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
@@ -2008,29 +1794,6 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
 - `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
 - `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
-
-## VirtualList (class is Widget, import "gui/lists")
-
-A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
-
-- `static new()` (Wren) — `new()`. Makes an empty list.
-- `static new(_)` (Wren) — `new(opts as VirtualListOptions)`. Makes an empty list.
-- `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
-- `keys` (Wren) — `keys as List(of String)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
-- `keys=(_)` (Wren) — `keys=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
-- `empty(_)` → `gui/lists.VirtualList.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
-- `getEmpty()` → `gui/lists.VirtualList.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
-- `keys(_)` → `gui/lists.VirtualList.keys` — `keys(keys as List(of String))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
-- `getKeys()` → `gui/lists.VirtualList.getKeys` — `getKeys() as List(of String)`. The rows' keys, in order.
-- `bindKeys(_)` (Wren) — `bindKeys(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `keys()` that follows a signal.
-- `setRow(_,_)` → `gui/lists.VirtualList.setRow` — `setRow(key as String, widget as WidgetNode)`. Shows `widget` as the row `key` (replacing and disposing what it showed). A row out of view ignores it.
-- `restoreTop(_,_)` → `gui/lists.VirtualList.restoreTop` — `restoreTop(index as Num, heights as List(of Num))`. Puts row `index` at the top, seeding measured heights (in row order) so wrapped rows keep their place.
-- `scrollToIndex(_)` → `gui/lists.VirtualList.scrollToIndex` — `scrollToIndex(index as Num) as Bool`. Scrolls row `index` to the top; whether the view moved.
-- `visibleRange()` → `gui/lists.VirtualList.visibleRange` — `visibleRange() as IndexRange`. The rows built now (in view plus the overscan): `start` up to, not including, `end`.
-- `onRowNeeded(_)` → `gui/lists.VirtualList.onRowNeeded` — `onRowNeeded(fn as Fn(VirtualListRowRequest))`. Runs when a row comes into view with no widget: answer with `setRow`.
-- `onContentHeightChange(_)` → `gui/lists.VirtualList.onContentHeightChange` — `onContentHeightChange(fn as Fn(VirtualListContentHeightChangeEvent))`. Reports the measured/estimated extent after a collection layout change.
 
 ## Sidebar (class is Box, import "gui/lists")
 
@@ -2102,6 +1865,34 @@ A place on the page.
 - `y` — `y as Num`. Its y.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## ListViewItem (value, import "gui/lists")
+
+An item: a row's key, and what the default row draws — a label, with a glyph before it, a dim detail and a key hint after it, matched characters marked.
+
+- `id` — `id as String or Num`. What tells the row apart: its key.
+- `label` — `label as String`. The row's text.
+- `leading` — `leading as WidgetNode or Null`. A widget before the label (a glyph).
+- `muted` — `muted as Bool or Null`. Dims the row.
+- `detail` — `detail as String or Null`. Dim text at the row's right.
+- `shortcut` — `shortcut as String or Null`. A key hint after the detail.
+- `marks` — `marks as List(of Num) or Null`. The label's matched characters, bolded (a filter's hits).
+
+## ListViewRowRequest (value, import "gui/lists")
+
+A row a list asks its program to fill (`onRowNeeded`).
+
+- `key` — `key as String or Num`. The row's key: its item's `id`.
+- `index` — `index as Num`. Where the row is in the list when it is asked for.
+- `row` — `row as ListViewRow`. The row to fill: its content goes in with `child`, and it has `leading`/`trailing` slots and a `rule`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## IndexRange (value, import "gui/lists")
+
+The rows that exist now: from `start` up to (not including) `end`.
+
+- `start` — `start as Num`. The first row's index.
+- `end` — `end as Num`. One past the last row's index.
+
 ## TreeSelection (value, import "gui/lists")
 
 A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.
@@ -2139,21 +1930,6 @@ Where a sibling reorder drop lands: under `parent` (null = the top level) at `in
 - `index` — `index as Num`. The place among that parent's children, once the moving rows are out.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## VirtualListRowRequest (value, import "gui/lists")
-
-A row scrolled into view that has no widget yet: its place and its key.
-
-- `index` — `index as Num`. The row's position in the list.
-- `key` — `key as String`. The row's key.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## IndexRange (value, import "gui/lists")
-
-A range of rows: start up to (not including) end.
-
-- `start` — `start as Num`. The first row's index.
-- `end` — `end as Num`. The index after the last row.
-
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -2174,14 +1950,7 @@ What a DataTable's RowDblClick event carries.
 
 What a DataTable's RowBuilt event carries.
 
-- `id` — `id as String`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ComboBoxChangeEvent (value, import "gui/lists")
-
-What a ComboBox's Change event carries.
-
-- `selectedIndex` — `selectedIndex as Num or Null`. The user picked an option: its index (null when the pick cleared it).
+- `id` — `id as String`. A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## FileListChangeEvent (value, import "gui/lists")
@@ -2212,20 +1981,6 @@ What a FolderList's Change event carries.
 - `folder` — `folder as String`. The user opened a folder (double-clicked its row): the open folder now.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## ListBoxItemDoubleClickEvent (value, import "gui/lists")
-
-What a ListBox's ItemDoubleClick event carries.
-
-- `index` — `index as Num`. The user double-clicked an option: its index.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ListBoxChangeEvent (value, import "gui/lists")
-
-What a ListBox's Change event carries.
-
-- `selectedIndex` — `selectedIndex as Num or Null`. The user picked an option: its index (null when the pick cleared it).
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## IconGridSelectionChangeEvent (value, import "gui/lists")
 
 What a IconGrid's SelectionChange event carries.
@@ -2240,18 +1995,25 @@ What a IconGrid's Open event carries.
 - `id` — `id as String`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## SelectListChangeEvent (value, import "gui/lists")
+## ListViewChangeEvent (value, import "gui/lists")
 
-What a SelectList's Change event carries.
+What a ListView's Change event carries.
 
-- `id` — `id as String or Num`. The user picked a row (a click, or a navigation key): its id.
+- `id` — `id as String or Num`. The user picked a row: its key (an options list's index).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## SelectListItemDoubleClickEvent (value, import "gui/lists")
+## ListViewItemDoubleClickEvent (value, import "gui/lists")
 
-What a SelectList's ItemDoubleClick event carries.
+What a ListView's ItemDoubleClick event carries.
 
-- `id` — `id as String or Num`. The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).
+- `id` — `id as String or Num`. The user double-clicked a row: its key.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ListViewContentHeightChangeEvent (value, import "gui/lists")
+
+What a ListView's ContentHeightChange event carries.
+
+- `height` — `height as Num`. Reports the rows' total height when it changes (a windowed list).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SelectChangeEvent (value, import "gui/lists")
@@ -2324,19 +2086,25 @@ What a Repeater's ItemActivate event carries.
 - `index` — `index as Num`. The user activated a row: Enter on the picked row, or a double-click.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## VirtualListContentHeightChangeEvent (value, import "gui/lists")
-
-What a VirtualList's ContentHeightChange event carries.
-
-- `height` — `height as Num`. Reports the measured/estimated extent after a collection layout change.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## SidebarChangeEvent (value, import "gui/lists")
 
 What a Sidebar's Change event carries.
 
 - `value` — `value as String`. Runs when the user picks a row — the one already picked included — with its id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## MeshView (class is Widget, import "gui/mesh")
+
+A lit, perspective view of an arbitrary triangle mesh.
+
+- `static new()` (Wren) — `new()`. Create an empty mesh view. Drag with the left button to orbit.
+- `obj(_)` → `gui/mesh.MeshView.obj` — `obj(source as Bytes)`. Load a Wavefront OBJ polygon mesh in the render worker. Geometry is centered and fitted to the view; material libraries and textures are not rendered.
+- `mesh(_,_,_)` → `gui/mesh.MeshView.mesh` — `mesh(positions as List(of Num), normals as List(of Num), indices as List(of Num))`. Replace the mesh. Input lists are copied; indices address xyz triples.
+- `bezierPatches(_,_,_)` → `gui/mesh.MeshView.bezierPatches` — `bezierPatches(controlPoints as List(of Num), patches as List(of Num), segments as Num)`. Tessellate bicubic Bezier patches in the render worker. Patch indices are one-based, sixteen per patch; segments must be an integer from 1 to 40.
+- `material(_,_,_)` → `gui/mesh.MeshView.material` — `material(red as Num, green as Num, blue as Num)`. Material RGB components in the range zero to one.
+- `orientation(_,_)` → `gui/mesh.MeshView.orientation` — `orientation(yaw as Num, pitch as Num)`. Turn around Y and tilt around X, in radians.
+- `spin(_)` → `gui/mesh.MeshView.spin` — `spin(radiansPerSecond as Num)`. Continuous turntable speed in radians per second; zero stops it.
+- `camera(_)` → `gui/mesh.MeshView.camera` — `camera(distance as Num)`. Distance from the origin. The camera uses a 36-degree field of view.
 
 ## Canvas (class is Widget, import "gui/pictures")
 
@@ -2361,36 +2129,36 @@ A surface a program draws on, one frame at a time.
 - `onUpdate(_)` → `gui/pictures.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 - `onPointerLockChange(_)` → `gui/pictures.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
 
-## Glyph (class is Widget, import "gui/pictures")
-
-A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.
-
-- `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `iconName` (Wren) — `iconName as String`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `glyphMetrics(_)` → `gui/pictures.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
-- `iconName(_)` → `gui/pictures.Glyph.iconName` — `iconName(name as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
-- `getIconName()` → `gui/pictures.Glyph.getIconName` — `getIconName() as String`. The icon's name when the picture is a plain `px-` icon, else "".
-- `spec()` → `gui/pictures.Glyph.spec` — `spec()`. Shows another picture (null: none).
-- `spec(_)` → `gui/pictures.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
-- `inheritForeground()` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
-- `inheritForeground(_)` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground(value as Bool)`. Tints a monochrome icon in the text colour around it.
-- `syncing(_)` → `gui/pictures.Glyph.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
-
 ## Icon (class is Widget, import "gui/pictures")
 
-A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
+A desktop icon. A name alone makes a small symbol tinted in the text colour; a spec with metrics makes a file or app picture with composites and badges.
 
-- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
-- `static new(_)` (Wren) — `new(name as String)`. Makes an icon showing the glyph `name` (a star when none is given).
-- `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows another glyph.
+- `static new()` (Wren) — `new()`. A small named icon by default; `options` selects a composed picture.
+- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A small named icon by default; `options` selects a composed picture.
+- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as IconOptions)`. A small named icon by default; `options` selects a composed picture.
+- `name` (Wren) — `name as String`. Shows a small text-coloured icon by name.
+- `name=(_)` (Wren) — `name=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows a small text-coloured icon by name.
+- `iconName` (Wren) — `iconName as String`. The named icon in either look (setting it replaces a composite picture).
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `look` (Wren) — `look as "symbol" or "picture"`. Draws a text-coloured symbol or a composed file/app picture.
+- `look=(_)` (Wren) — `look=(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
+- `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows a small text-coloured icon by name.
+- `getName()` → `gui/pictures.Icon.getName` — `getName() as String`. The small icon's name ("" when showing a composed picture).
+- `iconName(_)` → `gui/pictures.Icon.iconName` — `iconName(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `getIconName()` → `gui/pictures.Icon.getIconName` — `getIconName() as String`. The icon's name when its picture is a plain named icon, else "".
+- `look(_)` → `gui/pictures.Icon.look` — `look(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
+- `getLook()` → `gui/pictures.Icon.getLook` — `getLook() as "symbol" or "picture"`. Whether this is a small symbol or a composed picture.
 - `bindName(_)` (Wren) — `bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `name()` that follows a signal.
+- `metrics(_)` → `gui/pictures.Icon.metrics` — `metrics(value as IconMetrics)`. Sets the sizes of a composed icon.
+- `spec()` → `gui/pictures.Icon.spec` — `spec()`. Shows an icon, image or composite picture (null: none).
+- `spec(_)` → `gui/pictures.Icon.spec` — `spec(value as String or GlyphComposite)`. Shows an icon, image or composite picture (null: none).
+- `inheritForeground()` → `gui/pictures.Icon.inheritForeground` — `inheritForeground()`. Tints the main symbol in the surrounding text colour.
+- `inheritForeground(_)` → `gui/pictures.Icon.inheritForeground` — `inheritForeground(value as Bool)`. Tints the main symbol in the surrounding text colour.
+- `syncing(_)` → `gui/pictures.Icon.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
 
 ## Image (class is Widget, import "gui/pictures")
 
-A picture, from an address (a `/Home/…` path's URL, or a data: URL).
+A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.
 
 - `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
 - `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
@@ -2399,6 +2167,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
 - `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
 - `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
+- `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill" or Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
@@ -2407,6 +2177,9 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
 - `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none).
 - `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
+- `lazy()` → `gui/pictures.Image.lazy` — `lazy()`. Loads the picture only once it is near the view (or, given false, at once).
+- `lazy(_)` → `gui/pictures.Image.lazy` — `lazy(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
+- `isLazy()` → `gui/pictures.Image.isLazy` — `isLazy() as Bool`. Whether the picture loads only once it is near the view.
 - `alt(_)` → `gui/pictures.Image.alt` — `alt(value as String)`. Sets the text that describes the picture.
 - `fit(_)` → `gui/pictures.Image.fit` — `fit(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `getFit()` → `gui/pictures.Image.getFit` — `getFit() as "contain" or "cover" or "fill"`. How the picture fills the widget ("contain" where none was set).
@@ -2415,106 +2188,22 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `onLoad(_)` → `gui/pictures.Image.onLoad` — `onLoad(fn as Fn(ImageLoadEvent))`. The picture finished loading.
 - `onError(_)` → `gui/pictures.Image.onError` — `onError(fn as Fn(ImageErrorEvent))`. The picture could not be loaded.
 
-## Img (class is Image, import "gui/pictures")
-
-A lazily loaded picture that fits its box (pixel art stays crisp).
-
-- `static new()` (Wren) — `new()`. Makes an empty picture.
-- `src()` → `gui/pictures.Img.src` — `src()`. Shows the picture at `value` (null: none).
-- `src(_)` → `gui/pictures.Img.src` — `src(value as String)`. Shows the picture at `value` (null: none).
-- `bindSrc(_)` (Wren) — `bindSrc(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `src()` that follows a signal.
-
-## PictureBox (class is Widget, import "gui/pictures")
-
-A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
-
-- `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
-- `picture` (Wren) — `picture as String or Null`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `picture=(_)` (Wren) — `picture=(value as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `bordered` (Wren) — `bordered as Bool`. Draws a border around the box (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a border around the box (or, given false, none).
-- `penColor` (Wren) — `penColor as Color or Null`. Sets the pen's colour (null: the theme's foreground).
-- `penColor=(_)` (Wren) — `penColor=(value as Color)`. Sets the pen's colour (null: the theme's foreground).
-- `penWidth` (Wren) — `penWidth as Num`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `penWidth=(_)` (Wren) — `penWidth=(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `textSize` (Wren) — `textSize as Num`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `textSize=(_)` (Wren) — `textSize=(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `penX` (Wren) — `penX as Num`. Sets where the next text goes, from the left, in pixels.
-- `penX=(_)` (Wren) — `penX=(value as Num)`. Sets where the next text goes, from the left, in pixels.
-- `penY` (Wren) — `penY as Num`. Sets where the next text goes, from the top, in pixels.
-- `penY=(_)` (Wren) — `penY=(value as Num)`. Sets where the next text goes, from the top, in pixels.
-- `picture()` → `gui/pictures.PictureBox.picture` — `picture()`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `picture(_)` → `gui/pictures.PictureBox.picture` — `picture(path as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `getPicture()` → `gui/pictures.PictureBox.getPicture` — `getPicture() as String or Null`. The picture file shown, or null.
-- `stretch()` → `gui/pictures.PictureBox.stretch` — `stretch()`. Stretches the picture to fill the box (or, given false, fits it inside).
-- `stretch(_)` → `gui/pictures.PictureBox.stretch` — `stretch(value as Bool)`. Stretches the picture to fill the box (or, given false, fits it inside).
-- `isStretched()` → `gui/pictures.PictureBox.isStretched` — `isStretched() as Bool`. Whether the picture is stretched to fill the box.
-- `bordered()` → `gui/pictures.PictureBox.bordered` — `bordered()`. Draws a border around the box (or, given false, none).
-- `bordered(_)` → `gui/pictures.PictureBox.bordered` — `bordered(value as Bool)`. Draws a border around the box (or, given false, none).
-- `isBordered()` → `gui/pictures.PictureBox.isBordered` — `isBordered() as Bool`. Whether the box has a border.
-- `penColor()` → `gui/pictures.PictureBox.penColor` — `penColor()`. Sets the pen's colour (null: the theme's foreground).
-- `penColor(_)` → `gui/pictures.PictureBox.penColor` — `penColor(value as Color)`. Sets the pen's colour (null: the theme's foreground).
-- `getPenColor()` → `gui/pictures.PictureBox.getPenColor` — `getPenColor() as Color or Null`. The pen's colour, or null for the theme's foreground.
-- `penWidth(_)` → `gui/pictures.PictureBox.penWidth` — `penWidth(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `getPenWidth()` → `gui/pictures.PictureBox.getPenWidth` — `getPenWidth() as Num`. How wide lines, boxes and circles draw, in pixels.
-- `textSize(_)` → `gui/pictures.PictureBox.textSize` — `textSize(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `getTextSize()` → `gui/pictures.PictureBox.getTextSize` — `getTextSize() as Num`. The size `drawText` writes at, in pixels.
-- `penX(_)` → `gui/pictures.PictureBox.penX` — `penX(value as Num)`. Sets where the next text goes, from the left, in pixels.
-- `getPenX()` → `gui/pictures.PictureBox.getPenX` — `getPenX() as Num`. Where the next text goes, from the left, in pixels.
-- `penY(_)` → `gui/pictures.PictureBox.penY` — `penY(value as Num)`. Sets where the next text goes, from the top, in pixels.
-- `getPenY()` → `gui/pictures.PictureBox.getPenY` — `getPenY() as Num`. Where the next text goes, from the top, in pixels.
-- `clear()` → `gui/pictures.PictureBox.clear` — `clear()`. Clears everything drawn; the pen goes back to 0, 0.
-- `line(_,_,_,_)` → `gui/pictures.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
-- `line(_,_,_,_,_)` → `gui/pictures.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num, color as Color)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
-- `box(_,_,_,_)` → `gui/pictures.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
-- `box(_,_,_,_,_)` → `gui/pictures.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num, color as Color)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
-- `fillBox(_,_,_,_)` → `gui/pictures.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num)`. Fills a rectangle (in the pen's colour, or the colour given).
-- `fillBox(_,_,_,_,_)` → `gui/pictures.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num, color as Color)`. Fills a rectangle (in the pen's colour, or the colour given).
-- `circle(_,_,_)` → `gui/pictures.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
-- `circle(_,_,_,_)` → `gui/pictures.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num, color as Color)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
-- `fillCircle(_,_,_)` → `gui/pictures.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
-- `fillCircle(_,_,_,_)` → `gui/pictures.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num, color as Color)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
-- `point(_,_)` → `gui/pictures.PictureBox.point` — `point(x as Num, y as Num)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
-- `point(_,_,_)` → `gui/pictures.PictureBox.point` — `point(x as Num, y as Num, color as Color)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
-- `drawText(_)` → `gui/pictures.PictureBox.drawText` — `drawText(text as String)`. Writes text at the pen's position; the pen moves to the start of the next line.
-- `refresh()` → `gui/pictures.PictureBox.refresh` — `refresh()`. Asks for the drawing again (`onPaint`).
-- `onPaint(_)` → `gui/pictures.PictureBox.onPaint` — `onPaint(fn as Fn(PictureBoxPaintEvent))`. The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.
-
-## Line (class is Widget, import "gui/pictures")
-
-A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
-
-- `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
-- `static new(_)` (Wren) — `new(direction as "horizontal" or "vertical" or "down" or "up")`. Makes a line that crosses its box that way (horizontally by default).
-- `direction` (Wren) — `direction as "horizontal" or "vertical" or "down" or "up"`. Sets which way the line crosses its box.
-- `direction=(_)` (Wren) — `direction=(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
-- `strokeColor` (Wren) — `strokeColor as Color`. Sets the line's colour.
-- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the line's colour.
-- `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the line's width, in pixels (at least 1).
-- `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the line's width, in pixels (at least 1).
-- `direction(_)` → `gui/pictures.Line.direction` — `direction(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
-- `getDirection()` → `gui/pictures.Line.getDirection` — `getDirection() as "horizontal" or "vertical" or "down" or "up"`. Which way the line crosses its box.
-- `strokeColor(_)` → `gui/pictures.Line.strokeColor` — `strokeColor(value as Color)`. Sets the line's colour.
-- `getStrokeColor()` → `gui/pictures.Line.getStrokeColor` — `getStrokeColor() as Color`. The line's colour.
-- `strokeWidth(_)` → `gui/pictures.Line.strokeWidth` — `strokeWidth(value as Num)`. Sets the line's width, in pixels (at least 1).
-- `getStrokeWidth()` → `gui/pictures.Line.getStrokeWidth` — `getStrokeWidth() as Num`. The line's width, in pixels.
-
 ## Shape (class is Widget, import "gui/pictures")
 
-A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
+A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline, or a line across the widget's box (`horizontalLine`, `verticalLine`, `diagonalDown` from top left to bottom right, `diagonalUp` from bottom left to top right), drawn in the outline's colour and width. The square kinds are centred in the widget's box; the outline is drawn inside it.
 
 - `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
-- `static new(_)` (Wren) — `new(figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Makes a shape of that figure (a rectangle by default).
-- `figure` (Wren) — `figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. Sets the figure drawn.
-- `figure=(_)` (Wren) — `figure=(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
+- `static new(_)` (Wren) — `new(figure as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")`. Makes a shape of that figure (a rectangle by default).
+- `figure` (Wren) — `figure as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp"`. Sets the figure drawn.
+- `figure=(_)` (Wren) — `figure=(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")`. Sets the figure drawn.
 - `fillColor` (Wren) — `fillColor as Color or Null`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor=(_)` (Wren) — `fillColor=(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
 - `strokeColor` (Wren) — `strokeColor as Color or Null`. Sets the outline's colour (null: no outline).
 - `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the outline's colour (null: no outline).
 - `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the outline's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the outline's width, in pixels (at least 1).
-- `figure(_)` → `gui/pictures.Shape.figure` — `figure(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
-- `getFigure()` → `gui/pictures.Shape.getFigure` — `getFigure() as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. The figure drawn.
+- `figure(_)` → `gui/pictures.Shape.figure` — `figure(value as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp")`. Sets the figure drawn.
+- `getFigure()` → `gui/pictures.Shape.getFigure` — `getFigure() as "square" or "rectangle" or "oval" or "circle" or "roundedRectangle" or "roundedSquare" or "horizontalLine" or "verticalLine" or "diagonalDown" or "diagonalUp"`. The figure drawn.
 - `fillColor()` → `gui/pictures.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor(_)` → `gui/pictures.Shape.fillColor` — `fillColor(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
 - `getFillColor()` → `gui/pictures.Shape.getFillColor` — `getFillColor() as Color or Null`. The inside's colour, or null when it is transparent.
@@ -2523,14 +2212,6 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `getStrokeColor()` → `gui/pictures.Shape.getStrokeColor` — `getStrokeColor() as Color or Null`. The outline's colour, or null when there is none.
 - `strokeWidth(_)` → `gui/pictures.Shape.strokeWidth` — `strokeWidth(value as Num)`. Sets the outline's width, in pixels (at least 1).
 - `getStrokeWidth()` → `gui/pictures.Shape.getStrokeWidth` — `getStrokeWidth() as Num`. The outline's width, in pixels.
-
-## LcdDevice (class is Box, import "gui/pictures")
-
-A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw on its `screen` — a Canvas — and hear its buttons with `onAction`.
-
-- `static new()` (Wren) — `new()`. The device, its screen blank.
-- `screen()` → `gui/pictures.LcdDevice.screen` — `screen() as Canvas`. The 48×32 screen: a pixelated Canvas to draw on.
-- `onAction(_)` → `gui/pictures.LcdDevice.onAction` — `onAction(fn as Fn(LcdDeviceActionEvent))`. A button was pressed: "A", "B" or "C".
 
 ## AssistantCharacter (class is Widget, import "gui/pictures")
 
@@ -2580,19 +2261,6 @@ What a Image's Load event carries.
 
 What a Image's Error event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## PictureBoxPaintEvent (value, import "gui/pictures")
-
-What a PictureBox's Paint event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## LcdDeviceActionEvent (value, import "gui/pictures")
-
-What a LcdDevice's Action event carries.
-
-- `action` — `action as "A" or "B" or "C"`. A button was pressed: "A", "B" or "C".
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Printer (service, import "gui/printer")
@@ -2658,7 +2326,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `onImageAction(_)` → `gui/sheet.Sheet.onImageAction` — `onImageAction(fn as Fn(SheetImageAction))`. An image was selected, moved, resized, deleted, or double-clicked to edit.
 - `onClear(_)` → `gui/sheet.Sheet.onClear` — `onClear(fn as Fn(SheetClear))`. The selected cells were cleared (Delete).
 - `onFill(_)` → `gui/sheet.Sheet.onFill` — `onFill(fn as Fn(SheetFill))`. The fill handle was dragged across cells.
-- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.
+- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the grid (a cell being edited keeps its own undo); `preventDefault()` when the program did it.
 
 ## SheetDocument (value, import "gui/sheet")
 
@@ -2743,7 +2411,7 @@ Undo or redo was asked for with its key in the sheet.
 
 - `action` — `action as "undo" or "redo"`. "undo" or "redo".
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. The program did it: the cell editor's own undo does not run.
+- `preventDefault()` (Wren) — `preventDefault()`. The program did it.
 
 ## SheetCell (value, import "gui/sheet")
 
@@ -2758,7 +2426,7 @@ One cell: its formula or value and its look.
 
 ## SheetImage (value, import "gui/sheet")
 
-A closed, renderer-ready image description.
+An image floating over the cells: a picture by address, or a drawing's SVG markup.
 
 - `id` — `id as String`. The image's id (its actions name it).
 - `kind` — `kind as String`. "image" (a picture by address) or "markup" (drawn from SVG markup).
@@ -2805,23 +2473,18 @@ An inline banner with a tinted left rule: an info note, or an error.
 
 ## Badge (class is Widget, import "gui/status")
 
-A small rounded pill for a count or a status ("3", "new").
+A small rounded pill for a count or a status ("3", "new"), or — with `dot(size)` — a round status light with no text (online, busy, off).
 
 - `static new()` (Wren) — `new()`. Makes a badge, with its text if one is given.
 - `static new(_)` (Wren) — `new(text as String)`. Makes a badge, with its text if one is given.
-
-## Dot (class is Box, import "gui/status")
-
-A round status light — online, busy, off.
-
-- `static new()` (Wren) — `new()`. Makes a dot `size` pixels across.
-- `static new(_)` (Wren) — `new(size as Num)`. Makes a dot `size` pixels across.
-- `light(_)` → `gui/status.Dot.light` — `light(color as Color)`. Lights the dot in a colour.
+- `dot()` → `gui/status.Badge.dot` — `dot()`. Makes the badge a round light `size` pixels across, with no text and no colour until it is lit (`light`).
+- `dot(_)` → `gui/status.Badge.dot` — `dot(size as Num)`. Makes the badge a round light `size` pixels across, with no text and no colour until it is lit (`light`).
+- `light(_)` → `gui/status.Badge.light` — `light(color as Color)`. Fills the badge with a colour (a dot's light).
 - `bindLight(_)` (Wren) — `bindLight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. `light()` that follows a signal.
-- `ring(_)` → `gui/status.Dot.ring` — `ring(color as Color)`. Draws a 1px ring inside the dot's edge.
+- `ring(_)` → `gui/status.Badge.ring` — `ring(color as Color)`. Draws a 1px ring inside the badge's edge.
 - `bindRing(_)` (Wren) — `bindRing(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. `ring()` that follows a signal.
-- `glow(_)` → `gui/status.Dot.glow` — `glow(blurColor as Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
-- `glow(_,_)` → `gui/status.Dot.glow` — `glow(blurColor as Color, ringColor as Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
+- `glow(_)` → `gui/status.Badge.glow` — `glow(blurColor as Color)`. Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
+- `glow(_,_)` → `gui/status.Badge.glow` — `glow(blurColor as Color, ringColor as Color)`. Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
 
 ## ShareStatus (class is Box, import "gui/status")
 
@@ -2839,6 +2502,16 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_)` (Wren) — `new(text as String)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text as String, opts as EmptyStateOptions)`. Makes a note with its text; with no text it centres itself over its parent.
+
+## DocumentInline (value, import "gui/styled-document")
+
+One piece of a document's inline content.
+
+- `kind` — `kind as String`. What this inline piece contains: text or image.
+- `text` — `text as Run or Null`. The styled text of a text piece.
+- `source` — `source as String or Null`. The image address, or a key resolved by MarkdownView.resources.
+- `alt` — `alt as String or Null`. The image description, retained in the text-only projection.
+- `href` — `href as String or Null`. An enclosing link's address, when the image is clickable.
 
 ## Block (value, import "gui/styled-document")
 
@@ -2870,9 +2543,12 @@ One block of a styled document; `kind` says which, and which fields it has.
 
 Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
 
+- `static documentRun(_)` → `gui/styled-document.StyledDocument.documentRun` — `documentRun(inlines as List(of DocumentInline)) as Run`. Compose styled text and images for a paragraph, heading or table cell.
+- `static documentInlines(_)` → `gui/styled-document.StyledDocument.documentInlines` — `documentInlines(text as Run) as List(of DocumentInline)`. A document run's inline content; ordinary runs contain only styled text.
 - `static styledDocument(_)` → `gui/styled-document.StyledDocument.styledDocument` — `styledDocument(blocks as List(of Block)) as StyledDocument`. A document from blocks.
 - `static documentText(_)` → `gui/styled-document.StyledDocument.documentText` — `documentText(document as StyledDocument) as String`. Every run-bearing block's text, in order — for search, a11y, tests.
-- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.
+- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.
+- `static markdown(_,_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source as String, baseUrl as String) as StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed. `baseUrl`, when given, resolves relative links and images against the source document.
 - `blocks` — `blocks as List(of Block)`. Its blocks, in reading order.
 
 ## BlockSpacing (value, import "gui/styled-document")
@@ -2934,6 +2610,49 @@ A piece of styled text: immutable, composed like a widget.
 - `link(_)` → `gui/styled-text.Run.link` — `link(href as String) as Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style as Run) as Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
 
+## StyledTextState (value, import "gui/styled-text")
+
+A widget's text as plain text plus sorted, non-overlapping styled ranges. Text outside every range is drawn in the widget's own style.
+
+- `text` — `text as String`. The plain text.
+- `ranges` — `ranges as List(of TextRangeState)`. The styled ranges, sorted and non-overlapping.
+- `links` — `links as List(of TextLinkState)`. The links the ranges refer to.
+
+## TextRangeState (value, import "gui/styled-text")
+
+One range of styled text. `start`/`end` are UTF-16 offsets into `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws the named pixel icon in its place, sized to the text.
+
+- `start` — `start as Num`. Where the range starts: a UTF-16 offset into the text.
+- `end` — `end as Num`. Where the range ends (exclusive).
+- `format` — `format as TextRangeFormat`. How the range differs from the widget's own typography.
+- `link` — `link as Num or Null`. The link the range belongs to: an index into `links`.
+- `icon` — `icon as String or Null`. The pixel icon the range draws in place of its one U+FFFC.
+
+## TextLinkState (value, import "gui/styled-text")
+
+A link inside styled text: where it goes and how it looks while the pointer is over it. Ranges refer to it by index.
+
+- `href` — `href as String`. The address the link opens.
+- `hover` — `hover as TextRangeFormat or Null`. How the link's ranges look while the pointer is over them.
+
+## TextRangeFormat (value, import "gui/styled-text")
+
+How one range of a widget's styled text differs from the widget's own typography. Every field is optional: an absent field inherits the widget's. `scale` multiplies the widget's font size; mixed sizes on one line share a baseline and the line is as tall as its tallest range.
+
+- `weight` — `weight as "normal" or "bold" or Num or Null`. The range's weight: "normal", "bold", or a number (400 normal, 700 bold).
+- `italic` — `italic as Bool or Null`. The range is italic.
+- `fontStyle` — `fontStyle as "normal" or "italic" or "oblique" or Null`. Explicit slant takes precedence over the legacy italic flag.
+- `underline` — `underline as Bool or Null`. The range is underlined.
+- `underlineStyle` — `underlineStyle as String or Null`. How the underline is drawn: "dotted" (solid when absent).
+- `strike` — `strike as Bool or Null`. The range is struck through.
+- `foreground` — `foreground as ThemeColor or Null`. The range's text colour.
+- `background` — `background as ThemeColor or Null`. The colour behind the range.
+- `chip` — `chip as Bool or Null`. Pad and round the background into a chip (inline code).
+- `scale` — `scale as Num or Null`. The range's size, as a multiple of the widget's font size.
+- `family` — `family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null`. The range's typeface role.
+- `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
+- `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
+
 ## Toolkit (service, import "gui/toolkit")
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
@@ -2979,18 +2698,30 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
 - `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
 
-## FieldGroup (class is Widget, import "gui/toolkit")
+## Frame (class is Widget, import "gui/toolkit")
 
-Fields that submit together: Enter in one of them raises onSubmit.
+A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
 
-- `static new()` (Wren) — `new()`. Makes an empty group.
-- `onSubmit(_)` → `gui/toolkit.FieldGroup.onSubmit` — `onSubmit(fn as Fn(FieldGroupSubmitEvent))`. The user submitted the group (Enter in one of its fields).
-
-## Fieldset (class is Widget, import "gui/toolkit")
-
-A bordered group of related controls, with a Legend as its caption.
-
-- `static new()` (Wren) — `new()`. Makes an empty group.
+- `static new()` (Wren) — `new()`. Makes a frame (a titled group box), with a title if one is given.
+- `static new(_)` (Wren) — `new(title as String)`. Makes a frame (a titled group box), with a title if one is given.
+- `look` (Wren) — `look as "group" or "panel" or "section" or "plain"`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `look=(_)` (Wren) — `look=(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `title` (Wren) — `title as String`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `title=(_)` (Wren) — `title=(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `icon` (Wren) — `icon as String`. Sets a section's glyph, before its title ("" for none).
+- `icon=(_)` (Wren) — `icon=(value as String)`. Sets a section's glyph, before its title ("" for none).
+- `titleWidget` → `gui/toolkit.Frame.titleWidget` — `titleWidget as Text or Null (read-only)`. The title's text widget in a group box or panel (null in a section, or with no title), for styling it.
+- `look(_)` → `gui/toolkit.Frame.look` — `look(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `getLook()` → `gui/toolkit.Frame.getLook` — `getLook() as "group" or "panel" or "section" or "plain"`. How the frame is drawn.
+- `title(_)` → `gui/toolkit.Frame.title` — `title(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `getTitle()` → `gui/toolkit.Frame.getTitle` — `getTitle() as String`. The title.
+- `icon(_)` → `gui/toolkit.Frame.icon` — `icon(name as String)`. Sets a section's glyph, before its title ("" for none).
+- `getIcon()` → `gui/toolkit.Frame.getIcon` — `getIcon() as String`. A section's glyph.
+- `frameColor(_)` → `gui/toolkit.Frame.frameColor` — `frameColor(color as Color)`. Sets the colour of a group box's border.
+- `section(_,_)` → `gui/toolkit.Frame.section` — `section(icon as String, title as String)`. Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.
+- `borderless()` → `gui/toolkit.Frame.borderless` — `borderless()`. Drops the border, tint and padding: the frame only groups.
+- `headerBand(_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Puts a band across the top of the frame with those widgets (a header of the program's own).
+- `headerBand(_,_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Puts a band across the top of the frame with those widgets (a header of the program's own).
 
 ## Radio (class is CheckControl, import "gui/toolkit")
 
@@ -3070,7 +2801,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget.
-- `role(_)` → `gui/toolkit.Widget.role` — `role(role as "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
+- `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
 - `ariaHidden()` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden()`. Hides the widget from screen readers (it still shows).
 - `ariaHidden(_)` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden(value as Bool)`. Hides the widget from screen readers (it still shows).
 - `dialogNote()` → `gui/toolkit.Widget.dialogNote` — `dialogNote()`. Secondary explainer text under a dialog's primary message.
@@ -3246,7 +2977,6 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pulseColors(_,_,_)` → `gui/toolkit.Widget.pulseColors` — `pulseColors(from as Color, to as Color, durationMs as Num)`. The two colours the background pulses between, and how long one pulse takes.
 - `backgroundPulse(_)` → `gui/toolkit.Widget.backgroundPulse` — `backgroundPulse(on as Bool)`. Pulses the background between its `pulseColors` (on), or stops (off).
 - `bindBackgroundPulse(_)` (Wren) — `bindBackgroundPulse(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the background pulses (see `backgroundPulse`).
-- `feltSurface()` → `gui/toolkit.Widget.feltSurface` — `feltSurface()`. Paints the widget's background as card-table felt.
 - `checkerboardSurface()` → `gui/toolkit.Widget.checkerboardSurface` — `checkerboardSurface()`. Paints the widget's background as a transparency checkerboard.
 - `linearGradient(_,_)` → `gui/toolkit.Widget.linearGradient` — `linearGradient(angleDegrees as Num, stops as List(of GradientStop))`. Fills the background with a gradient at an angle (degrees; 90 runs left to right).
 - `repeatingLinearGradient(_,_)` → `gui/toolkit.Widget.repeatingLinearGradient` — `repeatingLinearGradient(angleDegrees as Num, stops as List(of RepeatingGradientStop))`. Fills the background with a gradient that repeats every last stop's length (stripes).
@@ -3444,7 +3174,7 @@ A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dim
 A container for other widgets. Its `flow` lays them out: `free` (the default — they sit where they are placed, as blocks), `row` (left to right), `column` (top to bottom) or `grid` (`gridColumns` equal columns, filled row by row).
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")`. Makes an empty box.
 - `flow` (Wren) — `flow as "free" or "row" or "column" or "grid"`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).
@@ -3554,15 +3284,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## PrintHost (class is Box, import "gui/toolkit")
-
-An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
-
-- `static new()` (Wren) — `new()`. Makes an empty, zero-size host.
-- `printContent(_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
-- `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
-- `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
-
 ## FormRow (class is Box, import "gui/toolkit")
 
 A form row: a fixed-width, right-aligned label beside one or more controls.
@@ -3572,17 +3293,6 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode))`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
 - `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Text (read-only)`. The row's label, for styling it.
-
-## GroupBox (class is Widget, import "gui/toolkit")
-
-A titled frame around related widgets. What it holds flows inside the frame, below the title; a child placed at x, y measures from the group box's top-left corner. A disabled group box greys its frame, and nothing inside it takes clicks, keys or focus.
-
-- `static new()` (Wren) — `new()`. Makes a group box with a title.
-- `static new(_)` (Wren) — `new(title as String)`. Makes a group box with a title.
-- `title` (Wren) — `title as String`. Sets the title shown in the frame.
-- `title=(_)` (Wren) — `title=(value as String)`. Sets the title shown in the frame.
-- `title(_)` → `gui/toolkit.GroupBox.title` — `title(value as String)`. Sets the title shown in the frame.
-- `getTitle()` → `gui/toolkit.GroupBox.getTitle` — `getTitle() as String`. The title shown in the frame.
 
 ## Link (class is Widget, import "gui/toolkit")
 
@@ -3603,18 +3313,6 @@ A master/detail split: a list pane and a detail pane with a draggable divider, e
 - `static new(_,_,_)` (Wren) — `new(list as Widget, detail as Widget, opts as ListDetailOptions)`. Makes the split of `list` beside `detail`.
 - `list` → `gui/toolkit.ListDetail.list` — `list as Widget (read-only)`. The list (under its header, if it has one).
 - `detail` → `gui/toolkit.ListDetail.detail` — `detail as Widget (read-only)`. The detail (under its header, if it has one).
-
-## Panel (class is Box, import "gui/toolkit")
-
-A titled, bordered box that groups related content. `section(icon, title)` makes it a settings page's framed section.
-
-- `static new()` (Wren) — `new()`. Makes a panel, with a small caption title if one is given.
-- `static new(_)` (Wren) — `new(title as String)`. Makes a panel, with a small caption title if one is given.
-- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget as Text or Null (read-only)`. The title label, when the panel was made with a title.
-- `borderless()` → `gui/toolkit.Panel.borderless` — `borderless()`. Drops the border, tint and padding: the panel only groups.
-- `headerBand(_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
-- `headerBand(_,_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
-- `section(_,_)` → `gui/toolkit.Panel.section` — `section(icon as String, title as String)`. A framed section of a settings or details page: a thin rounded border on the window's colour, and a band across the top with a glyph and the section's title. Its body is what you add after; it pads itself.
 
 ## Style (class, import "gui/toolkit")
 
@@ -3698,46 +3396,47 @@ A tab control: a strip of tabs over the pages they show, one widget.
 
 ## Table (class is Widget, import "gui/toolkit")
 
-A table of rows and cells: TableHead and TableBody of TableRows of TableCells.
+A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.
 
 - `static new()` (Wren) — `new()`. Makes an empty table.
+- `head()` → `gui/toolkit.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
+- `body()` → `gui/toolkit.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
 - `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
 - `borderCollapse()` → `gui/toolkit.Table.borderCollapse` — `borderCollapse()`. Shares one border between neighbouring cells.
 
 ## TableBody (class is Widget, import "gui/toolkit")
 
-The body rows of a table.
+The body rows of a table: made by its table (`Table.body()`).
 
-- `static new()` (Wren) — `new()`. Makes an empty body.
+- `row()` → `gui/toolkit.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
 
 ## TableCell (class is Widget, import "gui/toolkit")
 
-One cell of a table row.
+One cell of a table row: made by its row (`cell()`).
 
-- `static new()` (Wren) — `new()`. Makes a cell, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a cell, with its text if one is given.
 - `columnSpan(_)` → `gui/toolkit.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
 
 ## TableHead (class is Widget, import "gui/toolkit")
 
-The header rows of a table.
+The header rows of a table: made by its table (`Table.head()`).
 
-- `static new()` (Wren) — `new()`. Makes an empty header.
+- `row()` → `gui/toolkit.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
 
 ## TableHeaderCell (class is Widget, import "gui/toolkit")
 
-A header cell: the caption of a column (or row).
+A header cell, the caption of a column (or row): made by its row (`headerCell()`).
 
-- `static new()` (Wren) — `new()`. Makes a header cell, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a header cell, with its text if one is given.
 - `dataHeader()` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
 - `dataHeader(_)` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
 
 ## TableRow (class is Widget, import "gui/toolkit")
 
-One row of a table.
+One row of a table: made by its head or body (`row()`).
 
-- `static new()` (Wren) — `new()`. Makes an empty row.
+- `cell()` → `gui/toolkit.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `cell(_)` → `gui/toolkit.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `headerCell()` → `gui/toolkit.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+- `headerCell(_)` → `gui/toolkit.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
 
 ## TextArea (class is TextControl, import "gui/toolkit")
 
@@ -3919,8 +3618,13 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 
 - `static new()` (Wren) — `new()`. Makes text from its parts: strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `borderColor()` → `gui/toolkit.Text.borderColor` — `borderColor()`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `borderColor(_)` → `gui/toolkit.Text.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `getBorderColor()` → `gui/toolkit.Text.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
 - `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
 - `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
@@ -3948,7 +3652,6 @@ A one-line text field.
 
 A floating list of rows hung from a widget — a completion or suggestion popup. The program gives the rows (`rows`) and which one is highlighted (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered one (`onHover`), and its dismissal by an outside press (`onDismissRequest` first, which may keep it open, then `onDismiss`). Keys stay with the field that opened it. Open it with `openOverlay()`.
 
-- `static new(_)` (Wren) — `new(options as ListboxOptions)`. A listbox hung from `options.anchor`, with no rows yet.
 - `openOverlay()` → `gui/toolkit.Listbox.openOverlay` — `openOverlay()`. Opens the listbox on the desktop's floating layer (it must not be in a tree).
 - `rows(_)` → `gui/toolkit.Listbox.rows` — `rows(rows as List(of Widget))`. The rows to show, top to bottom (the listbox owns them until the next call).
 - `highlight(_)` → `gui/toolkit.Listbox.highlight` — `highlight(index as Num)`. Highlights a row (-1: none) and scrolls it into view.
@@ -3970,7 +3673,10 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 
 - `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
 - `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `anchor(_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
+- `anchor(_,_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds, boundary as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
 - `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
+- `close(_)` → `gui/toolkit.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
 ## SplitView (class is Box, import "gui/toolkit")
@@ -4054,6 +3760,15 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `meta` — `meta as Bool`. Whether Meta (Command) was held.
+
+## SelectEntry (value, import "gui/toolkit")
+
+One entry of a drop-down list: an option (a value and its label) or a header.
+
+- `value` — `value as String or Null`. The value the option stands for.
+- `label` — `label as String or Null`. The text the option shows.
+- `trailingIcon` — `trailingIcon as String or Null`. An icon shown after the label.
+- `header` — `header as String or Null`. A header's text (a row that cannot be picked).
 
 ## WordSample (value, import "gui/toolkit")
 
@@ -4363,12 +4078,6 @@ A span of selected text: from start up to (not including) end, and which way it 
 - `end` — `end as Num`. Where it ends (exclusive), a character offset.
 - `direction` — `direction as "forward" or "backward" or "none" or Null`. Which end the caret is at: "forward", "backward" or "none".
 
-## FieldGroupSubmitEvent (value, import "gui/toolkit")
-
-What a FieldGroup's Submit event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## WidgetLinkEvent (value, import "gui/toolkit")
 
 What a Widget's Link event carries.
@@ -4601,6 +4310,7 @@ What a Listbox's Dismiss event carries.
 
 What a Popover's Dismiss event carries.
 
+- `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Tools (service, import "gui/tools")
@@ -4646,6 +4356,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `bindBound(_)` (Wren) — `bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding)))`. Follows a signal of bindings (see `bound`).
 - `editFormula(_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `editFormula(_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+- `editFormula(_,_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String, preferCustom as Bool) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key as String, path as String)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
 - `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys as List(of String))`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
 - `bindMixed(_)` (Wren) — `bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of mixed keys (see `mixed`).
@@ -4660,6 +4371,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `focusRow(_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `focusRow(_,_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String, typed as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `onEditFormula(_)` → `gui/tools.PropertyGrid.onEditFormula` — `onEditFormula(fn as Fn(PropertyFormulaRequest))`. The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.
+- `onRowContext(_)` → `gui/tools.PropertyGrid.onRowContext` — `onRowContext(fn as Fn(PropertyGridRowContextEvent))`. Report a context press on a property row to the host.
 - `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn as Fn(PropertyEdit))`. A value was previewed, committed or cancelled in a row's editor.
 - `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn as Fn(PropertyPathRequest))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
@@ -4703,6 +4415,7 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `isOptionsVisible()` → `gui/tools.ToolPalette.isOptionsVisible` — `isOptionsVisible() as Bool`. Whether the options area is shown (when it has content).
 - `bindOptionsVisible(_)` (Wren) — `bindOptionsVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of the options area's visibility (see `optionsVisible`).
 - `onPick(_)` → `gui/tools.ToolPalette.onPick` — `onPick(fn as Fn(ToolPalettePickEvent))`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `onToolDrop(_)` → `gui/tools.ToolPalette.onToolDrop` — `onToolDrop(fn as Fn(ToolPaletteToolDropEvent))`. A tool was dragged out of the palette and released at a screen point.
 - `onLock(_)` → `gui/tools.ToolPalette.onLock` — `onLock(fn as Fn(ToolPaletteLockEvent))`. A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.
 - `onGroupPick(_)` → `gui/tools.ToolPalette.onGroupPick` — `onGroupPick(fn as Fn(ToolPaletteGroupPick))`. A tool of an `own` group was picked.
 - `onAction(_)` → `gui/tools.ToolPalette.onAction` — `onAction(fn as Fn(ToolPaletteActionEvent))`. An `action` item was pressed.
@@ -4716,6 +4429,8 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 - `surfaceSize` (Wren) — `surfaceSize as ArtboardSize`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `surfaceSize=(_)` (Wren) — `surfaceSize=(value as ArtboardSize or Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `surface(_)` → `gui/tools.Artboard.surface` — `surface(widget as Widget)`. The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.
+- `designSurface()` → `gui/tools.Artboard.designSurface` — `designSurface() as DesignSurface`. Makes a designer's surface (an artboard of real widgets the user selects, moves and resizes) and shows it as this artboard's surface.
+- `windowFrame()` → `gui/tools.Artboard.windowFrame` — `windowFrame() as WindowFramePreview`. Draws an application window's frame around the surface — the chrome real windows wear, as a form designer shows the window a form runs in — and returns the frame to set its look and client size. The artboard makes room for the frame as its look changes; sizes stay the client's.
 - `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() as ArtboardSize`. The surface's size (`surfaceSize`).
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. Follows a signal with the surface's size.
@@ -4729,16 +4444,14 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 
 ## WindowFramePreview (class is Box, import "gui/tools")
 
-A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts.
+A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 
-- `static new()` (Wren) — `new()`. A frame around `client`.
-- `static new(_)` (Wren) — `new(client as Widget)`. A frame around `client`.
 - `look(_)` → `gui/tools.WindowFramePreview.look` — `look(look as WindowFrameLook)`. The chrome to draw. A title-only change retitles in place.
 - `bindLook(_)` (Wren) — `bindLook(signal as Signal(of WindowFrameLook) or Computed(of WindowFrameLook) or (Fn() as WindowFrameLook))`. Follows a signal with the chrome to draw (`look`).
 - `clientSize(_)` → `gui/tools.WindowFramePreview.clientSize` — `clientSize(size as WindowFrameClientSize)`. The client box — the window's body size, not its outer size.
 - `bindClientSize(_)` (Wren) — `bindClientSize(signal as Signal(of WindowFrameClientSize) or Computed(of WindowFrameClientSize) or (Fn() as WindowFrameClientSize))`. Follows a signal with the client box's size (`clientSize`).
 - `getInsets()` → `gui/tools.WindowFramePreview.getInsets` — `getInsets() as WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
-- `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look: an artboard hosting the picture makes room for them (`Artboard.surfaceInsets`).
+- `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn as Fn(WindowFrameInsets))`. The frame's metrics changed with its look (an artboard hosting the picture follows them itself).
 - `onTitlebarPress(_)` → `gui/tools.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn as Fn(PressSample))`. A press on the titlebar (its buttons included — they do not act).
 - `onTitlePress(_)` → `gui/tools.WindowFramePreview.onTitlePress` — `onTitlePress(fn as Fn(PressSample))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
 
@@ -4833,9 +4546,8 @@ One node of a dock arrangement: a split, a tab group, or the center.
 
 ## DesignSurface (class is Box, import "gui/tools")
 
-An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay.
+An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay. An `Artboard` makes one (`designSurface`) and shows it as its surface.
 
-- `static new()` (Wren) — `new()`. An empty 640×400 surface: give it `designItems`.
 - `surfaceSize` (Wren) — `surfaceSize as DesignSize`. The artboard's size, in pixels.
 - `surfaceSize=(_)` (Wren) — `surfaceSize=(value as DesignSize or Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))`. The artboard's size, in pixels.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
@@ -4868,6 +4580,7 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() as DesignTool`. The current tool.
 - `bindTool(_)` (Wren) — `bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. Follows a signal of the tool (see `tool`).
+- `createAt(_,_,_)` → `gui/tools.DesignSurface.createAt` — `createAt(token as String, clientX as Num, clientY as Num) as Bool`. Place a Toolbox tool released over this surface at its default size.
 - `previewed()` → `gui/tools.DesignSurface.previewed` — `previewed() as List(of DesignItem)`. `placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.
 - `highlight(_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String))`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
 - `highlight(_,_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String), active as String)`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
@@ -4967,6 +4680,7 @@ The grid asking its host to edit a row's formula: a click on a bound cell, `=` t
 - `key` — `key as String`. The row's key: the property whose formula is asked for.
 - `bounds` — `bounds as ScreenBounds`. The value cell's box, where a popover anchors.
 - `typed` — `typed as String or Null`. A character typed on the selected row that started the edit (`=`), if one did.
+- `preferCustom` — `preferCustom as Bool or Null`. Start the host editor in its expression mode.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")
@@ -5124,6 +4838,15 @@ One node of a document arrangement: a split or a group.
 - `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
 - `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
 
+## PropertyGridRowContextEvent (value, import "gui/tools")
+
+What a PropertyGrid's RowContext event carries.
+
+- `key` — `key as String`. Report a context press on a property row to the host.
+- `x` — `x as Num`. Report a context press on a property row to the host.
+- `y` — `y as Num`. Report a context press on a property row to the host.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## PropertyGridSelectEvent (value, import "gui/tools")
 
 What a PropertyGrid's Select event carries.
@@ -5136,6 +4859,15 @@ What a PropertyGrid's Select event carries.
 What a ToolPalette's Pick event carries.
 
 - `tool` — `tool as String`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteToolDropEvent (value, import "gui/tools")
+
+What a ToolPalette's ToolDrop event carries.
+
+- `tool` — `tool as String`. A tool was dragged out of the palette and released at a screen point.
+- `clientX` — `clientX as Num`. A tool was dragged out of the palette and released at a screen point.
+- `clientY` — `clientY as Num`. A tool was dragged out of the palette and released at a screen point.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ToolPaletteLockEvent (value, import "gui/tools")
@@ -5366,6 +5098,7 @@ The picker body: palette grid, theme row, recents, a hex field and the "Differen
 - `currentValue()` → `gui/values.ColorPickerPanel.currentValue` — `currentValue() as Color`. The live provisional value.
 - `isSplit()` → `gui/values.ColorPickerPanel.isSplit` — `isSplit() as Bool`. Whether the colour is split into light and dark halves.
 - `activeHalf()` → `gui/values.ColorPickerPanel.activeHalf` — `activeHalf() as "light" or "dark"`. The half the hex field and the palette edit while split.
+- `setOpacity(_)` → `gui/values.ColorPickerPanel.setOpacity` — `setOpacity(percent as Num)`. Set a colour's opacity from the graphical 0–100% control.
 - `setSplit(_)` → `gui/values.ColorPickerPanel.setSplit` — `setSplit(on as Bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
 - `editHalf(_)` → `gui/values.ColorPickerPanel.editHalf` — `editHalf(half as "light" or "dark")`. Choose which half the hex field and the palette edit while split.
 - `moveFocus(_)` → `gui/values.ColorPickerPanel.moveFocus` — `moveFocus(direction as "left" or "right" or "up" or "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
@@ -5394,6 +5127,12 @@ What a ColorPicker's Open event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Vector (service, import "gui/vector")
+
+Vector drawing: `VectorCanvas`, a scene of shapes given as values — drawn crisp at any size, with an overlay of handles, hit-tested presses and SVG/PNG export.
+
+- `static text(_)` → `gui/vector.Vector.text` — `text(content as String or Run or List(of String or Run)) as VectorCanvasTextContent`. A text shape's `value` and `styled` parts from runs (sdk/gui/styled-text.ts): bold, italic, underline, strike-through, colour, opacity and size. A run's link, inline icon, background, font or baseline shift is refused — a drawing has no place for them.
+
 ## VectorCanvas (class is Widget, import "gui/vector")
 
 A vector drawing: rectangles, ellipses, lines, paths, images and text, given as a scene of values and drawn crisp at any size. An overlay of outlines and handles sits above the artwork, presses report the shape or handle under the pointer, and the artwork exports as SVG or PNG. Burst is built on it.
@@ -5411,6 +5150,13 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
+
+## VectorCanvasTextContent (value, import "gui/vector")
+
+A text shape's words and their styling, from styled runs.
+
+- `value` — `value as String`. The words, plain (a newline starts a line).
+- `styled` — `styled as StyledTextState or Null`. Their bold, italic, underlined, struck, coloured or sized parts.
 
 ## VectorCanvasNode (value, import "gui/vector")
 
@@ -5449,6 +5195,8 @@ One shape of a vector scene.
 - `fontWeight` — `fontWeight as Num or Null`. A text's weight (400 normal, 700 bold).
 - `alignment` — `alignment as "left" or "right" or "center" or Null`. How a text sits on its anchor: "left" (default), "center" or "right".
 - `lineHeight` — `lineHeight as Num or Null`. A text's line height, as a multiple of its size.
+- `verticalOrigin` — `verticalOrigin as "em-top" or "line-top" or Null`. Where a text's `y` is: "em-top" (default) — the first baseline is one font size below it, SVG's convention; "line-top" — the top of the first line, its baseline the font's ascent below. A box read back with `measureNode` is a "line-top" text's own `x`/`y`, so storing it and drawing from it keeps the text in place.
+- `styled` — `styled as StyledTextState or Null`. Bold, italic, underlined, struck-through, coloured or sized parts of the text: runs (sdk/gui/styled-text.ts) lowered by `vectorText` (`Vector.text` in Wren). A run's link, icon, background, font or baseline shift is refused.
 
 ## VectorCanvasState (value, import "gui/vector")
 
@@ -5694,12 +5442,13 @@ Classic Mac Finder information a StuffIt file carries.
 
 ## Markdown (service, import "lib/markdown")
 
-Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+Markdown to HTML for exported documents, served pages and HTML readers.
 
 - `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
 - `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
 - `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s as String) as String`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
 - `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md as String) as String`. Markdown text as HTML.
+- `static markdownContainsHtml(_)` → `lib/markdown.Markdown.markdownContainsHtml` — `markdownContainsHtml(md as String) as Bool`. Whether Markdown contains authored HTML requiring a sandboxed HTML reader. Includes inline tags; ignores comments, code and escaped markup.
 - `static page(_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static page(_,_)` → `lib/markdown.Markdown.page` — `page(bodyHtml as String, extraCss as String) as String`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
 - `static isHtmlPath(_)` → `lib/markdown.Markdown.isHtmlPath` — `isHtmlPath(path as String) as Bool`. Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.
@@ -5775,6 +5524,7 @@ A line said in a room.
 - `ts` — `ts as Num`. When it was said, in milliseconds since 1970.
 - `fromSelf` — `fromSelf as Bool`. Whether this desktop's user said it.
 - `local` — `local as Bool`. Whether it was only shown here (`echo`), never sent.
+- `proof` — `proof as SignedProof or Null`. Signed proof of the original line, when retained.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ChatTopic (value, import "net/chat")
@@ -6171,6 +5921,13 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline as Bool) as Font`. A copy, underlined or not.
 - `equals(_)` → `std/font.Font.equals` — `equals(other as Font) as Bool`. Whether other has the same face, size and styles (what `==` asks).
 
+## NumberFormat (service, import "std/number-format")
+
+Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toString has different precision from JavaScript's formatting methods.
+
+- `static significant(_,_)` → `std/number-format.NumberFormat.significant` — `significant(value as Num, digits as Num) as String`. Round to significant decimal digits, then write the shortest decimal form.
+- `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
+
 ## Time (service, import "std/time")
 
 The desktop's clock: the time now, and a pause.
@@ -6226,13 +5983,16 @@ The desktop's look: its accent colour, window effects and snap-to-grid.
 
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
-- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() as Bool`. Whether the window effects can play in this browser (they need windows drawn as textures).
+- `static openEffects()` → `system/appearance.Appearance.openEffects` — `openEffects() as List(of "fade" or "interlace")`. The effects a window can play as it opens.
+- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() as Bool`. Whether the window effects can play on this desktop (they need windows drawn as textures).
 - `static cursorColorForPubkey(_)` → `system/appearance.Appearance.cursorColorForPubkey` — `cursorColorForPubkey(pubkey as String) as String`. The colour a collaborator's cursor is drawn in, the same on every desktop for one public key.
 - `static cursorPosition()` → `system/appearance.Appearance.cursorPosition` — `cursorPosition() as CursorPosition`. Where the pointer is now, in desktop pixels.
-- `static closeEffect()` → `system/appearance.Appearance.closeEffect` — `closeEffect() as "fade" or "burn" or "dust" or "wipe"`. Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade — as does everyone else, since fade is the default now (wipe while Cyber FX is on).
-- `static fxEnabled(_)` → `system/appearance.Appearance.fxEnabled` — `fxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds") as Bool`. Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.
+- `static closeEffect()` → `system/appearance.Appearance.closeEffect` — `closeEffect() as "fade" or "burn" or "dust" or "wipe"`. Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade. The old Cyber FX setting supplies wipe as the initial choice until a close effect is selected.
+- `static openEffect()` → `system/appearance.Appearance.openEffect` — `openEffect() as "fade" or "interlace"`. Which effect plays as a window opens: a plain fade or interlaced bands.
+- `static fxEnabled(_)` → `system/appearance.Appearance.fxEnabled` — `fxEnabled(name as "wobbly" or "genie" or "uiSounds") as Bool`. Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect's default applies. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.
 - `static setCloseEffect(_)` → `system/appearance.Appearance.setCloseEffect` — `setCloseEffect(style as "fade" or "burn" or "dust" or "wipe") as "fade" or "burn" or "dust" or "wipe"`. Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.
-- `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds", on as Bool) as Bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
+- `static setOpenEffect(_)` → `system/appearance.Appearance.setOpenEffect` — `setOpenEffect(style as "fade" or "interlace") as "fade" or "interlace"`. Chooses the window opening effect (remembered); an unknown one becomes fade.
+- `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
 - `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. The desktop's accent colour, by id ("blue", "green"…).
 - `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
 - `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() as Bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
@@ -6510,12 +6270,12 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "game", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## FileWriter (class, import "system/files")
@@ -6610,12 +6370,12 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "game", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## SessionParticipant (value, import "system/files")
@@ -6650,6 +6410,7 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 
 - `static list(_)` → `system/mail.Mail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The messages in `folder`, newest first.
 - `static read(_)` → `system/mail.Mail.read` — `read(id as String) as MailItem or Null`. The message with mailbox id `id`, or null when there is none.
+- `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.
 - `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id as String)`. Marks the message `id` read (a message already read keeps its first time).
 - `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft, id as String) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
@@ -7043,18 +6804,28 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
-- `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+- `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.
+- `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
 - `static checkResourceName(_)` → `system/program.Program.checkResourceName` — `checkResourceName(name as String) as String`. A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
 - `static disc(_)` → `system/program.Program.disc` — `disc(id as String) as String`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
+## SignedProof (value, import "system/proof")
+
+A flattened JWS carrying one signed payload.
+
+- `protected` — `protected as String`. Encoded integrity-protected algorithm and key identifier.
+- `payload` — `payload as String`. Encoded original payload bytes.
+- `signature` — `signature as String`. Encoded BIP-340 signature.
+
 ## Screen (service, import "system/screen")
 
 The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.
 
 - `static width()` → `system/screen.Screen.width` — `width() as Num`. The desktop's width, in pixels.
+- `static mobile()` → `system/screen.Screen.mobile` — `mobile() as Bool`. Whether this desktop is using the phone layout. Unlike width, this follows the desktop's mobile mode, including its manual override.
 - `static height()` → `system/screen.Screen.height` — `height() as Num`. The desktop's height, in pixels.
 - `static cell()` → `system/screen.Screen.cell` — `cell() as Int`. The size of one cell of the desktop's grid, in pixels.
 - `static obstacles()` → `system/screen.Screen.obstacles` — `obstacles() as List(of ScreenRect)`. What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.
@@ -7162,7 +6933,7 @@ One app on the desktop, as `Apps.list` reports it.
 
 - `id` — `id as String`. Its id (`calc`).
 - `label` — `label as String`. Its name as the Start menu shows it (`Calculator`).
-- `kind` — `kind as String`. "app", "game", "wallpaper" or "saver".
+- `kind` — `kind as String`. "app", "wallpaper" or "saver".
 - `category` — `category as String`. Its Start-menu category.
 - `icon` — `icon as String or Null`. Its icon's `px-*` class, if it has one.
 - `isRunning` — `isRunning as Bool`. Whether it is running now.
@@ -7461,6 +7232,8 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static TOPIC_NETWORK_MESSAGE` (Wren) — `TOPIC_NETWORK_MESSAGE = "yore.network.message"`. The bus topic each YoreNet message is announced on as it goes (raw, unlike `getMessageLog`).
 - `static networkState` → `system/yorenet.YoreNet.networkState` — `networkState as "offline" or "connecting" or "online" (read-only)`. Whether the desktop is on YoreNet: "offline", "connecting" or "online".
 - `static peerStats` → `system/yorenet.YoreNet.peerStats` — `peerStats as PeerStats (read-only)`. How much of YoreNet the desktop is using: peers, rooms and traffic, kept current.
+- `static getAutoConnect()` → `system/yorenet.YoreNet.getAutoConnect` — `getAutoConnect() as Bool`. Whether desktop boot should connect to YoreNet. Enabled by default.
+- `static setAutoConnect(_)` → `system/yorenet.YoreNet.setAutoConnect` — `setAutoConnect(enabled as Bool)`. Save the next boot's policy without changing the current connection.
 - `static onNetworkStateChange(_)` → `system/yorenet.YoreNet.onNetworkStateChange` — `onNetworkStateChange(fn as Fn(NetworkStateChangeEvent))`. Fires each time networkState changes, for as long as the program runs.
 - `static onPeerStatsChange(_)` → `system/yorenet.YoreNet.onPeerStatsChange` — `onPeerStatsChange(fn as Fn(PeerStatsChangeEvent))`. Fires each time peerStats changes, for as long as the program runs.
 - `static getState()` → `system/yorenet.YoreNet.getState` — `getState() as "offline" or "connecting" or "online"`. Whether the desktop is on YoreNet now: `networkState`'s current value.

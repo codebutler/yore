@@ -24,7 +24,7 @@ interface PropSpecBase {
   /** A boolean only one control of the type may hold: setting it true on one
    *  clears it on the others — on the whole form (`true`: Button Default /
    *  Cancel), or in the same container (`"container"`: a Radio's Checked,
-   *  one set per GroupBox/PictureBox). */
+   *  one set per Frame or Box). */
   readonly exclusive?: true | "container";
 }
 
@@ -70,6 +70,15 @@ export interface EventSpec {
  *  needs to route input to it. */
 export interface AnyControlInstance {
   readonly widget: Widget;
+  /** Start this design image's optional isolated Wren preview. */
+  preview?(
+    project: ProjectDoc,
+    onError: (message: string) => void,
+  ): {
+    stop(): void;
+    update(props: Readonly<Record<string, PropValue>>): void;
+    colorScheme(mode: "light" | "dark" | null): void;
+  };
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
   /** A stored value, live at run time (what the user typed or picked). */
@@ -135,8 +144,8 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** Other controls can be drawn into it and dropped onto it (GroupBox,
-   *  PictureBox, Row, Column): they become its children. */
+  /** Other controls can be drawn into it and dropped onto it (a Frame,
+   *  a Box): they become its children. */
   readonly container?: boolean;
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */
@@ -230,3 +239,4 @@ export function nameKeys(kind: ControlType): string[] {
     .filter((row) => typeof row.default === "object" && row.default !== null)
     .map((row) => row.key);
 }
+import type { ProjectDoc } from "../project-model.ts";

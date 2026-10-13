@@ -18,10 +18,14 @@ import {
   addModule,
   blankProject,
   codeOnlyProject,
+  emptyProject,
+  formAppProject,
+  terminalProject,
   hasMainRun,
   locateLine,
   parseProject,
   projectFromRead,
+  projectResource,
   projectNames,
   projectSource,
   removeForm,
@@ -49,6 +53,16 @@ function twoForms(): ProjectDoc {
 }
 
 describe("blank project / parse / serialize", () => {
+  test("the empty project starts with no forms or modules", () => {
+    const p = emptyProject();
+    expect(p.forms).toEqual([]);
+    expect(p.modules).toEqual([]);
+    expect(p.project.app.entries).toEqual([]);
+    expect(parseProject(serializeProject(p))).toEqual(p);
+    const withForm = addForm(p, "f_first").project;
+    expect(withForm.project.startup).toBe("f_first");
+  });
+
   test("a blank project is one Form1, the startup form", () => {
     const p = blankProject();
     expect(p.version).toBe(PROJECT_VERSION);
@@ -67,6 +81,35 @@ describe("blank project / parse / serialize", () => {
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
     expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
+  });
+
+  test("embedded bytes travel with the project and resource names are checked", () => {
+    const p = { ...blankProject(), resources: [{ name: "data/catalog.json", base64: "AAECAw==" }] };
+    const text = serializeProject(p);
+    const saved = parseProject(text);
+    expect(serializeProject(saved)).toBe(text);
+    expect([...projectResource(saved, "data/catalog.json")!]).toEqual([0, 1, 2, 3]);
+    expect(projectResource(saved, "missing.json")).toBeNull();
+    expect(() => parseProject(text.replace("data/catalog.json", "../catalog.json"))).toThrow(
+      /relative resource path/,
+    );
+    expect(() => parseProject(text.replace("AAECAw==", "not base64"))).toThrow(/valid base64/);
+  });
+
+  test("text resources stay readable in YAML and return UTF-8 bytes", () => {
+    const help = "# Café\n\nPress **Start**.\n";
+    const text = serializeProject({
+      ...blankProject(),
+      resources: [{ name: "Help.md", text: help }],
+    });
+    expect(text).toContain("name: Help.md\n    text: |\n      # Café");
+    const saved = parseProject(text);
+    expect(saved.resources).toEqual([{ name: "Help.md", text: help }]);
+    expect(new TextDecoder().decode(projectResource(saved, "Help.md")!)).toBe(help);
+    expect(serializeProject(saved)).toBe(text);
+    expect(() => parseProject(text.replace("text: |", "base64: AA==\n    text: |"))).toThrow(
+      /either text or base64/,
+    );
   });
 
   test("a file of any other version is refused, never upgraded", () => {
@@ -102,12 +145,32 @@ describe("blank project / parse / serialize", () => {
     expect(() => parseProject(dupId)).toThrow(/have the id "f_2"/);
   });
 
-  test("a startup naming no form falls back to the first form, or Main.run()", () => {
-    const p = twoForms();
-    const text = serializeProject(setProjectInfo(p, { startup: "f_gone" }));
-    expect(parseProject(text).project.startup).toBe("f_1");
-    const main = serializeProject(setProjectInfo(p, { startup: STARTUP_MAIN }));
-    expect(parseProject(main).project.startup).toBe(STARTUP_MAIN);
+  test("the file stores one default target reference and derives its startup and run mode", () => {
+    const p = formAppProject();
+    const entries = [
+      ...p.project.app.entries,
+      {
+        id: "wall",
+        label: "Wallpaper",
+        kind: "wallpaper" as const,
+        category: "wallpaper",
+        startup: "f_1",
+      },
+    ];
+    const changed = setProjectInfo(p, {
+      defaultTarget: "wall",
+      app: { ...p.project.app, entries },
+    });
+    expect(changed.project.startup).toBe("f_1");
+    expect(changed.project.app.kind).toBe("wallpaper");
+    const file = readFile(serializeProject(changed));
+    expect(file.project.defaultTarget).toBe("wall");
+    expect(file.project).not.toHaveProperty("startup");
+    expect(file.project.app).not.toHaveProperty("kind");
+    expect(parseProject(serializeProject(changed))).toEqual(changed);
+    expect(() =>
+      parseProject(serializeProject(changed).replace("defaultTarget: wall", "defaultTarget: gone")),
+    ).toThrow("must name a Run Target");
   });
 
   test("the made app's icon round-trips, and a project without one writes no key", () => {
@@ -180,21 +243,23 @@ describe("blank project / parse / serialize", () => {
   test("an app block that says something impossible is refused", () => {
     const bad = (app: string) =>
       [
-        "version: 9",
+        `version: ${PROJECT_VERSION}`,
         "project:",
         "  name: X",
-        "  startup: f_1",
         "  app:",
         ...app.split("\n").map((l) => "    " + l),
         "forms: []",
       ].join("\n");
     expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
     expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
-    expect(() => parseProject(bad("kind: widget"))).toThrow("app, game, wallpaper, saver");
+    expect(() => parseProject(bad("kind: widget"))).toThrow("determined by the default Run Target");
+    expect(() => parseAppSpec({ kind: "widget" })).toThrow("app, terminal, wallpaper, saver");
     expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
     // An app says nothing; a visual says what it is.
     expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();
-    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "game" })).toEqual({ kind: "game" });
+    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "wallpaper" })).toEqual({
+      kind: "wallpaper",
+    });
     const doc = parseAppSpec({ document: { form: "f_1", label: "Notes", type: "note" } }).document;
     expect(appSpecProblem({ ...DEFAULT_APP_SPEC, kind: "wallpaper", document: doc })).toContain(
       "Type must be App",
@@ -205,20 +270,15 @@ describe("blank project / parse / serialize", () => {
     expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
-  test("pointer: a game on the desktop may leave the pointer to the windows beneath", () => {
-    expect(DEFAULT_APP_SPEC.pointer).toBe("own");
+  test("retired game run targets open in windows", () => {
     const spec = parseAppSpec({ kind: "game", pointer: "desktop" });
-    expect(spec.pointer).toBe("desktop");
-    expect(appSpecRecord(spec)).toEqual({ kind: "game", pointer: "desktop" });
-    expect(appSpecRecord({ ...spec, pointer: "own" })).toEqual({ kind: "game" });
-    expect(() => parseAppSpec({ pointer: "mouse" })).toThrow(
-      "project.app.pointer must be own or desktop.",
-    );
+    expect(spec.kind).toBe("app");
+    expect(appSpecRecord(spec)).toBeNull();
   });
 
-  test("entries: one project registered as several apps (a twin's desktop game and window)", () => {
+  test("entries: one project registered as several apps (a twin's wallpaper and window)", () => {
     const entries = [
-      { id: "twin", label: "Twin", kind: "game", category: "wallpaper", startup: "f_desk" },
+      { id: "twin", label: "Twin", kind: "wallpaper", category: "wallpaper", startup: "f_desk" },
       { id: "twin-app", label: "Twin", kind: "app", category: "game-beta", startup: "f_win" },
     ];
     const spec = parseAppSpec({ entries });
@@ -232,7 +292,7 @@ describe("blank project / parse / serialize", () => {
       '"Twin App" is not an app id (lowercase letters, digits and -).',
     );
     expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
-      "project.app.entries[0].kind must be one of app, game, wallpaper, saver.",
+      "project.app.entries[0].kind must be one of app, terminal, wallpaper, saver.",
     );
   });
 
@@ -264,6 +324,34 @@ describe("forms and modules", () => {
     expect(removeForm(p, "f_2").project.startup).toBe("f_1");
     expect(removeModule(p, "m_1").modules).toEqual([]);
     expect(removeModule(p, "m_x")).toBe(p);
+    const withTargets = {
+      ...p,
+      project: {
+        ...p.project,
+        app: {
+          ...p.project.app,
+          entries: [
+            {
+              id: "desk",
+              label: "Desk",
+              kind: "wallpaper" as const,
+              category: "wallpaper",
+              startup: "f_1",
+            },
+            {
+              id: "window",
+              label: "Window",
+              kind: "app" as const,
+              category: "hidden",
+              startup: "f_2",
+            },
+          ],
+        },
+      },
+    };
+    expect(removeForm(withTargets, "f_1").project.app.entries.map((entry) => entry.id)).toEqual([
+      "window",
+    ]);
   });
 
   test("renaming a module renames its class line; class names are project-wide", () => {
@@ -356,9 +444,26 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   const p = codeOnlyProject();
   expect(p.forms).toEqual([]);
   expect(p.project.startup).toBe(STARTUP_MAIN);
+  expect(p.project.app.entries[0]?.startup).toBe(STARTUP_MAIN);
   expect(hasMainRun(p)).toBe(true);
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
+});
+
+test("a new terminal project is a code-only command with a persisted app type", () => {
+  const project = terminalProject();
+  expect(project.forms).toEqual([]);
+  expect(project.project.startup).toBe(STARTUP_MAIN);
+  expect(project.project.app.kind).toBe("terminal");
+  expect(project.project.app.entries[0]?.kind).toBe("terminal");
+  expect(project.modules[0]?.code).toContain("Terminal.readLine()");
+  expect(parseProject(serializeProject(project))).toEqual(project);
+});
+
+test("a form app starter has one form and a matching run target", () => {
+  const project = formAppProject();
+  expect(project.project.app.entries[0]?.startup).toBe(project.forms[0]?.id);
+  expect(parseProject(serializeProject(project))).toEqual(project);
 });
 
 describe("UserControls (F15.2)", () => {

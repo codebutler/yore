@@ -107,6 +107,34 @@ export const IconDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "iconName",
+      label: "Icon",
+      description: "The named icon in either look (setting it replaces a composite picture).",
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "star",
+    },
+    {
+      key: "look",
+      label: "Look",
+      description: "Draws a text-coloured symbol or a composed file/app picture.",
+      kind: "enum",
+      options: [
+        {
+          value: "symbol",
+          label: "Symbol",
+        },
+        {
+          value: "picture",
+          label: "Picture",
+        },
+      ],
+      setter: "look",
+      reader: "getLook",
+      default: "symbol",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

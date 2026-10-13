@@ -1,6 +1,5 @@
-// Audio.tone's noise colour and filter (B6 of the game-rewrite readiness
-// plan: a card's flip is band-passed pink noise, Glider's vent low-passed
-// noise), through the generated binding a Wren program calls.
+// Audio.tone's noise colour and filter through the generated binding a Wren
+// program calls.
 
 import { expect, test } from "bun:test";
 import { setCode } from "./form-model.ts";

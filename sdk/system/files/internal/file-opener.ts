@@ -12,7 +12,7 @@
 //   2. app/game     → openApp(entry.appId)         (launch semantics)
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
-//   5. shortcut     → URL → new tab; VFS path → stat + recurse
+//   5. shortcut     → URL → owning app; VFS path → stat + recurse
 //   6. file         → creator/mime/ext handler; else content-sniff the
 //                     bytes for a real mime; else "Open With…" dialog
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
@@ -33,7 +33,6 @@ import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
-import { openExternal } from "../../../platform/external-navigation.ts";
 import { YoreError } from "../../../std/errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
@@ -48,6 +47,7 @@ export interface OpenableEntry {
   label?: unknown;
   creator?: unknown;
   appId?: string;
+  launchable?: boolean;
   target?: string;
   mime?: string;
   id?: string;
@@ -118,6 +118,7 @@ async function sniffEntry(entry: OpenableEntry) {
 // open themselves and have no file-handler app, so they return null.
 function defaultAppFor(entry: OpenableEntry): string | null {
   if (!entry) return null;
+  if (entry.launchable) return null;
   const creator = typeof entry.creator === "string" ? entry.creator : null;
   if (entry.type === "file") {
     if (creator && APPS[creator]) return creator;
@@ -160,7 +161,7 @@ async function mountAndOpenIso(
 
 // Types that open themselves (launch / indirection) rather than via a
 // file-handler app — no "Open With" candidates apply.
-const SELF_OPENING_TYPES = new Set(["app", "game", "wallpaper", "saver", "alias", "shortcut"]);
+const SELF_OPENING_TYPES = new Set(["app", "wallpaper", "saver", "alias", "shortcut"]);
 
 // The apps that can open `entry`: the default handler first (isDefault:
 // true, when one exists), then any apps that declared this entry under
@@ -179,6 +180,10 @@ export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
   if (isIsoEntry(entry)) {
     out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
   }
+  if (entry.launchable) {
+    out.push({ id: entry.appId ?? "", label: "Launch App", icon: null, isDefault: true });
+    seen.add(entry.appId ?? "");
+  }
   add(defaultAppFor(entry), true);
   for (const [id, app] of Object.entries(APPS)) {
     if (appHandlesAsSecondary(app, entry)) add(id, false);
@@ -195,7 +200,10 @@ function entryName(entry: OpenableEntry) {
 // and degrades to a centered screen modal.
 function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
   console.warn("[file-opener]", message, entry);
-  alertDialog(message, { parent, title: "Can’t open" });
+  // A notice still open when the session ends rejects; that is not news.
+  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) =>
+    console.warn("[file-opener] notice closed:", error),
+  );
 }
 
 async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {
@@ -217,7 +225,17 @@ async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogPar
     );
     return;
   }
-  return mod.openFile(entry);
+  try {
+    return await mod.openFile(entry);
+  } catch (error) {
+    // The app could not open it (unreadable, or a document its editor cannot
+    // show here): say so like the two refusals above, rather than letting the
+    // rejection reach the crash screen. A cancelled install is the user's own
+    // choice, not a failure.
+    if (error && typeof error === "object" && "code" in error && error.code === "CANCELLED") return;
+    const reason = error instanceof Error ? error.message : String(error);
+    showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
+  }
 }
 
 /** `parent` is the window the open was requested from (a Filer folder), so any
@@ -243,6 +261,10 @@ export async function openEntry(
     if (entry.appId) openApp(entry.appId);
     return;
   }
+  if (entry.launchable) {
+    if (entry.appId) openApp(entry.appId);
+    return;
+  }
   if (entry.type === "wallpaper") {
     if (entry.appId) {
       const { setWallpaper } = await import("../../../../shell/desktop/wallpaper.ts");
@@ -258,14 +280,10 @@ export async function openEntry(
     return;
   }
 
-  // 5. Shortcuts: target may be a URL (http(s) → new tab; custom
-  // scheme → url-schemes dispatcher) or a VFS path → stat + recurse.
+  // 5. Shortcuts: URLs go through the scheme dispatcher (including web
+  // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
     if (!entry.target) return;
-    if (/^https?:\/\//i.test(entry.target)) {
-      openExternal(entry.target);
-      return;
-    }
     const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
     const parsed = parseSchemeUrl(entry.target);
     if (parsed && hasScheme(parsed.scheme)) {
@@ -329,5 +347,6 @@ export async function openEntryWith(
 ) {
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry, parent);
+  if (entry.launchable && appId === entry.appId) return openEntry(entry, parent);
   return openViaApp(appId, entry, parent);
 }

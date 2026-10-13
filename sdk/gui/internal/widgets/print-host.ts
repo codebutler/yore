@@ -1,6 +1,7 @@
 // PrintHost — prints content that is never shown on screen (roadmap I15's
 // `Widget.print()`, for documents a program composes only to print them:
-// Wrench's code listing and its run-time `Printer`).
+// Wrench's code listing and its run-time `Printer`). Every window owns one,
+// made on its first `printContent`; programs never make one.
 //
 // `Widget.print()` masks the desktop down to one live subtree. Content built
 // only for paper needs a place in the live tree that does not paint: this box
@@ -18,18 +19,9 @@ import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 
-/**
- * An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
- *
- * @example
- * ```wren
- * import "gui/toolkit" for PrintHost, Text
- * var host = PrintHost.new()
- * ```
- *
- * @wren-control icon=printer size=24x24 min=8x8
- * @wren-category Common
- */
+/** An invisible place for what is only for paper: `Window.printContent`
+ *  puts content in its window's host and prints it without ever showing it.
+ *  Programs print through the window, never a host of their own. */
 export class PrintHost extends Box {
   #content: WidgetNode | null = null;
 

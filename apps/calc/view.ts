@@ -13,6 +13,7 @@ import {
   Style,
   Text,
   Box,
+  fr,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
@@ -30,15 +31,15 @@ export const CALC_FRAME_OPTIONS = { name: "Calc", noResize: true, noMaximize: tr
 // Each key is a retained element whose click dispatches the key's named
 // action through the ViewContext (GPUI actions + cx.listener) — the same action
 // the keymap fires on keydown — instead of calling the engine directly.
-function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
+function keyView(eng: Engine, k: Key, cx: ViewCx, mobile: boolean): Button {
   const key = new Button()
     .text(k.label)
     .ariaLabel(k.label)
-    .size(18)
+    .size(mobile ? 28 : 18)
     .rounded(0)
     .minW(0) // grid tracks own the width — no dialog minimum
     .padX(0)
-    .padY(8)
+    .padY(mobile ? 0 : 8)
     .onClick(cx.listener(() => cx.dispatch(k.label)));
   if (k.label === "=") {
     key
@@ -66,7 +67,7 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
 // LAYOUT key is a named action; the keyboard keymap and the buttons both
 // dispatch those actions. The display/keypad views bind to the engine's
 // signals and update in place (no re-render).
-function calcView(cx: ViewCx, engine: Engine): { root: Window } {
+function calcView(cx: ViewCx, engine: Engine, mobile: boolean): { root: Window } {
   const model = cx.new(engine); // GPUI cx.new — owned model
   const eng = model.peek();
 
@@ -85,11 +86,11 @@ function calcView(cx: ViewCx, engine: Engine): { root: Window } {
     .foreground(fg(0.9))
     .border(accent(0.3))
     .rounded(0)
-    .padX(10)
-    .padY(8)
+    .padX(mobile ? 20 : 10)
+    .padY(mobile ? 18 : 8)
     .minW(0)
     .textAlign("right")
-    .size(26)
+    .size(mobile ? 40 : 26)
     .lineHeight(1.05)
     .displayFont()
     .nowrap()
@@ -98,14 +99,27 @@ function calcView(cx: ViewCx, engine: Engine): { root: Window } {
   const keypad = new Box()
     .flow("grid")
     .gridColumns(4)
-    .gap(4)
-    .children(LAYOUT.map((k) => keyView(eng, k, cx)));
+    .gap(mobile ? 8 : 4)
+    .children(LAYOUT.map((k) => keyView(eng, k, cx, mobile)));
 
   const root = cx.window.title(CALC_FRAME_OPTIONS.name);
-  root.gap(8).p(10).w(200).child(display).child(keypad);
+  root
+    .gap(mobile ? 12 : 8)
+    .p(mobile ? 12 : 10)
+    .child(display)
+    .child(keypad);
+  if (mobile) {
+    root.fill().flexCol().minH(0).padBSafeArea(12);
+    keypad
+      .grow()
+      .minH(0)
+      .gridRows(Array.from({ length: 5 }, () => fr(1)));
+  } else {
+    root.w(200);
+  }
   return { root };
 }
 
-export function mountCalc(window: Window, engine: Engine): void {
-  mountView(window, (cx) => calcView(cx, engine));
+export function mountCalc(window: Window, engine: Engine, mobile = false): void {
+  mountView(window, (cx) => calcView(cx, engine, mobile));
 }

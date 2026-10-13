@@ -1,13 +1,13 @@
 # Vendored @trystero-p2p/nostr, @trystero-p2p/core, @noble/secp256k1 — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-24T13:57:49.824Z.
+Vendored by `vendor/build.sh` on 2026-10-12T01:25:48.042Z.
 
 **Do not hand-edit `trystero.mjs` — re-run `vendor/build.sh`.**
 
 | Package | Version (from vendor/package.json) |
 |---|---|
-| `@trystero-p2p/nostr` | 0.24.0 |
-| `@trystero-p2p/core` | 0.24.0 |
+| `@trystero-p2p/nostr` | 0.26.0 |
+| `@trystero-p2p/core` | 0.26.0 |
 | `@noble/secp256k1` | 3.1.0 |
 
 Layout:

@@ -1,0 +1,31 @@
+diff --git a/dist/signal-handler.mjs b/dist/signal-handler.mjs
+--- a/dist/signal-handler.mjs
++++ b/dist/signal-handler.mjs
+@@ -280,7 +280,18 @@
+ 	const hasTrackedOutgoingOffer = Boolean(state.offerPeer || state.offerRelays.some(Boolean));
+ 	if (hasTrackedOutgoingOffer && selfId < peerId) return;
+ 	if (hasTrackedOutgoingOffer) resetOfferState(state);
+-	const answerPeer = ctx.initPeer(false, ctx.config);
++	let answerPeer;
++	try {
++		answerPeer = ctx.initPeer(false, ctx.config);
++	} catch (error) {
++		ctx.onJoinError?.({
++			error: `failed to create peer connection: ${error instanceof Error ? error.message : String(error)}`,
++			appId: ctx.appId,
++			peerId,
++			roomId: ctx.roomId
++		});
++		return;
++	}
+ 	const replay = {
+ 		offer,
+ 		offerId,
+@@ -312,6 +323,7 @@
+ 			sdp: offer
+ 		});
+ 	} catch {
++		answerPeer.destroy();
+ 		clearAnswering(state, answerPeer);
+ 		ctx.onJoinError?.({
+ 			error: "incorrect room password when decrypting offer",

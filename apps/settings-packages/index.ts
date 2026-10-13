@@ -1,4 +1,4 @@
-// Add/Remove Programs — lifecycle-only; the UI lives in ./view.ts (DOM-free,
+// Packages — lifecycle-only; the UI lives in ./view.ts (DOM-free,
 // gate-checked). Singleton; onShow re-resolves package status so the list
 // reflects installs/removals made elsewhere (Filer, the Setup wizard).
 
@@ -11,8 +11,8 @@ export function create(context: AppFactoryContext) {
     context,
     {
       app: "settings-packages",
-      title: "Add/Remove Programs",
-      label: "Add/Remove Programs",
+      title: "Packages",
+      label: "Packages",
       singleton: true,
       minimized: true,
       width: 460,

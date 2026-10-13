@@ -212,6 +212,12 @@ class CodeEditor is Widget {
   // outline while focused) and is as tall as its lines, up to six.
   commandLine(on as Bool) as CodeEditor
 
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground() as CodeEditor
+
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground(on as Bool) as CodeEditor
+
   // Text shown while the document is empty; null for none.
   placeholder() as CodeEditor
 
@@ -519,8 +525,7 @@ class Console is Box {
   // Puts the keyboard in the prompt.
   focusPrompt() as Console
 
-  // Marks the prompt as continuing an unfinished entry (it shows … instead of
-  // >).
+  // Marks the prompt as continuing an unfinished entry.
   continuation(value as Bool) as Console
 
   // Empties the transcript.
@@ -901,7 +906,8 @@ class VideoPlayer is MediaPlayer {
 // scrolls into view. Give it a file's bytes with `open`; it reports the
 // document (`onLoad`: its pages and table of contents), the page in view
 // (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds
-// (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+// (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own
+// page navigation without access to the PDF engine's document handle.
 class PdfPages is Widget {
   // Pages with no document, fitted to their width.
   construct new()
@@ -983,6 +989,14 @@ class PdfPages is Widget {
   // How many pages the open document has (0 before it opens).
   pageCount() as Num
 
+  // Page dimensions of the loaded document, or null while none is ready. A
+  // reactive caller follows document changes by reading this in an effect.
+  pageSizes() as List(of PdfPageSize) or Null
+
+  // A page picture at `width` pixels, without selectable text. It goes blank
+  // when this document closes. The caller owns the returned widget.
+  pagePreview(page as Num, width as Num) as Widget
+
   // Finds text in every page and marks it (case ignored; "" finds nothing).
   // `onFindResults` lists what it found, and the first is shown.
   find(query as String) as PdfPages
@@ -1009,44 +1023,6 @@ class PdfPages is Widget {
 
   // `find` finished looking.
   onFindResults(fn as Fn(PdfFindResults))
-}
-
-// The pages of a `PdfPages`, small, one under another: the page in view is
-// marked, and pressing one scrolls the pages to it.
-class PdfThumbnails is Widget {
-  // A strip of thumbnails showing no pages yet.
-  construct new()
-
-  // Shows the pages of a `PdfPages` (null: none).
-  pages as PdfPages or Null
-
-  // Shows the pages of a `PdfPages` (null: none).
-  pages=(value as PdfPages)
-
-  // The note shown while it has no document ("" shows none).
-  empty as String
-
-  // The note shown while it has no document ("" shows none).
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Shows the pages of a `PdfPages` (null: none).
-  pages() as PdfThumbnails
-
-  // Shows the pages of a `PdfPages` (null: none).
-  pages(pages as PdfPages) as PdfThumbnails
-
-  // The `PdfPages` whose pages it shows.
-  getPages() as PdfPages or Null
-
-  // The note shown while it has no document ("" shows none).
-  empty(text as String) as PdfThumbnails
-
-  // The note shown while it has no document.
-  getEmpty() as String
-
-  // Follows a signal of the note shown while it has no document (see
-  // `empty`).
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PdfThumbnails
 }
 
 // A card stack's player: shows a `SlideDocument`'s cards, plays it in the
@@ -1416,6 +1392,15 @@ class RichTextEmbedGeometry(of T as RichTextEditor) {
   source as T or Null
 }
 
+// A PDF page's dimensions at 100% zoom, in PDF points.
+class PdfPageSize {
+  // The page's width at 100% zoom, in PDF points.
+  width as Num
+
+  // The page's height at 100% zoom, in PDF points.
+  height as Num
+}
+
 // A document that opened.
 class PdfDocumentInfo(of T as PdfPages) {
   // How many pages it has.
@@ -1429,7 +1414,7 @@ class PdfDocumentInfo(of T as PdfPages) {
 }
 
 // Why a document did not open: it wanted a password nobody gave, or it could
-// not be read (`message` says what pdf.js found wrong).
+// not be read (`message` says what the engine found wrong).
 class PdfLoadError(of T as PdfPages) {
   // "password": no password was given; "invalid": the file is not a PDF it
   // can read.

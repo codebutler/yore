@@ -24,11 +24,12 @@ import {
 } from "../sdk/system/files.ts";
 import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
 import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
-import { SITE_ROOT } from "../sdk/system/web/config.ts";
+import { SITE_ROOT, PUBLIC_ROOT } from "../sdk/system/web/config.ts";
 import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
-import { formerAppPathRewrites } from "../sdk/system/files/internal/entries.ts";
+import { formerAppPathRewrites } from "../sdk/system/apps/internal/native-file-entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -38,34 +39,30 @@ import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts"
 // DESKTOP_ALIASES_BACKFILL_VERSION below instead.
 const DESKTOP_SEED_VERSION = 24;
 const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
-// One-time additive migration: Home and Neighbors used to be hard-coded
-// builtin desktop icons (DOM-only, positions in localStorage); they're now
-// standard seeded aliases like every other desktop icon (see DESKTOP_ITEMS
-// below). Bumping DESKTOP_SEED_VERSION would wipe an established user's
-// entire Desktop just to add two icons, so instead this backfills the two
-// new aliases in place — once — for any profile that doesn't have them yet.
-// A user who deletes one afterward keeps it deleted (the version guard
-// only fires the backfill once, same shape as TYPE_MIGRATION_VERSION).
-const DESKTOP_ALIASES_BACKFILL_VERSION = 1;
+// Add new default aliases to established desktops without resetting their
+// layout. Each version names only its new aliases, so an earlier default
+// that the user deleted stays deleted.
+const DESKTOP_ALIASES_BACKFILL_VERSION = 2;
 const DESKTOP_ALIASES_BACKFILL_KEY = "yore.desktop-aliases-backfill-version";
-// Names covered by the backfill above — kept in sync with the "Home" and
-// "Neighbors" entries in DESKTOP_ITEMS.
-const DESKTOP_ALIASES_BACKFILL_NAMES = ["Home", "Neighbors"];
+const DESKTOP_ALIASES_BACKFILL_NAMES = [
+  { name: "Home", version: 1 },
+  { name: "Neighbors", version: 1 },
+  { name: "Wrench", version: 2 },
+];
 const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "yore.shared-seed-version";
-const SITE_SEED_VERSION = 3;
+const SITE_SEED_VERSION = 7;
 const SITE_SEED_VERSION_KEY = "yore.site-seed-version";
 const STARTUP_SEED_VERSION = 5;
 const STARTUP_SEED_VERSION_KEY = "yore.startup-seed-version";
+const BUZZ_STARTUP_MIGRATION_KEY = "yore.buzz-startup-migration-version";
 const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "yore.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = "yore.music-seed-version";
-const MOVIES_SEED_VERSION = 1;
-const MOVIES_SEED_VERSION_KEY = "yore.movies-seed-version";
-const DOCUMENTS_SEED_VERSION = 2;
+const DOCUMENTS_SEED_VERSION = 3;
 const DOCUMENTS_SEED_VERSION_KEY = "yore.documents-seed-version";
 const GAMES_SEED_VERSION = 1;
 const GAMES_SEED_VERSION_KEY = "yore.games-seed-version";
@@ -73,7 +70,7 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Neighbors, then Amp, Buzz, Butler, codebutler.com, GitHub.
+// order: Home, Neighbors, Amp, Wrench, Butler, codebutler.com, GitHub.
 // These are ALL standard VFS aliases (and one shortcut) under
 // /Home/Desktop — fully ordinary desktop entries: visible when Filer
 // browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
@@ -114,9 +111,9 @@ const DESKTOP_ITEMS = [
   },
   {
     kind: "alias",
-    name: "Buzz",
-    target: "/Apps/Internet/Buzz.app",
-    icon: "px-buzz",
+    name: "Wrench",
+    target: "/Apps/Studio/Wrench.app",
+    icon: "px-wrench",
     ordinal: 3,
   },
   {
@@ -147,7 +144,7 @@ const DESKTOP_ITEMS = [
 const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
   { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
-  { name: "Calc", target: "/Apps/Accessories/Calc.app", icon: "px-calculator", ordinal: 300 },
+  { name: "Calc", target: "/Apps/Accessories/Calc.wap", icon: "px-calculator", ordinal: 300 },
   { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
 ];
 
@@ -157,6 +154,7 @@ const QUICKLAUNCH_PINS = [
 // a normal user-driven launch (so it can self-quit when there are no
 // stickies to display, instead of sitting idle in the process list).
 const STARTUP_ITEMS = [
+  { name: "Buzz", target: "buzz:", icon: "px-buzz" },
   { name: "Stickies", target: "stickies:startup", icon: "px-sticker" },
   { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
 ];
@@ -186,10 +184,7 @@ async function seedDesktop() {
     const path = "/Home/Desktop/" + item.name;
     const meta = {
       ordinal: item.ordinal,
-      icon:
-        item.target === "/Home" || item.target === "/Neighbors"
-          ? appFolderIcon(item.icon)
-          : { base: item.icon },
+      icon: { base: item.icon },
     };
     if (item.kind === "shortcut") {
       await write(path, { type: "shortcut", target: item.target, ...meta });
@@ -205,6 +200,19 @@ async function seedDesktop() {
 }
 
 async function seedQuickLaunch() {
+  // Wap apps replaced native .app and earlier .wrap files. Repair old pin
+  // targets in place so the user's order and other launcher choices survive.
+  const pins = await list("/Home/Library/Launcher");
+  for (const pin of pins) {
+    if (pin.type !== "alias" || !pin.path) continue;
+    const replacement = QUICKLAUNCH_PINS.find(
+      (item) =>
+        item.target.endsWith(".wap") &&
+        (pin.target === item.target.replace(/\.wap$/, ".app") ||
+          pin.target === item.target.replace(/\.wap$/, ".wrap")),
+    );
+    if (replacement) await patch(pin.path, { target: replacement.target });
+  }
   const stored = parseInt(readLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
   await wipeFolder("/Home/Library/Launcher");
@@ -234,6 +242,22 @@ async function seedStartup() {
   } catch {
     /* private mode */
   }
+}
+
+// Move the shipped Buzz shortcut without resetting either user-owned folder.
+// Run once so deleting the startup item (or adding a desktop alias) sticks.
+async function migrateBuzzStartup() {
+  if (readLocalStorage(BUZZ_STARTUP_MIGRATION_KEY) === "1") return;
+  const startupPath = "/Home/Library/Startup/Buzz";
+  if (!(await stat(startupPath))) {
+    await write(startupPath, { type: "shortcut", target: "buzz:", icon: { base: "px-buzz" } });
+  }
+  const desktopPath = "/Home/Desktop/Buzz";
+  const desktop = await stat(desktopPath);
+  if (desktop?.type === "alias" && desktop.target === "/Apps/Internet/Buzz.app") {
+    await remove(desktopPath);
+  }
+  writeLocalStorage(BUZZ_STARTUP_MIGRATION_KEY, "1");
 }
 
 // Drops a welcome sticky in /Home/Library/Stickies on first boot so
@@ -306,12 +330,8 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
   return null;
 }
 
-// One-time additive backfill for an established profile: create Home and
-// Neighbors as standard seeded aliases if they don't already exist,
-// without touching anything else on the user's desktop (unlike a
-// DESKTOP_SEED_VERSION bump, which wipes the whole folder). Safe to run
-// every boot — after the version is stamped it's a no-op forever, so a
-// user who later deletes one of these icons keeps it deleted.
+// Add only aliases introduced since this profile's backfill version. A
+// previously removed default is never recreated by a later version.
 //
 // Position migration: a VFS desktop icon persists its dragged position as
 // plain x/y fields on its own record (patched via vfsPatch — see
@@ -322,11 +342,13 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
 async function backfillDesktopAliases() {
   const stored = parseInt(readLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
   if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
-  for (const item of DESKTOP_ITEMS) {
-    if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
+  for (const backfill of DESKTOP_ALIASES_BACKFILL_NAMES) {
+    if (backfill.version <= stored) continue;
+    const item = DESKTOP_ITEMS.find((candidate) => candidate.name === backfill.name);
+    if (!item) continue;
     const path = "/Home/Desktop/" + item.name;
     if (await stat(path).catch(() => null)) continue;
-    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: appFolderIcon(item.icon) };
+    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: { base: item.icon } };
     const legacyPos = legacyBuiltinPosition(item.name);
     if (legacyPos) Object.assign(meta, legacyPos);
     try {
@@ -342,6 +364,8 @@ async function backfillDesktopAliases() {
   }
 }
 
+// Add this shortcut once to established desktops without resetting their
+// layout. A later user deletion stays deleted.
 // Reconcile seeded entries on every boot: if a seed item still exists
 // at its seed path, patch icon/target to match the current seed (so an
 // icon swap in DESKTOP_ITEMS propagates without a version bump and
@@ -357,9 +381,9 @@ async function reconcileDesktop() {
     if (entry.type !== expectedType) continue;
     const patches: Record<string, unknown> = {};
     if (item.target === "/Home" || item.target === "/Neighbors") {
-      // Upgrade only the old default; keep a user's custom folder icon.
-      if (entry.icon?.base === item.icon && !entry.icon.inside) {
-        patches.icon = appFolderIcon(item.icon);
+      // Restore only the folder-wrapped default; keep a user's custom icon.
+      if (entry.icon?.base === "px-folder" && entry.icon.inside === item.icon) {
+        patches.icon = { base: item.icon };
       }
     } else if (entry.icon?.base !== item.icon || entry.icon.inside) {
       patches.icon = { base: item.icon };
@@ -496,11 +520,24 @@ for (ch in padded) {
 
 var book = Store.get("guestbook") || ""
 var entry = Req.post("entry")
-if (entry != null && entry != "") {
-  book = book + "- " + entry + "\\n"
+if (Req.signed && entry != null && entry != "" && !book.contains(Req.signature)) {
+  book = book + "- **" + Req.markdown(Req.screenName) + "**: " + Req.markdown(entry) + "  \\n"
+  book = book + "  Signed by \`" + Req.signer + "\` at \`" + Req.signedAt + "\` · \`" + Req.signature + "\`\\n"
   Store.set("guestbook", book)
+  if (Req.proof != "") Store.set("proof-" + Req.signature, Req.proof)
 }
 var signatures = book == "" ? "_No signatures yet — be the first!_" : book
+// Keep the saved proof intact, but show it only when a visitor hovers the badge.
+for (line in book.split("\\n")) {
+  if (!line.startsWith("  Signed by \`")) continue
+  var proof = line.split("\`")
+  if (proof.count != 7 || proof[2] != " at " || proof[4] != " · ") continue
+  var badge = "  <span class=\\"guestbook-proof\\" tabindex=\\"0\\" aria-label=\\"Signature recorded; proof unavailable\\" data-key=\\"" + proof[1] + "\\" data-signature=\\"" + proof[5] + "\\" data-signed-at=\\"" + proof[3] + "\\">✍</span>"
+  if (Store.get("proof-" + proof[5]) != null) {
+    badge = "  <a class=\\"guestbook-proof\\" aria-label=\\"View signature\\" data-key=\\"" + proof[1] + "\\" data-signature=\\"" + proof[5] + "\\" data-signed-at=\\"" + proof[3] + "\\" href=\\"/.yore/proof/" + proof[5] + "\\" target=\\"_blank\\">✍</a>"
+  }
+  signatures = signatures.replace(line, badge)
+}
 ?>
 
 <style>
@@ -508,17 +545,46 @@ var signatures = book == "" ? "_No signatures yet — be the first!_" : book
 .hit-counter .label { font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--c-fg) / 0.75); }
 .hit-counter .screen { display: inline-flex; gap: 3px; padding: 5px; background: #000; border: 3px ridge #6f6f6f; box-shadow: inset 0 0 8px #000; }
 .hit-counter .d { min-width: 18px; padding: 2px 5px; font-size: 30px; line-height: 1; font-weight: 700; text-align: center; color: #39ff14; background: #051405; border: 1px solid #0c2a0c; text-shadow: 0 0 7px #39ff14, 0 0 3px #39ff14; }
+.guestbook { margin: 8px 0 24px; border: 3px ridge rgb(var(--c-accent) / 0.65); background: var(--bg-window); color: rgb(var(--c-fg)); box-shadow: 5px 5px 0 rgb(var(--c-accent) / 0.25); font-family: 'Courier New', monospace; }
+.guestbook-head { padding: 8px 12px; background: rgb(var(--c-accent) / 0.16); color: rgb(var(--c-accent)); border-bottom: 3px double rgb(var(--c-accent) / 0.55); }
+.guestbook-head h2 { margin: 0; color: inherit; font-family: 'Courier New', monospace; font-size: 22px; letter-spacing: 0; }
+.guestbook-head small { display: block; margin-top: 2px; color: rgb(var(--c-fg) / 0.75); font-size: 11px; }
+.guestbook-body { padding: 14px 16px 18px; }
+.guestbook-body p { margin: 0 0 14px; font-size: 13px; line-height: 1.45; }
+.guestbook-form { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 0; }
+.guestbook-form label { display: block; flex: 1 1 250px; font-size: 12px; font-weight: bold; }
+.guestbook-form input { display: block; box-sizing: border-box; width: 100%; margin-top: 5px; padding: 8px; border: 2px inset rgb(var(--c-accent) / 0.5); border-radius: 0; background: var(--bg-input); color: rgb(var(--c-fg)); font: 14px 'Courier New', monospace; }
+.guestbook-form button { padding: 8px 14px; border: 2px outset rgb(var(--c-accent) / 0.55); border-radius: 0; background: var(--bg-button); color: rgb(var(--c-accent)); font: bold 13px 'Courier New', monospace; cursor: pointer; }
+.guestbook-form button:active { border-style: inset; }
+.guestbook-form input:focus-visible, .guestbook-form button:focus-visible { outline: 2px dotted rgb(var(--c-accent)); outline-offset: 2px; }
+.guestbook-entries { padding: 7px 15px; border: 2px inset rgb(var(--c-accent) / 0.5); border-bottom: 0; background: rgb(var(--c-accent) / 0.12); color: rgb(var(--c-accent)); font: bold 14px 'Courier New', monospace; }
+.guestbook-entries + ul, .guestbook-entries + p { margin: 0 0 20px; padding: 12px 15px 14px 36px; border: 2px inset rgb(var(--c-accent) / 0.5); border-top: 1px dashed rgb(var(--c-accent) / 0.5); background: var(--bg-input); color: rgb(var(--c-fg)); font: 13px 'Courier New', monospace; overflow-wrap: anywhere; }
+.guestbook-entries + p { padding-left: 15px; }
+.guestbook-entries + ul li { margin: 0 0 5px; }
+.guestbook-proof { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border: 1px solid rgb(var(--c-accent) / 0.55); color: rgb(var(--c-accent)); background: var(--bg-window); font-size: 15px; line-height: 1; text-decoration: none; cursor: pointer; }
+.guestbook-proof:not(a) { cursor: help; opacity: 0.65; }
+.guestbook-proof:focus-visible { outline: 2px dotted rgb(var(--c-accent)); outline-offset: 2px; }
+.guestbook-proof:is(:hover, :focus-visible)::after { content: "Public key: " attr(data-key) "\\A Signature: " attr(data-signature) "\\A Signed at: " attr(data-signed-at); position: absolute; z-index: 1; top: 100%; left: 0; width: 320px; max-width: 70vw; padding: 8px; border: 2px solid rgb(var(--c-accent)); background: var(--bg-window); color: rgb(var(--c-fg)); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; text-decoration: none; box-shadow: 3px 3px 0 rgb(var(--c-accent) / 0.25); }
 </style>
 <div class="hit-counter"><span class="label">You are visitor</span><span class="screen"><?= digits ?></span></div>
 
-## Guestbook
+<section class="guestbook" aria-labelledby="guestbook-title">
+  <div class="guestbook-head">
+    <h2 id="guestbook-title">✎ Guestbook</h2>
+    <small>YOU WERE HERE · LEAVE YOUR MARK</small>
+  </div>
+  <div class="guestbook-body">
+    <p>Leave a note — your signed message is saved here. Hover over its signature to see the key.</p>
+    <form method="post" class="guestbook-form">
+      <label for="guestbook-entry">Your message
+        <input id="guestbook-entry" name="entry" placeholder="Greetings from the web…" autocomplete="off" maxlength="140" required>
+      </label>
+      <button type="submit">✎ Sign book</button>
+    </form>
+  </div>
+</section>
 
-Leave a note — it's saved right here on this machine, and everyone who visits sees it.
-
-<form method="post" class="guestbook-form">
-  <input name="entry" placeholder="Sign the guestbook…" autocomplete="off" maxlength="140" required>
-  <button type="submit">Sign</button>
-</form>
+<div class="guestbook-entries">Messages from the visitors</div>
 
 <?= signatures ?>
 
@@ -528,6 +594,46 @@ Leave a note — it's saved right here on this machine, and everyone who visits 
 machine — reading and writing a sandboxed store. Served by Surf's built-in
 web server.*
 `;
+  // Upgrade the starter guestbook in both the editable and published copy
+  // without replacing any other page edits or the entries in its Store.
+  const newScript = body
+    .slice(body.indexOf("if (Req.signed"), body.indexOf("var signatures"))
+    .trimEnd();
+  const newDisplay = body.slice(body.indexOf("var signatures"), body.indexOf("?>")).trimEnd();
+  for (const path of [indexPath, PUBLIC_ROOT + "/index.md"]) {
+    const existing = await stat(path).catch(() => null);
+    if (
+      !existing ||
+      typeof existing.body !== "string" ||
+      !existing.body.includes('var book = Store.get("guestbook") || ""') ||
+      !existing.body.includes(
+        'var signatures = book == "" ? "_No signatures yet — be the first!_" : book',
+      )
+    )
+      continue;
+    const upgraded = existing.body
+      .replace(/if \((?:Req\.signed && )?entry != null && entry != ""[\s\S]*?\n\}/, newScript)
+      .replace(
+        'var signatures = book == "" ? "_No signatures yet — be the first!_" : book',
+        newDisplay,
+      )
+      .replace(
+        "Leave a note — it's saved right here on this machine, and everyone who visits sees it.",
+        "Leave a note — your signed message is saved here. Hover over its signature to see the key.",
+      )
+      .replace(
+        /Leave a note — your screen name and signature are saved here for everyone to verify\.(?: Hover over “Signed” to see the key\.)*(?=<\/p>)/,
+        "Leave a note — your signed message is saved here. Hover over its signature to see the key.",
+      )
+      .replace(/\.guestbook-proof[^\n]*\n/g, "")
+      .replace(
+        ".guestbook-entries + ul li { margin: 0 0 5px; }",
+        body
+          .slice(body.indexOf(".guestbook-entries + ul li {"), body.indexOf("</style>"))
+          .trimEnd(),
+      );
+    if (upgraded !== existing.body) await patch(path, { body: upgraded });
+  }
   try {
     if (!(await stat(indexPath).catch(() => null))) {
       await write(indexPath, {
@@ -554,8 +660,8 @@ web server.*
   }
 }
 
-// Seed the curated music + movies libraries into userFS so /Home/Music
-// and /Home/Movies are plain user folders. Idempotent and non-wiping:
+// Seed the curated music library into userFS so /Home/Music is a plain user
+// folder. Idempotent and non-wiping:
 // each manifest entry is written only if no record exists at its target
 // path. User-dropped files alongside the seed are preserved on subsequent
 // boots; user-deleted seed entries get re-added if the seed version is
@@ -642,28 +748,8 @@ async function seedMusic(assets: SeedAssets) {
   });
 }
 
-async function seedMovies(assets: SeedAssets) {
-  await seedFromManifest({
-    assets,
-    url: "movies/manifest.json",
-    folder: "/Home/Movies",
-    versionKey: MOVIES_SEED_VERSION_KEY,
-    version: MOVIES_SEED_VERSION,
-    makeRecord: (row: { title: string; file?: unknown; credit?: unknown; format?: unknown }) => ({
-      path: "/Home/Movies/" + row.title,
-      record: {
-        type: "movie",
-        file: row.file,
-        title: row.title,
-        credit: row.credit ?? null,
-        format: row.format || "asciimation",
-      },
-    }),
-  });
-}
-
 // Seed starter documents into /Home/Documents from documents/manifest.json
-// — same data-driven path as the Music and Movies libraries. File-backed:
+// — same data-driven path as the Music library. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
 async function seedDocuments(assets: SeedAssets) {
   await seedFromManifest({
@@ -893,14 +979,22 @@ async function migrateRenamedAppAliases() {
 export async function seedSystemDefaults(assets: SeedAssets) {
   await migrateTypes();
   await migrateRenamedAppAliases();
+  try {
+    await seedWrenchLibraries(assets);
+  } catch (err) {
+    console.warn("[system-defaults] Wrench libraries seed failed:", err);
+  }
+  const oldExamples = await stat("/Home/Desktop/Wrench Examples");
+  if (oldExamples?.type === "alias" && oldExamples.target === "/Home/Documents/Wrench/Examples")
+    await remove("/Home/Desktop/Wrench Examples");
   await seedDesktop();
   await seedQuickLaunch();
   await seedStickies();
   await seedStartup();
+  await migrateBuzzStartup();
   await seedShared();
   await seedSite();
   await seedMusic(assets);
-  await seedMovies(assets);
   await seedDocuments(assets);
   await seedGames(assets);
   await backfillDesktopAliases();

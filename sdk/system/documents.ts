@@ -39,7 +39,6 @@ import {
 } from "./files.ts";
 import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
-import { WindowHandle, type WindowTitleRect } from "../platform/renderer/dom/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
@@ -78,13 +77,19 @@ import {
 
 export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 
+// Typed document policy for editors; applications need not reach into windows/internal.
+export {
+  setWindowHistory as setDocumentHistory,
+  setWindowRevert as setDocumentRevert,
+} from "./windows/internal/window-policy-state.ts";
+
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
 // own window type is a superset of this — document-window.ts only ever
 // touches the fields below, so a single loose interface (rather than a
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
-type WindowIdentity = DocWin | WindowHandle;
+type WindowIdentity = DocWin;
 
 function documentVfs(documentCfg: DocumentCfg): AppVfs {
   return documentCfg.vfs ?? boundFileSystem();
@@ -122,8 +127,8 @@ export async function currentPath(
   win: WindowIdentity,
   vfs: Pick<AppVfs, "pathFor"> = boundFileSystem(),
 ): Promise<string | null> {
-  // A WindowHandle is a frame; the semantic Window's key is the window system's.
-  return policyCurrentPath(win instanceof WindowHandle ? win : windowSystem(win), vfs);
+  // The semantic Window's key is the window system's.
+  return policyCurrentPath(windowSystem(win), vfs);
 }
 
 // Opens the document-window menu anchored to the clicked title region.
@@ -135,7 +140,7 @@ export async function currentPath(
 export async function openDocumentMenu(
   win: DocWin,
   documentCfg: DocumentCfg,
-  anchor: WindowTitleRect,
+  anchor: { readonly left: number; readonly bottom: number },
   shouldOpen: () => boolean = () => true,
 ) {
   const menu = await documentMenu(win, documentCfg);
@@ -162,9 +167,13 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
   const recents = (await presentRecents(documentCfg)).filter((p) => p !== path);
   const separator = () => new Menu().separator();
   const items: Menu[] = [
-    documentCfg.newDocument
-      ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
-      : new Menu("New").onClick(() => doNew(documentCfg)),
+    ...(documentCfg.canCreate === false
+      ? []
+      : [
+          documentCfg.newDocument
+            ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
+            : new Menu("New").onClick(() => doNew(documentCfg)),
+        ]),
     new Menu("Open…").onClick(() => doOpen(documentCfg)),
     // Filled as it opens, so an empty Recents is still a (disabled) submenu.
     liveMenu("Recents", () =>
@@ -330,6 +339,9 @@ export function installDocumentWindow(
     },
     get draftBody() {
       return current().draftBody;
+    },
+    get canCreate() {
+      return current().canCreate;
     },
     open: (path) => current().open(path),
     get beforeClose() {
@@ -538,11 +550,14 @@ async function doNew(documentCfg: DocumentCfg) {
 }
 
 async function doOpen(documentCfg: DocumentCfg) {
-  let start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  try {
-    await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
-  } catch {
-    start = "/Home";
+  let start = "/Home";
+  if (documentCfg.canCreate !== false) {
+    start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+    try {
+      await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
+    } catch {
+      start = "/Home";
+    }
   }
   const picked = await pickPath({
     title: `Open ${documentCfg.appLabel}`,

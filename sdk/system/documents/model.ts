@@ -35,6 +35,8 @@ export interface DocumentCfg {
   folderIcon?: string;
   draftBody?: unknown | (() => unknown);
   open: (path: string) => unknown;
+  /** Readers can open existing files without offering a blank document. */
+  canCreate?: boolean;
   beforeClose?: (win: DocWin) => void | Promise<void>;
   newDocument?: (win: DocWin) => unknown;
   exporter?: ExporterCfg;

@@ -1,5 +1,5 @@
 // Wrench's printouts — widgets only. Each builder returns a fresh subtree for
-// a `PrintHost` to print (it never shows on screen); what goes on the pages is
+// its window's `printContent` (it never shows on screen); what goes on the pages is
 // decided in print-model.ts and by the caller.
 //
 //   printJob       Print…: the chosen sections, each after the first on a new
@@ -14,20 +14,24 @@
 
 import {
   Box,
-  WindowFramePreview,
   foregroundColor as fg,
   signal,
   windowColor as bgWindow,
   type Widget,
   Text,
 } from "../../gui/toolkit.ts";
+import { makeWindowFramePreview } from "../../gui/internal/widgets/window-frame-preview.ts";
 import { colorOf } from "./controls/appearance.ts";
-import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
+import {
+  controlShape,
+  type AnyControlInstance,
+  type ControlRegistry,
+} from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
-import { modesOf, realizedModes } from "./layout.ts";
+import { anchoredRect, effectiveAnchors, modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
 
 function heading(text: string): Text {
@@ -40,7 +44,7 @@ function formImage(types: ControlRegistry, doc: FormDoc): Widget {
   const form = surfaceImage(types, doc)
     .background(colorOf(doc.form.backColor) ?? bgWindow())
     .foreground(fg());
-  const frame = new WindowFramePreview(form)
+  const frame = makeWindowFramePreview(form)
     .bindLook(signal(formFrameLook(doc.form)))
     .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
   return new Box().flexRow().items("start").child(frame);
@@ -96,6 +100,40 @@ export function surfaceImageParts(
     (parent ? (slotBox ?? layers.get(parent) ?? boxes.get(parent)!) : form).child(
       boxes.get(control.id)!,
     );
+  }
+  // A placed UserControl can be larger than its designed surface (for
+  // example at the form's mobile size). Its Fill children follow the actual
+  // surface just as they do in a running embedded UserControl.
+  const followSize =
+    (parent: string | null, was: { width: number; height: number }) =>
+    (width: number, height: number) => {
+      if (width <= 0 || height <= 0 || (width === was.width && height === was.height)) return;
+      for (const control of doc.controls) {
+        if ((parents.get(control.id) ?? null) !== parent) continue;
+        const host = boxes.get(control.id);
+        if (!host) continue;
+        const rect = anchoredRect(
+          control,
+          effectiveAnchors(control.props),
+          was,
+          { width, height },
+          controlShape(control.type).minSize,
+        );
+        placedHost(host, rect, modesOf(control.props));
+      }
+    };
+  const rootResize = followSize(null, doc.form);
+  form.onResize(({ id, width, height }) => {
+    if (id === form.id) rootResize(width, height);
+  });
+  for (const control of doc.controls) {
+    if (!doc.controls.some((child) => parents.get(child.id) === control.id)) continue;
+    if (flowOfControl(control)) continue;
+    const box = boxes.get(control.id)!;
+    const resize = followSize(control.id, control);
+    box.onResize(({ id, width, height }) => {
+      if (id === box.id) resize(width, height);
+    });
   }
   return { box: form, instances };
 }

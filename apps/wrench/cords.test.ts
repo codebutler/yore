@@ -14,7 +14,7 @@ import {
   segmentsFor,
 } from "./cords.ts";
 
-const SAMPLES = new URL("./samples/", import.meta.url);
+const SAMPLES = new URL("../../test-fixtures/wrench/", import.meta.url);
 const form = (file: string) => parseProject(readFileSync(new URL(file, SAMPLES), "utf8")).forms[0]!;
 
 describe("cordsFor", () => {

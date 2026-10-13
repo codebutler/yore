@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { VectorCanvas } from "./vector-canvas.ts";
-import { isSafeVectorCanvasImageSource } from "../../../platform/renderer/dom/vector-canvas-surface.ts";
+import { VectorCanvas, vectorText } from "./vector-canvas.ts";
+import { Color } from "../../../std/color.ts";
+import { run } from "../../styled-text.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 
 test("VectorCanvas stores closed semantic scene values", () => {
   const canvas = new VectorCanvas({
@@ -76,38 +78,135 @@ test("VectorCanvas routes semantic events and measure commands", () => {
     modifiers: sample.modifiers,
     hit: sample.hit,
   };
-  const edit = { key: "title", text: "Updated", reason: "enter" as const };
   renderer.emit({ type: "vector-canvas-pointer", id: canvas.id, sample });
   renderer.emit({ type: "vector-canvas-double-click", id: canvas.id, click });
-  renderer.emit({ type: "vector-canvas-text-edit", id: canvas.id, edit });
   expect(seen).toEqual([
     ["pointer", sample],
     ["double-click", click],
-    ["text", edit],
   ]);
 });
 
-test("VectorCanvas exports through renderer-owned capabilities", async () => {
+test("the text field is a TextArea over the shape, ended by Enter, Escape or a blur", () => {
   const renderer = new RecordingRenderer();
-  const canvas = new VectorCanvas();
-  canvas.mount(renderer, "canvas");
-  renderer.commandResults.push(
-    { type: "vector-canvas-svg", source: "<svg/>" },
-    { type: "vector-canvas-png", dataUrl: Promise.resolve("data:image/png;base64,AA==") },
+  const edits: unknown[] = [];
+  const editor = { key: "t", value: "Hi", x: 20, y: 30, width: 60, height: 12, fontSize: 10 };
+  const scene = {
+    width: 200,
+    height: 100,
+    viewBox: { x: 0, y: 0, width: 100, height: 50 },
+    content: [],
+    overlay: [],
+  };
+  const canvas = new VectorCanvas({ ...scene, textEditor: editor }).onTextEdit((edit) =>
+    edits.push(edit),
   );
+  canvas.mount(renderer, "canvas");
+  // The renderer draws the scene without the field.
+  expect(canvas.snapshot().state.content.vectorCanvas).not.toHaveProperty("textEditor");
+  const [field] = canvas.snapshot().children;
+  expect(field.kind).toBe("text-area");
+  expect(field.state.control.value).toBe("Hi");
+  // Scene units are scaled to the box: the viewBox is half the scene's size.
+  expect(field.state.layout).toMatchObject({ position: "absolute" });
+  // Its face is the bundled one the shape's CSS list names (no list: the UI's).
+  expect(field.state.paint.typography?.family).toBe("ui");
+  canvas.scene({ ...scene, textEditor: { ...editor, fontFamily: "'Share Tech Mono', monospace" } });
+  expect(canvas.snapshot().children[0].state.paint.typography?.family).toBe("technical");
+  canvas.scene({ ...scene, textEditor: editor });
+  const key = (name: string, shift = false, id = field.id) =>
+    renderer.emit({
+      type: "key",
+      id,
+      kind: "down",
+      key: name,
+      code: name,
+      modifiers: { shift, ctrl: false, meta: false, alt: false },
+      repeat: false,
+      composing: false,
+    });
+  expect(key("Enter", true)).not.toEqual({ type: "consume" });
+  renderer.emit({ type: "input", id: field.id, value: "Hello" });
+  expect(key("Enter")).toEqual({ type: "consume" });
+  expect(edits).toEqual([{ key: "t", text: "Hello", reason: "enter" }]);
+  expect(canvas.snapshot().children).toHaveLength(0);
 
-  expect(canvas.exportSvg()).toBe("<svg/>");
+  // A blur before the field ever had focus (the press that opened it) is
+  // not an edit; one after it is.
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "u" } });
+  const second = canvas.snapshot().children[0];
+  renderer.emit({ type: "focus", id: second.id, focused: false });
+  expect(edits).toHaveLength(1);
+  renderer.emit({ type: "focus", id: second.id, focused: true });
+  renderer.emit({ type: "focus", id: second.id, focused: false });
+  expect(edits.at(-1)).toEqual({ key: "u", text: "Hi", reason: "blur" });
+
+  // Escape cancels; closing the field from the scene reports nothing.
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "v" } });
+  key("Escape", false, canvas.snapshot().children[0].id);
+  canvas.scene({ ...scene, textEditor: { ...editor, key: "w" } });
+  canvas.scene(scene);
+  expect(edits.map((edit) => (edit as { reason: string }).reason)).toEqual([
+    "enter",
+    "blur",
+    "escape",
+  ]);
+});
+
+test("VectorCanvas rasterizes through the renderer and exports SVG itself", async () => {
+  const { renderer, environment } = recordingEnvironment();
+  const canvas = new VectorCanvas({
+    width: 10,
+    height: 10,
+    overlay: [{ kind: "rectangle", x: 0, y: 0, width: 1, height: 1 }],
+    content: [
+      {
+        kind: "rectangle",
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+        paint: { type: "solid", color: Color.accent },
+      },
+    ],
+  });
+  canvas.mount(renderer, "canvas", environment);
+  renderer.commandResults.push({
+    type: "vector-canvas-png",
+    dataUrl: Promise.resolve("data:image/png;base64,AA=="),
+  });
   expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toBe(
     "data:image/png;base64,AA==",
   );
   expect(renderer.commands.map((command) => command.action)).toEqual([
-    { type: "export-svg" },
-    { type: "export-png", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
+    { type: "rasterize", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
   ]);
+  // The SVG is the shared encoder's, not a renderer command; the overlay is
+  // never written.
+  const svg = canvas.exportSvg();
+  expect(svg).toContain('<rect x="1" y="2" width="3" height="4" fill="rgb(');
+  expect(svg.match(/<rect /g)?.length).toBe(1);
+  expect(renderer.commands).toHaveLength(1);
 });
 
-test("VectorCanvas accepts only embedded image resources", () => {
-  expect(isSafeVectorCanvasImageSource("https://evil.invalid/image.png")).toBe(false);
-  expect(isSafeVectorCanvasImageSource("data:text/html;base64,PHNjcmlwdD4=")).toBe(false);
-  expect(isSafeVectorCanvasImageSource("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+test("vectorText lowers runs; the scene refuses styling it cannot draw", () => {
+  const words = vectorText(["Big ", run("news").bold().underline()]);
+  expect(words.value).toBe("Big news");
+  expect(words.styled?.ranges).toEqual([
+    { start: 4, end: 8, format: { weight: "bold", underline: true } },
+  ]);
+  expect(vectorText("plain")).toEqual({ value: "plain" });
+  expect(() => vectorText(run("go").link("https://example.invalid"))).toThrow("links");
+  const text = { kind: "text" as const, x: 0, y: 0, fontFamily: "serif", fontSize: 10 };
+  expect(
+    () => new VectorCanvas({ width: 1, height: 1, overlay: [], content: [{ ...text, ...words }] }),
+  ).not.toThrow();
+  expect(
+    () =>
+      new VectorCanvas({
+        width: 1,
+        height: 1,
+        overlay: [],
+        content: [{ ...text, value: "Other", styled: words.styled }],
+      }),
+  ).toThrow("must style its value");
 });

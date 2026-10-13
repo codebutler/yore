@@ -1,14 +1,20 @@
 import { Style } from "../style.ts";
 import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
-import { signal } from "../../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
-import { Text } from "./text.ts";
-import { VirtualList } from "./virtual-list.ts";
-import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
+import { ListView } from "./list-view.ts";
+import {
+  accentColor,
+  foregroundColor,
+  inputColor,
+  transparentColor,
+  warningColor,
+} from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Icon } from "./icon.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
@@ -77,13 +83,13 @@ export class Console extends Box {
   #nextId = 0;
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
-  readonly #promptLabel = new Text(">").style("inline");
+  readonly #promptIcon = new Icon("chevron-right").w(14).h(14);
   readonly #subscribers: Array<(event: ConsoleSubmission) => void> = [];
   readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
   readonly #options: ConsoleOptions;
-  #virtual: VirtualList | null = null;
+  #virtual: ListView<string> | null = null;
   #history: string[] = [];
   #recordHistory = true;
   #copyMenu: MenuHandle | null = null;
@@ -137,28 +143,33 @@ export class Console extends Box {
     if (prompt && promptOptions) {
       prompt
         .language(promptOptions.language ?? null)
-        // The command line's own face and height (CodeEditor.commandLine).
+        // Use command-line editing and let the Console row supply its face.
         .commandLine()
+        .transparentBackground()
+        .thinScrollbarScope()
         .placeholder(promptOptions.placeholder ?? "Enter a command…")
         .grow()
         .minW(0)
         .onSubmit((line) => this.#submit(line))
         .onHistoryStep((direction) => this.#recall(direction))
-        .onChange((text) => this.#setPromptText(text, false));
+        .onChange((text) => this.#setPromptText(text, false))
+        .noBorder()
+        .focusStyle(new Style().outline(transparentColor(), 0));
     }
     if (this.#prompt) {
-      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).foreground(accentColor());
+      this.#promptIcon.foreground(accentColor()).mT(4);
       this.child(
         new Box()
           .flexRow()
           .items("start")
-          .gap(6)
-          .padT(4)
-          .padX(10)
-          .padB(6)
-          .borderTop(foregroundColor(0.12), 1, "dashed")
-          .background(foregroundColor(0.03))
-          .children([this.#promptLabel, this.#prompt]),
+          .gap(3)
+          .padT(2)
+          .padL(6)
+          .padR(0)
+          .padB(3)
+          .borderTop(foregroundColor(0.18), 1)
+          .background(transparentColor())
+          .children([this.#promptIcon, this.#prompt]),
       );
     }
     this.afterMount(() => this.#schedule());
@@ -267,10 +278,10 @@ export class Console extends Box {
     return this;
   }
 
-  /** Marks the prompt as continuing an unfinished entry (it shows … instead of >). */
+  /** Marks the prompt as continuing an unfinished entry. */
   continuation(value: boolean): this {
-    this.#promptLabel
-      .text(value ? "…" : ">")
+    this.#promptIcon
+      .name(value ? "more-horizontal" : "chevron-right")
       .foreground(value ? foregroundColor(0.45) : accentColor());
     return this;
   }
@@ -382,7 +393,7 @@ export class Console extends Box {
     this.#source.set(keys);
   }
 
-  #observeScroll(output: Box | VirtualList): void {
+  #observeScroll(output: Box | ListView<string>): void {
     // Per scroller. The padded output box must not overwrite the virtual list.
     let viewportHeight = 0;
     let contentHeight = 0;
@@ -458,15 +469,15 @@ export class Console extends Box {
       }
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const stale = this.#output.childNodes.slice();
-        const virtual: VirtualList = new VirtualList({
-          estimateSize: ROW_ESTIMATE,
-          measureRows: true,
-        })
-          .bindKeys(this.#source)
-          .onRowNeeded(({ key }) => {
+        const virtual = new ListView<string>()
+          .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
+          .onRowNeeded(({ key, row }) => {
+            // A transcript line is the row: no row padding, wash or pointer.
+            row.plain().items("stretch");
             const entry = this.#byId.get(key);
-            if (entry) virtual.setRow(key, this.#line(entry));
-          });
+            if (entry) row.child(this.#line(entry).grow().minW(0));
+          })
+          .bindRows(computed(() => this.#source.get().map((id) => ({ id, label: "" }))));
         this.#virtual = virtual
           .grow()
           .minH(0)

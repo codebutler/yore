@@ -225,6 +225,16 @@ describe("an imported project (a Wrench library, F12)", () => {
     ).toEqual(expect.arrayContaining(["all", "add"]));
   });
 
+  test("scratch completion offers only classes already in the running program", () => {
+    const scratch: LanguageProvider = {
+      units: () => [...provider.units(), { id: "immediate", source: "Car", scratch: true }],
+    };
+    const s = createWrenLanguageService({ library: () => library, provider: scratch });
+    const symbols = completionSymbolsAt(s.completionScope("immediate"), 1);
+    expect(symbols.find((symbol) => symbol.name === "Contacts")?.additionalEdits).toBeUndefined();
+    expect(symbols.some((symbol) => symbol.name === "Card")).toBe(false);
+  });
+
   test("it is not the program's: no problems of its own, and no rename", () => {
     const s = svc();
     expect([...s.problems().keys()]).toEqual(["main"]);

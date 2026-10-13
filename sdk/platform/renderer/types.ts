@@ -1,4 +1,10 @@
-import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
+import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
+import type { EditorChrome } from "./editor-chrome-contract.ts";
+import type {
+  PrepareRichEditingHost,
+  RichEditingHost,
+  RichEditingTrace,
+} from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
@@ -45,16 +51,7 @@ import type {
 } from "./slider-control-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
-import type {
-  PdfDocumentInfo,
-  PdfFindResults,
-  PdfLoadError,
-  PdfPagesAction,
-  PdfPagesState,
-  PdfPasswordRequest,
-  PdfThumbnailsState,
-  PdfZoom,
-} from "./pdf-viewer-contract.ts";
+import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
 import {
@@ -69,21 +66,11 @@ import type {
   TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
-import type {
-  SheetAction,
-  SheetCellCommit,
-  SheetClear,
-  SheetFill,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetResize,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
 import type {
   SlideObjectViewState,
   SlidePaintLayerState,
@@ -101,8 +88,7 @@ import type {
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
   VectorCanvasPointerSample,
-  VectorCanvasState,
-  VectorCanvasTextEdit,
+  VectorCanvasScene,
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
@@ -129,22 +115,11 @@ import type {
 } from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
-  DoomBootPolicy,
-  DoomWad,
-  EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
-  GeckoPromptReply,
-  GeckoPromptRequest,
-  GeckoContextMenuActions,
-  GeckoContextMenuFlags,
-  GeckoContextMenuInfo,
-  GeckoContextMenuRequest,
-  GeckoSocket,
-  GeckoSurfaceController,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -165,6 +140,7 @@ export type {
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
+  TerminalSurfaceReady,
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
@@ -226,23 +202,6 @@ export type {
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
-export type {
   SlideObjectViewState,
   SlidePaintLayerState,
   SlidePaintLayerChange,
@@ -276,6 +235,7 @@ export type {
   VectorCanvasPointerSample,
   VectorCanvasPaint,
   VectorCanvasPathPoint,
+  VectorCanvasScene,
   VectorCanvasState,
   VectorCanvasStroke,
   VectorCanvasTextEdit,
@@ -363,14 +323,12 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "glyph"
   | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
   | "badge"
   | "fieldset"
-  | "form"
   | "button"
   | "text-field"
   | "text-area"
@@ -391,7 +349,6 @@ export type WidgetKind =
   | "table-cell"
   | "menu"
   | "dialog"
-  | "sheet"
   | "slide-object"
   | "slide-paint-layer"
   | "slide"
@@ -405,8 +362,7 @@ export type WidgetKind =
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
-  | "pdf-pages"
-  | "pdf-thumbnails"
+  | "pdf-page"
   | "wasm4-console"
   | "vector-canvas";
 
@@ -874,6 +830,7 @@ export interface PaintRefinementState {
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
+  readonly borderTop?: BorderState;
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
@@ -961,6 +918,9 @@ export type PaintRecipe =
   | "tabs-connected"
   | "tab-connected"
   | "tab-panel"
+  | "tabs-connected-bottom"
+  | "tab-connected-bottom"
+  | "tab-panel-bottom"
   | "taskbar-start"
   | "status-bar"
   | "throbber"
@@ -969,21 +929,9 @@ export type PaintRecipe =
   | "paper-window"
   | "ruled-note"
   | "empty-state"
-  | "card-table-scene"
-  | "card-table-felt"
-  | "card-pile"
-  | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
-  | "desktop-icon"
-  | "playing-card"
-  | "playing-card-back"
-  | "card-status"
-  | "lcd-device-shell"
-  | "lcd-bezel"
-  | "lcd-glow"
-  | "lcd-button"
-  | "lcd-brand";
+  | "desktop-icon";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -1020,7 +968,7 @@ export interface PaintState {
    *  current accent — whatever mode the desktop is in (a designer's
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
-  readonly texture?: "felt" | "checkerboard";
+  readonly texture?: "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;
@@ -1070,27 +1018,40 @@ export interface PaintState {
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
  *  line share a baseline and the line is as tall as its tallest range. */
 export interface TextRangeFormat {
+  /** The range's weight: "normal", "bold", or a number (400 normal, 700 bold). */
   readonly weight?: "normal" | "bold" | number;
+  /** The range is italic. */
   readonly italic?: boolean;
   /** Explicit slant takes precedence over the legacy italic flag. */
   readonly fontStyle?: "normal" | "italic" | "oblique";
+  /** The range is underlined. */
   readonly underline?: boolean;
+  /** How the underline is drawn: "dotted" (solid when absent). */
   readonly underlineStyle?: "dotted";
+  /** The range is struck through. */
   readonly strike?: boolean;
+  /** The range's text colour. */
   readonly foreground?: ThemeColor;
+  /** The colour behind the range. */
   readonly background?: ThemeColor;
   /** Pad and round the background into a chip (inline code). */
   readonly chip?: boolean;
+  /** The range's size, as a multiple of the widget's font size. */
   readonly scale?: number;
+  /** The range's typeface role. */
   readonly family?: TypographyState["family"];
+  /** How opaque the range is, 0 to 1. */
   readonly opacity?: number;
+  /** The range is raised ("super") or lowered ("sub"). */
   readonly baseline?: "super" | "sub";
 }
 
 /** A link inside styled text: where it goes and how it looks while the
  *  pointer is over it. Ranges refer to it by index. */
 export interface TextLinkState {
+  /** The address the link opens. */
   readonly href: string;
+  /** How the link's ranges look while the pointer is over them. */
   readonly hover?: TextRangeFormat;
 }
 
@@ -1098,18 +1059,26 @@ export interface TextLinkState {
  *  `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
  *  the named pixel icon in its place, sized to the text. */
 export interface TextRangeState {
+  /** Where the range starts: a UTF-16 offset into the text. */
   readonly start: number;
+  /** Where the range ends (exclusive). */
   readonly end: number;
+  /** How the range differs from the widget's own typography. */
   readonly format: TextRangeFormat;
+  /** The link the range belongs to: an index into `links`. */
   readonly link?: number;
+  /** The pixel icon the range draws in place of its one U+FFFC. */
   readonly icon?: string;
 }
 
 /** A widget's text as plain text plus sorted, non-overlapping styled
  *  ranges. Text outside every range is drawn in the widget's own style. */
 export interface StyledTextState {
+  /** The plain text. */
   readonly text: string;
+  /** The styled ranges, sorted and non-overlapping. */
   readonly ranges: readonly TextRangeState[];
+  /** The links the ranges refer to. */
   readonly links: readonly TextLinkState[];
 }
 
@@ -1135,7 +1104,8 @@ export interface ContentState {
   readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
-  readonly externalHref?: string;
+  /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
+  readonly linkHref?: string;
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
@@ -1161,13 +1131,11 @@ export interface ContentState {
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
-  readonly pdfPages?: PdfPagesState;
-  readonly pdfThumbnails?: PdfThumbnailsState;
-  readonly sheet?: SheetState;
+  readonly pdfPage?: PdfPageState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
-  readonly vectorCanvas?: VectorCanvasState;
+  readonly vectorCanvas?: VectorCanvasScene;
 }
 
 export interface SurfaceState {
@@ -1289,6 +1257,7 @@ export interface ControlState {
 
 export interface SemanticsState {
   readonly role?:
+    | "tooltip"
     | "button"
     | "checkbox"
     | "dialog"
@@ -1349,6 +1318,10 @@ export interface SemanticsState {
   readonly accessKey?: string;
   /** A label's control: its access key moves the focus there. */
   readonly accessTarget?: WidgetId;
+  /** Related mounted widgets; each renderer resolves its own accessibility peers. */
+  readonly controls?: WidgetId;
+  readonly activeDescendant?: WidgetId;
+  readonly describedBy?: WidgetId;
 }
 
 export interface InteractionState {
@@ -1358,7 +1331,6 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
-  readonly submit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
@@ -1394,12 +1366,15 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorChrome?: boolean;
+  readonly codeEditorHoverPosition?: boolean;
   readonly codeEditorCodeAction?: boolean;
   readonly codeEditorSubmit?: boolean;
   readonly codeEditorHistory?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
+  readonly engineSurfaceOverlay?: boolean;
   readonly engineSurfaceStatus?: boolean;
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
@@ -1424,25 +1399,12 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4OpenFile?: boolean;
-  readonly flashOpenFile?: boolean;
+  readonly wasm4State?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
-  readonly pdfLoad?: boolean;
-  readonly pdfLoadError?: boolean;
-  readonly pdfPassword?: boolean;
-  readonly pdfPage?: boolean;
-  readonly pdfZoom?: boolean;
-  readonly pdfFind?: boolean;
+  readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly sheetSelectionChange?: boolean;
-  readonly sheetCellCommit?: boolean;
-  readonly sheetResize?: boolean;
-  readonly sheetImageAction?: boolean;
-  readonly sheetClear?: boolean;
-  readonly sheetFill?: boolean;
-  readonly sheetHistory?: boolean;
   readonly slideTextEdit?: boolean;
   readonly slidePaintLayerChange?: boolean;
   readonly slidePlayLink?: boolean;
@@ -1450,7 +1412,6 @@ export interface InteractionState {
   readonly slidePlayStop?: boolean;
   readonly vectorCanvasPointer?: boolean;
   readonly vectorCanvasDoubleClick?: boolean;
-  readonly vectorCanvasTextEdit?: boolean;
 }
 
 export interface WidgetState {
@@ -1556,8 +1517,12 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly left: number;
       readonly top: number;
+      /** Animate the scroll where the renderer can (otherwise it jumps). */
+      readonly smooth?: boolean;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  /** Read a scroller's offsets and extents (for the shared scroll policy). */
+  | { readonly type: "scroll-metrics"; readonly id: WidgetId }
   | {
       readonly type: "print";
       readonly id: WidgetId;
@@ -1643,19 +1608,9 @@ export type RenderCommand =
       readonly action: FlashConsoleAction;
     }
   | {
-      readonly type: "pdf-pages";
-      readonly id: WidgetId;
-      readonly action: PdfPagesAction;
-    }
-  | {
       readonly type: "canvas-surface";
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
-    }
-  | {
-      readonly type: "sheet";
-      readonly id: WidgetId;
-      readonly action: SheetAction;
     }
   | {
       readonly type: "slide";
@@ -1668,10 +1623,33 @@ export type RenderCommand =
       readonly action: VectorCanvasAction;
     };
 
+/** A widget's realized overflow and, when it scrolls, its offsets and
+ *  extents in pixels. */
+export interface ScrollMetrics {
+  /** The overflow it is realized with across: recipe defaults applied, and a
+   *  visible axis computed to auto when the other axis scrolls or clips. */
+  readonly overflowX: "visible" | "hidden" | "auto" | "scroll";
+  /** The same, down. */
+  readonly overflowY: "visible" | "hidden" | "auto" | "scroll";
+  /** How far it is scrolled across. */
+  readonly scrollLeft: number;
+  /** How far it is scrolled down. */
+  readonly scrollTop: number;
+  /** The width of what shows (inside borders and scrollbars). */
+  readonly clientWidth: number;
+  /** The height of what shows (inside borders and scrollbars). */
+  readonly clientHeight: number;
+  /** The width of everything it scrolls. */
+  readonly scrollWidth: number;
+  /** The height of everything it scrolls. */
+  readonly scrollHeight: number;
+}
+
 export type RenderResult =
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }
+  | { readonly type: "scroll-metrics"; readonly metrics: ScrollMetrics }
   | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | {
@@ -1698,7 +1676,6 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-svg"; readonly source: string }
   | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
   | { readonly type: "slide"; readonly result: SlideResult };
 
@@ -1764,7 +1741,6 @@ export type WidgetEvent =
       readonly value: string;
       readonly checked: boolean | null;
     }
-  | { readonly type: "submit"; readonly id: WidgetId }
   | {
       /** The kind of event. */
       readonly type: "key";
@@ -1904,6 +1880,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly selection: CodeEditorSelection;
     }
+  | {
+      readonly type: "code-editor-hover-position";
+      readonly id: WidgetId;
+      readonly offset: number | null;
+    }
+  | { readonly type: "code-editor-chrome"; readonly id: WidgetId; readonly chrome: EditorChrome }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
   | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
   /** An edit moved breakpoint lines (they follow the text): the new set. */
@@ -1970,6 +1952,11 @@ export type WidgetEvent =
       readonly message: WebViewMessage;
     }
   | {
+      readonly type: "engine-surface-overlay";
+      readonly id: WidgetId;
+      readonly message: string | null;
+    }
+  | {
       readonly type: "engine-surface-status";
       readonly id: WidgetId;
       readonly message: string;
@@ -1992,7 +1979,7 @@ export type WidgetEvent =
     }
   | {
       /** The engine could not start: another engine holds the emscripten
-       *  slot. `engine` and `holder` are display names ("DOOM"). */
+       *  slot. `engine` and `holder` are display names. */
       readonly type: "engine-surface-busy";
       readonly id: WidgetId;
       readonly engine: string;
@@ -2011,7 +1998,7 @@ export type WidgetEvent =
   | {
       readonly type: "terminal-ready";
       readonly id: WidgetId;
-      readonly size: TerminalSurfaceSize;
+      readonly state: TerminalSurfaceReady;
     }
   | {
       readonly type: "terminal-error";
@@ -2091,8 +2078,7 @@ export type WidgetEvent =
         readonly message: string;
       } | null;
     }
-  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
-  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
   | {
       readonly type: "flash-status";
       readonly id: WidgetId;
@@ -2103,12 +2089,11 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly state: FlashConsoleState;
     }
-  | { readonly type: "pdf-load"; readonly id: WidgetId; readonly document: PdfDocumentInfo }
-  | { readonly type: "pdf-load-error"; readonly id: WidgetId; readonly error: PdfLoadError }
-  | { readonly type: "pdf-password"; readonly id: WidgetId; readonly request: PdfPasswordRequest }
-  | { readonly type: "pdf-page"; readonly id: WidgetId; readonly page: number }
-  | { readonly type: "pdf-zoom"; readonly id: WidgetId; readonly zoom: PdfZoom }
-  | { readonly type: "pdf-find"; readonly id: WidgetId; readonly results: PdfFindResults }
+  | {
+      readonly type: "pdf-page-highlight";
+      readonly id: WidgetId;
+      readonly placement: PdfHighlightPlacement;
+    }
   | {
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;
@@ -2120,41 +2105,6 @@ export type WidgetEvent =
        *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
-    }
-  | {
-      readonly type: "sheet-selection-change";
-      readonly id: WidgetId;
-      readonly change: SheetSelectionChange;
-    }
-  | {
-      readonly type: "sheet-cell-commit";
-      readonly id: WidgetId;
-      readonly commit: SheetCellCommit;
-    }
-  | {
-      readonly type: "sheet-resize";
-      readonly id: WidgetId;
-      readonly resize: SheetResize;
-    }
-  | {
-      readonly type: "sheet-image-action";
-      readonly id: WidgetId;
-      readonly action: SheetImageAction;
-    }
-  | {
-      readonly type: "sheet-clear";
-      readonly id: WidgetId;
-      readonly clear: SheetClear;
-    }
-  | {
-      readonly type: "sheet-fill";
-      readonly id: WidgetId;
-      readonly fill: SheetFill;
-    }
-  | {
-      readonly type: "sheet-history";
-      readonly id: WidgetId;
-      readonly action: SheetHistoryAction;
     }
   | {
       readonly type: "slide-text-edit";
@@ -2190,11 +2140,6 @@ export type WidgetEvent =
       readonly type: "vector-canvas-double-click";
       readonly id: WidgetId;
       readonly click: VectorCanvasDoubleClick;
-    }
-  | {
-      readonly type: "vector-canvas-text-edit";
-      readonly id: WidgetId;
-      readonly edit: VectorCanvasTextEdit;
     }
   | {
       readonly type: "scroll";
@@ -2383,6 +2328,19 @@ export interface RendererInputConfig {
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
   readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
+   *  control out of view. `"shared"` runs the toolkit's scroll policy
+   *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`
+   *  and issues `scroll-to` / `scroll-into-view`. `"native-peer"` lets the
+   *  platform do it: a browser's own wheel scrolling keeps trackpad momentum,
+   *  gesture latching and smooth animation, its keyboard scrolling follows
+   *  the last pressed node, and `focus()` reveals unless `preventScroll` —
+   *  with the same line, page and edge steps the shared policy uses. */
+  readonly scrollExecutor: {
+    readonly wheel: "shared" | "native-peer";
+    readonly key: "shared" | "native-peer";
+    readonly reveal: "shared" | "native-peer";
+  };
 }
 
 export interface FocusObservation {
@@ -2437,9 +2395,25 @@ export interface HeldKeyOperationReceipt {
   readonly operation: number;
 }
 
+/** Hover over a renderer-owned subcontrol (for example an editor's format bar).
+ * The renderer reports geometry; shared UI owns all tooltip behavior. */
+export interface TooltipHoverObservation {
+  readonly id: WidgetId;
+  readonly hint: {
+    readonly text: string;
+    readonly bounds: Rect;
+    readonly pointerType: "mouse" | "pen" | "touch" | "unknown";
+  } | null;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
+  tooltip(observation: TooltipHoverObservation): void;
   /** Attach one projection to the mounted shared rich-text owner. */
-  attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
+  attachRichEditing?(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Prepare visual navigation in that same mounted owner before ordered dispatch. */
@@ -2465,6 +2439,15 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** A wheel turn its target's handlers left alone (renderers whose
+   *  `scrollExecutor.wheel` is shared). The host reports the deltas and, for
+   *  line units, its own line step; the shared policy picks the scrollers and
+   *  scrolls them. True when anything moved. */
+  wheel(sample: WheelScrollReport): boolean;
+  /** The deepest widget a primary pointer press landed on. Keyboard scrolling
+   *  starts there when the press came after the last focus change, as a
+   *  browser scrolls from the node last pressed. */
+  observePointerPress(id: WidgetId): void;
   /** @internal Pure snapshot of the mounted coordinator's live ownership. */
   heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
@@ -2472,6 +2455,16 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
     id: WidgetId,
     route: "pointer" | "keyboard" | "programmatic" | "native-observation",
   ): number;
+}
+
+export interface WheelScrollReport {
+  readonly id: WidgetId;
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly unit: "pixel" | "line" | "page";
+  /** Pixels per line on this host; required for line units. */
+  readonly lineStep?: number;
+  readonly modifiers: EventModifiers;
 }
 
 export type WidgetEventSink = (event: WidgetEvent) => WidgetEventResponse;
@@ -2502,8 +2495,6 @@ export interface WidgetRenderer<TTarget, TTree>
   requestButtonActivation?(tree: TTree, id: WidgetId, operation: number): void;
   projectButtonPressed?(tree: TTree, id: WidgetId, pressed: boolean): void;
   requestFocus?(tree: TTree, request: HostFocusRequest): HostFocusRequestResult;
-  /** Temporary non-Button stops retained until those controls migrate. */
-  legacyTabStops?(tree: TTree): readonly WidgetId[];
   /** Mechanical realization facts only; `displayed` means participation in
    * the presented tree, including legacy collapsed/hidden frame state. It
    * excludes viewport intersection, clipping, occlusion, pointer-events,

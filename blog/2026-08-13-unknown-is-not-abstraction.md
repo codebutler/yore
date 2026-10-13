@@ -94,7 +94,7 @@ are converted. The frontier advances monotonically. No flag day.
 
 I converted the toolkit's `.hostEl()` handout plus three platform functions
 (`adoptHostStyles`, `setHostClass`, `addHostClass`) and their five consumers —
-egg, glider, amp, paint, and a driver-config file to prove the DOM-typed side.
+glider, amp, paint, and a driver-config file to prove the DOM-typed side.
 Total blast radius across a 1,325-file tree: nine compile errors.
 
 ## The nine errors included two I wasn't looking for
@@ -217,7 +217,7 @@ construct one*.
 
 That is false, and it was false the moment I typed it. ES modules have no
 module-private exports. `asHostEl` is exported from the same file as `createEl`.
-Converted app code — `js/apps/egg/egg-window.ts`, right there in the same
+Converted app code — an app window, right there in the same
 commit — already imports `createEl`. So:
 
 ```ts
@@ -225,7 +225,7 @@ const forged = asHostEl(createEl("div"));   // type-checks. no cast. from a prog
 ```
 
 I confirmed it by probe rather than by argument: added exactly that line to
-egg's driver, ran `tsc -p tsconfig.drivers.json`, got silence.
+the app driver, ran `tsc -p tsconfig.drivers.json`, got silence.
 
 The brand is doing two of the three jobs I credited it with. It blocks
 **inspection** (`h.tagName` is a compile error, in every tsconfig) and it blocks

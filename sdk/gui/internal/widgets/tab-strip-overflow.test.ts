@@ -8,7 +8,7 @@ import { sourceRows } from "../menu-tree.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
-import { Tabs } from "./tabs.ts";
+import { Segmented } from "./segmented.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import type { Widget } from "./widget.ts";
 
@@ -140,7 +140,10 @@ test("selecting past the edge reflows at once, so the tab can take focus", () =>
 
 test("a plain Tabs strip overflows the same way", async () => {
   const current = signal("t0");
-  const tabs = new Tabs(names.map((value) => ({ value, label: value })))
+  const tabs = new Segmented(
+    names.map((value) => ({ value, label: value })),
+    { variant: "strip" },
+  )
     .bindValue(current)
     .onChange((value) => current.set(value));
   const renderer = new RowRenderer();

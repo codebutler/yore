@@ -13,6 +13,7 @@
 // Version 2 also compiles Markdown on the host; clients do not wrap or parse it.
 //
 // Action names have to fit Trystero's 12-byte limit.
+import type { PostSignature } from "./post-signature.ts";
 
 export const ROOM = "yore-netweb";
 export const APP_ID = "yore-netweb";
@@ -63,6 +64,7 @@ export type WebReqBody =
       path: string;
       body?: Record<string, string>;
       query?: Record<string, string>;
+      auth?: PostSignature;
     };
 export type WebReqPayload = WebReqBody & { v: number; reqId: string };
 

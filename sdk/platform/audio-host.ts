@@ -1,16 +1,21 @@
 import type { AudioAnalysisReader } from "./audio-analysis.ts";
-import type { SystemToneOptions } from "./audio.ts";
 
 /** Plain audio operations implemented by an output host; no Web Audio graph emulation. */
 export interface PcmOutput {
   play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
   close(): void;
 }
+/** A complete finite mono clip, scheduled on the host's audio clock. */
+export interface PcmClip {
+  readonly sampleRate: number;
+  readonly data: Float32Array<ArrayBuffer>;
+  readonly at: number;
+}
 export interface AudioHost {
   readonly analysis?: AudioAnalysisReader;
   ensure(): void;
   setGain(value: number): void;
-  tone(options: SystemToneOptions): void;
+  playPcm(clip: PcmClip): void;
   createPlayer(): PcmOutput;
   readonly state: "running" | "closed" | null;
   readonly time: number;

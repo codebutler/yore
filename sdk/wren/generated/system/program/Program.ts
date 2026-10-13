@@ -27,12 +27,17 @@ export const Program = defineValue("Program", {
       "Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.",
       { docs: '```wren\nimport "system/program" for Program\nif (false) Program.end()\n```' },
     ),
+    openFile: method(
+      { path: t.string },
+      t.void,
+      "Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.",
+    ),
     resource: method(
       { name: t.string },
       t.bytes,
-      "A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.",
+      "A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.",
       {
-        docs: 'A game keeps its music or pictures in the folder its project is saved\nin and reads them here, wherever the project is copied or shipped: in\nWrench that is the project\'s folder, and an app that ships with the\ndesktop reads its own folder. `name` is relative (`"music/theme.mid"`);\nit cannot leave the folder. A file that is not there aborts with\n`NOT_FOUND`; a program with no project folder (a script, a made app from\nthe Droplets folder) aborts with `NO_RESOURCES`.\n\n```wren\nimport "system/program" for Program\nif (false) {\n  var song = Program.resource("music/theme.mid")\n  System.print(song.bytes.count)\n}\n```',
+        docs: 'A Wrench project can carry a resource inside its own file; a file beside\nthe project is used when that name is not embedded. An app that ships with\nthe desktop can also read a file in its own folder. `name` is relative (`"music/theme.mid"`);\nit cannot leave the folder. A file that is not there aborts with\n`NOT_FOUND`; a program with no project folder (a script, a made app from\nthe Droplets folder) aborts with `NO_RESOURCES`.\n\n```wren\nimport "system/program" for Program\nif (false) {\n  var song = Program.resource("music/theme.mid")\n  System.print(song.bytes.count)\n}\n```',
       },
     ),
     checkResourceName: method(
@@ -72,7 +77,7 @@ export const Program = defineValue("Program", {
       t.string,
       "Installs a disc package if it is not installed yet, mounts it, and returns where.",
       {
-        docs: 'The first time, the user is shown Setup (and may cancel: the call then\naborts with `CANCELLED`); after that it is instant and works offline.\nDeclare the packages a made app needs in Project Properties ▸ App so\nAdd/Remove Programs lists them under it.\n\n```wren\nimport "system/program" for Program\nimport "system/files" for Files\nif (false) {\n  var root = Program.disc("sample")\n  System.print(Files.list(root).count)\n}\n```',
+        docs: 'The first time, the user is shown Setup (and may cancel: the call then\naborts with `CANCELLED`); after that it is instant and works offline.\nDeclare the packages a made app needs in Project Properties ▸ App so\nPackages lists them under it.\n\n```wren\nimport "system/program" for Program\nimport "system/files" for Files\nif (false) {\n  var root = Program.disc("sample")\n  System.print(Files.list(root).count)\n}\n```',
       },
     ),
   },

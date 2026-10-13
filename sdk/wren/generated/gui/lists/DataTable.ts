@@ -142,7 +142,7 @@ export const DataTable = defineClass("DataTable", {
     ),
     RowBuilt: event(
       { e: t.value(DataTableRowBuiltEvent) },
-      "A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.",
+      "A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

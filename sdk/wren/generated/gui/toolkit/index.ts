@@ -3,8 +3,7 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
-import { FieldGroup } from "./FieldGroup.ts";
-import { Fieldset } from "./Fieldset.ts";
+import { Frame } from "./Frame.ts";
 import { Radio } from "./Radio.ts";
 import { Widget } from "./Widget.ts";
 import { Surface } from "./Surface.ts";
@@ -14,12 +13,9 @@ import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
-import { PrintHost } from "./PrintHost.ts";
 import { FormRow } from "./FormRow.ts";
-import { GroupBox } from "./GroupBox.ts";
 import { Link } from "./Link.ts";
 import { ListDetail } from "./ListDetail.ts";
-import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
 import { SearchField } from "./SearchField.ts";
 import { Spacer } from "./Spacer.ts";
@@ -44,6 +40,7 @@ import { ScreenBounds } from "./ScreenBounds.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { Rect } from "./Rect.ts";
 import { EventModifiers } from "./EventModifiers.ts";
+import { SelectEntry } from "./SelectEntry.ts";
 import { WordSample } from "./WordSample.ts";
 import { OutsidePressSample } from "./OutsidePressSample.ts";
 import { DragStartSample } from "./DragStartSample.ts";
@@ -68,7 +65,6 @@ import { ListboxRowSample } from "./ListboxRowSample.ts";
 import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
 import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { TextSelection } from "./TextSelection.ts";
-import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -100,8 +96,7 @@ import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
 import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
 export {
   Toolkit,
-  FieldGroup,
-  Fieldset,
+  Frame,
   Radio,
   Widget,
   Surface,
@@ -111,12 +106,9 @@ export {
   Checkbox,
   CheckControl,
   TextControl,
-  PrintHost,
   FormRow,
-  GroupBox,
   Link,
   ListDetail,
-  Panel,
   Style,
   SearchField,
   Spacer,
@@ -141,6 +133,7 @@ export {
   ThemeColor,
   Rect,
   EventModifiers,
+  SelectEntry,
   WordSample,
   OutsidePressSample,
   DragStartSample,
@@ -165,7 +158,6 @@ export {
   ListboxDismissRequest,
   QuickOpenPick,
   TextSelection,
-  FieldGroupSubmitEvent,
   WidgetLinkEvent,
   WidgetPointerEvent,
   WidgetFocusEvent,
@@ -197,14 +189,13 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Fieldset, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, PrintHost, FormRow, GroupBox, Link, ListDetail, Panel, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, QuickOpen, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
-    FieldGroup,
-    Fieldset,
+    Frame,
     Radio,
     Widget,
     Surface,
@@ -214,12 +205,9 @@ export const MODULE = {
     Checkbox,
     CheckControl,
     TextControl,
-    PrintHost,
     FormRow,
-    GroupBox,
     Link,
     ListDetail,
-    Panel,
     Style,
     SearchField,
     Spacer,
@@ -244,6 +232,7 @@ export const MODULE = {
     ThemeColor,
     Rect,
     EventModifiers,
+    SelectEntry,
     WordSample,
     OutsidePressSample,
     DragStartSample,
@@ -268,7 +257,6 @@ export const MODULE = {
     ListboxDismissRequest,
     QuickOpenPick,
     TextSelection,
-    FieldGroupSubmitEvent,
     WidgetLinkEvent,
     WidgetPointerEvent,
     WidgetFocusEvent,

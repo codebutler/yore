@@ -1,4 +1,5 @@
 import type { SkiaEditorSurface } from "./skia-editor.ts";
+import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
@@ -25,6 +26,7 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
+  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -38,41 +40,12 @@ import type {
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import type { SkiaImages } from "./skia-images.ts";
+import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 
-import type { ThemePalette } from "../theme-palette.ts";
+import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
-
-export function resolveThemeColor(
-  value: ThemeColor,
-  palette: ThemePalette,
-  inherited: RgbColor,
-  scheme: "light" | "dark" = "light",
-): RgbColor {
-  if ("rgb" in value) return value;
-  if ("light" in value)
-    return resolveThemeColor(
-      scheme === "dark" ? value.dark : value.light,
-      palette,
-      inherited,
-      scheme,
-    );
-  if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
-      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
-    const weight = Math.max(0, Math.min(1, value.ratio));
-    const alpha = a.opacity * weight + b.opacity * (1 - weight);
-    const component = (i: number) =>
-      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
-    return { rgb: [component(0), component(1), component(2)], opacity: alpha };
-  }
-  if (value.token === "inherit") return inherited;
-  const base = palette[value.token];
-  return {
-    rgb: base.rgb,
-    opacity: base.opacity * ("opacity" in value ? value.opacity : 1),
-  };
-}
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
@@ -80,12 +53,21 @@ export class SkiaPainter {
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
+  #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
+  /** The boxes drawn over a PDF page: Find's highlights and the selection. */
+  pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  /** A VectorCanvas text the shaper refused; the renderer routes it to its
+   *  degradation sink. */
+  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
+    console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  richText: (id: WidgetId) => SkiaRichText | null = () => null;
+  richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
@@ -100,8 +82,12 @@ export class SkiaPainter {
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
     readonly canvasImage?: (id: WidgetId) => Image | null,
+    readonly readIcon: (source: string, signal: AbortSignal) => Promise<Uint8Array> = () =>
+      Promise.reject(new Error("Skia target has no asset service")),
+    readonly invalidateIcons: () => void = () => {},
+    readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit);
+    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost);
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -139,6 +125,8 @@ export class SkiaPainter {
   }
 
   dispose(): void {
+    this.#vectorPainter?.dispose();
+    this.#vectorPainter = null;
     this.#icons.dispose();
     this.#progressTile?.delete();
     this.#progressTile = null;
@@ -249,6 +237,50 @@ export class SkiaPainter {
       palette.foreground,
       this.colorScheme(),
     );
+  }
+
+  /** A theme colour as it paints now, over the window's foreground. */
+  /** VectorCanvas scenes (sdk/gui VectorCanvas): drawn, measured and
+   *  rasterized by one painter that keeps their decoded images. */
+  get vector(): SkiaVectorCanvasPainter {
+    return (this.#vectorPainter ??= new SkiaVectorCanvasPainter(this.kit, this.text, (value) =>
+      this.themeColor(value),
+    ));
+  }
+
+  themeColor(value: ThemeColor): Float32Array {
+    return this.#color(value, this.#themePalette().foreground);
+  }
+
+  /** Find's highlights and the text selection over a PDF page, in the
+   *  accent (as the DOM's text layer marks them: 0.35, 0.65 current, 0.3). */
+  #pdfOverlay(canvas: Canvas, id: WidgetId, content: Rect, foreground: RgbColor): void {
+    const boxes = this.pdfOverlay(id);
+    if (!boxes.length) return;
+    const paint = new this.kit.Paint();
+    paint.setAntiAlias(true);
+    canvas.save();
+    try {
+      canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, true);
+      for (const { box, kind } of boxes) {
+        const opacity = kind === "current" ? 0.65 : kind === "highlight" ? 0.35 : 0.3;
+        paint.setColor(this.#color({ token: "accent", opacity }, foreground));
+        const left = content.left + box.left,
+          top = content.top + box.top;
+        const rect = this.kit.LTRBRect(left, top, left + box.width, top + box.height);
+        // Text set at an angle (a turned page, a rotated line) marks at it.
+        if (box.angle) {
+          canvas.save();
+          canvas.rotate((box.angle * 180) / Math.PI, left, top);
+        }
+        if (kind === "selection") canvas.drawRect(rect, paint);
+        else canvas.drawRRect(this.kit.RRectXY(rect, 2, 2), paint);
+        if (box.angle) canvas.restore();
+      }
+    } finally {
+      canvas.restore();
+      paint.delete();
+    }
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
@@ -744,7 +776,7 @@ export class SkiaPainter {
           }
           if (node.kind === "icon" && node.state.content.icon)
             this.#icons.draw(canvas, node.state.content.icon, content, foreground);
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
             for (const layer of glyphIconLayers(glyph, content)) {
@@ -788,11 +820,11 @@ export class SkiaPainter {
           }
           if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
             this.paintMirror?.(canvas, id, content);
-          const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
+          const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
-              : node.kind === "image" || rasterGlyph
+              : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
           if (raster && content.width > 0 && content.height > 0) {
@@ -841,7 +873,19 @@ export class SkiaPainter {
               filter?.delete();
             }
           }
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);
+          if (node.kind === "vector-canvas" && node.state.content.vectorCanvas)
+            // The scene sits at the box's top-left, at its own size, cut at
+            // the box's edge.
+            this.vector.paint(
+              canvas,
+              node.state.content.vectorCanvas,
+              content.left,
+              content.top,
+              content,
+              (error) => this.vectorTextFailed(id, error),
+            );
+          if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
               paint.setColor(this.#color({ token: "window" }, foreground));
@@ -1065,11 +1109,13 @@ export class SkiaPainter {
           if (editor) {
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
-              size: 14,
-              lineHeight: 1.4,
+              size: node.state.content.codeEditor?.transparentBackground ? 12 : 14,
+              lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
               align: style.typography?.align,
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.transparentBackground =
+              node.state.content.codeEditor?.transparentBackground === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
             editor.codeActions = node.state.content.codeEditor?.codeActions != null;
@@ -1086,6 +1132,15 @@ export class SkiaPainter {
               this.kit.Color(...foreground.rgb, foreground.opacity),
               this.#color({ token: "accent", opacity: 0.3 }, foreground),
               this.editorFocused(id),
+            );
+          }
+          const richText = this.richText(id);
+          if (richText) {
+            richText.sync(content);
+            richText.draw(
+              canvas,
+              this.kit.Color(...foreground.rgb, foreground.opacity),
+              this.richTextFocused(id),
             );
           }
           if (item.text !== null && !editor) {
@@ -1211,7 +1266,9 @@ export class SkiaPainter {
             paint.setColor(
               this.#color(
                 node.kind === "window-close"
-                  ? { token: "foreground", opacity: 1 }
+                  ? item.frameUnsaved
+                    ? FRAME_UNSAVED_CLOSE.mark
+                    : { token: "foreground", opacity: 1 }
                   : { token: "inherit" },
                 foreground,
               ),

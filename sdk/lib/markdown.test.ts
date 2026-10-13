@@ -1,6 +1,12 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { escapeHtml, mdToHtml, wrapMarkdownHtml, MARKDOWN_CSS } from "./markdown.ts";
+import {
+  escapeHtml,
+  markdownContainsHtml,
+  mdToHtml,
+  wrapMarkdownHtml,
+  MARKDOWN_CSS,
+} from "./markdown.ts";
 
 test("escapeHtml neutralizes markup characters", () => {
   expect(escapeHtml("<script>alert(\"x\" & 'y')</script>")).toBe(
@@ -78,4 +84,24 @@ test("MARKDOWN_CSS is container-rooted and composed into the iframe wrapper", ()
   const doc = wrapMarkdownHtml("<p>hi</p>");
   expect(doc).toContain('<body class="md-doc">');
   expect(doc).toContain(MARKDOWN_CSS);
+});
+
+test("HTML reader detection uses tokens, including nested and inline HTML", () => {
+  for (const md of [
+    '<table><tr><td><img src="shot.png"></td></tr></table>',
+    "> <div>quoted HTML</div>",
+    "- <div>nested HTML</div>",
+    "Text <em>with HTML</em>.",
+    '| media |\n|---|\n| <img src="shot.png"> |',
+  ])
+    expect(markdownContainsHtml(md)).toBe(true);
+  for (const md of [
+    "![Image](shot.png)",
+    "<https://example.com>",
+    "<!-- hidden -->",
+    '`<img src="shot.png">`',
+    "```html\n<table>\n```",
+    "\u0026lt;div\u0026gt;",
+  ])
+    expect(markdownContainsHtml(md)).toBe(false);
 });

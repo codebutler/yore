@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 
@@ -22,15 +22,10 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
     editingLayoutAsync: async () => unexpected(),
   };
   for (const [source, error] of [
-    ["<p>first</p><ul><li>second</li></ul>", "layout is not implemented for UL"],
-    ["<p>first</p><table><tr><td>cell</td></tr></table>", "layout is not implemented for TABLE"],
-    ["<p>first <u>underlined</u></p>", "layout is not implemented for U"],
-    ["<blockquote>Quoted</blockquote>", "layout is not implemented for BLOCKQUOTE"],
-    [
-      '<p style="text-decoration:underline">marked</p>',
-      "style is not implemented: text-decoration",
-    ],
-    ['<p style="margin-left:12px">indented</p>', "style is not implemented: margin-left"],
+    ['<table><tr><td colspan="2">cell</td></tr></table>', "attribute is not implemented: colspan"],
+    ["<p>first <code>code</code></p>", "layout is not implemented for CODE"],
+    ['<p style="padding-left:12px">indented</p>', "style is not implemented: padding-left"],
+    ['<ol type="a"><li>lettered</li></ol>', "attribute is not implemented: type"],
     ['<p class="custom">custom stylesheet</p>', "attribute is not implemented: class"],
   ]) {
     await expect(

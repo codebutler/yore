@@ -156,7 +156,7 @@ Machines note: `worker-host.ts` keeps its 2d context but moves under platform
 opaque handles end-to-end — the wave-1 `host.raw as HTMLElement` seams at
 `mountGuestScreen` die here.
 
-## 4. Media host (cam, flick video backend)
+## 4. Media host (cam and video playback)
 
 ```ts
 export interface MediaHost {
@@ -199,7 +199,7 @@ their host lands, which is cheap because behavior was already verified once.
    sweep; the already-reviewed wave-1 game diffs become the fleet's fixture.
 3. **EngineHost** (§3) — DOOM first (both build modes exercised), then
    fleet: scummvm/tic80/dosbox/tuxracer/classicube/wasm4 → machines backends.
-4. **Media host** (§4) — cam + flick.
+4. **Media host** (§4) — cam and video playback.
 5. **Wrappers** (§5) — terminal/viewer/atlas/snow as each is touched.
 
 Each fleet wave: Haiku implement in worktrees / Opus default-reject review

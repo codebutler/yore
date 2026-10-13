@@ -393,12 +393,12 @@ addContact(e as PressSample) {
 **`e.source`.** A sample declares `source as Source or Null` where `Source` is a type parameter bounded by `Widget` (§ 3.4). The stub Wrench writes names the control's class:
 
 ```wren
-fruitDragStart(e as DragStartSample(of ListBox)) { … }
+fruitDragStart(e as DragStartSample(of ListView)) { … }
 ```
 
 A handler wired to controls of several classes declares what it accepts (`PressSample(of Input or Radio)`, or plain `PressSample`), and `handler-mismatch` checks every wired control against it. The generator emits the parameter on every sample class; its rule is already there (`source` is typed as the nearest class shared by every class that fires the event).
 
-**Controls** stay as they are: typed getters of the form's run class, declared by the designer (`names as ListBox`). That is a declaration, shown in the form's generated declaration, not a convention.
+**Controls** stay as they are: typed getters of the form's run class, declared by the designer (`names as ListView`). That is a declaration, shown in the form's generated declaration, not a convention.
 
 ### 4.3 The walkthrough: a form handler
 
@@ -421,7 +421,7 @@ A handler wired to controls of several classes declares what it accepts (`PressS
 class Form1 is Form {
   _moved as Bool
 
-  pick(e as DragStartSample(of ListBox)) {
+  pick(e as DragStartSample(of ListView)) {
     var list = e.source
     if (list == null) return
     if (list.selectedOption == null) return e.preventDefault()
@@ -432,7 +432,7 @@ class Form1 is Form {
 ```
 
 1. The caret is after `list.`. `list` is a local assigned once; its type is the type of `e.source`.
-2. `e` is a parameter annotated `DragStartSample(of ListBox)`.
+2. `e` is a parameter annotated `DragStartSample(of ListView)`.
 3. `source` is declared `Source or Null` on `DragStartSample`; with `Source = ListBox` it is `ListBox or Null`.
 4. The guard `if (list == null) return` narrows `list` to `ListBox`.
 5. Completion lists ListBox's members with their documentation. `list.selectedOptoin` is `unknown-member`, with did-you-mean.

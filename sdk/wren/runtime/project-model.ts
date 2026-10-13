@@ -3,11 +3,11 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 9
+//   version: 11
 //   project:
 //     name: Tip Calculator
 //     description: ""
-//     startup: f_1
+//     defaultTarget: tip-calculator
 //   forms:
 //     - id: f_1
 //       form: { … }            (form-model's form record, block style)
@@ -29,6 +29,12 @@
 //       code: |
 //         class Rating is UserControl {
 //         }
+//   resources:               (left out when there are none)
+//     - name: Help.md
+//       text: |
+//         # Help
+//     - name: catalogue.json
+//       base64: eyJ...
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the
@@ -77,9 +83,10 @@ import {
   validateClassName,
 } from "./form-model.ts";
 
-/** The project format. A change to the stored shape changes this number; the
- *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 9 as const;
+/** The project format. A breaking change to the stored shape changes this
+ * number; the parser refuses every other one (it never branches on it).
+ * Optional text resources are a compatible spelling of resource bytes. */
+export const PROJECT_VERSION = 11 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -92,6 +99,10 @@ export interface ProjectInfo {
   /** Program.title; "" means the file's name. */
   readonly name: string;
   readonly description: string;
+  /** Search terms for installed apps made from this project. */
+  readonly keywords?: readonly string[];
+  /** The Run Target used by Start; empty when the project has none. */
+  readonly defaultTarget: string;
   /** A form id, or STARTUP_MAIN. */
   readonly startup: string;
   /** The made app's icon (F10): a bare icon name; "" = Wrench's own. */
@@ -121,12 +132,11 @@ export interface AppCreate {
  *  fields, stamped onto the made app's record by Make App so the desktop
  *  offers them without loading the runtime). Every field has a default,
  *  and a project with all of them writes no `app:` block. */
-/** What a made app is to the desktop (G5): an app in windows, or a visual
- *  that takes the whole desktop — a game over everything, a wallpaper behind
- *  the windows, a screensaver the idle timer starts. */
-export type AppKind = "app" | "game" | "wallpaper" | "saver";
+/** What a made app is to the desktop: an app in windows, a wallpaper behind
+ *  the windows, or a screensaver the idle timer starts. */
+export type AppKind = "app" | "terminal" | "wallpaper" | "saver";
 
-export const APP_KINDS: readonly AppKind[] = ["app", "game", "wallpaper", "saver"];
+export const APP_KINDS: readonly AppKind[] = ["app", "terminal", "wallpaper", "saver"];
 
 export interface AppSpec {
   /** Project Properties ▸ App ▸ Type. A visual kind shows its startup form
@@ -157,12 +167,8 @@ export interface AppSpec {
   /** A document app (G7): the form that shows one file per window, and the
    *  files it makes. null: not a document app. */
   readonly document: DocumentSpec | null;
-  /** Who gets the pointer while it plays on the desktop as a game: the
-   *  game's own forms ("own"), or the windows and icons beneath it
-   *  ("desktop": the game watches it with Screen.onPointer). */
-  readonly pointer: "own" | "desktop";
   /** The apps one project registers as when it ships with the desktop (a
-   *  game on the desktop and the same game in a window): each its own id,
+   *  wallpaper on the desktop and the same project in a window): each its own id,
    *  kind and Start-menu place, each started at its own form. Empty: the
    *  project is one app. The claims above (scheme, file types, New ▸ rows,
    *  packages, verbs, events) are its first `app` entry's. */
@@ -172,13 +178,15 @@ export interface AppSpec {
 /** One app a project registers as (`AppSpec.entries`). Which form started
  *  is how the program knows which one it is running as. */
 export interface AppEntry {
-  /** Its registry id (`snake`, `snake-app`): lowercase letters, digits, -. */
+  /** Its registry id (`serpent`, `serpent-app`): lowercase letters, digits, -. */
   readonly id: string;
   /** Its Start-menu and window label. */
   readonly label: string;
   readonly kind: AppKind;
   /** Where the desktop lists it (`game-beta`, `wallpaper`, …). */
   readonly category: string;
+  /** Whether this entry appears in the Start menu (default: yes). */
+  readonly startMenu?: boolean;
   /** The form it starts at (a form id). */
   readonly startup: string;
 }
@@ -275,7 +283,6 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   verbs: [],
   events: [],
   document: null,
-  pointer: "own",
   entries: [],
 };
 
@@ -372,7 +379,6 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.packages.length) out.packages = [...spec.packages];
   if (spec.launch !== "raise") out.launch = spec.launch;
   if (spec.closeToTray) out.closeToTray = true;
-  if (spec.pointer !== "own") out.pointer = spec.pointer;
   const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
   if (spec.verbs.length)
     out.verbs = spec.verbs.map((v) => ({
@@ -405,6 +411,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
       label: e.label,
       kind: e.kind,
       category: e.category,
+      ...(e.startMenu === false ? { startMenu: false } : {}),
       startup: e.startup,
     }));
   return Object.keys(out).length ? out : null;
@@ -415,6 +422,10 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
 export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   if (raw === undefined || raw === null) return DEFAULT_APP_SPEC;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be a mapping.`);
+  const booleanValue = (value: unknown, where: string): boolean => {
+    if (typeof value !== "boolean") throw new FormParseError(`${where} must be true or false.`);
+    return value;
+  };
   const strings = (key: string): string[] => {
     const v = raw[key];
     if (v === undefined) return [];
@@ -497,11 +508,10 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
-  const pointer = raw.pointer ?? "own";
-  if (pointer !== "own" && pointer !== "desktop")
-    throw new FormParseError(`${at}.pointer must be own or desktop.`);
   const kindOf = (v: unknown, where: string): AppKind => {
     const k = v ?? "app";
+    // Existing projects made with the retired desktop takeover open in a window.
+    if (k === "game") return "app";
     if (!APP_KINDS.includes(k as AppKind))
       throw new FormParseError(`${where} must be one of ${APP_KINDS.join(", ")}.`);
     return k as AppKind;
@@ -514,6 +524,9 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       label: str(r.label, `${where}.label`),
       kind: kindOf(r.kind, `${where}.kind`),
       category: str(r.category, `${where}.category`),
+      ...(r.startMenu === undefined
+        ? {}
+        : { startMenu: booleanValue(r.startMenu, `${where}.startMenu`) }),
       startup: str(r.startup, `${where}.startup`),
     }),
   );
@@ -529,7 +542,6 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     verbs,
     events,
     document,
-    pointer,
     entries,
   };
   const problem = appSpecProblem(spec);
@@ -549,11 +561,59 @@ export interface ModuleDoc {
   readonly code: string;
 }
 
+/** Bytes carried by the project itself. Text stays readable in YAML; base64
+ * keeps binary data safe. Both travel with a renamed, moved, or made project. */
+export type ProjectResource =
+  | { readonly name: string; readonly text: string; readonly base64?: never }
+  | { readonly name: string; readonly base64: string; readonly text?: never };
+
+function resourceName(name: string): boolean {
+  const parts = name.split("/");
+  return (
+    !!name && !name.includes("\\") && parts.every((part) => !!part && part !== "." && part !== "..")
+  );
+}
+
+/** Read embedded resource bytes for Program.resource and project Help. */
+export function projectResource(p: ProjectDoc, name: string): Uint8Array | null {
+  const resource = p.resources?.find((entry) => entry.name === name);
+  if (!resource) return null;
+  if (resource.text !== undefined) return new TextEncoder().encode(resource.text);
+  return Uint8Array.from(atob(resource.base64), (character) => character.charCodeAt(0));
+}
+
+export function parseProjectResources(raw: unknown): ProjectResource[] {
+  if (!Array.isArray(raw)) throw new FormParseError("resources must be an array.");
+  const resourceNames = new Set<string>();
+  return raw.map((entry: unknown, i) => {
+    const at = `resources[${i}]`;
+    if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
+    const name = str(entry.name, `${at}.name`);
+    if (!resourceName(name))
+      throw new FormParseError(`${at}.name is not a relative resource path.`);
+    if (resourceNames.has(name)) throw new FormParseError(`Two resources are named "${name}".`);
+    const hasText = entry.text !== undefined;
+    const hasBase64 = entry.base64 !== undefined;
+    if (hasText === hasBase64) throw new FormParseError(`${at} must have either text or base64.`);
+    if (hasText) {
+      const text = str(entry.text, `${at}.text`);
+      resourceNames.add(name);
+      return { name, text };
+    }
+    const base64 = str(entry.base64, `${at}.base64`);
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+      throw new FormParseError(`${at}.base64 is not valid base64.`);
+    resourceNames.add(name);
+    return { name, base64 };
+  });
+}
+
 export interface ProjectDoc {
   readonly version: typeof PROJECT_VERSION;
   readonly project: ProjectInfo;
   readonly forms: readonly ProjectForm[];
   readonly modules: readonly ModuleDoc[];
+  readonly resources?: readonly ProjectResource[];
   /** Its UserControls (F15): each a form whose surface a host form embeds
    *  as one control. Its `form` spec is the surface: its class name, its
    *  size and its own events; its controls and code are a form's. */
@@ -631,8 +691,58 @@ export function moduleCode(name: string): string {
 export function blankProject(formId = "f_1"): ProjectDoc {
   return {
     version: PROJECT_VERSION,
-    project: { name: "", description: "", startup: formId, icon: "", app: DEFAULT_APP_SPEC },
+    project: {
+      name: "",
+      description: "",
+      defaultTarget: "",
+      startup: formId,
+      icon: "",
+      app: DEFAULT_APP_SPEC,
+    },
     forms: [{ id: formId, doc: blankForm() }],
+    modules: [],
+    userControls: [],
+    records: [],
+  };
+}
+
+/** A one-form app starter with a visible window run target. */
+export function formAppProject(): ProjectDoc {
+  const base = blankProject();
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      defaultTarget: "form-app",
+      app: {
+        ...base.project.app,
+        entries: [
+          {
+            id: "form-app",
+            label: "Form App",
+            kind: "app",
+            category: "app",
+            startup: base.project.startup,
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** A project with no forms, modules or run targets. */
+export function emptyProject(): ProjectDoc {
+  return {
+    version: PROJECT_VERSION,
+    project: {
+      name: "",
+      description: "",
+      defaultTarget: "",
+      startup: STARTUP_MAIN,
+      icon: "",
+      app: DEFAULT_APP_SPEC,
+    },
+    forms: [],
     modules: [],
     userControls: [],
     records: [],
@@ -647,9 +757,21 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
     project: {
       name: "",
       description: "",
+      defaultTarget: "code-app",
       startup: STARTUP_MAIN,
       icon: "",
-      app: DEFAULT_APP_SPEC,
+      app: {
+        ...DEFAULT_APP_SPEC,
+        entries: [
+          {
+            id: "code-app",
+            label: "Code App",
+            kind: "app",
+            category: "app",
+            startup: STARTUP_MAIN,
+          },
+        ],
+      },
     },
     forms: [],
     modules: [
@@ -674,6 +796,133 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
     ],
     userControls: [],
     records: [],
+  };
+}
+
+/** A command-line project: Main.run() reads and writes the attached terminal. */
+export function terminalProject(): ProjectDoc {
+  const base = codeOnlyProject();
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      defaultTarget: "terminal-app",
+      app: {
+        ...base.project.app,
+        kind: "terminal",
+        entries: [
+          {
+            id: "terminal-app",
+            label: "Terminal App",
+            kind: "terminal",
+            category: "app",
+            startup: STARTUP_MAIN,
+          },
+        ],
+      },
+    },
+    modules: [
+      {
+        id: "m_main",
+        name: MAIN_CLASS,
+        code: [
+          "class Main {",
+          "  static run() {",
+          '    Terminal.write("Your name? ")',
+          "    var name = Terminal.readLine()",
+          '    if (name == null || name.trim() == "") name = "world"',
+          '    System.print("Hello, %(name)!")',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ],
+  };
+}
+
+/** A text document app: one editable document form, with Save, drafts,
+ *  recents and one window per file supplied by the document runtime. */
+export function documentProject(): ProjectDoc {
+  const base = blankProject();
+  const form = base.forms[0]!;
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      defaultTarget: "document-app",
+      name: "Document App",
+      icon: "note",
+      app: {
+        ...base.project.app,
+        opens: ["wrench-doc"],
+        creates: [{ label: "Document", type: "wrench-doc", defaultName: "Untitled Document" }],
+        entries: [
+          {
+            id: "document-app",
+            label: "Document App",
+            kind: "app",
+            category: "app",
+            startup: form.id,
+          },
+        ],
+        document: {
+          form: form.id,
+          label: "Documents",
+          type: "wrench-doc",
+          icon: "note",
+          content: "text",
+          share: false,
+          exports: [],
+        },
+      },
+    },
+    forms: [
+      {
+        id: form.id,
+        doc: {
+          ...form.doc,
+          form: {
+            ...form.doc.form,
+            name: "DocumentForm",
+            text: "Document",
+            width: 640,
+            height: 480,
+            handlers: { Load: "formLoad" },
+          },
+          controls: [
+            {
+              id: "c_editor",
+              type: "TextArea",
+              name: "editor",
+              x: 0,
+              y: 0,
+              width: 640,
+              height: 480,
+              tabIndex: 0,
+              handlers: { Input: "editorInput" },
+              props: { widthSizing: "fill", heightSizing: "fill" },
+            },
+          ],
+          code: [
+            'import "gui/form" for Form, FormLoadEvent',
+            'import "gui/toolkit" for TextArea, TextControlInputEvent',
+            'import "gui/document" for DocumentChange',
+            "",
+            "class DocumentForm is Form {",
+            "  formLoad(e as FormLoadEvent) {",
+            "    editor.value = document.value",
+            "    document.onChange {|change as DocumentChange| editor.value = document.value }",
+            "  }",
+            "  editorInput(e as TextControlInputEvent(of TextArea)) {",
+            '    document.set(editor.value, "Typing")',
+            "  }",
+            "}",
+            "",
+          ].join("\n"),
+        },
+      },
+    ],
   };
 }
 
@@ -748,7 +997,17 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
     form: { ...base.form, name, text: name },
     code: defaultCode(name),
   };
-  return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };
+  return {
+    project: {
+      ...p,
+      project:
+        p.forms.length === 0 && p.project.startup === STARTUP_MAIN && !hasMainRun(p)
+          ? { ...p.project, startup: id }
+          : p.project,
+      forms: [...p.forms, { id, doc }],
+    },
+    id,
+  };
 }
 
 export function addUserControl(
@@ -874,7 +1133,12 @@ export function removeForm(p: ProjectDoc, id: string): ProjectDoc {
   const forms = p.forms.filter((f) => f.id !== id);
   if (forms.length === p.forms.length) return p;
   const startup = p.project.startup === id ? (forms[0]?.id ?? STARTUP_MAIN) : p.project.startup;
-  return { ...p, forms, project: { ...p.project, startup } };
+  const entries = p.project.app.entries.filter((entry) => entry.startup !== id);
+  return {
+    ...p,
+    forms,
+    project: resolveDefaultTarget({ ...p.project, startup, app: { ...p.project.app, entries } }),
+  };
 }
 
 export function addModule(p: ProjectDoc, id = newModuleId()): { project: ProjectDoc; id: string } {
@@ -922,10 +1186,11 @@ function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Proje
 }
 
 export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): ProjectDoc {
-  const next = { ...p.project, ...info };
+  const next = resolveDefaultTarget({ ...p.project, ...info });
   if (
     next.name === p.project.name &&
     next.description === p.project.description &&
+    next.defaultTarget === p.project.defaultTarget &&
     next.startup === p.project.startup &&
     next.icon === p.project.icon &&
     (next.typing ?? "standard") === (p.project.typing ?? "standard") &&
@@ -934,6 +1199,22 @@ export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): Proje
   )
     return p;
   return { ...p, project: next };
+}
+
+/** The one Run Target chosen for Start, or null until the project has one. */
+export function defaultRunTarget(p: ProjectDoc): AppEntry | null {
+  return p.project.app.entries.find((entry) => entry.id === p.project.defaultTarget) ?? null;
+}
+
+export function resolveDefaultTarget(info: ProjectInfo): ProjectInfo {
+  const entry =
+    info.app.entries.find((item) => item.id === info.defaultTarget) ?? info.app.entries[0];
+  return {
+    ...info,
+    defaultTarget: entry?.id ?? "",
+    startup: entry?.startup ?? info.startup,
+    app: { ...info.app, kind: entry?.kind ?? "app" },
+  };
 }
 
 /** Whether some module declares `class Main` with a `static run()`. */
@@ -1023,14 +1304,24 @@ export function serializeProject(p: ProjectDoc): string {
     project: {
       name: p.project.name,
       description: p.project.description,
-      startup: p.project.startup,
+      ...(p.project.keywords?.length ? { keywords: p.project.keywords } : {}),
+      ...(p.project.defaultTarget ? { defaultTarget: p.project.defaultTarget } : {}),
       ...(p.project.icon ? { icon: p.project.icon } : {}),
       ...(p.project.typing && p.project.typing !== "standard" ? { typing: p.project.typing } : {}),
       ...(p.project.checkTypes ? { checkTypes: true } : {}),
-      ...withApp(appSpecRecord(p.project.app)),
+      ...withApp(appSpecRecord({ ...p.project.app, kind: "app" })),
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
+    ...(p.resources?.length
+      ? {
+          resources: p.resources.map((r) =>
+            r.text !== undefined
+              ? { name: r.name, text: r.text }
+              : { name: r.name, base64: r.base64 },
+          ),
+        }
+      : {}),
     ...(p.userControls.length
       ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
       : {}),
@@ -1069,10 +1360,15 @@ export function parseProject(text: string): ProjectDoc {
   if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not a mapping.");
   if (raw.version !== PROJECT_VERSION) throw new FormParseError(WRONG_VERSION);
   const info = isRecord(raw.project) ? raw.project : {};
+  if ("startup" in info) throw new FormParseError("project.startup was replaced by defaultTarget.");
+  if (isRecord(info.app) && "kind" in info.app)
+    throw new FormParseError("project.app.kind is determined by the default Run Target.");
   const rawForms = raw.forms ?? [];
   const rawModules = raw.modules ?? [];
+  const rawResources = raw.resources ?? [];
   if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
+  const resources = parseProjectResources(rawResources);
   const rawUserControls = raw.userControls ?? [];
   if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
   const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
@@ -1143,21 +1439,37 @@ export function parseProject(text: string): ProjectDoc {
     claim(names, r.name, "are named");
     claim(names, dataRecordName(r.name), "are named");
   }
-  const startup = typeof info.startup === "string" ? info.startup : "";
-  const project: ProjectInfo = {
+  const app = parseAppSpec(info.app);
+  const defaultTarget =
+    info.defaultTarget === undefined ? "" : str(info.defaultTarget, "project.defaultTarget");
+  if (
+    (app.entries.length > 0 || defaultTarget !== "") &&
+    !app.entries.some((entry) => entry.id === defaultTarget)
+  )
+    throw new FormParseError("project.defaultTarget must name a Run Target.");
+  const project = resolveDefaultTarget({
     name: typeof info.name === "string" ? info.name : "",
     description: typeof info.description === "string" ? info.description : "",
-    // A startup naming no form falls back to the first form (or Main.run()).
-    startup:
-      startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
-        ? startup
-        : (forms[0]?.id ?? STARTUP_MAIN),
+    ...(Array.isArray(info.keywords) &&
+    info.keywords.every((keyword) => typeof keyword === "string")
+      ? { keywords: info.keywords as string[] }
+      : {}),
+    defaultTarget,
+    startup: forms[0]?.id ?? STARTUP_MAIN,
     icon: typeof info.icon === "string" ? info.icon : "",
-    app: parseAppSpec(info.app),
+    app,
     ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
     ...(info.checkTypes === true ? { checkTypes: true } : {}),
+  });
+  return {
+    version: PROJECT_VERSION,
+    project,
+    forms,
+    modules,
+    userControls,
+    records,
+    ...(resources.length ? { resources } : {}),
   };
-  return { version: PROJECT_VERSION, project, forms, modules, userControls, records };
 }
 
 /**
@@ -1233,13 +1545,26 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     recordList.length === prev.records.length && recordList.every((r, i) => r === prev.records[i])
       ? prev.records
       : recordList;
+  const oldResources = prev.resources ?? [];
+  const newResources = next.resources ?? [];
+  const resources =
+    newResources.length === oldResources.length &&
+    newResources.every(
+      (r, i) =>
+        r.name === oldResources[i]?.name &&
+        r.base64 === oldResources[i]?.base64 &&
+        r.text === oldResources[i]?.text,
+    )
+      ? prev.resources
+      : next.resources;
   if (
     project === prev.project &&
     forms === prev.forms &&
     modules === prev.modules &&
     userControls === prev.userControls &&
-    records === prev.records
+    records === prev.records &&
+    resources === prev.resources
   )
     return prev;
-  return { ...next, project, forms, modules, userControls, records };
+  return { ...next, project, forms, modules, userControls, records, resources };
 }

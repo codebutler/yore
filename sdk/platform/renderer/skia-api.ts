@@ -46,6 +46,11 @@ export interface SkiaTextStyle {
   heightMultiplier?: number;
   halfLeading?: boolean;
   letterSpacing?: number;
+  /** Moves the run's glyphs and line metrics down (negative: up), as CSS
+   *  `vertical-align: sub|super` does. The native binding draws it; CanvasKit's
+   *  JavaScript TextStyle has no such field, so `textBaselineShift` says
+   *  whether the host realizes it. */
+  baselineShift?: number;
   /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
    *  cut). CanvasKit and the native binding both draw them. */
   shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
@@ -115,7 +120,7 @@ export type InputFlexibleColorArray = Float32Array | Uint32Array | Float32Array[
 
 export interface SkiaApi {
   PaintStyle: { Stroke: SkiaEnum; Fill: SkiaEnum };
-  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum };
+  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum; Decal: SkiaEnum };
   FilterMode: { Linear: SkiaEnum; Nearest: SkiaEnum };
   MipmapMode: { None: SkiaEnum };
   BlendMode: { SrcIn: SkiaEnum };
@@ -132,7 +137,7 @@ export interface SkiaApi {
   FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
   TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
   TextDirection: { LTR: SkiaEnum; RTL: SkiaEnum };
-  RectHeightStyle: { Max: SkiaEnum };
+  RectHeightStyle: { Max: SkiaEnum; Tight: SkiaEnum };
   RectWidthStyle: { Tight: SkiaEnum };
   DecorationStyle: { Dotted: SkiaEnum };
   PlaceholderAlignment: { Baseline: SkiaEnum };
@@ -151,6 +156,8 @@ export interface SkiaApi {
   ParagraphBuilder: SkiaParagraphBuilderFactory;
   TypefaceFontProvider: SkiaTypefaceFontProviderFactory;
   UnderlineDecoration: number;
+  /** Whether TextStyle `baselineShift` is realized (the native binding). */
+  readonly textBaselineShift?: boolean;
   LineThroughDecoration: number;
   TRANSPARENT: Float32Array;
   BLACK: Float32Array;
@@ -170,6 +177,17 @@ export interface SkiaApi {
     bytesPerRow: number,
   ): SkiaImage | null;
   MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): SkiaImage | null;
+  /** An SVG document through Skia's SVG module, its text set in `fonts`.
+   *  The native binding has it; CanvasKit is built without the module. */
+  MakeSVG?(fonts: SkiaTypefaceFontProvider, bytes: Uint8Array): SkiaSvgDocument;
+  /** A family's primary face's ascent, descent and x-height at a size. */
+  fontMetrics?(
+    fonts: SkiaTypefaceFontProvider,
+    family: string,
+    size: number,
+    weight: number,
+    slant: SkiaEnum,
+  ): { readonly ascent: number; readonly descent: number; readonly xHeight: number };
 }
 
 export interface SkiaCanvas {
@@ -318,6 +336,14 @@ export interface SkiaGlyphInfo {
   readonly dir: SkiaEnum;
   readonly isEllipsis: boolean;
 }
+export interface SkiaSvgDocument {
+  /** The root's authored width and height in pixels, or null. */
+  readonly width: number | null;
+  readonly height: number | null;
+  /** Draw it scaled into a box. */
+  render(canvas: SkiaCanvas, x: number, y: number, width: number, height: number): void;
+  delete(): void;
+}
 export interface SkiaParagraph {
   getClosestGlyphInfoAtCoordinate(x: number, y: number): SkiaGlyphInfo | null;
   getLineMetrics(): SkiaLineMetrics[];
@@ -359,6 +385,9 @@ export interface SkiaParagraphBuilder {
   build(): SkiaParagraph;
   pop(): void;
   pushStyle(text: object): void;
+  /** Push a text style whose glyphs are drawn with `foreground` (a shader,
+   *  a stroke, a filter) and whose runs are backed by `background`. */
+  pushPaintStyle(text: object, foreground: SkiaPaint, background: SkiaPaint): void;
   delete(): void;
 }
 
@@ -382,6 +411,12 @@ export interface SkiaColorFilterFactory {
 }
 
 export interface SkiaImageFilterFactory {
+  MakeBlur(
+    sigmaX: number,
+    sigmaY: number,
+    mode: TileMode,
+    input: SkiaImageFilter | null,
+  ): SkiaImageFilter;
   MakeDropShadow(
     dx: number,
     dy: number,

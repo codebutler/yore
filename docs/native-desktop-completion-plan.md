@@ -42,8 +42,9 @@ The original static roster was frozen to the 92 `APPS` entries in `sdk/system/ap
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
 the final branch regress changes that landed meanwhile. The reviewed integration
-inventory now contains 93 apps (94 until Chopper was removed by Eric's decision,
-2026-10-01); the original 92-row matrix below remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
+inventory now contains 91 apps (94 until Chopper was removed by Eric's decision
+on 2026-10-01, then 93 until Teapot moved into Wrench's examples on 2026-10-10,
+then 92 until Glider was removed on 2026-10-11); the original 92-app baseline remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
 droplets are not extra frozen roster entries, but their registration, launch,
 persistence, and teardown behavior is part of the shell acceptance suite.
 
@@ -684,7 +685,7 @@ Implement audio/video decode, playback clock, pause/seek/end/error, thumbnails,
 pixel frames, and camera permission/capture through a private media adapter
 (AVFoundation is the macOS candidate). Frames cross as owned buffers or
 renderer resources with explicit lifetime, never native objects. Preserve
-Flick/Chirp/Amp/Cam behavior and engine audio. Package or document supported
+Chirp/Amp/Cam behavior and engine audio. Package or document supported
 codecs; unsupported media reports a typed format error, not a blank surface.
 
 #### Editors and document surfaces
@@ -787,7 +788,6 @@ content is provisioned according to its current package/user-content policy.
 | `amp` | Native audio graph, MIDI/FluidSynth/backends, worklet/DSP replacement, analyser and sequencer Canvas, file open/save, multiwindow cluster, tray/background ownership and underrun recovery. |
 | `cam` | Real camera permission/device lifecycle, `CameraSource`, Canvas sampling/filters/snapshot, VFS export, denial/revocation/disconnect and restart. |
 | `groove` | Native audio/MIDI sequencing, editing, playback clock, persistence/file operations, simultaneous audio and device/interruption handling. |
-| `flick` | Native audio/video decode and player, playback/seek/restart, subtitle/asciimation paths where present, file types, unsupported codec and device interruption. |
 | `viewer` | Coupled PDF pages/thumbnails, lazy render/search/zoom/scroll, links, print/export if exposed, malformed/encrypted/large PDF, stale render and disposal. |
 | `calc` | Accepted retained baseline plus live native window, keyboard/focus, all 19 controls, five scenarios/28 PNGs, lifecycle and accessibility. |
 | `installer` | Existing package policy, online/offline catalog/package resolution, progress/cancel, integrity/license/error, VFS install state, restart and Add/Remove interoperability. |
@@ -825,10 +825,8 @@ content is provisioned according to its current package/user-content policy.
 | `settings-sync` | Folder/account sync configuration, conflict/progress/cancel/offline/reconnect, durable credentials/state and restart recovery. |
 | `filer` | Multiwindow VFS browsing, tree/table/icon views, open/create/rename/title-edit, selection, internal/external drag/drop, trash/restore, clipboard, dialogs, versions and huge folders. |
 | `archiver` | Worker compression/extraction, formats and classic Mac forks, VFS streaming/progress/cancel, retained/isolated text/document preview replacing WebView dependence, unsafe-path rejection and corrupt archives. |
-| `egg` | Canvas/device UI, timers/simulation, sounds, tray/background lifecycle, persisted state/graveyard, sleep/wake and restart. |
 | `reversi` | Board render/input/rules/AI or peer path present in source, persistence, sounds if used, restart and keyboard/VoiceOver play. |
 | `retro` | Replace current WebView/EmulatorJS route with a packaged worker/engine or explicitly approved isolated engine peer; ROM policy, Canvas/input/audio, save state, restart, missing content and offline provisioned run. |
-| `tama` | Canvas LCD/device controls, simulation clock, sounds, persistence, sleep/wake, background lifecycle and restart. |
 
 #### Full-screen and windowed games, engine applications, wallpapers, and savers
 
@@ -850,7 +848,6 @@ content is provisioned according to its current package/user-content policy.
 | `asteroids-app` | Windowed Canvas game/input/timing/audio, pause/restart/close, capture/focus and complete play flow. |
 | `teapot` | Worker-owned Canvas/display pacing, semantic suspension, resize/scale, input if present, worker failure/restart and teardown. |
 | `pinball` | Canvas game, pointer/keyboard including global key-up semantics, physics/timing/audio, pause/restart/close and focus loss. |
-| `glider` | Canvas game, pointer/keyboard, sprites/audio, level/state lifecycle, resize/scale and complete play flow. |
 | `classicube` | EngineSurface, packaged/provisioned engine assets, worker/WASM, Canvas/input/pointer lock/audio/network, failure/restart and offline provisioned boot. |
 | `doom` | EngineSurface, worker/WASM, Canvas/input/pointer lock/audio and multiplayer/network path, package policy, restart and teardown. |
 | `wine` | Wine/BoxedWine engines, workers/SAB/futex, rootless multiwindow Canvas, guest chrome/menu/input/IME/clipboard, audio/network/VFS overlays, packages, freeze diagnostics, save/restart and crash recovery. |

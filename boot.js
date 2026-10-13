@@ -46,9 +46,23 @@
   const RELOAD_FLAG = "yore.boot.swReloaded";
   const VITE_SW_RELOAD_FLAG = "yore.boot.viteSwRemoved";
   const viteDev = window.__YORE_VITE_DEV__ === true;
+  // Leave a persistent trace for intermittent update/boot failures.
+  // localStorage["yore.boot.swDebug"] = "1" enables [boot-sw] lines.
+  const swDebug = (() => {
+    try {
+      return localStorage.getItem("yore.boot.swDebug") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  const dbg = (...args) => {
+    if (swDebug) console.debug("[boot-sw]", ...args);
+  };
 
   const fatal = async (title, detail) => {
-    const { showBootFailure } = await import(new URL("sdk/platform/renderer/dom/boot-failure.js", base).href);
+    const { showBootFailure } = await import(
+      new URL("sdk/platform/renderer/dom/boot-failure.js", base).href
+    );
     showBootFailure(title, detail);
   };
 
@@ -59,7 +73,15 @@
     return true;
   };
 
+  const progress = async (label) => {
+    const { showEarlyBootProgress } = await import(
+      new URL("sdk/platform/renderer/dom/boot-progress.js", base).href
+    );
+    await showEarlyBootProgress(label);
+  };
+
   const boot = async () => {
+    await progress("Preparing the runtime…");
     const sw = navigator.serviceWorker;
     if (viteDev) {
       // Vite serves and transforms the TypeScript graph itself. A production
@@ -84,6 +106,7 @@
         return;
       }
       sessionStorage.removeItem(VITE_SW_RELOAD_FLAG);
+      await progress("Loading the desktop system…");
       await import(/* @vite-ignore */ mainUrl);
       return;
     }
@@ -104,6 +127,27 @@
       // bundle. `updateViaCache: "none"` keeps the SW script itself fresh
       // through gh-pages' fixed max-age.
       reg = await sw.register(swUrl, { type: "module", updateViaCache: "none" });
+      dbg("registered", {
+        active: reg.active?.state,
+        installing: reg.installing?.state,
+        waiting: reg.waiting?.state,
+        controller: sw.controller?.state,
+      });
+      // register() can resolve while an update is still being checked. Finish
+      // that check before choosing which worker will serve the module graph.
+      // An offline update check can fail while the existing worker remains
+      // usable, so it must not make boot fail.
+      try {
+        await reg.update();
+        dbg("update check complete", {
+          active: reg.active?.state,
+          installing: reg.installing?.state,
+          waiting: reg.waiting?.state,
+        });
+      } catch (err) {
+        dbg("update check failed", err);
+        console.warn("[boot] service-worker update check failed:", err);
+      }
     } catch (err) {
       fatal(
         "Yore cannot start: service-worker registration failed",
@@ -114,7 +158,58 @@
 
     const ours = () => !!(sw.controller && sw.controller.scriptURL === swUrl);
 
-    if (!ours()) {
+    // During an update, `controller` may still be the previous worker even
+    // though it has the same script URL. Wait for the newest worker to activate
+    // and claim this page before fetching the TypeScript graph.
+    if (reg.installing || reg.waiting || (reg.active && sw.controller !== reg.active && ours())) {
+      dbg("waiting for activation", {
+        active: reg.active?.state,
+        installing: reg.installing?.state,
+        waiting: reg.waiting?.state,
+      });
+      await new Promise((resolve) => {
+        const watched = new Set();
+        const done = () => {
+          reg.removeEventListener("updatefound", watch);
+          sw.removeEventListener("controllerchange", check);
+          for (const worker of watched) worker.removeEventListener("statechange", check);
+          clearTimeout(timeout);
+          dbg("activation wait ended", {
+            active: reg.active?.state,
+            installing: reg.installing?.state,
+            waiting: reg.waiting?.state,
+            matchingController: sw.controller === reg.active,
+          });
+          resolve();
+        };
+        const check = () => {
+          watch();
+          if (
+            !reg.installing &&
+            !reg.waiting &&
+            reg.active?.state === "activated" &&
+            (!ours() || sw.controller === reg.active)
+          )
+            done();
+        };
+        const watch = () => {
+          const worker = reg.installing;
+          if (worker && !watched.has(worker)) {
+            watched.add(worker);
+            worker.addEventListener("statechange", check);
+          }
+        };
+        const timeout = setTimeout(() => {
+          dbg("activation wait timed out");
+          done();
+        }, 10000);
+        reg.addEventListener("updatefound", watch);
+        sw.addEventListener("controllerchange", check);
+        check();
+      });
+    }
+
+    if (!ours() || (reg.active && sw.controller !== reg.active)) {
       // A hard-refreshed page is uncontrollable for its whole lifetime, and
       // with sw.js already active there is no upcoming activation whose
       // clients.claim() could fire controllerchange — reload immediately
@@ -140,7 +235,7 @@
       }
     }
 
-    if (!ours()) {
+    if (!ours() || (reg.active && sw.controller !== reg.active)) {
       // Still uncontrolled after the wait — one soft reload restores control
       // (a normal navigation attaches to the active worker).
       if (reloadOnce()) return;
@@ -165,6 +260,8 @@
     }
 
     sessionStorage.removeItem(RELOAD_FLAG);
+    dbg("importing main", { controller: sw.controller?.state, active: reg.active?.state });
+    await progress("Loading the desktop system…");
     await import(/* @vite-ignore */ mainUrl);
   };
 

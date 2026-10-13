@@ -13,6 +13,7 @@ import {
   addControl,
   blankForm,
   setBind,
+  setDataTable,
   setCode,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
@@ -68,6 +69,53 @@ function serviceFor(p: ProjectDoc) {
 }
 
 describe("formula units", () => {
+  test("DataTable column formulas see a typed item and appear in Problems", () => {
+    const p = project((doc) => {
+      doc = addControl(doc, "DataTable", {
+        rect: { x: 20, y: 80 },
+        id: "c_table",
+        name: "people",
+      }).doc;
+      doc = setDataTable(doc, "c_table", {
+        source: "items",
+        columns: [
+          {
+            id: "name",
+            header: "Name",
+            cell: "item.unknown",
+            width: 140,
+            align: "left",
+            sortable: true,
+          },
+        ],
+        rows: [],
+      });
+      doc = setBind(doc, "c_table", "items", { formula: "names" });
+      return {
+        ...doc,
+        tray: [
+          ...(doc.tray ?? []),
+          {
+            id: "t_names",
+            kind: "Signal",
+            name: "names",
+            type: "List(of String)",
+            value: '["Ada"]',
+            props: {},
+          },
+        ],
+      };
+    });
+    const service = serviceFor(p);
+    const unit = "formula:f_1/c_table/column:name:cell";
+    expect(formulaUnits(p).some((f) => f.id === unit)).toBe(true);
+    expect(
+      service
+        .problems()
+        .get(unit)
+        ?.some((d) => d.code === "unknown-member"),
+    ).toBe(true);
+  });
   test("every bound row and tray formula is a unit with a round-trippable id", () => {
     const p = project((doc) =>
       setBind(doc, "c_status", "text", { formula: '"%(left.value) left"' }),
@@ -155,7 +203,9 @@ describe("formula units", () => {
 describe("a Repeater's template (F16 § 6.3, § 6.4)", () => {
   const todoForm = async () =>
     (await import("../../sdk/wren/runtime/project-model.ts")).parseProject(
-      await Bun.file(join(import.meta.dir, "samples", "todo-form.wrench")).text(),
+      await Bun.file(
+        join(import.meta.dir, "../../test-fixtures/wrench", "todo-form.wrench"),
+      ).text(),
     );
 
   test("a template formula sees item (typed from Items) and index; the row's own units are clean", async () => {

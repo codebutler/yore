@@ -1,7 +1,9 @@
+import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
+  RichEditingTrace,
 } from "../platform/renderer/rich-editing-host.ts";
 import {
   TextEditingSession,
@@ -110,6 +112,8 @@ import type {
   HostFocusRequest,
   HostFocusRequestResult,
   HeldKeyOperationReceipt,
+  ScrollMetrics,
+  WheelScrollReport,
 } from "../platform/renderer/types.ts";
 import type {
   CheckControlInput,
@@ -126,6 +130,16 @@ import type {
   NativeSliderKeyCorrelation,
 } from "../platform/renderer/slider-control-contract.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import {
+  fullyInView,
+  keyScrollIntent,
+  planScroll,
+  wheelScrollIntent,
+  type FocusReveal,
+  type RevealRect,
+  type ScrollCandidate,
+  type ScrollIntent,
+} from "./internal/scroll-policy.ts";
 
 export type {
   ContentState,
@@ -158,6 +172,25 @@ export type {
 const SELECT_DEBUG = "yore.tree.selectDebug";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
+
+/** Controls whose own executor takes the scrolling keys (a caret, a value,
+ *  a grid or an engine), so the shared scroll policy never scrolls from
+ *  them. Anything else that leaves a key alone lets it scroll, as a browser
+ *  scrolls the page under a focused button or checkbox. */
+const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "text-field",
+  "text-area",
+  "select",
+  "slider",
+  "rich-text-editor",
+  "code-editor",
+  "terminal-surface",
+  "engine-surface",
+  "flash-console",
+  "wasm4-console",
+  "web-view",
+  "media-player",
+]);
 
 /** Keys that neither arm nor disarm the Escape-then-Tab traversal window.
  *  A bare modifier must stay transparent or a Shift+Tab escape could never be
@@ -234,6 +267,7 @@ function emptyState(): WidgetState {
 }
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  if (node._root !== root) invalidateTooltip(node);
   node._root = root;
   node._detachedRoot = null;
   // Recompute only while attached. Clearing the root on dispose must keep
@@ -244,6 +278,7 @@ function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): 
 }
 
 function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  invalidateTooltip(node);
   node._root = null;
   node._detachedRoot = root;
   if (root) node._hosted = !!root.environment;
@@ -315,6 +350,7 @@ const leftoverWindowState: Readonly<WindowFrameProjectionState> = Object.freeze(
   offDesktop: false,
   taskButtonHidden: false,
   pinned: false,
+  unsaved: false,
 });
 
 function leftoverWindowStateTransition(): MountedWindowStateTransition {
@@ -385,6 +421,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
+  if (type === "code-editor-hover-position") return "codeEditorHoverPosition";
+  if (type === "code-editor-chrome") return "codeEditorChrome";
   if (type === "code-editor-change") return "codeEditorChange";
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
@@ -406,6 +444,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
+  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -425,13 +464,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
-  if (type === "sheet-selection-change") return "sheetSelectionChange";
-  if (type === "sheet-cell-commit") return "sheetCellCommit";
-  if (type === "sheet-resize") return "sheetResize";
-  if (type === "sheet-image-action") return "sheetImageAction";
-  if (type === "sheet-clear") return "sheetClear";
-  if (type === "sheet-fill") return "sheetFill";
-  if (type === "sheet-history") return "sheetHistory";
   if (type === "slide-text-edit") return "slideTextEdit";
   if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-play-link") return "slidePlayLink";
@@ -439,22 +471,15 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-play-stop") return "slidePlayStop";
   if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
   if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
-  if (type === "vector-canvas-text-edit") return "vectorCanvasTextEdit";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
   if (type === "camera-start-result") return "cameraStartResult";
-  if (type === "wasm4-open-file") return "wasm4OpenFile";
-  if (type === "flash-open-file") return "flashOpenFile";
+  if (type === "wasm4-state") return "wasm4State";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
-  if (type === "pdf-load") return "pdfLoad";
-  if (type === "pdf-load-error") return "pdfLoadError";
-  if (type === "pdf-password") return "pdfPassword";
-  if (type === "pdf-page") return "pdfPage";
-  if (type === "pdf-zoom") return "pdfZoom";
-  if (type === "pdf-find") return "pdfFind";
+  if (type === "pdf-page-highlight") return "pdfPageHighlight";
   if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
@@ -575,16 +600,55 @@ export class WidgetNode {
         paint: { ...this.state.paint },
         content: { ...this.state.content },
         control: { ...this.state.control },
-        semantics: { ...this.state.semantics },
+        semantics: this.#tooltipSemantics(),
         interactions: { ...this.state.interactions },
       },
       children: this.childNodes.map((child) => child.snapshot()),
     };
   }
 
+  // Tooltip text remains accessible even before its floating surface opens.
+  // Keep authored semantics separate so changing a hint never overwrites an
+  // explicit name, and adding a caption restores the name from content.
+  #hasCaption(): boolean {
+    return (
+      Boolean(this.state.content.text?.trim()) ||
+      this.childNodes.some(
+        (child) =>
+          !child.state.layout.hidden &&
+          !child.state.semantics.hidden &&
+          !child.state.semantics.inert &&
+          child.state.paint.visibility !== "hidden" &&
+          (Boolean(child.state.semantics.label) || child.#hasCaption()),
+      )
+    );
+  }
+
+  #tooltipSemantics(): SemanticsState {
+    const semantics = this.state.semantics;
+    const tooltip = this.state.content.tooltip;
+    if (!tooltip) return { ...semantics };
+    return {
+      ...semantics,
+      label: semantics.label ?? (this.#hasCaption() ? undefined : tooltip),
+      description: semantics.description ?? tooltip,
+    };
+  }
+
+  #queueTooltipSemantics(clearOwn = false): void {
+    const queue = (node: WidgetNode, clear = false): void => {
+      if (!node.state.content.tooltip && !clear) return;
+      const { label, description } = node.#tooltipSemantics();
+      node._root?.queue({ type: "semantics", id: node.id, changes: { label, description } });
+    };
+    queue(this, clearOwn);
+    for (let node = this.parent; node; node = node.parent) queue(node);
+  }
+
   protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
     this.#update("layout", changes);
+    if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
     if ("position" in changes) this.#resolveSizing();
@@ -626,14 +690,19 @@ export class WidgetNode {
   }
 
   protected paint(changes: Partial<PaintState>): this {
-    return this.#update("paint", changes);
+    this.#update("paint", changes);
+    if ("visibility" in changes) this.#queueTooltipSemantics();
+    return this;
   }
 
   protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
-    return this.#update("content", changes);
+    this.#update("content", changes);
+    if ("tooltip" in changes || "text" in changes)
+      this.#queueTooltipSemantics("tooltip" in changes);
+    return this;
   }
 
   protected control(changes: Partial<ControlState>): this {
@@ -641,7 +710,10 @@ export class WidgetNode {
   }
 
   protected semantics(changes: Partial<SemanticsState>): this {
-    return this.#update("semantics", changes);
+    this.#update("semantics", changes);
+    if ("label" in changes || "description" in changes || "hidden" in changes || "inert" in changes)
+      this.#queueTooltipSemantics();
+    return this;
   }
 
   protected interactions(changes: Partial<InteractionState>): this {
@@ -681,13 +753,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
-  }
-
-  protected onSubmitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("submit", handler, phase);
   }
 
   protected onKeyEvent(
@@ -809,6 +874,25 @@ export class WidgetNode {
     return this.#on("rich-text-url-policy", handler, phase);
   }
 
+  protected onCodeEditorHoverPositionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover-position" }>>,
+  ): this {
+    return this.#on("code-editor-hover-position", handler, "bubble");
+  }
+
+  protected onCodeEditorChromeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-chrome" }>>,
+  ): this {
+    return this.#on("code-editor-chrome", handler, "bubble");
+  }
+
+  protected applyEditing(request: EditingRequest): EditingPresentation {
+    if (!this._root) throw new Error("widget is not mounted");
+    const view = this._root.editing(this.id, request);
+    this._root.queue({ type: "content", id: this.id, changes: {} });
+    return view;
+  }
+
   protected onCodeEditorChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-change" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -905,6 +989,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
+  }
+
+  protected onEngineSurfaceOverlayEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-overlay", handler, phase);
   }
 
   protected onEngineSurfaceStatusEvent(
@@ -1075,18 +1166,11 @@ export class WidgetNode {
     return this.#on("camera-start-result", handler, phase);
   }
 
-  protected onWasm4OpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
+  protected onWasm4StateEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-state" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("wasm4-open-file", handler, phase);
-  }
-
-  protected onFlashOpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("flash-open-file", handler, phase);
+    return this.#on("wasm4-state", handler, phase);
   }
 
   protected onFlashStatusEvent(
@@ -1103,46 +1187,11 @@ export class WidgetNode {
     return this.#on("flash-state", handler, phase);
   }
 
-  protected onPdfLoadEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load" }>>,
+  protected onPdfPageHighlightEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page-highlight" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("pdf-load", handler, phase);
-  }
-
-  protected onPdfLoadErrorEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load-error" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-load-error", handler, phase);
-  }
-
-  protected onPdfPasswordEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-password" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-password", handler, phase);
-  }
-
-  protected onPdfPageEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-page", handler, phase);
-  }
-
-  protected onPdfZoomEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-zoom" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-zoom", handler, phase);
-  }
-
-  protected onPdfFindEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-find" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("pdf-find", handler, phase);
+    return this.#on("pdf-page-highlight", handler, phase);
   }
 
   protected onCanvasWorkerFrameEvent(
@@ -1208,55 +1257,6 @@ export class WidgetNode {
     return this.#on("file-drop", handler, phase);
   }
 
-  protected onSheetSelectionChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-selection-change", handler, phase);
-  }
-
-  protected onSheetCellCommitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-cell-commit", handler, phase);
-  }
-
-  protected onSheetResizeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-resize", handler, phase);
-  }
-
-  protected onSheetImageActionEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-image-action", handler, phase);
-  }
-
-  protected onSheetClearEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-clear", handler, phase);
-  }
-
-  protected onSheetFillEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-fill", handler, phase);
-  }
-
-  protected onSheetHistoryEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-history", handler, phase);
-  }
-
   protected onSlideTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1304,13 +1304,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-double-click", handler, phase);
-  }
-
-  protected onVectorCanvasTextEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
   protected fileDragSource(source: FileDragSource | null): this {
@@ -1566,6 +1559,7 @@ export class WidgetNode {
       if (Object.keys(changes).length)
         this.#update(area, changes as Partial<WidgetState[typeof area]>);
     }
+    this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
   }
 
@@ -1699,6 +1693,15 @@ export class WidgetNode {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to", id: this.id, left, top });
+    return this;
+  }
+
+  /** Scrolls the widget's content to left, top, animated where the renderer
+   *  can animate it. */
+  protected scrollSmoothlyTo(left: number, top: number): this {
+    if (!live(this)) return this;
+    if (!this._root) throw new Error("widget is not mounted");
+    this._root.command({ type: "scroll-to", id: this.id, left, top, smooth: true });
     return this;
   }
 
@@ -1889,6 +1892,7 @@ export class WidgetNode {
    */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
+    invalidateTooltip(this);
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragGeneration++;
@@ -1923,6 +1927,7 @@ export class WidgetNode {
     }
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
+    invalidateTooltip(this);
     merge(this.state[area], changes);
     if (area === "semantics" && "selected" in changes)
       flagLog(
@@ -2117,6 +2122,7 @@ export class WidgetNode {
       return;
     }
     this._root?.queueChildren(this);
+    this.#queueTooltipSemantics();
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
       this._root?.updateSliderMembership();
@@ -2143,6 +2149,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   >();
   #tree!: TTree;
   #started = false;
+  #starting = false;
   #stopped = false;
   #retirementPrepared = false;
   #preparingRetirement = false;
@@ -2162,6 +2169,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #focusRequest: FocusRequest<RootKeyRoute> | null = null;
   #focusRelease: { token: number; id: WidgetId } | null = null;
   #focusReleaseToken = 0;
+  /** Where the last primary press in this root landed, until focus next
+   *  moves here: keyboard scrolling starts from it (#1505). */
+  #pressAnchor: WidgetId | null = null;
   readonly #focusCompletions = new Map<number, (confirmed: boolean) => void>();
   readonly #checkGroupRoot: MountedGroupRoot = createMountedGroupRoot();
   readonly #checkController: MountedCheckController;
@@ -2231,8 +2241,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         throw new Error("Shared Button execution requires projectButtonPressed");
       if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
         throw new Error("Renderer key defaults require keyDefault");
-      if (inputConfig.tabExecutor === "shared" && !this.renderer.legacyTabStops)
-        throw new Error("Shared Tab execution requires legacyTabStops");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -2282,11 +2290,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return this.#dispatch(event);
     };
     const inputs: WidgetHostInputSink = {
+      tooltip: (observation) => {
+        const target = this.#find(observation.id);
+        if (!target || !this.environment || this.#stopped) return;
+        const current = this.#captureRoute(target.id).isCurrent;
+        observeTooltipHint(
+          this.environment,
+          observation,
+          target,
+          () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
+        );
+      },
       event: eventSink,
-      attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
-      editing: (id, request) => this.#editing(id, request),
+      attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
+      editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         await this.#editors.get(id)!.session.prepareNavigation(right, extend);
       },
       retireEditingWork: (work) => {
@@ -2294,7 +2313,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         this.environment.retirement.own(work);
       },
       prepareEditingPointer: async (id, session, offset) => {
-        this.#editing(id, { session, input: { type: "read" } });
+        this.editing(id, { session, input: { type: "read" } });
         return this.#editors.get(id)!.session.pointerRuns(offset);
       },
       editingFocused: (id) => {
@@ -2361,6 +2380,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
         return routed;
       },
+      wheel: (report) => this.#wheelScroll(report),
+      observePointerPress: (id) => {
+        this.#pressAnchor = id;
+      },
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
@@ -2370,7 +2393,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       beginSliderOperation: () => this.#sliderInput.begin(),
       slider: (input) => this.#receiveSlider(input),
     };
-    this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    // Renderers attach their rich-editing hosts while building the initial
+    // tree, before WidgetNode.mount publishes this root on its nodes.
+    this.#starting = true;
+    try {
+      this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    } catch (error) {
+      for (const id of this.#richEditors.keys()) this.#retireRichEditor(id);
+      throw error;
+    } finally {
+      this.#starting = false;
+    }
     this.#started = true;
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -2438,6 +2471,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       offDesktop: false,
       taskButtonHidden: frame.noTaskButton ?? false,
       pinned: frame.sticky ?? false,
+      unsaved: false,
     });
   }
 
@@ -2609,7 +2643,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       requestFocus: (id, complete, origin) => {
         const node = this.#find(id);
         const generation = node?._attachmentGeneration;
-        return this.#requestFocus(id, true, undefined, (confirmed) => {
+        return this.#requestFocus(id, true, undefined, "nearest", (confirmed) => {
           if (
             confirmed &&
             origin === "tab" &&
@@ -2639,10 +2673,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         });
       },
       tabCandidates: () => {
-        const legacy = new Set(this.renderer.legacyTabStops?.(this.#tree) ?? []);
-        for (const id of legacy)
-          if (isMigratedInputKind(this.#find(id)?.kind))
-            throw new Error("legacyTabStops must not include migrated controls");
         const candidates: Array<{
           id: WidgetId;
           kind: "ordinary" | "checkbox" | "radio";
@@ -2659,12 +2689,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             widgetKernel(node).state.semantics.hidden !== true &&
             widgetKernel(node).state.semantics.focusable !== false &&
             tabIndex >= 0 &&
-            (node.kind === "button" ||
-              node.kind === "checkbox" ||
-              node.kind === "radio" ||
-              node.kind === "slider" ||
-              widgetKernel(node).state.control.focusStop === true ||
-              legacy.has(node.id))
+            declaresTabStop(node)
           )
             candidates.push({
               id: node.id,
@@ -3375,6 +3400,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         command.type === "focus" ? command.id : null,
         true,
         command.type === "focus" ? command.preventScroll : undefined,
+        "center-if-needed",
       );
       return { type: "none" };
     }
@@ -3478,6 +3504,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   };
 
   focusGained = (id: WidgetId): void => {
+    this.#pressAnchor = null;
     if (this.ownsFocus(id)) this.#dispatch({ type: "focus", id, focused: true });
   };
 
@@ -3532,8 +3559,21 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     id: WidgetId | null,
     focusVisible: boolean,
     preventScroll?: boolean,
+    reveal?: FocusReveal,
     complete?: (confirmed: boolean) => void,
   ): boolean {
+    if (
+      reveal &&
+      id !== null &&
+      preventScroll !== true &&
+      this.renderer.inputConfig.scrollExecutor.reveal === "shared"
+    ) {
+      const then = complete;
+      complete = (confirmed) => {
+        if (confirmed && this.ownsFocus(id)) this.#revealFocus(id, reveal);
+        then?.(confirmed);
+      };
+    }
     if (!this.#inputScope || !this.renderer.requestFocus) {
       complete?.(false);
       return false;
@@ -3676,6 +3716,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#focusRelease = null;
   }
 
+  restoreFocus = (id: WidgetId): boolean => this.#requestFocus(id, false);
+
   ownsFocus = (id: WidgetId): boolean => {
     const target = this.#find(id);
     return Boolean(target && target._root === this && target.lifecycle === "mounted");
@@ -3693,7 +3735,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     );
   };
 
-  #eligible(target: WidgetNode): boolean {
+  #eligible(target: WidgetNode, presentation = false): boolean {
     const windowOptions =
       this.node.kind === "application-window"
         ? widgetKernel(this.node).state.content.windowFrame
@@ -3724,7 +3766,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         current._root !== this ||
         current.lifecycle !== "mounted" ||
-        widgetKernel(current).state.control.enabled === false ||
+        (!presentation && widgetKernel(current).state.control.enabled === false) ||
         widgetKernel(current).state.layout.hidden === true ||
         widgetKernel(current).state.semantics.inert === true ||
         widgetKernel(current).state.paint.visibility === "hidden" ||
@@ -3851,6 +3893,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   }
 
   rendererDefault = (
+    id: WidgetId,
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+    journal: KeyOperationJournal,
+  ): KeyRoutingResult => {
+    const result = this.#controlKeyDefault(id, input, response, shortcutConsumed, journal);
+    if (!this.ownsFocus(id) || this.#withinKeyOwner(id)) return result;
+    return this.#keyScrollDefault(this.#pressAnchor ?? id, input, result, shortcutConsumed);
+  };
+
+  #controlKeyDefault = (
     id: WidgetId,
     input: KeyInput,
     response: WidgetEventResponse,
@@ -4047,6 +4101,31 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (response.type === "consume" || response.type === "prevent-default")
       return this.#keyResult(true, "suppress", response);
+    // Link activation is a toolkit default. Run
+    // after public handlers and shortcuts, before a renderer's editing default.
+    if (
+      target &&
+      input.kind === "down" &&
+      input.key === "Enter" &&
+      !input.composing &&
+      !input.repeat &&
+      !input.alt &&
+      !input.ctrl &&
+      !input.meta &&
+      !shortcutConsumed &&
+      this.#userInteractionEligible(
+        id,
+        this.#captureRoute(id).path.map((node) => node.id),
+      )
+    ) {
+      if (target.kind === "link") {
+        const href = widgetKernel(target).state.content.linkHref;
+        if (href) {
+          this.#dispatch({ type: "link", id, href });
+          return this.#keyResult(true, "suppress", response);
+        }
+      }
+    }
     const defaultResult = this.renderer.keyDefault?.(this.#tree, id, {
       kind: input.kind,
       key: input.key,
@@ -4069,6 +4148,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   };
 
   noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
+    const result = this.#noFocusKeyDefault(input, response);
+    if (this.#pressAnchor === null || !this.#windowRootInputAvailable()) return result;
+    return this.#keyScrollDefault(this.#pressAnchor, input, result, false);
+  };
+
+  #noFocusKeyDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
     const accessKey = this.#accessKeyDefault(input, response, false);
     if (accessKey) return accessKey;
@@ -4080,6 +4165,112 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return this.#keyResult(response.type !== "ignored", "allow", response);
     return this.#tabDefault(null, input, response);
   };
+
+  /** A scrolling key nothing else took scrolls the nearest scroller around
+   *  `start` (the focused control, or what was pressed since) that can move
+   *  that way, unless the renderer's platform does it itself. */
+  #keyScrollDefault(
+    start: WidgetId,
+    input: KeyInput,
+    result: KeyRoutingResult,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult {
+    if (
+      this.renderer.inputConfig.scrollExecutor.key !== "shared" ||
+      this.#withinKeyOwner(start) ||
+      result.handled ||
+      result.nativeDefault === "suppress" ||
+      result.response.type !== "ignored" ||
+      shortcutConsumed ||
+      input.kind !== "down" ||
+      input.composing ||
+      input.inText
+    )
+      return result;
+    const intent = keyScrollIntent(input);
+    if (!intent) return result;
+    return this.#scroll(start, intent)
+      ? this.#keyResult(true, "suppress", result.response)
+      : result;
+  }
+
+  /** Whether `id` is, or sits inside, a control that takes the scrolling
+   *  keys itself — including one whose focus is its capability's own (a
+   *  terminal, an engine) and so was only pressed, never kernel-focused. */
+  #withinKeyOwner(id: WidgetId): boolean {
+    for (let node = this.#find(id); node && node._root === this; node = node.parent)
+      if (KEY_OWNING_KINDS.has(node.kind)) return true;
+    return false;
+  }
+
+  /** A wheel turn its target left alone: the shared scroll policy (#1505). */
+  #wheelScroll(report: WheelScrollReport): boolean {
+    if (this.#stopped || this.renderer.inputConfig.scrollExecutor.wheel !== "shared") return false;
+    // Zoom gestures remain host policy.
+    if (report.modifiers.ctrl) return false;
+    return this.#scroll(report.id, wheelScrollIntent({ ...report, shift: report.modifiers.shift }));
+  }
+
+  /** Scroll for `intent` from `start` outward; true when anything moved. */
+  #scroll(start: WidgetId, intent: ScrollIntent): boolean {
+    let moved = false;
+    for (const move of planScroll(intent, this.#scrollCandidates(start))) {
+      if (this.#stopped) return true;
+      const result = this.command({
+        type: "scroll-to",
+        id: move.id,
+        left: move.left,
+        top: move.top,
+      });
+      if (result.type === "scrolled" && result.moved) moved = true;
+    }
+    return moved;
+  }
+
+  /** The widgets from `start` out to this root that the user can scroll. */
+  *#scrollCandidates(start: WidgetId): Generator<ScrollCandidate> {
+    for (let node = this.#find(start); node && node._root === this; node = node.parent) {
+      if (!this.#eligible(node)) continue;
+      // The overflow the renderer realized: recipe defaults applied, and a
+      // visible axis computed to auto beside one that scrolls.
+      const metrics = this.#scrollMetrics(node.id);
+      const x = metrics.overflowX === "auto" || metrics.overflowX === "scroll";
+      const y = metrics.overflowY === "auto" || metrics.overflowY === "scroll";
+      if (x || y) yield { id: node.id, x, y, metrics: () => metrics };
+    }
+  }
+
+  #scrollMetrics(id: WidgetId): ScrollMetrics {
+    const result = this.command({ type: "scroll-metrics", id });
+    if (result.type !== "scroll-metrics")
+      throw new Error("Shared scrolling requires the renderer to report scroll-metrics");
+    return result.metrics;
+  }
+
+  /** Show a control focus moved to. Keyboard traversal brings it to the
+   *  nearest edge of each scroller around it; a program's focus() centres
+   *  it when it is not already in full view. */
+  #revealFocus(id: WidgetId, reveal: FocusReveal): void {
+    if (reveal === "nearest") {
+      this.command({ type: "scroll-into-view", id, block: "nearest" });
+      return;
+    }
+    const target = this.command({ type: "measure", id });
+    if (target.type !== "rect") return;
+    const viewports: RevealRect[] = [];
+    for (
+      let node = this.#find(id)?.parent ?? null;
+      node && node._root === this;
+      node = node.parent
+    ) {
+      const { overflowX, overflowY } = this.#scrollMetrics(node.id);
+      if (overflowX === "visible" && overflowY === "visible") continue;
+      const viewport = this.command({ type: "measure", id: node.id });
+      if (viewport.type === "rect") viewports.push(viewport.rect);
+    }
+    if (!fullyInView(target.rect, viewports))
+      this.command({ type: "scroll-into-view", id, block: "center" });
+  }
 
   #tabDefault(
     currentId: WidgetId | null,
@@ -4396,7 +4587,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               button: 0,
               clientX: input.type === "button-pointer" ? input.sample.clientX : 0,
               clientY: input.type === "button-pointer" ? input.sample.clientY : 0,
-              clickCount: 1,
+              // A pointer's click count (a double-click is the second).
+              clickCount:
+                input.type === "button-pointer" ? Math.max(1, input.sample.detail ?? 1) : 1,
               bounds:
                 input.type === "button-pointer"
                   ? input.sample.bounds
@@ -4442,12 +4635,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.environment!.retirement.own(owner.controller.dispose());
   }
 
-  #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
+  #attachRichEditing(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost {
     const node = this.#find(id);
-    if (!node || this.#stopped || node._root !== this || node.kind !== "rich-text-editor")
+    const ownsNode = () => node && (node._root === this || (this.#starting && node._root === null));
+    if (!node || this.#stopped || !ownsNode() || node.kind !== "rich-text-editor")
       throw new Error("Rich editing requires an active rich-text widget");
     if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
     const generation = node._attachmentGeneration;
+    trace?.("host:attach", { id, generation });
     const existing = this.#richEditors.get(id);
     if (existing?.generation === generation)
       throw new Error("Rich editing host is already attached");
@@ -4456,7 +4655,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const assertActive = () => {
       if (
         this.#stopped ||
-        node._root !== this ||
+        !ownsNode() ||
         node._attachmentGeneration !== generation ||
         this.#retiringInput.has(id)
       )
@@ -4470,12 +4669,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       async (value, signal) => {
         assertActive();
+        trace?.("host:prepare", { id, generation, revision: value.revision });
         const commit = await prepare(value, signal);
         return () => {
           assertActive();
+          trace?.("host:commit", { id, generation, revision: value.revision });
           commit();
         };
       },
+      undefined,
+      trace,
     );
     const canEdit = () => {
       assertActive();
@@ -4498,7 +4701,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       input: async (command) => {
         assertActive();
-        return controller.input(command, widgetKernel(node).state.control.readOnly ?? false);
+        const readOnly = widgetKernel(node).state.control.readOnly ?? false;
+        trace?.("host:input", { id, generation, command: command.type, readOnly });
+        return controller.input(command, readOnly);
       },
       apply: async (request) => {
         assertActive();
@@ -4561,7 +4766,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     } satisfies RichEditingHost);
   }
 
-  #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation {
     const node = this.#find(id);
     if (!node || this.#stopped || node._root !== this)
       throw new Error("Editing input targets an inactive widget");
@@ -4587,7 +4792,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           authored,
           (input) => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
-              this.#editing(id, { input });
+              this.editing(id, { input });
           },
           () => {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
@@ -4671,6 +4876,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    if (this.environment) {
+      const current = this.#captureRoute(event.id).isCurrent;
+      observeTooltip(
+        this.environment,
+        event,
+        target,
+        () => current() && this.#eligible(target, true) && this.#realizedAvailable(target.id),
+      );
+    }
     // A press is a new intent: it closes any Escape-armed traversal window,
     // even when it lands inside the control that armed it and so never
     // changes focus.
@@ -4711,6 +4925,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       pathIsCurrent() && (!genericPress || this.#userInteractionEligible(event.id, pathIds));
     if (!routeIsCurrent()) return genericPress ? { type: "prevent-default" } : { type: "ignored" };
     let response: WidgetEventResponse = { type: "ignored" };
+    // Stopping propagation and cancelling a default are distinct. A press
+    // that stops bubbling still activates its link unless it was prevented.
+    const pressDefault = (): WidgetEventResponse => {
+      if (
+        event.type === "press" &&
+        (response.type === "ignored" || response.type === "stop-propagation")
+      ) {
+        const link = path.find((node) => node.kind === "link");
+        const href = link && widgetKernel(link).state.content.linkHref;
+        if (link && href && event.button === 0) {
+          this.#dispatch({ type: "link", id: link.id, href });
+          return { type: "consume" };
+        }
+      }
+      return response;
+    };
     for (let index = path.length - 1; index >= 0; index--) {
       if (!routeIsCurrent())
         return genericPress
@@ -4724,7 +4954,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
     // pointerenter/pointerleave are boundary events: native DOM dispatches a
     // distinct event for each entered/left element, but they do not bubble.
@@ -4747,14 +4977,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
-      if (stopsPropagation(response)) return response;
+      if (stopsPropagation(response)) return pressDefault();
     }
-    // A styled-text link nobody handled opens through the desktop's URL
-    // handler (sdk/gui/styled-text.ts `Run.link`).
+    if (event.type === "press") return pressDefault();
+    // A text or widget link nobody handled opens through the desktop URL service.
     if (
       event.type === "link" &&
       response.type === "ignored" &&
-      widgetKernel(target).state.content.styledText?.links.some((link) => link.href === event.href)
+      (widgetKernel(target).state.content.styledText?.links.some(
+        (link) => link.href === event.href,
+      ) ||
+        widgetKernel(target).state.content.linkHref === event.href)
     ) {
       widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };
@@ -4885,6 +5118,36 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
+/** Widget kinds the user reaches with Tab by nature: controls that take input
+ *  or act when activated. Shared policy for every renderer — semantics can
+ *  still opt one out (`focusable: false`, a negative `tabIndex`). */
+const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "button",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+  "select",
+  "link",
+  "web-view",
+]);
+
+/** Whether a widget declares itself a Tab stop: by its kind (a media player
+ *  only while it shows its own controls), by focusable or tab-index
+ *  semantics, or as a capability with a private focusable peer. The caller
+ *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+function declaresTabStop(node: WidgetNode): boolean {
+  const { semantics, control, content } = widgetKernel(node).state;
+  return (
+    NATURAL_TAB_STOP_KINDS.has(node.kind) ||
+    (node.kind === "media-player" && content.mediaControls === true) ||
+    semantics.focusable === true ||
+    semantics.tabIndex !== undefined ||
+    control.focusStop === true
+  );
+}
+
 export class MountedWidgetTree<TTarget, TTree> {
   constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
 
@@ -4996,6 +5259,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "renderer",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     },
   ) {}
   readonly mounts: RecordingTree<TTarget>[] = [];
@@ -5085,10 +5349,6 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
           },
     );
     return this.focusOutcome;
-  }
-
-  legacyTabStops(): readonly WidgetId[] {
-    return [];
   }
 
   readInputAvailability(): { attached: true; displayed: true } {

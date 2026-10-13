@@ -35,7 +35,8 @@ export const BUTTON_DEFAULTS = {
       },
     },
   },
-  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+  // Disabled controls still receive hover observations; activation is rejected by input policy.
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
 
 interface WidgetRecipeDefaults {
@@ -108,9 +109,10 @@ export const TOOL_BUTTON_DEFAULTS = {
     background: { token: "accent", opacity: 0.22 },
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
   },
-  disabled: { opacity: 0.4, cursor: "default", pointerEvents: "none" },
+  disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
   disabledDirectIcon: {
-    background: { token: "button" },
+    // Keep the borderless icon face clear while dimming its glyph.
+    background: { rgb: [0, 0, 0], opacity: 0 },
     linearGradient: undefined,
     repeatingLinearGradient: undefined,
     radialGradient: undefined,
@@ -174,7 +176,7 @@ export const TINT_BUTTON_DEFAULTS = {
       pressed: { background: { token: "accent", opacity: 0.18 } },
     },
   },
-  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" },
+  disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies WidgetRecipeDefaults;
 
 export const GHOST_BUTTON_DEFAULTS = {
@@ -502,6 +504,52 @@ export const TAB_PANEL_DEFAULTS = {
   },
 } as const satisfies WidgetRecipeDefaults;
 
+// The same framed tab control with its strip below the page. The selected
+// tab covers the page's top rule and opens into the page above it.
+export const TABS_CONNECTED_BOTTOM_DEFAULTS = {
+  layout: {
+    ...TABS_CONNECTED_DEFAULTS.layout,
+    align: "start",
+    padding: { top: 0, right: 0, bottom: 2, left: 0 },
+  },
+  paint: {
+    borderTop: CONNECTED_TAB_RULE,
+    background: TABS_CONNECTED_DEFAULTS.paint.background,
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_CONNECTED_BOTTOM_DEFAULTS = {
+  ...TAB_CONNECTED_DEFAULTS,
+  layout: {
+    ...TAB_CONNECTED_DEFAULTS.layout,
+    padding: { top: 4, right: 12, bottom: 3, left: 12 },
+  },
+  paint: {
+    ...TAB_CONNECTED_DEFAULTS.paint,
+    borderTop: { width: 0, pattern: "solid", color: CONNECTED_TAB_RULE.color },
+    borderBottom: CONNECTED_TAB_RULE,
+    radius: { topLeft: 0, topRight: 0, bottomRight: 2, bottomLeft: 2 },
+  },
+  semanticSelected: {
+    ...TAB_CONNECTED_DEFAULTS.semanticSelected,
+    borderTop: { width: 1, pattern: "solid", color: { token: "window" } },
+    borderBottom: CONNECTED_TAB_RULE,
+  },
+  semanticSelectedLayout: {
+    margin: { top: -1, right: 0, bottom: 0, left: 0 },
+    padding: { top: 4, right: 12, bottom: 5, left: 12 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_PANEL_BOTTOM_DEFAULTS = {
+  layout: TAB_PANEL_DEFAULTS.layout,
+  paint: {
+    ...TAB_PANEL_DEFAULTS.paint,
+    borderTop: CONNECTED_TAB_RULE,
+    borderBottom: { width: 0, pattern: "solid", color: CONNECTED_TAB_RULE.color },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
 export interface WidgetPaintContext {
   readonly enabled?: boolean;
   readonly hovered?: boolean;
@@ -569,7 +617,13 @@ export function resolveWidgetStyle(
                                         ? TAB_CONNECTED_DEFAULTS
                                         : paint.recipe === "tab-panel"
                                           ? TAB_PANEL_DEFAULTS
-                                          : undefined;
+                                          : paint.recipe === "tabs-connected-bottom"
+                                            ? TABS_CONNECTED_BOTTOM_DEFAULTS
+                                            : paint.recipe === "tab-connected-bottom"
+                                              ? TAB_CONNECTED_BOTTOM_DEFAULTS
+                                              : paint.recipe === "tab-panel-bottom"
+                                                ? TAB_PANEL_BOTTOM_DEFAULTS
+                                                : undefined;
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,

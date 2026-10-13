@@ -1,6 +1,10 @@
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
-import type { RichTextTreePoint, RichTextTreePresentation } from "./rich-text-contract.ts";
+import type {
+  RichTextTreePoint,
+  RichTextTreePresentation,
+  RichTextTreeSelection,
+} from "./rich-text-contract.ts";
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import { SkiaRichPresentation, type SkiaRichView } from "./skia-rich-presentation.ts";
 import type { Rect } from "./types.ts";
@@ -9,6 +13,7 @@ interface NavigationPlacement {
   readonly revision: number;
   readonly geometry: number;
   readonly affinity: -1 | 1;
+  readonly vertical: boolean;
 }
 
 /** Native viewport over the toolkit's rich editing owner. Document layout is
@@ -26,6 +31,8 @@ export class SkiaRichSurface {
   #disposed = false;
   #affinity: -1 | 1 = 1;
   #navigation: NavigationPlacement | null = null;
+  #provisional: { revision: number; selection: RichTextTreeSelection } | null = null;
+  #stickyX: number | null = null;
 
   constructor(
     private readonly kit: SkiaApi,
@@ -37,6 +44,9 @@ export class SkiaRichSurface {
       signal: AbortSignal,
     ) => Promise<SkiaRichDocument>,
     private readonly invalidate: () => void,
+    /** Runs after each presentation is installed, inside the owner's commit,
+     * with the layout now on screen. */
+    private readonly presented: (layout: object) => void = () => {},
   ) {
     this.#viewport = this.#validated(viewport);
     this.#presentation = new SkiaRichPresentation(async (value, signal) => {
@@ -51,14 +61,17 @@ export class SkiaRichSurface {
         this.#check();
         install();
         const navigation = this.#navigation;
-        this.#affinity =
-          navigation?.revision === value.revision && navigation.geometry === this.#geometry
-            ? navigation.affinity
-            : 1;
+        const navigated =
+          navigation?.revision === value.revision && navigation.geometry === this.#geometry;
+        this.#affinity = navigated ? navigation.affinity : 1;
+        // Only a run of vertical moves keeps its starting x; any other
+        // presentation (typing, a click, a horizontal move) ends the run.
+        if (!navigated || !navigation.vertical) this.#stickyX = null;
         this.#navigation = null;
         this.#geometry++;
         this.#revealCaret();
         this.invalidate();
+        this.presented(this.#presentation.view!.layout);
       };
     });
   }
@@ -97,6 +110,13 @@ export class SkiaRichSurface {
     this.#check();
     this.#revealCaret();
     this.invalidate();
+  }
+
+  /** Whether the viewport changed width and its layout is still being made:
+   * until it lands there is no geometry to answer from. */
+  get resizePending(): boolean {
+    const view = this.#presentation.view;
+    return !!view && this.#widths.get(view.layout) !== this.#viewport.width;
   }
 
   #current() {
@@ -170,15 +190,126 @@ export class SkiaRichSurface {
     });
   }
 
+  /** A tree point under a viewport position, in the presentation on screen. */
+  hitAt(x: number, y: number): { readonly revision: number; readonly point: RichTextTreePoint } {
+    const view = this.#current();
+    return {
+      revision: view.revision,
+      point: view.layout.treeHit(
+        x - this.#viewport.left + this.#scroll.x,
+        y - this.#viewport.top + this.#scroll.y,
+      ),
+    };
+  }
+
+  /** A selection a pointer gesture is still making. It is painted, never sent:
+   * the gesture commits once, when it ends, so a drag does not re-lay the
+   * document out on every move. A newer presentation drops it. */
+  get provisional(): RichTextTreeSelection | null {
+    const view = this.#presentation.view;
+    return this.#provisional && view?.revision === this.#provisional.revision
+      ? this.#provisional.selection
+      : null;
+  }
+
+  setProvisional(revision: number, selection: RichTextTreeSelection | null): void {
+    this.#check();
+    this.#provisional = selection ? { revision, selection } : null;
+    this.invalidate();
+  }
+
+  /** A tree selection's painted rectangles, in document coordinates (the ones
+   * `draw` takes), in the presentation on screen; none before one exists. */
+  rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
+    const view = this.#presentation.view;
+    return view ? view.layout.treeRanges(selection) : [];
+  }
+
+  /** The embedded objects of the presentation on screen, their art's boxes in
+   * the viewport's coordinates, with the presentation's revision. */
+  objectBoxes(): {
+    readonly revision: number;
+    readonly boxes: readonly { readonly path: readonly number[]; readonly rect: Rect }[];
+  } | null {
+    const view = this.#presentation.view;
+    if (!view || this.resizePending) return null;
+    const dx = this.#viewport.left - this.#scroll.x,
+      dy = this.#viewport.top - this.#scroll.y;
+    return {
+      revision: view.revision,
+      boxes: view.layout.objects.map(({ path, left, top, width, height }) => ({
+        path,
+        rect: {
+          left: left + dx,
+          top: top + dy,
+          width,
+          height,
+          right: left + dx + width,
+          bottom: top + dy + height,
+        },
+      })),
+    };
+  }
+
+  /** A viewport position in document coordinates (`rangeRects`'). */
+  documentPoint(x: number, y: number): { readonly x: number; readonly y: number } {
+    return {
+      x: x - this.#viewport.left + this.#scroll.x,
+      y: y - this.#viewport.top + this.#scroll.y,
+    };
+  }
+
+  /** Keep a viewport position in view while dragging past an edge. */
+  scrollTowards(x: number, y: number): void {
+    const box = this.#viewport;
+    const dx = x < box.left ? x - box.left : x > box.right ? x - box.right : 0;
+    const dy = y < box.top ? y - box.top : y > box.bottom ? y - box.bottom : 0;
+    if (dx || dy) this.scrollBy(dx, dy);
+  }
+
   /** Native keyboard geometry, serialized behind prior input by the shared
    * owner. The input adapter retains x/affinity for a run of vertical keys. */
   async moveVertical(direction: -1 | 1, extend = false, desiredX?: number, affinity?: -1 | 1) {
     const { snapshot, position } = await this.#navigate(
-      (view, point) =>
-        view.layout.treeVertical(point, direction, desiredX, affinity ?? this.#affinity),
+      (view, point) => {
+        // A run of vertical moves keeps the x the first one started from. It is
+        // read and written inside the owner's queue, so presses queued behind an
+        // unfinished move still share it; any other presentation clears it.
+        const next = view.layout.treeVertical(
+          point,
+          direction,
+          desiredX ?? this.#stickyX ?? undefined,
+          affinity ?? this.#affinity,
+        );
+        this.#stickyX = next.x;
+        return next;
+      },
       extend,
+      true,
     );
     return { snapshot, x: position.x, affinity: position.affinity };
+  }
+
+  /** Left/Right keys keep their physical direction down to the layout, where
+   * the paragraph's base direction resolves it. */
+  async moveHorizontal(
+    physical: "left" | "right",
+    granularity: "character" | "word",
+    extend = false,
+  ) {
+    const { snapshot, position } = await this.#navigate(
+      (view, point) => view.layout.treeHorizontal(point, physical, granularity, this.#affinity),
+      extend,
+    );
+    return { snapshot, affinity: position.affinity };
+  }
+
+  async moveLineEdge(physical: "left" | "right", extend = false) {
+    const { snapshot, position } = await this.#navigate(
+      (view, point) => view.layout.treeLineEdge(point, physical, this.#affinity),
+      extend,
+    );
+    return { snapshot, affinity: position.affinity };
   }
 
   async moveBoundary(kind: "line" | "paragraph" | "document", direction: -1 | 1, extend = false) {
@@ -192,6 +323,7 @@ export class SkiaRichSurface {
   async #navigate<T extends { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 }>(
     resolve: (view: SkiaRichView, point: RichTextTreePoint) => T,
     extend: boolean,
+    vertical = false,
   ) {
     this.#check();
     let position!: T;
@@ -211,6 +343,7 @@ export class SkiaRichSurface {
           revision: value.state.revision + 1,
           geometry: this.#geometry,
           affinity: next.affinity,
+          vertical,
         };
         this.#navigation = pending;
         return { anchor: extend ? value.selection.anchor : next.point, focus: next.point };
@@ -227,6 +360,13 @@ export class SkiaRichSurface {
     caretColor: InputColor,
     selectionColor: InputColor,
     focused: boolean,
+    highlights: readonly {
+      readonly rect: Rect;
+      readonly color: InputColor;
+      /** Glyphs inside the mark are repainted in this colour (the current
+       * find match reads in the foreground, whatever colour its text is). */
+      readonly text?: InputColor;
+    }[] = [],
   ): void {
     this.#check();
     const view = this.#presentation.view;
@@ -242,21 +382,54 @@ export class SkiaRichSurface {
         this.kit.ClipOp.Intersect,
         false,
       );
-      const ranges = view.layout.treeRanges(view.selection);
+      const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
+      view.layout.drawBackground(this.kit, canvas, x, y, visible);
+      for (const { rect, color } of highlights) {
+        paint.setColor(color);
+        canvas.drawRect(
+          this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+          paint,
+        );
+      }
+      const selection = this.provisional ?? view.selection;
+      const ranges = view.layout.treeRanges(selection);
       paint.setColor(selectionColor);
       for (const rect of ranges)
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
           paint,
         );
-      view.layout.draw(canvas, x, y, { top: this.#scroll.y, bottom: this.#scroll.y + box.height });
-      const { anchor, focus } = view.selection;
+      view.layout.draw(canvas, x, y, visible, this.kit);
+      for (const { rect, text } of highlights) {
+        if (!text) continue;
+        // Draw the document again inside the mark through a filter that keeps
+        // each glyph's coverage and replaces its colour.
+        const filter = this.kit.ColorFilter.MakeBlend(text, this.kit.BlendMode.SrcIn);
+        const layer = new this.kit.Paint();
+        canvas.save();
+        try {
+          canvas.clipRect(
+            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+            this.kit.ClipOp.Intersect,
+            false,
+          );
+          layer.setColorFilter(filter);
+          canvas.saveLayer(layer);
+          view.layout.draw(canvas, x, y, visible, this.kit);
+          canvas.restore();
+        } finally {
+          canvas.restore();
+          layer.delete();
+          filter.delete();
+        }
+      }
+      const { anchor, focus } = selection;
       const collapsed =
         anchor.offset === focus.offset &&
         anchor.path.length === focus.path.length &&
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
-        const rect = view.layout.treeCaret(view.selection.focus, this.#affinity);
+        const rect = view.layout.treeCaret(selection.focus, this.#affinity);
         paint.setColor(caretColor);
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),

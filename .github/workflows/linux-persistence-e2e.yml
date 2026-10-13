@@ -2,8 +2,8 @@ name: Linux persistence E2E
 
 # This is the release acceptance lane for nix-wasm#177. It uses the live Linux
 # channel and performs two real first installs, so it is intentionally separate
-# from the fast/hermetic PR suite. The branch push trigger lets a new or changed
-# version prove itself before merge; after merge it remains manually runnable.
+# from the fast/hermetic PR suite. Relevant changes run after merging to main;
+# the release acceptance can also be started manually.
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +16,7 @@ on:
         default: full
   push:
     branches:
-      - agent/close-nix-wasm-177
+      - main
     paths:
       - ".github/workflows/linux-persistence-e2e.yml"
       - "scripts/e2e/linux-persistence.mjs"

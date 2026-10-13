@@ -13,6 +13,7 @@ IMG = os.path.join(ROOT, 'img')
 # icons and cursors in the same tree.
 SETS = [
     ('pixelarticons',           'icons',   'pixelarticons/*.svg'),
+    ('pixelarticons-pro',       'icons',   'pixelarticons-pro/*.picon'),
     ('pixelarticons-v1',        'icons',   'pixelarticons/v1/*.svg'),
     ('hackernoon-brands',       'icons',   'hackernoon/brands/*.svg'),
     ('hackernoon-regular',      'icons',   'hackernoon/regular/*.svg'),

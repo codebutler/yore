@@ -79,7 +79,14 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     const doc = ref ? project.storeOf(ref.formId)?.doc.get() : undefined;
     if (!ref || !doc) return null;
     const control = doc.controls.find((c) => c.id === ref.objectId);
-    if (control) return control.binds?.[ref.key]?.formula ?? null;
+    if (control) {
+      const [, id, field] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
+      if (id && field) {
+        const column = control.table?.columns.find((c) => c.id === id);
+        return field === "cell" ? (column?.cell ?? null) : (column?.sort ?? null);
+      }
+      return control.binds?.[ref.key]?.formula ?? null;
+    }
     const item = doc.tray?.find((t) => t.id === ref.objectId);
     return item ? ((ref.key === "value" ? item.value : item.formula) ?? null) : null;
   };

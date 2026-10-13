@@ -16,12 +16,18 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.closeEffects();
       return [...r];
     },
+    openEffects: (_a, _c) => {
+      const r = M.openEffects();
+      return [...r];
+    },
     effectsAvailable: (_a, _c) => M.effectsAvailable(),
     cursorColorForPubkey: (a, _c) => M.cursorColorForPubkey(a.pubkey),
     cursorPosition: (_a, _c) => M.cursorPosition(),
     closeEffect: (_a, _c) => M.closeEffect(),
+    openEffect: (_a, _c) => M.openEffect(),
     fxEnabled: (a, _c) => M.fxEnabled(a.name),
     setCloseEffect: (a, _c) => M.setCloseEffect(a.style),
+    setOpenEffect: (a, _c) => M.setOpenEffect(a.style),
     setFxEnabled: (a, _c) => M.setFxEnabled(a.name, a.on),
     accentId: (_a, _c) => M.accentId(),
     setAccent: (a, _c) => M.setAccent(a.id),

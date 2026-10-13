@@ -1,0 +1,304 @@
+// Window policy on the native (Skia) renderer, with no DOM in the process:
+// minimize and restore, the unsaved close mark, semantic close actions, a
+// progress dialog's cancel, virtual-desktop membership, a carried group
+// member, and focus restore. Before #1501 each of these went through the DOM
+// WindowHandle and silently did nothing here (or threw).
+
+import { environmentRootHost } from "./semantic-window-mounts.ts";
+import { expect, test } from "bun:test";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import init from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import {
+  CORE_FONT_ASSETS,
+  CORE_FONT_FACES,
+  requireNativeFontRoles,
+} from "../../../platform/font-assets.ts";
+import { createSkiaDesktopEnvironment } from "../../../platform/renderer/skia-desktop-environment.ts";
+import { SkiaText } from "../../../platform/renderer/skia-text.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
+import { FRAME_UNSAVED_CLOSE } from "../../../platform/renderer/frame-defaults.ts";
+import { Input, Text, type Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
+import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
+import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
+import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
+import { bindWindowMounts } from "../mount.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { setWindowCloseAction } from "./window-policy-state.ts";
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  setWindowDirty,
+  showWindowGroup,
+} from "../../windows.ts";
+import { progressDialog } from "../../dialog.ts";
+import { on } from "../../bus.ts";
+import { TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
+import { isOnCurrentWorkspace, moveWindowToDesktop } from "../../desktops.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+async function desktop() {
+  const width = 800;
+  const height = 600;
+  const assetRoot = resolve(import.meta.dir, "../../../..");
+  const faces = Object.fromEntries(
+    await Promise.all(
+      Object.values(CORE_FONT_FACES).map(async (asset) => [
+        asset.id,
+        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
+      ]),
+    ),
+  );
+  const fonts = {
+    faces,
+    stacks: Object.fromEntries(
+      Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
+    ),
+  };
+  const surface = kit.MakeSurface(width, height)!;
+  const text = new SkiaText(kit, fonts);
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const palette = themePalette("light");
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    frame: {
+      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surfacePixels: { width, height },
+      geometry: { width, height, scale: 1 },
+    },
+    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    services: {
+      ownership: "owned",
+      value: {
+        preferences: {
+          read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
+          subscribe: () => () => {},
+        },
+        scheduler,
+        keyboard,
+        fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+        assets: {
+          read: async () => {
+            throw new Error("No assets in this test");
+          },
+        },
+      },
+      dispose: () => {
+        scheduler.dispose();
+        keyboard.dispose();
+      },
+    },
+  });
+  const environment = host.environment;
+  const uninstallEnvironment = installDesktopEnvironment(environment);
+  const system = createDesktopWindowSystem(scheduler);
+  const unbindSystem = bindDesktopWindowSystem(system);
+  const geometry = new Map<string, { left: number; top: number; width: number; height: number }>();
+  const mounts = createDesktopWindowMounts({
+    environment,
+    windowSystem: system,
+    geometry: { load: (key) => geometry.get(key) ?? null, save: (k, g) => geometry.set(k, g) },
+    root: environmentRootHost(environment),
+  });
+  const unbindMounts = bindWindowMounts(mounts);
+  // Dialogs ask the app runtime which process owns them; none does here.
+  const unbindApps = bindAppRuntime({ captureProcessScope: () => null } as unknown as AppRuntime);
+  /** Let the policy's scheduled completions run. */
+  const settle = async (milliseconds = 0) => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    scheduler.advance(milliseconds);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  /** Write the desktop as a PNG when YORE_SKIA_WINDOW_POLICY_CAPTURE names a directory. */
+  const capture = async (name: string) => {
+    const output = process.env.YORE_SKIA_WINDOW_POLICY_CAPTURE;
+    if (!output) return;
+    host.drawNow();
+    const image = surface.makeImageSnapshot();
+    try {
+      await mkdir(output, { recursive: true });
+      await writeFile(join(output, `${name}.png`), image.encodeToBytes()!);
+    } finally {
+      image.delete();
+    }
+  };
+  return {
+    host,
+    capture,
+    system,
+    environment,
+    settle,
+    mount: (title: string, extra: Record<string, unknown> = {}) =>
+      mounts.mountWindow(
+        { app: "probe", title, width: 240, height: 140, body: new Text(title), ...extra },
+        null,
+      ),
+    dispose: () => {
+      unbindApps();
+      unbindMounts();
+      mounts.dispose();
+      unbindSystem();
+      system.dispose();
+      uninstallEnvironment();
+      host.dispose();
+    },
+  };
+}
+
+function closeButtonBackground(host: Awaited<ReturnType<typeof desktop>>["host"], win: Window) {
+  const tree = host.renderer.tree(windowSystem(win).frameId());
+  tree.flush();
+  let found: unknown = undefined;
+  tree.scene.walk((node) => {
+    if (node.kind === "window-close") found = tree.layout.get(node.id).paint.background;
+  });
+  return found;
+}
+
+test("native window policy: unsaved mark, close actions, minimize, workspaces and carry", async () => {
+  const d = await desktop();
+  try {
+    const a = await d.mount("Alpha", { minId: "probe-alpha" });
+    const b = await d.mount("Beta");
+    const c = await d.mount("Gamma");
+    await d.settle();
+
+    // The unsaved mark is accepted frame state the Skia painter draws.
+    expect(closeButtonBackground(d.host, a)).not.toEqual(FRAME_UNSAVED_CLOSE.background);
+    setWindowDirty(a, true);
+    expect(windowSystem(a).frameState().unsaved).toBe(true);
+    expect(closeButtonBackground(d.host, a)).toEqual(FRAME_UNSAVED_CLOSE.background);
+    await d.capture("skia-unsaved-close");
+    setWindowDirty(a, false);
+    expect(closeButtonBackground(d.host, a)).not.toEqual(FRAME_UNSAVED_CLOSE.background);
+
+    // Minimize and restore, by the Window and by its mount id.
+    minimizeWindow(a);
+    await d.settle(600);
+    expect(windowSystem(a).frameState().minimized).toBe(true);
+    restoreWindow("probe-alpha");
+    await d.settle(600);
+    expect(windowSystem(a).frameState()).toMatchObject({ minimized: false, visible: true });
+
+    // A close action stored on the semantic Window replaces the default close.
+    let actions = 0;
+    setWindowCloseAction(b, () => {
+      actions++;
+    });
+    expect(await closeWindow(b)).toBe(true);
+    await d.settle(300);
+    expect(actions).toBe(1);
+    expect(b.lifecycle).toBe("mounted");
+    setWindowCloseAction(b, null);
+    const roots = d.host.rootCount;
+    expect(await closeWindow(b)).toBe(true);
+    await d.settle(300);
+    expect(b.lifecycle).toBe("disposed");
+    expect(d.host.rootCount).toBe(roots - 1);
+
+    // Virtual-desktop membership is semantic and parks the Skia frame.
+    moveWindowToDesktop(c, 1);
+    expect(isOnCurrentWorkspace(c)).toBe(false);
+    expect(windowSystem(c).frameState().offDesktop).toBe(true);
+    moveWindowToDesktop(c, 0);
+    expect(windowSystem(c).frameState().offDesktop).toBe(false);
+
+    // A carried group member and its settle are closed frame commands Skia
+    // accepts; the settle is a semantic geometry event.
+    const settled: unknown[] = [];
+    c.onGeometryChange((frame) => settled.push(frame));
+    windowSystem(c).setCarried("carried");
+    windowSystem(c).setCarried("settling");
+    windowSystem(c).setCarried(null);
+    windowSystem(c).settleGeometry();
+    expect(settled).toEqual([c.frame()]);
+
+    showWindowGroup(a);
+    await d.settle(600);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("a progress dialog's titlebar close cancels it on the native renderer", async () => {
+  const d = await desktop();
+  try {
+    let cancelled = 0;
+    progressDialog({ title: "Copying", message: "Working" }, () => {
+      cancelled++;
+    });
+    let dialog: Window | undefined;
+    for (let i = 0; i < 50 && !dialog; i++) {
+      await d.settle(10);
+      dialog = d.system.windows().find((win) => win.app() === "dialog");
+    }
+    expect(dialog).toBeDefined();
+    expect(await closeWindow(dialog!)).toBe(true);
+    await d.settle(300);
+    expect(cancelled).toBe(1);
+    expect(dialog!.lifecycle).toBe("disposed");
+  } finally {
+    d.dispose();
+  }
+});
+
+test("a progress dialog closed while its mount is still finishing cancels too", async () => {
+  const d = await desktop();
+  const closes: Promise<boolean>[] = [];
+  // The desktop lists a window (and announces it) before its mount resolves.
+  const stop = on<Window>(TOPIC_WINDOW_OPENED, (win) => {
+    if (win.app() === "dialog") closes.push(closeWindow(win));
+  });
+  try {
+    let cancelled = 0;
+    progressDialog({ title: "Copying", message: "Working" }, () => {
+      cancelled++;
+    });
+    for (let i = 0; i < 50 && !closes.length; i++) await d.settle(10);
+    expect(closes).toHaveLength(1);
+    expect(await closes[0]).toBe(true);
+    for (let i = 0; i < 50 && d.system.windows().length; i++) await d.settle(50);
+    expect(cancelled).toBe(1);
+    expect(d.system.windows()).toEqual([]);
+  } finally {
+    stop();
+    d.dispose();
+  }
+});
+
+test("focus restore after a takeover reaches the Skia renderer", async () => {
+  const d = await desktop();
+  try {
+    const field = new Input();
+    const other = new Input();
+    const win = await d.mount("Fields", { body: [field, other] });
+    await d.settle();
+    const focused = () => inputRoutingScopeFor(d.environment).focus.current()?.id ?? null;
+    field.focus();
+    await d.settle();
+    expect(focused()).toBe(field.id);
+    const token = captureFocus(d.environment);
+    other.focus();
+    await d.settle();
+    expect(focused()).toBe(other.id);
+    restoreFocus(token);
+    await d.settle();
+    expect(focused()).toBe(field.id);
+    expect(win.lifecycle).toBe("mounted");
+  } finally {
+    d.dispose();
+  }
+});

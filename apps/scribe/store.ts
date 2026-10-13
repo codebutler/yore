@@ -1,4 +1,4 @@
-// Scribe's pure layout/path helpers and Wren error presentation.
+// Scribe's path helpers and Wren error presentation.
 // Dictionary groups and completions live in sdk/system/scripting/internal/dictionary-model.ts.
 
 import type {
@@ -12,16 +12,6 @@ import { needsMore, buildInterpretSource } from "../../sdk/wren/repl.ts";
 import { USER_MODULE } from "../../sdk/wren/source-lines.ts";
 import { compileErrorSpan } from "../../sdk/wren/diagnostics.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind, Window } from "../../sdk/gui/toolkit.ts";
-
-export const SPLIT_MIN = 0.2;
-export const SPLIT_MAX = 0.85;
-export const SPLIT_DEFAULT = 0.6;
-export const DICT_MIN_PX = 200;
-export const DICT_DEFAULT_PX = 320;
-
-export function clampSplit(r: number): number {
-  return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
-}
 
 export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Scribe";

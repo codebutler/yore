@@ -1,11 +1,20 @@
-// Retained Image widget (#950).
+// Retained Image widget (#950; toolkit consolidation PR 5 folded Img in).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { fileUrl } from "../file-source.ts";
 import { Widget } from "./widget.ts";
 
 /**
- * A picture, from an address (a `/Home/…` path's URL, or a data: URL).
+ * A picture, from an address (a `/Home/…` path's URL, or a data: URL), or
+ * from a picture file (`file`). `lazy()` loads it only once it is near the
+ * view.
+ *
+ * @example
+ * ```wren
+ * import "gui/pictures" for Image
+ * var logo = Image.new().source("img/icons/pixelarticons/brush.svg").lazy().pixelated()
+ * System.print(logo.fit) //> contain
+ * ```
  *
  * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Pictures
@@ -49,6 +58,16 @@ export class Image extends Widget {
   /** The picture file shown, or null. */
   getFile(): string | null {
     return this.#file;
+  }
+
+  /** Loads the picture only once it is near the view (or, given false, at once). */
+  lazy(value = true): this {
+    return this.content({ imageLoading: value ? "lazy" : undefined });
+  }
+
+  /** Whether the picture loads only once it is near the view. */
+  isLazy(): boolean {
+    return this.state.content.imageLoading === "lazy";
   }
 
   /** Sets the text that describes the picture. */

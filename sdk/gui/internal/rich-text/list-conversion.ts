@@ -1,4 +1,4 @@
-import { richListOrdinals } from "./list-numbering.ts";
+import { richListOrdinals } from "../../../platform/renderer/rich-list-numbering.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
 import {
@@ -6,7 +6,7 @@ import {
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
-import type { RichHtmlNode } from "./html.ts";
+import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
 /** Split selected items into converted lists. Untouched ordered fragments keep
  * their original ordinals, including reversed lists and LI value resets. */

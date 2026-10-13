@@ -101,6 +101,8 @@ record OverlayOptions {
 
 record PopoverOptions {
   anchor as ScreenBounds
+  boundary as ScreenBounds or Null
+  dismissOnEscape as Bool or Null
   content as Widget
   placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
   matchWidth as Bool or Null
@@ -176,6 +178,17 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
+}
+
+record TabOption {
+  value as String
+  label as String
+  trailing as WidgetNode or Null
+}
+
+record TabsOptions {
+  variant as "connected" or "connected-bottom" or "strip" or "subtle" or Null
+  subtle as Bool or Null
 }
 
 record WindowFrameAppearance {
@@ -345,19 +358,80 @@ class Toolkit {
   static windowColor() as Color
 }
 
-// Fields that submit together: Enter in one of them raises onSubmit.
-class FieldGroup is Widget {
-  // Makes an empty group.
+// A box with a border and a title that groups related widgets. Its `look`
+// says how: a titled group box (the default), a tinted panel, a settings
+// page's section, or plain. What it holds flows inside, below the title; a
+// child placed at x, y measures from the frame's top-left. A disabled frame
+// dims its border and title, and nothing inside it takes clicks, keys or
+// focus.
+class Frame is Widget {
+  // Makes a frame (a titled group box), with a title if one is given.
   construct new()
 
-  // The user submitted the group (Enter in one of its fields).
-  onSubmit(fn as Fn(FieldGroupSubmitEvent))
-}
+  // Makes a frame (a titled group box), with a title if one is given.
+  construct new(title as String)
 
-// A bordered group of related controls, with a Legend as its caption.
-class Fieldset is Widget {
-  // Makes an empty group.
-  construct new()
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look as "group" or "panel" or "section" or "plain"
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look=(value as "group" or "panel" or "section" or "plain")
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title as String
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title=(value as String)
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon=(value as String)
+
+  // The title's text widget in a group box or panel (null in a section, or
+  // with no title), for styling it.
+  titleWidget as Text or Null // read-only
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look(value as "group" or "panel" or "section" or "plain") as Frame
+
+  // How the frame is drawn.
+  getLook() as "group" or "panel" or "section" or "plain"
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title(value as String) as Frame
+
+  // The title.
+  getTitle() as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon(name as String) as Frame
+
+  // A section's glyph.
+  getIcon() as String
+
+  // Sets the colour of a group box's border.
+  frameColor(color as Color) as Frame
+
+  // Makes the frame a settings or details page's section: a thin rounded
+  // border on the window's colour and a band across the top with a glyph and
+  // the title. Its body is what you add after; it pads itself.
+  section(icon as String, title as String) as Frame
+
+  // Drops the border, tint and padding: the frame only groups.
+  borderless() as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode)) as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Frame
 }
 
 // One of a set of options, only one of which is on: the radios with the same
@@ -634,7 +708,7 @@ class Widget is WidgetNode {
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
   // list.
-  role(role as "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
+  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden() as Widget
@@ -1260,9 +1334,6 @@ class Widget is WidgetNode {
   // Follows a signal with whether the background pulses (see
   // `backgroundPulse`).
   bindBackgroundPulse(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
-
-  // Paints the widget's background as card-table felt.
-  feltSurface() as Widget
 
   // Paints the widget's background as a transparency checkerboard.
   checkerboardSurface() as Widget
@@ -1926,7 +1997,7 @@ class Box is Widget {
   construct new()
 
   // Makes an empty box.
-  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
+  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")
 
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow as "free" or "row" or "column" or "grid"
@@ -2256,25 +2327,6 @@ class TextControl is Widget {
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
 }
 
-// An invisible place to build what is only for paper (a report, a listing):
-// `printContent` puts content in it and prints it without ever showing it.
-class PrintHost is Box {
-  // Makes an empty, zero-size host.
-  construct new()
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode) as PrintHost
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode, options as PrintOptions) as PrintHost
-
-  // Drop the last printed content now (it is otherwise kept until the next
-  // print, for the print-hold flag).
-  clearContent() as PrintHost
-}
-
 // A form row: a fixed-width, right-aligned label beside one or more controls.
 class FormRow is Box {
   // Makes a row of `labelText` beside the control (or controls).
@@ -2291,30 +2343,6 @@ class FormRow is Box {
 
   // The row's label, for styling it.
   labelWidget as Text // read-only
-}
-
-// A titled frame around related widgets. What it holds flows inside the
-// frame, below the title; a child placed at x, y measures from the group
-// box's top-left corner. A disabled group box greys its frame, and nothing
-// inside it takes clicks, keys or focus.
-class GroupBox is Widget {
-  // Makes a group box with a title.
-  construct new()
-
-  // Makes a group box with a title.
-  construct new(title as String)
-
-  // Sets the title shown in the frame.
-  title as String
-
-  // Sets the title shown in the frame.
-  title=(value as String)
-
-  // Sets the title shown in the frame.
-  title(value as String) as GroupBox
-
-  // The title shown in the frame.
-  getTitle() as String
 }
 
 // A link that opens an address (a web page, a yore: address) when clicked.
@@ -2352,37 +2380,6 @@ class ListDetail is SplitView {
 
   // The detail (under its header, if it has one).
   detail as Widget // read-only
-}
-
-// A titled, bordered box that groups related content. `section(icon, title)`
-// makes it a settings page's framed section.
-class Panel is Box {
-  // Makes a panel, with a small caption title if one is given.
-  construct new()
-
-  // Makes a panel, with a small caption title if one is given.
-  construct new(title as String)
-
-  // The title label, when the panel was made with a title.
-  titleWidget as Text or Null // read-only
-
-  // Drops the border, tint and padding: the panel only groups.
-  borderless() as Panel
-
-  // Accent-tinted header band across the panel width. This is the retained
-  // counterpart of the compatibility Panel's section-header recipe, kept here
-  // so app migrations do not duplicate its typography and spacing.
-  headerBand(children as WidgetNode or List(of WidgetNode)) as Panel
-
-  // Accent-tinted header band across the panel width. This is the retained
-  // counterpart of the compatibility Panel's section-header recipe, kept here
-  // so app migrations do not duplicate its typography and spacing.
-  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Panel
-
-  // A framed section of a settings or details page: a thin rounded border on
-  // the window's colour, and a band across the top with a glyph and the
-  // section's title. Its body is what you add after; it pads itself.
-  section(icon as String, title as String) as Panel
 }
 
 // How a widget looks in one of its states: a background, a colour, a border,
@@ -2605,11 +2602,20 @@ class TabbedPane is Box {
   onChange(fn as Fn(TabbedPaneChangeEvent))
 }
 
-// A table of rows and cells: TableHead and TableBody of TableRows of
-// TableCells.
+// A table of rows and cells: `head()` and `body()` give its two sections,
+// `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell
+// to a row. Every part is a widget, styled like any other.
 class Table is Widget {
   // Makes an empty table.
   construct new()
+
+  // The table's header section (made, at the top, the first time it is asked
+  // for; made again if it was taken out or disposed).
+  head() as TableHead
+
+  // The table's body section (made, after the header, the first time it is
+  // asked for; made again if it was taken out or disposed).
+  body() as TableBody
 
   // Sizes columns by the first row alone (fast, predictable widths).
   fixedLayout() as Table
@@ -2618,38 +2624,27 @@ class Table is Widget {
   borderCollapse() as Table
 }
 
-// The body rows of a table.
+// The body rows of a table: made by its table (`Table.body()`).
 class TableBody is Widget {
-  // Makes an empty body.
-  construct new()
+  // Adds a row at the end and gives it back.
+  row() as TableRow
 }
 
-// One cell of a table row.
+// One cell of a table row: made by its row (`cell()`).
 class TableCell is Widget {
-  // Makes a cell, with its text if one is given.
-  construct new()
-
-  // Makes a cell, with its text if one is given.
-  construct new(text as String)
-
   // Spans `value` columns.
   columnSpan(value as Num) as TableCell
 }
 
-// The header rows of a table.
+// The header rows of a table: made by its table (`Table.head()`).
 class TableHead is Widget {
-  // Makes an empty header.
-  construct new()
+  // Adds a row at the end and gives it back.
+  row() as TableRow
 }
 
-// A header cell: the caption of a column (or row).
+// A header cell, the caption of a column (or row): made by its row
+// (`headerCell()`).
 class TableHeaderCell is Widget {
-  // Makes a header cell, with its text if one is given.
-  construct new()
-
-  // Makes a header cell, with its text if one is given.
-  construct new(text as String)
-
   // Draws it as a data grid's column header (with the sort affordance when
   // `sortable`).
   dataHeader() as TableHeaderCell
@@ -2659,10 +2654,21 @@ class TableHeaderCell is Widget {
   dataHeader(sortable as Bool) as TableHeaderCell
 }
 
-// One row of a table.
+// One row of a table: made by its head or body (`row()`).
 class TableRow is Widget {
-  // Makes an empty row.
-  construct new()
+  // Adds a cell at the end (with its text, if given) and gives it back.
+  cell() as TableCell
+
+  // Adds a cell at the end (with its text, if given) and gives it back.
+  cell(text as String) as TableCell
+
+  // Adds a header cell at the end (with its text, if given) and gives it
+  // back.
+  headerCell() as TableHeaderCell
+
+  // Adds a header cell at the end (with its text, if given) and gives it
+  // back.
+  headerCell(text as String) as TableHeaderCell
 }
 
 // A text field for several lines.
@@ -3283,6 +3289,16 @@ class Text is Widget {
   // Makes text from its parts: strings and runs, in order.
   construct new(parts as String or Run or List(of String or Run))
 
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor=(value as Color)
+
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's
   // own typography applies unless the caller has set that property; set the
@@ -3296,6 +3312,19 @@ class Text is Widget {
   // style before the widget is shown, since a block/inline style decides how
   // it is placed in its line.
   style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor() as Text
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor(value as Color) as Text
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's
@@ -3366,9 +3395,6 @@ class Input is TextControl {
 // first, which may keep it open, then `onDismiss`). Keys stay with the field
 // that opened it. Open it with `openOverlay()`.
 class Listbox is Widget {
-  // A listbox hung from `options.anchor`, with no rows yet.
-  construct new(options as ListboxOptions)
-
   // Opens the listbox on the desktop's floating layer (it must not be in a
   // tree).
   openOverlay() as Listbox
@@ -3417,8 +3443,17 @@ class Popover is Widget {
   // tree).
   openOverlay() as Popover
 
+  // Follow a moving anchor, constrained to a containing pane when supplied.
+  anchor(anchor as ScreenBounds) as Popover
+
+  // Follow a moving anchor, constrained to a containing pane when supplied.
+  anchor(anchor as ScreenBounds, boundary as ScreenBounds) as Popover
+
   // Closes the popover.
   close()
+
+  // Closes the popover.
+  close(reason as "escape" or "outside" or "close")
 
   // The popover closed: Escape, a press outside it, or `close()`.
   onDismiss(fn as Fn(PopoverDismissEvent))
@@ -3612,6 +3647,22 @@ class EventModifiers {
 
   // Whether Meta (Command) was held.
   meta as Bool
+}
+
+// One entry of a drop-down list: an option (a value and its label) or a
+// header.
+class SelectEntry {
+  // The value the option stands for.
+  value as String or Null
+
+  // The text the option shows.
+  label as String or Null
+
+  // An icon shown after the label.
+  trailingIcon as String or Null
+
+  // A header's text (a row that cannot be picked).
+  header as String or Null
 }
 
 // A double-clicked word and where the pointer was.
@@ -4293,12 +4344,6 @@ class TextSelection {
   direction as "forward" or "backward" or "none" or Null
 }
 
-// What a FieldGroup's Submit event carries.
-class FieldGroupSubmitEvent(of T as FieldGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // What a Widget's Link event carries.
 class WidgetLinkEvent(of T as Widget) {
   // Handle a click on a link in this widget's content. Without a handler a
@@ -4651,6 +4696,9 @@ class ListboxDismissEvent(of T as Listbox) {
 
 // What a Popover's Dismiss event carries.
 class PopoverDismissEvent(of T as Popover) {
+  // The popover closed: Escape, a press outside it, or `close()`.
+  reason as "escape" or "outside" or "close"
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

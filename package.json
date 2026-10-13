@@ -21,7 +21,7 @@
     "visual:shell:capture": "bun scripts/visual/capture-shell.mjs",
     "visual:shell:compare": "bun scripts/visual/compare-shell.mjs",
     "report:wrench-coverage": "bun scripts/report-wrench-app-coverage.mjs",
-    "test": "bun scripts/test.mjs apps/ sdk/ shell/ scripts/wrench-coverage/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js scripts/test-crash-report.test.js scripts/migrate-toolkit-class-imports.test.js scripts/migrate-text-widgets.test.js scripts/migrate-button-widgets.test.js scripts/migrate-box-widgets.test.js scripts/check-dom-css-boundary.test.mjs scripts/native/desktop.test.ts scripts/native/angle-dependencies.test.mjs scripts/native/worker-surface-gpu.test.ts scripts/native/teapot-gpu.test.ts scripts/native/webgl-parity-gpu.test.ts scripts/native/shared-filesystem-gpu.test.ts scripts/native/filer-workflows-gpu.test.ts scripts/native/session-supervisor.test.ts scripts/native/session-lifecycle.test.ts scripts/native/external-file-drop.test.ts scripts/native/file-promise.test.ts scripts/native/external-file-drop-gpu.test.ts scripts/native/external-file-export-gpu.test.ts scripts/gecko-release.test.mjs",
+    "test": "bun scripts/test.mjs apps/ sdk/ shell/ scripts/wrench-coverage/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js scripts/test-crash-report.test.js scripts/migrate-toolkit-class-imports.test.js scripts/migrate-text-widgets.test.js scripts/migrate-button-widgets.test.js scripts/migrate-box-widgets.test.js scripts/migrate-list-widgets.test.js scripts/check-dom-css-boundary.test.mjs scripts/check-renderer-dom-imports.test.mjs scripts/native/desktop.test.ts scripts/native/angle-dependencies.test.mjs scripts/native/worker-surface-gpu.test.ts scripts/native/teapot-gpu.test.ts scripts/native/webgl-parity-gpu.test.ts scripts/native/shared-filesystem-gpu.test.ts scripts/native/filer-workflows-gpu.test.ts scripts/native/page-gpu.test.ts scripts/native/page-editing-gpu.test.ts scripts/native/page-clipboard-gpu.test.ts scripts/native/session-supervisor.test.ts scripts/native/session-lifecycle.test.ts scripts/native/external-file-drop.test.ts scripts/native/file-promise.test.ts scripts/native/external-file-drop-gpu.test.ts scripts/native/external-file-export-gpu.test.ts scripts/gecko-release.test.mjs scripts/migrate-rest-widgets.test.js",
     "test:renderer": "bun scripts/test.mjs --serial scripts/renderer/"
   },
   "devDependencies": {
@@ -41,7 +41,7 @@
     "@lezer/highlight": "1.2.3",
     "@mlc-ai/web-llm": "0.2.83",
     "@tanstack/table-core": "8.21.3",
-    "@trystero-p2p/nostr": "0.24.0",
+    "@trystero-p2p/nostr": "0.26.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "agent-browser": "0.38.2",
     "ai": "6.0.0",
@@ -60,5 +60,8 @@
     "y-protocols": "1.0.7",
     "yjs": "13.6.30",
     "zod": "4.0.5"
+  },
+  "patchedDependencies": {
+    "@trystero-p2p/core@0.26.0": "patches/@trystero-p2p%2Fcore@0.26.0.patch"
   }
 }

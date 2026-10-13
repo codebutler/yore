@@ -1,5 +1,5 @@
 import type { DesktopObstacleKind } from "../system/wallpaper.ts";
-// Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
+// Shared scaffolding for the 8 toy games (Serpent, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //
 //   - Wallpaper mode — fullscreen takeover, desktop windows act as
@@ -20,8 +20,8 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 // it gives a game is opaque: `paint(frame)` (the game's painter worker
 // draws the frame) and a `ToySurface` (pixel blits, never the element), `KeySample`s (never `KeyboardEvent`), `PointerStreamOpts`
 // callbacks (never `PointerEvent`), plain `Rect`s (no `.el` — no game reads
-// the obstacle as an element). `apps/snake/{app,game}.ts` is the
-// reference consumer; the other 7 toy games port against this contract next.
+// the obstacle as an element). The remaining TypeScript toy games use this
+// contract; Serpent now lives in a Wrench project.
 //
 // Host shape:
 //   isWindowed          — true in app mode, false in wallpaper mode. Games
@@ -163,13 +163,12 @@ function toObstacle(r: {
 }
 
 // ── Wallpaper host ─────────────────────────────────────────────────────
-// Fullscreen canvas on the desktop layer (G5), as a game. The layer is
+// Fullscreen canvas on the wallpaper layer. The layer is
 // pointer-events:none by default so windows underneath stay draggable —
-// games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
+// toys that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
 export function makeWallpaperHost({
   id,
-  kind = "game",
   pointerEvents = "none",
   painter,
 }: MakeWallpaperHostOpts): ToyHost {
@@ -177,13 +176,10 @@ export function makeWallpaperHost({
     .controlId(id + "-canvas")
     .widthSizing("fill")
     .heightSizing("fill");
-  // Over the desktop on its layer, the pointer left to the windows beneath
-  // unless the game asks for it. Escape is the layer's: it asks the game to
-  // quit (its owner sets requestQuit after building the host).
+  // Behind the windows, leaving their pointer input alone unless requested.
   const layer = mountDesktopLayer(canvas, {
-    kind,
+    kind: "wallpaper",
     pointer: pointerEvents,
-    onExit: () => host.requestQuit?.(),
   });
   const surface = surfaceOf(canvas);
   const paint = painterOf(canvas, painter);

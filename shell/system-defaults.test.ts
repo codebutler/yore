@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { bindIdentityPersistence } from "../sdk/system/identity/internal/identity-persistence.ts";
@@ -11,8 +11,10 @@ import type { IdentityRecord } from "../sdk/system/identity/internal/identity-st
 import type { NetFsIdentity } from "../sdk/system/neighbors/identity.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
+import { renderPage } from "../sdk/system/web/render.ts";
 
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
@@ -62,37 +64,139 @@ test("original default manifests use host assets, retry failed reads and preserv
     environment: host.environment,
     vfs,
     onSuspend: () => () => {},
+    platform: testHostPlatform().platform,
   });
   const reads: string[] = [];
-  let failMovies = true;
+  let failDocuments = true;
   const assets = {
     read: async (path: string) => {
       reads.push(path);
-      if (path === "movies/manifest.json" && failMovies)
+      if (path === "documents/manifest.json" && failDocuments)
         throw new Error("Asset temporarily unavailable");
       return new Uint8Array(await readFile(resolve(import.meta.dir, "..", path)));
     },
   };
   try {
     await seedSystemDefaults(assets);
-    expect(reads).toEqual([
+    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
+    expect(reads.filter((path) => !path.startsWith("apps/wrench/samples/"))).toEqual([
       "music/manifest.json",
-      "movies/manifest.json",
       "documents/manifest.json",
       "roms/manifest.json",
     ]);
-    expect(local.getItem("yore.movies-seed-version")).toBeNull();
-    for (const path of ["/Home/Music", "/Home/Documents", "/Home/Games"])
+    expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
+    const calcPin = "/Home/Library/Launcher/Calc";
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
+    expect(local.getItem("yore.documents-seed-version")).toBeNull();
+    for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
     const first = (await vfs.list("/Home/Music"))[0]!;
     await vfs.patch(first.path!, { title: "User title" });
-    failMovies = false;
+    failDocuments = false;
     reads.length = 0;
     await seedSystemDefaults(assets);
-    expect(reads).toEqual(["movies/manifest.json"]);
-    expect((await vfs.list("/Home/Movies")).length).toBeGreaterThan(0);
-    expect(local.getItem("yore.movies-seed-version")).toBe("1");
+    expect(reads).toEqual(["documents/manifest.json"]);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
+    expect((await vfs.stat(calcPin))?.ordinal).toBe(350);
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.wrap" });
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
+    expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
+    expect(local.getItem("yore.documents-seed-version")).toBe("3");
+    expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
+
+    // A prior backfill version gains Wrench without restoring an older icon
+    // the user removed; removing Wrench afterward also stays a user choice.
+    await vfs.remove("/Home/Desktop/Home");
+    await vfs.remove("/Home/Desktop/Wrench");
+    local.setItem("yore.desktop-aliases-backfill-version", "1");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Home")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    await vfs.remove("/Home/Desktop/Wrench");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
+
+    // Upgrade an existing profile without resetting its customized folders.
+    local.removeItem("yore.buzz-startup-migration-version");
+    await vfs.remove("/Home/Library/Startup/Buzz");
+    await vfs.remove("/Home/Library/Startup/Tips");
+    await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
+    await vfs.write("/Home/Desktop/Keep me", { type: "note", body: "My desktop" });
+    await vfs.write("/Home/Library/Startup/Custom", { type: "shortcut", target: "calc:" });
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
+    expect(await vfs.stat("/Home/Library/Startup/Tips")).toBeNull();
+    expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
+    expect((await vfs.stat("/Home/Library/Startup/Custom"))?.target).toBe("calc:");
+
+    // After migration, a user's choice to remove startup or restore the alias persists.
+    await vfs.remove("/Home/Library/Startup/Buzz");
+    await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Library/Startup/Buzz")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Buzz"))?.target).toBe("/Apps/Internet/Buzz.app");
+
+    // Existing starter pages gain request identity without losing authored text.
+    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+      const current = (await vfs.stat(path))?.body as string;
+      const legacy = current
+        .replace(
+          /if \(Req.signed[\s\S]*?\n\}/,
+          'if (entry != null && entry != "") {\n  book = book + "- " + entry + "\\\\n"\n  Store.set("guestbook", book)\n}',
+        )
+        .replace(
+          "Leave a note — your screen name and signature are saved here for everyone to verify.",
+          "Leave a note — it's saved right here on this machine, and everyone who visits sees it.",
+        );
+      await vfs.patch(path, { body: legacy + "\nCustom footer" });
+    }
+    local.setItem("yore.site-seed-version", "3");
+    await seedSystemDefaults(assets);
+    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+      const migrated = (await vfs.stat(path))?.body as string;
+      expect(migrated).toContain("Req.signed");
+      expect(migrated).toContain("Req.screenName");
+      expect(migrated).toContain("Custom footer");
+      expect(migrated).not.toContain('if (entry != null && entry != "")');
+    }
+    const page = (await vfs.stat("/Home/Site/index.md"))?.body as string;
+    const key = "a".repeat(64);
+    const signature = "b".repeat(128);
+    const saved = `- **Alice**: Hello  \n  Signed by \`${key}\` at \`2026-10-11T12:00:00Z\` · \`${signature}\`\n`;
+    const storeOverlay = new Map<string, unknown>([["guestbook", saved]]);
+    const rendered = await renderPage(page, { storeOverlay, preview: true });
+    expect(rendered).toContain('aria-label="Signature recorded; proof unavailable"');
+    expect(rendered).toContain("✍</span>");
+    expect(rendered).toContain(`data-key="${key}" data-signature="${signature}"`);
+    expect(rendered).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
+    expect(rendered).not.toContain("Signed by `");
+    expect(storeOverlay.get("guestbook")).toBe(saved);
+    storeOverlay.set(`proof-${signature}`, "stored-proof");
+    const inspectable = await renderPage(page, { storeOverlay, preview: true });
+    expect(inspectable).toContain('aria-label="View signature"');
+    expect(inspectable).toContain(`href="/.yore/proof/${signature}"`);
+    expect(inspectable).toContain("✍</a>");
+    storeOverlay.delete(`proof-${signature}`);
+
+    // A profile that already had signed entries gains the hover view on upgrade.
+    const oldSignedPage = page
+      .replace(/\/\/ Keep the saved proof intact[\s\S]*?\n\}\n/, "")
+      .replace(/\.guestbook-proof[^\n]*\n/g, "")
+      .replace(" Hover over “Signed” to see the key.", "");
+    await vfs.patch("/Home/Site/index.md", { body: oldSignedPage });
+    local.setItem("yore.site-seed-version", "4");
+    await seedSystemDefaults(assets);
+    const upgradedSignedPage = (await vfs.stat("/Home/Site/index.md"))?.body as string;
+    const upgradedRender = await renderPage(upgradedSignedPage, { storeOverlay, preview: true });
+    expect(upgradedRender).toContain(`data-key="${key}" data-signature="${signature}"`);
+    expect(upgradedSignedPage).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
   } finally {
     await owner.dispose();
     host.environment.dispose();

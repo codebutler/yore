@@ -9,7 +9,7 @@ const models: TerminalModel[] = [];
 afterEach(() => {
   for (const model of models.splice(0)) model.dispose();
 });
-async function create(cols = 20, rows = 5, interactive = true) {
+async function create(cols = 20, rows = 5, interactive = true, cursorBlink?: boolean) {
   const events: TerminalOutput[] = [];
   let revisions = 0;
   const model = new TerminalModel(
@@ -17,7 +17,7 @@ async function create(cols = 20, rows = 5, interactive = true) {
     {
       type: "init",
       options: interactive
-        ? { mode: "interactive" }
+        ? { mode: "interactive", cursorBlink }
         : { fontSize: 14, cursorBlink: false, convertEol: false, scrollback: 1000 },
       cols,
       rows,
@@ -219,4 +219,14 @@ test("synchronized output publishes once after the program ends its update", asy
       .map((c) => c.text)
       .join(""),
   ).toBe("first second");
+});
+
+
+test("interactive designer terminals can hold the cursor steady", async () => {
+  const { model, write } = await create(20, 5, true, false);
+  write("\x1b[?12h");
+  expect(model.snapshot().cursor.blinking).toBe(false);
+  const regular = await create();
+  regular.write("\x1b[?12h");
+  expect(regular.model.snapshot().cursor.blinking).toBe(true);
 });

@@ -96,7 +96,7 @@ export class TerminalModel {
     });
     this.#encoder = new TerminalKeyEncoder(ghostty);
     this.#convertEol = interactive || (init.options.convertEol ?? false);
-    this.#blink = interactive || (init.options.cursorBlink ?? false);
+    this.#blink = init.options.cursorBlink ?? interactive;
     this.#cellWidth = init.cellWidth;
     this.#cellHeight = init.cellHeight;
     this.vt.setCellPixelSize(init.cellWidth, init.cellHeight);

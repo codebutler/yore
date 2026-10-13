@@ -1820,7 +1820,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             dock.show("output").activatePanel("output");
           },
         );
-        if (preview) onCleanup(() => preview.stop());
+        if (preview) {
+          const stopScheme = effect(() => preview.colorScheme(designScheme.get()));
+          onCleanup(() => {
+            stopScheme();
+            preview.stop();
+          });
+        }
         untrack(() => place(image, instance));
         effect(() => {
           const control = controlById(visibleDoc.get(), id);
@@ -1974,7 +1980,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   dock.show("output").activatePanel("output");
                 },
               );
-              onCleanup(() => handle.stop());
+              const stopScheme = effect(() => handle.colorScheme(designScheme.get()));
+              onCleanup(() => {
+                stopScheme();
+                handle.stop();
+              });
             });
           } else surface.itemContent(item.id, instance.widget);
         } else surface.itemContent(item.id, instance.widget);

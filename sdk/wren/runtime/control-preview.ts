@@ -20,6 +20,7 @@ export interface ControlPreview {
 export interface ControlPreviewHandle {
   stop(): void;
   update(props: Readonly<Record<string, PropValue>>): void;
+  colorScheme(mode: "light" | "dark" | null): void;
 }
 
 /** Class attributes are data, parsed without executing any Wren. `#previewCanvas`
@@ -66,7 +67,7 @@ export function paintControlPreview(
   onError: (message: string) => void,
 ): ControlPreviewHandle {
   const config = controlPreview(unit, {});
-  if (!config) return { stop() {}, update() {} };
+  if (!config) return { stop() {}, update() {}, colorScheme() {} };
   const literal = (values: Readonly<Record<string, PropValue>>) =>
     `{${Object.entries({ ...config.data, ...values })
       .map(
@@ -77,7 +78,7 @@ export function paintControlPreview(
   let dataLiteral = literal(props);
   const spec = unit.doc.controls.find((c) => c.name === config.canvas)!;
   const canvas = instances.get(spec.id)?.widget;
-  if (!(canvas instanceof Canvas)) return { stop() {}, update() {} };
+  if (!(canvas instanceof Canvas)) return { stop() {}, update() {}, colorScheme() {} };
 
   let disposed = false;
   let vm: WrenVM | null = null;
@@ -184,6 +185,9 @@ export function paintControlPreview(
   })();
   return {
     stop,
+    colorScheme(mode) {
+      canvasPainting(canvas).previewColorScheme(mode);
+    },
     update(next) {
       const value = literal(next);
       if (value === dataLiteral) return;

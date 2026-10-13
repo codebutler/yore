@@ -5098,6 +5098,7 @@ The picker body: palette grid, theme row, recents, a hex field and the "Differen
 - `currentValue()` → `gui/values.ColorPickerPanel.currentValue` — `currentValue() as Color`. The live provisional value.
 - `isSplit()` → `gui/values.ColorPickerPanel.isSplit` — `isSplit() as Bool`. Whether the colour is split into light and dark halves.
 - `activeHalf()` → `gui/values.ColorPickerPanel.activeHalf` — `activeHalf() as "light" or "dark"`. The half the hex field and the palette edit while split.
+- `setOpacity(_)` → `gui/values.ColorPickerPanel.setOpacity` — `setOpacity(percent as Num)`. Set a colour's opacity from the graphical 0–100% control.
 - `setSplit(_)` → `gui/values.ColorPickerPanel.setSplit` — `setSplit(on as Bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
 - `editHalf(_)` → `gui/values.ColorPickerPanel.editHalf` — `editHalf(half as "light" or "dark")`. Choose which half the hex field and the palette edit while split.
 - `moveFocus(_)` → `gui/values.ColorPickerPanel.moveFocus` — `moveFocus(direction as "left" or "right" or "up" or "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.

@@ -195,8 +195,11 @@ selected control — or on the form itself when nothing is selected.
 - Select several controls to edit them together. Properties they disagree on
   show blank; whatever you enter applies to all of them.
 - **Background** and **Foreground** start as **Theme**, which follows the
-  desktop's light and dark palettes. Pick a colour to fix it; press **Theme**
-  to go back.
+  desktop's light and dark palettes. Open the colour picker to choose a theme
+  swatch such as **Accent**, then set its **Opacity** slider (80% gives
+  `accent@0.8`). Press **Done** to apply both choices together. You can also
+  pick a fixed colour; press **Theme** on the property row to return to the
+  control's default.
 - Right-click an editable property and choose **Add Mobile Override** to put a
   **Mobile** value directly below its desktop value. The new value starts as a
   copy of the desktop value; edit either row independently. Right-click either

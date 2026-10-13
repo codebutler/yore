@@ -74,7 +74,11 @@ export interface AnyControlInstance {
   preview?(
     project: ProjectDoc,
     onError: (message: string) => void,
-  ): { stop(): void; update(props: Readonly<Record<string, PropValue>>): void };
+  ): {
+    stop(): void;
+    update(props: Readonly<Record<string, PropValue>>): void;
+    colorScheme(mode: "light" | "dark" | null): void;
+  };
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
   /** A stored value, live at run time (what the user typed or picked). */

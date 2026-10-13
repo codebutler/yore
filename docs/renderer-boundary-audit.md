@@ -577,6 +577,28 @@ transfer is a DOM optimization. Skia realizes `blit-pixels` with an RGBA image.
 Target: Painter (immediate) + `VectorCanvas` (retained) + pixel blit, with
 `rasterizeRects` and the camera operations folded in.
 
+**Status (2026-10-13):** #1566 shipped the closed worker command transport
+and Skia RGBA blits. The remaining `rasterizeRects` caller was Internals'
+Performance tab (LcdDevice had already been removed). Its four graphs now
+submit retained rectangle pictures through `canvasPicture`, using the shared
+picture worker and the same renderer-owned drawing targets; the CPU
+rasterizer and its rectangle type are deleted.
+
+**Camera follow-up (A13 / F1):** #1545 moved mirror, mask-background and
+snapshot encoding choices out of the renderer. The remaining operations are
+`camera-sample`, `camera-frame`, `camera-overlay`, `camera-text`,
+`camera-pixels` and `camera-mask`. They are not a clean command-only migration:
+`DrawableFrame` currently resolves through a DOM-owned WeakMap to live video
+or mask images (`sdk/platform/camera-frame.ts`), filters synchronously sample
+pixels, and snapshots read the composed frame. Painter images carry encoded
+bytes rather than live frames; Skia explicitly refuses CameraSource and the
+camera canvas profile. A follow-up needs a host-owned, lifetime-safe live-frame
+transport plus asynchronous sampling/readback before frame drawing, masking,
+overlays and text can share Painter. Do not add a DOM-frame lookup to the
+command stream or migrate just overlays while leaving a second camera canvas
+pipeline in place.
+
+
 ### F2. Raw CanvasKit handed to Brush
 `CanvasKitSurfaceReceipt` gives the app `kit` and `surface`; Brush calls
 `kit.Paint`, `getCanvas()`, `MakeImageFromEncoded`, `encodeToBytes`

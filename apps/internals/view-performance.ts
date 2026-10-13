@@ -4,8 +4,8 @@
 // longtask entries, performance.memory) lives in sys-driver.ts — none of
 // those resolve under the no-DOM gate's webworker lib — so this file only
 // receives plain sample objects and draws them via the Canvas widget. The
-// meters are nothing but flat bars and tick lines, so each is rasterized
-// (`rasterizeRects`) and blitted: no scene, no drawing thread.
+// meters submit closed rectangle pictures to the shared drawing thread;
+// the main thread never allocates or rasterizes their pixels.
 
 import {
   Box,
@@ -25,8 +25,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
-import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
-import { rasterizeRects, type PixelRect } from "../../sdk/std/pixel.ts";
+import { canvasPicture, type PictureCommand } from "../../sdk/gui/canvas-surface.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
@@ -150,17 +149,17 @@ interface PerfPanel {
 }
 function buildPanel(
   title: string,
-  meter: ReadSignal<readonly PixelRect[]>,
-  sparkScene: ReadSignal<readonly PixelRect[]>,
+  meter: ReadSignal<readonly PictureCommand[]>,
+  sparkScene: ReadSignal<readonly PictureCommand[]>,
 ): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
-  const vmeter = blitted(
+  const vmeter = pictured(
     new Canvas().w(72).h(96).boxBorder().background(accent(0.06)).border(accent(0.2)),
     72,
     96,
     meter,
   );
-  const spark = blitted(
+  const spark = pictured(
     new Canvas().wFull().h(96).boxBorder().background(accent(0.06)).border(accent(0.2)),
     320,
     96,
@@ -179,32 +178,48 @@ function buildPanel(
   return { panel, stats };
 }
 
-/** Shows `rects` on `canvas` (a `width`×`height` backing), again whenever
- *  they change. A blit needs a mounted surface; onResize fires once the
- *  canvas is laid out, which only happens after mount. */
-function blitted(
+/** Keep the chart's fixed coordinate space when its layout box stretches. */
+function pictured(
   canvas: Canvas,
   width: number,
   height: number,
-  rects: ReadSignal<readonly PixelRect[]>,
+  picture: ReadSignal<readonly PictureCommand[]>,
 ): Canvas {
   canvas.backing(width, height);
-  let mounted = false;
-  let shown: readonly PixelRect[] = [];
-  const paint = () => {
-    if (mounted) blitCanvasPixels(canvas, rasterizeRects(width, height, shown), 0, 0);
-  };
-  canvas.onResize(() => {
-    mounted = true;
-    paint();
-  });
-  canvas.own(
-    effect(() => {
-      shown = rects.get();
-      paint();
-    }),
-  );
+  canvas.own(effect(() => canvasPicture(canvas, picture.get())));
   return canvas;
+}
+
+/** A filled rectangle in the renderer-neutral picture vocabulary. */
+function rect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: ReturnType<typeof cpuColor>,
+): PictureCommand {
+  return {
+    op: "rect",
+    x,
+    y,
+    width,
+    height,
+    paint: {
+      color: color.toString(),
+      alpha: 1,
+      mode: "fill",
+      strokeWidth: 1,
+      cap: "butt",
+      join: "miter",
+      miter: 4,
+      antialias: true,
+      blend: "sourceOver",
+      shader: null,
+      pathEffect: null,
+      maskFilter: null,
+      imageFilter: null,
+    },
+  };
 }
 
 function cpuColor(ft: number) {
@@ -227,16 +242,16 @@ function drawVMeter(
   h: number,
   pct: number,
   color: ReturnType<typeof cpuColor>,
-): readonly PixelRect[] {
-  const rects: PixelRect[] = [];
+): readonly PictureCommand[] {
+  const rects: PictureCommand[] = [];
   const bh = Math.max(0, Math.min(1, pct)) * h;
-  if (bh > 0) rects.push({ x: 2, y: h - bh, width: w - 4, height: bh, color });
-  if (bh > 2) rects.push({ x: 2, y: h - bh, width: w - 4, height: 2, color: color.withOpacity(1) });
+  if (bh > 0) rects.push(rect(2, h - bh, w - 4, bh, color));
+  if (bh > 2) rects.push(rect(2, h - bh, w - 4, 2, color.withOpacity(1)));
   // Tick lines at 25/50/75% — Task Manager style (classic color kept): a
   // 1px line centred on y, as a canvas strokes one.
   for (const r of [0.25, 0.5, 0.75]) {
     const y = h - r * h;
-    rects.push({ x: 0, y: y - 0.5, width: w, height: 1, color: rgbColor(255, 255, 255, 0.15) });
+    rects.push(rect(0, y - 0.5, w, 1, rgbColor(255, 255, 255, 0.15)));
   }
   return rects;
 }
@@ -248,8 +263,8 @@ function drawSpark(
   buf: (s: Sample) => Float32Array,
   valueToPct: (v: number) => number,
   colorFor: (v: number) => ReturnType<typeof cpuColor>,
-): readonly PixelRect[] {
-  const rects: PixelRect[] = [];
+): readonly PictureCommand[] {
+  const rects: PictureCommand[] = [];
   const arr = buf(s);
   const n = Math.min(FRAME_BUF, s.frameCount);
   if (n === 0) return rects;
@@ -261,9 +276,8 @@ function drawSpark(
     const bh = Math.max(0, Math.min(1, r)) * h;
     const color = colorFor(v);
     const bw = Math.max(1, barW - 0.5);
-    if (bh > 0) rects.push({ x: i * barW, y: h - bh, width: bw, height: bh, color });
-    if (bh > 1)
-      rects.push({ x: i * barW, y: h - bh, width: bw, height: 1, color: color.withOpacity(1) });
+    if (bh > 0) rects.push(rect(i * barW, h - bh, bw, bh, color));
+    if (bh > 1) rects.push(rect(i * barW, h - bh, bw, 1, color.withOpacity(1)));
   }
   return rects;
 }

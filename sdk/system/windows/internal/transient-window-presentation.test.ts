@@ -474,3 +474,68 @@ test("a parent the user moved while its sheet was open stays where they put it",
     stopViewport();
   }
 });
+
+test("a sheet that shrinks after it moved its parent still takes the parent home", async () => {
+  const stopViewport = withViewport(1024, 720);
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    parent.setGeometry({ left: 100, top: 450 });
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 300, body: new Box() },
+      null,
+    );
+    for (let i = 0; i < 20; i++) host.scheduler.advance(16);
+    expect(parent.frame().top).toBeLessThan(450);
+    sheet.setGeometry({ height: 40 });
+    for (let i = 0; i < 5; i++) host.scheduler.advance(16);
+    const closing = closeWindowPresentation(sheet);
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      host.scheduler.advance(16);
+    }
+    await closing;
+    expect(parent.frame()).toMatchObject({ left: 100, top: 450 });
+  } finally {
+    host.dispose();
+    stopViewport();
+  }
+});
+
+test("an idle sheet writes no geometry and moves no backdrop frame after frame", async () => {
+  let backdrops = 0;
+  const host = fixture(() => ({
+    backdrop() {
+      backdrops++;
+    },
+    appear(motion) {
+      if (motion) void motion.slide();
+    },
+    dismiss: (hide) => {
+      const receipt = hide();
+      return !!receipt?.current() && !receipt.visible;
+    },
+    dispose() {},
+  }));
+  try {
+    const parent = await host.mount("Parent");
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    for (let i = 0; i < 5; i++) host.scheduler.advance(16);
+    let writes = 0;
+    const command = host.renderer.command.bind(host.renderer);
+    host.renderer.command = (tree, value) => {
+      if (value.type === "window-frame" && value.command.type === "set-geometry") writes++;
+      return command(tree, value);
+    };
+    const settled = backdrops;
+    for (let i = 0; i < 30; i++) host.scheduler.advance(16);
+    expect(writes).toBe(0);
+    expect(backdrops).toBe(settled);
+    await closeWindowPresentation(sheet);
+  } finally {
+    host.dispose();
+  }
+});

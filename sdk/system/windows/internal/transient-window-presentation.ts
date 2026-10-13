@@ -254,10 +254,14 @@ function transientGeometry(
             (layout.parentLeft !== original.left || layout.parentTop !== original.top)
               ? { left: layout.parentLeft, top: layout.parentTop }
               : null;
-          const changed = next?.left !== target?.left || next?.top !== target?.top;
-          target = next;
-          // A sheet that changes size after it arrived slides the parent again.
-          if (changed && appeared && active === null && target) void motion("restore")!.slide();
+          // A target, once set, stays until the sheet leaves: a sheet that
+          // shrinks so the pair would now fit leaves the parent where it is,
+          // and its departure still takes the parent home.
+          if (next && (next.left !== target?.left || next.top !== target?.top)) {
+            target = next;
+            // A sheet that grows after it arrived slides the parent again.
+            if (appeared && active === null) void motion("restore")!.slide();
+          }
         }
         glue();
       } else {

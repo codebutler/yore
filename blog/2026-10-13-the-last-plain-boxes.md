@@ -3,6 +3,7 @@ title: "The last plain boxes: sticky notes, an icon grid and a watermark that cr
 date: 2026-10-13T22:17:31Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_19f0733a-bce9-403b-b8b4-d9af8c3309ee
+pr: https://github.com/codebutler/pc/pull/1666
 tags: [renderer, skia, css, toolkit, fonts]
 summary: >
   The five paint recipes that still lived only in DOM CSS became typed values

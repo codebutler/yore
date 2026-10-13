@@ -1,0 +1,29 @@
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_01953a17a9941e::t_4fd75d377a9f8e 28
+sdk/platform/canvas.ts
+  s_01953a17a9941e::t_fd459fef9f1852 5,109-111,113,116-117
+apps/slide/slide-window.ts
+  s_01953a17a9941e::t_fd459fef9f1852 77,1337
+sdk/platform/canvas.test.ts
+  s_01953a17a9941e::t_443d4e89ce0ef7 2,52,57
+apps/burst/burst-window.ts
+  s_01953a17a9941e::t_fd459fef9f1852 73,968
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_01953a17a9941e::t_4fd75d377a9f8e 554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1445193c4c70407157f33c92dbb3573ab64a5a3d",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

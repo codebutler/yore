@@ -1,0 +1,23 @@
+sdk/gui/internal/widgets/slide.test.ts
+  s_c958bfb59b1f5e::t_66d8fa6261f66a 114-116,118
+  s_c958bfb59b1f5e::t_d33a74947d4bb1 108-113,117,119-127
+sdk/gui/internal/widgets/slide.ts
+  s_c958bfb59b1f5e::t_ab4d57fd2b9b3e 148-151,165-166,250,259,396-398,403
+  s_c958bfb59b1f5e::t_f0c29f4fdec516 251,260,282,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fec285f40b831e50317267816ca6a3f9bdc2e49",
+  "prompts": {},
+  "sessions": {
+    "s_c958bfb59b1f5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5433b501-88a0-408d-ba76-c3d536bc8e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

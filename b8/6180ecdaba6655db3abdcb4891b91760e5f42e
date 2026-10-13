@@ -1,0 +1,34 @@
+shell/taskbar/start-menu.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 49
+shell/taskbar/task-buttons.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 41
+shell/taskbar/task-preview.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 154
+shell/boot-session.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 404,533,602
+sdk/system/screen.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 1
+  s_c71516a8c4fc29::t_e78e7b7e01c48b 201-205
+sdk/platform/headless-capabilities.test.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 3
+sdk/system/midi-playback.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 1,112,114
+apps/amp/amp-window.ts
+  s_c71516a8c4fc29::t_8a667977cb1bf9 1,135,369,371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b86180ecdaba6655db3abdcb4891b91760e5f42e",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

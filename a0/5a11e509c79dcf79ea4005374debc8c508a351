@@ -1,0 +1,19 @@
+blog/2026-10-13-who-owns-the-press.md
+  s_068ebf10c81343::t_5983f0b8d8c5a0 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05a11e509c79dcf79ea4005374debc8c508a351",
+  "prompts": {},
+  "sessions": {
+    "s_068ebf10c81343": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a271dda2-ba8b-47bb-9b47-7902d2928b29",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

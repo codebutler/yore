@@ -148,7 +148,7 @@ export function createDomWindowRoot(
       if (!parent || !request.sheet) throw new Error("Sheet parent DOM peer is not mounted");
       return attachSheet(frame, parent, {
         onDismiss: request.dismiss,
-        genie: request.genie,
+        genie: () => request.genie(),
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });
     },

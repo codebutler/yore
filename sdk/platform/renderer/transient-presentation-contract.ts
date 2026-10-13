@@ -9,9 +9,10 @@ import type { WindowEffectRect } from "./window-effects-contract.ts";
 export interface WindowPresentationRequest {
   readonly modal: boolean;
   readonly sheet: Window | null;
-  /** The user wants a sheet to genie in and out (Appearance ▸ Effects). A host
-   * that cannot play it slides instead. */
-  readonly genie: boolean;
+  /** Whether the user wants a sheet to genie in and out (Appearance ▸
+   * Effects), asked as each animation starts: the setting may change while a
+   * sheet is open. A host that cannot play it slides instead. */
+  genie(): boolean;
   /** A press on the backdrop. */
   dismiss(): void;
 }

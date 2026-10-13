@@ -307,7 +307,7 @@ export function attachSheet(
   parent: WindowHandle,
   options: {
     onDismiss?: () => void;
-    genie: boolean;
+    genie: () => boolean;
     visibleCurrent: () => boolean;
   },
 ): WindowPresentationPeer {
@@ -319,7 +319,7 @@ export function attachSheet(
   const parentHost = windowHostOf(nativeParent) ?? nativeParent;
   (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
   nativeFrame.classList.add("yore-dialog-sheet");
-  const genieEnabled = () => options.genie && windowEffectsCompositor.hostsEnabled();
+  const genieEnabled = () => options.genie() && windowEffectsCompositor.hostsEnabled();
   // Invisible → settle → prime genie → overlay up (live still alpha 0) →
   // genie reveals. `.visible` sets `--yore-win-alpha: 1`, which
   // `stepHostAlpha` interpolates as a second animation. Pin 0 so the live

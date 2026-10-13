@@ -95,7 +95,7 @@ function transientGeometry(
   peer: WindowPresentationPeer,
   dismiss: () => void,
 ): TransientGeometry {
-  const { scheduler, geometry } = environment.services;
+  const { scheduler, geometry, preferences } = environment.services;
   const original: Point | null = parent ? parent.frame() : null;
   let target: Point | null = null;
   let placedFor = { width: 0, height: 0 };
@@ -186,7 +186,8 @@ function transientGeometry(
       neck: () => glueRects().neck,
       slide: () =>
         new Promise<void>((resolve) => {
-          if (!current() || !destination()) {
+          // Reduced motion: the move is made, not shown.
+          if (!current() || !destination() || preferences.read().reducedMotion) {
             step(1);
             resolve();
             return;
@@ -367,7 +368,7 @@ function retainedPresentation(
   dim.onClick(() => request.dismiss());
   dim.open(environment);
   const genie = async (motion: SheetMotion, direction: "minimize" | "restore") =>
-    request.genie &&
+    request.genie() &&
     windowEffects().hostsEnabled() &&
     (await windowEffects().sheet(frameSystem(win).frameId(), motion.neck, direction, motion.step));
   return {
@@ -406,7 +407,7 @@ export async function presentTransientWindow(
   const presentation: WindowPresentationRequest = {
     modal: request.modal,
     sheet: parent,
-    genie: !!parent && fxEnabled("genie"),
+    genie: () => !!parent && fxEnabled("genie"),
     dismiss: () => dismissDialog(win),
   };
   const fillWorkingArea =

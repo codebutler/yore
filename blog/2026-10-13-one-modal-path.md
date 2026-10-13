@@ -3,6 +3,7 @@ title: "Two Ways to Open a Dialog"
 date: 2026-10-13T14:45:23Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_531f50fc-331e-4920-8587-0d71ba146895
+pr: https://github.com/codebutler/pc/pull/1654
 tags: [renderer-boundary, windows, dialogs, skia, refactor]
 summary: >
   Modals and sheets had two presentation paths: a shared one the Skia renderer

@@ -539,3 +539,22 @@ test("an idle sheet writes no geometry and moves no backdrop frame after frame",
     host.dispose();
   }
 });
+
+test("with reduced motion the parent moves out of the way without a slide", async () => {
+  const stopViewport = withViewport(1024, 720);
+  // The recording host prefers reduced motion.
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    parent.setGeometry({ left: 100, top: 600 });
+    await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 150, body: new Box() },
+      null,
+    );
+    // No frame has run, yet the parent is already where the pair fits.
+    expect(parent.frame().top).toBeLessThan(600);
+  } finally {
+    host.dispose();
+    stopViewport();
+  }
+});

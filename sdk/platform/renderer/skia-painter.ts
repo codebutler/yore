@@ -701,9 +701,42 @@ export class SkiaPainter {
           const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
           canvas.concat(spinMatrix(style.animation, rect, turn));
         }
-        if (style.opacity !== undefined && style.opacity !== 1) {
+        if (
+          (style.opacity !== undefined && style.opacity !== 1) ||
+          (style.saturation !== undefined && style.saturation !== 1)
+        ) {
           layer = new this.kit.Paint();
-          layer.setAlphaf(style.opacity);
+          layer.setAlphaf(style.opacity ?? 1);
+          if (style.saturation !== undefined) {
+            const s = style.saturation,
+              r = 0.213 * (1 - s),
+              g = 0.715 * (1 - s),
+              b = 0.072 * (1 - s);
+            const filter = this.kit.ColorFilter.MakeMatrix([
+              r + s,
+              g,
+              b,
+              0,
+              0,
+              r,
+              g + s,
+              b,
+              0,
+              0,
+              r,
+              g,
+              b + s,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+            ]);
+            layer.setColorFilter(filter);
+            filter.delete();
+          }
           canvas.saveLayer(layer);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);

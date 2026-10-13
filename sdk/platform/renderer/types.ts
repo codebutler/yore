@@ -302,7 +302,6 @@ export type WidgetKind =
   | "window-body"
   | "surface"
   | "preview-stamp"
-  | "assistant-character"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -768,8 +767,9 @@ export interface TransformState {
   readonly scaleY?: number;
   readonly rotateDegrees?: number;
   readonly rotateYDegrees?: number;
-  readonly originX?: "left" | "center" | "right";
-  readonly originY?: "top" | "center" | "bottom";
+  /** Named edge/center, or a fraction of the border box dimension. */
+  readonly originX?: "left" | "center" | "right" | number;
+  readonly originY?: "top" | "center" | "bottom" | number;
 }
 
 export type MotionProperty =
@@ -976,6 +976,7 @@ export interface PaintState {
   readonly opacity?: number;
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
+  readonly saturation?: number;
   readonly backdropBlur?: number;
   /** Paint this subtree as the desktop would in `light` or `dark` mode —
    *  theme tokens and light/dark pairs resolve for that mode, in the user's
@@ -1144,7 +1145,6 @@ export interface ContentState {
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
-  readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
@@ -1176,13 +1176,6 @@ export interface GlyphState {
   readonly isAlias: boolean;
   readonly isShared: boolean;
   readonly isSyncing: boolean;
-}
-
-export interface AssistantCharacterState {
-  readonly asleep: boolean;
-  readonly gesture: string | null;
-  readonly gestureRevision: number;
-  readonly waveform: readonly number[] | null;
 }
 
 /** A span of selected text: from start up to (not including) end, and which way it was made. */

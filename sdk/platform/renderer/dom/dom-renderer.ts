@@ -106,7 +106,6 @@ import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
 import { wireIframeNav } from "./web-view-navigation.ts";
 import { EngineSurface } from "./engine-surface.ts";
-import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
@@ -200,7 +199,6 @@ interface Attachment {
   slidePaintLayer: DomSlidePaintLayer | null;
   slideObjectView: DomSlideObjectView | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
-  assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
   wasm4Console: Wasm4ConsoleSurface | null;
@@ -1276,8 +1274,6 @@ function elementFor(
       return document.createElement("div");
     case "text":
       return document.createElement(textElementTag(content.textStyle));
-    case "assistant-character":
-      return document.createElement("div");
     case "icon":
     case "badge":
       return document.createElement("span");
@@ -1758,8 +1754,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "transform-origin",
-      changes.transform?.originX || changes.transform?.originY
-        ? `${changes.transform.originX ?? "center"} ${changes.transform.originY ?? "center"}`
+      changes.transform?.originX !== undefined || changes.transform?.originY !== undefined
+        ? `${typeof changes.transform.originX === "number" ? `${changes.transform.originX * 100}%` : (changes.transform.originX ?? "center")} ${typeof changes.transform.originY === "number" ? `${changes.transform.originY * 100}%` : (changes.transform.originY ?? "center")}`
         : undefined,
     );
   }
@@ -1850,9 +1846,26 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("brightness" in changes)
     setStyle(
       style,
-      "filter",
-      changes.brightness === undefined ? undefined : `brightness(${changes.brightness})`,
+      "--yore-brightness",
+      changes.brightness === undefined ? undefined : String(changes.brightness),
     );
+  if ("saturation" in changes)
+    setStyle(
+      style,
+      "--yore-saturation",
+      changes.saturation === undefined ? undefined : String(changes.saturation),
+    );
+  if ("brightness" in changes || "saturation" in changes) {
+    const brightness = style.getPropertyValue("--yore-brightness");
+    const saturation = style.getPropertyValue("--yore-saturation");
+    setStyle(
+      style,
+      "filter",
+      [brightness && `brightness(${brightness})`, saturation && `saturate(${saturation})`]
+        .filter(Boolean)
+        .join(" ") || undefined,
+    );
+  }
   if ("backdropBlur" in changes)
     setStyle(
       style,
@@ -2291,13 +2304,6 @@ function applyContent(
   }
   if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
     attachment.vectorCanvasSurface.update(changes.vectorCanvas);
-  }
-  if (
-    "assistantCharacter" in changes &&
-    changes.assistantCharacter &&
-    attachment.assistantCharacter
-  ) {
-    attachment.assistantCharacter.update(changes.assistantCharacter);
   }
   if (changes.pdfPage && attachment.pdfPage) attachment.pdfPage.update(changes.pdfPage);
 }
@@ -2738,7 +2744,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     slidePaintLayer: null,
     slideObjectView: null,
     vectorCanvasSurface: null,
-    assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
     wasm4Console: null,
@@ -3081,13 +3086,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.flashConsole = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "assistant-character") {
-    const state = snapshot.state.content.assistantCharacter;
-    if (!state) throw new Error("retained assistant character requires initial state");
-    const surface = new AssistantCharacterSurface(attachment.element, state);
-    attachment.assistantCharacter = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {

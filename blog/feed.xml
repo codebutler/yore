@@ -39,6 +39,21 @@
     <content type="text/markdown" src="2026-10-13-tables-without-table-kinds.md"/>
   </entry>
   <entry>
+    <title>A clipboard is not a browser event</title>
+    <id>2026-10-13-hosts-supply-mechanisms</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-hosts-supply-mechanisms.md"/>
+    <published>2026-10-13T16:25:25Z</published>
+    <updated>2026-10-13T16:25:25Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="clipboard"/>
+    <category term="renderer"/>
+    <summary>Sharing a desktop means sharing its decisions. Moving clipboard transforms, appearance state, and frame scheduling above host mechanisms exposed the places where a browser default had been standing in for a contract.</summary>
+    <link rel="related" href="codex://thread/01a135ff-9fb2-7600-9e3b-9d7a342af435" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-hosts-supply-mechanisms.md"/>
+  </entry>
+  <entry>
     <title>One desktop input route, two kinds of hit testing</title>
     <id>2026-10-13-one-desktop-input-route</id>
     <link rel="alternate" type="text/markdown" href="2026-10-13-one-desktop-input-route.md"/>

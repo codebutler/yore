@@ -1,0 +1,24 @@
+blog/2026-10-07-a-character-without-a-renderer.md
+  s_27b19956258e6d::t_a057050878da9b 41-47
+sdk/gui/internal/widgets/widget.ts
+  s_27b19956258e6d::t_a057050878da9b 6-11,521-522,561-603,1532,1542,1548,1554,1561,1594-1595,1597,1601-1602,1605-1607,1609,1612,1622-1623
+sdk/gui/motion.test.ts
+  s_27b19956258e6d::t_a057050878da9b 1,7-12,65-97
+  s_27b19956258e6d::t_847774870342d1 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "121cde8e68e1ca2dea7bc277ac04ab5322d0ddad",
+  "prompts": {},
+  "sessions": {
+    "s_27b19956258e6d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11886-031a-7bb1-9339-92cee912e9f8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -11,11 +11,12 @@ import {
   glyphMetrics,
   glyphRaster,
   glyphBadge,
+  GLYPH_BADGE_CHROME,
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { drawsMenuCaret, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
-import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
+import { roundedBox, paddingBoxRect, spreadRoundedBox, type RoundedBox } from "./box-geometry.ts";
 import type {
   SkiaCanvas as Canvas,
   SkiaApi as CanvasKit,
@@ -47,6 +48,56 @@ import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
+
+/** The 3×3 matrix (row-major) a `spin` animation applies to its box at
+ *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
+ *  `rotate()`, or as `perspective() rotateX(tilt) rotateY()` projected back
+ *  onto the plane. */
+export function spinMatrix(
+  spin: Extract<NonNullable<PaintState["animation"]>, { kind: "spin" }>,
+  rect: Rect,
+  turn: number,
+): number[] {
+  const cx = (rect.left + rect.right) / 2,
+    cy = (rect.top + rect.bottom) / 2;
+  const theta = turn * 2 * Math.PI;
+  const cos = Math.cos(theta),
+    sin = Math.sin(theta);
+  // H maps (u, v, 1), relative to the centre, to homogeneous screen space.
+  let h: number[];
+  if (spin.axis === "z") h = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
+  else {
+    const tilt = (spin.tiltXDegrees * Math.PI) / 180;
+    const p = spin.perspective;
+    h = [
+      cos,
+      0,
+      0,
+      sin * Math.sin(tilt),
+      Math.cos(tilt),
+      0,
+      (sin * Math.cos(tilt)) / p,
+      -Math.sin(tilt) / p,
+      1,
+    ];
+  }
+  // T(c) · H · T(−c)
+  const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = h;
+  const r2 = h2 - h0 * cx - h1 * cy,
+    r5 = h5 - h3 * cx - h4 * cy,
+    r8 = h8 - h6 * cx - h7 * cy;
+  return [
+    h0 + cx * h6,
+    h1 + cx * h7,
+    r2 + cx * r8,
+    h3 + cy * h6,
+    h4 + cy * h7,
+    r5 + cy * r8,
+    h6,
+    h7,
+    r8,
+  ];
+}
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
@@ -536,18 +587,7 @@ export class SkiaPainter {
           width: bounds[2] - bounds[0],
           height: bounds[3] - bounds[1],
         };
-        const shadowBox = roundedBox(
-          shadowRect,
-          {
-            radius: {
-              topLeft: shape.radii[0] + shadow.spread,
-              topRight: shape.radii[2] + shadow.spread,
-              bottomRight: shape.radii[4] + shadow.spread,
-              bottomLeft: shape.radii[6] + shadow.spread,
-            },
-          },
-          "border",
-        );
+        const shadowBox = spreadRoundedBox(shape, shadowRect, shadow.spread);
         canvas.drawRRect(this.#rrect(shadowBox), paint);
       }
     } finally {
@@ -653,6 +693,16 @@ export class SkiaPainter {
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
+        if (style.animation?.kind === "spin" && this.reducedMotion() !== true) {
+          if (!this.now) throw new Error("Skia spin animation requires a host clock");
+          const time = this.now();
+          if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
+          const start = this.#spins.get(id) ?? time;
+          this.#spins.set(id, start);
+          activeSpins.add(id);
+          const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
+          canvas.concat(spinMatrix(style.animation, rect, turn));
+        }
         if (
           (style.opacity !== undefined && style.opacity !== 1) ||
           (style.saturation !== undefined && style.saturation !== 1)
@@ -858,7 +908,9 @@ export class SkiaPainter {
           const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
-              ? (this.canvasImage?.(id) ?? null)
+              ? content.width > 0 && content.height > 0 && !canvas.quickReject(this.#rect(content))
+                ? (this.canvasImage?.(id) ?? null)
+                : null
               : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
@@ -924,18 +976,9 @@ export class SkiaPainter {
           if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
-              paint.setColor(this.#color({ token: "window" }, foreground));
+              paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));
               canvas.drawRect(this.#rect(badge.box), paint);
-              this.#border(
-                canvas,
-                badge.box,
-                {
-                  width: 1,
-                  pattern: "solid",
-                  color: { token: "foreground", opacity: 0.7 },
-                },
-                foreground,
-              );
+              this.#border(canvas, badge.box, GLYPH_BADGE_CHROME.border, foreground);
               canvas.save();
               try {
                 if (badge.kind === "syncing") {
@@ -951,10 +994,17 @@ export class SkiaPainter {
                     badge.symbol.top + badge.symbol.height / 2,
                   );
                 }
-                this.#icons.drawAsset(canvas, badge.asset, badge.symbol, {
-                  rgb: [...this.#themePalette().foreground.rgb],
-                  opacity: 1,
-                });
+                this.#icons.drawAsset(
+                  canvas,
+                  badge.asset,
+                  badge.symbol,
+                  resolveThemeColor(
+                    GLYPH_BADGE_CHROME.symbol,
+                    this.#themePalette(),
+                    foreground,
+                    this.colorScheme(),
+                  ),
+                );
               } finally {
                 canvas.restore();
               }
@@ -1143,12 +1193,25 @@ export class SkiaPainter {
           }
           const editor = this.editor(id);
           if (editor) {
+            // A text field sets its text in its recipe's type; a one-line
+            // field centres its line in the box, as a native input does.
+            const field = node.kind === "text-field" || node.kind === "text-area";
+            const size =
+              field && typeof style.typography?.size === "number"
+                ? style.typography.size
+                : node.state.content.codeEditor?.transparentBackground
+                  ? 12
+                  : 14;
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
-              size: node.state.content.codeEditor?.transparentBackground ? 12 : 14,
+              size,
               lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
               align: style.typography?.align,
+              ...(field && typeof style.typography?.letterSpacing === "number"
+                ? { letterSpacing: style.typography.letterSpacing }
+                : {}),
             };
+            editor.inset = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.transparentBackground =
               node.state.content.codeEditor?.transparentBackground === true;
@@ -1162,9 +1225,13 @@ export class SkiaPainter {
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
+            const line = size * 1.4;
+            const lineTop = content.top + (content.height - line) / 2;
             editor.draw(
               canvas,
-              content,
+              node.kind === "text-field"
+                ? { ...content, top: lineTop, bottom: lineTop + line, height: line }
+                : content,
               this.kit.Color(...foreground.rgb, foreground.opacity),
               this.#color({ token: "accent", opacity: 0.3 }, foreground),
               this.editorFocused(id),

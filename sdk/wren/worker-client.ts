@@ -1,5 +1,5 @@
 import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
-import { postCanvasToWorker } from "../platform/canvas.ts";
+import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 
 import { readLocalStorage } from "../platform/storage.ts";
@@ -165,6 +165,9 @@ export async function createWorkerVM(
     if (!worker) return;
     try {
       switch (data.type) {
+        case "drawing-picture":
+          surfaceEvents.get(data.surface)?.picture(data.value);
+          break;
         case "write":
           host.write(data.text);
           break;
@@ -362,7 +365,7 @@ export async function createWorkerVM(
       const surface = ++nextSurface;
       surfaceEvents.set(surface, events);
       if (worker)
-        postCanvasToWorker(worker, transfer, {
+        postDrawingTarget(worker, transfer, {
           type: "surface",
           op: "attach",
           surface,

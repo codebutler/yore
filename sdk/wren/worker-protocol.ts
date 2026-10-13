@@ -1,5 +1,6 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
+import type { DrawingPicture } from "../platform/drawing/thread.ts";
 import type { DebugMessage } from "./debug-engine.ts";
 import type { WrenDebugVariable } from "./types.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
@@ -44,6 +45,7 @@ export type Request =
   | { type: "reply"; id: number; error: string };
 
 export type Response =
+  | { readonly type: "drawing-picture"; readonly surface: number; readonly value: DrawingPicture }
   | {
       type: "result";
       id: number;

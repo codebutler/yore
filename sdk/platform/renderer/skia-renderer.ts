@@ -1,4 +1,8 @@
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
+import type { TypographyState } from "./types.ts";
+import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
+import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
+import type { DrawingPicture } from "../drawing/thread.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
@@ -320,7 +324,19 @@ export class SkiaTree {
   readonly images: SkiaImages;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
-  /** Host-owned real CanvasKit surfaces loaned to admitted Skia Canvas nodes. */
+  /** Canvases sampled by the painter during this composition, including mirrors. */
+  readonly presentedCanvases = new Set<WidgetId>();
+  /** Renderer-owned replay surfaces; their callbacks follow presentation. */
+  readonly drawingCanvases = new Map<
+    WidgetId,
+    {
+      surface: SkiaDrawingSurface | null;
+      image: Image | null;
+      due: boolean;
+      pending: DrawingPicture | null;
+    }
+  >();
+  /** Renderer-owned backings for persistent drawings and pixel blits. */
   readonly canvasSurfaces = new Map<WidgetId, SkiaCanvasSurface>();
   /** Worker-owned Canvas surfaces: the lease, the frame on screen, and
    *  whether a frame callback is owed (delivered after the next frame that
@@ -707,7 +723,15 @@ export class SkiaTree {
       target.clock ? () => target.clock!.now() : undefined,
       () => target.reducedMotion,
       () => target.scale,
-      (id) => this.canvasSurfaces.get(id)?.image() ?? this.workerCanvases.get(id)?.image ?? null,
+      (id) => {
+        const image =
+          this.drawingImage(id) ??
+          this.canvasSurfaces.get(id)?.image() ??
+          this.workerCanvases.get(id)?.image ??
+          null;
+        if (image) this.presentedCanvases.add(id);
+        return image;
+      },
       (source, signal) => {
         if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
         return target.assets.read(source, signal);
@@ -823,34 +847,110 @@ export class SkiaTree {
       this.workerCanvases.delete(id);
       closeWorkerCanvas(worker);
     }
+    for (const [id, drawing] of this.drawingCanvases) {
+      const node = attached.has(id) ? this.scene.get(id) : undefined;
+      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "worker")
+        continue;
+      drawing.image?.delete();
+      drawing.surface?.dispose();
+      this.drawingCanvases.delete(id);
+    }
     for (const [id, canvas] of this.canvasSurfaces) {
       const node = attached.has(id) ? this.scene.get(id) : undefined;
-      if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "drawing")
+      if (
+        node?.kind === "canvas" &&
+        ["drawing", "blit"].includes(node.state.content.canvasSurface?.profile ?? "")
+      )
         continue;
       canvas.dispose();
       this.canvasSurfaces.delete(id);
     }
   }
 
+  /** Replay only inside a display paint: a native host lends its GPU canvas
+   * for the duration of that frame. At most one complete picture is waiting. */
+  drawingImage(id: WidgetId): Image | null {
+    const drawing = this.drawingCanvases.get(id);
+    if (!drawing) return null;
+    const value = drawing.pending;
+    if (!value) return drawing.image;
+    drawing.pending = null;
+    const { kit, text } = this.target;
+    const style = (font: FontSpec | null): TypographyState => ({
+      family:
+        font?.name === "display"
+          ? "display"
+          : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
+            ? "code"
+            : "ui",
+      size: font?.size ?? 14,
+      weight: font?.bold ? "bold" : "normal",
+      italic: font?.italic ?? false,
+    });
+    if (!drawing.surface)
+      drawing.surface = new SkiaDrawingSurface(
+        kit,
+        (width, height) =>
+          this.target.surface.getCanvas().makeSurface({
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Premul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+        value.size,
+        value.appearance,
+        {
+          measure: (value, font) => text.measureCanvas(value, style(font)).width,
+          ascent: (font) => text.measureCanvas("M", style(font)).baseline,
+          draw: (canvas, value, x, y, paint, font) => {
+            const metrics = text.measureCanvas(value, style(font));
+            text.drawPainted(
+              canvas,
+              value,
+              style(font),
+              x,
+              y - metrics.baseline,
+              Math.max(1, metrics.width),
+              { paint, everyRun: true },
+            );
+          },
+        },
+      );
+    else drawing.surface.resize(value.size);
+    drawing.surface.appearance(value.appearance);
+    replayPicture(drawing.surface.begin(value.frame), value.picture);
+    drawing.surface.flush();
+    const next = drawing.surface.image();
+    drawing.image?.delete();
+    drawing.image = next;
+    return next;
+  }
+
   canvasSurface(id: WidgetId): SkiaCanvasSurface {
     const node = attachedSceneNode(this, id);
     if (!node) throw new Error("Skia canvas-surface command requires an attached Canvas");
     const state = node.state.content.canvasSurface;
-    if (node.kind !== "canvas" || state?.profile !== "drawing")
-      throw new Error("Skia canvas-surface command requires an admitted drawing Canvas");
+    if (node.kind !== "canvas" || !state || !["drawing", "blit"].includes(state.profile))
+      throw new Error("Skia canvas-surface command requires an admitted drawing or blit Canvas");
     const current = this.canvasSurfaces.get(id);
     if (current) return current;
-    if (state.width === undefined || state.height === undefined || !state.fixed)
+    if (
+      state.profile === "drawing" &&
+      (state.width === undefined || state.height === undefined || !state.fixed)
+    )
       throw new Error("Skia Canvas requires a fixed backing size");
     let created: SkiaCanvasSurface;
     created = new SkiaCanvasSurface(
       this.target.kit,
-      state.width,
-      state.height,
+      state.width ?? 300,
+      state.height ?? 150,
       () =>
         !this.stopped &&
         this.canvasSurfaces.get(id) === created &&
-        attachedSceneNode(this, id)?.state.content.canvasSurface?.profile === "drawing",
+        ["drawing", "blit"].includes(
+          attachedSceneNode(this, id)?.state.content.canvasSurface?.profile ?? "",
+        ),
       () => {
         if (!this.stopped) this.target.invalidate?.();
       },
@@ -1871,6 +1971,7 @@ export class SkiaWidgetRenderer
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     const presented = new Set<SkiaTree>();
+    for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
     const paint = (tree: SkiaTree, canvas: ReturnType<typeof surface.getCanvas>) => {
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
@@ -1911,9 +2012,9 @@ export class SkiaWidgetRenderer
   /** Mirror sources painted during the current frame (null outside a frame). */
   #presented: Set<SkiaTree> | null = null;
 
-  /** Frame callbacks for worker canvases whose tree this frame presented.
-   *  One per display frame however many commits landed in it; a tree nobody
-   *  presented keeps its callbacks owed until it is shown again. Delivered
+  /** Frame callbacks for worker canvases this frame actually sampled.
+   *  One per display frame however many commits landed in it; hidden or
+   *  clipped canvases keep callbacks owed until shown again. Delivered
    *  after the frame, so a handler cannot reenter the composition. */
   #deliverWorkerFrames(presented: ReadonlySet<SkiaTree>, composed: readonly SkiaTree[]): void {
     // A shown tree this frame did not draw (its pixels came from a window
@@ -1921,22 +2022,22 @@ export class SkiaWidgetRenderer
     // frame rather than parking a worker that is on screen.
     for (const tree of composed)
       if (tree.visible && !presented.has(tree) && !tree.stopped)
-        for (const worker of tree.workerCanvases.values())
+        for (const worker of [...tree.workerCanvases.values(), ...tree.drawingCanvases.values()])
           if (worker.due) {
             tree.target.invalidate?.();
             break;
           }
     const due: Array<{ tree: SkiaTree; id: WidgetId }> = [];
     for (const tree of presented)
-      for (const [id, worker] of tree.workerCanvases)
-        if (worker.due) {
+      for (const [id, worker] of [...tree.workerCanvases, ...tree.drawingCanvases])
+        if (worker.due && tree.presentedCanvases.has(id)) {
           worker.due = false;
           due.push({ tree, id });
         }
     if (!due.length) return;
     queueMicrotask(() => {
       for (const { tree, id } of due)
-        if (!tree.stopped && tree.workerCanvases.has(id))
+        if (!tree.stopped && (tree.workerCanvases.has(id) || tree.drawingCanvases.has(id)))
           tree.events({ type: "canvas-worker-frame", id });
     });
   }
@@ -2408,6 +2509,32 @@ export class SkiaWidgetRenderer
             height: Math.max(1, Math.round(rect.height * scale)),
           };
         }
+        if (command.action.type === "begin-drawing") {
+          if (tree.drawingCanvases.has(command.id) || tree.workerCanvases.has(command.id))
+            throw new Error("Canvas: rendering control was already claimed");
+          tree.drawingCanvases.set(command.id, {
+            surface: null,
+            image: null,
+            due: false,
+            pending: null,
+          });
+          return {
+            type: "canvas-drawing",
+            target: { type: "drawing-command-stream", displayPaced: true },
+          };
+        }
+        if (command.action.type === "drawing-picture") {
+          const drawing = tree.drawingCanvases.get(command.id);
+          if (!drawing) throw new Error("Canvas: no drawing stream");
+          drawing.pending = command.action.value;
+          return { type: "none" };
+        }
+        if (command.action.type === "blit-pixels") {
+          tree
+            .canvasSurface(command.id)
+            .blitPixels(command.action, node.state.paint.imageRendering === "pixelated");
+          return { type: "none" };
+        }
         if (command.action.type === "transfer-to-worker") {
           const host = tree.target.workerSurfaces;
           if (command.action.context !== "webgl")
@@ -2425,6 +2552,12 @@ export class SkiaWidgetRenderer
           return { type: "canvas-transfer", transfer: lease.transfer };
         }
         if (command.action.type === "worker-frame-committed") {
+          const drawing = tree.drawingCanvases.get(command.id);
+          if (drawing) {
+            drawing.due = true;
+            tree.target.invalidate?.();
+            return { type: "none" };
+          }
           const worker = tree.workerCanvases.get(command.id);
           if (!worker) return { type: "none" };
           const image = worker.lease.take();
@@ -6022,6 +6155,11 @@ export class SkiaWidgetRenderer
     tree.scrollOffsets.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
+    for (const drawing of tree.drawingCanvases.values()) {
+      drawing.image?.delete();
+      drawing.surface?.dispose();
+    }
+    tree.drawingCanvases.clear();
     for (const worker of tree.workerCanvases.values()) closeWorkerCanvas(worker);
     tree.workerCanvases.clear();
     for (const editor of tree.editors.values()) editor.dispose();

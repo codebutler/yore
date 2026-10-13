@@ -24,10 +24,11 @@
 // This stack IS the entire Escape story. Layers push in the order they open,
 // so LIFO naturally mirrors visual stacking: a menu/popover/listbox pushes at open
 // time; sdk/system/dialog.js's alert/confirm/prompt/custom pushes its "yore-dialog"
-// handler once the dialog finishes mounting; the platform renderer's
-// `hostModal` pushes its "modal-host" handler at mount too, but registered
-// AFTER dialog.js's own push so it sits UNDER it on the stack (the modal
-// host's dismiss is the fallback, not the first responder); plain app-level
+// handler once the dialog finishes mounting; the shared modal presentation
+// (sdk/system/windows/internal/transient-window-presentation.ts) pushes its
+// "modal-host" Escape while the modal is still mounting, BEFORE the dialog's
+// push, so it sits UNDER it on the stack (the modal's dismiss is the
+// fallback, not the first responder); plain app-level
 // handlers (a game's pause menu) sit at the bottom since they're always
 // already open before anything transient stacks on top. So a menu opened
 // from inside an open modal dialog pops the menu on the first Esc and the

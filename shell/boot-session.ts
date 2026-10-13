@@ -7,10 +7,10 @@ import { setWindowCloseAction } from "../sdk/system/windows/internal/window-poli
 // mobile-resolution warning and the Win2000-style login panel rendered on it.
 // The curtain covers (and disables) the desktop until the user proceeds.
 //
-// The login + warning panels are mountWindow MODAL windows (hosted in the
-// toolkit modal host — the platform renderer's `hostModal`, a
-// plain fixed-position div reimplementing backdrop/focus-trap/Esc; there is
-// no native <dialog> anywhere in the codebase — epic #420 dialogs PR2)
+// The login + warning panels are mountWindow MODAL windows (the shared modal
+// presentation: backdrop, input block, Esc and focus return on every
+// renderer; there is no native <dialog> anywhere in the codebase — epic #420
+// dialogs PR2)
 // rendered on top of the opaque curtain — so boot/login uses the same modal
 // primitive as the rest of the OS instead of hand-rolling panel chrome. The
 // curtain itself stays bespoke: it's mounted synchronously at the very top of

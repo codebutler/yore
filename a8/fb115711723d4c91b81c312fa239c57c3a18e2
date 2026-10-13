@@ -1,0 +1,20 @@
+blog/2026-10-08-workers-send-pictures.md
+  s_36282c3290b7d9::t_7355bf9bed4522 71-74,86-87,102-105
+  s_36282c3290b7d9::t_3199cf348894ac 106-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8fb115711723d4c91b81c312fa239c57c3a18e2",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

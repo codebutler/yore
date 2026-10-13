@@ -17,6 +17,7 @@ test("a default form is an ordinary sizable window with every button", () => {
 });
 
 test("each switch does what it says", () => {
+  expect(formFrameLook({ ...form, utility: true, resizable: false }).border).toBe("tool");
   expect(formFrameFlags({ ...form, closable: false })).toMatchObject({
     noClose: true,
     noMinimize: false,

@@ -101,6 +101,8 @@ export interface FormSpec {
   readonly closable: boolean;
   readonly minimizable: boolean;
   readonly maximizable: boolean;
+  /** Compact titlebar used by tool windows. */
+  readonly utility: boolean;
   /** null = theme. */
   readonly backColor: string | null;
   /** Format ▸ Lock Controls: the designer will not move or resize controls. */
@@ -305,6 +307,7 @@ export function blankForm(): FormDoc {
       closable: true,
       minimizable: true,
       maximizable: true,
+      utility: false,
       backColor: null,
       locked: false,
       startPosition: "center",
@@ -1509,6 +1512,7 @@ const FORM_SWITCHES = [
   "closable",
   "minimizable",
   "maximizable",
+  "utility",
   "backColor",
   "locked",
   "startPosition",
@@ -1523,6 +1527,7 @@ const MOBILE_FORM_KEYS = new Set<string>([
   "closable",
   "minimizable",
   "maximizable",
+  "utility",
   "backColor",
   "startPosition",
   "allowDrop",
@@ -1863,6 +1868,7 @@ export function parseFormRecord(
     closable: raw.form.closable !== false,
     minimizable: raw.form.minimizable !== false,
     maximizable: raw.form.maximizable !== false,
+    utility: raw.form.utility === true,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
     startPosition: isFormStartPosition(raw.form.startPosition)

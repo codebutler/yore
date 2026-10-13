@@ -2,13 +2,18 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { Engine, dispatchKey } from "./engine.ts";
 import { createTestVM } from "../../sdk/wren/test-vm.ts";
-import { parseProject, projectSource } from "../../sdk/wren/runtime/project-model.ts";
+import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
 
 test("the installed Wren calculator agrees with the original arithmetic engine", async () => {
   const source = await readFile(new URL("./calc.wrap", import.meta.url), "utf8");
+  const project = parseProject(source);
+  expect(project.project.app?.entries[0]?.startup).toBe("f_calc");
+  expect(project.forms[0]?.doc.form.name).toBe("CalcForm");
+  const calcState = project.modules.find((module) => module.name === "CalcState");
+  expect(calcState).toBeDefined();
   const vm = await createTestVM({ stdlib: true });
   try {
-    expect(await vm.interpret(projectSource(parseProject(source)).source)).toBe(0);
+    expect(await vm.interpret(calcState!.code)).toBe(0);
     expect(await vm.interpret("CalcState.init()")).toBe(0);
     for (const expression of [
       "1/3",

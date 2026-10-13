@@ -6,7 +6,7 @@ session: ""
 pr: https://github.com/codebutler/pc/pull/1651
 tags: [wrench, wren, apps, debugging]
 summary: >
-  Restoring Calc and Clock after their move to Wren uncovered a window ownership gap in code-built forms.
+  Restoring Calc and Clock after their move to Wren uncovered a window ownership gap and led to editable designer forms.
 ---
 
 Calc and Clock had become editable Wrench apps, but looking right at launch was
@@ -20,8 +20,9 @@ The straightforward repairs came first. Calc once used JavaScript's
 `toPrecision(12)` and switched to exponential notation outside a narrow
 range. Wren's default number-to-string conversion gives different answers for
 values such as one third. A small `NumberFormat` service now gives the Wren
-app the same formatting rules. A test runs the actual `.wrap` source in the
-Wren VM and compares its results with the original TypeScript engine.
+app the same formatting rules. A test runs the calculator state module from
+the `.wrap` project in the Wren VM and compares its results with the original
+TypeScript engine.
 
 Clock needed its timer to stop while hidden, resume when shown, and resync its
 calendar with the current month. Both apps now use the desktop's mobile mode
@@ -49,7 +50,7 @@ calendar.
 This was a useful reminder that a successful first launch does not prove an
 app's lifecycle. A conversion needs checks for formatting, mobile layout,
 window ownership, and returning to an already running app. The full local
-suite passed after the repairs: 10,552 tests, no failures.
+suite passed after the repairs.
 
 ## A value below the value
 
@@ -71,10 +72,12 @@ builds the form's controls.
 
 ## What the two apps look like in Wrench
 
-Clock and Calc are editable Wrap projects, but neither has a designer form yet:
-both contain `forms: []`. Their interfaces are assembled in the `Main` Wren
-module, so Wrench opens a code tab and shows an empty Forms section.
+Clock and Calc now have real forms in their Wrap projects. Wrench opens their
+design surfaces with the display, keypad, clock face, readout, and calendar
+in the outline. Each form holds its desktop dimensions and mobile overrides;
+the Wren code supplies behavior, live values, and drawing for the clock face.
+The calculator state and clock model remain separate modules.
 
-![Calc open in Wrench with no forms and the Main code tab](./assets/2026-10-12-when-the-form-had-no-app/calc-wrench-editor.png)
+![Calc form open in Wrench with its keypad controls and properties](./assets/2026-10-12-when-the-form-had-no-app/calc-wrench-editor.png)
 
-![Clock open in Wrench with no forms and the Main code tab](./assets/2026-10-12-when-the-form-had-no-app/clock-wrench-editor.png)
+![Clock form open in Wrench with its face, readout, and calendar controls](./assets/2026-10-12-when-the-form-had-no-app/clock-wrench-editor.png)

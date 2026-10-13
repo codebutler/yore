@@ -178,6 +178,12 @@ export const FORM_PROPS: readonly PropSpec[] = [
       "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
   },
   {
+    key: "utility",
+    label: "Utility Window",
+    kind: "boolean",
+    description: "Use a compact tool-window titlebar for this form.",
+  },
+  {
     key: "backColor",
     label: "Background",
     kind: "color",

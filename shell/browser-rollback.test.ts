@@ -18,6 +18,8 @@ const stage = ${JSON.stringify(stage)};
 const calls = [];
 const original = new Error(stage + " failed");
 const module = (path, exports) => mock.module(root + path, () => exports);
+module("shell/bootstrap-host.ts", { releaseBrowserHost: () => { calls.push("mechanisms"); } });
+module("shell/bootstrap-preferences.ts", { releaseBrowserPreferences: () => { calls.push("preferences"); } });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
   if (stage === "host") throw original;
   return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {}, dispose: () => {
@@ -50,7 +52,7 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   if (stage === "cleanup") throw new Error("files cleanup failed");
 } });
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
-assert.deepEqual(calls, stage === "host" ? ["identity", "files", "service", "storage"] : ["identity", "files", "service", "storage", "host"]);
+assert.deepEqual(calls, stage === "host" ? ["mechanisms", "preferences", "identity", "files", "service", "storage"] : ["mechanisms", "preferences", "identity", "files", "service", "storage", "host"]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
   assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "files cleanup failed", "storage cleanup failed", "host cleanup failed"]);
@@ -72,6 +74,8 @@ const module = (path, exports) => mock.module(root + path, () => exports);
 let finishApps, finishIdentity;
 const apps = new Promise(resolve => { finishApps = resolve; });
 const identity = new Promise(resolve => { finishIdentity = resolve; });
+module("shell/bootstrap-host.ts", { releaseBrowserHost: () => { calls.push("mechanisms"); } });
+module("shell/bootstrap-preferences.ts", { releaseBrowserPreferences: () => { calls.push("preferences"); } });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
   environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {},
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
@@ -125,7 +129,7 @@ finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "identity", "identity-done", "files", "service", "storage", "host"
+  "mechanisms", "preferences", "identity", "identity-done", "files", "service", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);
@@ -144,7 +148,7 @@ const stage = ${JSON.stringify(stage)};
 const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
-for (const path of ["shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
+for (const path of ["shell/bootstrap-host.ts", "shell/bootstrap-preferences.ts", "shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
   "shell/bootstrap-pdf.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});

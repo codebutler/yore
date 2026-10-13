@@ -91,6 +91,14 @@ not proof that YoreNet can connect.
 
 ![The browser Skia desktop with purple accent and the internal link selected in Text.](./assets/host-mechanisms/skia-clipboard.png)
 
+CI exposed a gap in the initial test selection: the executable Wren appearance
+example and browser startup rollback fixtures still assumed implicit browser
+bindings. The example itself was correct; its desktop needed an explicit storage
+host. Rollback fixtures now account for the mechanism and preference owners,
+and the unsupported-WebRTC test explicitly installs its network host. All 755
+tests in those three files pass with the bindings in place, without weakening
+the unbound-host checks.
+
 The optional consolidation of native PCM producers and transactional stores
 remains a follow-up. It has different lifetime and persistence risks from
 removing browser defaults, and deserves its own focused migration.

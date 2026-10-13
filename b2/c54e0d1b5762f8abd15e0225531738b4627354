@@ -1,0 +1,43 @@
+sdk/wren/runtime/form-chrome.test.ts
+  s_6e14a536df9991::t_62012d251fb6ae 20
+apps/calc/calc.wrap
+  s_6e14a536df9991::t_bd3c871e785d51 5-12,22,25,29-30,42-120,122-135,137-150,152-165,167-180,182-195,197-210,212-225,227-240,242-255,257-270,272-285,287-300,302-315,317-330,332-345,347-360,362-375,377-390,392-414,416-435
+  s_6e14a536df9991::t_a527424fdf4355 415
+  s_6e14a536df9991::t_c2734773132cd9 121,136,151,166,181,196,211,226,241,256,271,286,301,316,331,346,361,376,391
+sdk/wren/runtime/form-model.test.ts
+  s_6e14a536df9991::t_ab9f34535925d7 76
+apps/wrench/props.ts
+  s_6e14a536df9991::t_be0e769cd3eb18 181-185
+  s_6e14a536df9991::t_f887e7a68c13c5 180
+sdk/wren/runtime/form-model.ts
+  s_6e14a536df9991::t_be0e769cd3eb18 104-105,310,1515,1530,1871
+blog/2026-10-12-when-the-form-had-no-app.md
+  s_6e14a536df9991::t_02bbe1cfe4fb1a 9,23-25,75-79,81,83
+  s_6e14a536df9991::t_892d65dd102afa 53
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_53ef7bf086c8a1 978,981
+  s_6e14a536df9991::t_6370312e93de38 5-13,20,27-136,138-142,144-151,153-194,196-203,205-977,979-980,982-1007
+  s_6e14a536df9991::t_ebdcf68ed87334 143,195
+  s_6e14a536df9991::t_3fd755df9ac0db 137,152,204
+sdk/wren/runtime/form-chrome.ts
+  s_6e14a536df9991::t_be0e769cd3eb18 15,29
+apps/calc/calc-wrap.test.ts
+  s_6e14a536df9991::t_7e8c973b4d5f29 5,9-10,12-13,16
+  s_6e14a536df9991::t_b29bce6c0ab5b3 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2c54e0d1b5762f8abd15e0225531738b4627354",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

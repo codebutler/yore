@@ -4134,6 +4134,18 @@ offset so it fails once the patch lands.
   margin stays a code editor's), its type from its style, centres a one-line
   field's line as a browser does, and draws its placeholder in the form
   controls' placeholder colour (foreground 0.4).
+- **Hugging rows and zero-basis items**: every native Select was an empty
+  25px box. Its label is a `grow()` Text (`flex: 1 1 0`); a browser sizes a
+  fit-content flex container from its items' content, Yoga from their bases.
+  In a row that hugs its width (auto width, not growing in a row, not
+  stretched in a column), a zero-basis growing item now gets its content as
+  its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 52
+  native apps changed only the Selects and fields this fixes (Page, Wire,
+  Screensaver, Groove's number fields) besides random data and carets.
+- **Since #1651** apps register from installed files during boot, so a
+  native journey awaits `desktop.ready` before `loadAppModule`, and Page's
+  `https:` link click dispatches to Surf (whose engine surface Skia
+  refuses); the blocks journey records Surf's `openUrl` instead.
 - **Print is not available natively**: the native desktop has no print host
   (`printWidget`), so Page's Print… throws "Skia print requires a
   presentation host". Where a native Print should go — the macOS print
@@ -4147,7 +4159,7 @@ file alone. Box numbers are the Goal's.
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
 tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
-counts, the document window natively, Skia form controls) is
+counts, the document window natively, Skia form controls, hugging rows) is
 `feat/page-skia-exports`. Work continues on branches from main (or stacked
 on the open step), one PR per step.
 
@@ -4163,15 +4175,17 @@ CanvasKit rebuild); whether paste normalizes foreign HTML.
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames realized natively in 3d. Left: native caret beside a tall object spans the line box. Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state; typing in browser Page's Find field logs "Rich editing command has a stale base revision" and toasts "Could not apply the editor operation" (also on main). Found outside Page: native desktop teardown runs the provider stop's `killApp`, which disposes windows before Page's async `onQuit` flush reaches the editor ("Skia rich-text editor is retired"); 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
 | 8 Shipped | #1488, #1489, #1524, #1530, #1535, #1561 merged. |
 
-**How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`
-(`YORE_SKIA_FFI_LIBRARY`; built with SkSVG — rebuild with
-`bun /private/tmp/claude/embeds-build-ffi.mjs`, which calls
+**How to run things here:** FFI library `~/Library/Caches/Yore Native/pc-agent-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`; built with SkSVG and ANGLE — rebuild with
+`bun "~/Library/Caches/Yore Native/pc-agent-build-ffi.mjs"`, which calls
 `scripts/native/build-skia-ffi.mjs` against the SVG-enabled Skia cache
-`/private/tmp/pc-skia-svg-cache`, after native source changes; ~30 s); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+`~/Library/Caches/Yore Native/pc-agent-skia-svg` and the ANGLE cache
+`pc-agent-angle` beside it, after native source changes; ~30 s. Not under
+`/tmp`: macOS's periodic cleaner deleted the earlier caches there); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
 run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
 saves PNGs. Browser: `python3 dev-server.py <port>` from this worktree (8751 for step 3), one agent-browser session
 (`pc-blocks`), raw CDP for chords/IME/click counts (see

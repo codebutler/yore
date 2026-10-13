@@ -1228,12 +1228,6 @@ function elementFor(
       input.type = "range";
       return input;
     }
-    case "select":
-      return document.createElement("select");
-    case "option":
-      return document.createElement("option");
-    case "option-group":
-      return document.createElement("optgroup");
     case "progress":
       return document.createElement("progress");
     case "fieldset":
@@ -1284,7 +1278,6 @@ function elementFor(
     case "window-body":
       return document.createElement("div");
     case "preview-stamp":
-    case "dialog":
       return document.createElement("section");
     case "surface":
       return document.createElement("div");
@@ -2175,12 +2168,7 @@ function applyContent(
   if ("windowTitleLabel" in changes && kind === "window-title-label") {
     setLeadingText(element, changes.windowTitleLabel ?? "");
   }
-  if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
-    element.label = changes.text ?? "";
-  } else if (
-    changes.styledText &&
-    (attachment.contentElement || attachment.children.length === 0)
-  ) {
+  if (changes.styledText && (attachment.contentElement || attachment.children.length === 0)) {
     renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
@@ -2231,9 +2219,6 @@ function applyContent(
     setStyle(element.style, "color", glyph?.inheritForeground ? "inherit" : undefined);
     element.replaceChildren();
     if (glyph) retainedGlyphProvider?.(element, glyph.spec);
-  }
-  if ("trailingIcon" in changes && kind === "option") {
-    setAttribute(element, "data-yore-trailing-icon", changes.trailingIcon);
   }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {
@@ -2360,8 +2345,6 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("value" in changes) {
     const value = changes.value ?? "";
     if (input && input.value !== value) input.value = value;
-    else if (element instanceof HTMLSelectElement && element.value !== value) element.value = value;
-    else if (element instanceof HTMLOptionElement && element.value !== value) element.value = value;
   }
   if ("checked" in changes && element instanceof HTMLInputElement) {
     element.checked = changes.checked ?? false;
@@ -2369,8 +2352,6 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   }
   if ("group" in changes && element instanceof HTMLInputElement)
     setAttribute(element, "name", changes.group);
-  if ("selected" in changes && element instanceof HTMLOptionElement)
-    element.selected = changes.selected ?? false;
   if ("enabled" in changes) {
     if ("disabled" in element) (element as HTMLButtonElement).disabled = changes.enabled === false;
     // An element with no native disabled state (a box, a list) is disabled

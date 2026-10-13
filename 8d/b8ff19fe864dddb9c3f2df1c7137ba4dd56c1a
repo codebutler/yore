@@ -1,0 +1,33 @@
+sdk/gui/seek-bar.test.ts
+  s_9d547eca3cfabe::t_f54aa24b8ca40d 86-92,96-113
+  s_9d547eca3cfabe::t_0b011a90863fbc 93-95
+sdk/gui/seek-bar.ts
+  s_9d547eca3cfabe::t_9bf50e91958f18 15-16,32-33,36,41-44,48-49,102-106,117,121
+  s_9d547eca3cfabe::t_f54aa24b8ca40d 96,129
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_9d547eca3cfabe::t_9bf50e91958f18 2558
+sdk/platform/renderer/types.ts
+  s_9d547eca3cfabe::t_9bf50e91958f18 1260-1261
+sdk/gui/internal/widgets/media-controls.ts
+  s_9d547eca3cfabe::t_9bf50e91958f18 38-41,67-70,117,120,158
+  s_9d547eca3cfabe::t_0b011a90863fbc 71-73
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_9d547eca3cfabe::t_f54aa24b8ca40d 87-91,113-115,120,131-133,140-142
+  s_9d547eca3cfabe::t_a07661a381f329 143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8db8ff19fe864dddb9c3f2df1c7137ba4dd56c1a",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

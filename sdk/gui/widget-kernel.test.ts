@@ -2618,7 +2618,7 @@ describe("widget kernel", () => {
     });
     const link = new WidgetNode("link").content({
       text: "Yore",
-      externalHref: "https://yore.computer/",
+      linkHref: "https://yore.computer/",
     });
     const list = new WidgetNode("list").semantics({ role: "listbox", focusable: true });
     const indexed = new WidgetNode("box").semantics({ tabIndex: 0 });

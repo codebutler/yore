@@ -24,6 +24,12 @@ export const CORE_FONT_FACES = {
     path: "fonts/NotoSansSymbols-Regular.ttf",
     probe: "←→",
   },
+  comicNeue: {
+    id: "core-comic-neue",
+    family: "Comic Neue",
+    path: "fonts/gf-06.woff2",
+    probe: "Dear diary",
+  },
   symbols2: {
     id: "core-noto-symbols-2",
     family: "Noto Sans Symbols 2",
@@ -54,6 +60,14 @@ export const CORE_FONT_ASSETS = {
   // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
   code: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
+  // A note pad's hand (Stickies); its Latin subset falls back to the UI
+  // symbol faces.
+  handwriting: [
+    CORE_FONT_FACES.comicNeue,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
   display: [
     CORE_FONT_FACES.bitcount,
     CORE_FONT_FACES.vt323,

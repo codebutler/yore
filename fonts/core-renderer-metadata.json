@@ -65,5 +65,16 @@
       "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
       "14": "https://scripts.sil.org/OFL"
     }
+  },
+  {
+    "path": "fonts/gf-06.woff2",
+    "sha256": "b7753f30f8bd4925cf48a2ffe936c52ff1f16fe441f8c0245acf046296ac590f",
+    "names": {
+      "0": "Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)",
+      "1": "Comic Neue",
+      "5": "Version 2.003",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
   }
 ]

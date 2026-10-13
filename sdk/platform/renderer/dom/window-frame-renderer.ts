@@ -28,6 +28,7 @@ import { windowFramePartPresentation } from "../window-frame-contract.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
+import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 
 import {
   FRAME_DEFAULTS,
@@ -579,9 +580,9 @@ function setPaperAppearance(
     delete element.dataset.color;
     for (const property of [
       "--c-accent",
-      "--sticky-paper",
-      "--sticky-ink",
-      "--sticky-line-color",
+      PAPER_COLOR_PROPERTIES.paper.property,
+      PAPER_COLOR_PROPERTIES.ink.property,
+      PAPER_COLOR_PROPERTIES.paperLine.property,
       "--paper-thumb",
     ])
       element.style.removeProperty(property);
@@ -591,9 +592,12 @@ function setPaperAppearance(
   if (appearance.colorId === null) delete element.dataset.color;
   else element.dataset.color = appearance.colorId;
   element.style.setProperty("--c-accent", palette.accent.rgb.join(" "));
-  element.style.setProperty("--sticky-paper", paperColor(palette.paper));
-  element.style.setProperty("--sticky-ink", paperColor(palette.ink));
-  element.style.setProperty("--sticky-line-color", paperColor(palette.lineColor));
+  element.style.setProperty(PAPER_COLOR_PROPERTIES.paper.property, paperColor(palette.paper));
+  element.style.setProperty(PAPER_COLOR_PROPERTIES.ink.property, paperColor(palette.ink));
+  element.style.setProperty(
+    PAPER_COLOR_PROPERTIES.paperLine.property,
+    paperColor(palette.lineColor),
+  );
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 

@@ -1,6 +1,6 @@
 // CSS lowering of retained layout and paint values, shared by the DOM
 // renderer's inline styles and its generated recipe stylesheet.
-import type { Insets, Length, PaintState, ShadowState } from "../types.ts";
+import type { Insets, LayoutState, Length, PaintState, ShadowState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 
 export function length(value: Length): string {
@@ -34,6 +34,38 @@ export function length(value: Length): string {
     case "auto":
       return "auto";
   }
+}
+
+/** `align-items` for a layout's `align`. */
+export function alignItems(value: NonNullable<LayoutState["align"]>): string {
+  return value === "start" || value === "end" ? `flex-${value}` : value;
+}
+
+const JUSTIFY_CONTENT = {
+  start: "flex-start",
+  center: "center",
+  end: "flex-end",
+  between: "space-between",
+  around: "space-around",
+} as const;
+
+/** `justify-content` for a layout's `justify`. */
+export function justifyContent(value: NonNullable<LayoutState["justify"]>): string {
+  return JUSTIFY_CONTENT[value];
+}
+
+const ALIGN_CONTENT = {
+  start: "start",
+  center: "center",
+  end: "end",
+  stretch: "stretch",
+  between: "space-between",
+  around: "space-around",
+} as const;
+
+/** `align-content` for a layout's `contentAlign`. */
+export function alignContent(value: NonNullable<LayoutState["contentAlign"]>): string {
+  return ALIGN_CONTENT[value];
 }
 
 export function insets(value: Insets): string {
@@ -108,3 +140,37 @@ export function spinKeyframes(axis: "z" | "y"): string {
 
 export const SPIN_KEYFRAMES_CSS = `@keyframes yore-retained-spin-z { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
 @keyframes yore-retained-spin-y { from { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(0deg); } to { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(360deg); } }`;
+
+/** The note-pad lines (`ruledLines`) over `background`, one per line box of
+ *  `lineHeight`, scrolling with the content (`local`). */
+export function ruledBackground(
+  lines: NonNullable<PaintState["ruledLines"]>,
+  lineHeight: NonNullable<PaintState["typography"]>["lineHeight"],
+  background: PaintState["background"],
+): string {
+  const pitch =
+    typeof lineHeight === "number"
+      ? `${lineHeight}em`
+      : lineHeight !== undefined && lineHeight !== "normal" && lineHeight.unit === "px"
+        ? length(lineHeight)
+        : undefined;
+  if (pitch === undefined) throw new Error("ruled lines need a numeric or pixel line height");
+  const ink = color(lines.color);
+  return (
+    `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pitch} - 1px), ` +
+    `${ink} calc(${pitch} - 1px), ${ink} ${pitch}) 0 ${lines.offset}px repeat local, ` +
+    (background ? color(background) : "transparent")
+  );
+}
+
+/** The faint cell grid (`gridLines`): `background-image` and `background-size`. */
+export function gridLineBackground(lines: NonNullable<PaintState["gridLines"]>): {
+  image: string;
+  size: string;
+} {
+  const ink = color(lines.color);
+  return {
+    image: `linear-gradient(to right, ${ink} 1px, transparent 1px),linear-gradient(to bottom, ${ink} 1px, transparent 1px)`,
+    size: `${lines.spacing}px ${lines.spacing}px`,
+  };
+}

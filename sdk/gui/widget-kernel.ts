@@ -1302,7 +1302,17 @@ export class WidgetNode {
     if (!live(this)) return this;
     this.#fileDropRevision++;
     this.#fileDropTarget = target;
-    return this.interactions({ fileDropTarget: target ? true : undefined });
+    return this.interactions({
+      fileDropTarget: target ? true : undefined,
+      fileDropActive: undefined,
+    });
+  }
+
+  /** Whether an accepted file drag is over this target: retained so every
+   *  renderer shows the same highlight from one decision. */
+  #setFileDropActive(active: boolean): void {
+    if ((this.state.interactions.fileDropActive === true) === active) return;
+    this.interactions({ fileDropActive: active ? true : undefined });
   }
 
   protected updateControlFromRenderer(changes: Partial<ControlState>): void {
@@ -2088,6 +2098,7 @@ export class WidgetNode {
           if (!isCurrent() || this.#fileDropTarget !== target) return response;
           if (accepted && event.point) target.onOver?.(event.paths, event.point, event.itemId);
           if (!isCurrent() || this.#fileDropTarget !== target) return response;
+          this.#setFileDropActive(accepted);
           response = strongerEventResponse(response, {
             type: "file-drop-over",
             accepted,
@@ -2101,9 +2112,11 @@ export class WidgetNode {
           response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-leave") {
+        this.#setFileDropActive(false);
         this.#fileDropTarget?.onLeave?.();
       } else if (event.type === "file-drop") {
         const target = this.#fileDropTarget;
+        this.#setFileDropActive(false);
         if (target) {
           const result =
             event.drop.type === "internal"

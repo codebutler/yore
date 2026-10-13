@@ -12,7 +12,7 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
+import type { WindowKeySample } from "./internal/widgets/window.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
 import type { Command } from "./commands.ts";
@@ -115,7 +115,7 @@ export interface ViewCx {
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
-function chordMatches(c: Chord, e: WindowFrameKeyInfo): boolean {
+function chordMatches(c: Chord, e: WindowKeySample): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
   const hasModifier = c.ctrl || c.meta || c.mod;
   // Typing wins: plain bindings step aside while a text input has focus.

@@ -20,12 +20,12 @@ const press = (id: WindowTitleBar["id"], clickCount: number) => ({
 test("titlebar drag cursor is grab unless the frame opts out", () => {
   expect(new WindowTitleBar().snapshot().state.paint).toMatchObject({
     cursor: "grab",
-    touchAction: "none",
+    ownsTouch: true,
     states: { pressed: { cursor: "grabbing" } },
   });
   expect(new WindowTitleBar({ drag: false }).snapshot().state.paint).toMatchObject({
     cursor: "default",
-    touchAction: "none",
+    ownsTouch: true,
   });
 });
 

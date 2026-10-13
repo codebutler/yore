@@ -13,20 +13,12 @@ import { overInteractiveChrome } from "./chrome-hit.ts";
 // existing value-level samples used by DOM-free callers.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
-import type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "../pointer-stream-contract.ts";
+import type { PointerSample, PointerStreamCtl, PointerStreamOpts } from "../../input.ts";
 
 export { setDevHook } from "../../dev-hooks.ts";
 
 export type Dispose = () => void;
-export type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "../pointer-stream-contract.ts";
+export type { PointerSample, PointerStreamCtl, PointerStreamOpts } from "../../input.ts";
 
 // The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`

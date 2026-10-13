@@ -25,7 +25,7 @@ const PROFILE_ACTIONS = {
   // A canvas not claimed yet answers only the common actions; claiming one
   // of the profiles below is a surface-state update first.
   unclaimed: new Set<CanvasSurfaceAction["type"]>([]),
-  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-image", "blit-pixels"]),
+  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-pixels"]),
   drawing: new Set<CanvasSurfaceAction["type"]>([
     "set-backing",
     "draw",

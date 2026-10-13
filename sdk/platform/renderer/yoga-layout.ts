@@ -220,13 +220,7 @@ export class YogaLayoutBox {
     )
       throw new Error("Grid span must be a positive integer");
     node.setDisplay(
-      layout.hidden
-        ? Display.None
-        : layout.mode === "contents"
-          ? Display.Contents
-          : layout.mode === "grid"
-            ? Display.Grid
-            : Display.Flex,
+      layout.hidden ? Display.None : layout.mode === "grid" ? Display.Grid : Display.Flex,
     );
     node.setFlexDirection(layout.mode === "row" ? FlexDirection.Row : FlexDirection.Column);
     node.setBoxSizing(

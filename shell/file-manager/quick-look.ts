@@ -595,7 +595,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     }
   } else {
     const frame = new WebView();
-    frame.sandbox("allow-same-origin");
+    frame.sandbox({ sameOrigin: true });
     // Render into srcdoc (not src=) so we can inject the shared token +
     // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
     // scrollbar instead of the native browser one. Falls back to a direct

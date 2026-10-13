@@ -179,6 +179,12 @@ record RichTextRange {
   to as Num
 }
 
+record WebViewSandbox {
+  scripts as Bool or Null
+  sameOrigin as Bool or Null
+  forms as Bool or Null
+}
+
 // A code editor: syntax colouring, bracket closing, find and replace,
 // folding, bookmarks and completion, in the desktop's code face. Every field
 // that edits code is one.
@@ -801,8 +807,8 @@ class RichTextEditor is Widget {
   onKeys(fn as Fn(RichTextEditorKeysEvent))
 }
 
-// A web page in a box: an address or an HTML document, sandboxed. Links and
-// form submissions come back as events instead of navigating the desktop.
+// A web page in a box: an address or an HTML document. Links and form
+// submissions come back as events instead of navigating the desktop.
 class WebView is Widget {
   // An empty view.
   construct new()
@@ -819,12 +825,10 @@ class WebView is Widget {
   // Shows an HTML document given as text (instead of an address).
   document(value as String) as WebView
 
-  // What the page may do, as the browser's sandbox flags (`allow-scripts
-  // allow-forms`…); none by default.
-  sandbox(value as String) as WebView
-
-  // Sends no referrer with the page's requests.
-  referrerPolicy(value as "no-referrer") as WebView
+  // Sandboxes the page: it may do only what `permits` allows (`{}` allows
+  // nothing — no scripts, a unique origin, no forms). A view never sandboxed
+  // runs the page with the desktop's own permissions.
+  sandbox(permits as WebViewSandbox) as WebView
 
   // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
   // document.

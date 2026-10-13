@@ -7,7 +7,6 @@ import { toMacKeyCode } from "./emulator/internal/keymap.ts";
 import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
 import type { Canvas } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
-import { pointerStream } from "../gui/pointer-stream.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 /**
@@ -178,18 +177,16 @@ export async function startEngine({
     withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
   };
 
-  pointerStream(canvas, {
-    capture: true,
-    onMove: (event) => onMove(event.clientX, event.clientY),
-    onDown: (event) => {
+  canvas.onPointer((event) => {
+    if (event.phase === "move") onMove(event.clientX, event.clientY);
+    else if (event.phase === "down") {
+      canvas.capturePointer(event.pointerId);
       canvas.focus();
       onMove(event.clientX, event.clientY);
       onBtn(true);
-    },
-    onUp: () => onBtn(false),
-    onCancel: () => onBtn(false),
-    onContextMenu: (event) => event.preventDefault(),
+    } else if (event.phase === "up" || event.phase === "cancel") onBtn(false);
   });
+  canvas.onRightClick(() => ({ type: "prevent-default" }));
   widgetKernel(canvas).onKeyEvent((event) => {
     if (paused) return;
     const mkc = toMacKeyCode(event.code);

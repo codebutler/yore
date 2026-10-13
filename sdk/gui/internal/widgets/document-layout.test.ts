@@ -405,8 +405,8 @@ test("groups() read in a computed follows the arrangement", () => {
 test("a group's tabs never pan or select text under a drag", () => {
   const { layout } = setup(["a"]);
   const row = tabRows(layout)[0]!;
-  expect(row.state.paint?.touchAction).toBe("none");
-  expect(row.state.paint?.userSelect).toBe("none");
+  expect(row.state.paint?.ownsTouch).toBe(true);
+  expect(row.state.paint?.selectableText).toBe(false);
 });
 
 // ── Across windows ──────────────────────────────────────────────────────────

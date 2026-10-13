@@ -632,7 +632,7 @@ export const SELECT_DEFAULTS = {
     },
     outline: "none",
     cursor: "pointer",
-    userSelect: "none",
+    selectableText: false,
     states: { hover: { background: { token: "accent", opacity: 0.05 } } },
   },
   focusWithin: { outline: FIELD_RING },

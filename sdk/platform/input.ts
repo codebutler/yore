@@ -6,19 +6,52 @@ import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // objects, composed-path inspection, and the browser's global listeners stay
 // inside this capability host.
 
-import type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./renderer/pointer-stream-contract.ts";
 import type { KeyInputContext } from "./keyboard.ts";
 
 export type Dispose = () => void;
-export type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./renderer/pointer-stream-contract.ts";
+
+// The page-wide pointer observation below (`onGlobalPointerStream`) is this
+// browser host's own: a sample of the page's pointer events for the code that
+// watches the whole desktop (wallpapers, an engine's release outside its
+// canvas). Widgets take their pointers from `Widget.onPointer`; the public,
+// renderer-neutral desktop route is `sdk/system/screen.ts`'s `onPointer`.
+
+export interface PointerSample {
+  readonly pointerId: number;
+  readonly button: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly movementX: number;
+  readonly movementY: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly detail: number;
+  readonly pointerType: "mouse" | "touch" | "pen";
+  /** True when the pointer landed on desktop chrome rather than wallpaper. */
+  readonly overInteractiveChrome: boolean;
+  preventDefault(): void;
+  consume(): void;
+}
+
+export interface PointerStreamCtl {
+  capture(): void;
+}
+
+export interface PointerStreamOpts {
+  readonly capture?: boolean;
+  readonly phase?: "capture";
+  readonly family?: "mouse";
+  readonly onDown?: (sample: PointerSample, control: PointerStreamCtl) => void;
+  readonly onMove?: (sample: PointerSample) => void;
+  readonly onUp?: (sample: PointerSample) => void;
+  readonly onCancel?: (sample: PointerSample) => void;
+  /** Fires when the pointer leaves the browser document. */
+  readonly onLeave?: () => void;
+  readonly onClick?: (sample: PointerSample) => void;
+  readonly onContextMenu?: (sample: PointerSample) => void;
+}
 
 export interface KeySample {
   readonly kind: "down" | "up";

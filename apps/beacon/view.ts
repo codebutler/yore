@@ -118,7 +118,7 @@ const TRAY_ID = "beacon";
 // links, so articles lost their theme too. Without `allow-scripts` the document
 // still can't run anything, so a same origin grants it no reach: nested frames
 // inherit the sandbox flags and cannot re-enable scripting.
-const ARTICLE_SANDBOX = "allow-same-origin";
+const ARTICLE_SANDBOX = { sameOrigin: true };
 
 /** The same rendering choice serves received articles and the author preview. */
 function articleBody(body: string, format: string | undefined, baseUrl?: string): Widget {

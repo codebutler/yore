@@ -1,0 +1,39 @@
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_068ebf10c81343::t_6e14d9c23a515b 7
+  s_068ebf10c81343::t_60aee9d3038503 221
+  s_068ebf10c81343::t_d7013a2e04e11e 6
+  s_068ebf10c81343::t_57c10524619c0d 5,220,222-234
+  s_068ebf10c81343::t_c720eeba6a2fce 235-237
+sdk/gui/internal/pointer-ownership.test.ts
+  s_068ebf10c81343::t_3a142693aeb1df 1-38
+sdk/gui/internal/widgets/select.ts
+  s_068ebf10c81343::t_03d91675e96c4b 81-84
+sdk/gui/widget-kernel.ts
+  s_068ebf10c81343::t_e1aa27e5b778e9 3,577-579
+sdk/gui/internal/pointer-ownership.ts
+  s_068ebf10c81343::t_23e0188582945a 14-16
+  s_068ebf10c81343::t_50fc86de0c51be 1-13,17-38
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_068ebf10c81343::t_060d47f5f9a703 57-74,971
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_068ebf10c81343::t_52fc77e454ca93 131-132
+  s_068ebf10c81343::t_e60c1fe6c4c097 2537-2538,4737
+sdk/platform/renderer/skia-renderer.ts
+  s_068ebf10c81343::t_f8d7c00cca4b20 4855-4856
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "091e4af85eeab627125f44e4991d6af999d7f919",
+  "prompts": {},
+  "sessions": {
+    "s_068ebf10c81343": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a271dda2-ba8b-47bb-9b47-7902d2928b29",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_6e14a536df9991::t_0c1dd888442609 102
+  s_6e14a536df9991::t_cac3eb76c434fb 110
+sdk/gui/internal/widgets/widget.ts
+  s_6e14a536df9991::t_e85ad35cf4b1c3 509,537-548
+  s_6e14a536df9991::t_035d14cb53f8c7 549
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_6e14a536df9991::t_b890b8f915b3cc 44
+  s_6e14a536df9991::t_077440d429e3f9 31-37,39-43,45-53
+  s_6e14a536df9991::t_333f706abcd3c2 38
+sdk/wren/runtime/controls/widget-control.ts
+  s_6e14a536df9991::t_b890b8f915b3cc 505
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_6e14a536df9991::t_579acd70e80f38 81
+  s_6e14a536df9991::t_0c1dd888442609 85
+  s_6e14a536df9991::t_4f6c22688ff35d 62,66,82-84,86-88
+  s_6e14a536df9991::t_947316e7b54cf3 89-90
+sdk/platform/vendors/xterm-terminal.ts
+  s_6e14a536df9991::t_cac3eb76c434fb 220,226
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_6e14a536df9991::t_4f6c22688ff35d 18-19
+sdk/platform/vendors/ghostty-terminal.ts
+  s_6e14a536df9991::t_cac3eb76c434fb 111,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a54644fdd6d6dd6777aff03a05b0e2cd426b33b",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

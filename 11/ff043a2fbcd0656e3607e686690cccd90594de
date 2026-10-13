@@ -1,0 +1,25 @@
+blog/2026-10-13-hosts-supply-mechanisms.md
+  s_c71516a8c4fc29::t_518951cbb15688 94-101
+apps/help/wren-examples.test.ts
+  s_c71516a8c4fc29::t_33ebbe4a0656d1 38,159-163,169
+sdk/system/yorenet.test.ts
+  s_c71516a8c4fc29::t_ad9fcb5d65e458 2-3,7,25
+shell/browser-rollback.test.ts
+  s_c71516a8c4fc29::t_da06efa6e42539 21-22,55,77-78,132,151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11ff043a2fbcd0656e3607e686690cccd90594de",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

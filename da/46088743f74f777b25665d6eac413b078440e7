@@ -1,0 +1,86 @@
+scripts/native/desktop.ts
+  s_3a0aa35ef32701::t_db70e060b5f39f 2
+  s_3a0aa35ef32701::t_052175e213d1a5 21,24,882-886,909-910,912,1137,1153-1167,1177-1203
+  s_3a0aa35ef32701::t_5d453d09ec9cfc 3-5,1204-1214,1217,1219-1231,1260
+shell/bootstrap-meta.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 1
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_3a0aa35ef32701::t_845acbbfb08bd6 984-986,993-998,1000-1006,1008-1009,1011-1037
+  s_3a0aa35ef32701::t_4077e13cc3bd9d 217-220
+  s_3a0aa35ef32701::t_d8d07eaec0ad90 987-992,999,1007,1010
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_3a0aa35ef32701::t_14d1d54aaeb3fe 1-2,52-79,81-86,228,238
+  s_3a0aa35ef32701::t_472c623d26c266 80
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_3a0aa35ef32701::t_59d639c78e8488 164,167-171,204-205
+shell/awareness.test.ts
+  s_3a0aa35ef32701::t_c2ed38f682c55a 16,25,28,45,50-52
+  s_3a0aa35ef32701::t_66eaa9e05a49c0 4-8
+sdk/platform/renderer/browser-input-bootstrap.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 1
+sdk/platform/input.ts
+  s_3a0aa35ef32701::t_67c984bbf5f619 101,391,465
+  s_3a0aa35ef32701::t_5f47db9de37b8c 48-54,56-63,65-66,68,100,105-108,110,115-116,119-120,148,256-258,303-305,312-315,320-326,331-338,343-350,360-365,370-372,381-383,399
+  s_3a0aa35ef32701::t_59d639c78e8488 102-104,117-118,125-144,149,392-393,466-467
+  s_3a0aa35ef32701::t_8ae952d60e9f6a 109,111-114
+  s_3a0aa35ef32701::t_aefe159a73304c 55,64
+sdk/platform/desktop-input-routing.ts
+  s_3a0aa35ef32701::t_aab8d1846cf70a 17-18,121-127
+  s_3a0aa35ef32701::t_e6db2717d06242 128
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 48,537-542,544
+  s_3a0aa35ef32701::t_6cc682b2a68ebd 543
+shell/bootstrap-input.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 1-4
+  s_3a0aa35ef32701::t_f4bfa836b35ac0 5
+shell/meta-tracker.test.ts
+  s_3a0aa35ef32701::t_c2ed38f682c55a 6,18,28-30,32,46-47,49-62,64-65,88,100-101,139,159,183
+  s_3a0aa35ef32701::t_ffb3b212ab5788 63
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_3a0aa35ef32701::t_67c984bbf5f619 6095-6101
+  s_3a0aa35ef32701::t_2a0291e10e6204 6067-6094,6102-6122
+sdk/system/windows/internal/desktop-input-router.ts
+  s_3a0aa35ef32701::t_aab8d1846cf70a 4,122-123,137,141-142,145-146,153-157,180,230,261-262,274,349-350,359,372-392,394-404,481,508,535,627
+  s_3a0aa35ef32701::t_b8269194495494 393
+sdk/platform/renderer/dom/browser-input.ts
+  s_3a0aa35ef32701::t_67c984bbf5f619 22
+  s_3a0aa35ef32701::t_f4bfa836b35ac0 12
+  s_3a0aa35ef32701::t_8ae952d60e9f6a 1-11,13-21,23-40,43-50,52-69,71-74,76-93,95-99,101-107
+  s_3a0aa35ef32701::t_fa472d58f08f5f 41-42,51,70,75,94,100
+shell/bootstrap-canvas-ui.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 1,35-44
+  s_3a0aa35ef32701::t_95727f3a114acb 74-78,82
+shell/browser-host-release.ts
+  s_3a0aa35ef32701::t_052175e213d1a5 1,23
+sdk/platform/input.test.ts
+  s_3a0aa35ef32701::t_30ce00445d3e03 1-50
+  s_3a0aa35ef32701::t_5c30733505f2be 51-132
+scripts/native/native-desktop-value-adapter.test.ts
+  s_3a0aa35ef32701::t_a6408a960f6a00 746-748,753
+sdk/platform/native/native-desktop-value-adapter.ts
+  s_3a0aa35ef32701::t_65304b9105f4fe 1-5,536,576,605
+sdk/platform/native/native-input-decoder.ts
+  s_3a0aa35ef32701::t_35da0f41fe4ed2 1-59
+sdk/platform/renderer/dom-bootstrap.ts
+  s_3a0aa35ef32701::t_a8d26c7da04b68 1,20-21,74-75
+sdk/platform/renderer/dom/browser-desktop-input.ts
+  s_3a0aa35ef32701::t_a3099ad34bc17c 1-100
+shell/bootstrap-ui.ts
+  s_3a0aa35ef32701::t_7b2e406dd41d1e 1,26-40,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da46088743f74f777b25665d6eac413b078440e7",
+  "prompts": {},
+  "sessions": {
+    "s_3a0aa35ef32701": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-7252-7f13-9490-a35988a876fd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

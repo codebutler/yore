@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-painter.ts
+  s_88f30989e9c485::t_43b1793fdc8fa6 1302-1303,1305,1308-1312
+sdk/platform/renderer/skia-note-grid-lines.test.ts
+  s_88f30989e9c485::t_5036db287e0497 100-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71c5b8caa5843e1d245d4f24da4774c91b5fa8bd",
+  "prompts": {},
+  "sessions": {
+    "s_88f30989e9c485": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f0733a-bce9-403b-b8b4-d9af8c3309ee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

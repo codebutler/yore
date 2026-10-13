@@ -1,0 +1,21 @@
+sdk/platform/terminal/model.test.ts
+  s_be2b5b85501504::t_be380407f6bd70 12,20,223-232
+sdk/platform/terminal/model.ts
+  s_be2b5b85501504::t_537e70044c695e 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aac4f87d16d54296e63d581da0e538de85da372a",
+  "prompts": {},
+  "sessions": {
+    "s_be2b5b85501504": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11847-98c1-71c2-abe9-b68c42aaf3ca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

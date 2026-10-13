@@ -55,7 +55,7 @@ import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
-import type { WebViewMessage } from "./web-view-contract.ts";
+import type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -83,14 +83,12 @@ import type {
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
 import type {
-  CanvasImage,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
@@ -209,12 +207,7 @@ export type {
   VectorCanvasTransform,
 } from "./vector-canvas-contract.ts";
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
-export type { WebViewMessage } from "./web-view-contract.ts";
-export type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./pointer-stream-contract.ts";
+export type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 export type {
   WindowDragMove,
   WindowDragStart,
@@ -229,8 +222,6 @@ export type {
   WindowFrameGeometry,
   WindowFrameIdentity,
   WindowFrameIntent,
-  WindowFrameKeyHandler,
-  WindowFrameKeyInfo,
   WindowFrameLength,
   WindowFrameOptions,
   WindowFramePositionClamp,
@@ -363,7 +354,7 @@ export interface LayoutState {
    *  the room left, and the container's height includes its floats. Its
    *  children's margins are not collapsed by every renderer: give each gap
    *  one margin. */
-  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack";
   readonly inline?: boolean;
   /** In a `flow` container: sit against this side, out of the flow, with
    *  the following text wrapping beside it. */
@@ -569,12 +560,6 @@ export type CanvasSurfaceAction =
       readonly maxHeight: number;
     }
   | { readonly type: "stop-mirror" }
-  | {
-      readonly type: "blit-image";
-      readonly image: CanvasImage;
-      readonly x: number;
-      readonly y: number;
-    }
   | {
       readonly type: "blit-pixels";
       readonly data: CanvasPixels;
@@ -951,8 +936,11 @@ export interface PaintState {
         readonly fallback: "default" | "pointer";
       };
   readonly pointerEvents?: "auto" | "none";
-  readonly touchAction?: "auto" | "none" | "manipulation";
-  readonly userSelect?: "auto" | "none" | "text";
+  /** A finger's drags on the widget are the widget's own: the platform
+   *  neither scrolls nor zooms under it. */
+  readonly ownsTouch?: boolean;
+  /** Whether the user may select the widget's text (absent: as its parent). */
+  readonly selectableText?: boolean;
   readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
   readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
   readonly willChange?: "transform";
@@ -1060,7 +1048,8 @@ export interface ContentState {
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly imageFit?: "contain" | "cover" | "fill";
-  readonly imageLoading?: "lazy" | "eager";
+  /** Load the picture only once it is near the view. */
+  readonly imageDeferred?: boolean;
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaVolume?: number;
@@ -1070,8 +1059,8 @@ export interface ContentState {
   readonly cameraSource?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
-  readonly webSandbox?: string;
-  readonly webReferrerPolicy?: "no-referrer";
+  /** What the page may do; absent, the page is not sandboxed. */
+  readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;
   /** A rich-text editor's HTML given before it was mounted (a form's Load
    *  sets it before the window shows): the renderer loads it on attach. */
@@ -1129,15 +1118,7 @@ export interface ControlState {
    *  only thing that could let it back in. Deleting it makes the compiler the
    *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
    *  routes a type cannot see. */
-  readonly inputType?:
-    | "text"
-    | "search"
-    | "url"
-    | "date"
-    | "time"
-    | "number"
-    | "range"
-    | "password";
+  readonly inputType?: "text" | "search" | "url" | "date" | "time" | "number" | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;
@@ -1605,7 +1586,6 @@ export type RenderResult =
       readonly transfer: CanvasWorkerTransfer;
     }
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "canvas-image"; readonly image: CanvasImage }
   | { readonly type: "canvas-bytes"; readonly bytes: Uint8Array }
   | { readonly type: "canvas-size"; readonly width: number; readonly height: number }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }

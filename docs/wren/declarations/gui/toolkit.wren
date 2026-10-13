@@ -978,8 +978,8 @@ class Widget is WidgetNode {
   sendToBack() as Widget
 
   // How the widget lays out its children: "block", "flex", "inline-flex",
-  // "grid", "contents", "none" (hidden) or "" (its default).
-  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents") as Widget
+  // "grid", "none" (hidden) or "" (its default).
+  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid") as Widget
 
   // Sets the smallest width the widget may have.
   minW(value as String or Num or Length) as Widget
@@ -1652,10 +1652,13 @@ class Widget is WidgetNode {
   // Whether the widget takes presses ("auto") or lets them through ("none").
   pointerEvents(value as "auto" or "none") as Widget
 
-  // What a finger on the widget does by itself: "auto" (scroll and zoom),
-  // "none" (nothing: the widget handles it) or "manipulation" (scroll, no
-  // zoom).
-  touchAction(value as "auto" or "none" or "manipulation") as Widget
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch() as Widget
+
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch(value as Bool) as Widget
 
   // Stops the user selecting the widget's text.
   noSelect() as Widget
@@ -3394,7 +3397,7 @@ class Input is TextControl {
   isPassword() as Bool
 
   // `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
-  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "range" or "password") as Input
+  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password") as Input
 
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds(opts as NumericBounds) as Input
@@ -4301,11 +4304,11 @@ class WindowFrameRect(of T as Window) {
 // A right-click on the window's frame (`Window.onContextMenu`): where, on the
 // page.
 class WindowContextSample(of T as Window) {
-  // The pointer's x on the page.
-  clientX as Num
+  // Where the pointer was, in pixels from the left of the page.
+  x as Num
 
-  // The pointer's y on the page.
-  clientY as Num
+  // Where the pointer was, in pixels from the top of the page.
+  y as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

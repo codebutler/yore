@@ -25,7 +25,6 @@ test("every layout mode lowers as the renderer's inline styles do", async () => 
     ["flex-direction", "column"],
   ]);
   expect(lowerRecipeLayout({ mode: "grid" })).toEqual([["display", "grid"]]);
-  expect(lowerRecipeLayout({ mode: "contents" })).toEqual([["display", "contents"]]);
   expect(lowerRecipeLayout({ mode: "flow" })).toEqual([["display", "flow-root"]]);
   expect(lowerRecipeLayout({ mode: "stack" })).toEqual([
     ["display", "block"],

@@ -402,7 +402,7 @@ export class DataTable extends Box {
             .h(percent(100))
             .cursor("col-resize")
             .noSelect()
-            .touchAction("none"),
+            .ownsTouch(),
         )
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
           .background(transparentColor())

@@ -49,7 +49,6 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -273,18 +272,18 @@ export async function bootEngine({
         meta: mods.meta,
       });
     };
-    pointerStream(host, {
-      capture: true,
-      onDown: (p) => {
+    host.onPointer((p) => {
+      if (p.phase === "down") {
+        host.capturePointer(p.pointerId);
         host.focus();
         if (p.button < 3) buttons[p.button] = true;
-        sendMouse("mousedown", p.clientX, p.clientY, p.button, p);
-      },
-      onMove: (p) => sendMouse("mousemove", p.clientX, p.clientY, 0, p),
-      onUp: (p) => {
+        sendMouse("mousedown", p.clientX, p.clientY, p.button, p.modifiers);
+      } else if (p.phase === "move") {
+        sendMouse("mousemove", p.clientX, p.clientY, 0, p.modifiers);
+      } else if (p.phase === "up") {
         if (p.button < 3) buttons[p.button] = false;
-        sendMouse("mouseup", p.clientX, p.clientY, p.button, p);
-      },
+        sendMouse("mouseup", p.clientX, p.clientY, p.button, p.modifiers);
+      }
     });
     host.onWheel((w) => {
       const { fx, fy } = frac(w.clientX, w.clientY);

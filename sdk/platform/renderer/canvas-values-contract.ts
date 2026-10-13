@@ -28,18 +28,6 @@ export interface CanvasWorkerTransfer {
   readonly displayPaced: boolean;
 }
 
-/** A decoded source image represented without exposing its native handle. */
-export interface CanvasImage {
-  readonly type: "image";
-  readonly src: string;
-  readonly width: number;
-  readonly height: number;
-  /** Copy-owned encoded payload when the producer can provide one. Renderers
-   * must not retain or mutate a caller-owned view without copying it. */
-  readonly encoded?: Uint8Array;
-  readonly mime?: "image/png" | "image/jpeg" | "image/webp";
-}
-
 /** Renderer-owned camera target. It exposes frame sampling and semantic scene
  * submission, never a native drawing context. */
 export interface CanvasCameraSurface {

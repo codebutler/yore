@@ -52,7 +52,7 @@ export class SeekBar extends Box {
       .border(accent(0.4))
       .paintBackground(accent(0.04))
       .cursor("pointer")
-      .touchAction("none")
+      .ownsTouch()
       .boxBorder();
     this.semantics({
       role: "slider",

@@ -1107,8 +1107,8 @@ export class Widget extends WidgetNode {
       .map((node) => widgetKernel(node).state.layout.zIndex ?? 0);
   }
 
-  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default). */
-  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
+  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default). */
+  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
     const mode = this.state.layout.mode;
@@ -1122,7 +1122,6 @@ export class Widget extends WidgetNode {
         : this.inlineFlex();
     }
     if (value === "grid") return this.layout({ mode: "grid" });
-    if (value === "contents") return this.layout({ mode: "contents" });
     return this;
   }
 
@@ -2248,14 +2247,14 @@ export class Widget extends WidgetNode {
     return this.paint({ pointerEvents: value });
   }
 
-  /** What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom). */
-  touchAction(value: "auto" | "none" | "manipulation"): this {
-    return this.paint({ touchAction: value });
+  /** Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false). */
+  ownsTouch(value = true): this {
+    return this.paint({ ownsTouch: value || undefined });
   }
 
   /** Stops the user selecting the widget's text. */
   noSelect(): this {
-    return this.paint({ userSelect: "none" });
+    return this.paint({ selectableText: false });
   }
 
   /**
@@ -2311,7 +2310,7 @@ export class Widget extends WidgetNode {
         }
       });
     }
-    return this.touchAction("none").noSelect();
+    return this.ownsTouch().noSelect();
   }
 
   /** Keeps a press on this widget (a tab's close button) from dragging the reorder item around it. */
@@ -2321,7 +2320,7 @@ export class Widget extends WidgetNode {
 
   /** Lets the user select and copy the widget's text. */
   selectable(): this {
-    return this.paint({ userSelect: "text" });
+    return this.paint({ selectableText: true });
   }
 
   /** Scales the widget's pictures up in sharp pixels. */

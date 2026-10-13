@@ -14,6 +14,7 @@ import {
   Input,
   Select,
   Slide,
+  Slider,
   CodeEditor,
   signal,
   computed,
@@ -73,7 +74,7 @@ import {
   UNDO_MAX,
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
-import { decodeImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 
@@ -841,12 +842,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const strokeRow = new Box().mB(8);
     strokeRow.child(new Text("Stroke").style("caption").flexCol().mB(2));
     const strokeColor = new ColorPicker(Color.parse(object.stroke ?? "") ?? Color.hex("#000000"));
-    const strokeWidth = new Input({ bare: true })
-      .type("range")
-      .value(String(object.strokeWidth ?? 2))
-      .numericBounds({ min: 1, max: 20 })
-      .mL(8)
-      .lineAlign("middle");
+    const strokeWidth = new Slider(object.strokeWidth ?? 2, 1, 20).mL(8).lineAlign("middle");
     strokeRow.child(strokeColor).child(strokeWidth);
     body.child(strokeRow);
 
@@ -886,7 +882,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     object.shape = typeSelect.getValue();
     // Colour text: a theme colour or a light/dark pair stays live on the card.
     object.stroke = strokeColor.getValue().toString();
-    object.strokeWidth = Number(strokeWidth.getValue()) || 1;
+    object.strokeWidth = strokeWidth.getValue() || 1;
     object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue().toString() : "none";
     changed("Edit Shape");
   }
@@ -1336,7 +1332,7 @@ function relTarget(direction: string, index: number, length: number): number {
 
 async function imageDimensions(src: string): Promise<{ w: number; h: number }> {
   try {
-    const image = await decodeImage(src);
+    const image = await measureImage(src);
     const size = { w: image.width, h: image.height };
     return size.w > 0 && size.h > 0 ? size : { w: 200, h: 150 };
   } catch {

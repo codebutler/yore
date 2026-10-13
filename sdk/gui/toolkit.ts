@@ -207,12 +207,12 @@ export {
   type MouseButtonName,
   type MouseSample,
   type PointerPressSample,
+  type PointerSample,
   type PressSample,
   type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
   ExternalDropFile,
@@ -230,7 +230,6 @@ export type {
   Length,
   Rect,
 } from "../platform/renderer/types.ts";
-export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.ts";

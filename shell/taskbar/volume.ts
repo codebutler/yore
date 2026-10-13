@@ -33,7 +33,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
@@ -79,7 +78,7 @@ function makeSlider() {
     .background(accentColor(0.06))
     .border(accentColor(0.55))
     .cursor("pointer")
-    .touchAction("none")
+    .ownsTouch()
     .children([fill, thumb]);
 
   function paint() {
@@ -100,22 +99,16 @@ function makeSlider() {
   }
 
   let dragging = false;
-  pointerStream(track, {
-    capture: true,
-    onDown: (e) => {
-      e.preventDefault();
+  track.onPointer((e) => {
+    if (e.phase === "down") {
+      track.capturePointer(e.pointerId);
       dragging = true;
       setFromY(e.clientY);
-    },
-    onMove: (e) => {
+      return { type: "prevent-default" };
+    }
+    if (e.phase === "move") {
       if (dragging) setFromY(e.clientY);
-    },
-    onUp: () => {
-      dragging = false;
-    },
-    onCancel: () => {
-      dragging = false;
-    },
+    } else if (e.phase === "up" || e.phase === "cancel") dragging = false;
   });
 
   return track;

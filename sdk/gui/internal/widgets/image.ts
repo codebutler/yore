@@ -62,12 +62,12 @@ export class Image extends Widget {
 
   /** Loads the picture only once it is near the view (or, given false, at once). */
   lazy(value = true): this {
-    return this.content({ imageLoading: value ? "lazy" : undefined });
+    return this.content({ imageDeferred: value || undefined });
   }
 
   /** Whether the picture loads only once it is near the view. */
   isLazy(): boolean {
-    return this.state.content.imageLoading === "lazy";
+    return this.state.content.imageDeferred === true;
   }
 
   /** Sets the text that describes the picture. */

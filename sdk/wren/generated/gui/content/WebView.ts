@@ -12,8 +12,8 @@ export const WebView = defineClass("WebView", {
   module: "gui/content",
   wire: "gui/content.WebView",
   description:
-    "A web page in a box: an address or an HTML document, sandboxed. Links and form submissions come back as events instead of navigating the desktop.",
-  docs: '```wren\nimport "gui/content" for WebView\nvar page = WebView.new().document("<h1>Hello</h1>")\npage.onLink {|e| System.print(e.href) }\n```',
+    "A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.",
+  docs: '```wren\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({}).document("<h1>Hello</h1>")\npage.onLink {|e| System.print(e.href) }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty view.", { host: true }) },
   methods: {
@@ -36,15 +36,18 @@ export const WebView = defineClass("WebView", {
       { fluent: true },
     ),
     sandbox: method(
-      { value: t.string },
+      {
+        permits: t.record(
+          {
+            scripts: t.optional(t.bool),
+            sameOrigin: t.optional(t.bool),
+            forms: t.optional(t.bool),
+          },
+          "WebViewSandbox",
+        ),
+      },
       t.void,
-      "What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default.",
-      { fluent: true },
-    ),
-    referrerPolicy: method(
-      { value: t.literals(t.string, ["no-referrer"]) },
-      t.void,
-      "Sends no referrer with the page's requests.",
+      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
       { fluent: true },
     ),
     postMessage: method(

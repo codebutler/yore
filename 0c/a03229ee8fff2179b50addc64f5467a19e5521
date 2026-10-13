@@ -1,0 +1,27 @@
+sdk/system/awareness-structural.test.ts
+  s_3a0aa35ef32701::t_54ba9f1a0d21e3 18,20-22
+sdk/platform/input.test.ts
+  s_3a0aa35ef32701::t_54ba9f1a0d21e3 84
+sdk/platform/renderer/dom/browser-input.test.ts
+  s_3a0aa35ef32701::t_922964ba7243b9 1-55
+sdk/platform/input.ts
+  s_3a0aa35ef32701::t_54ba9f1a0d21e3 58,336,349,366-370
+sdk/platform/renderer/dom/browser-input.ts
+  s_3a0aa35ef32701::t_54ba9f1a0d21e3 72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ca03229ee8fff2179b50addc64f5467a19e5521",
+  "prompts": {},
+  "sessions": {
+    "s_3a0aa35ef32701": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-7252-7f13-9490-a35988a876fd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

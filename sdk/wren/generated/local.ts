@@ -11,4 +11,5 @@ export const GENERATED_LOCAL_MODULES: LocalModules = {
   "gui/drawing": async () => (await import("./gui/drawing/host.ts")).bindings,
   "std/color": async () => (await import("./std/color/host.ts")).bindings,
   "std/font": async () => (await import("./std/font/host.ts")).bindings,
+  "std/number-format": async () => (await import("./std/number-format/host.ts")).bindings,
 };

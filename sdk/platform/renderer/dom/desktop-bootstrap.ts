@@ -1,16 +1,6 @@
 // Browser realization for page-level desktop bootstrap details.
 
 /** Fill native hover titles for legacy grid highlights that do not provide one. */
-export function prepareGridHighlightTitles(): void {
-  // Retained hosts own semantic hover presentation, not DOM title attributes.
-  if (typeof document === "undefined") return;
-  document.querySelectorAll<HTMLElement>(".grid-highlight").forEach((element) => {
-    if (element.title) return;
-    const title = element.querySelector(".card-title")?.textContent;
-    if (title) element.title = title;
-  });
-}
-
 /** Re-measure permanent canvas hosts after the desktop tree is mounted. */
 export function notifyDesktopHostLayoutChanged(): void {
   // Retained root mounting already invalidates layout. This refresh is solely
@@ -21,9 +11,12 @@ export function notifyDesktopHostLayoutChanged(): void {
 
 /** Publish the browser font-ready presentation gate after document fonts settle. */
 export function installFontReadyReveal(onReady: () => void): void {
+  // DOM boot adopts this surface (and clears its early-only id). Canvas boot
+  // mounts a retained curtain instead, so retire the unclaimed DOM surface.
+  document.getElementById("yore-boot")?.remove();
   void document.fonts.ready.then(() => {
     document.getElementById("content")?.classList.add("fonts-loaded");
-    setTimeout(onReady, 500);
+    requestAnimationFrame(onReady);
   });
 }
 

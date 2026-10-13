@@ -6,6 +6,17 @@ function desktopWindowActions() {
 }
 import type { Window } from "../gui/toolkit.ts";
 import type { WindowEffectRect } from "../platform/renderer/window-effects.ts";
+import { workingArea } from "./windows/internal/index.ts";
+import { onViewportResize } from "../platform/viewport.ts";
+
+/** Screen area available to application windows, excluding the taskbar. */
+export function windowWorkArea() {
+  return workingArea();
+}
+
+export function onWindowViewportResize(listener: () => void): () => void {
+  return onViewportResize(listener);
+}
 export {
   TOPIC_BEFORE_CLOSE,
   TOPIC_BEFORE_MINIMIZE,
@@ -24,7 +35,7 @@ export function showWindowGroup(
 
 /**
  * The arrival animation — the close fade's tilt in reverse, or the
- * interlaced bands while Cyber FX is on — for windows that just became
+ * interlaced bands when selected in Appearance — for windows that just became
  * visible (a fresh mount, or a re-show). Under hosts the effects host plays
  * it from a snapshot; elsewhere the frame's own `.fade-in` transition
  * already draws the plain arrival, so this is a no-op.
@@ -94,8 +105,8 @@ export function toggleMaximize(value: Window): void {
   return desktopWindowActions().toggleMaximize(value);
 }
 
-export function maximizeWindow(value: Window): void {
-  return desktopWindowActions().maximizeWindow(value);
+export function maximizeWindow(value: Window, forceMobile = false): void {
+  return desktopWindowActions().maximizeWindow(value, forceMobile);
 }
 
 export function unmaximizeWindow(value: Window): void {

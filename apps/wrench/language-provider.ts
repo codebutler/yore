@@ -202,6 +202,44 @@ function formsClass(project: ProjectDoc): LangClass {
   };
 }
 
+function terminalClass(): LangClass {
+  return {
+    name: "Terminal",
+    origin: "model",
+    superclass: "Object",
+    description: "The terminal attached to this program: arguments, line input and output.",
+    members: [
+      {
+        name: "args",
+        kind: "getter",
+        isStatic: true,
+        display: "args",
+        typed: "args: List<String>",
+        description: "Arguments after the app name when opened from a terminal.",
+        returns: { kind: "class", name: "List", args: [{ kind: "class", name: "String" }] },
+      },
+      {
+        name: "readLine",
+        kind: "method",
+        isStatic: true,
+        display: "readLine()",
+        typed: "readLine() → String or Null",
+        description: "Wait for a line of input; null means end of input.",
+        params: [],
+      },
+      {
+        name: "write",
+        kind: "method",
+        isStatic: true,
+        display: "write(text)",
+        typed: "write(text: String)",
+        description: "Write text to the terminal without adding a newline.",
+        params: [{ name: "text", type: { kind: "class", name: "String" } }],
+      },
+    ],
+  };
+}
+
 /** `UserControl`: what a UserControl's class is (`class Rating is
  *  UserControl`). Each placed one is an object of its class, embedded in the
  *  form that places it (F15). */
@@ -532,7 +570,11 @@ export function wrenchLanguageProvider(
     const ref = parseFormulaUnit(unit);
     const form = formulaForm(project(), unit);
     if (!ref || !form) return [];
-    const repeater = templateMap(form.doc.controls).get(ref.objectId);
+    const columnFormula = ref.key.startsWith("column:");
+    const table = columnFormula
+      ? form.doc.controls.find((c) => c.id === ref.objectId && c.type === "DataTable")
+      : undefined;
+    const repeater = table?.id ?? templateMap(form.doc.controls).get(ref.objectId);
     if (repeater === undefined) return [];
     const text = repeaterItemType(form.doc, repeater);
     let item: Type = (text && parseTypeText(text)) || { kind: "any" };
@@ -610,6 +652,7 @@ export function wrenchLanguageProvider(
       const units = userControls();
       return [
         formsClass(project()),
+        ...(project().project.app.kind === "terminal" ? [terminalClass()] : []),
         ...(units.length ? [userControlClass()] : []),
         ...userControlEventClasses(units),
         ...recordLangClasses(project().records),
@@ -726,6 +769,17 @@ export function wrenchLanguageProvider(
     },
     globals(unit): LangGlobal[] {
       return [
+        ...(project().project.app.kind === "terminal"
+          ? [
+              {
+                name: "Terminal",
+                kind: "class" as const,
+                type: { kind: "class" as const, name: "Terminal", static: true as const },
+                detail: "Terminal",
+                description: "The attached terminal's input and output.",
+              },
+            ]
+          : []),
         {
           name: "Forms",
           kind: "class",
@@ -850,7 +904,11 @@ export function formulaProblems(
   const ref = parseFormulaUnit(unit);
   const form = formulaForm(project, unit);
   if (!ref || !form) return [];
+  const table = form.doc.controls.find((c) => c.id === ref.objectId)?.table;
+  const [, columnId, columnField] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
+  const column = columnId ? table?.columns.find((c) => c.id === columnId) : undefined;
   const source =
+    (columnField === "cell" ? column?.cell : columnField === "sort" ? column?.sort : undefined) ??
     form.doc.controls.find((c) => c.id === ref.objectId)?.binds?.[ref.key]?.formula ??
     form.doc.tray?.find((t) => t.id === ref.objectId)?.[
       ref.key === "value" ? "value" : "formula"

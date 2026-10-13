@@ -363,7 +363,7 @@ describe("Wrench collaboration — conflicts", () => {
 
   test("deleting a container another peer is filling: delete wins, the newcomer lands on the form where it was", () => {
     const { host, peer, net } = session();
-    const box = place(form(host), "GroupBox", 40, 40);
+    const box = place(form(host), "Frame", 40, 40);
     host.storeOf("f_1")!.applyChange({
       type: "resize",
       id: box.id,
@@ -376,7 +376,7 @@ describe("Wrench collaboration — conflicts", () => {
     const inside = place(form(host), "Text", 60, 70, box.id);
     expect(inside.parent).toBe(box.id);
     net.offline();
-    // The host deletes the GroupBox (and the label it knows is in it)…
+    // The host deletes the Frame (and the label it knows is in it)…
     form(host).selection.set([box.id]);
     form(host).deleteSelection();
     // …while the peer moves the label and draws a button into the box.
@@ -458,12 +458,31 @@ describe("Wrench collaboration — the model", () => {
   test("a project round-trips through the Y.Doc", () => {
     const store = createProjectStore(blankProject());
     place(form(store), "Button");
-    const box = place(form(store), "GroupBox", 100, 100);
+    const box = place(form(store), "Frame", 100, 100);
     place(form(store), "Text", 110, 120, box.id);
     store.addModule();
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, store.snapshot());
     expect(readProject(ydoc)).toEqual(store.snapshot());
+  });
+
+  test("embedded resources survive a collaboration round-trip", () => {
+    const project = {
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    };
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, project);
+    expect(readProject(ydoc)?.resources).toEqual(project.resources);
+  });
+
+  test("saving an embedded resource reaches a collaborating peer", () => {
+    const { host, peer } = session({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    expect(host.setResource("data.json", new TextEncoder().encode('{"answer":42}'))).toBeNull();
+    converged(host, peer);
   });
 
   test("a field this module never names syncs, a nested map one entry at a time", () => {

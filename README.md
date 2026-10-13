@@ -1,131 +1,175 @@
 # Yore
 
-Entirely vibe-coded with [Claude Code](https://claude.com/claude-code).
+A personal computer from another timeline.
 
-A desktop operating system that runs entirely in your browser. Open
-windows, drag them around, run apps, play games, chat with friends over
-WebRTC, paint pictures, edit documents, listen to music — all of it in
-a single static page with no backend.
+Yore imagines another way personal computing could have turned out. Write
+documents, make art, build your own apps, publish a website from your desktop,
+and invite someone over to work on it with you. Classic Mac and Windows
+programs share the desktop with a Linux system, a modern browser, and tools
+made for Yore.
 
-It's built as a single-page app of vanilla ES modules. No bundler, no
-build step, and no framework. Production serves the source tree directly.
+**[Try it at yore.computer](https://yore.computer/).** The browser edition runs
+from a static site. A native macOS host is also in development, using the same
+shell, apps, and toolkit.
 
-## Running it
+Vibe-coded with multiple AI models and coding agents, including Claude Code
+and Codex, under human direction. The [development blog](blog/) records the
+experiments, wrong turns, and discoveries along the way.
 
-```
+## Things to try
+
+- **Make something:** write in Text or Page, work with spreadsheets in Sheet,
+  draw pixels in Brush or vectors in Burst, and assemble presentations in Slide.
+  Documents share a filesystem, drafts, and version history.
+- **Build an app:** Wrench is a visual app builder with Wren code, a debugger,
+  live collaboration, and working examples to take apart. Make App gives your
+  creation its own icon and Start menu entry. Scribe handles scripts and
+  desktop automation.
+- **Meet your neighbors:** Buzz provides live chat, Mail delivers YorePost,
+  Wire shares files, and YoreLink connects collaborative documents. Browse
+  shared folders in Neighbors or keep a folder in step across devices with Sync.
+- **Make a little web:** author a site in Spin and serve it from your own
+  computer over YoreNet. Surf browses those sites, local documents, and the
+  wider web using Gecko. Beacon reads feeds; Chirp connects to Nostr.
+- **Cross a few decades:** run classic Windows programs in Wine, Macintosh
+  programs in Executor, or whole operating systems in Machines. The Linux app
+  and Terminal work with the desktop's files. Guest IRC clients can even join
+  Buzz rooms.
+- **Explore and play:** browse historical reference works in Omnia, switch map
+  editions in Atlas, play DOOM or a Flash game, or open a retro console ROM.
+  Amp, Groove, and Cam cover music and media; Butler
+  is a local AI assistant that can help operate the desktop.
+
+The desktop has its own windows, menus, dialogs, taskbar, and tray, along with
+virtual desktops, animated wallpapers, screensavers, and window effects.
+You can make wallpapers, screensavers, and desktop games in Wrench too.
+Large content libraries, models, and some engines install on demand.
+
+## Run locally
+
+Use Bun to install development dependencies and start the server:
+
+```sh
+bun install
 bun run dev
 ```
 
-Then open <http://localhost:8000>. Vite is development-only: it serves
-the source as native ES modules, transpiles TypeScript on demand, and
-hot-restarts a changed app without rebuilding the desktop. It produces
-no bundle or generated output, and production does not run `vite build`.
+Open <http://localhost:8000>. Vite serves native ES modules, transpiles
+TypeScript on demand, and updates app windows as you edit. It is a development
+tool only: there is no production app bundle or `vite build` step.
 
-`python3 dev-server.py 8000` remains available when testing the exact
-production service-worker transpilation path.
+To exercise the production service-worker path instead:
 
-Any other static host works too (the production site is just these
-files uploaded to a CDN). Network features (Buddies, file sharing,
-shared paint sessions) need WebRTC, which means HTTPS in production.
-
-## What's in it
-
-A `yore-desktop` with snap-to-grid icons, a `yore-taskbar`, draggable
-`yore-window`s, dialogs, tooltips, context menus — all custom-shaped
-chrome, none of it browser-native.
-
-**Apps** (open in windows):
-
-- *Internet* — Browser, Buddies (chat + presence), Mail
-- *Media* — Amp, Cam, Groove, Flick
-- *Work* — Write, Sheet, Notes, Paint
-- *Tools* — Calc, Clock, Calendar, Cards, Monitor, Yore Computer (Filer)
-- *Games* — Solitaire, Hearts, Reversi, Pinball, DOOM, Egg
-- *Settings* — Screen Saver, Sharing
-
-**Toys** (full-screen interactive takeovers): Snake, Arkanoid, Chomp,
-Invaders, Mines, Walls.
-
-**Wallpapers** (ambient): Matrix, Conway, Snow, Sonar, Mandelbrot,
-Turing.
-
-**Screensavers**: Bouncing Logo, Starfield, Pipes, Flying Toasters.
-
-Only one full-screen visual (toy, wallpaper, or saver) runs at a time —
-they all share the same canvas behind the windows.
-
-## How it's organized
-
+```sh
+python3 dev-server.py 8000
 ```
-index.html          single entry — mounts <yore-desktop>, loads shell/main.ts
-vite.config.mts     development-only native-ESM server and app HMR boundary
-dev-server.py       production-shaped no-cache static server
+
+Use this server rather than Python's stock HTTP server: it supplies the cache
+and isolation headers the desktop needs. In production, `boot.js` registers
+`sw.js`, which transpiles TypeScript on request and provides cross-origin
+isolation. The source tree is the deployed site. Use HTTPS when hosting it;
+localhost works for development.
+
+For the native macOS development host, follow the
+[native setup guide](docs/native-desktop-manual.md), then run
+`bun run native:desktop`. It requires Apple Silicon, Bun, and the native
+dependencies described there. Native app and service coverage is still growing.
+
+## How it fits together
+
+Yore's apps are TypeScript modules built with **YoreUI**, a shared widget
+toolkit. The desktop shell and apps use common services and rendering
+contracts, with DOM and Skia renderers and browser and native host adapters.
+WebAssembly powers many of the emulators, language runtimes, and media engines.
+
+```text
+index.html, boot.js  browser entry and service-worker bootstrap
+sw.js               production TypeScript transpilation and isolation
+vite.config.mts     development server and app hot reload
+dev-server.py       production-shaped local server
+apps/<name>/        app manifests, views, state, and help
+shell/              desktop startup, app catalog, taskbar, and file manager
 sdk/
-  std/              pure library: signals, time, fuzzy search, JSON
-  gui/              the widget toolkit
-  system/           system services: apps, windows, files, dialogs, YoreNet, …
-  net/, lib/        objects a program creates: YoreLink, chat, history, engines
-  wren/             the Wren VM, language service and generated bindings
-  platform/         private browser realization (renderer, vendors)
-apps/<name>/        one folder per app
-shell/              the desktop session: boot, desktop, taskbar, file manager
-css/                system chrome CSS: tokens, cursors, fonts
-img/icons/          pixelarticons (primary), hackernoon, noun-project
-img/clipart/        hand-drawn SVG clipart bundle (Write picker)
-vendor/             checked-in third-party builds (doom, trystero, tanstack-table, web-llm)
-content/, music/, movies/, notes/, pages/, soundfonts/
-                    static content served as-is
+  std/              pure utilities: signals, time, search, parsing
+  gui/              YoreUI widgets, layout, menus, and input policy
+  system/           apps, files, documents, audio, identity, and other services
+  net/              networking and collaboration objects
+  lib/              shells, history, emulator support, and other libraries
+  wren/             Wren runtime, language tools, and generated bindings
+  platform/         renderers and browser/native host implementations
+vendor/             vendored engines and third-party dependencies
+img/                icons, cursors, and clipart
+blog/               development stories, also readable in Beacon
+docs/               designs, setup guides, and implementation notes
+scripts/            development tools, checks, and native dependency builds
 ```
 
-Apps are lazy. Registry entries are `() => import(...)` thunks; an app's
-module is only fetched the first time you launch it. App registration,
-file-type handlers, dock/menu/taskbar listings, and the Apps folder
-listings all read from `sdk/system/apps.ts` — nothing about an app is
-hard-coded outside its own folder.
+Apps load lazily. Their manifests declare how they appear in the desktop,
+which files they open, and which packages they need. The built-in catalog is
+assembled in `shell/app-table.ts`; `sdk/system/apps.ts` exposes the shared app
+service. Wrench-made apps and scripts can extend the desktop at runtime.
 
-The VFS mount table lives in `sdk/system/files.ts`. `/Home` is the only
-writable mount (IndexedDB-backed); `/Apps`, `/System`, `/Neighbors` are
-synthesized read-only listings.
+**YoreFS** gives apps a common filesystem. `/Home` holds your documents and app
+data, `/Apps` exposes launchers, `/Discs` holds mounted content, and `/Neighbors`
+provides access to shared folders. Host folders and running guest systems can
+also be mounted. Storage is local to the selected browser or native profile;
+sharing and sync are explicit. Document history and drafts are shared services
+available to editors, including apps made in Wrench.
 
 ## Networking
 
-Peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero),
-vendored under `vendor/trystero/`. Apps call `await ensureOnline()` then
-`getTrystero().joinRoom(...)` — the central proxy in `sdk/system/yorenet.ts`
-adds shared TURN config and shows a connect toast when offline. There
-is no central server; rooms are joined via BitTorrent trackers.
+**YoreNet** connects desktops for presence, chat, mail, file sharing, websites,
+and collaboration. It uses WebRTC through vendored Trystero, with Nostr relays
+for signaling and STUN/TURN infrastructure for connectivity. Connections can
+use a relay when a direct connection is unavailable. New app networking uses
+the shared Rooms API in `sdk/net/rooms.ts`.
 
-Network-visible identifiers (room names, chat topics, peer ids) are
-prefixed `cb` rather than the project name.
+The static desktop needs no application server, but online features do use
+external infrastructure. Chirp publishes to public Nostr relays. Internet
+access for Surf and guest programs uses a configurable uplink through Yore's
+virtual TCP/IP network. Optional packages and content have download sources of
+their own. Local tools and installed content can work offline; live YoreNet
+sharing requires the participating computers to be online.
+
+## Development
+
+Read [CLAUDE.md](CLAUDE.md) for the architecture, app model, development loop,
+and contribution workflow. Despite its filename, it is the shared repository
+guide for all coding agents. [AGENTS.md](AGENTS.md) adds environment notes.
+
+Before pushing, run all four checks:
+
+```sh
+bun run lint
+bun run format:check
+bun run typecheck
+bun test
+```
+
+The ISO-related tests require `xorriso`. UI changes also need visual
+verification with the repository-pinned `bunx agent-browser`; the workflow
+and browser setup are documented in [CLAUDE.md](CLAUDE.md).
 
 ## Third-party assets
 
-### The Noun Project (CC BY 3.0)
+Third-party code, engines, and artwork retain their own licenses and credits.
+Consult each dependency's license, source notes, and build or fetch scripts
+before changing it. Regenerate vendored output using its documented procedure.
 
-Per-icon attribution lives in `img/icons/noun-project/attribution.json`
-(creator name + source URL keyed by filename). When you add a new icon
-to that folder, add a matching entry — the Glyphs app surfaces missing
-entries inline so they're easy to spot.
-
-Original SVGs ship with embedded creator-credit text; we strip that for
-clean monochrome mask rendering and lift the attribution out to the
-JSON file instead. The Glyphs app shows the credit in its statusbar
-whenever a Noun Project tile is selected, satisfying the CC BY 3.0
-visible-attribution requirement wherever these icons are surfaced.
-
-### Other bundled assets
-
-- **Pixelarticons** (MIT) — primary icon set, `img/icons/pixelarticons/`
-  (v2.1.0 at the root; v1.8.2 backports in `pixelarticons/v1/`)
-- **Hackernoon icons** — `img/icons/hackernoon/`
-- **Dotto Emoji** by Meritite Union (CC BY-SA 4.0) — `img/icons/dotto/`
-  16×16 pixel-art emoji set. <https://github.com/meritite-union/dotto-emoji>
-  Redistributed under the same CC BY-SA 4.0 license; see
-  `img/icons/dotto/LICENSE`.
-- **DOOM shareware WAD** — `vendor/doom/`, see `vendor/doom/SOURCE.md`
-- **Trystero** (MIT) — `vendor/trystero/`, see `vendor/trystero/SOURCE.md`
-- **Clipart** — `img/clipart/`, see `img/clipart/CREDITS.md`
-
-Vendored bundles are reproducible: each `vendor/<name>/` has a `build.sh`
-or `build.py` that regenerates its contents. Don't hand-edit the
-generated files — re-run the build script.
+- **The Noun Project (CC BY 3.0):** per-icon creator names and source links live
+  in [attribution.json](img/icons/noun-project/attribution.json). Embedded
+  credit text is moved into that file when SVGs are prepared for mask rendering.
+  Glyphs displays the credits and flags missing entries; add an attribution
+  entry whenever adding an icon.
+- **Pixelarticons (MIT):** the primary icon set, with a few v1 backports.
+  See [source notes](img/icons/pixelarticons/SOURCE.md).
+- **Hackernoon icons:** see [source notes](img/icons/hackernoon/SOURCE.md) and
+  [license](img/icons/hackernoon/LICENSE).
+- **Dotto Emoji by Meritite Union (CC BY-SA 4.0):** 16×16 pixel-art emoji,
+  redistributed under the same license. See the
+  [bundled license](img/icons/dotto/LICENSE) and
+  [original project](https://github.com/meritite-union/dotto-emoji).
+- **DOOM shareware WAD:** see [source notes](vendor/doom/SOURCE.md).
+- **Trystero:** see [source notes](vendor/trystero/SOURCE.md) and
+  [bundled licenses](vendor/trystero/LICENSE).
+- **Clipart:** see [credits](img/clipart/CREDITS.md).

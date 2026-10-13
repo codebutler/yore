@@ -23,12 +23,12 @@ describe("createHostCommands", () => {
   test("open routes to the desktop dep with trailing args", async () => {
     const calls = [];
     const m = createHostCommands({
-      open: async (t, a) => calls.push(["open", t, a]),
+      open: async (t, a, context) => calls.push(["open", t, a, context]),
       quit: async () => {},
     });
     const ctx = fakeCtx(["open", "calc", "extra"]);
     expect(await m.get("open")(ctx)).toBe(0);
-    expect(calls).toEqual([["open", "calc", ["extra"]]]);
+    expect(calls).toEqual([["open", "calc", ["extra"], ctx]]);
   });
 
   test("open without a target prints usage and fails", async () => {

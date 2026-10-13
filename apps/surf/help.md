@@ -14,14 +14,24 @@ Type an address into the bar at the top and press `Enter`:
   document from your Documents folder).
 - `https://example.com/` — a website on the internet. Enable the internet
   uplink in Settings → Network when prompted.
+- `google.com` — a web domain defaults to `https://google.com`.
 - A bare server name — Surf treats it as `yore://<name>/`.
+
+YoreNet addresses show the friendly hostname until you focus the address bar,
+which reveals the full peer key for editing or copying. Desktop web shortcuts
+open in Surf.
 
 ## Navigation
 
 - The **back** and **forward** arrows walk your history.
 - The **reload** button re-fetches the current page.
-- The sidebar lists peers whose sites you can browse; toggle it with the
-  sidebar button.
+- The **Bookmarks** panel lists saved links, My Site, and discovered servers.
+  Use its `+` button to save the current page. Right-click a row to add any
+  address, or right-click a saved link to edit or remove it. The **History** panel lists
+  the front tab's visited pages; select an entry to return to it.
+  History starts closed. Use **Panels** at the right end of the status bar or
+  **View** in the window menu to show, hide, or reset panels. You can also dock,
+  pin, or float them.
 
 ## Tabs
 
@@ -45,9 +55,9 @@ the tab in front.
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as
-written. Published YoreNet pages block client JavaScript; their Wren scripts
-run on the publisher. Local and internet pages can run JavaScript inside
-Gecko, isolated from the desktop. Form controls follow your theme and accent.
+written. JavaScript runs inside Gecko on published YoreNet pages, local files,
+and internet pages. YoreNet Wren scripts run on the publisher. Form controls
+follow your theme and accent.
 
 ## Scripting
 

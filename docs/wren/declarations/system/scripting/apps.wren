@@ -74,7 +74,7 @@ class AppInfo {
   // Its name as the Start menu shows it (`Calculator`).
   label as String
 
-  // "app", "game", "wallpaper" or "saver".
+  // "app", "wallpaper" or "saver".
   kind as String
 
   // Its Start-menu category.

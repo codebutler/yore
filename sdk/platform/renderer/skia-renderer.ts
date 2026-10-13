@@ -1,3 +1,4 @@
+import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -49,6 +50,7 @@ import type {
   WidgetState,
 } from "./types.ts";
 import type { DesktopPointerSample, DesktopWheelSample } from "../desktop-input-routing.ts";
+import type { UiEnvironmentServices } from "../ui-environment.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -154,7 +156,7 @@ export interface SkiaTarget {
     | "frameCollapsed"
     | "frameUnsaved"
   >;
-  readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
+  readonly assets?: UiEnvironmentServices["assets"];
   readonly invalidate?: () => void;
   readonly retire?: (retirement: Promise<void>) => void;
   /** Hosts that can give a worker a GPU surface (native WebGL). Without it a
@@ -455,6 +457,49 @@ export class SkiaTree {
           ? (session, offset) => this.inputs.prepareEditingPointer!(id, session, offset)
           : undefined,
       );
+      if (this.scene.get(id).kind === "code-editor") {
+        surface.onChrome = (chrome) => {
+          const project = (bounds: CodeEditorBounds) =>
+            this.editorFrame(id, {
+              ...bounds,
+              width: bounds.right - bounds.left,
+              height: bounds.bottom - bounds.top,
+            });
+          let space: CodeEditorBounds = project(chrome.space);
+          if (this.scene.get(id).state.content.codeEditor?.commandLine) {
+            for (
+              let parent = this.scene.get(id).parent;
+              parent !== null;
+              parent = this.scene.get(parent).parent
+            ) {
+              const pane = this.scene.get(parent);
+              if (pane.state.layout.overflowY && pane.state.layout.overflowY !== "visible") {
+                const rect = this.layout.get(parent).rect;
+                space = {
+                  left: rect.left + this.left,
+                  right: rect.right + this.left,
+                  top: rect.top + this.top,
+                  bottom: rect.bottom + this.top,
+                };
+                break;
+              }
+            }
+          }
+          this.events({
+            type: "code-editor-chrome",
+            id,
+            chrome: {
+              ...chrome,
+              space,
+              caret: project(chrome.caret),
+              signature: chrome.signature ? project(chrome.signature) : null,
+              tip: chrome.tip ? project(chrome.tip) : null,
+            },
+          });
+        };
+        surface.onHoverPosition = (offset) =>
+          this.events({ type: "code-editor-hover-position", id, offset });
+      }
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);
     }
@@ -561,6 +606,15 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? this.workerCanvases.get(id)?.image ?? null,
+      (source, signal) => {
+        if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
+        return target.assets.read(source, signal);
+      },
+      () => target.invalidate?.(),
+      {
+        rasterizeSvg: target.assets?.rasterizeSvg,
+        makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+      },
     );
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
@@ -612,7 +666,7 @@ export class SkiaTree {
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
-          : node.kind === "glyph"
+          : node.kind === "icon"
             ? glyphRaster(node.state.content.glyph)?.source
             : node.kind === "pdf-page"
               ? (this.pdfPages.pixels(
@@ -1288,6 +1342,7 @@ export class SkiaWidgetRenderer
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "renderer",
+      scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     };
   }
 
@@ -1699,6 +1754,7 @@ export class SkiaWidgetRenderer
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia composition changed during frame observation");
     const { kit, surface, scale, palette } = target;
+    for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     const presented = new Set<SkiaTree>();
@@ -2045,6 +2101,39 @@ export class SkiaWidgetRenderer
         tree.scrollTo(command.id, command.left, command.top);
         return { type: "scrolled", moved: scrollOffsetsMoved(before, tree) };
       }
+      case "scroll-metrics": {
+        tree.flush();
+        const { overflowX = "visible", overflowY = "visible" } = tree.layout.get(command.id).layout;
+        if (overflowX === "visible" && overflowY === "visible")
+          return {
+            type: "scroll-metrics",
+            metrics: {
+              overflowX,
+              overflowY,
+              scrollLeft: 0,
+              scrollTop: 0,
+              clientWidth: 0,
+              clientHeight: 0,
+              scrollWidth: 0,
+              scrollHeight: 0,
+            },
+          };
+        const metrics = tree.scrollMetrics(command.id),
+          offset = tree.scrollOffsets.get(command.id) ?? { left: 0, top: 0 };
+        return {
+          type: "scroll-metrics",
+          metrics: {
+            overflowX,
+            overflowY,
+            scrollLeft: offset.left,
+            scrollTop: offset.top,
+            clientWidth: metrics.width,
+            clientHeight: metrics.height,
+            scrollWidth: metrics.scrollWidth,
+            scrollHeight: metrics.scrollHeight,
+          },
+        };
+      }
       case "scroll-to-end": {
         const before = snapshotScrollOffsets(tree);
         tree.flush();
@@ -2355,14 +2444,11 @@ export class SkiaWidgetRenderer
   }
 
   #configure(tree: SkiaTree, identity: WindowFrameIdentity): void {
-    const keys = new Set(["app", "instanceKey", "trayId", "startClosed", "userClosed"]);
+    const keys = new Set(["app", "instanceKey", "startClosed", "userClosed"]);
     for (const key of Object.keys(identity))
       if (!keys.has(key)) throw new Error(`Unsupported Skia window identity metadata: ${key}`);
     if (typeof identity.app !== "string" || identity.app.trim() === "")
       throw new Error("Skia window identity requires a non-empty app id");
-    if (identity.trayId !== undefined && typeof identity.trayId !== "string")
-      throw new Error("Invalid Skia window tray metadata");
-    if (identity.trayId?.trim()) throw new Error("Skia windows do not project tray targets");
     if (identity.startClosed !== undefined && typeof identity.startClosed !== "boolean")
       throw new Error("Invalid Skia window start-closed state");
     if (identity.userClosed !== undefined && typeof identity.userClosed !== "boolean")
@@ -3039,7 +3125,9 @@ export class SkiaWidgetRenderer
     return result.response;
   }
 
-  /** Returns whether widget handling or default scrolling consumed the sample. */
+  /** Returns whether widget handling or default scrolling consumed the sample.
+   *  Rich-text and code-editor viewports scroll inside their capability;
+   *  every other scroller is the shared scroll policy's. */
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
@@ -3084,47 +3172,16 @@ export class SkiaWidgetRenderer
       tree.editor(editingHit).scroll(sample.deltaX * factor, sample.deltaY * factor);
       return true;
     }
-    // Zoom gestures remain host policy unless the widget consumes them.
-    if (keys.ctrl) return false;
-    if (unit === "line" && (!Number.isFinite(sample.lineStep) || sample.lineStep! <= 0))
-      throw new Error("Line-mode wheel input requires a positive host lineStep");
-
-    let x = sample.deltaX,
-      y = sample.deltaY,
-      consumed = false;
-    if (keys.shift && x === 0) {
-      x = y;
-      y = 0;
-    }
-    for (const id of path) {
-      if (tree.stopped) return true;
-      tree.flush();
-      if (!this.#eligible(tree, id)) continue;
-      const layout = tree.layout.get(id).layout,
-        metrics = tree.scrollMetrics(id);
-      const previous = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
-      const scrollX = layout.overflowX === "auto" || layout.overflowX === "scroll";
-      const scrollY = layout.overflowY === "auto" || layout.overflowY === "scroll";
-      const stepX = unit === "page" ? metrics.width : unit === "line" ? sample.lineStep! : 1;
-      const stepY = unit === "page" ? metrics.height : unit === "line" ? sample.lineStep! : 1;
-      tree.scrollTo(
-        id,
-        previous.left + (scrollX ? x * stepX : 0),
-        previous.top + (scrollY ? y * stepY : 0),
-      );
-      if (tree.stopped) return true;
-      const next = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
-      if (next.left !== previous.left) {
-        x = 0;
-        consumed = true;
-      }
-      if (next.top !== previous.top) {
-        y = 0;
-        consumed = true;
-      }
-      if (x === 0 && y === 0) break;
-    }
-    return consumed;
+    // Which scroller takes the rest, and how far, is the shared scroll
+    // policy's (#1505); this tree only reports and realizes offsets.
+    return tree.inputs.wheel({
+      id: hit,
+      deltaX: sample.deltaX,
+      deltaY: sample.deltaY,
+      unit,
+      ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
+      modifiers: keys,
+    });
   }
 
   #sliderPoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {
@@ -4312,6 +4369,8 @@ export class SkiaWidgetRenderer
     const hit = this.#pointerTarget(tree, targetWidgets);
     if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
       tree.lastPress = null;
+    if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
+      tree.inputs.observePointerPress(targetWidgets[0]);
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
     if (
       !this.#current(tree) ||
@@ -4942,14 +5001,10 @@ export class SkiaWidgetRenderer
   editingTarget(): { composing: boolean; caret: Rect | null; multiline: boolean } | null {
     const target = this.#focusedEditor();
     if (target) {
-      const view = target.editor.apply({ type: "read" });
       return {
         composing: target.editor.composing,
         caret: target.tree.editorCaret(target.id),
-        multiline:
-          target.tree.scene.get(target.id).kind !== "text-field" &&
-          !view.search.field &&
-          !view.goToLine,
+        multiline: target.tree.scene.get(target.id).kind !== "text-field",
       };
     }
     const rich = this.#focusedRichText();
@@ -5156,9 +5211,7 @@ export class SkiaWidgetRenderer
         const host = tree.target.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
         editor.dispatchInput(() => {
-          const view = editor.apply({ type: "read" });
-          // Search/line fields remain editable in a read-only document.
-          if (key !== "c" && editor.readOnly && !view.search.field && !view.goToLine) return;
+          if (key !== "c" && editor.readOnly) return;
           if (key === "v") {
             const text = host.readClipboard();
             if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
@@ -5438,10 +5491,6 @@ export class SkiaWidgetRenderer
     if (active) tree.sliderActive.add(id);
     else tree.sliderActive.delete(id);
     tree.target.invalidate?.();
-  }
-
-  legacyTabStops(_tree: SkiaTree): readonly WidgetId[] {
-    return [];
   }
 
   releaseSliderCapture(tree: SkiaTree, id: WidgetId, operation: number, pointerId: number): void {

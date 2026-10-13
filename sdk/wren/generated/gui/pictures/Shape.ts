@@ -10,14 +10,25 @@ export const Shape = defineClass("Shape", {
   module: "gui/pictures",
   wire: "gui/pictures.Shape",
   description:
-    "A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.",
-  docs: '```wren\nimport "gui/pictures" for Shape\nimport "std/color" for Color\nvar dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)\nSystem.print(dot.figure) //> circle\n```',
+    "A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline, or a line across the widget's box (`horizontalLine`, `verticalLine`, `diagonalDown` from top left to bottom right, `diagonalUp` from bottom left to top right), drawn in the outline's colour and width. The square kinds are centred in the widget's box; the outline is drawn inside it.",
+  docs: '```wren\nimport "gui/pictures" for Shape\nimport "std/color" for Color\nvar dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)\nSystem.print(dot.figure) //> circle\nvar rule = Shape.new("horizontalLine").strokeWidth(2)\n```',
   extends: Widget,
   constructors: {
     new: ctor(
       {
         figure: t.optional(
-          t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+          t.enum([
+            "square",
+            "rectangle",
+            "oval",
+            "circle",
+            "roundedRectangle",
+            "roundedSquare",
+            "horizontalLine",
+            "verticalLine",
+            "diagonalDown",
+            "diagonalUp",
+          ]),
         ),
       },
       "Makes a shape of that figure (a rectangle by default).",
@@ -26,7 +37,18 @@ export const Shape = defineClass("Shape", {
   },
   props: {
     figure: prop(
-      t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+      t.enum([
+        "square",
+        "rectangle",
+        "oval",
+        "circle",
+        "roundedRectangle",
+        "roundedSquare",
+        "horizontalLine",
+        "verticalLine",
+        "diagonalDown",
+        "diagonalUp",
+      ]),
       "Sets the figure drawn.",
       { wren: { get: "return this.getFigure()", set: "this.figure(value)" } },
     ),
@@ -46,12 +68,16 @@ export const Shape = defineClass("Shape", {
     figure: method(
       {
         value: t.enum([
-          "rectangle",
           "square",
+          "rectangle",
           "oval",
           "circle",
           "roundedRectangle",
           "roundedSquare",
+          "horizontalLine",
+          "verticalLine",
+          "diagonalDown",
+          "diagonalUp",
         ]),
       },
       t.void,
@@ -60,7 +86,18 @@ export const Shape = defineClass("Shape", {
     ),
     getFigure: method(
       {},
-      t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+      t.enum([
+        "square",
+        "rectangle",
+        "oval",
+        "circle",
+        "roundedRectangle",
+        "roundedSquare",
+        "horizontalLine",
+        "verticalLine",
+        "diagonalDown",
+        "diagonalUp",
+      ]),
       "The figure drawn.",
     ),
     fillColor: method(

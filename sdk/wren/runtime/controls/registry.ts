@@ -28,16 +28,15 @@ export const MENU_DESCRIPTION = Menu.description;
  *  the buttons, the lists, the ranges, the files, the shapes and the layout
  *  boxes. */
 const TOOLBOX_ORDER = [
-  "PictureBox",
   "Canvas",
   "Text",
   "Input",
   "TextArea",
-  "GroupBox",
+  "Frame",
   "Button",
   "Checkbox",
   "Radio",
-  "ComboBox",
+  "Select",
   "ListView",
   "Slider",
   "Image",
@@ -45,14 +44,12 @@ const TOOLBOX_ORDER = [
   "FolderList",
   "FileList",
   "Shape",
-  "Line",
   "Box",
 ];
 
-/** Every public widget is a control (G1.5): the ones TOOLBOX_ORDER places
- *  first, then every other one the generator made, by Toolbox group and
- *  name — so a new SDK widget reaches the Toolbox with no step here. */
-export const CONTROL_TYPES: readonly ControlType[] = [
+/** All built-in controls, including ones hidden from the Toolbox. Existing
+ *  forms and Wren code can still resolve hidden types. */
+const BUILTIN_TYPES: readonly ControlType[] = [
   ...TOOLBOX_ORDER.map((name) => {
     const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
     if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
@@ -63,9 +60,15 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   ),
 ].map(widgetControlType);
 
+/** The controls offered for new placement in Wrench. */
+export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter((type) => {
+  const design = DESIGNER_CONTROLS.find((control) => control.widget === type.type);
+  return design?.toolbox !== "hidden";
+});
+
 /** A Toolbox control (a toolkit widget), or null for any other type name. */
 export function builtinControlType(type: string): ControlType | null {
-  return CONTROL_TYPES.find((k) => k.type === type) ?? null;
+  return BUILTIN_TYPES.find((k) => k.type === type) ?? null;
 }
 
 /** What the form model needs to know about a control of `type` without the

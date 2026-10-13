@@ -136,12 +136,6 @@ if (failures.length) {
 
 execFileSync(
   process.execPath,
-  [join(ROOT, "scripts", "renderer", "build-icon-vectors.mjs"), "--check"],
-  { stdio: "inherit" },
-);
-
-execFileSync(
-  process.execPath,
   [join(ROOT, "scripts", "renderer", "build-blueprint-filters.mjs"), "--check"],
   { stdio: "inherit" },
 );

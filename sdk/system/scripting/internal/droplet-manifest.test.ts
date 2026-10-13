@@ -210,8 +210,8 @@ describe("dropletRegistration", () => {
     );
     expect(row).toMatchObject({ category: "droplet", icon: MADE_APP_ICON });
   });
-  test("a made game, wallpaper or screensaver is that kind, listed where its kind is (G5)", () => {
-    for (const kind of ["game", "wallpaper", "saver"] as const) {
+  test("a made wallpaper or screensaver is that kind, listed where its kind is", () => {
+    for (const kind of ["wallpaper", "saver"] as const) {
       const row = dropletRegistration(
         { type: "wrench", name: "Bouncer.wrench", app: { kind } },
         false,
@@ -225,6 +225,9 @@ describe("dropletRegistration", () => {
     expect(
       dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "game" } }, true),
     ).toMatchObject({ appKind: "app", category: "shell" });
+    expect(
+      dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "game" } }, false),
+    ).toMatchObject({ appKind: "app", category: "app" });
   });
   test("an ad-hoc run is hidden either way", () => {
     expect(dropletRegistration({ type: "wrench", name: "C.wrench" }, true).category).toBe("shell");

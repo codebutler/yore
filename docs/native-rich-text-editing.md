@@ -4067,7 +4067,7 @@ offset so it fails once the patch lands.
     positioned host) landed against the wrong box. Boxes are now `Static`
     unless they say otherwise (a sticky box is positioned), as in CSS. The
     recipes whose DOM CSS carried `position: relative` (`scroll-region`,
-    `icon-grid`, `select`, `lcd-device-shell`, `lcd-bezel`) are positioned as
+    `icon-grid`, `select`) are positioned as
     layout state by the toolkit (`CONTAINING_RECIPES` in `widget.ts`), which
     both renderers read, and the recipe CSS no longer says so. A native sweep
     of 14 apps before/after showed no difference beyond clocks, carets and
@@ -4084,8 +4084,7 @@ offset so it fails once the patch lands.
   in both. The floats fixture's probes match Chromium within 0.21px.
 - **Known gaps:** a caret on a line with a tall object is as tall as the line
   box natively (SkParagraph's `Max` height) where Chromium's is the text's
-  own height; the native toolbar's Selects still lack their frame and caret
-  padding (box 6).
+  own height.
 
 ## Exports, counts and the document window (step 3d)
 
@@ -4130,9 +4129,11 @@ offset so it fails once the patch lands.
   recipe's own declarations and frames bare fields too (`TEXT_FIELD_DEFAULTS`;
   the recipe adds only a darker focus border). The caret also exposed a layout
   bug: Skia resolved an absolute box's percentage offset against the content
-  box; Yoga now resolves it, against the padding box as CSS does. Left: a
-  native one-line field draws its text at a fixed 4px inset where a browser
-  centres the line vertically, and native fields draw no placeholder.
+  box; Yoga now resolves it, against the padding box as CSS does. A native
+  text field now takes its inset from its padding (the editor's own 6/4px
+  margin stays a code editor's), its type from its style, centres a one-line
+  field's line as a browser does, and draws its placeholder in the form
+  controls' placeholder colour (foreground 0.4).
 - **Print is not available natively**: the native desktop has no print host
   (`printWidget`), so Page's Print… throws "Skia print requires a
   presentation host". Where a native Print should go — the macOS print
@@ -4145,10 +4146,15 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab) — merged. 3c (embeds and floats, `feat/page-skia-embeds`,
-#1561) is open. Next, 3d (box 3: node tree, Markdown, standalone HTML and PDF
-natively) stacks on 3c in `feat/page-skia-exports`. Work continues on
-branches from main (or stacked on the open step), one PR per step.
+tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
+counts, the document window natively, Skia form controls) is
+`feat/page-skia-exports`. Work continues on branches from main (or stacked
+on the open step), one PR per step.
+
+**Open decisions for Eric:** where native Print goes (macOS print dialog,
+a PDF, or a Yore printer); how the SkParagraph patch lands (a codebutler/skia
+fork, a native-only patch file — recommended — or the shared patch plus a
+CanvasKit rebuild); whether paste normalizes foreign HTML.
 
 | Box | State |
 |---|---|
@@ -4157,9 +4163,9 @@ branches from main (or stacked on the open step), one PR per step.
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames realized natively in 3d. Left: native one-line text fields don't centre their line or draw placeholders; native caret beside a tall object spans the line box. Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames realized natively in 3d. Left: native caret beside a tall object spans the line box. Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
-| 8 Shipped | #1488, #1489, #1524, #1530, #1535 merged. |
+| 8 Shipped | #1488, #1489, #1524, #1530, #1535, #1561 merged. |
 
 **How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`
 (`YORE_SKIA_FFI_LIBRARY`; built with SkSVG — rebuild with

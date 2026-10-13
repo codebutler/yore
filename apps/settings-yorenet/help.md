@@ -13,6 +13,11 @@ The fabric hero shows the live state (the LED goes green when online) and a
 you rarely need to connect by hand. Live peer/room/traffic figures appear in
 the status bar at the bottom of the window whenever the fabric is online.
 
+**Automatically connect to YoreNet on boot** is enabled by default. Turn it
+off to start offline. Changes are saved for the next boot and do not change
+the current connection; use **Connect / Disconnect** for that. Apps can still
+connect to YoreNet when needed.
+
 ### Computer Name
 
 Set the name for your computer under `/Neighbors` (yours and peers'), on

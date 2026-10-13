@@ -2,7 +2,7 @@ export const manifest = {
   label: "Atlas",
   kind: "app",
   category: "reference",
-  icon: "px-globe",
+  icon: "px-earth",
   description:
     "Road atlas of the continental US — pan/zoom, pushpins, and a highway route planner with mileage.",
   keywords: [

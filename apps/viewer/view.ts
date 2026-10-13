@@ -1,6 +1,6 @@
 // Viewer's window — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
-// and the pages — built on the sdk/gui toolkit. The document is PdfPages and
-// PdfThumbnails; the toolbar, outline tree, search results and overlays are
+// and the pages — built on the sdk/gui toolkit. PdfPages owns the document;
+// this app owns the thumbnails, toolbar, outline tree, search results and overlays,
 // reactive off the signals this file returns, which engine.ts writes.
 
 import {
@@ -10,7 +10,6 @@ import {
   Input,
   Select,
   PdfPages,
-  PdfThumbnails,
   each,
   SearchField,
   TabbedPane,
@@ -37,6 +36,7 @@ import {
   run,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
+import { PdfThumbnails } from "./thumbnails.ts";
 
 /** How much of the text before a Find match its row shows. */
 const LEAD_CHARS = 14;
@@ -158,7 +158,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .minW(104)
     .tooltip("Zoom")
     .ariaLabel("Zoom")
-    .bindOptions(zoomOptions)
+    .bindEntries(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
   const zoomInBtn = new Button("Zoom in (+)").look("icon").iconName("plus").onClick(h.onZoomIn);
@@ -177,7 +177,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
   const pages = new PdfPages().grow();
-  const thumbsPane = new PdfThumbnails().grow().pages(pages);
+  const thumbsPane = new PdfThumbnails(pages).grow();
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));

@@ -25,6 +25,10 @@ class Mail {
   // The message with mailbox id `id`, or null when there is none.
   static read(id as String) as MailItem or Null
 
+  // The signed proof stored with a letter, if it has one. Drafts and the
+  // welcome letter are unsigned. The inspector verifies this again on open.
+  static proofFor(id as String) as SignedProof or Null
+
   // Marks the message `id` read (a message already read keeps its first
   // time).
   static markRead(id as String)

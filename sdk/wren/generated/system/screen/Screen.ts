@@ -17,6 +17,11 @@ export const Screen = defineService("Screen", {
     width: method({}, t.num, "The desktop's width, in pixels.", {
       docs: '```wren\nimport "system/screen" for Screen\nvar wide = Screen.width() > 1200\nSystem.print(wide is Bool) //> true\n```',
     }),
+    mobile: method(
+      {},
+      t.bool,
+      "Whether this desktop is using the phone layout. Unlike width, this follows the desktop's mobile mode, including its manual override.",
+    ),
     height: method({}, t.num, "The desktop's height, in pixels.", {
       docs: '```wren\nimport "system/screen" for Screen\nSystem.print(Screen.height() >= 0) //> true\n```',
     }),

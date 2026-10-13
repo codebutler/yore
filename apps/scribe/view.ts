@@ -1,5 +1,5 @@
-// view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
-// sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
+// view.ts — Scribe's UI: toolbar, editor surrounded by dockable panels,
+// and statusbar. Widget
 // construction + signal wiring only — VM/REPL state lives in store.ts,
 // document/save lifecycle in index.ts, and the Dictionary model in sdk/system/scripting/internal/dictionary-model.ts. The editor is the
 // toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
@@ -16,8 +16,12 @@ import {
   StatusBar,
   StatusToggle,
   Spacer,
-  SplitView,
-  TabbedPane,
+  DockLayout,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   EmptyState,
   CodeEditor,
   DataTable,
@@ -28,7 +32,6 @@ import {
   windowColor as bgWindow,
   inputColor as bgInput,
   transparentColor as transparent,
-  percent,
   type CodeEditorDiagnostic,
   type Widget,
   Style,
@@ -37,18 +40,9 @@ import {
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import {
-  DICT_MIN_PX,
-  DICT_DEFAULT_PX,
-  SPLIT_MIN,
-  SPLIT_MAX,
-  SPLIT_DEFAULT,
-  stackRows,
-  variableRows,
-  type ScribeDebugState,
-} from "./store.ts";
-import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { stackRows, variableRows, type ScribeDebugState } from "./store.ts";
+import type { WrenDebugAction, WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
 import {
   buildDictionaryTree,
   type DictGroup,
@@ -81,6 +75,7 @@ import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts"
 import { codeOutlineTree } from "../../sdk/wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
+  historyPanel(window: Window): Widget;
   onRun(): void;
   onStop(): void;
   onResetVm(): void;
@@ -96,6 +91,8 @@ export interface ScribeViewOpts {
   /** While stopped: a data tip's text for an expression in the selected
    *  frame, or null for none. */
   dataTip(expression: string, frame: number): Promise<string | null>;
+  /** Read the current VM's globals while it is idle. */
+  inspectGlobals(): Promise<WrenDebugVariable[] | null>;
   /** Ctrl+S: save now (formatted first when Format on Save is on). */
   onSave(): void;
   /** Scribe's Format on Save setting (every Scribe window shares it). */
@@ -194,18 +191,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   if (tree.length <= 1) {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));
   }
-  const header = new Text("Dictionary").style("section").padX(10).padY(6).divider();
-  return new Box()
-    .flexCol()
-    .flexNone()
-    .w(DICT_DEFAULT_PX)
-    .minW(DICT_MIN_PX)
-    .maxW(percent(60))
-    .background(bgWindow())
-    .borderLeft(fg(0.15))
-    .clip()
-    .child(header)
-    .child(list);
+  return new Box().flexCol().grow().minW(0).minH(0).background(bgWindow()).clip().child(list);
 }
 
 // ── Toolbar ──────────────────────────────────────────────────────────────
@@ -213,31 +199,14 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
 function toolButton(icon: string, label: string, tip: string, onClick: () => void): Button {
   return new Button()
     .look("tool")
-    .child(new Icon(icon))
-    .child(new Text(label).style("inline"))
+    .icon(icon)
     .tooltip(tip)
-    .onClick(() => onClick());
-}
-
-function dictToggleButton(open: Signal<boolean>, onClick: () => void): Button {
-  return new Button()
-    .look("tool")
-    .child(new Icon("book"))
-    .child(new Text("Dictionary").style("inline"))
-    .background(transparent())
-    .tooltip("Toggle the Dictionary panel")
-    .bindSelected(open)
-    .selectedStyle(new Style().background(accent(0.15)).foreground(accent(1)))
+    .ariaLabel(label)
     .onClick(() => onClick());
 }
 
 function debugButton(icon: string, tip: string, onClick: () => void): Button {
-  return new Button()
-    .look("tool")
-    .child(new Icon(icon))
-    .tooltip(tip)
-    .ariaLabel(tip)
-    .onClick(() => onClick());
+  return toolButton(icon, tip, tip, onClick);
 }
 
 // ── Debugger pane: Call Stack over Locals ────────────────────────────────
@@ -246,16 +215,51 @@ function debugButton(icon: string, tip: string, onClick: () => void): Button {
 const SCRIPT_UNIT = "script";
 /** The Console's prompt: a scratch unit that sees the script. */
 const REPL_UNIT = "repl";
-const OUTLINE_MIN_PX = 120;
-const OUTLINE_DEFAULT_PX = 180;
-const DEBUG_MIN_PX = 220;
-const DEBUG_DEFAULT_PX = 300;
+function formatGlobals(globals: readonly WrenDebugVariable[]): string {
+  return globals.length
+    ? globals
+        .map((variable) => `${variable.name}: ${variable.type}\n  ${variable.value}`)
+        .join("\n")
+    : "No globals yet.";
+}
+// Only the Console starts open. Closed panels remember their default slot.
+const SCRIBE_DEFAULT_LAYOUT = [
+  "locals",
+  "callstack",
+  "history",
+  "dictionary",
+  "outline",
+  "references",
+  "problems",
+  "globals",
+].reduce(
+  (layout, panel) => closePanel(layout, panel),
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockTabs(["outline"]),
+        dockSplit(
+          "y",
+          [dockCenter(), dockTabs(["console", "references", "problems", "globals"])],
+          [1, 180],
+        ),
+        dockSplit(
+          "y",
+          [dockTabs(["dictionary", "history", "callstack"]), dockTabs(["locals"])],
+          [1, 1],
+        ),
+      ],
+      [180, 1, 300],
+    ),
+  ),
+);
 
-function debugPaneView(
+function debugPanelsView(
   pause: Signal<WrenDebugPause | null>,
   selectedFrame: Signal<number>,
   running: () => boolean,
-): Widget {
+) {
   const stack = new DataTable()
     .columns([
       { id: "function", header: "Function", width: 230 },
@@ -296,42 +300,27 @@ function debugPaneView(
         }));
       }),
     );
-  const section = (title: string, table: Widget) =>
+  const panel = (table: Widget) =>
     new Box()
       .flexCol()
       .grow()
+      .minW(0)
       .minH(0)
-      .child(new Text(title).style("section").padX(10).padY(6).divider())
-      .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(table));
-  const split = new SplitView(section("Call Stack", stack), section("Locals", locals), {
-    axis: "y",
-    mode: "ratio",
-    min: 0.15,
-    max: 0.85,
-    defaultRatio: 0.35,
-    persistKey: "scribe.debugSplit",
-    dividerPx: 5,
-    dividerColor: fg(0.15),
-    dividerHoverColor: accent(0.4),
-  });
-  // Values from the last stop stay readable while the program runs on, dimmed.
-  return new Box()
-    .flexCol()
-    .flexNone()
-    .w(DEBUG_DEFAULT_PX)
-    .minW(DEBUG_MIN_PX)
-    .maxW(percent(60))
-    .background(bgWindow())
-    .borderLeft(fg(0.15))
-    .clip()
-    .bindOpacity(computed(() => (running() ? 0.55 : 1)))
-    .child(split.grow().minH(0));
+      .scrollY()
+      .thinScrollbar()
+      // Keep the last stop readable, but dim it while execution continues.
+      .bindOpacity(computed(() => (running() ? 0.55 : 1)))
+      .child(table);
+  return { callstack: panel(stack), locals: panel(locals) };
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
-  const dictOpen = signal(false);
+  const dock = new DockLayout({
+    persistKey: "scribe.dock",
+    defaultLayout: SCRIBE_DEFAULT_LAYOUT,
+  }).floating();
   const busy = signal(false);
   const vmLabel = signal("VM idle");
   const vmState = signal<"running" | "error" | null>(null);
@@ -339,9 +328,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const debugState = signal<ScribeDebugState>("idle");
   const pause = signal<WrenDebugPause | null>(null);
   const selectedFrame = signal(0);
-  // Opens at the first stop of a Run and stays for its steps.
-  const debugOpen = signal(false);
-  const outlineOpen = signal(false);
+  const outlineOpen = computed(() => dock.isPanelVisible("outline"));
   // The editor's text and caret, for the outline, folds and separators.
   const source = signal("");
   const caretLine = signal(1);
@@ -406,8 +393,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     new Menu(c.label).icon(c.icon).onClick(() => c.run());
   // Find All References lists into the References tab under the editor (the
   // Console's neighbour); a rename is one step in this script's history.
-  const bottomTab = signal<"console" | "references" | "problems">("console");
-  const referencesUsed = signal(false);
   // The compiler's marks and a Run's error (index.ts), shown with the
   // language service's own.
   const compiled = signal<readonly CodeEditorDiagnostic[]>([]);
@@ -431,8 +416,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     openHelp: navigation.openHelp,
     showReferences(result) {
       // The tab first: a tree filled while hidden measures its rows at zero.
-      referencesUsed.set(true);
-      bottomTab.set("references");
+      dock.show("references").activatePanel("references");
       references.show(result);
     },
     rename: {
@@ -487,8 +471,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     ),
   );
   function showProblems(): void {
-    referencesUsed.set(true);
-    bottomTab.set("problems");
+    dock.show("problems").activatePanel("problems");
   }
 
   // F9 toggles the caret line's breakpoint, F12 goes to the definition of
@@ -558,15 +541,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
   cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
   cx.action("clear-output", () => opts.onClearOutput());
-  cx.action("toggle-dictionary", () => {
-    const opening = !dictOpen.get();
-    dictOpen.set(opening);
-    // Matches the classic: opening the panel hands focus back to the
-    // editor (a fixed delay, not a microtask, so it wins the race against
-    // the browser's own click→focus-the-button default) so the user can
-    // keep typing while browsing snippets.
-    if (opening) setTimeout(() => editor.focus(), 50);
-  });
   cx.bindKeys({ "mod+r": "run" });
 
   const notPaused = computed(() => debugState.get() !== "paused");
@@ -613,8 +587,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       ),
     )
     .child(new ToolbarSeparator())
-    .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
-    .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
+    .child(
+      toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")),
+    );
 
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
@@ -625,86 +600,32 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // The code Outline: the script's classes and members, left of the text.
   const outlinePane = new Box()
     .flexCol()
-    .background(bgWindow())
-    .borderRight(fg(0.15))
-    .clip()
+    .grow()
+    .minH(0)
+    .scrollY()
+    .thinScrollbar()
     .child(
-      // Collapse All / Expand All fold the text the outline lists.
-      new Box()
-        .flexRow()
-        .items("center")
-        .flexNone()
-        .borderBottom(fg(0.15))
-        .child(new Text("Outline").style("section").grow().padX(10).padY(6))
-        .children(
-          foldCommands(editor).map((c) =>
-            new Button()
-              .look("ghost")
-              .child(new Icon(c.icon).w(14).h(14))
-              .tooltip(c.label)
-              .ariaLabel(c.label)
-              .mR(4)
-              .onClick(() => {
-                c.run();
-                editor.focus();
-              }),
-          ),
-        ),
-    )
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .scrollY()
-        .thinScrollbar()
-        .child(
-          codeOutlineTree({
-            source,
-            caretLine,
-            reveal(line, focus) {
-              editor.setSelection({ line, col: 1 });
-              caretLine.set(line);
-              if (focus) editor.focus();
-            },
-          }),
-        ),
+      codeOutlineTree({
+        source,
+        caretLine,
+        reveal(line, focus) {
+          editor.setSelection({ line, col: 1 });
+          caretLine.set(line);
+          if (focus) editor.focus();
+        },
+      }),
     );
-  const codePane = new SplitView(outlinePane, editorPane, {
-    axis: "x",
-    mode: "px",
-    fixedPane: "a",
-    min: OUTLINE_MIN_PX,
-    defaultPx: OUTLINE_DEFAULT_PX,
-    persistKey: "scribe.outlineWidth",
-    persistShown: true,
-    dividerPx: 5,
-    dividerColor: fg(0.15),
-    dividerHoverColor: accent(0.4),
-  })
-    .grow()
-    .minW(0)
-    .minH(60);
-  outlineOpen.set(codePane.storedShown("a") ?? outlineOpen.get());
-  codePane.bindShowA(outlineOpen);
-  const editorArea = new SplitView(
-    codePane,
-    debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
-    {
-      axis: "x",
-      mode: "px",
-      fixedPane: "b",
-      min: DEBUG_MIN_PX,
-      defaultPx: DEBUG_DEFAULT_PX,
-      persistKey: "scribe.debugWidth",
-      dividerPx: 5,
-      dividerColor: fg(0.15),
-      dividerHoverColor: accent(0.4),
-    },
-  )
-    .grow()
-    .minW(0)
-    .minH(60)
-    .bindShowB(debugOpen);
+  const outlineTools = foldCommands(editor).map((c) =>
+    new Button()
+      .look("ghost")
+      .child(new Icon(c.icon).w(14).h(14))
+      .tooltip(c.label)
+      .ariaLabel(c.label)
+      .onClick(() => {
+        c.run();
+        editor.focus();
+      }),
+  );
 
   const replPane = new Console({
     prompt: { placeholder: "Type a Wren expression…", language: "wren" },
@@ -736,53 +657,111 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     if (replaced) replLanguage.documentReplaced();
   });
 
-  // The Console alone until Find All References or the Problems list is
-  // first asked for; then a Console | References | Problems strip.
-  const bottomTabs = new TabbedPane<"console" | "references" | "problems">(
-    [
-      { value: "console", label: "Console" },
-      { value: "references", label: "References" },
-      { value: "problems", label: "Problems" },
-    ],
-    { variant: "subtle" },
-  )
-    .bindValue(bottomTab)
-    .onChange((value) => bottomTab.set(value))
-    .pane("console", replPane.grow().minH(0))
-    .pane("references", references.root.background(bgInput()))
-    .pane("problems", problemsView.root.background(bgInput()));
-  bottomTabs.strip.borderTop(fg(0.15)).bindVisible(referencesUsed);
-  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs);
-
-  const verticalSplit = new SplitView(editorArea, bottomPane, {
-    axis: "y",
-    mode: "ratio",
-    min: SPLIT_MIN,
-    max: SPLIT_MAX,
-    defaultRatio: SPLIT_DEFAULT,
-    persistKey: "scribe.editorSplit",
-    dividerPx: 5,
-    dividerColor: fg(0.15),
-    dividerHoverColor: accent(0.4),
-  }).background(bgInput());
-
-  const dictPane = dictionaryPaneView((snippet) => {
-    editor.insertAtEnd(snippet.text, snippet.cursorOffset);
+  const globalsText = new Text("Run a script to inspect its globals.")
+    .style("codeBlock")
+    .mono()
+    .size(12)
+    .preWrap()
+    .selectable()
+    .scroll()
+    .grow()
+    .minH(0);
+  let inspecting = false;
+  let inspectorGeneration = 0;
+  async function refreshGlobals() {
+    if (!dock.isPanelVisible("globals") || inspecting) return;
+    const stopped = pause.get();
+    if (stopped) {
+      globalsText.text(formatGlobals(stopped.globals));
+      return;
+    }
+    if (busy.get()) return;
+    inspecting = true;
+    const generation = inspectorGeneration;
+    try {
+      const globals = await opts.inspectGlobals();
+      if (generation === inspectorGeneration && !pause.get()) {
+        globalsText.text(globals ? formatGlobals(globals) : "Run a script to inspect its globals.");
+      }
+    } catch {
+      if (generation === inspectorGeneration) globalsText.text("VM unavailable.");
+    } finally {
+      inspecting = false;
+    }
+  }
+  const inspectorTimer = setInterval(() => void refreshGlobals(), 1000);
+  onCleanup(() => {
+    inspectorGeneration++;
+    clearInterval(inspectorTimer);
   });
 
-  const mainSplit = new SplitView(verticalSplit, dictPane, {
-    axis: "x",
-    mode: "px",
-    fixedPane: "b",
-    min: DICT_MIN_PX,
-    persistKey: "scribe.dictionaryWidth",
-    persistShown: true,
-    dividerPx: 5,
-    dividerColor: fg(0.15),
-    dividerHoverColor: accent(0.4),
-  });
-  dictOpen.set(mainSplit.storedShown("b") ?? dictOpen.get());
-  mainSplit.bindShowB(dictOpen);
+  const debug = debugPanelsView(pause, selectedFrame, () => debugState.get() === "running");
+  dock
+    .panel({
+      id: "console",
+      title: "Console",
+      icon: "terminal",
+      minHeight: 60,
+      content: replPane.grow().minH(0),
+    })
+    .panel({
+      id: "outline",
+      title: "Outline",
+      icon: "bulletlist",
+      minWidth: 120,
+      content: outlinePane,
+      headerTools: outlineTools,
+    })
+    .panel({
+      id: "dictionary",
+      title: "Dictionary",
+      icon: "book",
+      minWidth: 200,
+      content: dictionaryPaneView((snippet) =>
+        editor.insertAtEnd(snippet.text, snippet.cursorOffset),
+      ),
+    })
+    .panel({
+      id: "callstack",
+      title: "Call Stack",
+      icon: "blocks",
+      minWidth: 220,
+      content: debug.callstack,
+    })
+    .panel({
+      id: "locals",
+      title: "Locals",
+      icon: "list-box",
+      minWidth: 220,
+      content: debug.locals,
+    })
+    .panel({
+      id: "globals",
+      title: "Globals",
+      icon: "list-box",
+      minWidth: 220,
+      content: new Box().flexCol().grow().minH(0).padX(8).padY(8).child(globalsText),
+    })
+    .panel({
+      id: "references",
+      title: "References",
+      icon: "bulletlist",
+      content: references.root.background(bgInput()),
+    })
+    .panel({
+      id: "problems",
+      title: "Problems",
+      icon: "warning-diamond",
+      content: problemsView.root.background(bgInput()),
+    })
+    .panel({ id: "history", title: "History", icon: "clock", minWidth: 200 })
+    .onPanelNeeded((id) => {
+      if (id === "history") dock.panelContent(id, opts.historyPanel(cx.window));
+    })
+    .center(editorPane)
+    .grow()
+    .minW(0)
+    .minH(0);
 
   const outlineToggle = new StatusToggle({
     icon: "sidebar",
@@ -790,7 +769,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     tipOff: "Show the Outline",
   })
     .bindPressed(outlineOpen)
-    .onToggle((on) => outlineOpen.set(on))
+    .onToggle(() => dock.toggle("outline"))
     .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
@@ -814,13 +793,17 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         .onClick(showProblems),
     );
 
+  statusBar.child(new Spacer()).child(dock.panelsButton());
+
   const root = cx.window;
-  root.fill().child(toolbar).child(mainSplit).child(statusBar);
+  root.fill().child(toolbar).child(dock).child(statusBar);
 
   return {
     root,
     editor,
     codeMenuItems,
+    dock,
+    viewMenuItems: () => dock.viewMenuItems(),
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
       source.set(doc);
@@ -849,21 +832,24 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     setDebugState(state: ScribeDebugState) {
       debugState.set(state);
       if (state === "idle") {
-        debugOpen.set(false);
         pause.set(null);
       }
     },
     showPause(next: WrenDebugPause | null) {
       editor.executionLine(next ? next.line : null);
+      pause.set(next);
+      inspectorGeneration++;
+      void refreshGlobals();
       if (!next) return;
       // The innermost frame is always the caller's own line.
       selectedFrame.set(0);
-      pause.set(next);
-      debugOpen.set(true);
+      dock.show("callstack").activatePanel("callstack");
+      dock.show("locals").activatePanel("locals");
     },
     setVmBusy(value: boolean) {
       busy.set(value);
       replPane.recordHistory(!value);
+      if (!value) void refreshGlobals();
     },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);

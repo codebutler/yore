@@ -1,6 +1,6 @@
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
-import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
 // Miller columns (the NeXT/Finder column browser).
@@ -56,15 +56,12 @@ import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-mani
 import {
   Box,
   DataTable,
-  FileTile,
-  Glyph,
   Icon,
   IconGrid,
-  IconGridLabel,
   accentColor,
   dangerColor,
   signal,
-  type IconGridLabel as IconGridLabelWidget,
+  type FileTile,
   type FileTileSync,
   type IconGridKeyInput,
   type Widget,
@@ -120,7 +117,7 @@ interface FolderColumn {
   box: Box;
   entries: FolderEntry[];
   rows: Map<string, Widget>;
-  labels: Map<string, IconGridLabelWidget>;
+  labels: Map<string, IconGridLabel>;
 }
 
 interface ColumnListing {
@@ -331,7 +328,7 @@ export function createFolderView(opts: {
     ? (opts.entries as FolderEntry[])
     : null;
 
-  const root = new Box().flexCol().growAuto().minH(0);
+  const root = new Box().flexCol().grow().minH(0);
 
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
   // (mirrors the pre-widget "fresh grid div every render" shape); we hold
@@ -408,6 +405,12 @@ export function createFolderView(opts: {
     return mode === "columns" && !entriesOverride;
   }
 
+  async function listFolderEntries(path: string): Promise<FolderEntry[]> {
+    const entries = (await vfsList(path)) as unknown as FolderEntry[];
+    // Neighbors is a sibling of Yore Computer in the places sidebar.
+    return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
+  }
+
   async function doRender(generation: number) {
     // A column strip is re-listed in place only while it still shows this
     // folder. A path change rebuilds it so the previous folder's rows are
@@ -433,7 +436,7 @@ export function createFolderView(opts: {
       entries = entriesOverride;
     } else {
       try {
-        entries = (await vfsList(currentPath)) as unknown as FolderEntry[];
+        entries = await listFolderEntries(currentPath);
       } catch (e) {
         listErr = e as Error;
       }
@@ -497,24 +500,25 @@ export function createFolderView(opts: {
 
     const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
     for (const entry of entries) {
-      const tile = new FileTile((entry.label || entry.name) as string, glyphForEntry(entry), {
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
-        isShared: entry.type === "folder" && isSharedPath(entry.path),
-        syncing: tileSync(getSyncStatus(entry.path)),
-      });
+      const tile = grid.fileTile(
+        {
+          id: entry.path,
+          selected: selectionSet.has(entry.path),
+          selectable: isGridEntrySelectable(entry),
+          dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
+          title: (entry.label || entry.name) as string,
+          isAlias: entry.type === "alias" || entry.type === "shortcut",
+          isShared: entry.type === "folder" && isSharedPath(entry.path),
+          syncing: tileSync(getSyncStatus(entry.path)),
+        },
+        glyphForEntry(entry),
+      );
       tile.own(
         subscribeSyncStatus((path, state) => {
           if (path === entry.path) tile.syncing(tileSync(state));
         }),
       );
       upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
-
-      grid.tile(tile, {
-        id: entry.path,
-        selected: selectionSet.has(entry.path),
-        selectable: isGridEntrySelectable(entry),
-        dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-      });
       configureGridTile(entry, grid.tileWidget(entry.path)!, grid);
       tiles.set(entry.path, { entry, tile });
     }
@@ -647,7 +651,7 @@ export function createFolderView(opts: {
   }
 
   function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const wrap = new Box().flexCol().growAuto().minH(0).relative();
+    const wrap = new Box().flexCol().grow().minH(0).relative();
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
@@ -679,7 +683,7 @@ export function createFolderView(opts: {
       break;
     }
     const rowWidgets = new Map<string, Widget>();
-    const rowLabels = new Map<string, IconGridLabelWidget>();
+    const rowLabels = new Map<string, IconGridLabel>();
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
     // The Name cell is built once per entry and kept across selection
@@ -817,9 +821,9 @@ export function createFolderView(opts: {
 
   // The 18px entry glyph list rows and column rows share (alias / shared /
   // sync badges, and the magic-detected icon upgrade).
-  function rowGlyph(entry: FolderEntry): Glyph {
+  function rowGlyph(entry: FolderEntry): Icon {
     const syncStatus = getSyncStatus(entry.path);
-    const glyph = new Glyph(glyphForEntry(entry), {
+    const glyph = new Icon(glyphForEntry(entry), {
       box: 18,
       icon: 18,
       overlay: 18,
@@ -949,7 +953,7 @@ export function createFolderView(opts: {
       return { path, entries: cached.entries, err: null, fresh: false };
     }
     try {
-      const entries = (await vfsList(path)) as unknown as FolderEntry[];
+      const entries = await listFolderEntries(path);
       return { path, entries: sortEntries(entries), err: null, fresh: true };
     } catch (e) {
       return { path, entries: [], err: e as Error, fresh: true };
@@ -1015,6 +1019,7 @@ export function createFolderView(opts: {
         .minH(0)
         .padY(2)
         .scrollY()
+        .thinScrollbar()
         .borderRight(accentColor(0.2)),
     )
       .semantics({ role: "list" })
@@ -1066,6 +1071,7 @@ export function createFolderView(opts: {
                 label: (entry.label || entry.name || "") as string,
               })),
             )
+            .thinScrollbar()
             .grow()
             .minH(0),
         ];

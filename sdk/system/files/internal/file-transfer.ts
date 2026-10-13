@@ -67,11 +67,14 @@ async function snapshotEntry(
   owner: AppVfs,
   nested = false,
   depth = 0,
-): Promise<FileDragEntry> {
+): Promise<FileDragEntry | null> {
   if (depth >= 256) throw new Error("Export tree is too deep");
   const entry = await owner.stat(path);
   if (!entry) throw new Error(`Export item no longer exists: ${path}`);
-  if (entry.type === "alias") throw new Error(`Alias export is not supported: ${path}`);
+  // An alias is meaningful inside Yore, but has no portable file payload.
+  // Keep its VFS path available for internal drops without reporting an
+  // export failure when a drag is prepared on hover.
+  if (entry.type === "alias") return null;
   const name = basename(path);
   checkName(name);
   if (entry.type === "folder") {
@@ -79,7 +82,9 @@ async function snapshotEntry(
     for (const child of await owner.list(path)) {
       const childName = child.name || basename(child.path || "");
       checkName(childName);
-      children.push(await snapshotEntry(`${path}/${childName}`, owner, true, depth + 1));
+      const childEntry = await snapshotEntry(`${path}/${childName}`, owner, true, depth + 1);
+      if (!childEntry) return null;
+      children.push(childEntry);
     }
     return { name, children };
   }
@@ -99,6 +104,9 @@ async function snapshotFiles(
   const names = new Set<string>();
   for (const path of paths) {
     const file = await snapshotEntry(path, owner);
+    // A selection containing an alias cannot be exported faithfully. An
+    // incomplete archive would silently drop part of the selection.
+    if (!file) return null;
     let name = file.name;
     for (let suffix = 2; names.has(name); suffix++) {
       const dot = "children" in file ? -1 : file.name.lastIndexOf(".");

@@ -89,3 +89,21 @@ test("library retains audio-file VFS identity alongside seeded MIDI", () => {
     { kind: "audio", file: "/Home/Music/recording.wav", title: "recording.wav" },
   ]);
 });
+
+test("saved and exported MIDI files use the VFS MIDI player, not the audio element", () => {
+  expect(
+    libraryFromEntries([
+      {
+        type: "music",
+        path: "/Home/Music/Song.mid",
+        mime: "audio/midi",
+        title: "Song",
+        artist: "Artist",
+      },
+      { type: "file", kind: "audio", path: "/Home/Music/export.mid", name: "export.mid" },
+    ]),
+  ).toEqual([
+    { kind: "midi", file: "/Home/Music/Song.mid", title: "Artist · Song" },
+    { kind: "midi", file: "/Home/Music/export.mid", title: "export.mid" },
+  ]);
+});

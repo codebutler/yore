@@ -1608,3 +1608,22 @@ test("acquired surface capacity mismatch releases before touching its canvas", a
     services.keyboard.dispose();
   }
 });
+
+test("popover roots receive pointer input as floating surfaces", async () => {
+  const current = await hostFixture({ width: 100, height: 80 });
+  const popup = new WidgetNode("popover").layout({
+    width: { unit: "px", value: 50 },
+    height: { unit: "px", value: 40 },
+  });
+  const mounted = current.host.environment.mount(popup);
+  try {
+    const receipt = current.host.inputRoots
+      .snapshot()
+      .roots.find((root) => root.rootId === popup.id)!;
+    expect(receipt.role).toBe("surface");
+    expect(receipt.measure().rect.width).toBe(50);
+  } finally {
+    mounted.dispose();
+    await current.host.dispose();
+  }
+});

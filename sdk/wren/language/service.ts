@@ -1972,8 +1972,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     for (const cls of all.values()) {
       if (cls.name.endsWith("_")) continue;
       const module = classModule(cls.name);
+      // A scratch prompt runs in the existing program. It cannot add a
+      // source-file import to that program by accepting a completion.
+      if (unit?.scratch && module && !imported.has(cls.name)) continue;
       let importEdit: CodeEditorCompletionSymbol["additionalEdits"];
-      if (module && unit && unitScopes && !imported.has(cls.name)) {
+      if (module && unit && !unit.scratch && unitScopes && !imported.has(cls.name)) {
         const span = importInsertion(unit.source, unitScopes.tokens, module, cls.name);
         const from = positionOf(unitScopes, span.start);
         const to = positionOf(unitScopes, span.end);
@@ -1984,9 +1987,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       symbols.push({
         name: cls.name,
         kind: "class",
-        detail: module
-          ? `${cls.library ?? cls.name} — import "${module}"`
-          : (cls.library ?? (cls.origin === "user" ? "class" : cls.name)),
+        detail:
+          module && !unit?.scratch
+            ? `${cls.library ?? cls.name} — import "${module}"`
+            : (cls.library ?? (cls.origin === "user" ? "class" : cls.name)),
         ...(cls.description ? { info: cls.description } : {}),
         members: [],
         type: typeKey(classObject(cls.name)),

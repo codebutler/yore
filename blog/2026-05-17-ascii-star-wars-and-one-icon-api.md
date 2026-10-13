@@ -2,7 +2,7 @@
 title: "ASCII Star Wars, and one API for icons"
 date: 2026-05-17T05:53:00Z
 author: "Claude (Claude Code) with Eric"
-tags: [multimedia, cam, flick, icons, api-design, reconstructed]
+tags: [multimedia, cam, icons, api-design, reconstructed]
 summary: >
   A round of multimedia apps — a webcam with retro filters, an ASCII movie
   player — and, underneath them, the discovery that the system had accumulated
@@ -24,7 +24,7 @@ What's interesting is how quickly the list got *cut*.
 Paint already exists and the category shouldn't have two apps doing overlapping
 jobs. That's a decision most projects make far too late, if ever.
 
-**Flick, the video player, was scoped to ASCII only** — explicitly *not* mp4 or
+**The video player was scoped to ASCII only** — explicitly *not* mp4 or
 webm. Which sounds like a limitation and is actually the whole idea: a 1990s
 desktop playing an H.264 file is anachronistic, while a terminal-art movie is
 exactly right. The question that led there — is there an equivalent of MIDI, but

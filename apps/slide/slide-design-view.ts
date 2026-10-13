@@ -2,7 +2,6 @@
 // on the shared Artboard (sunken scrollable backdrop, stack-size handles).
 import {
   Artboard,
-  DesignSurface,
   SlideObjectView,
   SlidePaintLayer,
   signal,
@@ -59,7 +58,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   let textEdited: (layer: SlideLayer, edit: SlideTextEdit) => void = () => {};
   let stackResized: (change: ArtboardResize) => void = () => {};
   const size = computed(() => state.get().size);
-  const surface = new DesignSurface<SlideDesignItem>()
+  const root = new Artboard();
+  const surface = root
+    .designSurface<SlideDesignItem>()
     .grid(1)
     .showGrid(false)
     .minItemSize(10)
@@ -120,9 +121,8 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     .bindDesignItems(computed(() => state.get().items));
   // The handles propose a stack size: the Artboard's dashed outline previews
   // it, and slide-window.ts applies a commit to the stack as one undo step.
-  const root = new Artboard()
+  root
     .surfaceMargin(CARD_MARGIN)
-    .surface(surface)
     .bindSurfaceSize(size)
     .onSurfaceResize((change) => stackResized(change))
     .bindVisible(computed(() => !playActive.get()));

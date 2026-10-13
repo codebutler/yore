@@ -1,6 +1,7 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DebugMessage } from "./debug-engine.ts";
+import type { WrenDebugVariable } from "./types.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 
 export type Request =
@@ -36,6 +37,7 @@ export type Request =
       stepInto?: boolean;
     }
   | { type: "replace"; id: number; target: string; source: string }
+  | { type: "inspect"; id: number }
   // A Canvas's drawing surface, for the program's Painter (no reply).
   | SurfaceRequest
   | { type: "reply"; id: number; result: string | Uint8Array }
@@ -47,6 +49,7 @@ export type Response =
       id: number;
       result: number;
       detail?: string;
+      globals?: WrenDebugVariable[];
       /** Drawing surfaces that showed a new frame during the request. */
       committed?: number[];
       /** When the worker started and finished the request, on the shared

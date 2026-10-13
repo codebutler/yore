@@ -139,6 +139,19 @@ export async function fetchText(path: string): Promise<string> {
   return res.text();
 }
 
+/** Installed project Help uses an explicit reference to its VFS file. */
+export async function fetchAppHelp(path: string): Promise<string> {
+  if (!path.startsWith("wap:")) return fetchText(path);
+  const projectPath = path.slice("wap:".length);
+  const source = await import("../../sdk/system/files.ts").then((files) =>
+    files.readText(projectPath),
+  );
+  const { parseProject, projectResource } = await import("../../sdk/wren/runtime/project-model.ts");
+  const bytes = projectResource(parseProject(source), "Help.md");
+  if (!bytes) throw new Error(`No Help.md resource in ${projectPath}`);
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
 // ── The reference catalog ───────────────────────────────────────────────
 
 export interface HelpReference {
@@ -296,7 +309,7 @@ export async function loadMarkdown(
     if (!help) return `# ${apps[id]?.label || id}\n\nNo help available for this app yet.`;
     const refs = [{ title: "Application Index", value: "app-index" }];
     if (apps[id]?.verbs) refs.unshift({ title: "Scripting Reference", value: "scripting-ref" });
-    return (await fetchText(help)) + seeAlsoFooter(refs);
+    return (await fetchAppHelp(help)) + seeAlsoFooter(refs);
   }
   if (value.startsWith("doc:")) return fetchText(value.slice(4));
   return `# Not found\n\nNo help topic named \`${value}\`.`;

@@ -23,6 +23,7 @@ function renderer() {
     },
     sliderExecutor: { pointer: "shared", key: "shared" },
     legacyKeyDefault: "renderer",
+    scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
   });
 }
 

@@ -130,67 +130,6 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
   };
 };
 export const wrapFileTile = handleClass(D.FileTile, M.FileTile, membersFileTile);
-export const membersComboBox = (o: M.ComboBox): ClassImpl<typeof D.ComboBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
-        return [...r];
-      },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { selectedIndex: nul(p0) } });
-        });
-      },
-    },
-  };
-};
-export const wrapComboBox = handleClass(D.ComboBox, M.ComboBox, membersComboBox);
 export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => {
   const base = membersWidget(o);
   return {
@@ -275,8 +214,32 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       tileWidth: (a, _c) => {
         o.tileWidth(a.px);
       },
+      group: (a, _c) => {
+        o.group(a.label);
+      },
       tile: (a, _c) => {
         o.tile(wrapWidget.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.opts));
+      },
+      iconTile: (a, _c) => {
+        o.iconTile(((r) => ({ ...compact(r) }))(a.opts));
+      },
+      fileTile: (a, _c) => {
+        const r = o.fileTile(
+          ((r) => ({ ...compact(r) }))(a.opts),
+          a.glyph == null
+            ? null
+            : typeof a.glyph === "object" && a.glyph !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.glyph)
+              : typeof a.glyph === "string"
+                ? prefixed(a.glyph, "px-")
+                : a.glyph,
+        );
+        return wrapFileTile.wrap(r);
       },
       tileWidget: (a, _c) => {
         const r = o.tileWidget(a.id);
@@ -324,25 +287,6 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
   };
 };
 export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid);
-export const membersIconGridLabel = (o: M.IconGridLabel): ClassImpl<typeof D.IconGridLabel> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      beginRename: async (_a, _c) => {
-        const r = await o.beginRename();
-        return nul(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapIconGridLabel = handleClass(
-  D.IconGridLabel,
-  M.IconGridLabel,
-  membersIconGridLabel,
-);
 export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
   const base = membersWidget(o);
   return {
@@ -502,13 +446,60 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
       popupStyle: (a, _c) => {
         o.popupStyle(a.value);
       },
-      options: (a, _c) => {
-        o.options(a.entries.map((x) => ((r) => ({ ...compact(r) }))(x) as S_SelectEntry));
+      entries: (a, _c) => {
+        o.entries(a.entries.map((x) => ((r) => ({ ...compact(r) }))(x) as S_SelectEntry));
+      },
+      getEntries: (_a, _c) => {
+        const r = o.getEntries();
+        return r.map((x) => x);
       },
       value: (a, _c) => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
+      options: (a, _c) => {
+        o.options([...a.options]);
+      },
+      getOptions: (_a, _c) => {
+        const r = o.getOptions();
+        return [...r];
+      },
+      getOptionCount: (_a, _c) => o.getOptionCount(),
+      getOption: (a, _c) => o.getOption(a.index),
+      indexOfOption: (a, _c) => o.indexOfOption(a.option),
+      addOption: (a, _c) => {
+        o.addOption(a.option);
+      },
+      insertOption: (a, _c) => {
+        o.insertOption(a.index, a.option);
+      },
+      setOption: (a, _c) => {
+        o.setOption(a.index, a.option);
+      },
+      removeOptionAt: (a, _c) => {
+        o.removeOptionAt(a.index);
+      },
+      clearOptions: (_a, _c) => {
+        o.clearOptions();
+      },
+      sorted: (a, _c) => {
+        o.sorted(opt(a.value));
+      },
+      isSorted: (_a, _c) => o.isSorted(),
+      selectedIndex: (a, _c) => {
+        o.selectedIndex(nul(a.index));
+      },
+      getSelectedIndex: (_a, _c) => {
+        const r = o.getSelectedIndex();
+        return nul(r);
+      },
+      selectedOption: (a, _c) => {
+        o.selectedOption(nul(a.option));
+      },
+      getSelectedOption: (_a, _c) => {
+        const r = o.getSelectedOption();
+        return nul(r);
+      },
     },
     events: {
       ...base.events,
@@ -736,28 +727,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
   }),
   constructorsOf(D.DataTable, { new: (_a, _c) => wrapDataTable.wrap(new M.DataTable()) }),
-  constructorsOf(D.FileTile, {
-    new: (a, _c) =>
-      wrapFileTile.wrap(
-        new M.FileTile(
-          opt(a.title),
-          a.spec == null
-            ? null
-            : typeof a.spec === "object" && a.spec !== null
-              ? ((r) => ({
-                  ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
-                }))(a.spec)
-              : typeof a.spec === "string"
-                ? prefixed(a.spec, "px-")
-                : a.spec,
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.badges),
-        ),
-      ),
-  }),
-  constructorsOf(D.ComboBox, { new: (a, _c) => wrapComboBox.wrap(new M.ComboBox(opt(a.options))) }),
+  constructorsOf(D.FileTile, {}),
   constructorsOf(D.FileList, {
     new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
   }),
@@ -765,9 +735,6 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
   }),
   constructorsOf(D.IconGrid, { new: (_a, _c) => wrapIconGrid.wrap(new M.IconGrid()) }),
-  constructorsOf(D.IconGridLabel, {
-    new: (a, _c) => wrapIconGridLabel.wrap(new M.IconGridLabel(opt(a.text))),
-  }),
   constructorsOf(D.ListView, {
     new: (a, _c) =>
       wrapListView.wrap(

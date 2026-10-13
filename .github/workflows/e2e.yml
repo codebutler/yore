@@ -5,40 +5,26 @@ name: E2E
 # Worker/R2 dependency, so green here never depends on production hosting.
 
 on:
-  # `pull_request_target` (not `pull_request`) so a single run fires for EVERY
-  # PR, including those opened by the Claude GitHub App whose `pull_request`
-  # events GitHub suppresses (issue #437). Full rationale + the SECURITY note on
-  # checking out the PR head lives in ci.yml — the same constraints apply here
-  # (private single-repo, contents:read, no secrets), so keep it that way.
-  pull_request_target:
-    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
+    # The catalog rebuild's follow-up commit needs no browser/emulator gate.
+    # This avoids allocating even the `changes` filter runner for that push.
+    paths-ignore:
+      - blog/feed.xml
+      - apps/help/sdk-index.json
 
 permissions:
   contents: read
-  # dorny/paths-filter (the `changes` gate job) resolves the PR's changed files
-  # via the GitHub API (`pulls.listFiles`) under pull_request_target — it can't
-  # diff locally when the checkout is the base ref. That API call needs
-  # `pull-requests: read`; without it the gate fails with a deterministic
-  # "Resource not accessible by integration" 403 (contents:read alone can't
-  # read the PR file list).
-  pull-requests: read
 
-# New pushes to the same PR (or main) supersede in-flight runs.
+# New pushes to main supersede in-flight runs.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
+  group: e2e-${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  # Which system-e2e jobs does this change actually need? Each downstream job
-  # boots a heavy browser/emulator and holds a scarce namespace-profile-md slot,
-  # and they used to run on EVERY PR + claude/** push regardless of what changed
-  # — a CSS/single-app tweak paid for the lot. This filter job scopes each job to the paths
-  # that can affect it, so most PRs skip both. It always runs (cheap: checkout +
-  # a JS action), so the e2e status check still reports on every PR even when the
-  # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
+  # Scope the heavy browser/emulator jobs to paths changed on main. This cheap
+  # filter avoids booting unrelated scenarios after each merge.
   changes:
     runs-on: [self-hosted, linux, ARM64, lima] # trivial: checkout + paths-filter
     outputs:
@@ -47,28 +33,15 @@ jobs:
       wine: ${{ steps.filter.outputs.wine }}
       hostdriver: ${{ steps.filter.outputs.hostdriver }}
     steps:
-      # Check out the PR head, SHALLOW. Under pull_request_target the default
-      # checkout is the base ref (HEAD == base → zero changes detected → the
-      # heavy jobs wrongly skipped), so the explicit head ref stays.
-      #
-      # fetch-depth is 1, not 0, because paths-filter never needs the history:
-      # on pull_request/pull_request_target it resolves changed files through
-      # the REST API and doesn't need a checkout at all (that's the same API
-      # path — granted by pull-requests: read above — that already covered
-      # force-pushes); on push it uses git, but handles a shallow clone itself
-      # via initial-fetch-depth (100 by default), doubling until the merge-base
-      # is found. So depth 0 bought nothing and cost a full-history clone of a
-      # ~290 MB packfile on the critical path of EVERY e2e run — which on one
-      # degraded runner took 17m19s, stalling every downstream job, against 17s
-      # for the identical checkout on main 24 minutes earlier. Shallow caps that
-      # tail exposure.
+      # On push, paths-filter fetches enough history to find the merge base.
+      # Keep checkout shallow so this job does not download the full history.
       - uses: actions/checkout@v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
       - uses: dorny/paths-filter@v3.0.2
         id: filter
         with:
+          base: ${{ github.ref }}
           filters: |
             shared: &shared
               - 'dev-server.py'
@@ -80,6 +53,7 @@ jobs:
               # boot-window sweeper) control how EVERY scenario runs, so a
               # change to one of them has to re-run the scenarios themselves.
               - 'scripts/e2e/run-parallel.mjs'
+              - 'scripts/e2e/memory-estimates.mjs'
               - 'scripts/e2e/lib/**'
             # The `.hostEl()` → driver handout path (#627). A change to what a
             # widget hands out, or to a driver that receives it, can break apps
@@ -179,9 +153,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
-        with:
-          # Run the PR's own code (pull_request_target defaults to base).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Pin Node 22: the e2e scripts run under ambient `node`.
       # See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
@@ -228,9 +199,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2
-        with:
-          # Run the PR's own code (pull_request_target defaults to base).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Pin Node 22: the e2e scripts run under ambient `node`.
       # See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
@@ -270,9 +238,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4.2.2
-        with:
-          # Run the PR's own code (pull_request_target defaults to base).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -371,8 +336,7 @@ jobs:
       #   keyed-lan-cross-pc two browser contexts, live divert claim + echo splice (L10)
       #
       # run-parallel budgets memory as well as cores: each scenario's measured
-      # peak is in scripts/e2e/memory-estimates.mjs (beside the scripts, since
-      # pull_request_target runs main's copy of this file for every PR), and a
+      # peak is in scripts/e2e/memory-estimates.mjs, and a
       # job starts only while the running ones fit in the container's
       # memory.max (4500 MiB here). The summary prints each job's peak.
       - name: Machines/vnet e2e suite (parallel)
@@ -411,9 +375,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2
-        with:
-          # Run the PR's own code (pull_request_target defaults to base).
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Pin Node 22: the e2e script runs under ambient `node`.
       # See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4

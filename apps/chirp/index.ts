@@ -5,6 +5,7 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { start as netStart, stop as netStop } from "./service/net.ts";
@@ -81,8 +82,9 @@ export function create(context: AppFactoryContext) {
     {
       async onShow(view) {
         ensureTray(() => {
-          void app.show();
-          app.active()?.openNotifications();
+          void toggleAppVisibility(APP_ID).then(() => {
+            if (app.isVisible()) app.active()?.openNotifications();
+          });
         });
         subscribeBus(view);
         if (!hydrated) {

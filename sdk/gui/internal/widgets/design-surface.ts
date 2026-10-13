@@ -150,19 +150,26 @@ function handleCursor(
   return "nwse-resize";
 }
 
+let makeSurface: <I extends DesignItem>() => DesignSurface<I>;
+/** Internal (Artboard, tests): makes an empty surface. */
+export function makeDesignSurface<I extends DesignItem = DesignItem>(): DesignSurface<I> {
+  return makeSurface<I>();
+}
+
 /**
  * An artboard of real widgets, one per item, that the user selects, moves,
  * resizes, draws new items on and drops into containers — a designer's
  * surface. The app owns the items: every gesture is reported as an
  * `onChange` proposal, and the app commits it by giving new `designItems`. Each
  * item's widget is asked for when the item first appears (`onItemNeeded` →
- * `itemContent`) and kept while the item's id and `contentKey` stay.
+ * `itemContent`) and kept while the item's id and `contentKey` stay. An
+ * `Artboard` makes one (`designSurface`) and shows it as its surface.
  *
  * @example
  * ```wren
  * import "gui/toolkit" for Text
- * import "gui/tools" for DesignSurface
- * var surface = DesignSurface.new()
+ * import "gui/tools" for Artboard
+ * var surface = Artboard.new().designSurface()
  * surface.onItemNeeded {|item| surface.itemContent(item.id, Text.new(item.id)) }
  * surface.onChange {|change|
  *   if (change.type == "move") System.print("moved by %(change.dx)")
@@ -176,11 +183,12 @@ function handleCursor(
  * surface.surfaceSize(surface.getSurfaceSize())
  * System.print(surface.getSurfaceSize().width) //> 640
  * ```
- *
- * @wren-control icon=wrench-size-grid size=320x200 min=60x40 event=Change
- * @wren-category Layout
  */
 export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
+  static {
+    makeSurface = <I extends DesignItem>() => new DesignSurface<I>();
+  }
+
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
   #showGrid = false;
@@ -251,7 +259,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #highlight: { ids: readonly string[]; active: string | null } = { ids: [], active: null };
 
   /** An empty 640×400 surface: give it `designItems`. */
-  constructor() {
+  private constructor() {
     super();
     this.relative()
       .w(640)
@@ -383,12 +391,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     this.#minimum = Math.max(0, size);
     return this;
   }
-  /**
-   * The note shown while it has no items ("" shows none).
-   *
-   * @wren-design label=Empty_Text
-   * @wren-default "No items"
-   */
+  /** The note shown while it has no items ("" shows none). */
   empty(text: string): this {
     this.#emptyNote.set(text);
     return this;
@@ -728,12 +731,35 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   /**
    * A gesture proposes a change — a move, a resize, a new item, a drop into
    * a container. Nothing moves until the app gives new `designItems`.
-   *
-   * @wren-design
    */
   onChange(fn: (change: DesignChange) => void): this {
     this.#change.push(fn);
     return this;
+  }
+
+  /** Place a Toolbox tool released over this surface at its default size. */
+  createAt(token: string, clientX: number, clientY: number): boolean {
+    const bounds = this.measure();
+    const x = clientX - bounds.left;
+    const y = clientY - bounds.top;
+    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return false;
+    const parent = dropTarget(this.#view(), x, y)?.id ?? null;
+    const origin = this.#originOf(parent);
+    const frame = this.#frameOf(parent);
+    const grid = this.#snap ? this.#grid : 1;
+    const change: DesignChange = {
+      type: "create",
+      token,
+      x: Math.max(0, Math.min(frame.width, snap(x - origin.x, grid))),
+      y: Math.max(0, Math.min(frame.height, snap(y - origin.y, grid))),
+      width: 0,
+      height: 0,
+      dragged: false,
+      ...(parent === null ? {} : { parent }),
+      ...(parent === null ? {} : { index: this.#flowDrop(parent, x, y, new Set())?.index }),
+    };
+    for (const fn of this.#change) fn(change);
+    return true;
   }
 
   /** An item was double-clicked (null: the empty surface). */

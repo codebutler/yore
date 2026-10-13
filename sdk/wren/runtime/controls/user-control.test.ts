@@ -129,7 +129,7 @@ describe("a UserControl with slots (F15.6)", () => {
     const added = addUserControl(blankProject());
     const unit = added.project.userControls[0]!;
     let doc: FormDoc = unit.doc;
-    doc = addControl(doc, "GroupBox", {
+    doc = addControl(doc, "Frame", {
       rect: { x: 0, y: 0, width: 100, height: 60 },
       id: "c_box",
     }).doc;

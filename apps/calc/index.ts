@@ -5,6 +5,7 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 
@@ -20,7 +21,7 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const engine = new Engine();
-      mountCalc(window, engine);
+      mountCalc(window, engine, isMobile());
       return engine;
     },
   );

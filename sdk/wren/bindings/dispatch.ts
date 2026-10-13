@@ -10,7 +10,7 @@
 // VM, disposed with it.
 
 import { validateArgs } from "../../system/scripting/dictionary.ts";
-import { makeProgram, type Program } from "../../system/program/internal/program.ts";
+import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
 import {
   ctorList,
@@ -181,16 +181,20 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
   const program = ctx.program ?? makeProgram({ title: "", path: "", end: () => lifetime.abort() });
-  const caller = (): Caller => ({
-    window: null,
-    signal: lifetime.signal,
-    program,
-    // Read only by a member that opens a floating surface.
-    get environment() {
-      return desktopEnvironment();
-    },
-    ...ctx.caller?.(),
-  });
+  const caller = (): Caller => {
+    const supplied = ctx.caller?.();
+    return {
+      window: null,
+      signal: lifetime.signal,
+      program,
+      app: { app: programSpec(supplied?.program ?? program).app ?? null },
+      // Read only by a member that opens a floating surface.
+      get environment() {
+        return desktopEnvironment();
+      },
+      ...supplied,
+    };
+  };
   let nextId = 0;
   const ids = new Map<object, string>();
   const live = new Map<
@@ -701,6 +705,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // The block stays in the VM; the host keeps its Callbacks_ id.
       register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
         const entry = self(raw, wire);
+        // Event blocks have the same lifetime owner as ordinary callbacks.
+        ctx.callbacks?.adopt?.(a.fn as number);
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);

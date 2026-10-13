@@ -190,6 +190,38 @@ export const SegmentedDesign: DesignerControl = {
       default: "",
     },
     {
+      key: "variant",
+      label: "Variant",
+      description:
+        'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
+      kind: "enum",
+      options: [
+        {
+          value: "tabs",
+          label: "Tabs",
+        },
+        {
+          value: "pill",
+          label: "Pill",
+        },
+        {
+          value: "strip",
+          label: "Strip",
+        },
+        {
+          value: "subtle",
+          label: "Subtle",
+        },
+        {
+          value: "icons",
+          label: "Icons",
+        },
+      ],
+      setter: "variant",
+      reader: "getVariant",
+      default: "tabs",
+    },
+    {
       key: "visible",
       label: "Visible",
       description: "Shows the widget (or, given false, hides it: a hidden widget takes no space).",

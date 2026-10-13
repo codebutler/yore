@@ -8,7 +8,6 @@
 import {
   Box,
   Link,
-  Dot,
   Badge,
   Notice,
   Select,
@@ -55,7 +54,7 @@ function ratingColor(rating: CompatRating) {
 
 function ratingCell(rating: CompatRating): Box {
   const cell = new Box().flexRow().gap(6);
-  cell.child(new Dot(8).background(ratingColor(rating)));
+  cell.child(new Badge().dot(8).background(ratingColor(rating)));
   return cell.child(new Text(rating).style("inline"));
 }
 

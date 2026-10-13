@@ -194,7 +194,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             .relative()
             .size(12)
             .align("center")
-            .lineHeight(15)
+            .lineHeight("15px")
             .tabularNums()
             .text(pct + " %"),
         );

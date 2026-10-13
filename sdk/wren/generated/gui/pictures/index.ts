@@ -3,63 +3,42 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Canvas } from "./Canvas.ts";
-import { Glyph } from "./Glyph.ts";
 import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
-import { Img } from "./Img.ts";
-import { PictureBox } from "./PictureBox.ts";
-import { Line } from "./Line.ts";
 import { Shape } from "./Shape.ts";
-import { LcdDevice } from "./LcdDevice.ts";
 import { AssistantCharacter } from "./AssistantCharacter.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
-import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
-import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 export {
   Canvas,
-  Glyph,
   Icon,
   Image,
-  Img,
-  PictureBox,
-  Line,
   Shape,
-  LcdDevice,
   AssistantCharacter,
   CanvasPaintEvent,
   CanvasUpdateEvent,
   CanvasPointerLockChangeEvent,
   ImageLoadEvent,
   ImageErrorEvent,
-  PictureBoxPaintEvent,
-  LcdDeviceActionEvent,
 };
 
-/** `import "gui/pictures" for Canvas, Glyph, Icon, Image, Img, PictureBox, Line, Shape, LcdDevice, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, LcdDeviceActionEvent` */
+/** `import "gui/pictures" for Canvas, Icon, Image, Shape, AssistantCharacter, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent` */
 export const MODULE = {
   path: "gui/pictures",
   file: "sdk/gui/pictures.ts",
   descriptors: [
     Canvas,
-    Glyph,
     Icon,
     Image,
-    Img,
-    PictureBox,
-    Line,
     Shape,
-    LcdDevice,
     AssistantCharacter,
     CanvasPaintEvent,
     CanvasUpdateEvent,
     CanvasPointerLockChangeEvent,
     ImageLoadEvent,
     ImageErrorEvent,
-    PictureBoxPaintEvent,
-    LcdDeviceActionEvent,
   ] as readonly AnyDesc[],
 } as const;

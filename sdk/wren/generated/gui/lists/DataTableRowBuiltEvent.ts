@@ -12,7 +12,7 @@ export const DataTableRowBuiltEvent = defineValue("DataTableRowBuiltEvent", {
   typeParams: [{ name: "T", bound: "DataTable" }],
   fields: { id: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("DataTable")))) },
   fieldDocs: {
-    id: "A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.",
+    id: "A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

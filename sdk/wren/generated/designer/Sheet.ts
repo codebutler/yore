@@ -40,7 +40,7 @@ export const SheetDesign: DesignerControl = {
       theme: true,
       setter: "background",
       reader: "getBackground",
-      default: null,
+      default: "window",
     },
     {
       key: "draggable",
@@ -104,7 +104,7 @@ export const SheetDesign: DesignerControl = {
       kind: "font",
       setter: "font",
       reader: "getFont",
-      default: "default 14px",
+      default: "default 12px",
     },
     {
       key: "foreground",

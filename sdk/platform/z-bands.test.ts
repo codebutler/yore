@@ -16,12 +16,13 @@ test("the bands stack in the documented order", () => {
     "modal",
     "taskbar",
     "vignette",
-    "game",
     "curtain",
     "dialog",
     "saver",
     "lock",
     "menu",
+    "tooltip",
+    "crash",
   ] as const;
   expect(Object.keys(Z_LAYERS).sort()).toEqual([...order].sort());
   for (let i = 1; i < order.length; i++) {

@@ -39,7 +39,6 @@ import {
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { isGameActive } from "../../sdk/system/apps.ts";
 import {
   glyphForEntry,
   glyphForPath,
@@ -73,6 +72,10 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import {
+  insetDesktopIconArea,
+  onDesktopIconAreaChange,
+} from "../../sdk/system/desktop-icon-area.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -166,10 +169,15 @@ function createDesktop() {
   let disposed = false;
   const stops: Array<() => void> = [];
   let desktop: ReturnType<typeof desktopIconSurface> | null = null;
+  const iconArea = () => insetDesktopIconArea(workingArea());
+  const savedPosition = (position: IconPos, area = iconArea()): IconPos => ({
+    x: position.x,
+    y: position.y + area.top - workingArea().top,
+  });
   function ensureDesktop() {
     if (disposed) throw new Error("Desktop icons are disposed");
     return (desktop ??= desktopIconSurface(desktopEnvironment(), {
-      workingArea: () => workingArea(),
+      workingArea: iconArea,
       clampPosition: (position, area) => clampToMain(position, area),
       snapPosition: (position, area) => snapToCell(position, area),
       slotSize: { width: COL_W, height: ROW_H },
@@ -179,34 +187,34 @@ function createDesktop() {
           const name = source.slice(source.lastIndexOf("/") + 1);
           const moved = await dropOnFolder(source, "/Home/Desktop");
           if (moved) {
-            const area = workingArea();
-            await vfsPatch(
-              `/Home/Desktop/${name}`,
-              snapToCell(
-                {
-                  x: area.right - point.x - ICON_W / 2,
-                  y: point.y - ICON_H / 2 + index * ROW_H - area.top,
-                },
-                area,
-              ),
-            ).catch((error) => console.warn("[desktop] drop position patch failed:", error));
-          }
-        }
-      },
-      onExternalDrop: async (files, point) => {
-        const paths = await importExternalDropFilesInto(files, "/Home/Desktop");
-        const area = workingArea();
-        for (let index = 0; index < paths.length; index += 1) {
-          await vfsPatch(
-            paths[index],
-            snapToCell(
+            const area = iconArea();
+            const position = snapToCell(
               {
                 x: area.right - point.x - ICON_W / 2,
                 y: point.y - ICON_H / 2 + index * ROW_H - area.top,
               },
               area,
-            ),
-          ).catch((error) => console.warn("[desktop] external drop position patch failed:", error));
+            );
+            await vfsPatch(`/Home/Desktop/${name}`, savedPosition(position, area)).catch((error) =>
+              console.warn("[desktop] drop position patch failed:", error),
+            );
+          }
+        }
+      },
+      onExternalDrop: async (files, point) => {
+        const paths = await importExternalDropFilesInto(files, "/Home/Desktop");
+        const area = iconArea();
+        for (let index = 0; index < paths.length; index += 1) {
+          const position = snapToCell(
+            {
+              x: area.right - point.x - ICON_W / 2,
+              y: point.y - ICON_H / 2 + index * ROW_H - area.top,
+            },
+            area,
+          );
+          await vfsPatch(paths[index], savedPosition(position, area)).catch((error) =>
+            console.warn("[desktop] external drop position patch failed:", error),
+          );
         }
       },
       onResize: () => {
@@ -482,10 +490,16 @@ function createDesktop() {
     // new column. So a shrunken viewport (or two icons saved to the same
     // spot) re-flows the main section instead of piling icons up or
     // letting them collide with the Trash.
-    const area = workingArea();
+    const area = iconArea();
+    const offset = area.top - workingArea().top;
     surface.setInset(area);
     trash.position = trashPosition(area);
-    const positions = resolvePositions(mainSpecs, area);
+    const positions = resolvePositions(
+      mainSpecs.map((spec) => ({
+        savedPos: spec.savedPos && { x: spec.savedPos.x, y: spec.savedPos.y - offset },
+      })),
+      area,
+    );
     mainSpecs.forEach((s, i) => {
       s.position = positions[i];
     });
@@ -508,7 +522,9 @@ function createDesktop() {
           folderDropPath: spec.folderDropPath,
           onOpen: spec.open,
           onContextMenu: ({ x, y }) => spec.contextMenu(x, y),
-          onReposition: spec.persistPosition,
+          onReposition: spec.persistPosition
+            ? (position) => spec.persistPosition!(savedPosition(position))
+            : undefined,
           onDrop: spec.folderDropPath
             ? async (paths) => {
                 for (const path of paths) await dropOnFolder(path, spec.folderDropPath!);
@@ -569,31 +585,30 @@ function createDesktop() {
     // viewport resize is already handled by the resize listener below.)
     stops.push(
       busOn(TOPIC_EDGE, () => {
-        surface.setInset(workingArea());
+        surface.setInset(iconArea());
         void rerender();
       }),
     );
+    stops.push(onDesktopIconAreaChange(() => void rerender()));
     // Clicks anywhere outside a desktop icon deselect the desktop's
     // selection. Document-level so clicking into a window also clears
     // (yore-desktop only sees its own empty area now).
     surface.install();
 
     // Arrow keys move the selection between desktop icons — but only
-    // when no window is active (otherwise the active app owns arrows),
-    // no game toy is running (Snake/Chomp/etc. own arrows full-screen),
+    // when no window is active (otherwise the active app owns arrows)
     // and no text input is focused. Global-tier so semantic window
     // input and transient menus preempt.
     stops.push(
       pushHandler(
         "desktop-icons",
         (e) => {
-          if (isGameActive()) return false;
           if (isTextInput(e)) return false;
           // Presentation flag, not the focus-history handle: a desktop click
           // strips `.active` while history may still name the last window.
           if (listSemanticWindows().some((w) => windowSystem(w).frameState().active)) return false;
           // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
-          // desktop's handler, behind the same no-active-window / no-game /
+          // desktop's handler, behind the same no-active-window /
           // no-text-input guards as the rest of the desktop keys — so a `?`
           // typed into a terminal, game, or dialog never opens it.
           if (e.key === "?" && !e.meta && !e.ctrl && !e.alt) {

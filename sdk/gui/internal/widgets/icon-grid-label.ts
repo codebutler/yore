@@ -30,16 +30,9 @@ export function beginIconGridLabelRenameAt(
 }
 
 /**
- * The name under an icon grid tile, editable in place.
- *
- * @example
- * ```wren
- * import "gui/lists" for IconGridLabel
- * var label = IconGridLabel.new("Notes.txt")
- * ```
- *
- * @wren-control icon=text-cursor size=76x18 min=20x12 rows=text
- * @wren-category Lists
+ * The name under an icon tile, editable in place: an icon grid's tiles, the
+ * desktop's icons and the file manager's list and column rows. Internal —
+ * programs get it inside `IconGrid.iconTile` and `IconGrid.fileTile`.
  */
 export class IconGridLabel extends Widget {
   #renamePending = false;
@@ -88,7 +81,7 @@ export class IconGridLabel extends Widget {
       const rect = this.measure();
       const maxWidth = this.state.layout.maxWidth;
       const width = editWidth ?? (maxWidth?.unit === "px" ? maxWidth.value : rect.width);
-      input.w(width).maxW(width).h(rect.height).lineHeight(rect.height);
+      input.w(width).maxW(width).h(rect.height).lineHeight(`${rect.height}px`);
     } catch {
       // Detached / recording renderers may not provide measurements.
     }

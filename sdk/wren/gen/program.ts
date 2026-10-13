@@ -404,6 +404,7 @@ export function readProgram(
       if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
       if (sym?.name === "Program" && file === "sdk/system/program/internal/program.ts")
         return "program";
+      if (sym?.name === "ProgramContext" && file === "sdk/std/program-context.ts") return "app";
       if (sym?.name === "UiEnvironment" && file === "sdk/platform/ui-environment.ts")
         return "environment";
       if (sym?.name === "DrawingThread" && file === "sdk/platform/drawing/thread.ts")

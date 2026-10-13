@@ -9,12 +9,14 @@ const STRIP_RECIPE = {
   strip: "tabs",
   subtle: "tabs-subtle",
   connected: "tabs-connected",
+  "connected-bottom": "tabs-connected-bottom",
 } as const satisfies Record<TabsVariant, string>;
 
 const TAB_RECIPE = {
   strip: "tab",
   subtle: "tab-subtle",
   connected: "tab-connected",
+  "connected-bottom": "tab-connected-bottom",
 } as const satisfies Record<TabsVariant, string>;
 
 export function tabStripRecipe(variant: TabsVariant): (typeof STRIP_RECIPE)[TabsVariant] {
@@ -34,7 +36,7 @@ export class Tab<T extends string> extends Box {
     // A connected tab shrinks when the strip runs out of room, so its label
     // needs a box of its own to ellipsize in (text-overflow does not apply to
     // the tab's own flex container).
-    if (variant === "connected")
+    if (variant === "connected" || variant === "connected-bottom")
       this.child(new Text(option.label).style("inline").ellipsis().minW(0));
     else this.text(option.label);
     this.semantics({ role: "tab", focusable: true })

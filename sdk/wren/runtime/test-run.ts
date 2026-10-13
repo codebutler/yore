@@ -87,11 +87,12 @@ import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-
 import {
   STARTUP_MAIN,
   projectSource,
+  projectResource,
   selfPlacingUserControl,
   type ProjectDoc,
 } from "./project-model.ts";
 import { controlById, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
-import { Box, Canvas, PictureBox, type Widget } from "../../gui/toolkit.ts";
+import { Box, Canvas, type Widget } from "../../gui/toolkit.ts";
 import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
 import { registerSurface, type PictureCommand } from "../../platform/drawing/surfaces.ts";
 import { RecordingSurface, type PainterCommand } from "../../platform/drawing/recording-surface.ts";
@@ -133,6 +134,8 @@ function localFields(ms: number) {
 }
 
 export interface TestRunOptions {
+  /** Input and arguments for a terminal project under the in-memory runner. */
+  readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
   /** What the Dialog calls that ask return, in order: confirm (true once
    *  they run out), prompt / show / openFile / saveFile / pickColor /
    *  pickFont (null once they run out; show's default is its first button).
@@ -226,9 +229,9 @@ export interface TestRun {
   /** A tray Share's session as the VM last posted it (`wrench.share`):
    *  invite, role, state, hostName, members. */
   share(formId: string, trayId: string): unknown;
-  /** A PictureBox's picture as it last committed it (the PictureCommand[]
-   *  its canvas shows), by control name: its drawing is committed a moment
-   *  after the last draw call, so this waits for it. */
+  /** A control's retained picture as it last committed it (the
+   *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
+   *  committed a moment after it changes, so this waits for it. */
   picture(name: string): Promise<readonly PictureCommand[]>;
   /** One frame of a Canvas, by control name: its form's Paint handler runs
    *  with a Painter that records instead of drawing, and what it drew comes
@@ -335,6 +338,7 @@ interface TestControl {
 
 /** Compile the project, boot every form, run the startup object. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
+  const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
   if (circular)
@@ -827,10 +831,19 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
-    ...(opts.resources
+    ...(docSpec
+      ? {
+          openFile: (path: string) => {
+            calls.push(["program", "openFile", [path]]);
+          },
+        }
+      : {}),
+    ...(opts.resources || p.resources?.length
       ? {
           async resource(name: string) {
-            const bytes = opts.resources!.get(name);
+            const embedded = projectResource(p, name);
+            if (embedded) return embedded;
+            const bytes = opts.resources?.get(name);
             if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
             return bytes;
           },
@@ -860,6 +873,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
+      "wrench.terminalArgs": json(() => opts.terminal?.args ?? []),
+      "wrench.terminalReadLine": json(() => terminalLines.shift() ?? null),
+      "wrench.terminalWrite": json(() => null),
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
@@ -1392,12 +1408,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           tree,
         );
         return true;
-      case "Paint":
-        if (w instanceof PictureBox) {
-          w.refresh();
-          return true;
-        }
-        return false;
       default:
         return false;
     }
@@ -1571,7 +1581,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     printedForms: () => formPrints.slice(),
     async picture(name) {
       const widget = all.get(idOf(name))!.instance.widget;
-      if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);
       const find = (node: WidgetNode): readonly PictureCommand[] | null => {
         if (node instanceof Canvas) {
           const picture = canvasPainting(node).shownPicture();

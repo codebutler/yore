@@ -447,8 +447,9 @@ export class SceneLayout {
           },
         };
         const text = node.state.content.text ?? node.state.content.windowTitleLabel ?? null;
-        if (node.kind === "icon") resolved.layout = { ...ICON_LAYOUT_DEFAULTS, ...resolved.layout };
-        if (node.kind === "glyph" && node.state.content.glyph) {
+        if (node.kind === "icon" && !node.state.content.glyph)
+          resolved.layout = { ...ICON_LAYOUT_DEFAULTS, ...resolved.layout };
+        if (node.kind === "icon" && node.state.content.glyph) {
           const size = node.state.content.glyph.metrics.box;
           resolved.layout = {
             width: { unit: "px", value: size },

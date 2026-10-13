@@ -21,6 +21,7 @@ function environment() {
     },
     sliderExecutor: { pointer: "shared", key: "shared" },
     legacyKeyDefault: "renderer",
+    scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
   });
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();

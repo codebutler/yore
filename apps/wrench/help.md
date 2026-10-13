@@ -8,7 +8,8 @@ modules of code, and save the whole project as one `.wrench` file.
 - The **Toolbox** (left) is a grid of icons: the pointer and every control
   you can place (hover one for its name). Pick a control, then **click** on
   the form to drop it at its default size, or **drag** to draw it the size
-  you want. **Double-click** a control's icon to keep it picked, so you can
+  you want. You can also drag a control icon straight onto the form.
+  **Double-click** a control's icon to keep it picked, so you can
   place several in a row; `Escape` returns to the pointer.
 - Click a control to select it; **shift-click** to add to the selection, or
   drag a marquee across the form to select several at once.
@@ -36,7 +37,7 @@ modules of code, and save the whole project as one `.wrench` file.
 
 ### Containers
 
-A **GroupBox** or **PictureBox** holds the controls drawn inside it, as a
+A **Frame** or **Box** holds the controls drawn inside it, as a
 Frame did in VB6. Containers can hold other containers.
 
 - **Draw into** a container: pick a control and draw (or click) inside it.
@@ -84,12 +85,12 @@ a number with the mode beside it:
 - **Fixed** — the number you give it.
 - **Hug** — the size of its content: a Label or Button as big as its
   caption (VB's AutoSize), a Row or Box as big as the controls in it,
-  a GroupBox or PictureBox as big as what is placed in it (plus the margin
+  a Frame or Box as big as what is placed in it (plus the margin
   its first control keeps). The number shows the laid-out size, dimmed.
 - **Fill** — its container's space. In a Row, a control that fills its
   width shares the Row's free width with the other Fill controls, and one
   that fills its height stretches across the Row; a Column is the same on
-  the other axis. Placed on the form (or in a GroupBox or PictureBox), Fill
+  the other axis. Placed on the form (or in a Frame or Box), Fill
   stretches it with its container, keeping the margins it was drawn with.
 
 On the canvas:
@@ -110,7 +111,7 @@ fill, so it Hugs too.
 
 ### Anchors
 
-A control placed on the form, a GroupBox or a PictureBox has an **Anchor**:
+A control placed on the form, a Frame or a Box has an **Anchor**:
 the edge of its container it follows on each axis when that container
 changes size. The default is Top, Left — it stays put.
 
@@ -121,7 +122,7 @@ changes size. The default is Top, Left — it stays put.
   stretch, not two.
 - Drag the form's resize handle in the designer to see the anchored
   controls move with it; letting go keeps the result (one undo step).
-  Resizing a GroupBox or PictureBox does the same for what is inside.
+  Resizing a Frame or Box does the same for what is inside.
 - At run time, resizing a sizable form's window moves them live, and the
   form's **Resize** handler runs (also when the form first shows, and when
   code sets `this.width` / `this.height`).
@@ -158,7 +159,7 @@ draws them in.
   `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
   Code). Its event handlers keep their names: a handler is a method like any
   other, wired to the control in **Events**.
-- Controls inside a GroupBox or PictureBox are listed under it (open or
+- Controls inside a Frame or Box are listed under it (open or
   close it with its arrow).
 - **Drag a row** up or down to restack that control among its container's
   controls; a line shows where it will land. Dropping it among another
@@ -194,16 +195,30 @@ selected control — or on the form itself when nothing is selected.
 - Select several controls to edit them together. Properties they disagree on
   show blank; whatever you enter applies to all of them.
 - **Background** and **Foreground** start as **Theme**, which follows the
-  desktop's light and dark palettes. Pick a colour to fix it; press **Theme**
-  to go back.
+  desktop's light and dark palettes. Open the colour picker to choose a theme
+  swatch such as **Accent**, then set its **Opacity** slider (80% gives
+  `accent@0.8`). Press **Done** to apply both choices together. You can also
+  pick a fixed colour; press **Theme** on the property row to return to the
+  control's default.
+- Right-click an editable property and choose **Add Mobile Override** to put a
+  **Mobile** value directly below its desktop value. The new value starts as a
+  copy of the desktop value; edit either row independently. Right-click either
+  row and choose **Remove Mobile Override** to inherit the desktop value again.
+  The project stores only the mobile values you add, and a running form uses
+  them when the desktop is in mobile mode. Names, events and bound values are
+  shared between layouts.
+- In the designer toolbar, choose **Layout: Desktop → Mobile** to see the
+  mobile form size and overrides. Select a control and edit its **Mobile**
+  rows in Properties. The mobile canvas is a preview; dragging and resizing
+  there do not change the desktop layout.
 - **Font** sets the face, size, bold, italic and underline together: press
-  the button at the end of the row. **Options** (ListBox, ComboBox) opens a
-  box where you type one option per line. **Picture** (Image, PictureBox)
+  the button at the end of the row. **Options** (ListView, Select) opens a
+  box where you type one option per line. **Picture** (Image)
   takes a file path — type one, or press the button beside it to browse.
   These pop-ups show your change as you make it; **OK** keeps it and
   **Cancel** or `Escape` puts it back.
 - Checking a Radio clears the others in its container (the form, or the
-  GroupBox/PictureBox it sits in).
+  Frame or Box it sits in).
 - A Button's **Default** is pressed by Enter anywhere on the form, and its
   **Cancel** by Escape; one Button on a form has each.
 - An `&` in a Button's, Checkbox's, Radio's or Text's text marks its
@@ -278,27 +293,27 @@ Options apply to every Wrench window.
 
 ## Controls
 
-Every control is a toolkit widget — the same `Button`, `Label` or `ListBox`
+Every control is a toolkit widget — the same `Button`, `Text` or `ListView`
 a program builds in code (`import "gui/toolkit" for Button`) and every
 desktop app is made of. What the Properties window sets is what code
 reads and writes.
 
-- **Label** — static text, plain or Markdown (`label1`, `label2`, …).
+- **Text** — static text, plain or Markdown (`text1`, `text2`, …).
 - **Input** — a one-line text field; Placeholder, Password, Read Only,
   MaxLength and Alignment (`input1`, …).
 - **TextArea** — text over several lines, scrolling (`textArea1`, …).
-- **PictureBox** — a picture, a drawing surface and a container
-  (`pictureBox1`, …). See *Drawing* below.
 - **Canvas** — a surface code paints a frame at a time, and animates
   (`canvas1`, …). See *Drawing* below.
-- **GroupBox** — a titled frame that holds related controls (VB's Frame;
-  `groupBox1`, …).
+- **Frame** — a titled frame that holds related controls (`frame1`, …);
+  **Look** makes it a group box (the title in the border), a tinted panel,
+  a settings section or a plain group.
 - **Button** — a push button (`button1`, `button2`, …).
 - **Checkbox** — an on/off option (`checkbox1`, …).
 - **Radio** — one of a set of choices (VB's OptionButton; `radio1`, …).
   The Radios in one container are one set.
-- **ComboBox** — a drop-down list (`comboBox1`, …).
-- **ListBox** — a list of options to pick one of (`listBox1`, …).
+- **Select** — a drop-down list (`select1`, …): its **Options**, one per
+  line, or entries with values set from code.
+- **ListView** — a list of options to pick one of (`listView1`, …).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
   `slider1`, …). **Orientation** stands it up: Min is then at the bottom
   and Max at the top, like a volume fader, and the Up and Right arrow keys
@@ -315,20 +330,25 @@ reads and writes.
   classic pair: wire the FolderList's **Change** to
   `folderPicked(e as FolderListChangeEvent) { fileList1.folder = e.folder }`.
 - **Shape** — a rectangle, square, oval, circle, rounded rectangle or
-  rounded square (**Figure**), with Fill Color, Stroke Color and Stroke
+  rounded square, or a line across its rectangle (horizontal, vertical, or
+  either diagonal) (**Figure**), with Fill Color, Stroke Color and Stroke
   Width (`shape1`, …).
-- **Line** — a line across its rectangle: horizontal, vertical, or either
-  diagonal (**Direction**), with Stroke Color and Stroke Width (`line1`, …).
 - **Row** and **Column** — boxes that lay their controls out in a line (see
   *Rows and columns*; `row1`, `column1`, …).
 
-Shape and Line only draw: they have no events and never take the focus.
+A Shape only draws: it has no events and never takes the focus.
 
 Controls are named automatically, starting with a lowercase letter: a
 control is a member of its form, so the form's code reaches it as
 `button1`. Its handlers are whatever methods its **Events** name.
 
 ## Toolbar
+
+On a form, a **Toolbar** places its child controls in a horizontal row. To
+make an icon button, place a **Button** in it, set **Look** to **Tool**, and
+enter a glyph name such as `play`, `plus`, or `delete` in the Button's **Icon**
+property. Set **Text** to empty for an icon-only button and give it a
+**Tooltip**. The icon is stored with the form, so no Load handler is needed.
 
 Wrench has no menu bar: the title menu (click the window's title) holds every
 command — New…, Undo/Redo/History, Start/End/Restart, Add Form/Module, Make
@@ -339,23 +359,21 @@ its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
   **Start** (F5; **Continue** in break mode), **End** (Restart,
-  Shift+F5, is in the titlebar menu) and **Run: Form1▾**, which picks the
-  startup object — any form, or `Main.run()` once a module declares it
-  (one undo step; in a YoreLink session everyone sees it). Beside them a
+  Shift+F5, is in the titlebar menu) and **Project Preferences**. Beside them a
   small line says what the program is doing: nothing in design,
   **Running**, or **Paused at Form1:12** — click that to go to the line.
   While a program runs, the debugger's **Break**, **Step Into** (F8),
   **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
   **Apply Code Changes** while code edits have not reached the running
-  program yet. Then **Add Form**, **Add Module** and **Make App** (all
-  three are in the title menu too).
+  program yet. **Make App** follows; the Project panel's **Add** menu holds
+  Form, Module, UserControl, Record and Resource.
 - **The search field** at the right end of the main toolbar goes anywhere:
   click it or start typing to search the project's symbols (the same list
   as `Ctrl+T`). Type **`>`** first to search every command instead — the
   title menu's, its submenus' and a few that are only keys, each with its
   key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
   straight on the commands.
-- **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
+- **A Design tab** has its own toolbar: **Tab Order**, **Show Bindings**, **View Code** (F7),
   **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
   Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
   the right-click menu (with Order, the Format menus, Tab Order and View
@@ -407,7 +425,7 @@ called anything.
   (`"left"`, `"right"`, `"middle"`), `e.buttons` (the ones held down),
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
-  has `e.value`, a ListBox's **Change** `e.selectedIndex`, a Checkbox's
+  has `e.value`, a ListView's **Change** `e.id`, a Checkbox's
   `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
@@ -433,7 +451,7 @@ called anything.
 
   In a MouseDown it stops the Click that press would make.
 - Controls also have `Focus`/`Blur`, `MouseMove`/`MouseUp`/`KeyUp` and
-  `DoubleClick`; a ListBox and a FileList have `ItemDoubleClick`, for a
+  `DoubleClick`; a ListView and a FileList have `ItemDoubleClick`, for a
   double-click on an option.
 - **Events come from the user.** Setting a property from code raises
   nothing: `input1.value = "x"` does not run the Input's handler, and
@@ -583,7 +601,7 @@ called anything.
   `checkbox1.checked`, `slider1.value`. Every row in the Properties window
   is a property code reads and writes, under the same name: **`text`** is
   what a Button, Label, Checkbox or Radio shows, **`value`** what an Input
-  or TextArea holds, **`title`** a GroupBox's caption (and `this.title` the
+  or TextArea holds, **`title`** a Frame's caption (and `this.title` the
   form's title). **`font`** is a [Font](help://ref:std/font:Font) value:
   `title.font = title.font.withSize(24).withBold(true)`; **`background`**
   and **`foreground`** are Colors. **`tag`** holds any value you like (a
@@ -593,7 +611,7 @@ called anything.
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
   height), `button1.bringToFront()` and `sendToBack()`.
-- **Options.** A ListBox's or ComboBox's `options` is its List of texts
+- **Options.** A ListView's or Select's `options` is its List of texts
   (assign a whole list: `listBox1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,
   `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,
@@ -735,7 +753,7 @@ class Form1 is Form {
 ```
 
 - `this.add(b)` puts it on the form at its left/top; `this.add(b, box)`
-  puts it in a GroupBox, PictureBox, Row or Box. `this.remove(b)` takes
+  puts it in a Frame or a Box. `this.remove(b)` takes
   it off again (it keeps its properties and blocks, and can be added back).
 - `b.onClick {|e| … }` handles an event with a block that gets the event's
   value; every event has one (`onKeyDown`, `onMouseMove` …), the form too
@@ -764,14 +782,15 @@ values in bold.
 
 - The **Project** panel (the Project Explorer) lists them. Double-click a
   form (or press Enter) to open its designer, a module to open its code; the
-  panel's buttons are **View Code**, **View Object**, **Add Form**, **Add
-  Module** and **Remove**, and its right-click menu adds **Rename** (F2),
-  **Set as Startup** and **Project Properties…**. Add Form, Add Module and
-  Project Properties are in the title menu too.
+  panel's buttons are **View Code**, **View Object**, **Add** and **Remove**,
+  and its right-click menu adds **Rename** (F2),
+  **Set as Startup** and **Project Preferences**. Add Form, Add Module and
+  Project Preferences are in the title menu too.
 - Each form has a **Design** tab and a **Code** tab, and each module a Code
   tab. Close any tab; the Project panel opens it again. F7 shows the code of
   what is in front, Shift+F7 the active form's designer. The Toolbox,
-  Properties and Outline work on the form you last had in front.
+  Outline follows the active form; Properties shows controls while a Form
+  Designer tab is active.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
   piece of Wren, so every form and module name is used once in the whole
@@ -780,10 +799,11 @@ values in bold.
 - **Removing** a form or module asks first, and can't be undone. Removing
   the last form leaves a project of modules only, which starts at
   `Main.run()` (see **Projects without forms**).
-- **Project Properties…** sets the project's **Name** (what `Program.title()`
+- **Project Preferences** opens a tab and saves valid edits as you make them.
+  It sets the project's **Name** (what `Program.title()`
   says; blank means the file's name), a **Description**, and the **Startup
-  Object**: the form that opens first (the play mark in the Project panel,
-  and the toolbar's **Run▾**), or `Main.run()` — a module that declares
+  Object**: the form that opens first (the play mark in the Project panel),
+  or `Main.run()` — a module that declares
   `class Main` with a `static run()` runs that instead, and shows forms
   itself.
 - A form's **StartUpPosition** (in Properties) says where its window opens:
@@ -823,6 +843,20 @@ class Main {
   **Add Form**; the project opens on `Main`'s code.
 - **Make App** works the same: the made app runs `Main.run()` and quits when
   its last window closes.
+
+### Terminal apps
+
+**New Project ▸ Terminal App** starts with `Main.run()` and no forms. **Start**
+opens a Terminal window for the run. Terminal projects run inside Wrench;
+**Make App** currently installs windowed projects only. The
+**Hello (Terminal)** sample is available as a Wrench project in the shipped
+sample files.
+
+`System.print(value)` writes a line. `Terminal.write(text)` writes without a
+newline, `Terminal.readLine()` waits for a line and returns `null` at end of
+input, and `Terminal.args` contains the command's arguments. A run ends when
+`Main.run()` returns or `Program.end()` is called. The direct Terminal tab
+keeps the output visible after the run ends; closing it ends a running program.
 
 ### Forms and modules in code
 
@@ -926,7 +960,7 @@ class Note is Form {
   the loaded copy with that key, or `null`. With StartUpPosition set to
   Remember, each key keeps its own place on the screen; otherwise a copy
   steps down and right of the last window of its form.
-- A made app whose **Launched again** (Project Properties ▸ App) is **Open
+- A made app whose **Launched again** (Project Preferences ▸ Manifest) is **Open
   a new window** opens a new copy of its startup form each time it is
   launched while it runs, made as `Forms.<Name>` is (its `construct new()`
   runs, if it has one).
@@ -953,7 +987,8 @@ the UserControl's class, with its own controls and fields.
   - **Code properties:** a getter and a setter whose parameter is
     annotated (`value=(n as Num)`) get a Properties row on a placed one.
     The form's value is set through the setter when the program starts,
-    before any Load. No code runs in the designer.
+    before any Load. A designer preview receives their stored values as
+    data; it does not call the setters.
   - **Raises** (a row of the surface): `Changed(value: num)`, one per line.
     `raise("Changed", {"value": 3})` in its code raises one. A placed one
     has an Events row for it, and its handler's `e` is a
@@ -963,7 +998,7 @@ the UserControl's class, with its own controls and fields.
   - **The placing control's own:** `visible`, `enabled`, `width`, `height`
     and `tag`, read and set from the form's code as on any control.
   - **Slots** (a row of the surface): `body = box`, one per line. Each
-    line names one of its containers (a GroupBox, a Box) as a
+    line names one of its containers (a Frame, a Box) as a
     slot. A placed one is then a container: draw or drop a control on it
     and the control sits in that slot (the first slot, or the one under
     the pointer), drawn inside the container, its x and y in the
@@ -977,6 +1012,17 @@ the UserControl's class, with its own controls and fields.
   (`private-member`), and completion offers them only inside. Wren itself
   does not check this when the program runs, so expose what a form needs
   instead.
+- **Paint a design preview:** add a Canvas named by `#previewCanvas` above
+  the UserControl class, and a static `designPaint(painter, data)` method.
+  Other `#preview…` attributes supply literal data to that method; for
+  example `#previewHour = 10` supplies `data["hour"]`. Stored values on a
+  placed control override those defaults. The method uses the usual
+  `Painter`, `Paint`, and `Color` drawing API. Each placed control paints
+  once inside its own area, in its own worker. The designer does not send
+  input, run Load, start timers, or allow system service calls. A failed
+  preview shows an error in that control and opens **Output** with the full
+  message. `DesignContext.isDesignMode` is true in preview code and false
+  in a running Wren app; use it to keep runtime animation out of designs.
 - **Make UserControl…** turns the selected controls (one container's) into
   a new UserControl placed where they were, in one undo step. The handlers
   wired to their events move with them when they use nothing the form
@@ -1163,7 +1209,7 @@ right-click.
 
 ## Run
 
-- **Start** (F5) runs the startup object: the startup form opens in its own
+- **Start** (F5) runs the selected Run Target: its startup form opens in its own
   window, exactly the size you drew it, where its StartUpPosition says; or
   `Main.run()` runs. A syntax error in any form or module stops Start and puts
   the caret on the line.
@@ -1265,7 +1311,7 @@ right-click.
   watch line knows the stopped procedure's variables and their classes:
   `contact.` offers a Contact's members.
 - **Check types while running.** Annotations never change what a program
-  does, unless you ask: **Project Properties ▸ Check types while running in
+  does, unless you ask: **Project Preferences ▸ Check types while running in
   Wrench** tests each annotated parameter as its method is called and each
   annotated result as it returns, and a value that doesn't fit stops the
   run there like any error (`TypeError: expected String for 'who', got
@@ -1299,6 +1345,19 @@ formula names. Every row but (Name), Tab Index and the design-only flags
 binds. A formula is checked as code is: a name the form does not have, a
 type the row cannot take, and a cycle (`a` reads `b` reads `a`) show in
 Problems before you run.
+
+The binding editor offers **Source and transform**: choose a **Source
+object** and **Property** from the form's controls, components or current
+repeater item. A Signal or Computed offers its **Value**. Turn on
+**Transform value** to apply an expression such as `value * 2` or
+`"%(value) items"`; `value` is the selected source's current value.
+Transforms are one-way; direct bindings to writable signals can be two-way.
+
+Choose **Custom expression** for a formula involving several sources or
+other Wren code. Existing custom expressions open in that mode unchanged.
+Bindings made with the picker reopen with their source and transform
+selected. **OK** saves, **Cancel** leaves the binding unchanged, and
+**Unbind** restores the property's default.
 
 ### Components (the tray)
 
@@ -1335,6 +1394,33 @@ Rows are kept by their item's identity, so changing one item never
 rebuilds the others. **Selectable** rows and **Selected** (a cell the
 selected item is written to) make it a list box.
 
+### DataTable
+
+A **DataTable** (Toolbox ▸ Lists) can be built in the designer. Select it and
+choose **Edit Columns and Rows…** in Properties. Add columns, set their
+headers, widths, alignment and sorting, and move them with the arrow buttons.
+For a table of fixed values, leave **Source** at **Static rows** and add rows
+in the same editor. Set **Cells** to Number for columns that should sort
+numerically.
+
+For records, set **Source** to **Items binding**, then bind the DataTable's
+**Items** row in Properties to a list, Signal, Computed or Store. In each
+column enter a **Cell formula** such as `item.name.value`; it can read `item`
+and `index` and updates when its dependencies change. **Sort by** can use a
+different value from the displayed cell, for example a numeric size behind
+formatted text. Bind **Selected** two-way to a cell if clicking a row should
+write the selected item. Records keep their row identity as Items changes or
+the user sorts the table. **Remember layout as** gives the table a key for
+saving column order, widths and sort choice across runs.
+
+If the data already lives in a **Store** component, select the DataTable and
+click **Connect Store…**. Pick the Store: Wrench creates a column for each of
+its Record's fields and binds **Items** and **Selected** to the Store in one
+undoable step. **Edit Store Data…** opens the same starting-data editor used
+by the Store component. You can still adjust the table columns separately;
+connect to the same Store again after changing the Record's fields to refresh
+the columns while keeping settings for fields that remain.
+
 ### Store
 
 A **Store** component keeps records of one of the project's Records
@@ -1362,6 +1448,13 @@ the program may share as them.
 
 ### Cords
 
+Open **View ▸ Bindings** (or **Panels ▸ Bindings**) for a live list of the
+current form's property bindings, computed formulas and table-column
+expressions. Each row shows its target and formula; **↔** marks a two-way
+binding. Select a row to reveal its control or component in Properties.
+The list includes formulas that have no drawable source wire and updates
+as you edit or switch forms.
+
 Select a control or a chip and its bindings draw as **cords** — ropes from
 the bound control to each value its formula reads, labelled `Text ← left`
 or `Checked ↔ item.done`; hold **Alt** or turn on View ▸ **Show Bindings**
@@ -1382,7 +1475,7 @@ Three properties turn it on: **Draggable** — the user can drag the control
 too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
 control) or **Files** (from Filer). A drag carries the dragged control's
 **dragData** (null unless code sets it); the target sees the control itself
-as `e.dragSource`. With two ListBoxes, and `fruit`'s DragStart and
+as `e.dragSource`. With two ListViews, and `fruit`'s DragStart and
 DragEnd and `basket`'s Drop wired in their Events:
 
 ```wren
@@ -1404,7 +1497,7 @@ fruitDragEnd(e as DragEndSample(of ListView)) {
 - A press on a Draggable control drags once it moves a few pixels, so a
   plain click stays a click. A dashed outline of the control follows the
   pointer: accent while it is over something that takes it, dim otherwise.
-  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  Mouse events stop while it drags. (A ListView picks the row you press, so
   the row a drag starts on is `selectedIndex` in DragStart.)
 - The **target** is the innermost control under the pointer whose Allow
   Drop is on and whose Drop Filter takes the drag, else the form if its own
@@ -1526,28 +1619,14 @@ and the rest of the language your handlers are written in.
 
 ## Drawing
 
-A PictureBox draws what code tells it to, VB6-style:
+A **Canvas** draws what code tells it to, in its **Paint** event. A
+**Shape** is a figure that needs no code: a rectangle, square, oval or
+circle (rounded ones too) with a fill and an outline, or a line across its
+box (**Figure**: Horizontal Line, Vertical Line, Diagonal Down, Diagonal
+Up). An **Image** shows a picture file.
 
-- `clear()` clears it; `line(x1, y1, x2, y2)` and `line(…, color)` draw a
-  line; `box(x, y, width, height)` an outline and `fillBox(x, y, width,
-  height, color)` a filled rectangle; `circle(x, y, radius)`, `circle(…,
-  color)` and `fillCircle(x, y, radius, color)`; `point(x, y)` sets a pixel;
-  `drawText(text)` writes at **penX**, **penY** and moves down a line.
-- Coordinates are pixels from the PictureBox's top-left. Colours are
-  `Color` values (`Color.red`, `Color.accent`, `Color.rgb(0, 128, 255)`);
-  without one, the pen is **Pen Color**. **Pen Width** is the pen's width,
-  **Text Size** the size `drawText` writes at.
-- What you draw stays until `clear()`. The **Paint** event runs when the box
-  first appears, when it is resized, and when code calls `refresh()` — the
-  place to redraw from scratch. `Timers.every(50) { pictureBox1.refresh() }`
-  animates it.
-- What one handler draws appears together when the handler finishes (or
-  pauses in `Time.sleep`), so a repaint never flickers.
-- **Picture** shows a picture file behind the drawing.
 - `Date.now()` reads the local date and time (`hour`, `minute`, `second`,
   `year`, `month`, `day`, `weekday`).
-- The PictureBox's drawing is drawn in the program's own thread, like a
-  Canvas's.
 
 ### Canvas
 
@@ -1601,52 +1680,60 @@ last form closes.
 - **Name** is the app's name in the Start menu (and its file name). It can't
   be the name of another app.
 - **Icon** is the app's icon in the Start menu, the taskbar and Filer.
-- **Show in**: **Start menu** puts it at the top level of the Start menu
-  (unchecked, it is only under Start ▸ Droplets); **Desktop shortcut** puts
-  an icon on the desktop.
-- The app is a copy of the project as it is now, saved or not. Change the
-  project and pick **Make App…** again to update the app — the button then
-  says **Update**. **Uninstall** on the same sheet removes the app and its
-  desktop shortcut (they go to the Trash).
-- The app lives in `Library/Scripts/Droplets`, next to Scribe's droplets.
-  Right-click its file, its desktop shortcut or its icon in Filer's Apps
-  folder and pick **Open in Wrench** to edit the project it was made from.
-- The libraries the project imports are copied into the app as they are
-  when it is made (see Libraries).
-- In the app, `System.print` goes nowhere, and a run-time error offers
+- **Show in**: **Start menu** lists the app in its category; **Desktop
+  shortcut** puts an icon on the desktop.
+- **Make App** installs a read-only `.wap` copy under `/Apps`. The editable
+  project stays in Home. Later edits to that project reach the app when you
+  choose **Update**. **Uninstall** removes the installed copy and keeps the
+  project.
+- In Filer, double-click the `.wap` to launch it. Right-click for **Launch
+  App**, **Open With ▸ Wrench**, or **Open With ▸ Text** for its raw YAML.
+- Shared libraries are read from their Wrench files when the app starts
+  (see Libraries).
+- In a windowed app, `System.print` goes nowhere. A run-time error offers
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
 
 ### What the app does for the desktop
 
-**Project Properties ▸ App** says what the made app is to the rest of the
-desktop. Make App stamps it on the app, so the desktop offers it before the
-app has ever run:
+**Project Preferences ▸ Run Targets** chooses how each form or `Main.run()` launches.
+**Manifest** controls its files, URL scheme and lifecycle. The installed
+Wrap's YAML contains the selected target and manifest:
 
-- **Type**: an **App** shows its forms in windows. A **Game** shows its
-  startup form over the whole desktop, taskbar included, until **Escape**
-  ends it (the game never sees that Escape); it lists under **Start ▸
-  Games**. While it is up the game has the keyboard: every key is its
-  form's **KeyDown** and **KeyUp**, whatever has the focus, except a key
-  typed into a text field. A **Wallpaper** or **Screensaver** shows its startup form on the
+- **Run mode**: **Window** shows forms or code-built windows. Games use this
+  mode too; choose **Games** under **Listed in** to put one in the Start menu's
+  Games folder. **Terminal** projects run inside Wrench and cannot yet be
+  installed as Wrap apps.
+  A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
-  Sizing** of Fill. Run in Wrench always shows the form in a window.
+  Sizing** of Fill. The toolbar's **Run target** list chooses what **Start**
+  (F5) runs; **Default** uses the target marked as default in Run Targets.
+  **Preview Run Target** runs the selected target in its chosen mode.
   A wallpaper or screensaver form with no **BackColor** of its own lets the
   desktop show through where it draws nothing. `Screen.cell()` is the size
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
   windows, taskbar and icons standing on it (`import "system/screen" for
   Screen`), for a wallpaper that draws around them. The samples are
-  **Bouncer** and **Serpent** (games), **Life** (a wallpaper) and **Warp**
+  **Serpent** (an interactive wallpaper), **Tetris** (a windowed game),
+  **Life** (a wallpaper) and **Warp**
   (a screensaver).
-- **Opens types** and **Opens files**: file types (`memo`) and file-name
+- **Run targets**: add targets in Run Targets to choose different startup
+  forms or `Main.run()`, run modes and listings for one project. Select a target
+  and click **Set Default** to choose what Start runs. A project needs a Run
+  Target before it can start. **Serpent** has a wallpaper
+  toy and a hidden windowed app. Each target's
+  **Preview Run Target** toolbar button runs that target. The project
+  panel marks the form used by each target; click a marker to preview it.
+  A wallpaper form is shown without a titlebar in the designer.
+- **Opens types** and **Opens files** (Manifest): file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
 - **URL scheme**: `memo` makes `memo:anything` (typed in Run, clicked in a
   mail) reach the app.
 - **New menu**: rows for the desktop's **New ▸** menu. Each makes an empty
   file of its type, which the app then opens.
-- **Disc packages**: packages the app needs, so Add/Remove Programs lists
+- **Disc packages**: packages the app needs, so Packages lists
   them under it. `Program.disc("id")` installs and mounts one.
 - **Close to tray**: while the program has an icon in the tray
   (`import "system/tray" for Tray`), a form's close box hides it instead of
@@ -1685,7 +1772,7 @@ class Memos is Form {
 
 ### Verbs and events
 
-**Project Properties ▸ Scripting** declares what other programs may ask the
+**Project Preferences ▸ Scripting** declares what other programs may ask the
 made app (**Verbs**) and the topics it sends (**Events**). Arguments and
 payloads are written `name: type` (`text: string, count: int`).
 
@@ -1713,7 +1800,7 @@ class Verbs {
 
 ### Document apps
 
-**Project Properties ▸ Document** makes the project a document app: its
+**Project Preferences ▸ Document** makes the project a document app: its
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
 drafts, **Save…** and rename from the title menu, recent files, the edited
@@ -1741,15 +1828,15 @@ mark and the "Delete this draft?" prompt.
   History, and Ctrl+Z outside a text box, put an earlier value back, which
   the form hears through `onChange` (local false). **Revert to** brings back
   a saved version the same way, as a step Undo can take back.
-- **Export** in Project Properties ▸ Document lists the formats the title
+- **Export** in Project Preferences ▸ Document lists the formats the title
   menu's Export offers. A class `Exports` answers each: `static html(value)`
   returns the file's text. A text document is its own plain text, Markdown
   and PDF; a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s.
   A format nothing answers is a problem in the Problems panel.
-- **YoreLink** in Project Properties ▸ Document lets people share a
+- **YoreLink** in Project Preferences ▸ Document lets people share a
   document live: **YoreLink…** in its title menu (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
-  app's own **URL scheme** (App ▸ Scheme, which sharing needs). Whoever opens
+  app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
   it in the made app gets a window of the document form showing the same
   document, read only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
@@ -1786,11 +1873,14 @@ class Exports {
 The **New Project** dialog opens when Wrench starts with no drafts to bring
 back, and from **New…** in the title menu. Its tabs:
 
-- **New** — **Blank Project**: one empty form; **Code Only**: no forms, a
-  `Main` module whose `run()` builds its window in code.
-- **Examples** — the samples below, each a working program to run, read and
-  change. Opening one makes a new draft that starts as a copy; the sample
-  itself never changes.
+- **New** — **Blank Project**: no forms or modules; **Form App**: one empty
+  form; **Code Only**: no forms, a `Main` module whose `run()` builds its
+  window in code; **Terminal App**: no forms, with line input and output
+  attached to Terminal; **Document App**: a text editor with Save, drafts,
+  and one window per document.
+- **Installed Apps** — Wrench apps under `/Apps`. Opening a bundled app asks
+  you to save an editable copy in Home. Opening one you made returns to its
+  Home project.
 - **Existing** — browse for a saved project. Double-click a folder to go into
   it (the arrow goes up), a project to open it.
 - **Recent** — projects you opened or saved lately.
@@ -1804,68 +1894,67 @@ plain launch asks at all; off, Wrench opens a blank project straight away.
 Cancel at startup opens a blank project too — Wrench never starts with no
 window.
 
-## Samples
+## Installed apps and libraries
 
-The **Examples** tab opens a sample as a new project:
-**Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
-and shared items, tax and tip, split to the cent; saved and opened with
-`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timers.every`; Enter and
-Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
-events), **Countdown** (`Dialog.prompt`, `Timers.every`, and `Dialog.show`
-with buttons of its own), **Print Demo** (`this.print()` and a two-page
-`PrintDocument`) and **Address Book** (two forms and a module: a list, a
-card shown with `showDialog` to add or edit a contact, and the contacts
-saved in Documents so they are there next run), **Analog Clock** (a
-PictureBox's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
-nine Labels are the cells, a Shape frames the result) and **Resizable
-Notes** (resize the window: a Row toolbar stretches, the Fill notes
-grow, a Column keeps to the right edge, and the form's Resize handler reports the size),
-**Drag and Drop** (drag fruit between two lists, drag a note across the
-form, drop files from Filer to list their paths), **Minesweeper** (the
-board is Buttons made in code with `Button.new()`, each with its own
-`onClick`; the three level buttons share one handler and are a Group),
-**Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
-draws them), **Bouncer** (a game: made, it takes the whole desktop until
-Escape), **Serpent** (snake on the whole desktop: its form's KeyDown
-steers), **Life** (a wallpaper: the Game of Life on the desktop's grid,
-its windows walls of living cells), **Warp** (a screensaver of stars), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
-every frame) and **Sketch Pad** (mouse strokes kept as points, all
-repainted by the Canvas's Paint), **Contacts Library** (a library: a
-module with a `Contacts` class that keeps an address book, and a form that
-lists it) and **Phone Book** (imports the Contacts library and adds to and
-searches its address book; opening it puts the library in
-`Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
-add-in: pick a project, and it adds a signed label and a comment to it
-through Wrench's own verbs), and **Jotter** (a document app: a window per
-`.jot` file, with drafts, Save…, recent files, the close prompt, Undo and
-History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
-**Memo** (a rich-text document app: a RichTextEditor page whose HTML is the
-document, a toolbar of bold, italic, underline and lists that holds down what
-is on at the caret, and Export ▸ Web Page), **Poster** (shapes and text on
-a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
-place, drag to move, Delete to remove, each one Undo step; the document
-menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
-placed twice, each keeping its own stars, raising Changed to the form),
-**Booking** (a Card UserControl whose frame is a slot, placed twice,
-each holding controls of the form: a name, a checkbox, a slider),
-**Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
-that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),
-**Todo (Form)** (a tray Signal of Todo records and a Repeater whose row
-links a Checkbox to `item.done`; Clear Done's Enabled and the status
-follow a Computed), **Rolodex** (a Store of Contacts: Add selects a new
-one, linked detail boxes write its cells, rules show as problems,
-History undoes, Persist saves), **Habits** (a Store, a Timer re-reading
-today, queries in the status), **Shopping List** (two people, one list:
-a Share hosts a session and a Store shares its records through it),
-**Flashcards** (a deck of questions and answers edited in a list,
-played by a Slide in the window or presented full screen: each card's
-button asks the program where to go; Save as PDF…),
-**Ledger** (a budget in a Sheet: a JSON document of what was typed in
-each cell, its formulas, `=SUM(B2:B5)` and the like, worked out by a Wren
-module, shared cell by cell, exported as CSV), **Review Controls** (a
-Controls pack: Rating and Scale) and **Dinner Review**
-(places them from the pack; opening it puts the pack in
-`Library/Wrench/Controls` if it is not there yet).
+Shipped Wrench apps appear under `/Apps` as `.wap` files. They launch from
+Start or Filer and open for editing in the **Installed Apps** tab. Filer's
+**Open With** menu also offers Text for raw YAML. A `Help.md` resource inside
+the project supplies its Help page. Shared library projects live under
+`Library/Wrench/Libraries` or `Library/Wrench/Controls`; existing files at
+those paths are left alone.
+
+### Apps
+
+- **Address Book** combines searchable contacts, notes, validation, undo and
+  persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
+  detail fields and a modal editor. The title menu imports/exports JSON and
+  prints the contact form or a multipage directory. Opening it installs
+  **Contacts Library** in `Library/Wrench/Libraries` when absent.
+- **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
+  habits. It includes streaks, persistence, undo/redo and optional YoreLink
+  sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
+  It builds its window in `Main.run()`, making the two projects easy to compare.
+- **Hello (Terminal)** is a code-only command-line greeting in the shipped
+  sample files.
+- **Notes** edits plain or formatted text in one document per window, with
+  drafts, saving, recents, undo, sharing and text/Markdown/HTML/PDF export.
+  Its tray lists saved notes and creates more; `notes:new` and its `newNote`
+  verb open new documents.
+- **Sketchbook** combines freehand strokes with movable shapes and editable
+  text on a resizable Artboard page. Drawing and arranging show the same
+  document, with undo, sharing and SVG export.
+- **Dinner Review** places Rating, Scale and slotted Card controls from
+  **Review Controls**. Each Rating has independent state and raises Changed
+  events. Opening it installs the pack in `Library/Wrench/Controls` when absent.
+- **Tic-Tac-Toe** starts with local two-player play; Host and Join share a
+  board through YoreLink. Local returns to an independent board.
+- **Chat Room** offers the Buzz chat service or a raw YoreNet channel in one
+  UI. Changing transport and pressing Connect leaves the previous room.
+- **Hello**, **Bill Splitter**, **Stopwatch** and
+  **Countdown** cover input, dialogs, files, events and timers.
+- **Analog Clock**, **Bouncing Shapes** and **Oscilloscope** demonstrate
+  Canvas painting and animation. **Serpent** is an interactive wallpaper,
+  **Life** a wallpaper, and **Warp** a screensaver.
+- **20Q** and **Mines** demonstrate games; **Drag and Drop** moves
+  items and accepts files; **Glyph Finder** fetches and filters a catalogue;
+  **Beat Box** schedules sound.
+- **Front Porch**, **Shelf** and **Desk Setup** use desktop services.
+  **Hashtag Wall** and **Note to Self** use social and mail services.
+- **Signature** is an add-in that modifies projects through Wrench's verbs.
+  **Flashcards** is a deck editor and Slide player with PDF export.
+  **Ledger** is a shared Sheet document with formulas and CSV export.
+
+### Games
+
+**20Q**, **Hearts**, **Mines**, **Serpent**,
+**Solitaire**, **Tetris**, and **Tic-Tac-Toe** are ready-to-run games.
+
+### Libraries
+
+- **Contacts Library** exports reusable contact search, JSON import/export
+  and directory printing. Address Book owns the records and calls the library.
+- **Review Controls** exports Rating, Scale and a Card with a content slot.
+  Dinner Review demonstrates all three together.
 
 ## Panels
 
@@ -1907,7 +1996,7 @@ turns read only again. Their window has no file: your copy is the one that
 is saved.
 
 - **Everything is shared:** forms, controls, their properties, z-order and
-  nesting, modules, Project Properties and all the code. A Code tab shows
+  nesting, modules, Project Preferences and all the code. A Code tab shows
   the other person's caret in their colour.
 - **Only finished changes are shared.** A control is sent when you let go
   of it, a property when you commit it — not while you drag or scrub.
@@ -1931,3 +2020,39 @@ is saved.
   - *Typing in the same procedure* — both people's typing is kept, letter
     by letter. Check the result: the live compile check marks anything
     that no longer makes sense.
+
+
+## Teapot example
+
+Open **Teapot** from **Installed Apps**, then choose **Start** (F4). The shaded
+Utah teapot spins continuously; drag with the left mouse button to turn and
+tilt it. Resizing the window resizes the view. **End** stops the program.
+
+The form uses **MeshView**, a Wrench wrapper around the public TypeScript
+control. Its `mesh(positions, normals, indices)` method accepts flat xyz
+lists and triangle indices; `material(red, green, blue)`, `camera(distance)`,
+`orientation(yaw, pitch)`, and `spin(radiansPerSecond)` set the view.
+Coordinates are Y-up and material components range from zero to one.
+
+The **Resources** folder contains `teapot.obj`, a Wavefront OBJ model. Double-click
+it to open a shaded preview tab; drag to orbit and use **Reset View** to return
+to the initial angle. **Add Resource…** imports an `.obj` file from your files.
+Resources are embedded in the project, so saving, sharing, and **Make App** carry
+them with the program. Removing a resource removes that embedded copy.
+For a built-in Wrench app, a Markdown resource named `Help.md` supplies its
+page in Help. Use **Add → Help Document** in the Project Explorer to create or
+open it. The Markdown editor shows a live preview beside the text, and the
+document stays inside the `.wrench` file.
+Markdown resources are stored as readable `text: |` blocks in the project YAML;
+binary resources still use base64.
+
+The form loads it with `pot.obj(Program.resource("teapot.obj"))`. `Program.resource`
+returns its bytes and reports an error if the name is missing. `obj(bytes)`
+parses in the render worker, centers the model, and fits it to the camera. The
+preview and Wrench control both wrap the same TypeScript `MeshView`.
+
+OBJ support covers triangle and convex polygon meshes, vertex normals, relative
+indices, and smoothing groups. Missing normals are computed. Texture coordinates
+are accepted, but textures and MTL materials are not rendered; use `material` to
+choose a color. Curves and free-form surfaces must be exported as polygon meshes.
+Models are limited to 8 MiB, 65,536 rendered vertices, and 1,000,000 triangle indices.

@@ -22,12 +22,6 @@ record DataTableRow {
   muted as Bool or Null
 }
 
-record FileTileBadges {
-  isAlias as Bool or Null
-  isShared as Bool or Null
-  syncing as "up" or "down" or Null
-}
-
 record GlyphComposite {
   img as String or Null
   avatarImg as String or Null
@@ -35,6 +29,26 @@ record GlyphComposite {
   base as String or Null
   inside as String or Null
   overlay as String or Null
+}
+
+record IconGridFileTileOptions {
+  title as String
+  id as String
+  selected as Bool or Null
+  selectable as Bool or Null
+  dimmed as Bool or Null
+  isAlias as Bool or Null
+  isShared as Bool or Null
+  syncing as "up" or "down" or Null
+}
+
+record IconGridIconTileOptions {
+  icon as String
+  label as String
+  id as String
+  selected as Bool or Null
+  selectable as Bool or Null
+  dimmed as Bool or Null
 }
 
 record IconGridKeyInput {
@@ -56,13 +70,6 @@ record ListVirtualOptions {
   estimateSize as Num
   overscan as Num or Null
   measureRows as Bool or Null
-}
-
-record SelectEntry {
-  value as String or Null
-  label as String or Null
-  trailingIcon as String or Null
-  header as String or Null
 }
 
 record SidebarGroup {
@@ -113,8 +120,8 @@ record TreeSortOptions {
   topLevel as Bool or Null
 }
 
-// Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`,
-// `FileList`… — the Toolbox's Lists group.
+// Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… —
+// the Toolbox's Lists group.
 class Lists {
   // Above this many rows a list of default rows windows itself.
   static AUTO_VIRTUAL_ROWS = 400
@@ -195,27 +202,14 @@ class DataTable is Box {
   // Runs when the table's empty area is right-clicked.
   onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))
 
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   onRowBuilt(fn as Fn(DataTableRowBuiltEvent))
 }
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
-// syncing badges. Place it in an `IconGrid` tile.
+// syncing badges. `IconGrid.fileTile` makes one in a tile.
 class FileTile is Text {
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new()
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String)
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String, spec as String or GlyphComposite)
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)
-
   // The file's name, under its glyph.
   title as String
 
@@ -240,104 +234,9 @@ class FileTile is Text {
   // The syncing badge, and the tooltip naming its direction.
   syncing(value as "up" or "down") as FileTile
 
-  // Edits the name in place (see `IconGridLabel.beginRename`): the new name,
-  // or null when the edit was cancelled or changed nothing.
+  // Edits the name in place: the new name, or null when the edit was
+  // cancelled or changed nothing.
   beginRename() as String or Null
-}
-
-// A drop-down list of one-line texts the user picks one of: the same options,
-// sorting and selection as a ListBox, shown in a drop-down.
-class ComboBox is Widget {
-  // Makes a drop-down of those options.
-  construct new()
-
-  // Makes a drop-down of those options.
-  construct new(options as List(of String))
-
-  // Replaces the options (the selection is cleared).
-  options as List(of String)
-
-  // Replaces the options (the selection is cleared).
-  options=(value as List(of String))
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted as Bool
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted=(value as Bool)
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex as Num or Null
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex=(value as Num)
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption as String or Null
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption=(value as String)
-
-  // Replaces the options (the selection is cleared).
-  options(options as List(of String)) as ComboBox
-
-  // The options, in the order shown.
-  getOptions() as List(of String)
-
-  // How many options there are.
-  getOptionCount() as Num
-
-  // The option at an index.
-  getOption(index as Num) as String
-
-  // Where an option is, or -1.
-  indexOfOption(option as String) as Num
-
-  // Adds an option at the end (where sorting puts it, when sorted).
-  addOption(option as String) as ComboBox
-
-  // Inserts an option at an index.
-  insertOption(index as Num, option as String) as ComboBox
-
-  // Replaces the option at an index.
-  setOption(index as Num, option as String) as ComboBox
-
-  // Removes the option at an index (the selection stays on its option, or
-  // clears).
-  removeOptionAt(index as Num) as ComboBox
-
-  // Removes every option.
-  clearOptions() as ComboBox
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted() as ComboBox
-
-  // Shows the options in alphabetical order (or, given false, as added).
-  sorted(value as Bool) as ComboBox
-
-  // Whether the options are shown in alphabetical order.
-  isSorted() as Bool
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex() as ComboBox
-
-  // Selects the option at an index (null: none). Raises no change event.
-  selectedIndex(index as Num) as ComboBox
-
-  // Which option is selected, counting from 0; null when none is.
-  getSelectedIndex() as Num or Null
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption() as ComboBox
-
-  // Selects the option with that text (null: none). Raises no change event.
-  selectedOption(option as String) as ComboBox
-
-  // The selected option's text, or null.
-  getSelectedOption() as String or Null
-
-  // The user picked an option: its index (null when the pick cleared it).
-  onChange(fn as Fn(ComboBoxChangeEvent))
 }
 
 // The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*`
@@ -443,8 +342,8 @@ class FolderList is Widget {
 }
 
 // A grid of icon tiles: selection (click, marquee, arrow keys), open and
-// right-click. Each tile's content is a widget of the caller's — a
-// `FileTile`, or an icon over an `IconGridLabel`.
+// right-click. A tile shows a file (`fileTile`), an icon over its name
+// (`iconTile`), or any widget of the caller's (`tile`).
 class IconGrid is Widget {
   // An empty grid.
   construct new()
@@ -458,8 +357,24 @@ class IconGrid is Widget {
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
 
+  // Starts a labelled group. Tiles added after this call belong to it.
+  group(label as String) as IconGrid
+
   // Adds a tile showing `content`.
   tile(content as Widget, opts as IconGridTileOptions) as IconGrid
+
+  // Adds a tile of an icon over its name.
+  iconTile(opts as IconGridIconTileOptions) as IconGrid
+
+  // Adds a file's tile — its `glyph` (a plain file's when null) over its
+  // name, with the alias, shared and syncing badges — and returns it (to
+  // update its badges, give it a better glyph, or rename it).
+  fileTile(opts as IconGridFileTileOptions) as FileTile
+
+  // Adds a file's tile — its `glyph` (a plain file's when null) over its
+  // name, with the alias, shared and syncing badges — and returns it (to
+  // update its badges, give it a better glyph, or rename it).
+  fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile
 
   // The tile (the box around its content) with this id, if there is one.
   tileWidget(id as String) as Widget or Null
@@ -499,21 +414,6 @@ class IconGrid is Widget {
 
   // The grid's empty area was right-clicked.
   onEmptyContextMenu(fn as Fn(IconGridPoint))
-}
-
-// The name under an icon grid tile, editable in place.
-class IconGridLabel is Widget {
-  // A label showing `text`.
-  construct new()
-
-  // A label showing `text`.
-  construct new(text as String)
-
-  // Edits the name in place: the label becomes a field until Enter, Escape or
-  // a click elsewhere. Resolves with the new name, or null when the edit was
-  // cancelled or left the name as it was (the label shows the new name either
-  // way; refusing it is the caller's, by setting the text back).
-  beginRename() as String or Null
 }
 
 // A list of rows, one per item: a `ListViewItem` (an id, a label and, when
@@ -741,7 +641,10 @@ class ListViewRow is Box {
   rule(on as Bool) as ListViewRow
 }
 
-// A drop-down list: the user picks one of its options.
+// A drop-down list: the user picks one of its entries. Its entries are values
+// with labels (`entries`), or one-line texts through the classic options face
+// (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are
+// their indexes.
 class Select is Box {
   // Makes a drop-down list of options.
   construct new()
@@ -759,11 +662,45 @@ class Select is Box {
   // else.
   caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries as List(of SelectEntry)
+
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries=(value as List(of SelectEntry) or Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))
+
   // Picks the option with this value.
   value as String
 
   // Picks the option with this value.
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options as List(of String)
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options=(value as List(of String))
+
+  // Shows the options in alphabetical order.
+  sorted as Bool
+
+  // Shows the options in alphabetical order.
+  sorted=(value as Bool)
+
+  // Selects the option at an index (null for none).
+  selectedIndex as Num or Null
+
+  // Selects the option at an index (null for none).
+  selectedIndex=(value as Num)
+
+  // Selects an option by its text (null for none).
+  selectedOption as String or Null
+
+  // Selects an option by its text (null for none).
+  selectedOption=(value as String)
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
@@ -783,11 +720,15 @@ class Select is Box {
   // presentation.
   popupStyle(value as "select" or "context") as Select
 
-  // Sets the options the list offers.
-  options(entries as List(of SelectEntry)) as Select
+  // Sets the entries the list offers: options (a value and its label) and
+  // headers.
+  entries(entries as List(of SelectEntry)) as Select
 
-  // Follows a signal with the options the list offers.
-  bindOptions(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry))) as Select
+  // The entries the list offers.
+  getEntries() as List(of SelectEntry)
+
+  // Follows a signal with the entries the list offers.
+  bindEntries(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry))) as Select
 
   // Picks the option with this value.
   value(value as String) as Select
@@ -797,6 +738,64 @@ class Select is Box {
 
   // The picked option's value.
   getValue() as String
+
+  // Replaces the options with one-line texts (the selection is cleared); an
+  // option's value is its index.
+  options(options as List(of String)) as Select
+
+  // The options, in the order shown.
+  getOptions() as List(of String)
+
+  // How many options there are.
+  getOptionCount() as Num
+
+  // The option at an index.
+  getOption(index as Num) as String
+
+  // The index of an option, or -1.
+  indexOfOption(option as String) as Num
+
+  // Adds an option at the end (in order, when sorted).
+  addOption(option as String) as Select
+
+  // Adds an option at an index.
+  insertOption(index as Num, option as String) as Select
+
+  // Changes the option at an index.
+  setOption(index as Num, option as String) as Select
+
+  // Removes the option at an index.
+  removeOptionAt(index as Num) as Select
+
+  // Removes every option.
+  clearOptions() as Select
+
+  // Shows the options in alphabetical order.
+  sorted() as Select
+
+  // Shows the options in alphabetical order.
+  sorted(value as Bool) as Select
+
+  // Whether the options are shown sorted.
+  isSorted() as Bool
+
+  // Selects the option at an index (null for none).
+  selectedIndex() as Select
+
+  // Selects the option at an index (null for none).
+  selectedIndex(index as Num) as Select
+
+  // The selected option's index, or null.
+  getSelectedIndex() as Num or Null
+
+  // Selects an option by its text (null for none).
+  selectedOption() as Select
+
+  // Selects an option by its text (null for none).
+  selectedOption(option as String) as Select
+
+  // The selected option's text, or null.
+  getSelectedOption() as String or Null
 
   // Links value both ways to a cell (a Signal): the cell drives it, and its
   // Change writes the cell.
@@ -1338,19 +1337,9 @@ class DataTableRowDblClickEvent(of T as DataTable) {
 
 // What a DataTable's RowBuilt event carries.
 class DataTableRowBuiltEvent(of T as DataTable) {
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ComboBox's Change event carries.
-class ComboBoxChangeEvent(of T as ComboBox) {
-  // The user picked an option: its index (null when the pick cleared it).
-  selectedIndex as Num or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

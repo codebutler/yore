@@ -21,7 +21,6 @@ import {
   Input,
   Progress,
   Select,
-  Tabs,
   TextArea,
   accentColor as accent,
   foregroundColor as fg,
@@ -31,6 +30,7 @@ import {
   windowColor as bgWindow,
   Style,
   Text,
+  Segmented,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -803,7 +803,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .fill()
     .background(fg(0.04))
     .child(
-      new Tabs(TABS).bindValue(store.activeTab).onChange((value) => store.activeTab.set(value)),
+      new Segmented(TABS, { variant: "strip" })
+        .bindValue(store.activeTab)
+        .onChange((value) => store.activeTab.set(value)),
     )
     .child(body);
 

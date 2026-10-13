@@ -17,7 +17,7 @@ import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
-import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs, type VfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
 import {

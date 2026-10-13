@@ -236,7 +236,10 @@ try {
         `document.querySelector('h1')?.textContent==='YoreNet document check' && !!document.querySelector('table')`,
       ),
     );
-    check(`${engine}: scripts blocked`, doc(`!document.documentElement.dataset.clientScript`));
+    check(
+      `${engine}: page script runs`,
+      doc(`document.documentElement.dataset.clientScript==='ran'`),
+    );
     for (const [selector, expected] of [
       ["#relative", "relative"],
       ["#explicit", "explicit"],
@@ -281,10 +284,11 @@ try {
     cmd(["press", "Enter"]);
     await until(() => doc(`document.querySelector('#choice').value==='Second'`));
     check(`${engine}: native dropdown selection`, true);
+    doc(`delete document.documentElement.dataset.clientScript`);
     click("#inline-script");
     check(
-      `${engine}: inline handler blocked`,
-      doc(`!document.documentElement.dataset.clientScript`),
+      `${engine}: inline handler runs`,
+      doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
     report.samples[`${engine}-blue`] = doc(inspect);
     cmd(["screenshot", `${output}/${engine}-blue.png`]);
@@ -328,8 +332,8 @@ try {
       ),
     );
     check(
-      `${engine}: full HTML scripts blocked`,
-      doc(`!document.documentElement.dataset.clientScript`),
+      `${engine}: full HTML script runs`,
+      doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
     report.samples[`${engine}-authored`] = doc(inspect);
     cmd(["screenshot", `${output}/${engine}-authored.png`]);

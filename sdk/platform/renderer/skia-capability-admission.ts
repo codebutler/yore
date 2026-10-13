@@ -12,7 +12,6 @@ export type SkiaUnsupportedDomainKind =
   | "terminal-surface"
   | "flash-console"
   | "wasm4-console"
-  | "sheet"
   | "slide"
   | "slide-object"
   | "slide-paint-layer";
@@ -29,7 +28,6 @@ export type SkiaRequiredCapability =
   | "terminal-surface"
   | "flash-surface"
   | "wasm4-surface"
-  | "sheet-surface"
   | "slide-surface";
 
 export type SkiaCapabilityOwner =
@@ -44,7 +42,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:terminal"
   | "native-runtime:flash"
   | "native-runtime:wasm4"
-  | "native-editor:sheet"
   | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
@@ -92,7 +89,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  sheet: { required: "sheet-surface", owner: "native-editor:sheet" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
   // Slide's author view: Skia admitted these and never painted them, so the
   // card's objects were invisible with no error (renderer-boundary audit A2).
@@ -214,11 +210,11 @@ export function requireSkiaSnapshots(
 //
 // Admission above refuses what Skia cannot draw at all. The cases below Skia
 // does draw, only incompletely: a recipe whose look exists only as DOM CSS
-// paints as a plain box, a Link opens nothing, a FieldGroup never submits.
+// paints as a plain box. Link activation is shared policy.
 // Refusing them would refuse whole windows (admission is per window, and the
 // native desktop's own chrome and first-boot sticky use these recipes), so
 // each is reported once, by name, instead of passing silently
-// (renderer-boundary audit C1, C2, B5, B6).
+// (renderer-boundary audit C1, C2).
 
 /** What Skia does with a paint recipe.
  *
@@ -258,6 +254,9 @@ export const SKIA_RECIPE_DISPOSITION = {
   "tabs-connected": "realized",
   "tab-connected": "realized",
   "tab-panel": "realized",
+  "tabs-connected-bottom": "realized",
+  "tab-connected-bottom": "realized",
+  "tab-panel-bottom": "realized",
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
@@ -269,30 +268,14 @@ export const SKIA_RECIPE_DISPOSITION = {
   "paper-window": "unrealized",
   "ruled-note": "unrealized",
   "empty-state": "unrealized",
-  "card-table-scene": "unrealized",
-  "card-table-felt": "unrealized",
-  "card-pile": "unrealized",
-  "card-pile-clear": "unrealized",
   "icon-grid": "unrealized",
   "icon-grid-tile": "unrealized",
-  "playing-card": "unrealized",
-  "playing-card-back": "unrealized",
-  "card-status": "unrealized",
-  "lcd-device-shell": "unrealized",
-  "lcd-bezel": "unrealized",
-  "lcd-glow": "unrealized",
-  "lcd-button": "unrealized",
-  "lcd-brand": "unrealized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */
 export type SkiaMissingCapability =
   /** The recipe's look: the widget paints as a plain box. */
   | "recipe-paint"
-  /** A Link's activation: pressing it opens nothing. */
-  | "link-activation"
-  /** A FieldGroup's submit: Enter in its fields raises no onSubmit. */
-  | "form-submit"
   /** A VectorCanvas text shape the shaper refused: it is left out. */
   | "vector-text";
 
@@ -346,10 +329,6 @@ export function diagnoseSkiaSnapshots(
     const { id, kind, state } = snapshot;
     const recipe = recipeGap(phase, id, kind, state.paint.recipe);
     if (recipe) found.push(recipe);
-    if (kind === "link" && state.content.externalHref !== undefined)
-      found.push(degradation(phase, id, kind, "link-activation"));
-    if (kind === "form" && state.interactions.submit === true)
-      found.push(degradation(phase, id, kind, "form-submit"));
     for (const child of snapshot.children) visit(child);
   };
   for (const snapshot of snapshots) visit(snapshot);
@@ -370,34 +349,18 @@ export function diagnoseSkiaPatches(
     if (patch.type === "paint") {
       const recipe = recipeGap("patch", patch.id, kind, patch.changes.recipe);
       if (recipe) found.push(recipe);
-    } else if (
-      patch.type === "content" &&
-      kind === "link" &&
-      patch.changes.externalHref !== undefined
-    )
-      found.push(degradation("patch", patch.id, kind, "link-activation"));
-    else if (patch.type === "interactions" && kind === "form" && patch.changes.submit === true)
-      found.push(degradation("patch", patch.id, kind, "form-submit"));
+    }
   }
   return found;
 }
 
 const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
   "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
-  "link-activation": "Skia has no link activation, so pressing it opens nothing",
-  "form-submit": "Skia has no form submit, so Enter in its fields raises no onSubmit",
   "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
-  const what =
-    value.missing === "recipe-paint"
-      ? `paint recipe "${value.recipe}"`
-      : value.missing === "link-activation"
-        ? "link"
-        : value.missing === "form-submit"
-          ? "submit handler"
-          : "text";
+  const what = value.missing === "recipe-paint" ? `paint recipe "${value.recipe}"` : "text";
   return (
     `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
@@ -419,7 +382,7 @@ export type SkiaDegradationSink = (value: SkiaDegradation) => void;
 export const consoleSkiaDegradationSink: SkiaDegradationSink = (value) =>
   console.warn(formatSkiaDegradation(value));
 
-/** Reports each gap (a recipe, a link, a form submit) once, naming the first
+/** Reports each recipe gap once, naming the first
  *  widget that showed it, so a gap is loud without flooding the log. */
 export class SkiaDegradationReporter {
   readonly #seen = new Set<string>();

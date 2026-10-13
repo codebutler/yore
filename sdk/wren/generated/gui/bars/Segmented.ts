@@ -5,29 +5,48 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
+import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Segmented = defineClass("Segmented", {
   module: "gui/bars",
   wire: "gui/bars.Segmented",
   description:
-    "A row of mutually exclusive filter buttons (All / Active / Completed). Its `value` is the selected segment's; a click changes it and reports the new one through `onChange`.",
-  docs: '```wren\nimport "gui/bars" for Segmented\nvar filter = Segmented.new([{"value": "all", "label": "All"}, {"value": "done", "label": "Done"}])\nSystem.print(filter.value) //> all\n```',
+    "A control that picks one of a few values: filter buttons (All / Active / Completed), a tab strip over a body the caller owns, or the icon buttons that switch a list between views. Its `value` is the selected segment's; a click (or, on a tab strip, an arrow key) changes it and reports the new one through `onChange`. A strip over panes that should read as one framed control is a `TabbedPane`.",
+  docs: '```wren\nimport "gui/bars" for Segmented\nvar filter = Segmented.new([{"value": "all", "label": "All"}, {"value": "done", "label": "Done"}])\nSystem.print(filter.value) //> all\nvar views = Segmented.new([{"value": "all", "label": "All"}, {"value": "mine", "label": "Mine"}], {"variant": "strip"})\nviews.value = "mine"\nSystem.print(views.value) //> mine\n```',
   extends: Box,
   constructors: {
     new: ctor(
       {
         options: t.optional(
-          t.list(t.record({ value: t.string, label: t.string }, "SegmentedOption")),
+          t.list(
+            t.record(
+              {
+                value: t.string,
+                label: t.string,
+                icon: t.optional(t.string),
+                trailing: t.optional(t.handle(WidgetNode)),
+              },
+              "SegmentedOption",
+            ),
+          ),
         ),
         opts: t.optional(
-          t.record({ variant: t.optional(t.enum(["tabs", "pill"])) }, "SegmentedOptions"),
+          t.record(
+            { variant: t.optional(t.enum(["tabs", "pill", "strip", "subtle", "icons"])) },
+            "SegmentedOptions",
+          ),
         ),
       },
-      "Makes the control over `options`, the first selected.",
+      'Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.',
       { host: true },
     ),
   },
   props: {
+    variant: prop(
+      t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
+      'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
+      { wren: { get: "return this.getVariant()", set: "this.variant(value)" } },
+    ),
     segmentLabels: prop(
       t.list(t.string),
       "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
@@ -46,6 +65,17 @@ export const Segmented = defineClass("Segmented", {
     }),
   },
   methods: {
+    variant: method(
+      { value: t.enum(["tabs", "pill", "strip", "subtle", "icons"]) },
+      t.void,
+      'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
+      { fluent: true, nowait: true },
+    ),
+    getVariant: method(
+      {},
+      t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
+      "The look (`variant`).",
+    ),
     segmentLabels: method(
       { labels: t.list(t.string) },
       t.void,

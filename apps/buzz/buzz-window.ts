@@ -18,7 +18,6 @@ import { identiconSvg } from "../../sdk/std/identicon.ts";
 import {
   Box,
   Widget,
-  Img,
   Color,
   ColorPicker,
   TextArea,
@@ -34,6 +33,7 @@ import {
   Style,
   Text,
   Button,
+  Image,
 } from "../../sdk/gui/toolkit.ts";
 import {
   messageColorOf,
@@ -89,7 +89,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
       .hover(new Style().background(accent(0.12)).border(accent(0.4)));
-    choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
+    choice.child(new Image().lazy().fill().pixelated().alt(item.code).source(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
   }
@@ -164,9 +164,9 @@ function mentionContext(textarea: TextArea): { start: number; query: string } | 
 // Build one @mention candidate row: a 16×16 identicon + the screen name.
 function buildMentionRow(c: MentionCandidate): Widget {
   const row = new Box().flexRow().gap(6).padX(6).padY(3);
-  const img = new Img().w(16).h(16).flexNone();
+  const img = new Image().lazy().fill().pixelated().w(16).h(16).flexNone();
   void identiconSvg(c.pubkey, 16).then((svg: string) => {
-    img.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
+    img.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
   });
   row.child(img);
   row.child(new Text(c.screenName || "(unknown)").style("inline"));

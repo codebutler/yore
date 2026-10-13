@@ -17,9 +17,8 @@ export function installGameActivityObserver({
 }): Dispose {
   // Game detection: any non-minimized window whose app entry sits in the
   // 'game' or 'game-beta' listing categories. Includes the windowed game
-  // twins (snake-app etc.) and Egg — anything under /Apps/Games (+ /Beta).
-  // Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
-  // count: there's no window for them, and they're a different "mode".
+  // twins (arkanoid-app etc.) — anything under /Apps/Games (+ /Beta).
+  // Interactive game wallpapers don't count: they have no window.
   function detectGame(): { id: string; label: string } | null {
     for (const win of listSemanticWindows()) {
       const state = windowSystem(win).frameState();

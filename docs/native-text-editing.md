@@ -3719,3 +3719,35 @@ An additional Menu regression test covers synchronous failure after an earlier
 handler admitted asynchronous work: completion still waits for that work and
 returns the original failure object. The focused Menu suite passes 13 tests /
 53 assertions, including main's rejection-observation test.
+
+
+## Shared editor chrome (#1516)
+
+CodeEditor now owns find/replace, go-to-line, completion, signature help and data
+tips as ordinary toolkit widgets. `EditorChrome` is the closed renderer
+observation: accepted session state, summarized search results and measured
+screen-space caret/pane rectangles. DOM and Skia retain document layout, gutters,
+selection, syntax and annotation painting; neither constructs popup controls.
+
+Find/replace uses two independent Inputs, three Checkboxes and Buttons. Their
+IME, clipboard and undo follow the ordinary Input route. The document session
+retains search/replacement policy and receives committed field values; its nested
+search and go-to-line TextEditingSessions are gone. A go-to-line revision rejects
+submissions from a replaced panel. Completion filtering and acceptance remain in
+the session, projected through ListView with documentation. Signature and data-tip
+content use Text and Button in pane-bounded Popovers. Hover debounce belongs to
+the widget and preserves pointer travel into a tip's action.
+
+Popover accepts a screen-space boundary and can follow a new anchor without
+remounting. It intersects the pane with the desktop viewport. CodeEditor closes
+its floating roots when detached or disposed. Skia classifies Popover roots as
+floating surfaces so its desktop input router delivers pointer events to them.
+Accessibility relationships are widget IDs; the DOM adapter resolves native
+peers privately, including the editor-to-overlay shadow boundary.
+
+Verification uses targeted editing/chrome/overlay tests and the lint, formatting
+and typecheck gates, not a full suite. Real agent-browser journeys compare the
+DOM and canvas Scribe editors with origin/main. Wrench's Code tab and Slide's
+button-script dialog are exercised in DOM mode. Canvas launch of both apps is
+blocked on origin/main and this branch by the same vector-canvas admission gap;
+this change does not add an admission exception.

@@ -33,6 +33,17 @@ async function run(source: string): Promise<string> {
   return vm.output();
 }
 
+test("seed creates starting records without history steps", async () => {
+  expect(
+    await run(`
+var s = Store.new(Todo).seed([{"text": "First", "done": false}, {"text": "Second", "done": true}])
+System.print(s.count)
+System.print(s.items.value.map {|t| "%(t.text.value):%(t.done.value)" }.toList)
+System.print(s.history.timeline["steps"].count)
+`),
+  ).toBe("2\n[First:false, Second:true]\n0\n");
+});
+
 test("items, count and a formula over them follow add, insert, remove and move", async () => {
   expect(
     await run(`

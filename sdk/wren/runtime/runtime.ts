@@ -105,7 +105,7 @@ import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
 import { onWindowBlur } from "../../platform/input.ts";
 import { Box, Text } from "../../gui/toolkit.ts";
-import { getProc } from "../../system/apps.ts";
+import { appWindows, getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
@@ -255,13 +255,21 @@ import {
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
-import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from "./form-model.ts";
+import {
+  withMobileOverrides,
+  type ControlSpec,
+  type FormDoc,
+  type FormSpec,
+  type MenuItemSpec,
+} from "./form-model.ts";
+import { isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
   selfPlacingUserControl,
   locateLine,
   projectSource,
+  projectResource,
   type ProjectDoc,
   type SourceUnit,
 } from "./project-model.ts";
@@ -407,6 +415,12 @@ export interface RunInfo {
   /** The registry app the run belongs to: its windows, timers and process
    *  record ("wrench" in the IDE, the made app's own id). */
   readonly app: string;
+  /** A terminal app's attached process streams. */
+  readonly terminal?: {
+    readonly args: readonly string[];
+    readLine(): Promise<string | null>;
+    write(text: string): void;
+  };
   readonly mode: RunMode;
   /** Program.title — the project's name. */
   readonly title: string;
@@ -430,15 +444,11 @@ export interface RunInfo {
    *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
    *  app has none unless it ships with the desktop (made-app.ts). */
   readonly readResource?: (name: string) => Promise<Uint8Array>;
-  /** A made game, wallpaper or screensaver (G5): the first form shown is
+  /** A made wallpaper or screensaver: the first form shown is
    *  put full-desktop as that kind's layer instead of in a window, sized to
-   *  the desktop (its anchored controls follow). `onExit` is the user
-   *  leaving it (a game's Escape). Other forms show in windows. */
+   *  the desktop (its anchored controls follow). Other forms show in windows. */
   readonly desktop?: {
     readonly kind: DesktopLayerKind;
-    readonly onExit: () => void;
-    /** A game's pointer: its own forms', or (B4) the desktop's beneath it. */
-    readonly pointer?: "own" | "desktop";
   };
 }
 
@@ -673,7 +683,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const formOfControl = new Map<string, RunForm>();
   /** A run form: a designer form, or a copy of one its class made. */
   function addRunForm(id: string, designed: FormDoc): RunForm {
-    const doc = copyDoc(designed, id);
+    const copy = copyDoc(designed, id);
+    const doc = isMobile() ? withMobileOverrides(copy) : copy;
     const f: RunForm = {
       id,
       doc,
@@ -1566,8 +1577,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       contentWidth: win.getWidth(),
       contentHeight: win.getHeight(),
       ...(sheet ? { sheet } : placed ? {} : { center: true }),
-      // A document window: its file's inode, and the shared chrome.
-      ...(f.document && f.inode && docCfg ? { instanceKey: f.inode, document: docCfg } : {}),
+      // The runtime already reuses documents by inode in openDocumentNow.
+      // Built Forms own their identity and cannot use the mount cache.
+      ...(f.document && f.inode && docCfg ? { document: docCfg } : {}),
       onClose: () => onRunWindowClose(f),
     });
     if (over() || f.view !== view) {
@@ -1669,17 +1681,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const host = new Box().widthSizing("fill").heightSizing("fill");
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // A wallpaper or screensaver lets the desktop show where it draws
-    // nothing, and so does a game that leaves the pointer to the windows
-    // beneath it: they must be seen to be used.
-    view.attach(host, { seeThrough: desktop.kind !== "game" || desktop.pointer === "desktop" });
+    // Desktop visuals let their background show where they draw nothing.
+    view.attach(host, { seeThrough: true });
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
-      onExit: desktop.onExit,
-      // A game that leaves the pointer to the desktop takes none itself.
-      ...(desktop.pointer === "desktop" ? { pointer: "none" as const } : {}),
-      // A game hears every key as its form's KeyDown and KeyUp.
-      onKey: (sample) => onWindowKey(f, sample),
+      // A wallpaper only takes keys when its form explicitly handles them.
+      ...(routeOf(f, null, "KeyDown") || routeOf(f, null, "KeyUp")
+        ? { onKey: (sample: KeyStrokeSample) => onWindowKey(f, sample) }
+        : {}),
     });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {
@@ -1821,6 +1830,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.hidden = false;
       showWindowGroup(f.win);
     }
+    // Windows built by code (Window.new / Form.new) have no designer form.
+    // They still belong to this program's app and must reappear on launch.
+    const formWindows = new Set([...forms.values()].map((f) => f.win));
+    for (const win of appWindows(info.app)) if (!formWindows.has(win)) showWindowGroup(win);
   }
 
   function hideForm(f: RunForm): void {
@@ -1885,6 +1898,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (m.formId === f.id && !m.done) {
         dbg("modal finished", f.form.name);
         m.done = true;
+        // showDialog resumes its caller. Subsequent subscriptions belong to
+        // that form, not the dialog whose last event closed it.
+        current = m.owner;
+        dbg("modal resumes", current?.form.name ?? "program");
         m.waiter = null;
         m.finish();
       }
@@ -2176,7 +2193,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         !controlShape(container.spec.type).container
       )
         throw new Error(
-          "A control goes inside a container on the form (a GroupBox, PictureBox, Row, Column, SplitView, TabbedPane…).",
+          "A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).",
         );
       if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
       parent = container.spec.id;
@@ -2306,7 +2323,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   // Program.resource: an IDE run reads beside the project's file.
   const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
-  const readResource =
+  const externalResource =
     info.readResource ??
     (info.mode === "ide" && folder
       ? async (name: string) => {
@@ -2316,6 +2333,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           return new Uint8Array(await (await browserVfs.readBlob(path)).arrayBuffer());
         }
       : undefined);
+  const readResource = project.resources?.length
+    ? async (name: string) => {
+        const embedded = projectResource(project, name);
+        if (embedded) return embedded;
+        if (externalResource) return externalResource(name);
+        throw new YoreError(`There is no ${name} in the project.`, "NOT_FOUND");
+      }
+    : externalResource;
   // The program Program answers for: the project (a made app's, too).
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
@@ -2323,6 +2348,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
+    ...(docForm
+      ? {
+          openFile: (path: string) => {
+            void openDocumentPath(path);
+          },
+        }
+      : {}),
     ...(readResource ? { resource: readResource } : {}),
   });
   function caller(): Omit<Caller, "environment"> {
@@ -2349,6 +2381,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const owner = blockOwners.get(id);
     if (op === "release") blockOwners.delete(id);
     const f = (owner != null ? forms.get(owner) : null) ?? current;
+    dbg("block", op, id, { owner, form: f?.form.name, loaded: !!f?.view });
     const loop = activeModal();
     if (loop) {
       deliverModal(
@@ -2393,6 +2426,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
+    "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
+    "wrench.terminalReadLine": json(() => info.terminal?.readLine() ?? null),
+    "wrench.terminalWrite": json((text: string) => {
+      info.terminal?.write(String(text));
+      return null;
+    }),
     // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
       if (typeof serial !== "number") return null;
@@ -2596,6 +2635,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(debugging ? [{ label: "Show Code", value: "show" }] : []),
       ],
       parent: dialogParent(),
+      signal: runLifetime.signal,
     }).result();
     if (choice === true) end();
     else if (choice === "show") {
@@ -3450,6 +3490,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           { label: "Continue", value: "continue" },
         ],
         parent: dialogParent(),
+        signal: runLifetime.signal,
       }).result();
       if (over()) return;
       errorAsked = true;
@@ -3663,7 +3704,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
             release: (id) => deliverBlock("release", id, null),
-            adopt: (id) => blockOwners.set(id, current?.id ?? null),
+            adopt: (id) => {
+              blockOwners.set(id, current?.id ?? null);
+              dbg("block adopted", id, current?.form.name ?? "program");
+            },
           },
         },
         write: (text) => {
@@ -3797,7 +3841,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   return {
     state: () => state,
-    windows: () => [...forms.values()].flatMap((f) => (f.win ? [f.win] : [])),
+    windows: () => appWindows(info.app),
     end,
     evaluate,
     watch,

@@ -15,7 +15,6 @@
 import {
   Box,
   Link,
-  Img,
   Sidebar,
   SplitView,
   SearchField,
@@ -33,6 +32,7 @@ import {
   type Widget,
   Style,
   Text,
+  Image,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -163,7 +163,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const d = data.get();
     const stem = p.file.replace(/\.svg$/, "");
     const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
-    const img = p.set.mono ? null : new Img();
+    const img = p.set.mono ? null : new Image().lazy().fill().pixelated();
     const glyph = new Box().w(24).h(24);
     if (img) glyph.child(img);
     const tile = new Box()
@@ -192,8 +192,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     tile.observeVisibility(
       scrollPane,
       200,
-      () => (img ? img.src(url) : glyph.mask(url)),
-      () => (img ? img.src(null) : glyph.mask(null)),
+      () => (img ? img.source(url) : glyph.mask(url)),
+      () => (img ? img.source(null) : glyph.mask(null)),
     );
     return tile;
   }

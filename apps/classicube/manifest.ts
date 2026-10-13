@@ -7,7 +7,7 @@
 export const manifest = {
   label: "ClassiCube",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-classicube",
   description: "ClassiCube — open-source Minecraft Classic. Build in a voxel world.",
   keywords: ["classicube", "minecraft", "classic", "voxel", "blocks", "sandbox", "3d", "game"],

@@ -56,6 +56,7 @@ import {
   BACKEND_OPTIONS,
   formatTime,
   libraryFromEntries,
+  isMidiEntry,
   nowPlayingTitle,
   pickAdjacentIndex,
   secondsToMs,
@@ -97,6 +98,7 @@ interface AmpWorkArea {
 // which fields are present.
 interface AmpOpenEntry {
   kind?: string;
+  mime?: string;
   file?: string;
   title?: string;
   artist?: string;
@@ -112,6 +114,7 @@ function openEntryFromVfs(entry: FileEntry): AmpOpenEntry {
   };
   return {
     kind: text("kind"),
+    mime: text("mime"),
     file: text("file"),
     title: text("title"),
     artist: text("artist"),
@@ -375,7 +378,11 @@ export function create() {
     store.timeTot.set("…");
 
     try {
-      const loaded = await loadMidiFile(item.file);
+      const source =
+        item.kind === "midi"
+          ? await (await import("../../sdk/system/files.ts")).readURL(item.file)
+          : item.file;
+      const loaded = await loadMidiFile(source);
       if (closed || generation !== sourceRevision) return;
       const loadedMidi = loaded.midi;
       midi = loadedMidi;
@@ -993,6 +1000,13 @@ export function create() {
   // ── file opening ──────────────────────────────────────────────────────────
   async function openFile(entry: AmpOpenEntry | null | undefined): Promise<void> {
     if (!entry) return;
+    if (entry.path && isMidiEntry(entry)) {
+      // Explicit Open re-reads the file so edits since the previous playback
+      // are heard even when the same inode is already selected.
+      if (store.currentItem.get()?.file === entry.path) store.currentItem.set(null);
+      await show();
+      return openAndPlay({ kind: "midi", file: entry.path, title: nowPlayingTitle(entry) });
+    }
     if (entry.kind === "audio") return openAudioEntry(entry);
     if (!entry.file) return;
     const title = entry.artist

@@ -546,7 +546,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     entry.history?.record(
       resize.axis === "column"
         ? `Resize column ${colLetter(resize.index)}`
-        : `Resize row ${resize.index + 1}`,
+        : `Resize row ${resize.index}`,
     );
     if (resize.axis === "column") {
       const letter = colLetter(resize.index);

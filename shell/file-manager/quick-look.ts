@@ -70,12 +70,12 @@ type QlDetection = Detection;
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type QlBodyWidget =
   | InstanceType<Engine["Box"]>
-  | InstanceType<Engine["Img"]>
+  | InstanceType<Engine["Image"]>
   | InstanceType<Engine["WebView"]>;
 type Shell = {
   surface: InstanceType<Engine["Overlay"]>;
   panel: InstanceType<Engine["Box"]>;
-  glyphBox: InstanceType<Engine["Glyph"]>;
+  glyphBox: InstanceType<Engine["Icon"]>;
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
@@ -179,8 +179,8 @@ function buildEnginePromise() {
     import("../../sdk/system/windows/toolkit-app.ts"),
   ]).then(([tk]) => ({
     Box: tk.Box,
-    Img: tk.Img,
-    Glyph: tk.Glyph,
+    Image: tk.Image,
+    Icon: tk.Icon,
     WebView: tk.WebView,
     accent: tk.accentColor,
     fg: tk.foregroundColor,
@@ -198,7 +198,7 @@ function buildEnginePromise() {
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine): Promise<Shell> {
-  const { Box, Glyph, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
+  const { Box, Icon, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
 
   const surface = new Overlay()
     .backdrop(0.18, 0.45)
@@ -226,7 +226,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired Quick Look stylesheet's glyph block.
-  const glyphBox = new Glyph("px-file", {
+  const glyphBox = new Icon("px-file", {
     box: 28,
     icon: 28,
     overlay: 14,
@@ -388,10 +388,10 @@ function buildMetaLine(tk: Engine, text: string) {
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
-  const { Img, autoLength, percent, viewportHeight } = tk;
-  const img = new Img().src(url);
-  // Img defaults to fill() (width/height 100%) — override back to the
-  // classic "natural size, capped" shape (no forced stretch).
+  const { Image, autoLength, percent, viewportHeight } = tk;
+  // Lazy and pixel-crisp like every preview picture, at its natural size,
+  // capped (no forced stretch).
+  const img = new Image().lazy().pixelated().source(url);
   img.w(autoLength());
   img.h(autoLength());
   img.maxW(percent(100));
@@ -468,7 +468,7 @@ async function renderDetectedText(entry: QlEntry, det: QlDetection, tk: Engine) 
 // No inline preview for this content — show what libmagic learned instead of
 // a bare "No preview": the human description plus the mime + size line.
 function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
-  const { Box, Glyph, fg } = tk;
+  const { Box, Icon, fg } = tk;
   const wrap = new Box()
     .flexCol()
     .items("center")
@@ -478,7 +478,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon, { box: 40, icon: 40, accent: 1 });
+    const glyph = new Icon(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
   const desc = new Box().size(18).foreground(fg(0.9)).maxW("60ch");

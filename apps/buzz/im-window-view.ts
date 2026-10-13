@@ -11,13 +11,14 @@ import {
   Box,
   Button,
   Icon,
-  Img,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
   Text,
+  Image,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
@@ -29,6 +30,7 @@ export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
   onBlock: (pubkey: string) => void;
   onGetInfo: (pubkey: string) => void;
+  onInspectSignature: (message: ImMsg, peer: string) => void;
 }
 
 export interface ImViewOpts {
@@ -58,7 +60,17 @@ function bodySpan(body: MessageBody): Text {
     if (tok.kind === "smiley") {
       // lineAlign's number overload is EM — a bare -3 would sink the smiley a
       // whole line below its text run.
-      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
+      span.child(
+        new Image()
+          .lazy()
+          .fill()
+          .pixelated()
+          .source(tok.src)
+          .w(16)
+          .h(16)
+          .inlineFlex()
+          .lineAlign(-0.2),
+      );
     } else {
       span.child(new Text().style("inline").text(tok.text));
     }
@@ -129,6 +141,16 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));
+    if (m.proof) {
+      row.child(
+        new Button()
+          .look("tool")
+          .icon("lock")
+          .tooltip("View Signature")
+          .mL(5)
+          .onClick(() => cb.onInspectSignature(m, pubkey)),
+      );
+    }
     if (fromSelf) {
       row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).foreground(receiptColor(m.state)));
     }
@@ -165,12 +187,18 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(new Text().style("inline").bindText(computed(() => convo.typing.get() || "")));
 
   // ── format toolbar ───────────────────────────────────────────────────────
+  const formatButtonSize = 30;
   function toolBtn(glyph: string, sig: Signal<boolean>): Button {
     return new Button()
+      .flexRow()
+      .items("center")
+      .justify("center")
       .size(13)
-      .padX(8)
-      .padY(2)
-      .minW(22)
+      .padX(0)
+      .padY(0)
+      .w(formatButtonSize)
+      .h(formatButtonSize)
+      .minW(formatButtonSize)
       .border(accent(0.3))
       .background(bgButton())
       .foreground(fg(0.8))
@@ -182,22 +210,37 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   }
 
   const smileyBtn = new Button()
+    .flexRow()
+    .items("center")
+    .justify("center")
     .size(13)
-    .padX(4)
-    .padY(2)
-    .minW(22)
+    .padX(0)
+    .padY(0)
+    .w(formatButtonSize)
+    .h(formatButtonSize)
+    .minW(formatButtonSize)
     .border(accent(0.3))
     .background(bgButton())
     .tooltip("Insert emoji")
-    .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
+    .child(
+      new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .source("img/icons/dotto/smiling_face_with_smiling_eyes.svg")
+        .w(16)
+        .h(16),
+    )
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
 
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
+    .justify("center")
+    .w(formatButtonSize)
+    .h(formatButtonSize)
     .border(accent(0.3))
     .background(bgButton())
-    .padX(2)
     .child(composer.colorInput);
 
   const toolbar = new Box()
@@ -254,6 +297,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .minW(54)
       .noBorder()
       .background(transparent())
+      .hover(new Style().background(accent(0.12)))
       .foreground(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
@@ -273,9 +317,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .background(accent(0.06))
     .p(1);
   {
-    const img = new Img().w(44).h(44);
+    const img = new Image().lazy().fill().pixelated().w(44).h(44);
     store.identiconUri(pubkey, 44).then((uri) => {
-      img.src(uri);
+      img.source(uri);
     });
     avatar.child(img);
   }
@@ -291,6 +335,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .minW(54)
     .noBorder()
     .background(transparent())
+    .hover(new Style().background(accent(0.12)))
     .foreground(fg(0.75))
     .child(
       new Icon("user-plus")
@@ -300,7 +345,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(
       new Text()
         .style("inline")
-        .bindText(computed(() => (store.isBuddy(pubkey) ? "Remove Contact" : "Add Contact"))),
+        .bindText(computed(() => (store.isBuddy(pubkey) ? "Remove" : "Add"))),
     )
     .onClick(async () => {
       const name = convo.screenName.get();
@@ -321,7 +366,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))
     .child(contactBtn)
-    .child(actionBtn("info-box", "Get Info", () => cb.onGetInfo(pubkey)))
+    .child(actionBtn("info-box", "Info", () => cb.onGetInfo(pubkey)))
     .child(new Box().grow())
     .child(actionBtn("send", "Send", () => void doSend(), true));
 

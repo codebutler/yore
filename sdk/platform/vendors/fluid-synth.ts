@@ -42,6 +42,7 @@ declare global {
 }
 
 export interface MidiTiming {
+  readonly header?: { secondsToTicks(seconds: number): number };
   readonly duration?: number;
   readonly durationTicks?: number;
 }
@@ -224,6 +225,8 @@ export class FluidSynthBackend {
   }
 
   #secondsToTick(seconds: number): number {
+    if (this.#currentMidi?.header)
+      return Math.max(0, Math.floor(this.#currentMidi.header.secondsToTicks(seconds)));
     if (!this.#currentMidi?.duration) return 0;
     return Math.max(
       0,

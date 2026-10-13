@@ -15,7 +15,6 @@ import {
   mountToolkitWindow,
   onWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import {
   closeWindow,
   showWindowGroup,
@@ -73,6 +72,9 @@ import {
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/internal/protocol.ts";
+import { verifyImProof } from "../../sdk/system/chat-proof.ts";
+import { verifyProof } from "../../sdk/system/proof.ts";
+import type { ImMsg, RoomMsg } from "./store.ts";
 import type {
   ImEnvelope,
   ImPayload,
@@ -146,6 +148,10 @@ function createScriptsStorage(): ScriptsStorage {
 export function create() {
   const store = createBuzzStore();
   let signedOn = false;
+  let autoConnectAttempted = false;
+  let signingOn = false;
+  let disposed = false;
+  let serviceHeld = false;
 
   // Window objects (hand-cached singletons + instance maps). mountToolkitWindow
   // / mountToolkitInstanceWindow return semantic Window objects; visibility
@@ -232,36 +238,52 @@ export function create() {
 
   async function doSignOn(name: string): Promise<void> {
     const h = signonHandle;
-    if (!h) return;
+    if (!h || signingOn || disposed) return;
     if (!name) {
       h.setError("Please enter a screen name.");
       return;
     }
-    await setScreenName(name);
+    signingOn = true;
     h.setError("");
     h.setBusy(true);
     h.setStatus("Signing on…");
     try {
+      await setScreenName(name);
       await ensureOnline();
+      if (disposed) return;
       h.setStatus("Contacting BuzzNet…");
       await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
+      if (disposed) return;
       h.setStatus("Authenticating " + name + "…");
       await Promise.all([
         (async () => {
           await ensureBuzzService("app");
+          serviceHeld = true;
+          if (disposed) {
+            serviceHeld = false;
+            await releaseBuzzService("app");
+            return;
+          }
           const lobby = getLobby();
           if (lobby) onActionsReady();
         })(),
         sleep(SIGNON_PHASE_FLOOR_MS.authing),
       ]);
+      if (disposed) return;
       signedOnSetupDone = true;
       h.setStatus("Loading contacts…");
       await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
       h.setStatus("Signed on.");
       await sleep(SIGNON_PHASE_FLOOR_MS.done);
+      if (disposed) return;
       h.setBusy(false);
       await handleSignedOn();
     } catch (e) {
+      if (serviceHeld && !signedOn) {
+        serviceHeld = false;
+        await releaseBuzzService("app");
+      }
+      if (disposed) return;
       h.setBusy(false);
       h.setStatus("");
       // joinLobby/ensureOnline reject with YoreError codes.
@@ -269,6 +291,8 @@ export function create() {
       // BAD_ARGS error.
       const code = e instanceof Error ? (e as Error & { code?: string }).code : undefined;
       h.setError((code ? ERROR_MESSAGES[code] : undefined) || "Could not sign on.");
+    } finally {
+      signingOn = false;
     }
   }
 
@@ -288,7 +312,8 @@ export function create() {
           minHeight: "content",
           width: 240,
           height: 420,
-          titleMenu: true,
+          // Two default desktop-icon columns occupy the right edge.
+          defaultRightInset: 260,
           onClose: () => hide(),
         },
         (window) =>
@@ -300,12 +325,6 @@ export function create() {
       );
       buddyWin = win;
       buddyHandle = value ?? null;
-      // Preferences lives in the titlebar menu, not the footer strip
-      // (gui-apps.md's toolbar rule).
-      installAuxiliaryTitleMenu(
-        win,
-        new Menu().add(new Menu("Preferences…").onClick(() => void openPrefsDialog())),
-      );
     })();
     return buddyPromise;
   }
@@ -320,6 +339,7 @@ export function create() {
 
   const buddyCallbacks = {
     onSignOff: () => void handleSignOff({}),
+    onOpenPrefs: () => void openPrefsDialog(),
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenRoom: (slug: string) => void openRoomWindow(slug),
     onOpenJoinChat: () => void openJoinDialog(),
@@ -405,7 +425,35 @@ export function create() {
     onWarn: (pubkey: string) => void warnAction(pubkey, win),
     onBlock: (pubkey: string) => void blockAction(pubkey, win),
     onGetInfo: (pubkey: string) => void openGetinfo(pubkey),
+    onInspectSignature: (message: ImMsg, peer: string) => void inspectImSignature(message, peer),
   });
+
+  async function inspectImSignature(message: ImMsg, peer: string): Promise<void> {
+    if (!message.proof) return;
+    const result = await verifyProof(message.proof);
+    const payload = result.payload;
+    const expectedSigner = message.direction === "out" ? currentIdentity()?.pubkey : peer;
+    const expectedRecipient = message.direction === "out" ? peer : currentIdentity()?.pubkey;
+    const signedBody = payload?.body;
+    if (
+      !result.valid ||
+      payload?.type !== "yore.buzz.im" ||
+      payload?.signer !== expectedSigner ||
+      payload?.toPubkey !== expectedRecipient ||
+      payload?.msgId !== message.msgId ||
+      payload?.ts !== (message.signedTs ?? message.ts) ||
+      payload?.proofVersion !== 1 ||
+      JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
+    ) {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof does not match the selected message.", {
+        title: "Signature Inspector",
+      });
+      return;
+    }
+    const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+    await inspectProof(message.proof);
+  }
 
   async function openImWindow(
     pubkey: string,
@@ -451,7 +499,36 @@ export function create() {
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
     onSendInvite: (pubkey: string) => void sendInvite(pubkey, win),
+    onInspectSignature: (message: RoomMsg, room: string) =>
+      void inspectRoomSignature(message, room),
   });
+
+  async function inspectRoomSignature(message: RoomMsg, room: string): Promise<void> {
+    if (!message.proof) return;
+    const result = await verifyProof(message.proof);
+    const p = result.payload;
+    const signedBody = p?.body;
+    if (
+      !result.valid ||
+      p?.type !== "yore.buzz.room" ||
+      p.room !== room ||
+      p.signer !== message.fromPubkey ||
+      p.fromPubkey !== message.fromPubkey ||
+      p.msgId !== message.msgId ||
+      p.ts !== message.ts ||
+      p.screenName !== message.screenName ||
+      p.proofVersion !== 1 ||
+      JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
+    ) {
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
+      await alertDialog("This proof does not match the selected room line.", {
+        title: "Signature Inspector",
+      });
+      return;
+    }
+    const { inspectProof } = await import("../../sdk/system/proof-inspector.ts");
+    await inspectProof(message.proof);
+  }
 
   async function openRoomWindow(slug: string, password: string | null = null): Promise<WinHandle> {
     const existing = roomWins.get(slug);
@@ -539,6 +616,7 @@ export function create() {
     return {
       screenName: id?.screenName || "",
       profile: id?.profile || "",
+      autoConnect: buzzFlag("autoConnect"),
       soundsEnabled: buzzFlag("soundsEnabled"),
       sendReadReceipts: buzzFlag("sendReadReceipts"),
       shareActivity: buzzFlag("shareActivity"),
@@ -568,6 +646,7 @@ export function create() {
             onSave: async (next) => {
               if (next.screenName) await setScreenName(next.screenName);
               await setProfile(next.profile);
+              setBuzzFlag("autoConnect", next.autoConnect);
               setBuzzFlag("soundsEnabled", next.soundsEnabled);
               setBuzzFlag("sendReadReceipts", next.sendReadReceipts);
               setBuzzFlag("shareActivity", next.shareActivity);
@@ -778,12 +857,17 @@ export function create() {
 
     actions.recvIm(async (payload, peerId) => {
       if (!payload || typeof payload !== "object") return;
-      const { sig, ...rest } = payload as Partial<ImEnvelope>;
+      const { sig, proof, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
       const rec = await senderFor(peerId, inner, sig);
       if (!rec) {
         warn("im: signature FAILED (no matching roster pubkey)");
+        return;
+      }
+      if ((inner.proofVersion === 1) !== !!proof) return;
+      if (proof && !(await verifyImProof(proof, inner as Required<ImPayload>, rec.pubkey))) {
+        warn("im: proof does not match signed message");
         return;
       }
       // IMs addressed to a proxy guest identity are handled by chat-bridge.
@@ -799,6 +883,7 @@ export function create() {
         msgId: inner.msgId,
         body,
         ts: inner.ts,
+        proof,
       });
       busEmit("buzz.private", {
         chan: "",
@@ -930,9 +1015,9 @@ export function create() {
       else endAutoAway();
     });
     setupDisconnectionDetection();
-    try {
-      await doorOpen();
-    } catch {}
+    // Startup has no user gesture; browser audio may stay suspended until a click.
+    // The sign-on chime must not hold the buddy list behind that audio promise.
+    void doorOpen().catch(() => {});
     if (signonWin) hideWindowGroup(signonWin);
     await showBuddyList();
     store.refreshRoster();
@@ -949,11 +1034,10 @@ export function create() {
       unsubPresence();
       unsubPresence = null;
     }
-    try {
-      await doorSlam();
-    } catch {}
+    void doorSlam().catch(() => {});
     await sleep(80);
     // Refcounted — keeps the lobby up if a guest IRC/AIM proxy session is live.
+    serviceHeld = false;
     await releaseBuzzService("app");
     closeAllConversationWindows();
     store.revokeAll();
@@ -1130,9 +1214,15 @@ export function create() {
   async function show(): Promise<void> {
     ensureTrayIcon();
     void buzzScripts.init(createScriptsStorage(), requestAttentionForChannel);
-    await loadIdentity();
+    const id = await loadIdentity();
+    if (disposed || signingOn) return;
     if (signedOn) await showBuddyList();
-    else await showSignon();
+    else {
+      const autoConnect = !autoConnectAttempted && buzzFlag("autoConnect");
+      autoConnectAttempted = true;
+      await showSignon();
+      if (autoConnect) await doSignOn(id.screenName || autogenScreenName());
+    }
   }
 
   function openIm(arg: string | { pubkey?: string }): void {
@@ -1141,10 +1231,12 @@ export function create() {
   }
 
   function onQuit(): void {
-    if (signedOn) {
+    disposed = true;
+    if (serviceHeld) {
+      serviceHeld = false;
       void releaseBuzzService("app");
-      signedOn = false;
     }
+    signedOn = false;
     teardownDisconnectionDetection();
     if (unsubPresence) {
       unsubPresence();

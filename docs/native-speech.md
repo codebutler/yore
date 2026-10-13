@@ -81,7 +81,6 @@ bun run format:check
 bun run typecheck
 bun run test
 bun test scripts/renderer/
-bun scripts/renderer/check-native-desktop-inventory.mjs
 bun scripts/renderer/check-calculator.mjs --out /tmp/speech-calculator
 YORE_SKIA_FFI_LIBRARY=/absolute/verified/libyore-skia.dylib \
 YORE_SKIA_GPU_TESTS=1 bun test scripts/native/speech.test.ts scripts/native/audio.test.ts

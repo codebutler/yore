@@ -17,13 +17,13 @@ import {
   warningColor,
   type TerminalKey,
   type TerminalMark,
-  type TerminalSurfaceSize,
+  type TerminalSurfaceReady,
   type TerminalViewport,
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
-import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
+import { providerById, tabGlyph } from "./terminal-model.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
@@ -40,7 +40,7 @@ function fitDbg(...parts: unknown[]): void {
   if (fitDebug) console.log("[terminal-fit]", ...parts);
 }
 
-interface ShellSession {
+export interface ShellSession {
   kill(): void;
   write(bytes: Uint8Array): void;
   onData(fn: (bytes: Uint8Array) => void): void;
@@ -87,10 +87,12 @@ export interface TerminalDriverCallbacks {
 }
 
 export interface NewTabOpts {
-  renderer?: RendererKind;
   shell?: string;
   cwd?: string;
   peer?: string;
+  /** A process attached directly to this tab, without launching a shell. */
+  session?: () => Promise<ShellSession>;
+  title?: string;
 }
 
 export interface DetachedTab {
@@ -360,7 +362,7 @@ export function createTerminalDriver(
 
   async function openShell(
     rec: TabHeavy,
-    size: TerminalSurfaceSize,
+    size: TerminalSurfaceReady,
     options: NewTabOpts,
   ): Promise<void> {
     if (rec.closed) return;
@@ -373,11 +375,11 @@ export function createTerminalDriver(
     rec.opening = true;
     const provider = providerById(rec.tab.shell);
     try {
-      const session = await OPENERS[rec.tab.shell]({
+      const session = await (options.session ?? OPENERS[rec.tab.shell])({
         winsize: size,
         env: {
-          TERM: "xterm-256color",
-          TERM_PROGRAM: rec.tab.rendererKind === "ghostty" ? "ghostty" : "xterm.js",
+          TERM: size.imageProtocol === "kitty" ? "xterm-kitty" : "xterm-256color",
+          TERM_PROGRAM: "Yore",
           COLORTERM: "truecolor",
         },
         cwd: provider?.cwd ? options.cwd : undefined,
@@ -401,8 +403,11 @@ export function createTerminalDriver(
 
   async function newTab(options: NewTabOpts = {}): Promise<void> {
     const defaults = store.tabDefaults();
-    const rendererKind = options.renderer ?? defaults.renderer;
-    const shell = providerById(options.shell ?? "") ? (options.shell as string) : defaults.shell;
+    const shell = options.session
+      ? "command"
+      : providerById(options.shell ?? "")
+        ? (options.shell as string)
+        : defaults.shell;
     const n = store.nextNumber();
     const id = store.mintId(n);
 
@@ -424,10 +429,7 @@ export function createTerminalDriver(
       .foreground(warningColor())
       .display("none")
       .z(4);
-    const terminal = new TerminalSurface({ renderer: rendererKind })
-      .absolute()
-      .inset(0)
-      .background(inputColor());
+    const terminal = new TerminalSurface().absolute().inset(0).background(inputColor());
     const screen = new Box()
       .absolute()
       .inset(0)
@@ -441,10 +443,9 @@ export function createTerminalDriver(
       id,
       n,
       shell,
-      rendererKind,
-      title: signal(String(n)),
+      title: signal(options.title ?? String(n)),
       icon: tabGlyph(shell),
-      tooltip: `${providerById(shell)?.label ?? shell} · ${rendererLabel(rendererKind)}`,
+      tooltip: options.title ?? providerById(shell)?.label ?? shell,
     };
     const rec: TabHeavy = {
       id,
@@ -516,7 +517,7 @@ export function createTerminalDriver(
       })
       .onReady((size) => void openShell(rec, size, options))
       .onError((message) => {
-        console.error(`[terminal] ${rendererKind} renderer init failed: ${message}`);
+        console.error(`[terminal] initialization failed: ${message}`);
         error.text(`Terminal renderer failed: ${message}`).display("flex");
       });
 

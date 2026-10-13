@@ -41,11 +41,11 @@ import { HEADING_SIZES } from "../type-scale.ts";
 import { Link } from "./link.ts";
 import { Image } from "./image.ts";
 import { Table } from "./table.ts";
-import { TableBody } from "./table-body.ts";
-import { TableCell } from "./table-cell.ts";
-import { TableHead } from "./table-head.ts";
-import { TableHeaderCell } from "./table-header-cell.ts";
-import { TableRow } from "./table-row.ts";
+import { makeTableBody } from "./table-body.ts";
+import { makeTableCell } from "./table-cell.ts";
+import { makeTableHead } from "./table-head.ts";
+import { makeTableHeaderCell } from "./table-header-cell.ts";
+import { makeTableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, type Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -559,25 +559,25 @@ export class MarkdownView extends Box {
         .lineAlign("middle");
       return widget;
     };
-    const head = new TableRow();
+    const head = makeTableRow();
     block.header.forEach((text, column) =>
       head.child(
-        this.#text(cell(new TableHeaderCell(), column), text)
+        this.#text(cell(makeTableHeaderCell(), column), text)
           .background(accentColor(0.1))
           .weight("bold"),
       ),
     );
-    const body = new TableBody();
+    const body = makeTableBody();
     for (const row of block.rows) {
-      const tr = new TableRow();
-      row.forEach((text, column) => tr.child(this.#text(cell(new TableCell(), column), text)));
+      const tr = makeTableRow();
+      row.forEach((text, column) => tr.child(this.#text(cell(makeTableCell(), column), text)));
       body.child(tr);
     }
     return new Table()
       .borderCollapse()
       .size((this.#look.size ?? 16) * 0.95)
       .alignSelf("start")
-      .child(new TableHead().child(head))
+      .child(makeTableHead().child(head))
       .child(body);
   }
 

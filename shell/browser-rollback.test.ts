@@ -20,7 +20,7 @@ const original = new Error(stage + " failed");
 const module = (path, exports) => mock.module(root + path, () => exports);
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
   if (stage === "host") throw original;
-  return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, dispose: () => {
+  return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {}, dispose: () => {
     calls.push("host");
     if (stage === "cleanup") throw new Error("host cleanup failed");
   } };
@@ -28,12 +28,12 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
   if (stage === "styles") throw original;
 } });
-module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
-module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
+module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => { throw original; } });
+module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
 module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => {
   calls.push("identity");
   if (stage === "cleanup") throw new Error("identity cleanup failed");
@@ -73,15 +73,15 @@ let finishApps, finishIdentity;
 const apps = new Promise(resolve => { finishApps = resolve; });
 const identity = new Promise(resolve => { finishIdentity = resolve; });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
-  environment: {}, loadCanvasKit: () => {}, scrollY: () => 0,
+  environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {},
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
-module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
-module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
+module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
+module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (mode === "acquisition-error") throw failures[0];
   return { runtime: {}, dispose: async () => {
@@ -145,14 +145,14 @@ const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
 for (const path of ["shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
-  "shell/bootstrap-pdf.ts", "shell/bsod.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
+  "shell/bootstrap-pdf.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});
 let finishDispose;
 const pending = new Promise(resolve => { finishDispose = resolve; });
 let stopShell;
 module("shell/bootstrap-ui.ts", { desktopUi: {
-  environment: {}, apps: {}, windows: {}, vfs: {},
+  environment: {}, apps: {}, windows: {}, vfs: {}, platform: { launchLink: () => null }, revealWindows: () => {},
   ownShell: stop => { calls.push("own-shell"); stopShell = stop; },
   dispose: async () => {
     calls.push("dispose-start"); await pending; await stopShell?.(); calls.push("dispose-end");
@@ -165,21 +165,19 @@ module("shell/boot.ts", { startDesktop: async () => {
   return { dispose: async () => { calls.push("shell-dispose"); } };
 } });
 module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
-module("sdk/platform/system-info.ts", { isApplePlatform: () => false });
-module("sdk/gui/shortcuts.ts", { setShortcutPlatform: () => {} });
 module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
-module("shell/cyber-fx/index.ts", { armCyberSounds: () => {}, releaseBootOpenCues: () => {} });
-module("sdk/system/urls.ts", { consumeLinkOnBoot: () => {} });
-module("shell/link-opener.ts", { installLinkOpener: () => {} });
+module("shell/ui-sounds/index.ts", { armUiSounds: () => () => {} });
+module("sdk/system/urls.ts", { dispatchUrl: async () => {} });
 module("shell/boot-session.ts", {
   mountBootCurtain: () => {},
+  reportBootProgress: () => {},
   runBootSession: async () => { calls.push("session"); if (stage === "session") throw original; },
   revealDesktop: async () => { calls.push("reveal"); if (stage === "reveal") throw original; },
 });
 module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
-module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: onReady => onReady() });
 let settled = false;
 const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));

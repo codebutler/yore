@@ -1,6 +1,6 @@
-# Add/Remove Programs
+# Packages
 
-Add/Remove Programs is the control panel for **disc packages** — large,
+Packages is the control panel for **disc packages** — large,
 optional content (like the Omnia reference library) that downloads on demand
 instead of shipping with the system.
 

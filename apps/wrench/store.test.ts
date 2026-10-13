@@ -7,6 +7,22 @@ function seeded(): FormDoc {
 }
 
 describe("createWrenchStore", () => {
+  test("mobile rows are opt-in, editable, removable, and undoable", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    expect(store.hasMobileOverride("text")).toBe(false);
+    expect(store.setMobileOverride("text", true)).toBeNull();
+    expect(store.hasMobileOverride("text")).toBe(true);
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).toContain("mobile:text");
+    expect(store.editProperty({ key: "mobile:text", value: "Phone", phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.text).toBe("Phone");
+    expect(store.doc.get().controls[0]!.props.text).not.toBe("Phone");
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls[0]!.mobile?.text).not.toBe("Phone");
+    expect(store.setMobileOverride("text", false)).toBeNull();
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).not.toContain("mobile:text");
+  });
+
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];
@@ -733,7 +749,7 @@ describe("Outline panel", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    return addControl(blankForm(), "GroupBox", {
+    return addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
     }).doc;
@@ -775,7 +791,7 @@ describe("containers (F8)", () => {
     expect(pasted.parent).toBe("g");
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
     expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
-    // Outline drag of button1 into the GroupBox keeps it where it is on the form, clamped.
+    // Outline drag of button1 into the Frame keeps it where it is on the form, clamped.
     expect(store.placeInStack(["b"], 0, "g")).toBe(true);
     const moved = store.doc.get().controls.find((c) => c.id === "b")!;
     expect(moved.parent).toBe("g");
@@ -1018,8 +1034,8 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     expect(store.doc.get().controls[0]!.props.widthSizing).toBe("hug");
   });
 
-  test("a hugging GroupBox is as big as what is placed in it", () => {
-    let d = addControl(blankForm(), "GroupBox", {
+  test("a hugging Frame is as big as what is placed in it", () => {
+    let d = addControl(blankForm(), "Frame", {
       rect: { x: 10, y: 10, width: 300, height: 200 },
       id: "g",
     }).doc;
@@ -1110,6 +1126,43 @@ describe("the component tray (F16.3)", () => {
 });
 
 describe("bound rows (F16.4)", () => {
+  test("connecting a DataTable to a Store is one undoable edit", () => {
+    const doc = addControl(blankForm(), "DataTable", {
+      id: "table",
+      name: "people",
+      rect: { x: 10, y: 10 },
+    }).doc;
+    const store = createWrenchStore(doc);
+    const edits: FormDoc[] = [];
+    store.onEdit((next) => edits.push(next));
+    store.selection.set(["table"]);
+    const table = {
+      source: "items" as const,
+      columns: [
+        {
+          id: "name",
+          header: "name",
+          cell: "item.name.value",
+          width: 160,
+          align: "left" as const,
+          sortable: true,
+        },
+      ],
+      rows: [],
+    };
+    expect(store.connectTableToStore(table, "contacts")).toBeNull();
+    expect(store.doc.get().controls[0]).toMatchObject({
+      table,
+      binds: {
+        items: { formula: "contacts" },
+        selected: { formula: "contacts.selection", twoWay: true },
+      },
+    });
+    expect(edits).toHaveLength(1);
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.binds).toBeUndefined();
+  });
+
   test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
     const store = createWrenchStore(seeded());
     const edits: FormDoc[] = [];

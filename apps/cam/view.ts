@@ -6,7 +6,7 @@
 
 import {
   Box,
-  Glyph,
+  Icon,
   Canvas,
   CameraSource,
   Toolbar,
@@ -60,7 +60,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     // that cross-axis metric so this icon-bearing button keeps the toolbar at
     // main's exact height instead of pulling the whole video/status layout up.
     .child(
-      new Glyph("px-chevron-down", { box: 14, icon: 14 })
+      new Icon("px-chevron-down", { box: 14, icon: 14 })
         .relative()
         .top(-1)
         .h(15.25)

@@ -12,8 +12,7 @@ import {
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Icon } from "./icon.ts";
-import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
+import { Icon, type IconComposite, type IconName } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
 import {
@@ -57,9 +56,9 @@ export interface TreeNodeGlyph {
   readonly img?: string;
 }
 
-const glyphIcon = (name: string): GlyphIcon => `px-${name.replace(/^px-/, "")}`;
+const glyphIcon = (name: string): IconName => `px-${name.replace(/^px-/, "")}`;
 
-function treeGlyph(glyph: TreeNodeGlyph): GlyphComposite {
+function treeGlyph(glyph: TreeNodeGlyph): IconComposite {
   return {
     ...(glyph.base ? { base: glyphIcon(glyph.base) } : {}),
     ...(glyph.inside ? { inside: glyphIcon(glyph.inside) } : {}),
@@ -190,7 +189,7 @@ interface TreeRowActions {
 
 class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new Glyph(null, { box: 16, icon: 16, inside: 8 })
+  readonly #nodeIcon = new Icon(null, { box: 16, icon: 16, inside: 8 })
     .inheritForeground()
     .w(16)
     .h(16)
@@ -215,7 +214,7 @@ class TreeRow extends Box {
     this.#node = node;
     this.flexRow()
       .gap(4)
-      .padY(1)
+      .padY(3)
       .padR(4)
       .cursor("pointer")
       .hover(new Style().background(accentColor(0.08)))
@@ -272,7 +271,7 @@ class TreeRow extends Box {
       .opacity(node.muted ? 0.45 : 1);
     this.#label
       .text(node.label || "")
-      .weight(branch ? 600 : 400)
+      .weight(400)
       .opacity(node.muted ? 0.55 : 1);
     this.#count
       .text(node.count === undefined ? "" : `(${node.count})`)
@@ -372,7 +371,7 @@ class TreeRow extends Box {
         value === true
           ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
           : this.#ring
-            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1, pattern: "dashed" }
+            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1 }
             : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
@@ -474,14 +473,14 @@ export class Tree extends Widget {
     this.scroll()
       .thinScrollbar()
       .uiFont()
-      .size(14)
+      .size(16)
       .noSelect()
       .semantics({ role: "tree", focusable: true })
       // One Tab stop for the whole tree; arrows move the selection inside it.
       .focusStop()
-      // The desktop's dashed accent ring (Button's), inset so the scrolling
+      // The desktop's accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1))
       .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -606,7 +605,7 @@ export class Tree extends Widget {
     this.#multi = true;
     // The focus row carries the ring; the tree's own would double it.
     this.semantics({ multiselectable: true }).focusStyle(
-      new Style().outline(transparentColor(), 1, -1, "dashed"),
+      new Style().outline(transparentColor(), 1, -1),
     );
     this.#render();
     return this;

@@ -87,13 +87,15 @@ record PropertySection {
 }
 
 record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "list" or "path"
+  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path"
   min as Num or Null
   max as Num or Null
   step as Num or Null
   key as String
   label as String
   description as String or Null
+  ariaLabel as String or Null
+  indent as Bool or Null
   modeKey as String or Null
   modes as List(of SelectOption) or Null
   fixedMode as String or Null
@@ -103,6 +105,7 @@ record PropertySpec {
   families as List(of SelectOption) or Null
   minSize as Num or Null
   maxSize as Num or Null
+  icons as List(of String) or Null
 }
 
 record SelectOption {
@@ -152,6 +155,8 @@ record WindowFrameLook {
   maximize as Bool or Null
   collapse as Bool or Null
   titleMenu as Bool or Null
+  document as Bool or Null
+  documentIcon as String or Null
 }
 
 record WindowFrameStyle {
@@ -163,6 +168,8 @@ record WindowFrameStyle {
   maximize as Bool or Null
   collapse as Bool or Null
   titleMenu as Bool or Null
+  document as Bool or Null
+  documentIcon as String or Null
 }
 
 // The widgets an editor or designer is built from: `PropertyGrid`,
@@ -307,6 +314,9 @@ class PropertyGrid is Box {
   // Ask the host to edit `key`'s formula (Edit Formula… from a menu).
   editFormula(key as String, typed as String) as Bool
 
+  // Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+  editFormula(key as String, typed as String, preferCustom as Bool) as Bool
+
   // The answer to `onPickPath`: commits `path` as the row's value, exactly as
   // typing it would (one `commit` edit).
   pathPicked(key as String, path as String) as PropertyGrid
@@ -365,6 +375,9 @@ class PropertyGrid is Box {
   // The host edits a row's formula: a bound cell clicked, `=` typed on the
   // selected row, or `editFormula(key)`.
   onEditFormula(fn as Fn(PropertyFormulaRequest))
+
+  // Report a context press on a property row to the host.
+  onRowContext(fn as Fn(PropertyGridRowContextEvent))
 
   // A value was previewed, committed or cancelled in a row's editor.
   onEdit(fn as Fn(PropertyEdit))
@@ -501,6 +514,9 @@ class ToolPalette is Box {
   // reports it again; the app decides whether that means anything.
   onPick(fn as Fn(ToolPalettePickEvent))
 
+  // A tool was dragged out of the palette and released at a screen point.
+  onToolDrop(fn as Fn(ToolPaletteToolDropEvent))
+
   // A tool of the palette's own set was double-clicked: the app may keep it
   // armed (`locked`). Reported after the second click's `onPick`.
   onLock(fn as Fn(ToolPaletteLockEvent))
@@ -534,6 +550,16 @@ class Artboard is Box {
   // `bindSurfaceInsets` decoration); content that positions itself absolutely
   // resolves against it.
   surface(widget as Widget) as Artboard
+
+  // Makes a designer's surface (an artboard of real widgets the user selects,
+  // moves and resizes) and shows it as this artboard's surface.
+  designSurface() as DesignSurface
+
+  // Draws an application window's frame around the surface — the chrome real
+  // windows wear, as a form designer shows the window a form runs in — and
+  // returns the frame to set its look and client size. The artboard makes
+  // room for the frame as its look changes; sizes stay the client's.
+  windowFrame() as WindowFramePreview
 
   // The surface's size: its inner box, without a `surfaceInsets` decoration.
   surfaceSize(size as ArtboardSize) as Artboard
@@ -575,14 +601,8 @@ class Artboard is Box {
 // A picture of an application window's frame around one client widget, for a
 // designer: the chrome real windows wear, drawn around the designer's
 // surface. It is not a window; a press on its titlebar is reported, and
-// nothing acts.
+// nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 class WindowFramePreview is Box {
-  // A frame around `client`.
-  construct new()
-
-  // A frame around `client`.
-  construct new(client as Widget)
-
   // The chrome to draw. A title-only change retitles in place.
   look(look as WindowFrameLook) as WindowFramePreview
 
@@ -598,8 +618,8 @@ class WindowFramePreview is Box {
   // The frame's metrics for the current look (see `windowFrameInsets`).
   getInsets() as WindowFrameInsets
 
-  // The frame's metrics changed with its look: an artboard hosting the
-  // picture makes room for them (`Artboard.surfaceInsets`).
+  // The frame's metrics changed with its look (an artboard hosting the
+  // picture follows them itself).
   onInsetsChange(fn as Fn(WindowFrameInsets))
 
   // A press on the titlebar (its buttons included — they do not act).
@@ -863,11 +883,9 @@ class DockTree {
 // surface. The app owns the items: every gesture is reported as an `onChange`
 // proposal, and the app commits it by giving new `designItems`. Each item's
 // widget is asked for when the item first appears (`onItemNeeded` →
-// `itemContent`) and kept while the item's id and `contentKey` stay.
+// `itemContent`) and kept while the item's id and `contentKey` stay. An
+// `Artboard` makes one (`designSurface`) and shows it as its surface.
 class DesignSurface is Box {
-  // An empty 640×400 surface: give it `designItems`.
-  construct new()
-
   // The artboard's size, in pixels.
   surfaceSize as DesignSize
 
@@ -987,6 +1005,9 @@ class DesignSurface is Box {
 
   // Follows a signal of the tool (see `tool`).
   bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool)) as DesignSurface
+
+  // Place a Toolbox tool released over this surface at its default size.
+  createAt(token as String, clientX as Num, clientY as Num) as Bool
 
   // `placed()`, with a drag's preview applied: the items it moves or resizes
   // carry the rectangle they show at this moment.
@@ -1322,6 +1343,9 @@ class PropertyFormulaRequest(of T as PropertyGrid) {
   // did.
   typed as String or Null
 
+  // Start the host editor in its expression mode.
+  preferCustom as Bool or Null
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }
@@ -1615,6 +1639,21 @@ class DocTree {
   active as String or Null
 }
 
+// What a PropertyGrid's RowContext event carries.
+class PropertyGridRowContextEvent(of T as PropertyGrid) {
+  // Report a context press on a property row to the host.
+  key as String
+
+  // Report a context press on a property row to the host.
+  x as Num
+
+  // Report a context press on a property row to the host.
+  y as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a PropertyGrid's Select event carries.
 class PropertyGridSelectEvent(of T as PropertyGrid) {
   // The user moved to another row (or a rebuild dropped the selected one:
@@ -1630,6 +1669,21 @@ class ToolPalettePickEvent(of T as ToolPalette) {
   // A tool was picked — by click or Enter/Space. Re-picking the active tool
   // reports it again; the app decides whether that means anything.
   tool as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a ToolPalette's ToolDrop event carries.
+class ToolPaletteToolDropEvent(of T as ToolPalette) {
+  // A tool was dragged out of the palette and released at a screen point.
+  tool as String
+
+  // A tool was dragged out of the palette and released at a screen point.
+  clientX as Num
+
+  // A tool was dragged out of the palette and released at a screen point.
+  clientY as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

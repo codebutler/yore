@@ -235,7 +235,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   const objectValue = signal<string>(GENERAL);
   const procedureValue = signal<string>(DECLARATIONS);
   const objectSelect = new Select()
-    .bindOptions(computed(() => objectOptions(store.eventObjects.get()).map((o) => ({ ...o }))))
+    .bindEntries(computed(() => objectOptions(store.eventObjects.get()).map((o) => ({ ...o }))))
     .bindValue(objectValue)
     .onChange((object) => {
       objectValue.set(object);
@@ -254,7 +254,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .minW(90)
     .shrink(1);
   const procedureSelect = new Select()
-    .bindOptions(
+    .bindEntries(
       computed(() =>
         procedureOptions(
           tree.get(),
@@ -363,7 +363,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       objectSelect,
       procedureSelect,
       new Spacer(),
-      ideButton("wrench", "View Object", "view-object"),
+      ideButton("window-frame", "View Object", "view-object"),
       new ToolbarSeparator(),
       ideButton("circle", "Toggle Breakpoint", "debug-toggle-breakpoint"),
       ideButton("search", "Quick Watch", "debug-quick-watch").bindEnabled(

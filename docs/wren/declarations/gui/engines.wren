@@ -27,7 +27,7 @@ record TerminalSurfaceOptions {
   cursorBlink as Bool or Null
   convertEol as Bool or Null
   scrollback as Num or Null
-  renderer as "xterm" or "ghostty" or Null
+  mode as "interactive" or Null
 }
 
 // A registered game or browser engine running in a box. Choose its identity
@@ -113,10 +113,10 @@ class EngineSurface is Widget {
 // sequences and all); what the user types arrives as `onData`. Connect the
 // two to a shell, a serial line or a guest machine's console.
 class TerminalSurface is Widget {
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new()
 
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new(options as TerminalSurfaceOptions)
 
   // Shows a program's output: text and escape sequences.
@@ -157,7 +157,7 @@ class TerminalSurface is Widget {
   onTerminalResize(fn as Fn(TerminalSurfaceSize))
 
   // The terminal is ready, at this size.
-  onReady(fn as Fn(TerminalSurfaceSize))
+  onReady(fn as Fn(TerminalSurfaceReady))
 
   // The terminal could not start.
   onError(fn as Fn(TerminalSurfaceErrorEvent))
@@ -220,56 +220,6 @@ class CameraSource is Box {
   // Follows a signal of the note shown while the camera is not running (see
   // `empty`).
   bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
-}
-
-// A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a
-// cart's bytes with `openCart`; its launcher's Open button asks with
-// `onOpenFileRequested`.
-class Wasm4Console is Widget {
-  // The console, showing its launcher.
-  construct new()
-
-  // Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's
-  // name.
-  openCart(bytes as Bytes, diskName as String) as Wasm4Console
-
-  // Shows an error in the launcher.
-  showError(message as String) as Wasm4Console
-
-  // The launcher's Open button was pressed: pick a cart and `openCart` it.
-  onOpenFileRequested(fn as Fn(Wasm4ConsoleOpenFileRequestedEvent))
-}
-
-// A Flash player: its catalog of movies, then the movie. Give it a `.swf`
-// file's bytes with `loadMovie`; its Open button asks with
-// `onOpenFileRequested`.
-class FlashConsole is Widget {
-  // The player, showing its catalog.
-  construct new()
-
-  // Plays a movie (a `.swf` file's bytes) called `name`.
-  loadMovie(bytes as Bytes, name as String) as FlashConsole
-
-  // Stops the movie and shows the catalog.
-  backToCatalog() as FlashConsole
-
-  // Starts the movie over.
-  rewind() as FlashConsole
-
-  // Plays the movie.
-  play() as FlashConsole
-
-  // Pauses the movie.
-  pause() as FlashConsole
-
-  // The Open button was pressed: pick a movie and `loadMovie` it.
-  onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))
-
-  // The player reports what it is doing.
-  onStatus(fn as Fn(FlashConsoleStatusEvent))
-
-  // The player opened a movie, started it, or went back to the catalog.
-  onState(fn as Fn(FlashConsoleState))
 }
 
 // An engine could not start because another one is running.
@@ -354,6 +304,22 @@ class TerminalSearchResult(of T as TerminalSurface) {
   source as T or Null
 }
 
+// A ready terminal's geometry and supported image transport. These describe
+// the byte protocol a program can use, not the engine that implements it.
+class TerminalSurfaceReady(of T as TerminalSurface) {
+  // Direct Kitty graphics transfers, or text-only output.
+  imageProtocol as "kitty" or "none"
+
+  // The number of columns.
+  cols as Num
+
+  // The number of rows.
+  rows as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // A desktop notification the program in the terminal asked for (OSC 9 / 777).
 class TerminalNotification(of T as TerminalSurface) {
   // The notification's title.
@@ -410,18 +376,6 @@ class TerminalKeySample(of T as TerminalSurface) {
 
   // Takes the key: the terminal does not send it to its program.
   consume()
-}
-
-// What a Flash player is showing.
-class FlashConsoleState(of T as FlashConsole) {
-  // The movie's name; null while the catalog shows.
-  name as String or Null
-
-  // The movie has started playing.
-  started as Bool
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
 }
 
 // Where an engine's page is: a YoreNet site (`yore`), a desktop file
@@ -526,27 +480,6 @@ class TerminalSurfaceClipboardRequestEvent(of T as TerminalSurface) {
 class TerminalSurfaceMarksChangeEvent(of T as TerminalSurface) {
   // The marked prompts changed.
   marks as List(of TerminalMark)
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Wasm4Console's OpenFileRequested event carries.
-class Wasm4ConsoleOpenFileRequestedEvent(of T as Wasm4Console) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a FlashConsole's OpenFileRequested event carries.
-class FlashConsoleOpenFileRequestedEvent(of T as FlashConsole) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a FlashConsole's Status event carries.
-class FlashConsoleStatusEvent(of T as FlashConsole) {
-  // The player reports what it is doing.
-  message as String
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

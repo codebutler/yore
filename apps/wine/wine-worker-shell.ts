@@ -34,7 +34,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
-import { openExternal } from "../../sdk/platform/external-navigation.ts";
+import { dispatchUrl } from "../../sdk/system/urls.ts";
 import {
   readLocalStorage,
   readLocalStoragePrefix,
@@ -1179,7 +1179,7 @@ export function createWineWorkerDriver(
         } catch {
           /* malformed — ignore */
         }
-        if (proto === "http:" || proto === "https:") openExternal(m.url);
+        if (proto === "http:" || proto === "https:") void dispatchUrl(m.url);
         break;
       }
       case "audio-ops":

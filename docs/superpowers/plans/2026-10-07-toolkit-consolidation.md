@@ -104,7 +104,7 @@ access key) comes along from Label and applies to any style.
 Everything that used a non-Label text widget plus two Label-heavy apps:
 settings-display, settings-network, settings-yorenet (status, sharing),
 settings-security, chirp, executor (hub, compat), scribe, calendar, spin,
-slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
+slide, beacon, internals, archiver, buzz (scripts console), wrench
 (options, a sample form), page, groove, doom/scummvm windows, the Log On
 panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
 History panel.
@@ -215,3 +215,81 @@ reveals coalesce on the owning clock; and the direct draws in
 made the Installer's page effect depend on the list it was building (a
 5,706-ListView loop the host-driver smoke caught as a stale-attachment page
 error). The lesson is now a bullet in `.claude/rules/gui-apps.md`.
+
+## PR 5 — Rest (branch `toolkit-consolidate-rest`, stacked on PR 4)
+
+Eight merges, one codemod (`scripts/migrate-rest-widgets.mjs`, tested by
+`scripts/migrate-rest-widgets.test.js`) plus hand edits where a merge changed
+shape:
+
+- **Select ← ComboBox.** ComboBox was never editable (a Select over
+  StringListWidget's options), so the plan's "editable option" was not needed.
+  Select keeps its rich `entries()` (renamed from `options()`) and gains the
+  classic string face ComboBox and ListView's list box share: `options`,
+  `addOption`, `insertOption`, `setOption`, `removeOptionAt`, `clearOptions`,
+  `sorted`, `selectedIndex`, `selectedOption`. `string-list-widget.ts` went.
+- **Frame ← GroupBox + Fieldset + Panel.** One box with a `look`: `group`
+  (the native group box), `panel` (the tinted box with a small caption),
+  `section` (the settings section: border, band with glyph and title) and
+  `plain`. The first cut made the group look a `<fieldset>` holding the
+  children, and Wrench's Booking sample moved: a fieldset measures an
+  absolutely placed child from below its legend. The border and legend are
+  now a face (`FrameFace`, internal) drawn behind the children, as GroupBox's
+  was, so a placed child measures from the frame's top-left and the
+  settings panels that used Fieldset stay byte-identical (the legend follows
+  `padX`, as a fieldset's does).
+- **Canvas / Image / Box ← PictureBox.** No designer widget drew pictures
+  that Canvas cannot: the analog-clock and beat-box samples paint on a Canvas
+  with `gui/drawing`'s Paint; the tic-tac-toe boards are Boxes.
+  `framed.ts` and the internal drawing helper went with it.
+- **Shape ← Line.** A Shape's `figure` gains the four line figures
+  (`horizontalLine`, `verticalLine`, `diagonalDown`, `diagonalUp`); a Line's
+  direction became its figure.
+- **Image ← Img.** `lazy()` is the one thing Img added.
+- **Segmented ← Tabs + ViewToggle.** `variant`: `tabs`, `pill`, `strip`
+  (the tinted tab strip Tabs drew), `subtle`, `icons` (ViewToggle's pair).
+- **Badge ← Dot.** `dot(size)` plus `light`/`ring`/`glow`.
+- **Table parts.** TableHead/Body/Row/Cell/HeaderCell have private
+  constructors; a program makes them through `Table.head()`, `Table.body()`,
+  `row()`, `cell(text)` and `headerCell(text)`, so only `Table` is a control.
+
+Visual parity against PR 4: the 36 app windows and 45 `--scenes all`
+windows unchanged apart from Spin's random hostname; the Frame consumers
+(chirp, executor, internals, machines, settings-display, -network,
+-security, -yorenet) 0 of 16 changed after the face rework.
+
+Review follow-ups on PR 5: Segmented's look was constructor-only, so a
+Segmented dropped in Wrench (built with no arguments) could never be a strip
+or an icon toggle once Tabs and ViewToggle were gone; `variant(v)` is now a
+design row that rebuilds the look over the same segments and value
+(`TabStripFill`/`TabStripOverflow` gained `dispose`). `Table.head()`/`body()`
+make a section again when the cached one was taken out by
+`clearChildren`/`replaceChildren`.
+
+## PR 6 — Internal (branch `toolkit-consolidate-internal`, stacked on PR 5)
+
+The seven widgets are used by apps (Wrench, Slide, Solitaire, Hearts, Filer),
+so "leave the public surface" could not mean `internal/` (apps may not import
+it), `@wren-hidden` (one public API) or a TypeScript-only module. Each became
+a system-made handle instead — the class stays public for its methods, its
+constructor is private, and what it belongs to makes it:
+
+- **PrintHost** → internal. `Window.printContent` already did the job; Wrench
+  prints through its window.
+- **DesignSurface** → `Artboard.designSurface()` (made and shown as the
+  artboard's surface).
+- **WindowFramePreview** → `Artboard.windowFrame()` (wraps the surface and
+  follows the frame's insets itself, deleting Wrench's hand wiring); Wrench's
+  printouts use the internal maker.
+- **CardTableBar / CardTableButton** → `cardTableBar()` (`Cards.cardTableBar()`
+  in Wren: handle classes cannot have generated statics yet, and the module
+  is the `Cards` service) and `bar.button(label)`.
+- **FileTile** → `IconGrid.fileTile(opts, glyph)` (glyph is a parameter: a
+  record field may not mix a value with scalars); `IconGrid.iconTile(opts)`
+  replaces Wrench's hand-built icon-over-label tile.
+- **IconGridLabel** → the desktop's (`sdk/gui/desktop.ts`): desktop icons and
+  Filer's list and column rows use it.
+
+The Toolbox went from 115 controls before PR 1 to 74. Visual parity against
+main: 4 of 53 windows changed (`--scenes all` over solitaire, hearts, filer,
+slide, wrench), all of them dealt card faces, which are random.

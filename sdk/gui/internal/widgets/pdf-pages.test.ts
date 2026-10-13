@@ -2,6 +2,7 @@
 // headless with a fake engine (no renderer, no pdf.js).
 
 import { afterEach, expect, test } from "bun:test";
+import { effect } from "../../../std/signal.ts";
 import {
   PdfOpenError,
   bindPdfEngine,
@@ -10,7 +11,6 @@ import {
   type PdfOpenOptions,
 } from "../../../platform/pdf.ts";
 import { PdfPages, type PdfFindResults, type PdfLoadError } from "./pdf-pages.ts";
-import { PdfThumbnails } from "./pdf-thumbnails.ts";
 
 let release: (() => void) | null = null;
 afterEach(() => {
@@ -157,17 +157,31 @@ test("zoom and fit are reported and read back without a document", () => {
   expect(zooms[1]![1]).toBe("page");
 });
 
-test("thumbnails follow their pages' document, one per page", async () => {
+test("page dimensions and preview are available without exposing the document", async () => {
   const document = fakeDocument(["a", "b"]);
   engine(document);
   const pdf = new PdfPages();
-  const thumbs = new PdfThumbnails().pages(pdf);
-  expect(thumbs.childNodes.length).toBe(0);
+  const observed: (readonly { width: number; height: number }[] | null)[] = [];
+  const stop = effect(() => observed.push(pdf.pageSizes()));
   pdf.open(new Uint8Array([1]));
   await settle();
-  expect(thumbs.childNodes.length).toBe(2);
+  expect(observed).toEqual([null, document.pageSizes]);
+  const preview = pdf.pagePreview(1, 116);
+  expect(preview.getWidth()).toBe(116);
+  expect(preview.getHeight()).toBe(150);
+  expect(preview.state.content.pdfPage?.document).toBe(document.id);
   pdf.close();
-  expect(thumbs.childNodes.length).toBe(0);
+  expect(observed.at(-1)).toBeNull();
+  expect(preview.state.content.pdfPage?.document).toBeNull();
+  expect(() => pdf.pagePreview(0, 116)).toThrow(RangeError);
+  preview.dispose();
+  pdf.open(new Uint8Array([2]));
+  await settle();
+  const second = pdf.pagePreview(0, 100);
+  pdf.dispose();
+  expect(second.state.content.pdfPage?.document).toBeNull();
+  second.dispose();
+  stop();
 });
 
 test("with no engine bound, opening says so", () => {

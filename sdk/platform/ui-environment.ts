@@ -33,7 +33,18 @@ export interface UiEnvironmentServices {
     subscribe(listener: () => void): Dispose;
   };
   readonly scheduler: UiScheduler;
-  readonly assets: { read(path: string, signal?: AbortSignal): Promise<Uint8Array> };
+  readonly assets: {
+    read(path: string, signal?: AbortSignal): Promise<Uint8Array>;
+    /** Browser SVG decoder for a CanvasKit host without SkSVGDOM. */
+    rasterizeSvg?(
+      bytes: Uint8Array,
+      signal?: AbortSignal,
+    ): Promise<{
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+    }>;
+  };
   readonly fonts: {
     ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
   };
@@ -43,7 +54,11 @@ export interface UiEnvironmentServices {
   /** Where the pointer last was, in viewport pixels (null before it has
    *  moved): a menu popped up "at the pointer" opens there. Optional: a host
    *  with no pointer leaves it out. */
-  readonly pointer?: { read(): { readonly x: number; readonly y: number } | null };
+  readonly pointer?: {
+    read(): { readonly x: number; readonly y: number } | null;
+    /** The primary pointing device cannot hover precisely. */
+    coarse?(): boolean;
+  };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

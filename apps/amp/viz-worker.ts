@@ -20,7 +20,7 @@ let frame: VizFrame = { mode: "clear" };
 /** Past waveforms, newest first, as they were drawn. */
 let trail: { mode: "wave" | "circle"; samples: number[] }[] = [];
 
-const ink = Color.rgb(40, 70, 140).withOpacity(0.85);
+const ink = Color.accent.withOpacity(0.85);
 const line = new Paint().stroke(1.5).color(ink);
 const barFill = new Paint().shader(Gradient.halftone(ink, 0.5));
 const peakFill = new Paint().color(ink);

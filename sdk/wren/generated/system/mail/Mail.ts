@@ -8,6 +8,7 @@ import { MailItem } from "./MailItem.ts";
 import { MailPeer } from "./MailPeer.ts";
 import { MailWatch } from "./MailWatch.ts";
 import { SentMail } from "./SentMail.ts";
+import { SignedProof } from "../proof/SignedProof.ts";
 
 export const Mail = defineService("Mail", {
   module: "system/mail",
@@ -28,6 +29,11 @@ export const Mail = defineService("Mail", {
       { id: t.string },
       t.optional(t.value(MailItem)),
       "The message with mailbox id `id`, or null when there is none.",
+    ),
+    proofFor: method(
+      { id: t.string },
+      t.optional(t.value(SignedProof)),
+      "The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.",
     ),
     markRead: method(
       { id: t.string },

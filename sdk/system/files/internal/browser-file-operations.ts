@@ -1,10 +1,9 @@
 // Browser composition. All filesystem behavior lives in createVfsInstance.
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { userFS } from "./user-fs.ts";
-import { appsByCategory } from "../../apps.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
-import { currentIdentity } from "../../identity.ts";
+import { identityParticipants } from "./session-participants.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { setFileSource } from "../../../gui/internal/file-source.ts";
@@ -61,14 +60,9 @@ export const browserFileSystem = createVfsInstance({
   },
   onSuspend: onPageHide,
   userFs: userFS,
-  catalog: {},
-  appsByCategory,
   neighbors: netFS,
   sharedPaths: getSharedPathsSync,
-  participants: () => {
-    const me = currentIdentity();
-    return me ? [{ name: me.screenName || "You", pubkey: me.pubkey }] : [];
-  },
+  participants: identityParticipants,
   storageEstimate: () => navigator.storage?.estimate?.() ?? Promise.resolve(undefined),
 });
 export const {

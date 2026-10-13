@@ -31,8 +31,7 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 
 import { YoreError } from "../../../std/errors.ts";
 import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
-import { staticFs } from "./static-fs.ts";
-import { appEntries, wpEntry, saverEntry, type FileEntry } from "./entries.ts";
+import { type FileEntry } from "./entries.ts";
 import {
   createWriter,
   type LiveWriterRegistry,
@@ -51,16 +50,6 @@ export {
   liveWriteSize,
   liveWriteSizes,
 } from "./open-write.ts";
-
-export interface VfsCatalogEntry {
-  readonly label: string;
-  readonly kind: string;
-  readonly category?: string;
-  readonly icon?: string;
-  readonly formerLabels?: string[];
-}
-
-export type VfsCatalog = Readonly<Record<string, VfsCatalogEntry>>;
 
 export type VfsBroadcastEvent = {
   path: string;
@@ -87,8 +76,7 @@ export interface VfsInstanceOptions {
   readonly userFs: UserFsBackend;
   readonly participants?: () => SessionParticipant[];
   readonly onSuspend?: (callback: () => void) => () => void;
-  readonly catalog: VfsCatalog;
-  readonly appsByCategory?: (category: string) => ReturnType<typeof staticAppsByCategory>;
+  readonly mountedVolumes?: readonly VfsMount[];
   readonly neighbors?: BackendFs | null;
   readonly sharedPaths?: () => readonly string[];
   readonly storageEstimate?: () => Promise<VfsStorageEstimate | undefined>;
@@ -99,23 +87,6 @@ export interface VfsInstanceOptions {
 // ── Types ────────────────────────────────────────────────────────────
 
 type Xattrs = Record<string, unknown>;
-
-function staticAppsByCategory(catalog: VfsCatalog, category: string) {
-  const out = [];
-  for (const [id, entry] of Object.entries(catalog)) {
-    const appCategory = entry.category || entry.kind;
-    if (appCategory !== category) continue;
-    out.push({
-      id,
-      label: entry.label,
-      kind: entry.kind,
-      category: appCategory,
-      icon: entry.icon,
-      formerLabels: entry.formerLabels,
-    });
-  }
-  return out;
-}
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -175,93 +146,29 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
 export function createVfsInstance(options: VfsInstanceOptions) {
-  const { userFs, catalog } = options;
-  const appsByCategory =
-    options.appsByCategory ?? ((category: string) => staticAppsByCategory(catalog, category));
+  const { userFs } = options;
   const liveWriters = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS
-    //     (IDB). The seeded music/movie library lives here too — see
-    //     system-defaults' seedMusic / seedMovies for the boot-time write.
+    //     (IDB). The seeded music library lives here too — see
+    //     system-defaults' seedMusic for the boot-time write.
     //     The root inode itself doesn't carry an icon in IDB; the xattrs
     //     overlay below supplies it.
     {
       path: "/Home",
       fs: userFs,
       xattrs: {
-        "/": { icon: appFolderIcon("px-home") },
+        "/": { icon: "px-home" },
       },
     },
 
-    // ── /Apps — apps split by `category` (defaults to `kind`).
-    // One read-only backend covers the whole subtree; categories are folders
-    // inside it. Metadata comes from this composition's supplied catalog;
-    // runtime droplets remain ordinary files under /Home and never mutate the
-    // read-only application volume. See CATEGORY_PATHS in vfs/entries.js for
-    // the full list.
-    {
-      path: "/Apps",
-      fs: staticFs({
-        mountPath: "/Apps",
-        subtree: {
-          "/": () => appsByCategory("app").flatMap(appEntries),
-          "/Accessories": () => appsByCategory("accessories").flatMap(appEntries),
-          "/Reference": () => appsByCategory("reference").flatMap(appEntries),
-          "/Personal": () => appsByCategory("personal").flatMap(appEntries),
-          "/System": () => appsByCategory("system").flatMap(appEntries),
-          "/Games": () => appsByCategory("game").flatMap(appEntries),
-          "/Games/Beta": () => appsByCategory("game-beta").flatMap(appEntries),
-          "/Legacy": () => appsByCategory("legacy").flatMap(appEntries),
-          "/Internet": () => appsByCategory("internet").flatMap(appEntries),
-          "/Media": () => appsByCategory("media").flatMap(appEntries),
-          "/Studio": () => appsByCategory("studio").flatMap(appEntries),
-          "/Work": () => appsByCategory("desk").flatMap(appEntries),
-        },
-        xattrs: {
-          "/": { icon: appFolderIcon("px-blocks") },
-          "/Games": { icon: appFolderIcon("px-gamepad") },
-          "/Games/Beta": { icon: appFolderIcon("px-bug") },
-          "/Legacy": { icon: appFolderIcon("px-save") },
-          "/Internet": { icon: appFolderIcon("px-cloud") },
-          "/Media": { icon: appFolderIcon("px-image") },
-          "/Accessories": { icon: appFolderIcon("px-toolcase") },
-          "/Reference": { icon: appFolderIcon("px-library") },
-          "/Personal": { icon: appFolderIcon("px-avatar-square") },
-          "/System": { icon: appFolderIcon("px-cpu") },
-          "/Studio": { icon: appFolderIcon("px-easel") },
-          "/Work": { icon: appFolderIcon("px-briefcase") },
-        },
-      }),
-    },
-
-    // ── /System — wallpapers/savers/settings. Same single-backend pattern
-    //     as /Apps. No '/' subtree key — /System itself is just the folder
-    //     index, populated by the xattrs '/' entry.
-    {
-      path: "/System",
-      fs: staticFs({
-        mountPath: "/System",
-        subtree: {
-          "/Apps": () => appsByCategory("service").flatMap(appEntries),
-          "/Toys": () => appsByCategory("wallpaper").map(wpEntry),
-          "/Savers": () => appsByCategory("saver").map(saverEntry),
-          "/Settings": () => appsByCategory("setting").flatMap(appEntries),
-        },
-        xattrs: {
-          "/": { icon: appFolderIcon("px-toolcase") },
-          "/Apps": { icon: appFolderIcon("px-cpu") },
-          "/Settings": { icon: appFolderIcon("px-settings-cog") },
-          "/Toys": { icon: appFolderIcon("px-image") },
-          "/Savers": { icon: appFolderIcon("px-moon") },
-        },
-      }),
-    },
+    ...((options.mountedVolumes ?? []) as VfsMount[]),
   ];
   if (options.neighbors) {
     MOUNTS.push({
       path: "/Neighbors",
       fs: options.neighbors,
-      xattrs: { "/": { icon: appFolderIcon("px-building-community") } },
+      xattrs: { "/": { icon: "px-building-community" } },
     });
   }
 
@@ -276,13 +183,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   function mount(
     path: string,
     fs: BackendFs,
-    { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
+    {
+      xattrs,
+      removable = true,
+      before,
+    }: { xattrs?: Record<string, Xattrs>; removable?: boolean; before?: string } = {},
   ) {
     path = normalize(path);
     if (backendFor(path) || mountsUnder(path).length > 0) {
       throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
     }
-    MOUNTS.push({ path, fs, xattrs, removable });
+    const position = before ? MOUNTS.findIndex((entry) => entry.path === before) : -1;
+    MOUNTS.splice(position < 0 ? MOUNTS.length : position, 0, { path, fs, xattrs, removable });
     notifyChange(path, { kind: "mount" });
   }
 
@@ -508,7 +420,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       // element type is a legacy-backend concession, never seen here).
       const r = r0 as FileEntry & { path: string };
       const sub = r.path;
-      const writable = checker ? !!checker(sub) : true;
+      const writable = r.writable === false ? false : checker ? !!checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
       // Mount-level xattrs overlay backend-stored folders (e.g. /Home
       // root inode has no icon in IDB) — apply only fields the record
@@ -564,7 +476,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (backend) {
       const sub = subPathFor(backend, path);
       const items = reshape(backend, await backend.fs.list(sub));
-      return mergeDerived(path, items).map(withListingId);
+      const visible = items.filter((item) => !item.hidden);
+      return mergeDerived(path, visible).map(withListingId);
     }
     // No backend → treat path as an intermediate folder synthesized
     // from sub-mount prefixes.

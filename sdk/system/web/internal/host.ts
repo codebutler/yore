@@ -32,6 +32,8 @@ import { renderWebDocument } from "../document.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { postDebug, verifyPost, type PostSignature } from "../post-signature.ts";
+import { kvGet } from "../storage.ts";
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -87,16 +89,51 @@ async function serve(payload: WebReqPayload): Promise<WebResp> {
     case KIND_HEAD:
       return servePage(payload.path, { method: "HEAD" });
     case KIND_GET:
+      if (/^\/\.yore\/proof\/[a-f0-9]{128}$/.test(payload.path))
+        return serveProof(payload.path.slice("/.yore/proof/".length));
       return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
-    case KIND_POST:
+    case KIND_POST: {
+      postDebug("host-receive", {
+        path: payload.path,
+        fields: Object.keys(payload.body || {}),
+        auth: !!payload.auth,
+      });
+      // Only the host can populate Req's identity fields. A caller's form
+      // fields never count as proof.
+      const signer = await verifyPost(
+        (await getWebIdentity()).pubkey,
+        payload.path,
+        payload.query || {},
+        payload.body || {},
+        payload.auth,
+      );
+      if (!signer) return { ok: false, error: "EAUTH" };
       return servePage(payload.path, {
         query: payload.query || {},
         method: "POST",
         post: payload.body || {},
+        signer,
       });
+    }
     default:
       return { ok: false, error: "EINVAL" };
   }
+}
+
+async function serveProof(signature: string): Promise<WebResp> {
+  const proof = await kvGet(`proof-${signature}`);
+  if (typeof proof !== "string" || proof.length > MAX_BYTES) return { ok: false, error: "ENOENT" };
+  const { hostname } = await getWebIdentity();
+  return {
+    ok: true,
+    data: {
+      type: "webpage",
+      name: "Signed proof",
+      path: `/.yore/proof/${signature}`,
+      body: proof,
+      hostname,
+    },
+  };
 }
 
 async function handleRequest(payload: WebReqPayload, peerId: string | typeof SELF) {
@@ -214,7 +251,12 @@ async function doInfo(): Promise<WebResp> {
 // yore://host/blog/ both land on a page.
 async function servePage(
   relPath: string,
-  reqCtx: { query?: Record<string, string>; method?: string; post?: Record<string, string> },
+  reqCtx: {
+    query?: Record<string, string>;
+    method?: string;
+    post?: Record<string, string>;
+    signer?: PostSignature | null;
+  },
 ): Promise<WebResp> {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };

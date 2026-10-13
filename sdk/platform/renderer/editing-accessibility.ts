@@ -7,23 +7,16 @@ export function editingAccessibility(
   view: EditingPresentation,
   options: { readonly label: string; readonly password: boolean; readonly readOnly: boolean },
 ) {
-  const field = view.goToLine ? "line" : (view.search.field?.name ?? "document");
-  const state = view.goToLine?.state ?? view.search.field?.state ?? view.state;
-  const password = field === "document" && options.password;
+  const field = "document" as const;
+  const state = view.state;
+  const password = options.password;
   const selection = state.selection;
   const text = password ? "•".repeat(state.text.length) : state.text;
   return Object.freeze({
-    session: view.goToLine?.session ?? view.search.field?.session ?? view.session,
+    session: view.session,
     field,
     revision: state.revision,
-    label:
-      field === "line"
-        ? "Go to line"
-        : field === "text"
-          ? "Find"
-          : field === "replacement"
-            ? "Replace with"
-            : options.label,
+    label: options.label,
     text,
     protected: password,
     readOnly: field === "document" && options.readOnly,
@@ -94,7 +87,5 @@ export function editingAccessibilityInput(
     if (current.readOnly) return null;
     input = { type: "text", text: action.text };
   }
-  if (current.field === "line") return { type: "line-field", session: current.session, input };
-  if (current.field !== "document") return { type: "search-field", field: current.field, input };
   return input;
 }

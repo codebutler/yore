@@ -15,7 +15,9 @@ import {
 import { createSkiaDesktopEnvironment } from "../../../platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
-import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
+import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { manifest as nativeCalcReference } from "../../../../apps/calc/manifest.ts";
+const APPS = { ...APP_TABLE, calc: nativeCalcReference };
 import type { AppRuntimeScheduling } from "./app-runtime.ts";
 import { createDesktopAppRuntime } from "./desktop-runtime-composition.ts";
 import {

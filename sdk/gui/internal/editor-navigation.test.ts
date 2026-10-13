@@ -24,17 +24,16 @@ test("line navigation resolves absolute, relative, percentage and column syntax"
     expect(editorLineDestination(value, 4, 20)).toBeNull();
 });
 
-test("go to line edits a separate field, supports read-only navigation and preserves document undo", () => {
+test("go to line accepts a toolkit field value, navigates read-only and preserves undo", () => {
   const session = new TextEditingSession("one\r\ntwo\n😀 last");
   const apply = (input: EditingInput) => session.apply({ input }, true, { code: true });
   const opened = apply(open);
-  expect(opened.goToLine?.document).toBe("1");
-  expect(opened.goToLine?.state.selection).toEqual({ anchor: 0, focus: 1 });
-  expect(apply({ type: "text", text: "3:2" }).document).toBe("one\r\ntwo\n😀 last");
+  expect(opened.goToLine?.text).toBe("1");
   const submitted = apply({
-    type: "key",
-    key: "Enter",
-    modifiers: { ...modifiers, meta: false, alt: false },
+    type: "go-to-line",
+    action: "submit",
+    text: "3:2",
+    revision: opened.goToLine!.revision,
   });
   expect(submitted.goToLine).toBeNull();
   expect(submitted.state.selection).toEqual({ anchor: 11, focus: 11 });
@@ -44,45 +43,27 @@ test("go to line edits a separate field, supports read-only navigation and prese
     value: false,
   });
   apply(open);
-  apply({ type: "text", text: "bad" });
-  expect(apply({ type: "go-to-line", action: "submit" }).state.selection).toEqual(
+  expect(apply({ type: "go-to-line", action: "submit", text: "bad" }).state.selection).toEqual(
     submitted.state.selection,
   );
   session.dispose();
 });
 
-test("navigation composition never submits provisional text and close retires the field", () => {
+test("retired navigation submissions cannot navigate a reopened field", () => {
   const session = new TextEditingSession("one\ntwo\nthree");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
-  apply(open);
-  const pending = apply({ type: "preedit", text: "3", start: 1, length: 0 });
-  expect(pending.goToLine?.document).toBe("1");
-  expect(pending.goToLine?.state.composing).not.toBeNull();
-  expect(apply({ type: "go-to-line", action: "submit" }).goToLine).not.toBeNull();
-  apply({ type: "text", text: "3" });
-  expect(apply({ type: "go-to-line", action: "submit" }).state.selection.focus).toBe(8);
-  apply(open);
-  const revision = apply(open).goToLine!.revision;
-  expect(revision).toBeGreaterThan(pending.goToLine!.revision);
-  apply({ type: "go-to-line", action: "close" });
-  expect(apply({ type: "line-field", input: { type: "text", text: "stale" } }).handled).toBe(false);
-  expect(apply({ type: "read" }).document).toBe("one\ntwo\nthree");
-  session.dispose();
-});
-
-test("retired navigation callbacks cannot edit or submit a reopened field", () => {
-  const session = new TextEditingSession("one\ntwo\nthree");
-  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
-  const old = apply(open).goToLine!.session;
-  apply({ type: "go-to-line", action: "close", session: old });
-  const current = apply(open).goToLine!.session;
+  const old = apply(open).goToLine!.revision;
+  apply({ type: "go-to-line", action: "close", revision: old });
+  const current = apply(open).goToLine!.revision;
   expect(current).not.toBe(old);
-  expect(
-    apply({ type: "line-field", session: old, input: { type: "text", text: "3" } }).handled,
-  ).toBe(false);
-  expect(apply({ type: "go-to-line", session: old, action: "submit" }).handled).toBe(false);
-  expect(apply({ type: "read" }).goToLine?.document).toBe("1");
-  expect(apply({ type: "read" }).goToLine?.session).toBe(current);
+  expect(apply({ type: "go-to-line", revision: old, action: "submit", text: "3" }).handled).toBe(
+    false,
+  );
+  expect(apply({ type: "read" }).goToLine).toEqual({ text: "1", revision: current });
   expect(apply({ type: "read" }).state.selection.focus).toBe(0);
+  expect(
+    apply({ type: "go-to-line", revision: current, action: "submit", text: "3" }).state.selection
+      .focus,
+  ).toBe(8);
   session.dispose();
 });

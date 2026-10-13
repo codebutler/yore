@@ -74,7 +74,7 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       bound: (a, _c) => {
         o.bound(a.bindings.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
-      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed)),
+      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed), opt(a.preferCustom)),
       pathPicked: (a, _c) => {
         o.pathPicked(a.key, a.path);
       },
@@ -102,7 +102,19 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       ...base.events,
       EditFormula: (fire) => {
         o.onEditFormula((p0) => {
-          fire({ e: { key: p0.key, bounds: p0.bounds, typed: nul(p0.typed) } });
+          fire({
+            e: {
+              key: p0.key,
+              bounds: p0.bounds,
+              typed: nul(p0.typed),
+              preferCustom: nul(p0.preferCustom),
+            },
+          });
+        });
+      },
+      RowContext: (fire) => {
+        o.onRowContext((p0, p1, p2) => {
+          fire({ e: { key: p0, x: p1, y: p2 } });
         });
       },
       Edit: (fire) => {
@@ -192,6 +204,11 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
           fire({ e: { tool: p0 } });
         });
       },
+      ToolDrop: (fire) => {
+        o.onToolDrop((p0, p1, p2) => {
+          fire({ e: { tool: p0, clientX: p1, clientY: p2 } });
+        });
+      },
       Lock: (fire) => {
         o.onLock((p0) => {
           fire({ e: { tool: p0 } });
@@ -224,6 +241,14 @@ export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => 
       ...base.methods,
       surface: (a, _c) => {
         o.surface(wrapWidget.unwrap(a.widget));
+      },
+      designSurface: (_a, _c) => {
+        const r = o.designSurface();
+        return wrapDesignSurface.wrap(r);
+      },
+      windowFrame: (_a, _c) => {
+        const r = o.windowFrame();
+        return wrapWindowFramePreview.wrap(r);
       },
       surfaceSize: (a, _c) => {
         o.surfaceSize(compact(a.size));
@@ -528,6 +553,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
+      createAt: (a, _c) => o.createAt(a.token, a.clientX, a.clientY),
       previewed: (_a, _c) => {
         const r = o.previewed();
         return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
@@ -931,12 +957,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Artboard, { new: (_a, _c) => wrapArtboard.wrap(new M.Artboard()) }),
-  constructorsOf(D.WindowFramePreview, {
-    new: (a, _c) =>
-      wrapWindowFramePreview.wrap(
-        new M.WindowFramePreview(a.client == null ? undefined : wrapWidget.unwrap(a.client)),
-      ),
-  }),
+  constructorsOf(D.WindowFramePreview, {}),
   constructorsOf(D.DockLayout, {
     new: (a, _c) =>
       wrapDockLayout.wrap(
@@ -963,9 +984,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.DesignSurface, {
-    new: (_a, _c) => wrapDesignSurface.wrap(new M.DesignSurface()),
-  }),
+  constructorsOf(D.DesignSurface, {}),
   constructorsOf(D.DocumentTabs, { new: (_a, _c) => wrapDocumentTabs.wrap(new M.DocumentTabs()) }),
   constructorsOf(D.DocumentLayout, {
     new: (a, _c) =>

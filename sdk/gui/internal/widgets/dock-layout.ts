@@ -1473,7 +1473,7 @@ export class DockLayout extends Box {
         const path = pathOfPanel(this.value().root, sample.panel);
         const node = path ? nodeAt(this.value().root, path) : null;
         const shell = node ? this.#shells.get(node) : undefined;
-        if (shell?.kind === "tabs") strip = shell.widget.headerRect();
+        if (shell?.kind === "tabs") strip = shell.widget.tabStripRect();
       }
       this.#drag = {
         panel: sample.panel,

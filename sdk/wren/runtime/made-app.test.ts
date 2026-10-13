@@ -2,12 +2,7 @@
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
 import type { Window } from "../../gui/toolkit.ts";
-import {
-  builtInProgram,
-  madeAppInstance,
-  madeVisualInstance,
-  type MadeAppDeps,
-} from "./made-app.ts";
+import { madeAppInstance, madeVisualInstance, type MadeAppDeps } from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
@@ -24,7 +19,6 @@ function harness(
   opts: {
     endAtStart?: string;
     launch?: "raise" | "new-window";
-    pointer?: "own" | "desktop";
     file?: string;
     libraries?: Record<string, string>;
   } = {},
@@ -68,7 +62,6 @@ function harness(
       const app = {
         ...project.project.app,
         launch: opts.launch ?? "raise",
-        pointer: opts.pointer ?? "own",
       };
       return {
         project: { ...project, project: { ...project.project, app } },
@@ -214,30 +207,16 @@ describe("made app lifecycle", () => {
 describe("made visual lifecycle (G5)", () => {
   test("start is active at once and starts one run shown full-desktop as its kind", async () => {
     const h = harness();
-    const game = madeVisualInstance("droplet:Clock", "game", h.deps);
-    game.start();
+    const wallpaper = madeVisualInstance("droplet:Clock", "wallpaper", h.deps);
+    wallpaper.start();
     // Before the project has even loaded: a second start and the
     // wallpaper picker's poll see it running.
-    expect(game.isActive()).toBe(true);
-    game.start();
+    expect(wallpaper.isActive()).toBe(true);
+    wallpaper.start();
     await flush();
     expect(h.runs).toHaveLength(1);
     const desktop = h.runs[0]!.info.desktop!;
-    expect(desktop.kind).toBe("game");
-    // Escape leaves through the registry (quitApp), which stops it.
-    desktop.onExit();
-    expect(h.log).toEqual(["quit"]);
-  });
-
-  test("a game that leaves the pointer to the desktop says so to its layer (B4)", async () => {
-    const own = harness();
-    madeVisualInstance("droplet:Clock", "game", own.deps).start();
-    await flush();
-    expect(own.runs[0]!.info.desktop!.pointer).toBe("own");
-    const through = harness({ pointer: "desktop" });
-    madeVisualInstance("droplet:Clock", "game", through.deps).start();
-    await flush();
-    expect(through.runs[0]!.info.desktop!.pointer).toBe("desktop");
+    expect(desktop.kind).toBe("wallpaper");
   });
 
   test("stop ends the run once; the registry's stop after it is a no-op", async () => {
@@ -264,42 +243,10 @@ describe("made visual lifecycle (G5)", () => {
 
   test("stopped before the project loads, it never starts a run", async () => {
     const h = harness();
-    const game = madeVisualInstance("droplet:Clock", "game", h.deps);
-    game.start();
-    game.stop();
+    const wallpaper = madeVisualInstance("droplet:Clock", "wallpaper", h.deps);
+    wallpaper.start();
+    wallpaper.stop();
     await flush();
     expect(h.runs).toHaveLength(0);
-  });
-});
-
-describe("a built-in made app (B1)", () => {
-  test("its program is the project beside its manifest, under the manifest's label", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
-    const program = await builtInProgram(url, "Greeter", "/Apps/Accessories")();
-    expect(program.title).toBe("Greeter");
-    expect(program.path).toBe("/Apps/Accessories");
-    expect(program.project.project.app.scheme).toBe("greeter");
-    expect(program.project.forms.map((f) => f.doc.form.name)).toEqual(["Greeter"]);
-  });
-  test("its resources are the files beside its project", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
-    const program = await builtInProgram(url, "Greeter", "/Apps")();
-    const help = new TextDecoder().decode(await program.resource!("help.md"));
-    expect(help).toContain("# Greeter");
-    await expect(program.resource!("gone.mid")).rejects.toThrow("There is no gone.mid");
-  });
-  test("a project that is not there says so", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/missing.wrench", import.meta.url).href;
-    await expect(builtInProgram(url, "Gone", "/Apps")()).rejects.toThrow(/missing\.wrench/);
-  });
-  test("a project with entries runs the entry's own startup form", async () => {
-    const url = new URL("../../../test-fixtures/built-in-app/twins.wrench", import.meta.url).href;
-    const desk = await builtInProgram(url, "Twin", "/Apps", "twin")();
-    expect(desk.project.project.startup).toBe("f_desk");
-    const win = await builtInProgram(url, "Twin", "/Apps", "twin-app")();
-    expect(win.project.project.startup).toBe("f_win");
-    await expect(builtInProgram(url, "Twin", "/Apps", "other")()).rejects.toThrow(
-      'it has no entry "other"',
-    );
   });
 });

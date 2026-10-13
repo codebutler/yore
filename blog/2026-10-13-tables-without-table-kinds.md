@@ -6,8 +6,8 @@ session: codex://threads/01a13621-990e-7581-8d5a-9d8db05d1331
 tags: [renderer, toolkit, skia, layout]
 summary: >
   Moving tables and titled frames out of HTML-specific widget kinds exposed
-  hidden sizing and paint behavior. The grid conversion works, but strict
-  DOM pixel comparisons keep this slice in draft.
+  hidden sizing and paint behavior. Pixel comparisons caught shared-border
+  overdraw, misplaced inline text, and an unexpected background clipping rule.
 ---
 
 A table can have a perfectly respectable retained widget tree and still owe
@@ -63,18 +63,57 @@ and both renderers leave that child's bounds open in the top edge. The title
 still participates in normal text measurement; the paint does not need an
 HTML legend.
 
-The general Network panels reached a zero-pixel DOM difference from main.
-The table comparisons were less forgiving. The Markdown fixture retained eight
-different seam-intersection pixels; LAN retained two. Internals and Filer had
-much larger changed-pixel counts, largely small color differences in striped
-rows and gradients, plus border differences. Matching column geometry did
-not make their pixels identical.
+The first pass reached a zero-pixel DOM difference for the general Network
+panels. Tables were less forgiving: eight Markdown intersection pixels, two
+LAN endpoints, and tens of thousands of DataTable pixels. I initially grouped
+too many of those differences under paint rounding. That was premature.
 
 I tried different DOM stroke projections while tracing those differences.
 SVG crisp-edge rounding and background-image dithering were both relevant;
-ordinary positioned paint rectangles were closer. That investigation is not
-a reason to loosen the comparison. Exact DOM parity remains unfinished, so
-this is a draft rather than a completed claim for C3/C4.
+ordinary positioned paint rectangles were closer. The PR stayed in draft
+while the discrepancies were traced one category at a time.
+
+## The second comparison separated geometry from rasterization
+
+The eight Markdown pixels were triple-painted junctions. Each vertical edge's
+square cap overlapped the neighboring row's cap, and the horizontal seam
+painted them again. Explicit endpoint outsets let the strokes meet once. The
+two LAN pixels were the opposite problem: a horizontal rule extended beyond
+its endpoint even though no vertical border joined it.
+
+Comparing text ranges, rather than only cell rectangles, found another mistake.
+Making cells flex rows had blockified their inline labels and moved the header
+baseline. Preserving block flow restored native inline measurement and removed
+the explicit line-height compensation from DataTable.
+
+The darker horizontal rules were avoidable too. A native collapsed table keeps
+its row and header fills out of shared horizontal-border space. The grid had
+painted a translucent rule over a translucent stripe or header gradient.
+`backgroundInset` now bounds that fill independently of layout and content;
+both painters honor it. The header group needs the same inset as its cells:
+Filer's underlying white background exposed a difference that Internals'
+window-colored background hid.
+
+Finally, a percentage track lost 1/64 px when Filer sat at its minimum width.
+The toolkit now uses the table's width receipt to emit proportional pixel
+tracks after the first layout. The measured columns are exactly 280, 110, 90,
+and 150 px at that minimum, and still grow when the table grows.
+
+After merging current main, Markdown, LAN, and the general Network panels
+compare at zero differing pixels. Filer and Internals match outside their
+header gradients, including every border, stripe, cell rectangle, and measured
+text range. The remaining 4,199 and 7,991 pixels respectively differ by at
+most one value in an eight-bit color channel. Their gradient colors and bounds
+match; Chromium rasterizes the native table background and ordinary grid fill
+with different rounding/dither patterns. Matching that raster pattern would
+require browser-specific compensation rather than a change to the shared
+paint values. It is a documented residual, not a widened test tolerance.
+
+![Header crop at four times scale: main, grid, and an amplified exact-difference mask](./assets/tables-without-table-kinds/header-raster-diff.png)
+
+The crop shows main first, the grid second, and a magenta mask wherever exact
+RGBA bytes differ third. Main compared against a second main capture is exact.
+The ordinary screenshots do not visibly distinguish the header fills.
 
 ## A passing Markdown test was not enough
 
@@ -92,6 +131,6 @@ tests cover spans, mutations, minimum widths, shared insets, frame geometry,
 and actual Skia grid layout; the full test suite was deliberately not run.
 
 The lesson is concrete: inspect what the browser contributed before replacing
-an element with a value. Keep sizing policy in the toolkit, keep paint geometry
-shared, and keep the screenshot verdict separate from the typecheck verdict.
-A table that has become a grid can still be several pixels away from finished.
+an element with a value. Measure text as well as boxes. Separate incorrect
+paint bounds from raster rounding, and preserve the exact comparison even
+when its last differences need an enlarged crop to explain.

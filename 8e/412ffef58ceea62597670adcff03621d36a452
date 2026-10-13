@@ -1,0 +1,19 @@
+apps/archiver/view.test.ts
+  s_83e181bafd77d8::t_6261d2c5d55440 117,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e412ffef58ceea62597670adcff03621d36a452",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

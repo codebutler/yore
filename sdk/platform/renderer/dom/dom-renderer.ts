@@ -1,3 +1,6 @@
+import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
+import { drawEdgeStrokes } from "./edge-strokes.ts";
+import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
@@ -177,6 +180,11 @@ import type {
 installDomStyles();
 
 interface Attachment {
+  paintState: PaintState;
+  insetBackground?: InsetBackground;
+  titledFrameDisposer?: () => void;
+  edgeStrokesDisposer?: () => void;
+  edgeStrokesValue?: PaintState["edgeStrokes"];
   readonly id: WidgetId;
   reportedChecked?: boolean;
   checkIsolationApplied: boolean;
@@ -494,6 +502,7 @@ function statusHeaderRecipeCss(): string {
 }
 
 export const RETAINED_CSS =
+  INSET_BACKGROUND_CSS +
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -1162,8 +1171,6 @@ function textElementTag(style: TextStyle | undefined): string {
       return "span";
     case "codeBlock":
       return "pre";
-    case "legend":
-      return "legend";
     case "caption":
       return "label";
     default:
@@ -1232,20 +1239,6 @@ function elementFor(
       return document.createElement("optgroup");
     case "progress":
       return document.createElement("progress");
-    case "fieldset":
-      return document.createElement("fieldset");
-    case "data-table":
-      return document.createElement("table");
-    case "table-head":
-      return document.createElement("thead");
-    case "table-body":
-      return document.createElement("tbody");
-    case "table-row":
-      return document.createElement("tr");
-    case "table-header-cell":
-      return document.createElement("th");
-    case "table-cell":
-      return document.createElement("td");
     case "image":
       return document.createElement("img");
     case "link":
@@ -1561,19 +1554,6 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("pageBreakBefore" in changes)
     setStyle(style, "break-before", changes.pageBreakBefore ? "page" : undefined);
   if ("resize" in changes) setStyle(style, "resize", changes.resize);
-  if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
-  if ("borderCollapse" in changes)
-    setStyle(
-      style,
-      "border-collapse",
-      changes.borderCollapse === undefined
-        ? undefined
-        : changes.borderCollapse
-          ? "collapse"
-          : "separate",
-    );
-  if ("tableColumnSpan" in changes && element instanceof HTMLTableCellElement)
-    element.colSpan = changes.tableColumnSpan ?? 1;
   if ("aspectRatio" in changes) setStyle(style, "aspect-ratio", changes.aspectRatio?.toString());
   if ("zIndex" in changes) setStyle(style, "z-index", changes.zIndex?.toString());
   if ("stickyTop" in changes) {
@@ -2589,7 +2569,50 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
+function projectInsetBackground(attachment: Attachment): void {
+  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
+    attachment.insetBackground = new InsetBackground(attachment.element);
+  attachment.insetBackground?.update(attachment.paintState);
+}
+
+function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
+  if (!("edgeStrokes" in changes)) return;
+  attachment.edgeStrokesDisposer?.();
+  attachment.edgeStrokesDisposer = undefined;
+  attachment.edgeStrokesValue = changes.edgeStrokes;
+  if (
+    changes.edgeStrokes &&
+    Object.values(changes.edgeStrokes).some((stroke) => stroke && stroke.width > 0)
+  )
+    attachment.edgeStrokesDisposer = drawEdgeStrokes(
+      attachment.element,
+      changes.edgeStrokes,
+      color,
+    );
+}
+
+function projectTitledFrame(
+  tree: DomTree,
+  attachment: Attachment,
+  changes: Partial<PaintState>,
+): void {
+  if (!("titledFrame" in changes)) return;
+  attachment.titledFrameDisposer?.();
+  attachment.titledFrameDisposer = undefined;
+  const frame = changes.titledFrame;
+  if (!frame) return;
+  const title = tree.attachments.get(frame.title);
+  if (!title) throw new Error("Titled frame requires its title child");
+  attachment.titledFrameDisposer = drawTitledFrame(
+    attachment.element,
+    title.element,
+    frame.border.width,
+    color(frame.border.color),
+  );
+}
+
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
+  attachment.paintState = snapshot.state.paint;
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
@@ -2621,6 +2644,9 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
+  projectTitledFrame(tree, attachment, snapshot.state.paint);
+  projectEdgeStrokes(attachment, snapshot.state.paint);
+  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2725,6 +2751,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     kind: snapshot.kind,
     checkIsolationApplied: false,
     element,
+    paintState: snapshot.state.paint,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
@@ -3392,6 +3419,9 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.nativeSliderPointers?.clear();
   attachment.nativeSliderKeyDefault = undefined;
   attachment.nativeSliderLastInput = undefined;
+  attachment.titledFrameDisposer?.();
+  attachment.edgeStrokesDisposer?.();
+  attachment.insetBackground?.dispose();
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   attachment.visibilityObserver?.disconnect();
   attachment.visibilityObserver = null;
@@ -5603,10 +5633,15 @@ export class DomWidgetRenderer
           }
           break;
         case "paint":
+          current.paintState = { ...current.paintState, ...patch.changes };
           applyPaint(current.windowContent ?? current.element, patch.changes);
+          projectTitledFrame(tree, current, patch.changes);
+          projectEdgeStrokes(current, patch.changes);
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.edgeStrokesValue)
+            projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {
             applySurfaceStyles(current);
           }
@@ -5652,9 +5687,12 @@ export class DomWidgetRenderer
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);
+          if (current.edgeStrokesValue)
+            projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
+      projectInsetBackground(current);
     }
   }
 

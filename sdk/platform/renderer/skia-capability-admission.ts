@@ -8,7 +8,6 @@ export type SkiaUnsupportedDomainKind =
   | "media-player"
   | "web-view"
   | "engine-surface"
-  | "terminal-surface"
   | "flash-console"
   | "wasm4-console"
   | "slide"
@@ -79,7 +78,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
-  "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },

@@ -1,0 +1,48 @@
+docs/wren/declarations/gui/content.wren
+  s_01953a17a9941e::t_54b543b79bc7c1 182-187,810-811,828-831
+sdk/gui/internal/widgets/web-view.test.ts
+  s_01953a17a9941e::t_87ce1ad450f304 11,22
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_01953a17a9941e::t_54b543b79bc7c1 103
+  s_01953a17a9941e::t_87ce1ad450f304 1316-1326,2272-2273
+sdk/platform/renderer/web-view-contract.ts
+  s_01953a17a9941e::t_87ce1ad450f304 1,13-23
+apps/text/view.ts
+  s_01953a17a9941e::t_87ce1ad450f304 127
+apps/text/view.test.ts
+  s_01953a17a9941e::t_87ce1ad450f304 86
+sdk/wren/generated/gui/content/host.ts
+  s_01953a17a9941e::t_54b543b79bc7c1 575
+sdk/platform/renderer/types.ts
+  s_01953a17a9941e::t_87ce1ad450f304 58,212,1085-1086
+docs/wren/SIGNATURES.md
+  s_01953a17a9941e::t_54b543b79bc7c1 301,308
+sdk/gui/content.ts
+  s_01953a17a9941e::t_87ce1ad450f304 45
+sdk/gui/internal/widgets/web-view.ts
+  s_01953a17a9941e::t_87ce1ad450f304 4,30,33-34,39,67-79
+shell/file-manager/quick-look.ts
+  s_01953a17a9941e::t_87ce1ad450f304 598
+apps/beacon/view.ts
+  s_01953a17a9941e::t_87ce1ad450f304 121
+apps/spin/view.ts
+  s_01953a17a9941e::t_87ce1ad450f304 175
+sdk/wren/generated/gui/content/WebView.ts
+  s_01953a17a9941e::t_54b543b79bc7c1 15-16,39-48,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97fb944ab0f41cbbfda31c2510c0731008b86f92",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

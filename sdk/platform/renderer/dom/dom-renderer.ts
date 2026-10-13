@@ -104,6 +104,7 @@ import type {
   Wasm4ConsoleAction,
   GlyphSpec,
   WebViewMessage,
+  WebViewSandbox,
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
@@ -1298,6 +1299,21 @@ function observedBoxSize(
   };
 }
 
+/** The iframe `sandbox` attribute for a WebView's permissions (absent: no
+ *  attribute, so the page is not sandboxed). */
+function sandboxTokens(sandbox: WebViewSandbox | undefined): string | undefined {
+  if (!sandbox) return undefined;
+  const tokens: string[] = [];
+  if (sandbox.scripts) tokens.push("allow-scripts");
+  if (sandbox.sameOrigin) tokens.push("allow-same-origin");
+  if (sandbox.forms) tokens.push("allow-forms");
+  return tokens.join(" ");
+}
+
+function userSelectCss(selectable: boolean | undefined): string | undefined {
+  return selectable === undefined ? undefined : selectable ? "text" : "none";
+}
+
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -1363,16 +1379,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : "flex"
           : mode === "grid"
             ? "grid"
-            : mode === "contents"
-              ? "contents"
-              : mode === "flow"
-                ? // A block formatting context: it contains its floats.
-                  changes.inline
-                  ? "inline-block"
-                  : "flow-root"
-                : changes.inline
-                  ? "inline-block"
-                  : "block",
+            : mode === "flow"
+              ? // A block formatting context: it contains its floats.
+                changes.inline
+                ? "inline-block"
+                : "flow-root"
+              : changes.inline
+                ? "inline-block"
+                : "block",
     );
     setStyle(
       style,
@@ -1821,8 +1835,10 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
-  if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
-  if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
+  if ("ownsTouch" in changes)
+    setStyle(style, "touch-action", changes.ownsTouch ? "none" : undefined);
+  if ("selectableText" in changes)
+    setStyle(style, "user-select", userSelectCss(changes.selectableText));
   if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
   if ("objectFit" in changes) setStyle(style, "object-fit", changes.objectFit);
   if ("willChange" in changes) setStyle(style, "will-change", changes.willChange);
@@ -2172,7 +2188,7 @@ function applyContent(
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
     if ("imageFit" in changes) element.style.objectFit = changes.imageFit ?? "";
-    if ("imageLoading" in changes) element.loading = changes.imageLoading ?? "eager";
+    if ("imageDeferred" in changes) element.loading = changes.imageDeferred ? "lazy" : "eager";
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {
@@ -2206,9 +2222,8 @@ function applyContent(
       if (hasSource) element.removeAttribute("src");
       if (hasDocument) element.removeAttribute("srcdoc");
     }
-    if ("webSandbox" in changes) setAttribute(element, "sandbox", changes.webSandbox);
-    if ("webReferrerPolicy" in changes)
-      setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
+    if ("webSandbox" in changes)
+      setAttribute(element, "sandbox", sandboxTokens(changes.webSandbox));
   }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");

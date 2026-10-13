@@ -7,7 +7,6 @@ import type {
   RenderResult,
   ThemeColor,
 } from "../types.ts";
-import type { CanvasImage } from "../canvas-values-contract.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "../canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
@@ -302,10 +301,6 @@ export class DomCanvasSurface {
         this.#stopMirror?.();
         this.#stopMirror = null;
         return { type: "none" };
-      case "blit-image":
-        this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
-        invalidateHostedDescendant(this.#element);
-        return { type: "none" };
       case "blit-pixels":
         const data = action.data;
         const imageData = new ImageData(new Uint8ClampedArray(data.data), data.width, data.height);
@@ -555,9 +550,4 @@ export class DomCanvasSurface {
       };
     });
   }
-}
-function materializeImage(image: CanvasImage): CanvasImageSource {
-  const native = new Image();
-  native.src = image.src;
-  return native;
 }

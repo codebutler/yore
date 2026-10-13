@@ -44,12 +44,22 @@ import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking, routeByTopSegment } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/platform/audio.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+
+/** The pointer details a guest mouse event carries, from either the canvas
+ *  or the page-wide release. */
+interface MouseInfo {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly ctrl: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -211,7 +221,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       const r = host.measure();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
-    const sendMouse = (kind: string, p: PointerSample, button?: number) => {
+    const sendMouse = (kind: string, p: MouseInfo, button?: number) => {
       const { fx, fy } = frac(p.clientX, p.clientY);
       worker.postMessage({
         type: "input",
@@ -228,13 +238,14 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       });
     };
 
-    pointerStream(host, {
-      onMove: (p) => sendMouse("mousemove", p),
-      onDown: (p) => {
+    host.onPointer((p) => {
+      const info = { clientX: p.clientX, clientY: p.clientY, ...p.modifiers };
+      if (p.phase === "move") sendMouse("mousemove", info);
+      else if (p.phase === "down") {
         host.focus();
         if (p.button < 3) buttons[p.button] = true;
-        sendMouse("mousedown", p, p.button);
-      },
+        sendMouse("mousedown", info, p.button);
+      }
     });
 
     // Global mouseup (can fire outside the canvas — the classic driver listened

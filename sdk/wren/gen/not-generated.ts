@@ -17,8 +17,7 @@
 // public module that is not a Wren service, for what a Wren program gets
 // another way — `sdk/gui/canvas-surface.ts` (a Wren Canvas is always a
 // Painter canvas), `sdk/gui/environment.ts` (`environmentOf`: Wren supplies
-// the environment as caller context), `sdk/gui/pointer-stream.ts` (an
-// adapter over Widget's pointer events), `sdk/gui/desktop.ts` and
+// the environment as caller context), `sdk/gui/desktop.ts` and
 // `sdk/gui/document-history.ts` (system-owned widgets).
 
 /** One member or export the generator leaves out, and why. */

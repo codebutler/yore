@@ -77,7 +77,7 @@ test("Window context menu receives secondary coordinates and owns native-default
   const samples: number[][] = [];
   try {
     const off = windowSystem(f.root).onFrameContextMenu((sample) => {
-      samples.push([sample.clientX, sample.clientY]);
+      samples.push([sample.x, sample.y]);
       sample.preventDefault();
     });
     expect(f.pointer().nativeDefault).toBe("suppress");

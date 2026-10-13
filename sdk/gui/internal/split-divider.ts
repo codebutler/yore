@@ -94,7 +94,7 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
         .flexNone()
         .relative()
         .z(1)
-        .touchAction("none")
+        .ownsTouch()
         .noSelect()
         .cursor(axis === "x" ? "col-resize" : "row-resize"),
     )

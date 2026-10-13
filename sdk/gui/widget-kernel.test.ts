@@ -1881,11 +1881,7 @@ describe("widget kernel", () => {
     const window = new WidgetNode("window");
     const renderer = new RecordingRenderer();
     const mounted = window.mount(renderer, "desktop");
-    mounted.command({
-      type: "window-frame",
-      id: window.id,
-      command: { type: "set-key-handler", handler: () => (calls.push("shortcut"), true) },
-    });
+    window.setWindowKeyHandler(() => (calls.push("shortcut"), { type: "consume" }));
     window.setInputRouteLead(true);
     const result = renderer.mounts[0].inputs.key({
       kind: "down",
@@ -2650,7 +2646,7 @@ describe("widget kernel", () => {
     });
     const link = new WidgetNode("link").content({
       text: "Yore",
-      externalHref: "https://yore.computer/",
+      linkHref: "https://yore.computer/",
     });
     const list = new WidgetNode("list").semantics({ role: "listbox", focusable: true });
     const indexed = new WidgetNode("box").semantics({ tabIndex: 0 });

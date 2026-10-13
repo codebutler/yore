@@ -69,8 +69,7 @@ const PAINT_KEYS = new Set([
   "typography",
   "cursor",
   "pointerEvents",
-  "userSelect",
-  "touchAction",
+  "selectableText",
   "ruledLines",
   "gridLines",
   "states",
@@ -94,8 +93,6 @@ function modeDeclarations(mode: NonNullable<LayoutState["mode"]>, inline: boolea
       ];
     case "grid":
       return [["display", "grid"]];
-    case "contents":
-      return [["display", "contents"]];
     case "flow":
       // A block formatting context: it contains its floats.
       return [["display", inline ? "inline-block" : "flow-root"]];
@@ -190,8 +187,8 @@ function paintDeclarations(paint: Omit<PaintState, "states"> | PaintRefinementSt
   if (paint.cursor) out.push(["cursor", cssCursor(paint.cursor)!]);
   if ("pointerEvents" in paint && paint.pointerEvents)
     out.push(["pointer-events", paint.pointerEvents]);
-  if ("userSelect" in paint && paint.userSelect) out.push(["user-select", paint.userSelect]);
-  if ("touchAction" in paint && paint.touchAction) out.push(["touch-action", paint.touchAction]);
+  if ("selectableText" in paint && paint.selectableText !== undefined)
+    out.push(["user-select", paint.selectableText ? "text" : "none"]);
   return out;
 }
 

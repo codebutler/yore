@@ -1,4 +1,4 @@
-import type { WidgetNode } from "../../widget-kernel.ts";
+import type { WidgetNode, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "../mounted-window-state.ts";
 import type {
   WindowFrameCommand,
@@ -58,6 +58,11 @@ export class WindowFrameNode extends Widget {
     if (result.type === "none") return result;
     if (result.type !== "window-frame") throw new Error("renderer returned no window-frame result");
     return result.result;
+  }
+
+  /** The handler that hears the window's keys before its content (null: none). */
+  setKeyHandler(handler: WindowKeyHandler | null): void {
+    this.setWindowKeyHandler(handler);
   }
 
   readState(): Readonly<WindowFrameProjectionState> {

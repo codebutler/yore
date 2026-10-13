@@ -8,6 +8,7 @@
 import type {
   RenderSnapshot,
   RgbColor,
+  WidgetEventResponse,
   WidgetId,
   WidgetKind,
   WindowFramePaperAppearance,
@@ -393,28 +394,17 @@ export interface WindowFrameRendererContract<TTree> {
   ): void;
 }
 
-/** Coordinates and cancellation for a window-level context-menu gesture. */
+/** Where a window-level context-menu gesture landed, in window pixels. */
 export interface WindowFrameContextSample {
-  readonly clientX: number;
-  readonly clientY: number;
-  readonly preventDefault: () => void;
+  readonly x: number;
+  readonly y: number;
 }
 
-export interface WindowFrameKeyInfo {
-  readonly key: string;
-  /** The physical key (`KeyF`), for a chord whose `key` a modifier changes
-   *  (⌥⇧F types "Ï" on a Mac). */
-  readonly code?: string;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly alt: boolean;
-  readonly shift: boolean;
-  readonly inText: boolean;
-  readonly inLocalControl?: boolean;
-  readonly preventDefault: () => void;
-}
-
-export type WindowFrameKeyHandler = (event: WindowFrameKeyInfo) => boolean | void;
+/** Answers a frame right-click: `prevent-default` keeps the desktop's own menu
+ *  away, `consume` also keeps the click from the frame's other listeners. */
+export type WindowFrameContextHandler = (
+  sample: WindowFrameContextSample,
+) => WidgetEventResponse | void;
 
 export interface WindowFrameTitleEdit {
   readonly initial: string;
@@ -495,10 +485,9 @@ export type WindowFrameCommand =
   | { readonly type: "read-authored-geometry" }
   | {
       readonly type: "on-context-menu";
-      readonly handler: (sample: WindowFrameContextSample) => void;
+      readonly handler: WindowFrameContextHandler;
     }
   | { readonly type: "set-title"; readonly title: string | null }
-  | { readonly type: "set-key-handler"; readonly handler: WindowFrameKeyHandler | null }
   | { readonly type: "set-body-size"; readonly width: number; readonly height: number }
   | { readonly type: "activate" }
   | { readonly type: "set-drag-clamp"; readonly clamp: WindowFramePositionClamp | null }

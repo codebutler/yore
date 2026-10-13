@@ -1,7 +1,7 @@
 // Retained WebView widget (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import type { WebViewMessage } from "../../../platform/renderer/types.ts";
+import type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/types.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { Widget } from "./widget.ts";
 
@@ -27,16 +27,16 @@ function jsonMessage(message: WebViewMessage): JsonValue | undefined {
   return record;
 }
 
-export type { WebViewMessage } from "../../../platform/renderer/types.ts";
+export type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/types.ts";
 
 /**
- * A web page in a box: an address or an HTML document, sandboxed. Links and
- * form submissions come back as events instead of navigating the desktop.
+ * A web page in a box: an address or an HTML document. Links and form
+ * submissions come back as events instead of navigating the desktop.
  *
  * @example
  * ```wren
  * import "gui/content" for WebView
- * var page = WebView.new().document("<h1>Hello</h1>")
+ * var page = WebView.new().sandbox({}).document("<h1>Hello</h1>")
  * page.onLink {|e| System.print(e.href) }
  * ```
  *
@@ -64,14 +64,19 @@ export class WebView extends Widget {
     return this.content({ webSource: undefined, webDocument: value });
   }
 
-  /** What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default. */
-  sandbox(value: string): this {
-    return this.content({ webSandbox: value });
-  }
-
-  /** Sends no referrer with the page's requests. */
-  referrerPolicy(value: "no-referrer"): this {
-    return this.content({ webReferrerPolicy: value });
+  /**
+   * Sandboxes the page: it may do only what `permits` allows (`{}` allows
+   * nothing — no scripts, a unique origin, no forms). A view never
+   * sandboxed runs the page with the desktop's own permissions.
+   */
+  sandbox(permits: WebViewSandbox): this {
+    return this.content({
+      webSandbox: {
+        ...(permits.scripts ? { scripts: true } : {}),
+        ...(permits.sameOrigin ? { sameOrigin: true } : {}),
+        ...(permits.forms ? { forms: true } : {}),
+      },
+    });
   }
 
   override onLink(handler: (href: string) => void): this {

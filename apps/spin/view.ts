@@ -172,7 +172,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .bindVisible(computed(() => errorCount.get() > 0));
 
   const previewFrame = new WebView()
-    .sandbox("allow-same-origin allow-forms")
+    .sandbox({ sameOrigin: true, forms: true })
     .ariaLabel("Preview")
     .grow()
     .fill()

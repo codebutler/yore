@@ -1346,13 +1346,15 @@ export class DomWindowFrameAttachment {
       case "on-context-menu":
         return {
           type: "dispose",
-          dispose: windowHandle(this.element).onContextMenu(command.handler),
+          dispose: windowHandle(this.element).onContextMenu((pointer) => {
+            const response = command.handler({ x: pointer.clientX, y: pointer.clientY });
+            if (response?.type === "consume") pointer.consume();
+            else if (response?.type === "prevent-default") pointer.preventDefault();
+          }),
         };
       case "set-title":
         this.element.setAttribute("label", command.title ?? "");
         if (this.titleLabel) setLeadingLabel(this.titleLabel, command.title ?? "");
-        return { type: "none" };
-      case "set-key-handler":
         return { type: "none" };
       case "set-body-size": {
         this.sizeBody(command.width, command.height);

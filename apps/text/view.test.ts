@@ -83,7 +83,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.setPreview({ kind: "html", html: "<p>hello</p>" });
   view.setPreviewVisible(true);
   const preview = descendants(view.root).find((node) => node.kind === "web-view");
-  expect(preview?.state.content.webSandbox).toBe("");
+  expect(preview?.state.content.webSandbox).toEqual({});
   view.setPreviewVisible(true);
   view.setPreviewToggleVisible(true);
   view.setStatus({ line: 2, col: 3, words: 1, chars: 5 });

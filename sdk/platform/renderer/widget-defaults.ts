@@ -635,7 +635,7 @@ export const SELECT_DEFAULTS = {
     },
     outline: "none",
     cursor: "pointer",
-    userSelect: "none",
+    selectableText: false,
     states: { hover: { background: { token: "accent", opacity: 0.05 } } },
   },
   focusWithin: { outline: FIELD_RING },
@@ -774,8 +774,9 @@ export const ICON_GRID_TILE_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.85 },
     typography: { align: "center" },
     cursor: "pointer",
-    userSelect: "none",
-    touchAction: "manipulation",
+    // touch-action: the page's `manipulation` (base-styles.ts) already
+    // applies to every tile through its ancestors.
+    selectableText: false,
   },
   semanticSelected: {
     background: { token: "accent", opacity: 0.18 },

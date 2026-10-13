@@ -87,7 +87,7 @@ import type {
   PreparedWindowFrameProjection,
   WindowFrameCommand,
   WindowFrameCommandResult,
-  WindowFrameContextSample,
+  WindowFrameContextHandler,
   WindowFrameGeometry,
   WindowFrameAuthoredGeometry,
   WindowFrameIdentity,
@@ -346,7 +346,7 @@ export class SkiaTree {
     { readonly lease: SkiaWorkerSurfaceLease; image: Image | null; due: boolean }
   >();
   readonly contextMenuListeners = new Set<{
-    readonly handler: (sample: WindowFrameContextSample) => void;
+    readonly handler: WindowFrameContextHandler;
   }>();
   readonly terminals = new Map<WidgetId, SkiaTerminal>();
   terminalDrag: { id: WidgetId; pointerId: number } | null = null;
@@ -5148,21 +5148,15 @@ export class SkiaWidgetRenderer
       for (const listener of listeners) {
         if (!currentContext()) break;
         if (!tree.contextMenuListeners.has(listener)) continue;
-        let delivering = true;
-        try {
-          listener.handler({
-            clientX: sample.x,
-            clientY: sample.y,
-            preventDefault: () => {
-              if (delivering && currentContext() && tree.contextMenuListeners.has(listener))
-                response = strongerRoutingResponse(response ?? { type: "ignored" }, {
-                  type: "prevent-default",
-                });
-            },
-          });
-        } finally {
-          delivering = false;
-        }
+        const answer = listener.handler({ x: sample.x, y: sample.y });
+        // A listener removed or a gesture superseded while it ran answers nothing.
+        if (
+          answer &&
+          answer.type !== "ignored" &&
+          currentContext() &&
+          tree.contextMenuListeners.has(listener)
+        )
+          response = strongerRoutingResponse(response ?? { type: "ignored" }, answer);
       }
     }
     if (

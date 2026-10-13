@@ -1,0 +1,36 @@
+.claude/rules/gui-apps.md
+  s_83e181bafd77d8::t_9607fa0b5a209c 79,87-92
+sdk/gui/internal/widgets/table-cell.ts
+  s_83e181bafd77d8::t_9607fa0b5a209c 35-37
+sdk/platform/renderer/table-layout.test.ts
+  s_83e181bafd77d8::t_9607fa0b5a209c 139-141
+sdk/gui/internal/widgets/table.test.ts
+  s_83e181bafd77d8::t_9607fa0b5a209c 58-61,63,66-76
+  s_83e181bafd77d8::t_330f4fc7cd9615 5,62,64-65
+sdk/platform/renderer/skia-markdown.test.ts
+  s_83e181bafd77d8::t_330f4fc7cd9615 75-86
+sdk/gui/internal/widgets/table-header-cell.ts
+  s_83e181bafd77d8::t_9607fa0b5a209c 36-38
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_83e181bafd77d8::t_669d2f31483391 5731-5732
+sdk/platform/renderer/skia-painter.ts
+  s_83e181bafd77d8::t_4910412bc306dc 1334-1340
+sdk/platform/renderer/types.ts
+  s_83e181bafd77d8::t_b1b4204af1f353 908
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9b61b592fb89ccbcf072dc13cc1cd5c68419f94",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

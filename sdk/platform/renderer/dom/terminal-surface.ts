@@ -1,3 +1,4 @@
+import { heldMouseButton } from "../../terminal/term-protocol.ts";
 // DOM realization of the shared worker-owned VT grid. No VT parser lives here.
 import {
   acquireTerminalSession,
@@ -235,6 +236,7 @@ export class TerminalSurface {
       ["pointermove", "move"],
       ["pointerup", "up"],
       ["pointercancel", "cancel"],
+      ["lostpointercapture", "cancel"],
     ] as const)
       this.#canvas.addEventListener(
         name,
@@ -253,7 +255,7 @@ export class TerminalSurface {
             kind,
             time: event.timeStamp,
             ...point,
-            button: kind === "move" ? (event.buttons ? 0 : 3) : event.button,
+            button: kind === "move" ? heldMouseButton(event.buttons) : event.button,
             shift: event.shiftKey,
             alt: event.altKey,
             ctrl: event.ctrlKey,
@@ -305,13 +307,7 @@ export class TerminalSurface {
           Math.floor((event.clientX - rect.left) / this.#session.cellWidth),
         ),
       ),
-      row: Math.max(
-        0,
-        Math.min(
-          this.#session.size.rows - 1,
-          Math.floor((event.clientY - rect.top) / this.#session.cellHeight),
-        ),
-      ),
+      row: Math.floor((event.clientY - rect.top) / this.#session.cellHeight),
     };
   }
   #fit() {
@@ -482,6 +478,16 @@ export class TerminalSurface {
     this.#resize.disconnect();
     this.#offTheme();
     clearInterval(this.#blink);
+    this.#session.send({
+      type: "pointer",
+      kind: "cancel",
+      column: 0,
+      row: 0,
+      button: 0,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
     this.#release();
     this.#scroll.dispose();
     this.#images.clear();

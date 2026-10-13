@@ -254,3 +254,31 @@ each renderer receives enough information to draw it. Tracked positions,
 text-input commits, font metrics and scheduling all matter at that boundary.
 Removing vendor names was the easy part; proving that the same terminal stayed
 correct and responsive took the rest of the session.
+
+
+## Review caught the edges of a drag
+
+The follow-up review found two interactions that the first grid migration had
+flattened. Both painters treated every held mouse button as the left button,
+so programs using VT mouse tracking received the wrong middle/right motion
+reports. Both also clamped a selection drag to the visible rows. A selection
+could reach the top edge, but it could not continue into scrollback.
+
+The adapters now preserve the held-button identity and forward viewport-relative
+rows outside the grid. The worker owns the repeated selection scroll, using the
+same tracked anchor as ordinary selection. Its timer stops on release, capture
+loss, blur, resize, disposal or the history limit; alternate screens cannot
+start a scrollback timer. Real-WASM tests cover both directions, cancellation,
+limits and mouse tracking. The Skia renderer test sends middle/right drags through
+the renderer itself. Browser checks of the actual Terminal window confirm that
+stationary edge dragging keeps extending the selection in DOM and Skia, and
+release stops it. A current-main reference retains the same interaction.
+
+Rebasing onto `117948c65` also brought an explicit cursor-blink preference for
+interactive designer terminals. The shared model now honors that preference,
+with a regression test. The final review run passes 121 targeted tests plus the
+separate cross-renderer adoption test. Native revalidation on this rebase is
+blocked: the previously tested dylib was pruned, the shared cache has unexpected
+source changes, and the alternate `/private/tmp/pc-skia-1470-cache/skia` is no
+longer a Git repository (`git rev-parse HEAD` exits 128). The earlier native
+results above remain historical evidence, not a claim of a new native run.

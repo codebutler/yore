@@ -162,6 +162,17 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     renderer.cancelHostInput(tree, { type: "pointer", pointerId: 1 });
     expect(tree.terminalDrag).toBeNull();
     expect(tree.pointerLifetimes.size).toBe(0);
+    terminal.write(new TextEncoder().encode("\x1b[?1002h\x1b[?1006h"));
+    for (const [buttons, button] of [
+      [4, 1],
+      [2, 2],
+    ]) {
+      renderer.pointer(tree, { type: "down", x: 2, y: 2, button, buttons });
+      renderer.pointer(tree, { type: "move", x: 2, y: 2, buttons });
+      renderer.pointer(tree, { type: "up", x: 2, y: 2, button, buttons: 0 });
+      await until(() => data.includes(`\x1b[<${32 + button};1;1M`));
+    }
+    terminal.write(new TextEncoder().encode("\x1b[?1002l\x1b[?1006l"));
     port.sync({ left: 30, top: 20, width: 250, height: 100, right: 280, bottom: 120 });
     await until(() => port.session.grid?.cols === port.session.size.cols);
     const modifiers = { shift: false, alt: false, ctrl: false };

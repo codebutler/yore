@@ -67,6 +67,7 @@ export class TerminalModel {
     const anchor = pins.anchor.read(),
       focus = pins.focus.read();
     if (!anchor || !focus || this.vt.isAlternateScreen()) {
+      this.#cancelDrag();
       this.#clearSelection();
       return;
     }
@@ -77,6 +78,15 @@ export class TerminalModel {
   }
 
   #anchor: TerminalPoint | null = null;
+  #autoScroll: ReturnType<typeof setTimeout> | undefined;
+  #stopAutoScroll() {
+    clearTimeout(this.#autoScroll);
+    this.#autoScroll = undefined;
+  }
+  #cancelDrag() {
+    this.#stopAutoScroll();
+    this.#anchor = null;
+  }
   #click: { point: TerminalPoint; time: number; count: number } | null = null;
   #prevByte = 0;
   #cellWidth: number;
@@ -333,6 +343,7 @@ export class TerminalModel {
         break;
       }
       case "resize":
+        this.#cancelDrag();
         this.vt.setCellPixelSize(input.cellWidth, input.cellHeight);
         this.vt.resize(input.cols, input.rows);
         this.#cellWidth = input.cellWidth;
@@ -371,6 +382,7 @@ export class TerminalModel {
         break;
       }
       case "clear-selection":
+        this.#cancelDrag();
         this.#scroll(null);
         this.#clearSelection();
         break;
@@ -378,6 +390,7 @@ export class TerminalModel {
         this.#search.search(input.query, input.direction);
         return;
       case "focus":
+        if (!input.focused) this.#cancelDrag();
         if (this.vt.hasFocusEvents())
           this.emit({ type: "data", bytes: enc.encode(input.focused ? "\x1b[I" : "\x1b[O") });
         return;
@@ -396,13 +409,17 @@ export class TerminalModel {
         return;
       }
       case "pointer": {
+        this.#stopAutoScroll();
         if (input.kind === "cancel") {
           this.#anchor = null;
           this.#click = null;
           return;
         }
+        if (input.kind === "move" && input.button !== 0) this.#anchor = null;
+        const row = Math.max(0, Math.min(this.vt.rows - 1, input.row));
         const mode = mouseTrackingMode((m) => this.vt.getMode(m));
         if (mode && !input.shift) {
+          this.#anchor = null;
           if (input.kind !== "move" || mode === 1003 || (mode === 1002 && input.button !== 3))
             this.emit({
               type: "data",
@@ -410,7 +427,7 @@ export class TerminalModel {
                 ...input,
                 type: input.kind,
                 col: input.column + 1,
-                row: input.row + 1,
+                row: row + 1,
                 sgr: this.vt.getMode(1006),
               }),
             });
@@ -424,7 +441,7 @@ export class TerminalModel {
           }
         } else if (input.kind === "down") {
           if (input.button !== 0) return;
-          const point = { row: this.top + input.row, column: input.column };
+          const point = { row: this.top + row, column: input.column };
           const time = input.time ?? performance.now();
           const previous = this.#click;
           const count =
@@ -436,8 +453,19 @@ export class TerminalModel {
           if (count === 1) this.#select(point, point);
           else this.input({ type: "select-unit", point, unit: count === 2 ? "word" : "line" });
         } else if (this.#anchor && (input.kind === "move" || input.button === 0)) {
-          this.#select(this.#anchor, { row: this.top + input.row, column: input.column });
+          const distance = input.row < 0 ? input.row : input.row - (this.vt.rows - 1);
+          const outside = input.row !== row && !this.vt.isAlternateScreen();
+          if (outside && input.kind === "move")
+            this.#scroll(this.top + Math.sign(distance) * Math.min(10, Math.abs(distance)));
+          this.#anchor = this.#selection?.anchor ?? this.#anchor;
+          this.#select(this.#anchor, { row: this.top + row, column: input.column });
           if (input.kind === "up") this.#anchor = null;
+          else if (
+            outside &&
+            ((distance < 0 && this.top > 0) ||
+              (distance > 0 && this.top < this.vt.getScrollbackLength()))
+          )
+            this.#autoScroll = setTimeout(() => this.input(input), 50);
         }
         break;
       }
@@ -445,6 +473,7 @@ export class TerminalModel {
     this.invalidate();
   }
   #send(bytes: Uint8Array) {
+    this.#cancelDrag();
     const changed = this.#top !== null || this.#selection !== null;
     this.#scroll(null);
     this.#clearSelection();
@@ -628,6 +657,7 @@ export class TerminalModel {
   dispose() {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#cancelDrag();
     if (this.#syncTimer !== null) clearTimeout(this.#syncTimer);
     this.#syncTimer = null;
     this.#topPin?.dispose();

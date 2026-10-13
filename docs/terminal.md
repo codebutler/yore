@@ -355,6 +355,11 @@ as a closed text-input source; the model applies bracketed-paste framing when
 enabled. Terminal declares a multiline editing target so Enter reaches the VT.
 DOM uses its textarea; clipboard and link activation remain
 host effects. Double/triple click word/line selection belongs to the model.
+Captured pointer rows may extend beyond the viewport. The model advances
+scrollback and the selection endpoint every 50 ms while the primary button is
+held outside an edge, then parks at the history limit. Release, lost capture,
+blur, resize and disposal retire the timer. Both adapters project the host's
+held-button mask to the same VT button numbers, including middle/right motion.
 
 ### 6.1 Escape-sequence feature coverage
 

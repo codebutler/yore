@@ -112,6 +112,7 @@ export type TerminalInput =
       readonly kind: "down" | "up" | "move" | "wheel" | "cancel";
       readonly time?: number;
       readonly column: number;
+      /** Viewport-relative; may lie outside the grid during a captured selection drag. */
       readonly row: number;
       readonly button: number;
       readonly shift: boolean;

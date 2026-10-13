@@ -221,7 +221,6 @@ test("synchronized output publishes once after the program ends its update", asy
   ).toBe("first second");
 });
 
-
 test("interactive designer terminals can hold the cursor steady", async () => {
   const { model, write } = await create(20, 5, true, false);
   write("\x1b[?12h");
@@ -229,4 +228,124 @@ test("interactive designer terminals can hold the cursor steady", async () => {
   const regular = await create();
   regular.write("\x1b[?12h");
   expect(regular.model.snapshot().cursor.blinking).toBe(true);
+});
+
+test("mouse motion preserves middle and right buttons in both tracking modes", async () => {
+  const { heldMouseButton } = await import("./term-protocol.ts");
+  for (const mode of [1002, 1003]) {
+    const { model, write, events } = await create();
+    write(`\x1b[?1006h\x1b[?${mode}h`);
+    for (const [buttons, button] of [
+      [1, 0],
+      [4, 1],
+      [2, 2],
+      [0, 3],
+    ]) {
+      events.length = 0;
+      model.input({
+        type: "pointer",
+        kind: "move",
+        column: 2,
+        row: -1,
+        button: heldMouseButton(buttons),
+        shift: false,
+        alt: false,
+        ctrl: false,
+      });
+      const reports = events
+        .filter((e) => e.type === "data")
+        .map((e) => new TextDecoder().decode(e.bytes));
+      expect(reports).toEqual(mode === 1002 && buttons === 0 ? [] : [`\x1b[<${32 + button};3;1M`]);
+    }
+  }
+});
+
+test("selection auto-scrolls while held outside either edge and stops on reentry and release", async () => {
+  const { model, write } = await create(20, 3);
+  write(Array.from({ length: 30 }, (_, n) => `line${n}\n`).join(""));
+  const pointer = {
+    type: "pointer",
+    column: 2,
+    button: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+  } as const;
+  const start = model.snapshot().top;
+  model.input({ ...pointer, kind: "down", row: 1 });
+  model.input({ ...pointer, kind: "move", row: -1 });
+  const first = model.snapshot().top;
+  expect(first).toBe(start - 1);
+  await Bun.sleep(120);
+  expect(model.snapshot().top).toBeLessThan(first);
+  expect(model.snapshot().selection?.text).toContain(`line${start - 1}`);
+  model.input({ ...pointer, kind: "move", row: 1 });
+  const reentered = model.snapshot().top;
+  await Bun.sleep(120);
+  expect(model.snapshot().top).toBe(reentered);
+  model.input({ ...pointer, kind: "move", row: 3 });
+  expect(model.snapshot().top).toBe(reentered + 1);
+  await Bun.sleep(60);
+  expect(model.snapshot().top).toBeGreaterThan(reentered + 1);
+  model.input({ ...pointer, kind: "up", row: 3 });
+  const released = model.snapshot().top;
+  await Bun.sleep(120);
+  expect(model.snapshot().top).toBe(released);
+});
+
+test("selection auto-scroll retires on cancel, blur and disposal", async () => {
+  for (const end of ["cancel", "blur", "dispose", "unheld", "resize"] as const) {
+    const { model, write, revisions } = await create(20, 3);
+    write("line\n".repeat(30));
+    const pointer = {
+      type: "pointer",
+      column: 0,
+      button: 0,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    } as const;
+    model.input({ ...pointer, kind: "down", row: 1 });
+    model.input({ ...pointer, kind: "move", row: -1 });
+    if (end === "cancel") model.input({ ...pointer, kind: "cancel", row: -1 });
+    else if (end === "blur") model.input({ type: "focus", focused: false });
+    else if (end === "unheld") model.input({ ...pointer, kind: "move", row: -1, button: 3 });
+    else if (end === "resize")
+      model.input({ type: "resize", cols: 25, rows: 3, cellWidth: 8, cellHeight: 16 });
+    else model.dispose();
+    const before = revisions();
+    await Bun.sleep(120);
+    expect(revisions()).toBe(before);
+  }
+});
+
+test("selection scrolling parks at history limits and stays out of alternate screens", async () => {
+  const { model, write, revisions } = await create(20, 3);
+  write("line\r\n".repeat(10));
+  const pointer = {
+    type: "pointer",
+    column: 0,
+    button: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+  } as const;
+  model.input({ ...pointer, kind: "down", row: 1 });
+  model.input({ ...pointer, kind: "move", row: -100 });
+  expect(model.snapshot().top).toBe(0);
+  const parked = revisions();
+  await Bun.sleep(120);
+  expect(revisions()).toBe(parked);
+  model.input({ ...pointer, kind: "move", row: 100 });
+  expect(model.snapshot().top).toBe(model.snapshot().scrollback);
+  const bottom = revisions();
+  await Bun.sleep(120);
+  expect(revisions()).toBe(bottom);
+  write("\x1b[?1049h");
+  model.input({ ...pointer, kind: "down", row: 1 });
+  model.input({ ...pointer, kind: "move", row: -100 });
+  const alternate = revisions();
+  await Bun.sleep(120);
+  expect(revisions()).toBe(alternate);
+  expect(model.snapshot().top).toBe(0);
 });

@@ -1,3 +1,4 @@
+import { heldMouseButton } from "../terminal/term-protocol.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
@@ -4518,7 +4519,7 @@ export class SkiaWidgetRenderer
               sample.type,
               point.x,
               point.y,
-              sample.type === "move" ? (sample.buttons ? 0 : 3) : (sample.button ?? 0),
+              sample.type === "move" ? heldMouseButton(sample.buttons ?? 0) : (sample.button ?? 0),
               sample.modifiers ?? modifiers,
             );
         if (sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0)) {

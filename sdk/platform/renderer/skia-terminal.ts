@@ -174,10 +174,7 @@ export class SkiaTerminal {
         0,
         Math.min(this.session.size.cols - 1, Math.floor(x / this.session.cellWidth)),
       ),
-      row: Math.max(
-        0,
-        Math.min(this.session.size.rows - 1, Math.floor(y / this.session.cellHeight)),
-      ),
+      row: Math.floor(y / this.session.cellHeight),
       button,
       ...keys,
     });
@@ -343,6 +340,7 @@ export class SkiaTerminal {
     return { left, top, width: cw, height: ch, right: left + cw, bottom: top + ch };
   }
   dispose() {
+    this.cancelPointer();
     this.#blink.dispose();
     this.#release();
     for (const entry of this.#images.values()) entry.image.delete();

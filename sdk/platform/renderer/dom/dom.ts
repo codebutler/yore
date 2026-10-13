@@ -13,7 +13,6 @@ import { overInteractiveChrome } from "./chrome-hit.ts";
 // existing value-level samples used by DOM-free callers.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
-import type { ClientHintNavigator } from "../../types/browser.ts";
 import type {
   PointerSample,
   PointerStreamCtl,
@@ -665,29 +664,6 @@ export function devicePixelRatio(): number {
   return window.devicePixelRatio || 1;
 }
 
-/** Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
- *  enough that a multi-GB local LLM usually can't load — Butler's model
- *  picker (apps/butler/models.ts) uses this to pick a phone-friendly
- *  default instead. iPadOS 13+ reports a Mac UA, so the touch-points check
- *  catches it. */
-export function isMobileUserAgent(): boolean {
-  if (typeof navigator === "undefined") return false;
-  if ((navigator as ClientHintNavigator).userAgentData?.mobile) return true;
-  const ua = navigator.userAgent || "";
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
-  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
-  return false;
-}
-
-/** Resolves once pending web-font loads have settled (`document.fonts.ready`),
- *  or immediately if the platform has no `document.fonts` — a DOM-free wait
- *  for text-measurement code that must not measure a fallback-font layout
- *  (Amp's now-playing marquee overflow check). */
-export function fontsReady(): Promise<void> {
-  const fonts = document.fonts;
-  return fonts ? fonts.ready.then(() => undefined) : Promise.resolve();
-}
-
 /** Set (or, passing `""`, clear) the CSS cursor on `<body>` — the global
  *  override a drag gesture applies so the cursor stays consistent everywhere
  *  while pointer capture keeps the drag's move/up events routed to one
@@ -819,24 +795,6 @@ export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }
   };
   win.addEventListener("pointerdown", refocus, true);
   win.addEventListener("focusin", refocus, true);
-}
-
-/** Fires on the browser's own `offline` event — the raw connectivity signal
- *  (distinct from an app's higher-level reachability/relay state, e.g.
- *  `sdk/system/yorenet.ts`'s `networkState`) a session needs to react to
- *  immediately (Buzz force-signs-off the instant the OS reports no link). */
-export function onBrowserOffline(fn: () => void): Dispose {
-  window.addEventListener("offline", fn);
-  return () => window.removeEventListener("offline", fn);
-}
-
-/** Fires whenever the document's visibility changes, with the new hidden
- *  state — the DOM-free read of `document.hidden` + a `visibilitychange`
- *  listener (a session pausing/resuming activity while backgrounded). */
-export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
-  const handler = () => fn(document.hidden);
-  document.addEventListener("visibilitychange", handler);
-  return () => document.removeEventListener("visibilitychange", handler);
 }
 
 /** Fires on any localStorage mutation (including from other tabs/windows). */

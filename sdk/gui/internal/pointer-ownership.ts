@@ -19,7 +19,6 @@ const POINTER_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "checkbox",
   "radio",
   "slider",
-  "select",
   "text-field",
   "text-area",
   "code-editor",

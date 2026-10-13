@@ -494,8 +494,10 @@ export class SceneLayout {
         // in CSS, whatever their flex basis: a `grow()` label (`flex: 1 1 0`)
         // in a hugging Select still widens it. Yoga sizes such a row from
         // the bases, so a zero-basis item would get no room at all; its
-        // content becomes its basis instead. With no free space beyond the
-        // content, the distribution is the same.
+        // content becomes its basis instead. With one such item (a Select's
+        // label) and no free space beyond the content, the result is CSS's.
+        // Two or more growing items differ: CSS sizes the row so each gets
+        // its share of the largest content, not the sum of their contents.
         if (
           node.parent !== null &&
           parentStyle?.layout.mode === "row" &&

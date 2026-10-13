@@ -137,6 +137,28 @@ no room at all. In a row that hugs its content, the native layout now uses
 the item's content as its basis. A unit test reproduces it: before the fix
 it measured a 25px Select around a 0px label; after, 88 around 63.
 
+## A toast for every keystroke
+
+Comparing the Find bar against the browser turned up a toast in the
+browser's corner: "Could not apply the editor operation." It came up when
+"fox" was typed into Find, on main too, and only in a document that had a
+bold word in it.
+
+The console said `Rich editing command has a stale base revision`. A message
+naming the command and both revisions made it specific: `select at 1, now
+2`. Find selects the first match on every keystroke. The editor sent each
+selection with the revision of the snapshot it had on screen, but a
+selection is itself a revision. When "f" and "fo" both selected a match
+before the first selection was presented, the second carried revision 1
+into a document already at 2, and the editing worker refused it as it
+should. The bold word only changed the timing.
+
+Both renderers built the selection that way, so both got the same fix. A
+text selection now joins the editing queue behind whatever came before and
+applies at the revision that is current when its turn comes. It is refused
+only if the text its offsets were measured in has changed, which is the one
+case where the offsets really are stale.
+
 ## What's left
 
 Print. The native desktop has no print host, so Page's Print… throws.

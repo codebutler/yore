@@ -14,7 +14,8 @@ import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
 import { CaretBlink } from "./caret-blink.ts";
-import { EditorClicks } from "./editor-clicks.ts";
+import { EditorClicks } from "./click-sequence.ts";
+import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
@@ -26,6 +27,8 @@ const pendingEditorLayout = Symbol("Pending editor layout");
  * selection, composition and undo. This object owns viewport and shaping. */
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
+  /** The host clipboard a recognized clipboard chord reads and writes. */
+  clipboard?: EditingClipboardPort;
   onHoverPosition?: (offset: number | null) => void;
   onChrome?: (chrome: EditorChrome) => void;
   readonly #inputQueue = new EditorInputQueue();
@@ -382,8 +385,16 @@ export class SkiaEditorSurface {
         "PageDown",
       ].includes(shortcut.key) &&
       !(modifiers.meta && (key === "Backspace" || key === "Delete"))
-    )
-      return this.apply({ type: "key", key, modifiers, platform });
+    ) {
+      const presentation = this.apply({ type: "key", key, modifiers, platform });
+      if (presentation.clipboard) {
+        if (!this.clipboard) throw new Error("Editing clipboard requires a host clipboard service");
+        fulfilEditingClipboard(presentation.clipboard, this.clipboard, (input) =>
+          this.apply(input),
+        );
+      }
+      return presentation;
+    }
     const { view } = this.#layout();
     const shaped = this.#shaped!;
     const hit = (x: number, y: number) => this.#toSource(shaped.hit(x, y)) ?? view.document.length;

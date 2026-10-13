@@ -1,5 +1,6 @@
 import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
+import { ownsPointer } from "./internal/pointer-ownership.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -568,7 +569,9 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  protected constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {
+    if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
+  }
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
   protected get environment(): UiEnvironment | null {
@@ -2211,8 +2214,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         !this.renderer.projectButtonPressed
       )
         throw new Error("Shared Button execution requires projectButtonPressed");
-      if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
-        throw new Error("Renderer key defaults require keyDefault");
+      if (inputConfig.editingExecutor === "shared" && !this.renderer.keyDefault)
+        throw new Error("Shared editing execution requires keyDefault");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -5228,7 +5231,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     },
   ) {}

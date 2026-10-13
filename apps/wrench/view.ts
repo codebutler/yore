@@ -142,6 +142,7 @@ import {
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
+import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import { editDataTable, tableForRecord } from "./data-table-editor.ts";
@@ -294,6 +295,9 @@ export interface WrenchViewOpts {
   onRunEntry: (id: string | null) => void;
   onEnd: () => void;
   onRestart: () => void;
+  /** Run ▸ Run Tests (⌘/Ctrl+;): every test file, or the ones the filter
+   *  selects; results go to Output. */
+  onRunTests: (filter?: TestFilter) => void;
   /** The Wren library (core, desktop, app classes) the language service
    *  reads; null until it has loaded. */
   library: ReadSignal<WrenLibrary | null>;
@@ -602,6 +606,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
+  cx.action("run-tests", () => opts.onRunTests());
   // Edit and Continue: some file's code differs from what the program runs.
   const codePending = computed(() => {
     const applied = opts.appliedCode.get();
@@ -5048,6 +5053,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "command-palette",
       "save",
       "split-right",
+      "run-tests",
     ];
     // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
     if (

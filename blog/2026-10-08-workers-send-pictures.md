@@ -116,3 +116,16 @@ inside that window. The fix records individual sampled images and uses Skia's
 clip rejection before requesting them. Both command streams and WebGL workers
 now keep their callback owed through hiding or clipping; tests uncover the
 same canvas again and verify that it resumes once.
+
+
+A later review caught a transport-specific cache mistake: a frozen Path or
+Bitmap keeps its identity in a worker, but structured cloning replaces that
+identity on every delivered frame. The command recorder now assigns each
+immutable resource a producer-scoped ID and sends it with draw and clip
+commands. Replay uses that ID for native caches; direct drawing keeps its
+existing object keys. A replacement producer gets a fresh namespace. A test
+replays forty cloned frames and observes one path build and one image decode.
+Failed boolean path operations now produce an empty PathBuilder path instead
+of asking the SVG parser to parse an empty string. Folding `rasterizeRects`
+remains work for #1510, so this PR is explicitly partial rather than closing
+the issue.

@@ -51,10 +51,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
    *  each spec object's text, so a reused Paint skips the encoding. */
   readonly #paints = new Map<string, KitPaint>();
   readonly #paintKeys = new WeakMap<PaintSpec, string>();
-  /** CanvasKit paths by their (frozen) spec. */
-  readonly #paths = new Map<PathSpec, KitPath>();
-  /** Decoded pictures by their bytes (one Bitmap, one object). */
-  readonly #images = new Map<Uint8Array, KitImage | null>();
+  /** Direct drawing keeps object identity; streams supply producer-scoped keys. */
+  readonly #paths = new Map<PathSpec | string, KitPath>();
+  readonly #images = new Map<Uint8Array | string, KitImage | null>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
   #appearance: DrawingAppearance;
@@ -348,11 +347,15 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     return make(spec.dx, spec.dy, spec.sigma, spec.sigma, this.#color(spec.color), null);
   }
 
-  #path(spec: PathSpec): KitPath {
-    const had = this.#paths.get(spec);
-    if (had) return had;
+  #path(spec: PathSpec, key: PathSpec | string = spec): KitPath {
+    const had = this.#paths.get(key);
+    if (had) {
+      this.#paths.delete(key);
+      this.#paths.set(key, had);
+      return had;
+    }
     const path = this.#buildPath(spec);
-    this.#paths.set(spec, path);
+    this.#paths.set(key, path);
     if (this.#paths.size > PATH_CACHE) {
       const [oldest, gone] = this.#paths.entries().next().value!;
       this.#paths.delete(oldest);
@@ -368,10 +371,12 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       const a = this.#buildPath(spec.a);
       const b = this.#buildPath(spec.b);
       try {
-        const out =
-          kit.Path.MakeFromOp(a, b, kit.PathOp[OPS[spec.op]]) ?? kit.Path.MakeFromSVGString("")!;
-        out.setFillType(fill);
-        return out;
+        const out = kit.Path.MakeFromOp(a, b, kit.PathOp[OPS[spec.op]]);
+        if (out) {
+          out.setFillType(fill);
+          return out;
+        }
+        return this.#buildPath({ kind: "verbs", verbs: [], fill: spec.fill });
       } finally {
         a.delete();
         b.delete();
@@ -530,8 +535,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     this.#c.drawPoints(m, Float32Array.from(xy), this.#paint(paint));
   }
 
-  drawPath(path: PathSpec, paint: PaintSpec): void {
-    this.#c.drawPath(this.#path(path), this.#paint(paint));
+  drawPath(path: PathSpec, paint: PaintSpec, resourceKey?: string): void {
+    this.#c.drawPath(this.#path(path, resourceKey), this.#paint(paint));
   }
 
   drawQuad(
@@ -563,8 +568,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     width: number | null,
     height: number | null,
     paint: PaintSpec | null,
+    resourceKey?: string,
   ): void {
-    const image = this.#image(bytes);
+    const image = this.#image(bytes, resourceKey);
     if (!image) return;
     const kit = this.#kit;
     const p = paint ? this.#paint(paint) : null;
@@ -577,15 +583,15 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     this.#c.drawImageRectOptions(image, src, dst, sampling.filter, sampling.mipmap, p);
   }
 
-  #image(bytes: Uint8Array): KitImage | null {
-    if (this.#images.has(bytes)) {
-      const had = this.#images.get(bytes)!;
-      this.#images.delete(bytes);
-      this.#images.set(bytes, had);
+  #image(bytes: Uint8Array, key: Uint8Array | string = bytes): KitImage | null {
+    if (this.#images.has(key)) {
+      const had = this.#images.get(key)!;
+      this.#images.delete(key);
+      this.#images.set(key, had);
       return had;
     }
     const image = this.#kit.MakeImageFromEncoded(bytes);
-    this.#images.set(bytes, image);
+    this.#images.set(key, image);
     if (this.#images.size > IMAGE_CACHE) {
       const [oldest, gone] = this.#images.entries().next().value!;
       this.#images.delete(oldest);
@@ -638,10 +644,10 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     this.#c.clipRRect(rrect(x, y, w, h, radii), this.#kit.ClipOp.Intersect, true);
   }
 
-  clipPath(path: PathSpec, subtract: boolean): void {
+  clipPath(path: PathSpec, subtract: boolean, resourceKey?: string): void {
     const kit = this.#kit;
     this.#c.clipPath(
-      this.#path(path),
+      this.#path(path, resourceKey),
       subtract ? kit.ClipOp.Difference : kit.ClipOp.Intersect,
       true,
     );

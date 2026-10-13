@@ -200,7 +200,9 @@ export interface DrawingBackend {
   drawCircle(x: number, y: number, radius: number, paint: PaintSpec): void;
   drawLine(x0: number, y0: number, x1: number, y1: number, paint: PaintSpec): void;
   drawPoints(mode: "points" | "lines" | "polygon", xy: readonly number[], paint: PaintSpec): void;
-  drawPath(path: PathSpec, paint: PaintSpec): void;
+  /** resourceKey identifies immutable producer-owned data across cloned frames.
+   * Omit it for direct drawing, where object identity is preserved. */
+  drawPath(path: PathSpec, paint: PaintSpec, resourceKey?: string): void;
   /** A rounded box filled, then its border stroked inside its edge. */
   drawQuad(
     x: number,
@@ -212,7 +214,7 @@ export interface DrawingBackend {
     border: { readonly width: number; readonly paint: PaintSpec } | null,
   ): void;
   /** Draws an encoded image (its bytes: the same object each time for the
-   *  same Bitmap, so it is decoded once) at x, y, or stretched into width ×
+   *  same Bitmap, or its stable resourceKey after transport) at x, y, or stretched into width ×
    *  height; a paint with antialias off samples nearest pixels. */
   drawImage(
     image: Uint8Array,
@@ -221,6 +223,7 @@ export interface DrawingBackend {
     width: number | null,
     height: number | null,
     paint: PaintSpec | null,
+    resourceKey?: string,
   ): void;
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void;
   measureText(text: string, font: FontSpec | null): number;
@@ -237,7 +240,7 @@ export interface DrawingBackend {
   concat(a: number, b: number, c: number, d: number, e: number, f: number): void;
   clipRect(x: number, y: number, width: number, height: number, subtract: boolean): void;
   clipRRect(x: number, y: number, w: number, h: number, radii: CornerRadii): void;
-  clipPath(path: PathSpec, subtract: boolean): void;
+  clipPath(path: PathSpec, subtract: boolean, resourceKey?: string): void;
 }
 
 /** A surface as a thread's registry holds it. */

@@ -7,6 +7,19 @@ export class CommandSurface implements DrawingSurface {
   #presented = 0;
   #commands: PictureCommand[] | null = null;
   readonly #backend: DrawingBackend;
+  // A restarted producer must not alias an older producer's cached resources.
+  readonly #resourceNamespace = crypto.randomUUID();
+  readonly #resourceKeys = new WeakMap<object, string>();
+  #nextResource = 0;
+
+  #resourceKey(value: object): string {
+    let key = this.#resourceKeys.get(value);
+    if (key === undefined) {
+      key = `${this.#resourceNamespace}:${++this.#nextResource}`;
+      this.#resourceKeys.set(value, key);
+    }
+    return key;
+  }
   constructor(
     private size: DrawingSurfaceSize,
     private appearanceValue: DrawingAppearance,
@@ -27,9 +40,14 @@ export class CommandSurface implements DrawingSurface {
       drawLine: (...args) => record({ op: "drawLine", args }),
       drawPoints: (mode, points, paint) =>
         record({ op: "drawPoints", args: [mode, [...points], paint] }),
-      drawPath: (...args) => record({ op: "drawPath", args }),
+      drawPath: (path, paint, key) =>
+        record({ op: "drawPath", args: [path, paint, key ?? this.#resourceKey(path)] }),
       drawQuad: (...args) => record({ op: "drawQuad", args }),
-      drawImage: (...args) => record({ op: "drawImage", args }),
+      drawImage: (bytes, x, y, width, height, paint, key) =>
+        record({
+          op: "drawImage",
+          args: [bytes, x, y, width, height, paint, key ?? this.#resourceKey(bytes)],
+        }),
       drawText: (...args) => record({ op: "drawText", args }),
       save: (...args) => record({ op: "save", args }),
       saveLayer: (...args) => record({ op: "saveLayer", args }),
@@ -41,7 +59,8 @@ export class CommandSurface implements DrawingSurface {
       concat: (...args) => record({ op: "concat", args }),
       clipRect: (...args) => record({ op: "clipRect", args }),
       clipRRect: (...args) => record({ op: "clipRRect", args }),
-      clipPath: (...args) => record({ op: "clipPath", args }),
+      clipPath: (path, subtract, key) =>
+        record({ op: "clipPath", args: [path, subtract, key ?? this.#resourceKey(path)] }),
       measureText: (text, font) => metrics.measureText(text, font),
       textAscent: (font) => metrics.textAscent(font),
     };

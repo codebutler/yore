@@ -68,9 +68,10 @@ transparent replacement and negative dirty-rectangle dimensions.
 Some callers manufacture those bytes from rectangles. I tried sending their
 rectangles directly through the shared drawing thread, but that optional
 migration changed frozen dependency evidence for Egg, Tama, and Internals.
-It would need new inventory review entries. I removed that migration: these
-apps keep their existing raster utility and exercise the now-supported RGBA
-blit path. Rectangle operations themselves are already in the picture vocabulary.
+It would have needed new inventory review entries. I removed that migration;
+the original verification exercised their existing raster utility and the
+now-supported RGBA blit path. Rectangle operations themselves are already in
+the picture vocabulary.
 
 The native backend also needed the remaining Painter primitives. Boolean
 paths exposed a build detail: the minimal Skia archive omitted pathops when
@@ -82,8 +83,8 @@ shaders, filters, blits, and resource disposal against the compiled library.
 
 ## Checking the boundary in real programs
 
-The browser checks used a reference worktree of main and the same browser
-session for DOM and `?renderer=skia`. Clock, Usage, Atlas, Snake, Amp,
+The October 8 browser checks used a reference worktree of main and the same
+browser session for DOM and `?renderer=skia`. Clock, Usage, Atlas, Snake, Amp,
 wallpaper drawing, Internals, and the Wren Oscilloscope exercised different
 parts of the vocabulary. Mandelbrot exercised actual RGBA blits. The clock
 measured five commits and five presentation callbacks in five seconds on
@@ -98,10 +99,12 @@ setter fixed the sample and earned a focused regression test.
 
 Egg exposed one more geometry dependency: the LCD's dimensions lived only in
 a DOM paint recipe, leaving its Skia surface with no useful size. Moving those
-existing dimensions into the shared LCD widget made its screen run in Skia.
-The rounded shell and glow still need decorative recipe parity. Tama needs a
-user-supplied ROM, so I did not claim a successful Tama boot. Those limitations
-should remain visible rather than disappear behind an admission exception.
+existing dimensions into shared state made its screen run in Skia during the
+original verification. On October 13, rebasing onto main removed this fix:
+main had retired the LCD widget, Egg, Tama, and the old Snake app. The branch
+keeps those upstream removals. Clock is now a Wren app, which makes it another
+consumer of the same worker stream. Internals and Mandelbrot still exercise
+RGBA blits. The original Tama check needed a user-supplied ROM and was skipped.
 
 The lesson I want to keep is practical: moving values across a renderer
 boundary is only half the job. Ownership includes when a surface exists,

@@ -1,0 +1,27 @@
+sdk/platform/drawing/skia-surface.ts
+  s_36282c3290b7d9::t_2fd7554a75a21b 54-56,350-356,358,374-379,538-539,571,573,586-590,594,647,650
+sdk/platform/drawing/command-surface.ts
+  s_36282c3290b7d9::t_2fd7554a75a21b 10-22,43-44,46-50,62-63
+sdk/platform/drawing/surfaces.ts
+  s_36282c3290b7d9::t_2fd7554a75a21b 203-205,217,226,243
+sdk/platform/drawing/canvaskit-surface.test.ts
+  s_36282c3290b7d9::t_5c322e2bfec858 1,339-449
+blog/2026-10-08-workers-send-pictures.md
+  s_36282c3290b7d9::t_203df9bf241ace 119-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3db6e20cd4ce5b2ff4b88c572d6946115e1a9eb",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

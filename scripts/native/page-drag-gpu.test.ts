@@ -64,6 +64,21 @@ gpu(
       await settle();
       j.holdModifiers(0);
       expect(read("read-html")).toBe("<p><b>two</b>one <b>two</b> three</p><p>last</p>");
+
+      // Escape ends a drag where it began: the release drops nothing.
+      const before = read("read-html");
+      const twice = read("read-offset-text").indexOf("two");
+      command({ type: "set-selection", selection: { from: twice, to: twice + 3 } });
+      await settle();
+      const grab = await pointAt(twice + 1);
+      command({ type: "set-selection", selection: { from: twice, to: twice + 3 } });
+      await settle();
+      await drag(grab, end);
+      key("Escape");
+      await settle();
+      mouse(0x402, end.x, end.y);
+      await settle();
+      expect(read("read-html")).toBe(before);
     } finally {
       await j.dispose();
     }

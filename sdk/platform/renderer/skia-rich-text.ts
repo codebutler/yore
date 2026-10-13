@@ -655,6 +655,12 @@ export class SkiaRichText {
    * and copies; its editing keys are not handled, never failed. */
   key({ key, modifiers, composing }: SkiaRichKey): boolean {
     this.#check();
+    // Escape ends a text drag where it began; its release then does nothing.
+    if (key === "Escape" && this.#pointer?.drag?.drop) {
+      this.#pointer = null;
+      this.#surface.setDropPoint(0, null);
+      return true;
+    }
     if (composing || this.#composing || !this.#owner.presented) return false;
     const platform = this.services.keyboardPlatform ?? "other";
     const navigation = richEditorNavigation(key, modifiers, platform);

@@ -50,6 +50,7 @@ const codes: Record<string, number> = {
   ArrowRight: 39,
   ArrowDown: 40,
   Backspace: 8,
+  Escape: 27,
   Enter: 13,
   z: 90,
 };
@@ -133,7 +134,7 @@ steps.undo = (await read()).html;
 // press on the selection that moves drags it; Option copies.
 await evaluate(`m.prepare(${JSON.stringify("<p>one <b>two</b> three</p><p>last</p>")})`);
 await sleep(500);
-const drag = async (to: { x: number; y: number }, modifiers = 0) => {
+const drag = async (to: { x: number; y: number }, modifiers = 0, escape = false) => {
   await sleep(600);
   const inside = await evaluate<{ x: number; y: number }>(`m.point(0, 5)`);
   await click(inside, 2);
@@ -146,6 +147,7 @@ const drag = async (to: { x: number; y: number }, modifiers = 0) => {
       inside.x + ((to.x - inside.x) * step) / 8,
       inside.y + ((to.y - inside.y) * step) / 8,
     );
+  if (escape) await key("Escape");
   await mouse("mouseReleased", to.x, to.y, 1, modifiers);
   await sleep(300);
 };
@@ -157,5 +159,9 @@ await key("z", META);
 steps.dropUndone = (await read()).html;
 await drag(await evaluate<{ x: number; y: number }>(`m.point(0, 0)`), ALT);
 steps.dropCopied = (await read()).html;
+await evaluate(`m.prepare(${JSON.stringify("<p>one <b>two</b> three</p><p>last</p>")})`);
+await sleep(500);
+await drag(await evaluate<{ x: number; y: number }>(`m.point(1, 4)`), 0, true);
+steps.dropEscaped = (await read()).html;
 console.log(JSON.stringify(steps, null, 2));
 ws.close();

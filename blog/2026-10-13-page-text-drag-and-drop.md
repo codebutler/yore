@@ -52,6 +52,7 @@ The gesture's rules are a small shared module (`rich-text-drag.ts`):
 - Four pixels of travel start it.
 - The release drops at the caret position under the pointer.
 - Holding Option or Ctrl at the release copies instead of moving.
+- Escape ends the drag where it began.
 - A press that never moves is an ordinary click.
 
 Each renderer does only what it has to. Skia hit-tests its own layout and
@@ -65,8 +66,8 @@ selected](assets/page-on-skia-drag/native-drag.png)
 ![Browser: the same two moments](assets/page-on-skia-drag/browser-drag.png)
 
 The native journey and the browser repro run the same steps and end in the
-same documents: move, undo, a press that doesn't move, and an
-Option-copy. On the native desktop, Option can't be held with an SDL key
+same documents: move, undo, a press that doesn't move, an Option-copy, and
+an Escape. On the native desktop, Option can't be held with an SDL key
 event. Mouse events read SDL's modifier state, not the event stream, so the
 journey sets that state directly with `SDL_SetModState`.
 

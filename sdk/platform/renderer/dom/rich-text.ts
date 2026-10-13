@@ -555,6 +555,14 @@ export class RichTextSurface {
         this.sharedInput!.observeCommand(Promise.reject(error));
       }
     };
+    // Escape ends a text drag where it began; its release then does nothing.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !pointer?.drag?.drop) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pointer = null;
+      this.refreshSharedCaret();
+    };
     const cancel = (event: PointerEvent) => {
       if (pointer?.id === event.pointerId) {
         pointer = null;
@@ -568,11 +576,13 @@ export class RichTextSurface {
     this.editor.ownerDocument.addEventListener("pointermove", move);
     this.editor.ownerDocument.addEventListener("pointerup", up);
     this.editor.ownerDocument.addEventListener("pointercancel", cancel);
+    this.editor.ownerDocument.addEventListener("keydown", escape, true);
     this.disposers.push(() => {
       this.editor.removeEventListener("pointerdown", down);
       this.editor.ownerDocument.removeEventListener("pointermove", move);
       this.editor.ownerDocument.removeEventListener("pointerup", up);
       this.editor.ownerDocument.removeEventListener("pointercancel", cancel);
+      this.editor.ownerDocument.removeEventListener("keydown", escape, true);
       pointer = null;
     });
   }

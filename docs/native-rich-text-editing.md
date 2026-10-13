@@ -4199,16 +4199,17 @@ set of rules.
 - **The gesture** (`sdk/platform/renderer/rich-text-drag.ts`): a plain single
   press over the painted selection of an editable document arms a drag;
   4px of travel starts it; the release drops at the caret position under the
-  pointer; Option or Ctrl at the release copies. A press that never moves is
-  a click (the caret goes there). Accepted drops report `insertFromDrop`.
+  pointer; Option or Ctrl at the release copies; Escape ends the drag where
+  it began. A press that never moves is a click (the caret goes there).
+  Accepted drops report `insertFromDrop`.
 - **Skia** paints a drop caret beside the selection (`setDropPoint`); **DOM**
   moves the receiver's caret to the drop point while dragging.
 - **Verified** in both: `scripts/native/page-drag-gpu.test.ts` and the drag
   half of `docs/repros/page-editing-browser.ts` end in the same documents
-  (move, undo, click without moving, Option copy).
-- **Not done:** Escape does not cancel a drag yet (release outside the text
-  still drops at the nearest caret position); text cannot be dragged out of
-  the editor to another widget or app.
+  (move, undo, click without moving, Option copy, Escape).
+- **Not done:** a release outside the text drops at the nearest caret
+  position; text cannot be dragged out of the editor to another widget or
+  app.
 - **Files** (decision for Eric): Page has no command that inserts a picture
   from a file, so a dropped image file has nowhere to go yet (a data URL in
   the document, or a reference to the VFS path, are different products), and

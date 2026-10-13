@@ -1,0 +1,87 @@
+sdk/platform/renderer/skia-editor.ts
+  s_88f30989e9c485::t_b690f9b81a8be0 119-123
+sdk/platform/renderer/skia-capability-admission.ts
+  s_88f30989e9c485::t_44c31d98ba9b57 292-298
+  s_88f30989e9c485::t_98131a85d8e4c0 1,193,195-203,209-211,213,252-256,262,280,306-307,315-316
+sdk/platform/renderer/dom/recipe-css.test.ts
+  s_88f30989e9c485::t_097100ae29d002 57-81
+sdk/platform/renderer/dom/css-color.ts
+  s_88f30989e9c485::t_979f1dc225d05b 5-12,28-30
+  s_88f30989e9c485::t_be0a912b85e476 31
+sdk/platform/renderer/skia-note-grid-lines.test.ts
+  s_88f30989e9c485::t_0c15e81b9d65d4 1-99
+sdk/platform/theme-palette.ts
+  s_88f30989e9c485::t_cb63b161cc1227 152-153,170-174
+fonts/CORE-RENDERER-SOURCE.md
+  s_88f30989e9c485::t_dc029934f6d0f0 15,111-119
+sdk/platform/renderer/widget-defaults.ts
+  s_88f30989e9c485::t_da6014dc682d03 58-60,706-798,830-834,862-863,887-891
+  s_88f30989e9c485::t_9d836566c15184 892-893,917
+sdk/platform/renderer/skia-painter.ts
+  s_88f30989e9c485::t_44c31d98ba9b57 414-417,419-422,447-449,460-461
+  s_88f30989e9c485::t_b690f9b81a8be0 401-402,404-413,418,423-431,433-446,450-459,462-467,896-898
+  s_88f30989e9c485::t_f6110a293a1dcf 1334-1340
+  s_88f30989e9c485::t_7aec31e3601257 403,432,1300-1302,1304-1305,1307-1314
+sdk/platform/renderer/types.ts
+  s_88f30989e9c485::t_81d56ac804d92a 485-500,937-945
+  s_88f30989e9c485::t_0e713007945ed5 1316-1318
+sdk/platform/renderer/skia-renderer.ts
+  s_88f30989e9c485::t_87eadac450d285 47
+  s_88f30989e9c485::t_095687822fc309 713,715,718-719,721-730
+sdk/platform/renderer/recipe-defaults.test.ts
+  s_88f30989e9c485::t_0c15e81b9d65d4 21-25
+  s_88f30989e9c485::t_097100ae29d002 59-77
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_88f30989e9c485::t_a04105caaab6c7 31
+  s_88f30989e9c485::t_979f1dc225d05b 583-585,595-600
+fonts/core-renderer-metadata.json
+  s_88f30989e9c485::t_dc029934f6d0f0 68-78
+sdk/platform/renderer/skia-degradation.test.ts
+  s_88f30989e9c485::t_44c31d98ba9b57 52-53
+  s_88f30989e9c485::t_c243aa0dcfbf3e 1-3,10,13-15,20,51,55-57,63-65,71-73,75-77,86,93,95-98,123-124
+  s_88f30989e9c485::t_8a991f0d5ab48b 58-61
+  s_88f30989e9c485::t_cd6149967b2133 62
+sdk/platform/font-assets.ts
+  s_88f30989e9c485::t_dc029934f6d0f0 27-32,63-70
+sdk/gui/widget-kernel.test.ts
+  s_88f30989e9c485::t_ab66adac8dd761 1216-1243
+sdk/platform/renderer/dom/recipe-css.ts
+  s_88f30989e9c485::t_a497d8c8c49ad0 8-11,16-17,28-38,45-46,50-52,58,60,73-75,78,124-125,128-130,139,141,156-165,188-189,194,217,256-261,275-279
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_88f30989e9c485::t_27ed763e8c1f29 110,522
+  s_88f30989e9c485::t_44c31d98ba9b57 1459,2432-2436
+  s_88f30989e9c485::t_552379215ce2be 25-27,1447-1448,1456-1458
+  s_88f30989e9c485::t_a8324104aeb4a2 2431
+docs/wren/SIGNATURES.md
+  s_88f30989e9c485::t_29e7df4fb8cb26 3755
+fonts/licenses/Comic-Neue-OFL.txt
+  s_88f30989e9c485::t_339104bf7cf204 1-93
+sdk/platform/renderer/dom/paint-css.ts
+  s_88f30989e9c485::t_552379215ce2be 3,39-70,143-176
+sdk/platform/renderer/scene-layout.ts
+  s_88f30989e9c485::t_87eadac450d285 338
+docs/wren/declarations/gui/toolkit.wren
+  s_88f30989e9c485::t_29e7df4fb8cb26 3612
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_88f30989e9c485::t_29e7df4fb8cb26 34-36
+sdk/gui/widget-kernel.ts
+  s_88f30989e9c485::t_44c31d98ba9b57 1288-1291
+  s_88f30989e9c485::t_0e713007945ed5 1294-1298,2071,2085,2089
+  s_88f30989e9c485::t_f84e6a1a196e17 1292-1293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63ddfab371c7628e12ffed4c3e4483a09d8b98c5",
+  "prompts": {},
+  "sessions": {
+    "s_88f30989e9c485": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f0733a-bce9-403b-b8b4-d9af8c3309ee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

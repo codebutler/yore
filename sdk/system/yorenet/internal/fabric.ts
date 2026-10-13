@@ -704,7 +704,7 @@ async function probeWebrtc(opts: {
       (result.candidates || []).length,
       "candidates",
     );
-    if (result.ok || result.reason === "rtcpc-unavailable" || i === attempts - 1) return result;
+    if (result.ok || result.unavailable || i === attempts - 1) return result;
     if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400));
   }
   return { ok: false, reason: "no-attempts", candidates: [] };
@@ -816,7 +816,7 @@ async function runConnect() {
   });
   if (cancelRequested) return cancelledConnect();
   if (!webrtc.ok) {
-    if (webrtc.reason === "rtcpc-unavailable")
+    if (webrtc.unavailable)
       return failConnect("webrtc-unavailable", "YoreNet is not supported by this host yet.");
     return failConnect(
       "webrtc-blocked",

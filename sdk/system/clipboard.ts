@@ -31,14 +31,14 @@
  * @wren-service
  */
 
-import { isInternalUrl, toExternalLink } from "./urls.ts";
 import {
+  prepareCopiedText,
   readClipboardImage,
   readClipboardText,
   writeClipboardImage,
   writeClipboardText,
 } from "../platform/clipboard.ts";
-import { lastCopiedText, rememberCopied } from "./clipboard/internal/clipboard.ts";
+import { lastCopiedText } from "./clipboard/internal/clipboard.ts";
 
 /**
  * The text this desktop last copied, whether or not the system clipboard still holds it.
@@ -138,8 +138,7 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  * @wren-name write
  */
 export async function copyText(text: string): Promise<void> {
-  rememberCopied(text);
-  const out = isInternalUrl(text) ? toExternalLink(text) : text;
+  const out = prepareCopiedText(text);
   if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
 }
 

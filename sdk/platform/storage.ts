@@ -21,7 +21,7 @@ export type StorageReadResult =
 /** Read while preserving whether storage itself was unavailable. */
 export function readLocalStorageResult(key: string): StorageReadResult {
   try {
-    return { available: true, value: storageHost().local.getItem(key) };
+    return { available: true, value: storageHost().local.get(key) };
   } catch {
     return { available: false, value: null };
   }
@@ -35,7 +35,7 @@ export function readLocalStorage(key: string): string | null {
  *  so a caller can react — e.g. log a warning — without its own try/catch. */
 export function writeLocalStorage(key: string, value: string): boolean {
   try {
-    storageHost().local.setItem(key, value);
+    storageHost().local.set(key, value);
     return true;
   } catch {
     return false;
@@ -45,7 +45,7 @@ export function writeLocalStorage(key: string, value: string): boolean {
 /** Remove a key. Swallows any throw, same posture as the read/write above. */
 export function removeLocalStorage(key: string): void {
   try {
-    storageHost().local.removeItem(key);
+    storageHost().local.delete(key);
   } catch {
     /* ignore */
   }
@@ -63,7 +63,7 @@ export function clearLocalStorage(): void {
 /** Read a value scoped to the current browser tab. */
 export function readSessionStorage(key: string): string | null {
   try {
-    return storageHost().session.getItem(key);
+    return storageHost().session.get(key);
   } catch {
     return null;
   }
@@ -72,7 +72,7 @@ export function readSessionStorage(key: string): string | null {
 /** Persist a value for the current browser tab. */
 export function writeSessionStorage(key: string, value: string): boolean {
   try {
-    storageHost().session.setItem(key, value);
+    storageHost().session.set(key, value);
     return true;
   } catch {
     return false;
@@ -82,7 +82,7 @@ export function writeSessionStorage(key: string, value: string): boolean {
 /** Remove one value scoped to the current browser tab. */
 export function removeSessionStorage(key: string): void {
   try {
-    storageHost().session.removeItem(key);
+    storageHost().session.delete(key);
   } catch {
     /* ignore */
   }
@@ -95,14 +95,6 @@ export function clearSessionStorage(): void {
   } catch {
     /* ignore */
   }
-}
-
-/** Delete every browser database and key/value store for an explicit factory reset. */
-export async function resetBrowserStorage(): Promise<void> {
-  const host = storageHost();
-  await host.resetDatabases();
-  host.local.clear();
-  host.session.clear();
 }
 
 /** Read a stored setting, or `null` when unset / storage is unavailable — the
@@ -124,27 +116,17 @@ export function writeSetting(key: string, value: string): void {
 export function readLocalStoragePrefix(prefix: string): Record<string, string> {
   const values: Record<string, string> = {};
   try {
-    for (let i = 0; i < storageHost().local.length; i++) {
-      const key = storageHost().local.key(i);
-      if (!key || !key.startsWith(prefix)) continue;
-      const value = storageHost().local.getItem(key);
-      if (value !== null) values[key] = value;
-    }
+    for (const [key, value] of storageHost().local.entries(prefix)) values[key] = value;
   } catch {
     // Storage may be disabled or unavailable in private browsing.
   }
   return values;
 }
 
-/** Observe cross-document updates to one persisted key. */
+/** Observe local and external updates to one persisted key, including clear. */
 export function onLocalStorageKeyChange(key: string, fn: () => void): () => void {
-  let host;
-  try {
-    host = storageHost();
-  } catch {
-    return () => {};
-  }
+  const host = storageHost();
   return host.onLocalChange((changed) => {
-    if (changed === key) fn();
+    if (changed.key === null || changed.key === key) fn();
   });
 }

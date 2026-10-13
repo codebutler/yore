@@ -60,8 +60,8 @@ if (import.meta.main && process.argv[2] === "driver") {
   const profile = join(root, "profile");
   await mkdir(profile);
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.saver.disabled", "1");
-  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,

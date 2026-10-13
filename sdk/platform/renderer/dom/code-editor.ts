@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from "../../preferences.ts";
+import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorClipboardChord, editorKey } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
@@ -324,7 +326,7 @@ export class CodeEditorSurface {
           }
           const result = this.#apply({ type: "copy" }).result;
           if (result?.type !== "string" || !event.clipboardData) return;
-          event.clipboardData.setData("text/plain", result.value);
+          event.clipboardData.setData("text/plain", prepareCopiedText(result.value));
           event.preventDefault();
           if (type === "cut") this.#apply({ type: "cut" });
         },
@@ -337,7 +339,7 @@ export class CodeEditorSurface {
         event.preventDefault();
         this.#apply({
           type: "text",
-          text: event.clipboardData.getData("text/plain"),
+          text: preparePastedText(event.clipboardData.getData("text/plain")),
           label: "Paste",
         });
       },
@@ -556,7 +558,7 @@ export class CodeEditorSurface {
       // Reject the obsolete OS write without poisoning the replacement
       // document's input queue. No empty successful copy is substituted.
       if (value === null) throw new EditingNavigationCancelled("Clipboard document replaced");
-      return new Blob([value], { type: "text/plain" });
+      return new Blob([prepareCopiedText(value)], { type: "text/plain" });
     });
     // The OS write starts inside the clipboard event. Its data is read in input
     // order; observing rejection here also covers a synchronous OS API failure.
@@ -1141,11 +1143,7 @@ export class CodeEditorSurface {
     this.#rendering = true;
     try {
       const view = this.#apply({ type: "read" });
-      this.#blink.enable(
-        this.#focused &&
-          !view.state.composing &&
-          !matchMedia("(prefers-reduced-motion: reduce)").matches,
-      );
+      this.#blink.enable(this.#focused && !view.state.composing && !prefersReducedMotion());
       const gutter =
         (view.diagnostics.length ? 16 : 0) +
         (this.#state.breakpoints !== null ? 16 : 0) +

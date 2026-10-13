@@ -1,3 +1,4 @@
+import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
@@ -5822,9 +5823,11 @@ export class DomWidgetRenderer
           console.warn("[retained-renderer] clipboard is unavailable");
           return { type: "none" };
         }
-        void navigator.clipboard.writeText(command.text).catch((error: unknown) => {
-          console.warn("[retained-renderer] clipboard write failed:", error);
-        });
+        void navigator.clipboard
+          .writeText(prepareCopiedText(command.text))
+          .catch((error: unknown) => {
+            console.warn("[retained-renderer] clipboard write failed:", error);
+          });
         return { type: "none" };
       case "window-title-label":
         windowTitleLabelCommand(tree, current, command.action);

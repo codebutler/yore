@@ -1,3 +1,4 @@
+import { toExternalLink } from "../sdk/system/urls.ts";
 import { viewport, verticalScrollOffset } from "../sdk/platform/viewport.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { expect, test } from "bun:test";
@@ -183,6 +184,7 @@ test("every host's runtime installs the boot policy from its platform values, an
       // Shortcut hints spell the host's keyboard.
       expect(shortcutPlatform()).toBe("mac");
       // A styled-text link has a handler (it is not dropped).
+      expect(toExternalLink("help://wren")).toBe("https://desktop.test/#link=help%3A%2F%2Fwren");
       openLink("not-a-url");
       expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(false);
       // An injected fault shows the crash screen; Escape asks the host to restart.
@@ -198,8 +200,8 @@ test("every host's runtime installs the boot policy from its platform values, an
     }
     expect(shortcutPlatform()).toBe("other");
     expect(host.listeners).toBe(0);
-    openLink("not-a-url");
-    expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(true);
+    expect(() => openLink("not-a-url")).toThrow("Link opener is not bound");
+    expect(() => toExternalLink("help://wren")).toThrow("Portable link base is not bound");
   } finally {
     console.warn = warn;
     await f.dispose();

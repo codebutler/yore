@@ -11,8 +11,8 @@ const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
 if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
   const profile = process.argv[3]!;
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.saver.disabled", "1");
-  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Drop Test" });
   await desktop.ready;

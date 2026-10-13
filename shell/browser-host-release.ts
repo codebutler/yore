@@ -1,3 +1,5 @@
+import { releaseBrowserHost } from "./bootstrap-host.ts";
+import { releaseBrowserPreferences } from "./bootstrap-preferences.ts";
 import { releaseBrowserInput } from "./bootstrap-input.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
@@ -12,6 +14,8 @@ import { releaseBrowserWorkers } from "./bootstrap-workers.ts";
  * order. Every browser desktop (DOM or canvas renderer) releases them after
  * its own owners. */
 export const BROWSER_HOST_RELEASES: ReadonlyArray<() => void | Promise<void>> = [
+  releaseBrowserHost,
+  releaseBrowserPreferences,
   retireBrowserServiceStorage,
   closeSessionDatabases,
   closeDiskJournalDatabases,

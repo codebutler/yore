@@ -7,25 +7,22 @@ import { storageHost } from "./storage-host.ts";
 
 /** Every localStorage key, sorted. */
 export function readAllKeys(): string[] {
-  const ls = storageHost().local;
-  const keys: string[] = [];
-  for (let i = 0; i < ls.length; i++) {
-    const k = ls.key(i);
-    if (k != null) keys.push(k);
-  }
-  return keys.sort();
+  return storageHost()
+    .local.entries()
+    .map(([key]) => key)
+    .sort();
 }
 
 export function getItem(key: string): string | null {
-  return storageHost().local.getItem(key);
+  return storageHost().local.get(key);
 }
 
 export function setItem(key: string, value: string): void {
-  storageHost().local.setItem(key, value);
+  storageHost().local.set(key, value);
 }
 
 export function removeItem(key: string): void {
-  storageHost().local.removeItem(key);
+  storageHost().local.delete(key);
 }
 
 /** Fires on any localStorage mutation (including from other tabs/windows). */

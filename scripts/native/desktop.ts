@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import { networkInterfaces } from "node:os";
+import {
+  validateServiceStores,
+  validateServiceRow,
+} from "../../sdk/platform/service-storage-host.ts";
 import {
   decodeNativePointer,
   decodeNativeWheel,
@@ -22,20 +27,25 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
-import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
+import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
-import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
+import {
+  type KeyValueStorage,
+  type StorageHost,
+  type StorageChange,
+} from "../../sdk/platform/storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
   ServiceStorageTransaction,
   ServiceStoreName,
 } from "../../sdk/platform/service-storage-host.ts";
-import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
+import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
+import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -114,64 +124,6 @@ export function createNativeDesktopLifetime(
   };
 }
 
-/** Preference reads occur for every painted color. Only actual host/storage
- * notifications perform I/O; painting reads the current immutable snapshot. */
-export function createNativePreferences(
-  storage: Pick<StorageHost, "local" | "onLocalChange">,
-  initial: Pick<NativeSkiaStatus, "dark" | "reducedMotion">,
-) {
-  const listeners = new Set<() => void>();
-  let disposed = false;
-  let dark = initial.dark;
-  let reducedMotion = initial.reducedMotion;
-  const readAccent = () => themeAccent(storage.local.getItem("yore.accent"));
-  let accent = readAccent();
-  const snapshot = () => themePreferences(dark, reducedMotion, accent);
-  let current = snapshot();
-  const publish = () => {
-    current = snapshot();
-    // New subscriptions created by a callback begin with the next change.
-    const callbacks = [...listeners];
-    for (const callback of callbacks) {
-      if (disposed) break;
-      if (listeners.has(callback)) callback();
-    }
-  };
-  const stop = storage.onLocalChange((key) => {
-    if (disposed || (key !== null && key !== "yore.accent")) return;
-    const next = readAccent();
-    if (next === accent) return;
-    accent = next;
-    publish();
-  });
-  return {
-    read() {
-      if (disposed) throw new Error("Native preferences disposed");
-      return current;
-    },
-    subscribe(callback: () => void) {
-      if (disposed) throw new Error("Native preferences disposed");
-      listeners.add(callback);
-      return () => {
-        listeners.delete(callback);
-      };
-    },
-    updateOs(next: Pick<NativeSkiaStatus, "dark" | "reducedMotion">) {
-      if (disposed) throw new Error("Native preferences disposed");
-      if (next.dark === dark && next.reducedMotion === reducedMotion) return;
-      dark = next.dark;
-      reducedMotion = next.reducedMotion;
-      publish();
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      listeners.clear();
-      stop();
-    },
-  };
-}
-
 export function createNativeStorage(directory: string): StorageHost & { dispose(): void } {
   const database = new Database(resolve(directory, "yore-preferences.sqlite3"), { create: true });
   try {
@@ -182,14 +134,14 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
     database.close();
     throw error;
   }
-  const listeners = new Set<(key: string | null) => void>();
+  const listeners = new Set<(change: StorageChange) => void>();
   const sessionValues = new Map<string, string>();
   let disposed = false;
   function live() {
     if (disposed) throw new Error("Native storage disposed");
   }
   function changed(key: string | null) {
-    for (const listener of listeners) listener(key);
+    for (const listener of listeners) listener({ key, origin: "local" });
   }
   const get = database.query<{ value: string }, [string]>(
     "SELECT value FROM preferences WHERE key=?",
@@ -199,28 +151,19 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
   );
   const remove = database.query("DELETE FROM preferences WHERE key=?");
   const local: KeyValueStorage = {
-    get length() {
+    entries(prefix = "") {
       live();
       return database
-        .query<{ count: number }, []>("SELECT COUNT(*) AS count FROM preferences")
-        .get()!.count;
+        .query<{ key: string; value: string }, []>("SELECT key,value FROM preferences ORDER BY key")
+        .all()
+        .filter((row) => row.key.startsWith(prefix))
+        .map((row) => [row.key, row.value]);
     },
-    key(index) {
-      live();
-      if (!Number.isInteger(index) || index < 0) return null;
-      return (
-        database
-          .query<{ key: string }, [number]>(
-            "SELECT key FROM preferences ORDER BY rowid LIMIT 1 OFFSET ?",
-          )
-          .get(index)?.key ?? null
-      );
-    },
-    getItem(key) {
+    get(key) {
       live();
       return get.get(String(key))?.value ?? null;
     },
-    setItem(key, value) {
+    set(key, value) {
       live();
       key = String(key);
       value = String(value);
@@ -228,7 +171,7 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
       set.run(key, value);
       changed(key);
     },
-    removeItem(key) {
+    delete(key) {
       live();
       key = String(key);
       if (!get.get(key)) return;
@@ -237,29 +180,25 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
     },
     clear() {
       live();
-      if (!local.length) return;
+      if (!local.entries().length) return;
       database.exec("DELETE FROM preferences");
       changed(null);
     },
   };
   const session: KeyValueStorage = {
-    get length() {
+    entries(prefix = "") {
       live();
-      return sessionValues.size;
+      return [...sessionValues].filter(([key]) => key.startsWith(prefix));
     },
-    key(index) {
-      live();
-      return [...sessionValues.keys()][index] ?? null;
-    },
-    getItem(key) {
+    get(key) {
       live();
       return sessionValues.get(String(key)) ?? null;
     },
-    setItem(key, value) {
+    set(key, value) {
       live();
       sessionValues.set(String(key), String(value));
     },
-    removeItem(key) {
+    delete(key) {
       live();
       sessionValues.delete(String(key));
     },
@@ -277,9 +216,6 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
       return () => {
         listeners.delete(listener);
       };
-    },
-    async resetDatabases() {
-      throw new Error("Factory reset requires a stopped session; use the native desktop launcher");
     },
     dispose() {
       if (disposed) return;
@@ -308,10 +244,6 @@ export function createNativeServiceStorage(
     database.close();
     throw error;
   }
-  const allowed: Record<ServiceDatabaseName, readonly ServiceStoreName[]> = {
-    nostr: ["uploads"],
-    web: ["kv", "kv-versions"],
-  };
   const get = database.query<{ value: Uint8Array }, [string, string, string]>(
     "SELECT value FROM service_records WHERE database_name=? AND store_name=? AND key=?",
   );
@@ -338,8 +270,11 @@ export function createNativeServiceStorage(
       operation: (transaction: ServiceStorageTransaction) => Promise<T>,
     ): Promise<T> {
       if (disposed) return Promise.reject(new Error("Native service storage disposed"));
-      if (!stores.length || stores.some((store) => !allowed[name].includes(store)))
-        return Promise.reject(new TypeError(`Invalid ${name} service store`));
+      try {
+        validateServiceStores(name, stores);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       const work = queue.then(async () => {
         database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
         let admitting = true;
@@ -358,6 +293,7 @@ export function createNativeServiceStorage(
           },
           async put(store, key, value) {
             access(store, true);
+            validateServiceRow(store, key, value);
             put.run(name, store, key, serialize(value));
           },
           async delete(store, key) {
@@ -786,7 +722,7 @@ export async function startNativeDesktop(options: {
     await files.init();
     const vfs = applicationVfs(files);
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
-    let preferences!: ReturnType<typeof createNativePreferences>;
+    let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = JSON.parse(
       await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
     ) as { angle?: { cache?: string } };
@@ -803,8 +739,9 @@ export async function startNativeDesktop(options: {
       width: options.width,
       height: options.height,
       preferences: (window) => {
-        preferences = createNativePreferences(storage, window.poll());
+        preferences = createAppearancePreferences(storage, window.poll());
         cleanups.push(() => preferences.dispose());
+        cleanups.push(bindPreferences(preferences));
         return preferences;
       },
       links: {
@@ -889,6 +826,12 @@ export async function startNativeDesktop(options: {
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
+        onUnhandledRejection(callback) {
+          process.on("unhandledRejection", callback);
+          return () => {
+            process.off("unhandledRejection", callback);
+          };
+        },
         isPageHidden: () => hidden,
         onPageHide(callback) {
           suspendListeners.add(callback);
@@ -916,6 +859,21 @@ export async function startNativeDesktop(options: {
         isAppInputCaptured: () => false,
       }),
     );
+    const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
+    cleanups.push(
+      bindNetworkHost(
+        createNativeNetwork(() =>
+          Object.values(networkInterfaces()).some((addresses) =>
+            addresses?.some((address) => !address.internal),
+          ),
+        ),
+      ),
+    );
+    const { bindFontsReady } = await import("../../sdk/platform/fonts.ts");
+    cleanups.push(
+      bindFontsReady(() => renderer.host.environment.services.fonts.ready(["ui", "mono"])),
+    );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
       bindClipboardHost({
@@ -924,6 +882,12 @@ export async function startNativeDesktop(options: {
         },
         async writeText(text) {
           return renderer.window.writeClipboardText(text);
+        },
+        async readImage() {
+          return renderer.window.readClipboardImage();
+        },
+        async writeImage(png) {
+          return renderer.window.writeClipboardImage(png);
         },
       }),
     );
@@ -958,6 +922,7 @@ export async function startNativeDesktop(options: {
       vfs,
       platform: {
         isApple: process.platform === "darwin",
+        portableLinkBase: "https://yore.computer/",
         faults: {
           // Listening replaces Bun's own report, so print the fault too.
           onFault(fn) {

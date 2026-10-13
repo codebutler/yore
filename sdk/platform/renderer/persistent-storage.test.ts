@@ -42,10 +42,10 @@ test("a released owner cannot replace a fresh lifetime", () => {
 test("storage failures preserve null and false results without changing ownership", () => {
   const failure = new Error("storage denied");
   const local = {
-    getItem: () => {
+    get: () => {
       throw failure;
     },
-    setItem: () => {
+    set: () => {
       throw failure;
     },
   } as unknown as KeyValueStorage;
@@ -53,7 +53,6 @@ test("storage failures preserve null and false results without changing ownershi
     local,
     session: local,
     onLocalChange: () => () => {},
-    resetDatabases: async () => {},
   });
   try {
     expect(readPersistentValue("theme")).toBeNull();

@@ -1,0 +1,163 @@
+.claude/rules/gui-apps.md
+  s_f2d7ad441f7941::t_bbfb17559db794 79,87-94
+sdk/gui/internal/widgets/table-body.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 24-25
+sdk/gui/internal/widgets/table-head.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 24-25
+sdk/platform/renderer/click-sequence.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-45
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 56-73,946
+sdk/platform/renderer/skia-paragraph.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1,1412-1413,1470
+sdk/gui/internal/text-field-delegation.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-73
+sdk/gui/internal/widgets/table.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 5,27-78
+sdk/gui/internal/widgets/data-table.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 17,453-486,488-499,502-530,532-538,540-541
+sdk/platform/renderer/titled-frame.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-62
+sdk/platform/renderer/edge-strokes.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-36
+sdk/platform/renderer/editing-contract.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 129-132,190-194
+sdk/gui/internal/text-field-delegation.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-116
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 98
+sdk/gui/internal/widgets/table.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-5,14-20,51-57,63-80,105-107,110-283
+sdk/gui/widget-kernel.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 3,571-573,1883-1891,1914-1915,2098,2216-2217,5232
+sdk/gui/internal/widgets/table-values.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-63
+sdk/platform/renderer/word-boundary.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-21
+sdk/platform/renderer/skia-markdown.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 75-86
+apps/settings-yorenet/server-view.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 330,445
+docs/wren/declarations/gui/toolkit.wren
+  s_f2d7ad441f7941::t_bbfb17559db794 723,3320-3324,3327-3331,3347-3351,3354
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 5-7,220-234
+  s_f2d7ad441f7941::t_2f3565c0acce85 235-237
+apps/spin/view.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 251
+apps/archiver/view.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 117,120
+sdk/gui/internal/widgets/table-header-cell.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-2,23-30,33-40
+sdk/platform/renderer/titled-frame.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-33
+sdk/platform/renderer/click-sequence.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-32
+sdk/platform/renderer/types.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 864-870,872-884,887-888,1208-1211,2241-2248
+sdk/platform/renderer/skia-rich-text.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 38
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-3,133-134,185-189,507,2489-2490,2557-2598,2600,2632-2634,2739,3407-3409,4692,4992,5620,5622-5623,5627-5628,5674-5675,5679
+sdk/platform/renderer/word-boundary.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-16
+blog/2026-10-13-tables-without-table-kinds.md
+  s_f2d7ad441f7941::t_bbfb17559db794 1-136
+sdk/wren/generated/gui/toolkit/Text.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 16,51,86
+sdk/gui/internal/widgets/table-borders.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-174
+sdk/gui/internal/access-keys.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 25
+sdk/platform/renderer/dom/dom.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1,693
+sdk/gui/internal/pointer-ownership.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-38
+sdk/platform/renderer/table-layout.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-182
+blog/feed.xml
+  s_f2d7ad441f7941::t_bbfb17559db794 8-23
+sdk/platform/renderer/dom/titled-frame.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-72
+sdk/wren/generated/designer/EmptyState.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 124
+sdk/platform/renderer/dom/inset-background.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-123
+sdk/platform/renderer/editor-key.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 16-33
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 300-303
+apps/settings-network/view.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 525
+sdk/gui/widget-kernel.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 481,1776,1890,1937,1957,2060,2112
+sdk/gui/internal/focus-restore.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 23
+sdk/gui/internal/widgets/frame-face.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-4,7-19
+sdk/platform/renderer/dom/rich-text.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 13
+sdk/gui/internal/text-editing.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 7-11,34,862,1128,1139-1143,1146,1153,1274-1284,2029,2035-2039
+  s_f2d7ad441f7941::t_a744e36807d94e 2040-2041
+sdk/platform/renderer/skia-editor.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 17-18,30-31,388-397
+blog/2026-10-13-who-owns-the-press.md
+  s_f2d7ad441f7941::t_bbfb17559db794 1-130
+sdk/platform/renderer/skia-renderer.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 6,596-602,1539,3064,3275,4608,4864-4865,5560-5561,5570
+sdk/gui/internal/widgets/frame-shape.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 19
+sdk/platform/renderer/skia-painter.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-2,751-761,765,772,783-784,795,804-805,807,823,861-872,1345-1351
+sdk/platform/renderer/dom/code-editor.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 2,12,757-759
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 15,186,190,425-427,429-430
+sdk/platform/renderer/yoga-layout.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 264-266
+sdk/gui/semantic-key-routing.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 19
+sdk/gui/internal/widgets/select.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 81-84
+sdk/wren/generated/designer/Text.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 151
+sdk/gui/internal/pointer-ownership.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-37
+docs/renderer-boundary-audit.md
+  s_f2d7ad441f7941::t_bbfb17559db794 273-293,303-328
+sdk/gui/internal/widgets/table-row.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-2,25-28,31-32
+sdk/gui/internal/widgets/text.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 48,136
+sdk/platform/renderer/editing-clipboard.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-28
+docs/wren/SIGNATURES.md
+  s_f2d7ad441f7941::t_bbfb17559db794 2822,3642-3643,3647-3648
+sdk/platform/renderer/dom/edge-strokes.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-51
+sdk/gui/internal/widgets/frame.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 3-4,62-64,69,75,88-90,217,263
+sdk/platform/renderer/skia-text-clipboard.test.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-87
+sdk/gui/internal/widgets/table-cell.ts
+  s_f2d7ad441f7941::t_bbfb17559db794 1-2,23-30,33-39,45
+apps/help/sdk-index.json
+  s_f2d7ad441f7941::t_683f4a472c1b8b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25c58da9c5096ee41451c0ed9f692eb1d73faabe",
+  "prompts": {},
+  "sessions": {
+    "s_f2d7ad441f7941": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a136ca-a2a1-7391-a301-5ccdfa313510",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

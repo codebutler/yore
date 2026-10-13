@@ -1,0 +1,25 @@
+docs/native-window-presentation.md
+  s_e54e13bde7cae0::t_27ff465f8e5991 15-17,26-33
+docs/renderer-boundary-audit.md
+  s_e54e13bde7cae0::t_66e77b8bd8292c 236-241,609,653
+shell/boot-session.ts
+  s_e54e13bde7cae0::t_27ff465f8e5991 10-13
+sdk/system/keyboard.ts
+  s_e54e13bde7cae0::t_27ff465f8e5991 27-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3554e44c6748671f2bb00914b3179142d67570b9",
+  "prompts": {},
+  "sessions": {
+    "s_e54e13bde7cae0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "531f50fc-331e-4920-8587-0d71ba146895",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

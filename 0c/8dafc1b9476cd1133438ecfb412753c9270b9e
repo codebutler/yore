@@ -1,0 +1,19 @@
+blog/2026-10-13-tables-without-table-kinds.md
+  s_83e181bafd77d8::t_992285f6a72868 9-10,66-69,73-116,134-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c8dafc1b9476cd1133438ecfb412753c9270b9e",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

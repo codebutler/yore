@@ -1,6 +1,6 @@
 # sdk/gui toolkit apps — how to write one correctly
 
-**ALL APPS ARE BUILT ON THE `sdk/gui/` TOOLKIT, IN TYPESCRIPT.** The classic
+**NATIVE TYPESCRIPT APPS ARE BUILT ON THE `sdk/gui/` TOOLKIT.** Wrench `.wap` apps use the same toolkit through Wren bindings. The classic
 path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
@@ -10,7 +10,7 @@ root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
 `sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
 `.js` app code is invisible to that safety net (jsconfig checks it loosely).
-calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
+Glyphs is a reference native app (PR #391 established the toolkit path).
 Read this BEFORE writing a new app or porting an existing one.
 
 ## The mental model: Solid is the engine, GPUI is the steering wheel
@@ -158,8 +158,7 @@ unwound into stores — the audit that closed it is the reference for what
 - **`each()` retention requires stable object identity.** `mapArray` keys by
   reference: an item kept by reference keeps its row's live DOM; a recreated
   object rebuilds the row. So stores must reconcile in place — reuse the same
-  object when content is unchanged (see tasks' `store.ts` `syncFromVfs`; its
-  old clear+reload churned every identity and silently defeated retention).
+  object when content is unchanged (a clear+reload churns every identity and defeats retention).
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.
 - Huge lists: `ListView` windows its rows (`virtual({ estimateSize })`, or by
@@ -1782,10 +1781,6 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
 
 ## Reference apps
 
-- **calc** — actions+keymap driving buttons/keyboard/scripting from one table;
-  `cx.new` entity; pixel-exact conversion discipline.
-- **tasks** — retained lists + the store identity contract; ghost-look Button +
-  reveal rows; Segmented/StatusBar/EmptyState; document-style editing row.
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.
 - **settings-{screensaver,packages,sharing,network}** — the legacy-port

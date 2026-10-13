@@ -25,6 +25,12 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     icon: "px-modem",
     present: present("px-modem"),
   },
+  {
+    path: "/Apps/Personal/Tasks.wap",
+    url: new URL("../apps/tasks/tasks.wap", import.meta.url).href,
+    icon: "px-list-box",
+    present: present("px-list-box"),
+  },
   ...SAMPLES.filter((sample) => sample.category === "games").map((sample) => ({
     path: `/Apps/Games/${sample.title}.wap`,
     url: new URL(`../apps/wrench/samples/${sample.file}`, import.meta.url).href,

@@ -6084,6 +6084,12 @@ What a Synth's SongEnded event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Awareness (service, import "system/awareness-publish")
+
+Publish app activity to the desktop's local awareness snapshot.
+
+- `static setTasksDueToday(_)` → `system/awareness-publish.Awareness.setTasksDueToday` — `setTasksDueToday(count as Num)`. The number of unfinished tasks due today or earlier.
+
 ## Clipboard (service, import "system/clipboard")
 
 Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.

@@ -918,11 +918,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       this.#renderWindow();
       return;
     }
-    const rows: ListRowEntry[] = items.length
-      ? items.map((item, index) => ({ item, index }))
-      : this.#emptyText.get()
-        ? [{ empty: true as const, label: this.#emptyText.get() }]
-        : [];
+    const rows: ListRowEntry[] = items.map((item, index) => ({ item, index }));
     this.replaceChildren([
       ...this.#keyed.reconcile(
         rows,

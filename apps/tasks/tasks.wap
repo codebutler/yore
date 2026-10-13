@@ -1,0 +1,650 @@
+version: 11
+project:
+  name: Tasks
+  description: Plan what matters, with due dates and quiet reminders.
+  keywords:
+    - todo
+    - tasks
+    - reminders
+    - checklist
+    - planning
+  defaultTarget: tasks
+  icon: list-box
+  app:
+    closeToTray: true
+    verbs:
+      - name: add
+        description: Create a task with an optional YYYY-MM-DD due date.
+        args:
+          - name: title
+            type: string
+          - name: due
+            type: string
+            optional: true
+        returns: string
+      - name: complete
+        description: Mark a task done by id.
+        args:
+          - name: id
+            type: string
+        returns: void
+      - name: pending
+        description: Return every incomplete task as {id, title, due}.
+        args: []
+        returns: list
+    events:
+      - name: changed
+        description: A task was created, updated, completed, or deleted.
+        payload:
+          - name: kind
+            type: string
+          - name: id
+            type: any
+          - name: task
+            type: any
+    entries:
+      - id: tasks
+        label: Tasks
+        kind: app
+        category: personal
+        startup: f_tasks
+forms:
+  - id: f_tasks
+    form:
+      name: TasksForm
+      text: Tasks
+      width: 480
+      height: 560
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+      mobile:
+        width: 390
+        height: 784
+    controls:
+      - id: c_body
+        type: Box
+        name: body
+        x: 0
+        y: 0
+        width: 480
+        height: 560
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 12
+          padding: 18
+          heightSizing: fill
+          widthSizing: fill
+        mobile:
+          width: 390
+          height: 784
+          padding: 14
+          gap: 10
+      - id: c_hero
+        type: Box
+        name: hero
+        parent: c_body
+        width: 444
+        height: 64
+        tabIndex: 1
+        props:
+          flow: column
+          gap: 2
+          widthSizing: fill
+      - id: c_heading
+        type: Text
+        name: heading
+        parent: c_hero
+        width: 444
+        height: 36
+        tabIndex: 2
+        props:
+          text: Tasks
+          font: display 30px
+          foreground: foreground
+          widthSizing: fill
+      - id: c_summary
+        type: Text
+        name: summary
+        parent: c_hero
+        width: 444
+        height: 20
+        tabIndex: 3
+        props:
+          text: No tasks due today
+          foreground: foreground@0.68
+          widthSizing: fill
+      - id: c_capture
+        type: Box
+        name: capture
+        parent: c_body
+        width: 444
+        height: 58
+        tabIndex: 4
+        props:
+          flow: row
+          items: center
+          gap: 6
+          padding: 8
+          widthSizing: fill
+          background: accent@0.06
+          borderColor: accent@0.16
+      - id: c_quickadd
+        type: Input
+        name: quickAdd
+        parent: c_capture
+        width: 250
+        height: 36
+        tabIndex: 5
+        handlers:
+          KeyDown: addKey
+        props:
+          widthSizing: fill
+      - id: c_datebutton
+        type: Button
+        name: dateButton
+        parent: c_capture
+        width: 88
+        height: 36
+        tabIndex: 6
+        handlers:
+          Click: chooseAddDate
+        props:
+          text: Add date
+      - id: c_addbutton
+        type: Button
+        name: addButton
+        parent: c_capture
+        width: 72
+        height: 36
+        tabIndex: 7
+        handlers:
+          Click: addClick
+        props:
+          text: Add
+          default: true
+          background: accent@0.18
+      - id: c_filters
+        type: Box
+        name: filters
+        parent: c_body
+        width: 444
+        height: 34
+        tabIndex: 8
+        props:
+          flow: row
+          gap: 4
+          widthSizing: fill
+      - id: c_today
+        type: Button
+        name: todayButton
+        parent: c_filters
+        width: 104
+        height: 32
+        tabIndex: 9
+        handlers:
+          Click: filterClick
+        props:
+          text: Today
+          tag: today
+          widthSizing: fill
+      - id: c_upcoming
+        type: Button
+        name: upcomingButton
+        parent: c_filters
+        width: 104
+        height: 32
+        tabIndex: 10
+        handlers:
+          Click: filterClick
+        props:
+          text: Upcoming
+          tag: upcoming
+          widthSizing: fill
+      - id: c_all
+        type: Button
+        name: allButton
+        parent: c_filters
+        width: 104
+        height: 32
+        tabIndex: 11
+        handlers:
+          Click: filterClick
+        props:
+          text: All
+          tag: all
+          widthSizing: fill
+          background: accent@0.16
+      - id: c_done
+        type: Button
+        name: doneButton
+        parent: c_filters
+        width: 104
+        height: 32
+        tabIndex: 12
+        handlers:
+          Click: filterClick
+        props:
+          text: Done
+          tag: done
+          widthSizing: fill
+      - id: c_tasklist
+        type: ListView
+        name: taskList
+        parent: c_body
+        width: 444
+        height: 330
+        tabIndex: 13
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_footer
+        type: Box
+        name: footer
+        parent: c_body
+        width: 444
+        height: 30
+        tabIndex: 14
+        props:
+          flow: row
+          items: center
+          justify: between
+          widthSizing: fill
+      - id: c_status
+        type: Text
+        name: status
+        parent: c_footer
+        width: 250
+        height: 22
+        tabIndex: 15
+        props:
+          text: All caught up
+          foreground: foreground@0.65
+      - id: c_clear
+        type: Button
+        name: clearButton
+        parent: c_footer
+        width: 138
+        height: 26
+        tabIndex: 16
+        handlers:
+          Click: clearClick
+        props:
+          text: Clear completed
+    menus:
+      - id: m_print
+        name: printTasks
+        text: Print…
+        shortcut: Ctrl+P
+        handler: printClick
+    code: |
+      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
+      import "gui/toolkit" for Box, Button, Text, KeySample, PressSample
+      import "gui/lists" for ListViewRowRequest
+      import "std/color" for Color
+      import "std/timers" for Timers
+      import "system/dialog" for Dialog
+      import "system/tray" for Tray
+      import "system/awareness-publish" for Awareness
+      import "system/screen" for Screen
+
+      class TasksForm is Form {
+        formLoad(e as FormLoadEvent) {
+          _store = TaskStore.shared
+          _filter = "all"
+          _addDue = null
+          _lastToday = TaskDates.today
+          taskList.picking(false)
+          taskList.onRowNeeded {|request| drawRow_(request) }
+          quickAdd.placeholder("What needs doing?")
+          quickAdd.maxLen(500)
+          quickAdd.ariaLabel("New task")
+          this.background = Color.window
+          heading.size(Screen.mobile() ? 26 : 30).weight("bold")
+          summary.foreground(Color.foreground.withOpacity(0.68))
+          status.foreground(Color.foreground.withOpacity(0.65))
+          capture.background(Color.accent.withOpacity(0.06))
+            .border(Color.accent.withOpacity(0.16)).rounded(7)
+          dateButton.look("ghost")
+          for (button in [todayButton, upcomingButton, allButton, doneButton]) {
+            button.look("ghost").rounded(5)
+          }
+          clearButton.look("ghost")
+          _store.start()
+          _store.onChange { refresh_() }
+          Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
+          Tray.onClick("tasks") {|click| this.show() }
+          _tick = Timers.every(60000) {
+            var today = TaskDates.today
+            if (today != _lastToday) {
+              _lastToday = today
+              refresh_()
+            }
+          }
+          refresh_()
+          if (!Screen.mobile()) Timers.after(0) { quickAdd.focus() }
+        }
+
+        formUnload(e as FormUnloadEvent) {
+          if (_tick != null) _tick.cancel()
+          Tray.remove("tasks")
+          _store.stop()
+        }
+
+        addKey(e as KeySample) {
+          if (e.key == "Enter") addTask_()
+        }
+        addClick(e as PressSample(of Button)) { addTask_() }
+        chooseAddDate(e as PressSample(of Button)) {
+          var chosen = Dialog.promptDate({"title": "New task due date", "defaultValue": _addDue == null ? TaskDates.today : _addDue})
+          if (chosen != null) {
+            _addDue = chosen == "" ? null : chosen
+            dateButton.text = TaskDates.label(_addDue)
+          }
+        }
+        filterClick(e as PressSample(of Button)) {
+          _filter = e.source.tag
+          refresh_()
+        }
+        clearClick(e as PressSample(of Button)) { _store.clearCompleted() }
+        printClick(e) {
+          if (taskList.rows.count > 0) taskList.print({"title": "Tasks", "margin": "normal"})
+        }
+
+        addTask_() {
+          var title = quickAdd.value.trim()
+          if (title == "") return
+          _store.create(title, _addDue)
+          quickAdd.value = ""
+          _addDue = null
+          dateButton.text = "Add date"
+          quickAdd.focus()
+        }
+
+        refresh_() {
+          var all = _store.all()
+          var active = 0
+          var done = 0
+          var due = 0
+          var today = TaskDates.today
+          var todayKey = TaskDates.key(today)
+          var rows = []
+          for (task in all) {
+            var completed = task["done"] == true
+            var when = task["due"]
+            var whenKey = TaskDates.key(when)
+            if (completed) {
+              done = done + 1
+            } else {
+              active = active + 1
+              if (whenKey > 0 && whenKey <= todayKey) due = due + 1
+            }
+            var include = _filter == "done" ? completed :
+              _filter == "all" ? !completed :
+              _filter == "today" ? !completed && whenKey > 0 && whenKey <= todayKey :
+              !completed && whenKey > todayKey
+            if (include) rows.add(task)
+          }
+          rows.sort {|a, b|
+            var ad = a["due"] == null ? 99991231 : TaskDates.key(a["due"])
+            var bd = b["due"] == null ? 99991231 : TaskDates.key(b["due"])
+            ad == bd ? a["createdAt"] < b["createdAt"] : ad < bd
+          }
+          var items = []
+          for (task in rows) items.add({"id": task["id"], "label": task["text"],
+                                        "detail": task["due"] == null ? "" : task["due"],
+                                        "muted": task["done"] == true})
+          taskList.rows = items
+          taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
+            _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
+            _filter == "done" ? "No completed tasks yet." : "No tasks yet. Add one above."
+          summary.text = due == 0 ? "No tasks due today" : due == 1 ? "1 task needs attention" : "%(due) tasks need attention"
+          status.text = active == 0 ? "All caught up" : active == 1 ? "1 task left" : "%(active) tasks left"
+          clearButton.visible = done > 0
+          for (button in [todayButton, upcomingButton, allButton, doneButton]) {
+            var selected = button.tag == _filter
+            button.background(selected ? Color.accent.withOpacity(0.16) : Color.transparent)
+              .foreground(selected ? Color.accent : Color.foreground.withOpacity(0.72))
+          }
+          Tray.update("tasks", {"attention": due > 0,
+            "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
+          Awareness.setTasksDueToday(due)
+        }
+
+        drawRow_(e as ListViewRowRequest) {
+          var task = _store.get(e.key)
+          if (task == null) return
+          var id = task["id"]
+          var completed = task["done"] == true
+          var text = Text.new(task["text"]).grow().minW(0).wrapAnywhere().size(15)
+          if (completed) text.strike().foreground(Color.foreground.withOpacity(0.45))
+          text.onDoubleClick {|click| edit_(id) }
+          var check = Button.new().look("ghost").icon(completed ? "checkbox-on" : "checkbox")
+            .ariaLabel(completed ? "Mark as not done" : "Mark as done")
+            .onClick {|click| _store.setDone(id, !completed) }
+          var date = Button.new().look("ghost").text(TaskDates.label(task["due"]))
+            .size(12).tooltip("Set due date").onClick {|click| chooseDate_(id) }
+          if (task["due"] != null && TaskDates.key(task["due"]) <= TaskDates.key(TaskDates.today) && !completed) {
+            date.foreground(Color.accent).background(Color.accent.withOpacity(0.12))
+          }
+          var remove = Button.new().look("ghost").icon("trash")
+            .ariaLabel("Delete task").tooltip("Delete task")
+            .onClick {|click| _store.delete(id) }
+          e.row.rule().leading(check).child(text)
+            .trailing(Box.new().flexRow().items("center").gap(5).child(date).child(remove))
+        }
+
+        chooseDate_(id) {
+          var task = _store.get(id)
+          if (task == null) return
+          var chosen = Dialog.promptDate({"title": "Due date", "defaultValue": task["due"] == null ? TaskDates.today : task["due"]})
+          if (chosen != null) _store.update(id, {"due": chosen == "" ? null : chosen})
+        }
+
+        edit_(id) {
+          var task = _store.get(id)
+          if (task == null) return
+          var title = Dialog.prompt("Edit task", {"title": "Edit task", "defaultValue": task["text"]})
+          if (title == null) return
+          if (title == "") {
+            _store.delete(id)
+          } else if (title != task["text"]) {
+            _store.update(id, {"text": title})
+          }
+        }
+      }
+modules:
+  - id: m_tasks
+    name: TasksModel
+    code: |
+      import "system/files" for Files
+      import "system/scripting/bus" for Bus
+      import "std/json" for JSON
+      import "std/time" for Date
+
+      class TaskDates {
+        static pad(n) { n < 10 ? "0%(n)" : n.toString }
+        static fromDate(d) { "%(d.year)-%(pad(d.month))-%(pad(d.day))" }
+        static key(due) {
+          if (due == null || due == "") return 0
+          var value = Num.fromString(due.split("-").join(""))
+          return value == null ? 0 : value
+        }
+        static today { fromDate(Date.now()) }
+        static tomorrow {
+          var d = Date.now()
+          // Start from local noon: crossing a daylight-saving change cannot move
+          // this one-day offset onto the wrong calendar date.
+          var noon = d.epoch + (12 - d.hour) * 3600000 - d.minute * 60000 - d.second * 1000 - d.millisecond
+          return fromDate(Date.fromEpoch(noon + 86400000))
+        }
+        static label(due) {
+          if (due == null || due == "") return "Add date"
+          if (due == today) return "Today"
+          if (due == tomorrow) return "Tomorrow"
+          return due
+        }
+      }
+
+      class TaskStore {
+        __shared as TaskStore or Null
+
+        static shared {
+          if (__shared == null) __shared = TaskStore.new()
+          return __shared
+        }
+
+        construct new() {
+          _root = "/Home/Library/Tasks"
+          _slots = {}
+          _ready = false
+          _watch = null
+          _onChange = null
+          _sequence = 0
+        }
+
+        onChange(fn) { _onChange = fn }
+
+        start() {
+          if (_ready) return
+          Files.mkdir(_root, {"icon": {"base": "px-folder", "inside": "px-list-box"}})
+          reload()
+          _watch = Files.watch(_root) {|change|
+            if (change.path.startsWith(_root)) reload()
+          }
+          _ready = true
+        }
+
+        stop() {
+          if (_watch != null) _watch.cancel()
+          _watch = null
+          _onChange = null
+          _ready = false
+        }
+
+        reload() {
+          var fresh = {}
+          for (entry in Files.list(_root)) {
+            if (entry.type == "folder" || entry.id == null) continue
+            var task = null
+            var read = Fiber.new { task = JSON.parse(Files.readText(entry.path)) }
+            read.try()
+            if (read.error != null || !(task is Map) || !task.containsKey("id")) continue
+            fresh[task["id"]] = {"inode": entry.id, "task": task}
+          }
+          _slots = fresh
+          changed_("reload", null, null)
+        }
+
+        all() {
+          var result = []
+          for (id in _slots.keys) result.add(_slots[id]["task"])
+          return result
+        }
+
+        get(id) { _slots.containsKey(id) ? _slots[id]["task"] : null }
+
+        pending() {
+          var result = []
+          for (task in all()) if (task["done"] != true) result.add(task)
+          return result
+        }
+
+        fileName_(text) {
+          var cleaned = text.trim()
+          for (bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"]) {
+            cleaned = cleaned.split(bad).join(" ")
+          }
+          if (cleaned.count > 60) cleaned = cleaned[0..59]
+          cleaned = cleaned.trim()
+          return cleaned == "" ? "Task" : cleaned
+        }
+
+        create(text, due) {
+          start()
+          var title = text.trim()
+          if (title == "") return null
+          _sequence = _sequence + 1
+          var id = "task-%(Date.now().epoch)-%(_sequence)"
+          var task = {"id": id, "text": title, "done": false, "due": due,
+                      "createdAt": Date.now().epoch, "completedAt": null}
+          var name = Files.uniqueName(_root, fileName_(title))
+          var entry = Files.write("%(_root)/%(name)", {"type": "task", "creator": "tasks",
+                                                      "name": name, "body": JSON.stringify(task)})
+          _slots[id] = {"inode": entry.id, "task": task}
+          changed_("create", id, task)
+          return id
+        }
+
+        update(id, patch) {
+          start()
+          if (!_slots.containsKey(id)) return null
+          var slot = _slots[id]
+          var task = {}
+          for (key in slot["task"].keys) task[key] = slot["task"][key]
+          for (key in patch.keys) task[key] = patch[key]
+          var record = {"type": "task", "creator": "tasks", "body": JSON.stringify(task)}
+          if (patch.containsKey("text")) record["name"] = Files.uniqueName(_root, fileName_(task["text"]))
+          Files.writeById(slot["inode"], record)
+          slot["task"] = task
+          changed_("update", id, task)
+          return task
+        }
+
+        setDone(id, done) {
+          return update(id, {"done": done, "completedAt": done ? Date.now().epoch : null})
+        }
+
+        delete(id) {
+          start()
+          if (!_slots.containsKey(id)) return
+          Files.removeById(_slots[id]["inode"])
+          _slots.remove(id)
+          changed_("delete", id, null)
+        }
+
+        clearCompleted() {
+          start()
+          var removed = 0
+          for (id in _slots.keys.toList) {
+            if (_slots[id]["task"]["done"] == true) {
+              Files.removeById(_slots[id]["inode"])
+              _slots.remove(id)
+              removed = removed + 1
+            }
+          }
+          if (removed > 0) changed_("clear-completed", null, null)
+          return removed
+        }
+
+        changed_(kind, id, task) {
+          Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
+          if (_onChange != null) _onChange.call()
+        }
+      }
+
+      class Verbs {
+        static add(args) { TaskStore.shared.create(args["title"], args.containsKey("due") ? args["due"] : null) }
+        static complete(args) {
+          TaskStore.shared.start()
+          if (TaskStore.shared.get(args["id"]) == null) {
+            return {"$error": {"code": "BAD_ARGS", "message": "Unknown task id \"%(args["id"])\""}}
+          }
+          TaskStore.shared.setDone(args["id"], true)
+        }
+        static pending(args) {
+          TaskStore.shared.start()
+          return TaskStore.shared.pending().map {|t| {"id": t["id"], "title": t["text"], "due": t["due"]} }.toList
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Tasks
+
+      Keep a small list of what matters. **Today** shows overdue and due-today tasks, **Upcoming** shows later dates, **All** shows every unfinished task, and **Done** keeps completed work close by.
+
+      Type a task and press Enter or **Add**. Choose **Add date** before adding when you know its deadline. Click a task's date to change or clear it; double-click its title to edit. Click the checkbox to finish or reopen it. The tray icon shows how many tasks are due and keeps reminders active when you close the window.
+
+      Scripts can call `Tasks.add`, `Tasks.complete`, and `Tasks.pending`; see the Scripting Reference.

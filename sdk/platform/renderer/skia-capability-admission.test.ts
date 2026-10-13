@@ -9,7 +9,6 @@ import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
-  "assistant-character",
   "canvas",
   "rich-text-editor",
   "code-editor",

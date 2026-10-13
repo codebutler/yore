@@ -20,9 +20,25 @@ export function paintTransform(
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
   const ox =
-    rect.left + rect.width * (value?.originX === "left" ? 0 : value?.originX === "right" ? 1 : 0.5);
+    rect.left +
+    rect.width *
+      (typeof value?.originX === "number"
+        ? value.originX
+        : value?.originX === "left"
+          ? 0
+          : value?.originX === "right"
+            ? 1
+            : 0.5);
   const oy =
-    rect.top + rect.height * (value?.originY === "top" ? 0 : value?.originY === "bottom" ? 1 : 0.5);
+    rect.top +
+    rect.height *
+      (typeof value?.originY === "number"
+        ? value.originY
+        : value?.originY === "top"
+          ? 0
+          : value?.originY === "bottom"
+            ? 1
+            : 0.5);
   // CSS emits translate, scale, rotate, in that order around transform-origin.
   const a = sx * cos,
     b = sy * sin,

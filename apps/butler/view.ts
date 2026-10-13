@@ -2,7 +2,7 @@
 // left column holds the retained animated robot over the state label; the
 // right column holds a retained reply surface over the chevron + input row.
 // Playback-synced text reveal and stage directions update retained Span values;
-// the renderer owns the character sprite, keyframes, and mouth canvas.
+// the toolkit composes the character and plays shared gesture keyframes.
 //
 // The character panel is a FIXED 120px decorative column (not a resizable
 // SplitView) — matching the classic utility window; it's a fixed sprite, not a
@@ -46,7 +46,7 @@ export function buildButlerView(window: Window, opts: ButlerViewOpts): ButlerVie
 function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
   const { store } = opts;
 
-  // Left column: the renderer-owned 64×64 character over the state label.
+  // Left column: the composed 64×64 character over the state label.
   const character = new AssistantCharacter();
   const stateLabel = new Text()
     .size(12)

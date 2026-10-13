@@ -1,0 +1,26 @@
+blog/2026-10-13-tasks-in-a-project.md
+  s_6e14a536df9991::t_2e4f6cab78b497 14,16
+apps/tasks/tasks.wap
+  s_6e14a536df9991::t_65cd8fae0d5c9b 308,324
+  s_6e14a536df9991::t_bbdf23be2d457b 348-447,639
+  s_6e14a536df9991::t_fc5eca860af552 212,214,227-229,252-254,256-258,260-265,306,311-312,322-323,325-328
+  s_6e14a536df9991::t_0a56668005ba22 304
+  s_6e14a536df9991::t_a7cd826b6ef155 343
+  s_6e14a536df9991::t_4096b0ac87ae4e 80,82,89-94,97,99-102,104-106,110,112-113,115,117-119,123,125-138,146,163-166,176,185,195,204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5a819467870fa80b8a9d4112df816df95ed85a9",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

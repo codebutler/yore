@@ -1,0 +1,22 @@
+apps/dosbox/engine.ts
+  s_01953a17a9941e::t_24d6dab68240e5 260-265
+sdk/lib/toy-shell.ts
+  s_01953a17a9941e::t_24d6dab68240e5 64-67,238
+  s_01953a17a9941e::t_64b4fb3d49a2a5 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "401c971ca62eccaeca04241a7e9f2abe70c05a62",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

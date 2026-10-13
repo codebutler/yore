@@ -1,0 +1,21 @@
+blog/2026-10-08-page-on-skia-exports.md
+  s_a0a50e54287eb5::t_d8489aa9e3cd30 140-161
+sdk/platform/renderer/scene-layout.ts
+  s_a0a50e54287eb5::t_9153bcc770bf0c 497-500
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e6cab67b8af7c9682d842677a3ddf46bfcce4c4",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

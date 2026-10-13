@@ -74,7 +74,7 @@ import {
   UNDO_MAX,
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
-import { decodeImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 
@@ -1332,7 +1332,7 @@ function relTarget(direction: string, index: number, length: number): number {
 
 async function imageDimensions(src: string): Promise<{ w: number; h: number }> {
   try {
-    const image = await decodeImage(src);
+    const image = await measureImage(src);
     const size = { w: image.width, h: image.height };
     return size.w > 0 && size.h > 0 ? size : { w: 200, h: 150 };
   } catch {

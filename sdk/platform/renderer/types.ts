@@ -83,14 +83,12 @@ import type {
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
 import type {
-  CanvasImage,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
@@ -569,12 +567,6 @@ export type CanvasSurfaceAction =
       readonly maxHeight: number;
     }
   | { readonly type: "stop-mirror" }
-  | {
-      readonly type: "blit-image";
-      readonly image: CanvasImage;
-      readonly x: number;
-      readonly y: number;
-    }
   | {
       readonly type: "blit-pixels";
       readonly data: CanvasPixels;
@@ -1608,7 +1600,6 @@ export type RenderResult =
       readonly transfer: CanvasWorkerTransfer;
     }
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "canvas-image"; readonly image: CanvasImage }
   | { readonly type: "canvas-bytes"; readonly bytes: Uint8Array }
   | { readonly type: "canvas-size"; readonly width: number; readonly height: number }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }

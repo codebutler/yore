@@ -17,7 +17,6 @@ import {
   validateCanvasSurfaceState,
 } from "../../../platform/renderer/canvas-surface-contract.ts";
 import type {
-  CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
   CanvasCameraSurface,
@@ -44,7 +43,6 @@ export interface CanvasBlitTarget {
     dirty?: readonly [number, number, number, number],
     dest?: { readonly width: number; readonly height: number },
   ): void;
-  blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
 type CanvasMode = "unset" | "blit" | "drawing" | "worker" | "mirror" | "camera";
@@ -421,9 +419,6 @@ export class Canvas extends Widget {
             ...(dest ? { destWidth: dest.width, destHeight: dest.height } : {}),
           }),
         );
-      },
-      blitImage: (image, x, y) => {
-        this.#expectNone(this.#write({ type: "blit-image", image, x, y }));
       },
     });
   }

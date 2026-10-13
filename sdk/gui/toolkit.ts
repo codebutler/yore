@@ -212,7 +212,6 @@ export {
 } from "./internal/widgets/widget.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
   ExternalDropFile,

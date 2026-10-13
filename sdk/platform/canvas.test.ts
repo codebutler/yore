@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dataUrlFromPixels, decodeImage } from "./canvas.ts";
+import { dataUrlFromPixels, measureImage } from "./canvas.ts";
 
 test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels", () => {
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -49,12 +49,12 @@ test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels
   }
 });
 
-test("decodeImage does not treat an encoded PNG header as successful native decode", async () => {
+test("measureImage does not treat an encoded PNG header as successful native decode", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Image");
   Reflect.deleteProperty(globalThis, "Image");
   try {
     await expect(
-      decodeImage(
+      measureImage(
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       ),
     ).rejects.toThrow("requires a browser image decoder");

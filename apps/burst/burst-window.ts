@@ -70,7 +70,7 @@ import {
   type VectorCanvasTextEdit,
   type WindowKeyInfo,
 } from "../../sdk/gui/toolkit.ts";
-import { decodeImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../sdk/system/files.ts";
@@ -965,7 +965,7 @@ async function blobToDataURL(blob: Blob): Promise<string> {
 }
 
 async function imageSize(src: string): Promise<{ w: number; h: number }> {
-  const bitmap = await decodeImage(src);
+  const bitmap = await measureImage(src);
   return { w: bitmap.width || 100, h: bitmap.height || 100 };
 }
 

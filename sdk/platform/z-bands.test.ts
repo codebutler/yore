@@ -16,7 +16,6 @@ test("the bands stack in the documented order", () => {
     "modal",
     "taskbar",
     "vignette",
-    "game",
     "curtain",
     "dialog",
     "saver",

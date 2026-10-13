@@ -1,0 +1,46 @@
+// System-owned view of a proof. Apps pass the proof itself, never a claimed
+// verification result or page-provided HTML.
+import { Box, CodeEditor, Color, Text } from "../gui/toolkit.ts";
+import { customDialog } from "./dialog.ts";
+import { verifyProof, type SignedProof } from "./proof.ts";
+
+/** Open the system's trusted view of a signed proof. */
+export async function inspectProof(proof: SignedProof | string): Promise<void> {
+  const result = await verifyProof(proof);
+  const body = new Box().flexCol().gap(8).grow().minW(0).minH(0);
+  body.child(
+    new Text(result.valid ? "Signature verified" : `Signature invalid: ${result.reason}`)
+      .foreground(result.valid ? Color.success : Color.danger)
+      .weight(700),
+  );
+  if (result.signer) body.child(new Text(`Signer key: ${result.signer}`).wordBreak("break-all"));
+  const formatted = result.payload
+    ? JSON.stringify(result.payload, null, 2)
+    : result.payloadText || "(unavailable)";
+  const editor = new CodeEditor()
+    .language("json")
+    .doc(formatted)
+    .readOnly(true)
+    .lineNumbers()
+    .lineWrap()
+    .grow()
+    .minH(80)
+    .border(Color.accent.withOpacity(0.55));
+  body.child(new Text("Signed payload").weight(700));
+  body.child(editor);
+  body.child(
+    new Text(
+      result.valid
+        ? "A valid signature proves control of this key, not a screen name or delivery."
+        : "Verification failed. Treat this payload as untrusted.",
+    ),
+  );
+  await customDialog({
+    title: "Signature Inspector",
+    body,
+    okLabel: "Close",
+    cancel: false,
+    growBody: true,
+    resize: { width: 680, height: 480, minWidth: 460, minHeight: 320 },
+  }).result();
+}

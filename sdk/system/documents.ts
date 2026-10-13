@@ -77,6 +77,12 @@ import {
 
 export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 
+// Typed document policy for editors; applications need not reach into windows/internal.
+export {
+  setWindowHistory as setDocumentHistory,
+  setWindowRevert as setDocumentRevert,
+} from "./windows/internal/window-policy-state.ts";
+
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
 // own window type is a superset of this — document-window.ts only ever
@@ -161,9 +167,13 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
   const recents = (await presentRecents(documentCfg)).filter((p) => p !== path);
   const separator = () => new Menu().separator();
   const items: Menu[] = [
-    documentCfg.newDocument
-      ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
-      : new Menu("New").onClick(() => doNew(documentCfg)),
+    ...(documentCfg.canCreate === false
+      ? []
+      : [
+          documentCfg.newDocument
+            ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
+            : new Menu("New").onClick(() => doNew(documentCfg)),
+        ]),
     new Menu("Open…").onClick(() => doOpen(documentCfg)),
     // Filled as it opens, so an empty Recents is still a (disabled) submenu.
     liveMenu("Recents", () =>
@@ -329,6 +339,9 @@ export function installDocumentWindow(
     },
     get draftBody() {
       return current().draftBody;
+    },
+    get canCreate() {
+      return current().canCreate;
     },
     open: (path) => current().open(path),
     get beforeClose() {
@@ -537,11 +550,14 @@ async function doNew(documentCfg: DocumentCfg) {
 }
 
 async function doOpen(documentCfg: DocumentCfg) {
-  let start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  try {
-    await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
-  } catch {
-    start = "/Home";
+  let start = "/Home";
+  if (documentCfg.canCreate !== false) {
+    start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+    try {
+      await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
+    } catch {
+      start = "/Home";
+    }
   }
   const picked = await pickPath({
     title: `Open ${documentCfg.appLabel}`,

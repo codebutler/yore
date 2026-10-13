@@ -1,0 +1,225 @@
+version: 11
+project:
+  name: Front Porch
+  description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."
+  defaultTarget: front-porch
+  icon: home
+  app:
+    entries:
+      - id: front-porch
+        label: Front Porch
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: FrontPorch
+      text: Front Porch
+      width: 420
+      height: 350
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_namelabel
+        type: Text
+        name: nameLabel
+        x: 10
+        y: 14
+        width: 110
+        height: 24
+        tabIndex: 0
+        props:
+          text: Computer name
+      - id: c_name
+        type: Input
+        name: nameBox
+        x: 120
+        y: 10
+        width: 190
+        height: 30
+        tabIndex: 1
+        props: {}
+      - id: c_rename
+        type: Button
+        name: renameButton
+        x: 320
+        y: 10
+        width: 90
+        height: 30
+        tabIndex: 2
+        handlers:
+          Click: renameButtonClick
+        props:
+          text: "&Rename"
+      - id: c_sharing
+        type: Checkbox
+        name: sharingBox
+        x: 10
+        y: 50
+        width: 400
+        height: 24
+        tabIndex: 3
+        handlers:
+          Click: sharingBoxClick
+        props:
+          text: Share &files with my neighbors
+      - id: c_folders
+        type: ListView
+        name: folderList
+        x: 10
+        y: 78
+        width: 400
+        height: 100
+        tabIndex: 4
+        props:
+          font: default 14px
+      - id: c_add
+        type: Button
+        name: addButton
+        x: 10
+        y: 184
+        width: 120
+        height: 30
+        tabIndex: 5
+        handlers:
+          Click: addButtonClick
+        props:
+          text: "&Add Folder…"
+      - id: c_remove
+        type: Button
+        name: removeButton
+        x: 140
+        y: 184
+        width: 100
+        height: 30
+        tabIndex: 6
+        handlers:
+          Click: removeButtonClick
+        props:
+          text: Re&move
+      - id: c_web
+        type: Checkbox
+        name: webBox
+        x: 10
+        y: 224
+        width: 400
+        height: 24
+        tabIndex: 7
+        handlers:
+          Click: servingChanged
+        props:
+          text: Serve my &web site (/Home/Site)
+      - id: c_shell
+        type: Checkbox
+        name: shellBox
+        x: 10
+        y: 250
+        width: 400
+        height: 24
+        tabIndex: 8
+        handlers:
+          Click: servingChanged
+        props:
+          text: Let neighbors open my s&hell
+      - id: c_net
+        type: Text
+        name: netLabel
+        x: 10
+        y: 284
+        width: 400
+        height: 24
+        tabIndex: 9
+        props:
+          text: ""
+      - id: c_status
+        type: Text
+        name: status
+        x: 10
+        y: 312
+        width: 400
+        height: 24
+        tabIndex: 10
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for PressSample, Button, Checkbox
+      import "system/sharing" for Sharing, FileSharingChangeEvent, SharedFoldersChangeEvent, WebServingChangeEvent, ShellServingChangeEvent
+      import "system/network" for Network
+      import "system/dialog" for Dialog
+
+      // What this desktop shows the neighbors on YoreNet: its name, the
+      // folders they see under /Neighbors, its web site and its shell. Each
+      // change exposes something, so the first one asks you; the lines stay
+      // current however they change (this form, Settings ▸ YoreNet, another
+      // program).
+      class FrontPorch is Form {
+        formLoad(e as FormLoadEvent) {
+          nameBox.value = Sharing.computerName()
+          Sharing.onFileSharingChange {|e as FileSharingChangeEvent| show_() }
+          Sharing.onSharedFoldersChange {|e as SharedFoldersChangeEvent| show_() }
+          Sharing.onWebServingChange {|e as WebServingChangeEvent| show_() }
+          Sharing.onShellServingChange {|e as ShellServingChangeEvent| show_() }
+          show_()
+        }
+
+        show_() {
+          sharingBox.checked = Sharing.fileSharing
+          folderList.options = Sharing.sharedFolders.count == 0 ? ["(nothing shared)"] : Sharing.sharedFolders
+          webBox.checked = Sharing.webServing
+          shellBox.checked = Sharing.shellServing
+          var net = Network.enabled() ? "on, %(Network.config().gatewayCidr)" : "off"
+          var internet = Network.internet().enabled ? "on" : "off"
+          netLabel.text = "Network: %(net) · Internet: %(internet)"
+        }
+
+        // A change you say no to is an error: report it and put the form back.
+        change_(fn as Fn()) {
+          var f = Fiber.new(fn)
+          f.try()
+          if (f.error != null) status.text = "Not changed: you said no."
+          show_()
+          return f.error == null
+        }
+
+        renameButtonClick(e as PressSample(of Button)) {
+          var result = null
+          if (!change_ { result = Sharing.setComputerName(nameBox.value) }) {
+            nameBox.value = Sharing.computerName()
+            return
+          }
+          status.text = result == "empty" ? "Give it a name." : "Neighbors now see %(nameBox.value.trim())."
+        }
+
+        sharingBoxClick(e as PressSample(of Checkbox)) {
+          change_ { Sharing.setFileSharing(sharingBox.checked) }
+        }
+
+        addButtonClick(e as PressSample(of Button)) {
+          var path = Dialog.openFolder({"title": "Share which folder?", "folder": "/Home"})
+          if (path == null) return
+          var result = null
+          if (!change_ { result = Sharing.shareFolder(path) }) return
+          status.text = result == "added" ? "Sharing %(path)." : result == "reserved" ? "%(path) can't be shared." : "Already shared."
+        }
+
+        removeButtonClick(e as PressSample(of Button)) {
+          var i = folderList.selectedIndex
+          if (i == null || Sharing.sharedFolders.count == 0) return status.text = "Pick a folder."
+          var path = Sharing.sharedFolders[i]
+          if (change_ { Sharing.unshareFolder(path) }) status.text = "Stopped sharing %(path)."
+        }
+
+        // Both serving boxes share this handler.
+        servingChanged(e as PressSample(of Checkbox)) {
+          change_ {
+            Sharing.setWebServing(webBox.checked)
+            Sharing.setShellServing(shellBox.checked)
+          }
+        }
+      }
+modules: []

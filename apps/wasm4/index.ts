@@ -37,7 +37,7 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildWasm4View(window);
-      driver = createWasm4Driver(view.console);
+      driver = createWasm4Driver(view);
       return { driver: () => driver! };
     },
   );

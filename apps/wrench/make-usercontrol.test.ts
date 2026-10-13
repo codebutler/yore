@@ -153,7 +153,10 @@ describe("Make UserControl (F15.4)", () => {
 
   test("Bill Splitter's people row: its handlers use the form's own state, so it is refused", () => {
     const p = parseProject(
-      readFileSync(new URL("./samples/bill-splitter.wrench", import.meta.url), "utf8"),
+      readFileSync(
+        new URL("../../test-fixtures/wrench/legacy-samples/bill-splitter.wrench", import.meta.url),
+        "utf8",
+      ),
     );
     const r = planMakeUserControl(projectControls(p), p, "f_1", ["c_peoplerow"], "People");
     expect(r.ok).toBe(false);

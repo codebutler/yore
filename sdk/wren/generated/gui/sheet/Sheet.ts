@@ -263,7 +263,7 @@ export const Sheet = defineClass("Sheet", {
     Fill: event({ e: t.value(SheetFill) }, "The fill handle was dragged across cells."),
     History: event(
       { e: t.value(SheetHistoryRequest) },
-      "Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.",
+      "Undo or redo was pressed in the grid (a cell being edited keeps its own undo); `preventDefault()` when the program did it.",
     ),
   },
 });

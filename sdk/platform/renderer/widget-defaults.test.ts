@@ -185,7 +185,7 @@ describe("shared widget defaults", () => {
       enabled: false,
       directIconChild: true,
     });
-    expect(disabledIcon.paint.background).toEqual({ token: "button" });
+    expect(disabledIcon.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
     expect(disabledIcon.paint.linearGradient).toBeUndefined();
     expect(disabledIcon.paint.border).toEqual(paint.border);
     expect(disabledIcon.paint).toMatchObject({
@@ -384,6 +384,24 @@ test("a connected tab joins its panel when selected and sits on the rule when no
   expect(strip.paint.borderBottom).toEqual(panel.paint.borderLeft);
   // No scroll container: it would clip the selected tab's overhang.
   expect(strip.layout.overflowX).toBeUndefined();
+});
+
+test("a bottom connected tab joins the page above it", () => {
+  const panel = resolveWidgetStyle({}, { recipe: "tab-panel-bottom" });
+  const strip = resolveWidgetStyle({}, { recipe: "tabs-connected-bottom" });
+  const plain = resolveWidgetStyle({}, { recipe: "tab-connected-bottom" });
+  const selected = resolveWidgetStyle(
+    {},
+    { recipe: "tab-connected-bottom" },
+    { semanticSelected: true },
+  );
+  expect(panel.paint.borderTop?.width).toBe(1);
+  expect(panel.paint.borderBottom?.width).toBe(0);
+  expect(strip.paint.borderTop).toEqual(panel.paint.borderTop);
+  expect(plain.paint.borderTop?.width).toBe(0);
+  expect(selected.layout.margin?.top).toBe(-1);
+  expect(selected.paint.borderTop).toMatchObject({ width: 1, color: { token: "window" } });
+  expect(selected.paint.borderBottom).toEqual(panel.paint.borderTop);
 });
 
 test("an icon menu button draws the corner caret unless it opts out", () => {

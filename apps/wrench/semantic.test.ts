@@ -25,8 +25,20 @@ beforeAll(async () => {
   );
 });
 
-async function open(file: string): Promise<{ p: ProjectDoc; svc: WrenLanguageService }> {
-  const p = parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+async function open(
+  file: string,
+  fixture = false,
+): Promise<{ p: ProjectDoc; svc: WrenLanguageService }> {
+  const source = Bun.file(
+    join(import.meta.dir, fixture ? "../../test-fixtures/wrench" : "samples", file),
+  );
+  const p = parseProject(
+    await (
+      (await source.exists())
+        ? source
+        : Bun.file(join(import.meta.dir, "../../test-fixtures/wrench/legacy-samples", file))
+    ).text(),
+  );
   const svc = createWrenLanguageService({
     library: () => library,
     provider: wrenchLanguageProvider(() => p),
@@ -75,7 +87,7 @@ describe("every sample", () => {
 
 describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
-    const { p, svc } = await open("address-book.wrench");
+    const { p, svc } = await open("address-book.wrench", true);
     const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
     expect(tokensOn(svc, "f_book", book, "names.options = Contacts.all")).toEqual([
       "names object",
@@ -95,18 +107,20 @@ describe("Address Book", () => {
 });
 
 describe("hints on the samples", () => {
-  test("a bare flag, a timer's interval; never a same-named argument", async () => {
-    const { p, svc } = await open("minesweeper.wrench");
+  test("a list fill value and a timer's interval", async () => {
+    const { p, svc } = await open("mines.wrench");
     const code = p.forms[0]!.doc.code;
     const lines = code.split("\n");
     const hints = svc
       .inlayHints(p.forms[0]!.id, { parameters: true, types: true })
       .map((h) => `${lines[h.line - 1]!.trim()} ← ${h.label}`);
-    expect(hints).toContain("_mine = List.filled(count, false) ← element:");
-    expect(hints).toContain("_clock = Timers.every(1000) { tick() } ← ms:");
-    expect(hints).toContain("var now = Date.now() ← : Date");
-    // A counting loop's variable says nothing.
-    expect(hints.some((h) => h.startsWith("for (i in 0..."))).toBe(false);
+    expect(hints).toContain("Timers.every(1000) { ← ms:");
+    const game = p.modules.find((module) => module.id === "m_mines")!;
+    const gameLines = game.code.split("\n");
+    const gameHints = svc
+      .inlayHints(game.id, { parameters: true, types: true })
+      .map((h) => `${gameLines[h.line - 1]!.trim()} ← ${h.label}`);
+    expect(gameHints).toContain("_mine = List.filled(count, false) ← element:");
   });
 
   test("a subscript by the parameter's name says it already", async () => {

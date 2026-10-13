@@ -5,7 +5,7 @@ import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bi
 import { compact, handleClass, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/sheet.ts";
 import * as D from "./index.ts";
-import type { SheetImage as S_SheetImage } from "../../../../platform/renderer/sheet-contract.ts";
+import type { SheetImage as S_SheetImage } from "../../../../gui/internal/widgets/sheet.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {

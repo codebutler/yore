@@ -364,7 +364,7 @@ Provenance is guarded; capability is not.
 | callers of `attachPlatform` | **1** |
 
 The 8: `butler-window`, `buzz-window`, `classicube/engine`,
-`executor/rootless-window`, `flick/asciimation-backend`, `paint-window`,
+`executor/rootless-window`, `paint-window`,
 `pinball-window`, `sheet-window`.
 
 Note what the 23-vs-6 split does *not* mean. A `*-window.ts` that drives DOM

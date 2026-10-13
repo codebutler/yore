@@ -233,73 +233,6 @@ export const membersCameraSource = (o: M.CameraSource): ClassImpl<typeof D.Camer
   };
 };
 export const wrapCameraSource = handleClass(D.CameraSource, M.CameraSource, membersCameraSource);
-export const membersWasm4Console = (o: M.Wasm4Console): ClassImpl<typeof D.Wasm4Console> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      openCart: (a, _c) => {
-        o.openCart(new Uint8Array(a.bytes), a.diskName);
-      },
-      showError: (a, _c) => {
-        o.showError(a.message);
-      },
-    },
-    events: {
-      ...base.events,
-      OpenFileRequested: (fire) => {
-        o.onOpenFileRequested(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapWasm4Console = handleClass(D.Wasm4Console, M.Wasm4Console, membersWasm4Console);
-export const membersFlashConsole = (o: M.FlashConsole): ClassImpl<typeof D.FlashConsole> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      loadMovie: (a, _c) => {
-        o.loadMovie(new Uint8Array(a.bytes), a.name);
-      },
-      backToCatalog: (_a, _c) => {
-        o.backToCatalog();
-      },
-      rewind: (_a, _c) => {
-        o.rewind();
-      },
-      play: (_a, _c) => {
-        o.play();
-      },
-      pause: (_a, _c) => {
-        o.pause();
-      },
-    },
-    events: {
-      ...base.events,
-      OpenFileRequested: (fire) => {
-        o.onOpenFileRequested(() => {
-          fire({ e: {} });
-        });
-      },
-      Status: (fire) => {
-        o.onStatus((p0) => {
-          fire({ e: { message: p0 } });
-        });
-      },
-      State: (fire) => {
-        o.onState((p0) => {
-          fire({ e: { name: nul(p0.name), started: p0.started } });
-        });
-      },
-    },
-  };
-};
-export const wrapFlashConsole = handleClass(D.FlashConsole, M.FlashConsole, membersFlashConsole);
 function out_TerminalSurfaceSize(v: unknown): unknown {
   const r = v as Record<string, never>;
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
@@ -329,6 +262,4 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.CameraSource, { new: (_a, _c) => wrapCameraSource.wrap(new M.CameraSource()) }),
-  constructorsOf(D.Wasm4Console, { new: (_a, _c) => wrapWasm4Console.wrap(new M.Wasm4Console()) }),
-  constructorsOf(D.FlashConsole, { new: (_a, _c) => wrapFlashConsole.wrap(new M.FlashConsole()) }),
 ];

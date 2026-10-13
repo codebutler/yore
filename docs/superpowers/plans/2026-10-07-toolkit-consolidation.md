@@ -104,7 +104,7 @@ access key) comes along from Label and applies to any style.
 Everything that used a non-Label text widget plus two Label-heavy apps:
 settings-display, settings-network, settings-yorenet (status, sharing),
 settings-security, chirp, executor (hub, compat), scribe, calendar, spin,
-slide, beacon, internals, archiver, buzz (scripts console), flick, wrench
+slide, beacon, internals, archiver, buzz (scripts console), wrench
 (options, a sample form), page, groove, doom/scummvm windows, the Log On
 panel, BSOD, calc, tasks; plus Help (MarkdownView headings/code) and the
 History panel.
@@ -257,3 +257,39 @@ Visual parity against PR 4: the 36 app windows and 45 `--scenes all`
 windows unchanged apart from Spin's random hostname; the Frame consumers
 (chirp, executor, internals, machines, settings-display, -network,
 -security, -yorenet) 0 of 16 changed after the face rework.
+
+Review follow-ups on PR 5: Segmented's look was constructor-only, so a
+Segmented dropped in Wrench (built with no arguments) could never be a strip
+or an icon toggle once Tabs and ViewToggle were gone; `variant(v)` is now a
+design row that rebuilds the look over the same segments and value
+(`TabStripFill`/`TabStripOverflow` gained `dispose`). `Table.head()`/`body()`
+make a section again when the cached one was taken out by
+`clearChildren`/`replaceChildren`.
+
+## PR 6 — Internal (branch `toolkit-consolidate-internal`, stacked on PR 5)
+
+The seven widgets are used by apps (Wrench, Slide, Solitaire, Hearts, Filer),
+so "leave the public surface" could not mean `internal/` (apps may not import
+it), `@wren-hidden` (one public API) or a TypeScript-only module. Each became
+a system-made handle instead — the class stays public for its methods, its
+constructor is private, and what it belongs to makes it:
+
+- **PrintHost** → internal. `Window.printContent` already did the job; Wrench
+  prints through its window.
+- **DesignSurface** → `Artboard.designSurface()` (made and shown as the
+  artboard's surface).
+- **WindowFramePreview** → `Artboard.windowFrame()` (wraps the surface and
+  follows the frame's insets itself, deleting Wrench's hand wiring); Wrench's
+  printouts use the internal maker.
+- **CardTableBar / CardTableButton** → `cardTableBar()` (`Cards.cardTableBar()`
+  in Wren: handle classes cannot have generated statics yet, and the module
+  is the `Cards` service) and `bar.button(label)`.
+- **FileTile** → `IconGrid.fileTile(opts, glyph)` (glyph is a parameter: a
+  record field may not mix a value with scalars); `IconGrid.iconTile(opts)`
+  replaces Wrench's hand-built icon-over-label tile.
+- **IconGridLabel** → the desktop's (`sdk/gui/desktop.ts`): desktop icons and
+  Filer's list and column rows use it.
+
+The Toolbox went from 115 controls before PR 1 to 74. Visual parity against
+main: 4 of 53 windows changed (`--scenes all` over solitaire, hearts, filer,
+slide, wrench), all of them dealt card faces, which are random.

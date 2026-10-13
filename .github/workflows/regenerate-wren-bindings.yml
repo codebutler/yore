@@ -29,6 +29,11 @@ on:
     branches:
       - main
       - wrench-integration
+    # Catalog rebuilds only change derived feed/index files; they cannot
+    # affect Wren bindings, so do not queue a no-op regeneration for them.
+    paths-ignore:
+      - blog/feed.xml
+      - apps/help/sdk-index.json
   workflow_dispatch:
 
 permissions:

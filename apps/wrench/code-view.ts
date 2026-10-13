@@ -363,7 +363,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       objectSelect,
       procedureSelect,
       new Spacer(),
-      ideButton("wrench", "View Object", "view-object"),
+      ideButton("window-frame", "View Object", "view-object"),
       new ToolbarSeparator(),
       ideButton("circle", "Toggle Breakpoint", "debug-toggle-breakpoint"),
       ideButton("search", "Quick Watch", "debug-quick-watch").bindEnabled(

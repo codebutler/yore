@@ -1,4 +1,4 @@
-// Add/Remove Programs view, on the sdk/gui toolkit (DOM-free). Lists every
+// Packages view, on the sdk/gui toolkit (DOM-free). Lists every
 // catalog package with install status / size / version / owning app, and
 // offers Install / Update / Remove. Install + Update run the shared Setup
 // wizard via ensurePackage(); Remove ejects the mounted volume and moves the
@@ -186,7 +186,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   void refresh();
 
   const root = cx.window;
-  root.title("Add/Remove Programs").fill().background(bgWindow());
+  root.title("Packages").fill().background(bgWindow());
   root
     .child(
       new Text()

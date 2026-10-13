@@ -10,7 +10,7 @@
 
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
-import type { Room } from "../../../../vendor/trystero/trystero.mjs";
+import type { InstrumentedRoom as Room } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";

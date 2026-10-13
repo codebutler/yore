@@ -96,9 +96,3 @@ test("padding geometry clamps borders thicker than the box", () => {
     ).rect,
   ).toEqual({ left: 40, top: 30, right: 40, bottom: 30, width: 0, height: 0 });
 });
-
-test("a percentage radius is an ellipse of the box's width and height", () => {
-  expect(roundedBox(rect, { radius: { percent: [50, 22] } }, "border").radii).toEqual([
-    50, 8.8, 50, 8.8, 50, 8.8, 50, 8.8,
-  ]);
-});

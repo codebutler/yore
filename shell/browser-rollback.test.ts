@@ -166,17 +166,18 @@ module("shell/boot.ts", { startDesktop: async () => {
 } });
 module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
 module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
-module("shell/cyber-fx/index.ts", { armCyberSounds: () => () => {} });
+module("shell/ui-sounds/index.ts", { armUiSounds: () => () => {} });
 module("sdk/system/urls.ts", { dispatchUrl: async () => {} });
 module("shell/boot-session.ts", {
   mountBootCurtain: () => {},
+  reportBootProgress: () => {},
   runBootSession: async () => { calls.push("session"); if (stage === "session") throw original; },
   revealDesktop: async () => { calls.push("reveal"); if (stage === "reveal") throw original; },
 });
 module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
-module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: onReady => onReady() });
 let settled = false;
 const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));

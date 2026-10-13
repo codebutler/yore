@@ -54,6 +54,16 @@ export const YoreNet = defineService("YoreNet", {
     ),
   },
   methods: {
+    getAutoConnect: method(
+      {},
+      t.bool,
+      "Whether desktop boot should connect to YoreNet. Enabled by default.",
+    ),
+    setAutoConnect: method(
+      { enabled: t.bool },
+      t.void,
+      "Save the next boot's policy without changing the current connection.",
+    ),
     onNetworkStateChange: method(
       { fn: t.fn({ e: t.value(NetworkStateChangeEvent) }) },
       t.void,

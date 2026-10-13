@@ -83,7 +83,7 @@ signature.
 Most files were a one-line binding and a rename. The interesting ~20% weren't.
 
 **Stores and drivers have no `cx`.** Archiver's fourteen alerts live in
-`store.ts` and `extract.ts`; Tama's in a plain class; doc-export's in a shared
+`store.ts` and `extract.ts`; doc-export's in a shared
 module. Each needed the window threaded in as a real parameter. Archiver turned
 out to be the nicest case: `promptForPassword(handle, parent)` is called both
 from the Archiver window (sheet) *and* from Filer's "Extract Here" file action,

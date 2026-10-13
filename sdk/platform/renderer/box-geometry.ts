@@ -58,11 +58,6 @@ function normalizedRadii(
   rect: Rect,
   value: PaintState["radius"],
 ): readonly [number, number, number, number, number, number, number, number] {
-  if (value !== undefined && typeof value !== "number" && "percent" in value) {
-    const x = Math.max(0, (rect.width * value.percent[0]) / 100);
-    const y = Math.max(0, (rect.height * value.percent[1]) / 100);
-    return normalizePairs(rect, [x, y, x, y, x, y, x, y]);
-  }
   const corners = (
     typeof value === "number"
       ? [value, value, value, value]

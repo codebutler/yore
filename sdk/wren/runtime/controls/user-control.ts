@@ -19,6 +19,7 @@ import {
   type RaisedEvent,
 } from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
+import { paintControlPreview } from "../control-preview.ts";
 import { codeProperties } from "./code-properties.ts";
 import {
   builtinControlType,
@@ -285,6 +286,7 @@ export function userControlType(
       building = true;
       try {
         const { box: image, instances } = surfaceImageParts(types(), doc);
+        image.widthSizing("fill").heightSizing("fill");
         const preview = (prop: string, value: PropValue) => {
           const e = forwarded(prop);
           if (e) instances.get(e.control)?.set(e.prop, value);
@@ -307,7 +309,11 @@ export function userControlType(
           }
           return layer;
         };
-        return surfaceInstance(image, props, () => image.dispose(), preview, slot);
+        return {
+          ...surfaceInstance(image, props, () => image.dispose(), preview, slot),
+          preview: (project, onError) =>
+            paintControlPreview(project, unit, props, instances, image, onError),
+        };
       } finally {
         building = false;
       }

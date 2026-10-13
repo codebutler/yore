@@ -15,6 +15,8 @@
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import type { PointerSample } from "../../../platform/renderer/pointer-stream-contract.ts";
+import { type DesignItem, type DesignSurface, makeDesignSurface } from "./design-surface.ts";
+import { type WindowFramePreview, makeWindowFramePreview } from "./window-frame-preview.ts";
 import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 import { pointerStream } from "../../pointer-stream.ts";
 
@@ -119,6 +121,8 @@ export class Artboard extends Box {
   #resize: Required<Pick<ArtboardResizeOptions, "snap">> & ArtboardResizeOptions = { snap: 1 };
   #drag: Drag | null = null;
   #onResize: ((change: ArtboardResize) => void) | null = null;
+  /** The surface last given (`surface`, `designSurface`, `windowFrame`). */
+  #surface: Widget | null = null;
 
   /** An empty backdrop; give it a `surface` and a `surfaceSize`. */
   constructor() {
@@ -180,7 +184,52 @@ export class Artboard extends Box {
    */
   surface(widget: Widget): this {
     this.#stage.child(widget);
+    this.#surface = widget;
     return this;
+  }
+
+  /**
+   * Makes a designer's surface (an artboard of real widgets the user
+   * selects, moves and resizes) and shows it as this artboard's surface.
+   *
+   * @example
+   * ```wren
+   * import "gui/tools" for Artboard
+   * var board = Artboard.new()
+   * var surface = board.designSurface()
+   * surface.designItems([{"id": "a", "x": 0, "y": 0, "width": 40, "height": 20}])
+   * System.print(surface.getDesignItems().count) //> 1
+   * ```
+   */
+  designSurface<T extends DesignItem = DesignItem>(): DesignSurface<T> {
+    const surface = makeDesignSurface<T>();
+    this.surface(surface);
+    return surface;
+  }
+
+  /**
+   * Draws an application window's frame around the surface — the chrome
+   * real windows wear, as a form designer shows the window a form runs in —
+   * and returns the frame to set its look and client size. The artboard
+   * makes room for the frame as its look changes; sizes stay the client's.
+   *
+   * @example
+   * ```wren
+   * import "gui/tools" for Artboard
+   * var board = Artboard.new()
+   * board.designSurface()
+   * var frame = board.windowFrame().look({"title": "Form1"})
+   * System.print(frame.getInsets().top > 0) //> true
+   * ```
+   */
+  windowFrame(): WindowFramePreview {
+    const client = this.#surface ?? new Box();
+    this.#stage.remove(client);
+    const frame = makeWindowFramePreview(client);
+    this.surface(frame);
+    this.surfaceInsets(frame.getInsets());
+    frame.onInsetsChange((insets) => this.surfaceInsets(insets));
+    return frame;
   }
 
   /** The surface's size: its inner box, without a `surfaceInsets` decoration. */

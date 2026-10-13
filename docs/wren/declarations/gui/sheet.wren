@@ -99,8 +99,8 @@ class Sheet is Widget {
   // The fill handle was dragged across cells.
   onFill(fn as Fn(SheetFill))
 
-  // Undo or redo was pressed in the sheet; `preventDefault()` when the
-  // program did it.
+  // Undo or redo was pressed in the grid (a cell being edited keeps its own
+  // undo); `preventDefault()` when the program did it.
   onHistory(fn as Fn(SheetHistoryRequest))
 }
 
@@ -237,7 +237,7 @@ class SheetHistoryRequest(of T as Sheet) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 
-  // The program did it: the cell editor's own undo does not run.
+  // The program did it.
   preventDefault()
 }
 
@@ -262,7 +262,8 @@ class SheetCell {
   fmt as "number" or "currency" or "percent" or Null
 }
 
-// A closed, renderer-ready image description.
+// An image floating over the cells: a picture by address, or a drawing's SVG
+// markup.
 class SheetImage {
   // The image's id (its actions name it).
   id as String

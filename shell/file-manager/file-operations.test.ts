@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { duplicateFile, renameFile } from "./file-operations.ts";
 
@@ -51,7 +51,7 @@ test("Filer rename protects collisions and duplicate/trash/restore preserve exac
         process.execPath,
         "-e",
         `
-      import { createNativeVfs } from ${JSON.stringify(new URL("../../sdk/system/files/internal/native-vfs.ts", import.meta.url).pathname)};
+      import { createNativeVfs } from ${JSON.stringify(new URL("../../sdk/system/apps/internal/native-app-vfs.ts", import.meta.url).pathname)};
       const owner = createNativeVfs({ rootDirectory: ${JSON.stringify(root)}, catalog: {} });
       try {
         await owner.init();

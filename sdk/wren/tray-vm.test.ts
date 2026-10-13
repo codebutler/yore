@@ -1,12 +1,13 @@
 // Tray from a Wren program: its icons are named under its app, carry a
 // menu, answer clicks through a block, and leave with the program.
 
-import { expect, test } from "bun:test";
-import "../system/apps/internal/app-service-test-fixture.ts";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { installAppRuntimeFixture } from "../system/apps/internal/app-service-test-fixture.ts";
 import { createTestVM, tick } from "./test-vm.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
 import { trayIcons } from "../system/tray/internal/model.ts";
 import { menuRows } from "../gui/internal/menu-tree.ts";
+installAppRuntimeFixture(beforeAll, afterAll);
 
 test("a program's tray icon: its menu, its click block, gone with the program", async () => {
   const program = makeProgram({ title: "Notes", path: "", app: "droplet:Notes", end() {} });

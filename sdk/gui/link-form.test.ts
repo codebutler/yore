@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import { Box } from "./internal/widgets/box.ts";
-import { Input } from "./internal/widgets/input.ts";
-import { TextArea } from "./internal/widgets/text-area.ts";
 import { Link } from "./internal/widgets/link.ts";
-import { FieldGroup } from "./internal/widgets/field-group.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetEvent } from "../platform/renderer/types.ts";
@@ -63,32 +60,6 @@ test("Link pointer and Enter defaults use the environment once, respecting handl
   widgetKernel(link).onPressEvent(() => ({ type: "prevent-default" }));
   tree.events(press(link.id));
   expect(intercepted).toHaveLength(1);
-  environment.dispose();
-});
-
-test("single-line Enter submits the nearest FieldGroup, while multiline, composition and handled keys do not", () => {
-  const { environment, renderer } = recordingEnvironment();
-  const field = new Input();
-  const multi = new TextArea();
-  let inner = 0;
-  let outer = 0;
-  const group = new FieldGroup().onSubmit(() => inner++).children([field, multi]);
-  // Submit bubbles, as any retained event does; the nearest group is the target.
-  const root = new FieldGroup().onSubmit(() => outer++).child(new Box().child(group));
-  environment.mount(root);
-  const tree = renderer.mounts[0];
-  tree.inputs.observeFocus({ id: field.id, focused: true });
-  expect(tree.inputs.key({ ...enter, inText: true }).nativeDefault).toBe("suppress");
-  expect([inner, outer]).toEqual([1, 1]);
-  tree.inputs.key({ ...enter, composing: true });
-  tree.inputs.key({ ...enter, repeat: true });
-  tree.inputs.observeFocus({ id: multi.id, focused: true });
-  tree.inputs.key(enter);
-  expect(inner).toBe(1);
-  tree.inputs.observeFocus({ id: field.id, focused: true });
-  widgetKernel(field).onKeyEvent(() => ({ type: "prevent-default" }));
-  tree.inputs.key(enter);
-  expect(inner).toBe(1);
   environment.dispose();
 });
 

@@ -6,7 +6,9 @@ import { t } from "../../../bindings/types.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { Box } from "../toolkit/Box.ts";
+import { DesignSurface } from "./DesignSurface.ts";
 import { Widget } from "../toolkit/Widget.ts";
+import { WindowFramePreview } from "./WindowFramePreview.ts";
 
 export const Artboard = defineClass("Artboard", {
   module: "gui/tools",
@@ -34,6 +36,22 @@ export const Artboard = defineClass("Artboard", {
       t.void,
       "The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.",
       { fluent: true },
+    ),
+    designSurface: method(
+      {},
+      t.handle(DesignSurface),
+      "Makes a designer's surface (an artboard of real widgets the user selects, moves and resizes) and shows it as this artboard's surface.",
+      {
+        docs: '```wren\nimport "gui/tools" for Artboard\nvar board = Artboard.new()\nvar surface = board.designSurface()\nsurface.designItems([{"id": "a", "x": 0, "y": 0, "width": 40, "height": 20}])\nSystem.print(surface.getDesignItems().count) //> 1\n```',
+      },
+    ),
+    windowFrame: method(
+      {},
+      t.handle(WindowFramePreview),
+      "Draws an application window's frame around the surface — the chrome real windows wear, as a form designer shows the window a form runs in — and returns the frame to set its look and client size. The artboard makes room for the frame as its look changes; sizes stay the client's.",
+      {
+        docs: '```wren\nimport "gui/tools" for Artboard\nvar board = Artboard.new()\nboard.designSurface()\nvar frame = board.windowFrame().look({"title": "Form1"})\nSystem.print(frame.getInsets().top > 0) //> true\n```',
+      },
     ),
     surfaceSize: method(
       { size: t.record({ width: t.num, height: t.num }, "ArtboardSize") },

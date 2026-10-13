@@ -35,13 +35,14 @@
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
-import { pathFor, readById } from "../../system/files.ts";
+import { snapshotLibraries } from "./libraries.ts";
+import { pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
-import { quitApp } from "../../system/apps.ts";
+import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
-import { YoreError } from "../../std/errors.ts";
+import { terminalIO } from "./terminal-io.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
 export interface MadeAppProgram {
@@ -54,9 +55,6 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
-  /** Program.resource: reads a file beside its project (a built-in made
-   *  app's own folder). Absent: it has none. */
-  readonly resource?: (name: string) => Promise<Uint8Array>;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -150,7 +148,6 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
         ...(program.file ? { file: program.file } : {}),
         // Only the libraries it was made with: a made app is a build.
         readLibrary: async (path) => program.libraries?.[path] ?? null,
-        ...(program.resource ? { readResource: program.resource } : {}),
       },
     );
     // A run that ended before startRun returned is already over.
@@ -214,7 +211,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
   };
 }
 
-/** A made game, wallpaper or screensaver (G5): a desktop visual the
+/** A made wallpaper or screensaver: a desktop visual the
  *  registry starts and stops. Its first form shown is put full-desktop as
  *  that kind's layer (runtime.ts `RunInfo.desktop`).
  *
@@ -224,7 +221,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
  *   isActive()  true from start() until the run ends or stops — at once,
  *               not when the project has loaded, so a second start() and
  *               the wallpaper picker's poll see it.
- *   run ends    (Program.end(), the last form unloaded, a game's Escape)
+ *   run ends    (Program.end(), the last form unloaded)
  *               → quitApp(id), which stops it.
  */
 export interface MadeVisualInstance {
@@ -286,9 +283,8 @@ export function madeVisualInstance(
         placeKey: id,
         ...(program.file ? { file: program.file } : {}),
         readLibrary: async (path) => program.libraries?.[path] ?? null,
-        ...(program.resource ? { readResource: program.resource } : {}),
         // Escape leaves through the registry, which stops it.
-        desktop: { kind, onExit: () => deps.quit(), pointer: program.project.project.app.pointer },
+        desktop: { kind },
       },
     );
     if (!over) handle = run;
@@ -361,6 +357,110 @@ export function madeAppFileModule(id: string, inode: string) {
   return madeAppModule(id, fileProgram(inode), (entry) => entry.appId === id || entry.id === inode);
 }
 
+/** A terminal project runs as a command when `open` is called from a shell.
+ * Desktop launch opens a Terminal tab attached directly to the command. */
+export function madeTerminalFileModule(id: string, inode: string) {
+  const load = fileProgram(inode);
+  const encoder = new TextEncoder();
+  return {
+    create() {
+      const runs = new Set<RunHandle>();
+      return {
+        async show() {
+          const terminal = (await import("../../system/apps.ts").then((apps) =>
+            apps.loadAppModule("terminal"),
+          )) as {
+            openWith?: (options: {
+              command: {
+                title: string;
+                run: (context: {
+                  stdin: { read(): Promise<Uint8Array | null> };
+                  stdout: { write(bytes: Uint8Array): void };
+                  stderr: { write(bytes: Uint8Array): void };
+                  signal: AbortSignal;
+                }) => Promise<number>;
+              };
+            }) => Promise<unknown>;
+          };
+          await terminal.openWith?.({
+            command: {
+              title: id.slice("droplet:".length),
+              run: (context) => this.runInTerminal(context, []),
+            },
+          });
+        },
+        hide() {},
+        isVisible: () => false,
+        onQuit() {
+          for (const run of runs) run.end();
+          runs.clear();
+        },
+        async openFile() {
+          await this.show();
+        },
+        async runInTerminal(
+          context: {
+            stdin?: { read(): Promise<Uint8Array | null> };
+            stdout: { write(bytes: Uint8Array): void };
+            stderr: { write(bytes: Uint8Array): void };
+            signal?: AbortSignal;
+          },
+          args: string[],
+        ): Promise<number> {
+          const program = await load();
+          if (program.project.project.app.kind !== "terminal")
+            throw new Error("This is not a terminal app.");
+          const io = terminalIO(args, context.stdin, context.stdout);
+          let status = 0;
+          const write = (sink: typeof context.stdout, line: string) =>
+            sink.write(encoder.encode(line));
+          const run = startRun(
+            program.project,
+            {
+              output(entry) {
+                if (entry.kind === "error") {
+                  status = 1;
+                  write(context.stderr, `${entry.text}\n`);
+                }
+              },
+              print(entry) {
+                write(context.stdout, `${entry.text}\n`);
+              },
+              state() {},
+              diagnostics() {},
+              showCode() {},
+              code: (unit) => codeOf(program.project, unit),
+              projectName: () => program.title,
+            },
+            {
+              app: id,
+              mode: "app",
+              title: program.title,
+              path: program.path,
+              placeKey: id,
+              terminal: io,
+              ...(program.file ? { file: program.file } : {}),
+              readLibrary: async (path) => program.libraries?.[path] ?? null,
+            },
+          );
+          runs.add(run);
+          const stop = () => run.end();
+          context.signal?.addEventListener("abort", stop, { once: true });
+          if (context.signal?.aborted) stop();
+          try {
+            await run.ended;
+          } finally {
+            context.signal?.removeEventListener("abort", stop);
+            runs.delete(run);
+            if (!runs.size) queueMicrotask(() => maybeQuit(id));
+          }
+          return context.signal?.aborted ? 130 : status;
+        },
+      };
+    },
+  };
+}
+
 /** A made visual whose project is a file (G5): see madeAppFileModule. */
 export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: string) {
   const isSelf = (entry: { id?: unknown; appId?: unknown }) =>
@@ -371,51 +471,46 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
-/** A built-in made app (an app that ships as a Wrench project in its own
- *  folder, shell/built-in-apps.ts): its project fetched from `url` at each
- *  launch, titled with its label. `path` is Program.path, the /Apps folder
- *  it is listed in. A project with entries (`AppSpec.entries`) runs as the
- *  entry `entry` names: from that entry's startup form. */
-export function builtInProgram(
-  url: string,
+/** Load an installed project's current revision for a new app run. */
+export function installedAppProgram(
+  file: string,
   title: string,
   path: string,
   entry?: string,
 ): () => Promise<MadeAppProgram> {
   return async () => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`its project ${url} is not there (${response.status}).`);
-    let project = parseProject(await response.text());
+    let project = parseProject(await readText(file));
+    const record = await stat(file);
     const entries = project.project.app.entries;
     if (entries.length) {
-      const own = entries.find((e) => e.id === entry);
+      const own = entries.find((item) => item.id === entry);
       if (!own) throw new Error(`it has no entry "${entry}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
-    return { project, title, path, resource: (name) => fetchResource(url, name) };
+    const sourcePath = typeof record?.sourcePath === "string" ? record.sourcePath : null;
+    const savedLibraries = sourcePath ? textRecord(record?.libraries) : null;
+    const libraries = savedLibraries
+      ? { texts: savedLibraries, problems: [] }
+      : await snapshotLibraries(project, file, async (libraryPath) =>
+          readText(libraryPath).catch(() => null),
+        );
+    if (libraries.problems.length)
+      throw new Error(
+        `libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
+      );
+    return {
+      project,
+      title,
+      path,
+      ...(sourcePath ? { file: sourcePath } : {}),
+      libraries: libraries.texts,
+    };
   };
 }
 
-/** A file beside a built-in made app's project (`name` already checked). */
-async function fetchResource(projectUrl: string, name: string): Promise<Uint8Array> {
-  const missing = (cause?: unknown) =>
-    new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND", { cause });
-  let response: Response;
-  let bytes: ArrayBuffer;
-  // A browser answers a missing file 404; a file: URL (a test) throws.
-  try {
-    response = await fetch(new URL(name, projectUrl));
-    bytes = await response.arrayBuffer();
-  } catch (error) {
-    throw missing(error);
-  }
-  if (!response.ok) throw missing();
-  return new Uint8Array(bytes);
-}
-
-/** The registry module of a built-in made app: an app in windows, or a
- *  desktop visual for a game, wallpaper or screensaver. */
-export function builtInAppModule(
+/** The registry module of an installed project: an app in windows, or a
+ *  desktop visual for a wallpaper or screensaver. */
+export function installedAppModule(
   id: string,
   kind: "app" | DesktopLayerKind,
   load: () => Promise<MadeAppProgram>,

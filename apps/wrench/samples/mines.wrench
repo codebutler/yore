@@ -1,0 +1,410 @@
+version: 11
+project:
+  name: Mines
+  description: Clear a minefield in a window or across the desktop.
+  defaultTarget: mines-app
+  icon: px-bomb
+  app:
+    scheme: mines
+    entries:
+      - id: mines
+        label: Mines
+        kind: wallpaper
+        category: wallpaper
+        startup: f_desktop
+      - id: mines-app
+        label: Mines
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_desktop
+    form:
+      name: MinesDesktop
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_desktopboard
+        type: Canvas
+        name: desktopBoard
+        x: 0
+        y: 0
+        width: 640
+        height: 480
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          Paint: boardPaint
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent
+      import "gui/toolkit" for KeySample
+      import "std/timers" for Timers
+      import "system/program" for Program
+      import "system/screen" for Screen, ScreenPointerEvent, ScreenRightClickEvent
+
+      class MinesDesktop is Form {
+        _game as MinesGame
+        formLoad(e as Any) {
+          _game = MinesGame.new(true)
+          Screen.onPointer {|pointer as ScreenPointerEvent|
+            if (pointer.phase == "down" && pointer.button == "left" && !pointer.overChrome) {
+              _game.press(pointer.x, pointer.y, "left")
+              desktopBoard.refresh()
+            }
+          }
+          Screen.onRightClick {|pointer as ScreenRightClickEvent|
+            _game.press(pointer.x, pointer.y, "right")
+            desktopBoard.refresh()
+          }
+          Timers.every(1000) {
+            _game.tick()
+            desktopBoard.refresh()
+          }
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "Escape") Program.end()
+          if (e.key == "r" || e.key == "R") {
+            _game.reset()
+            desktopBoard.refresh()
+          }
+        }
+        boardMouseDown(e as Any) {
+          _game.press(e.x, e.y, e.button)
+          desktopBoard.refresh()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+  - id: f_window
+    form:
+      name: MinesWindow
+      text: Mines
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 92
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_counter
+        type: Text
+        name: counter
+        x: 112
+        y: 8
+        width: 420
+        height: 22
+        tabIndex: 1
+        props:
+          text: "Mines 0 · Time 0"
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 2
+        handlers:
+          MouseDown: boardMouseDown
+          Paint: boardPaint
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent
+      import "gui/toolkit" for KeySample
+      import "std/timers" for Timers
+
+      class MinesWindow is Form {
+        _game as MinesGame
+        formLoad(e as Any) {
+          _game = MinesGame.new(false)
+          Timers.every(1000) {
+            _game.tick()
+            sync_()
+          }
+          sync_()
+        }
+        sync_() {
+          counter.text = "Mines %(_game.remaining) · Time %(_game.seconds)  %(_game.phase)"
+          board.refresh()
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "r" || e.key == "R") {
+            _game.reset()
+            sync_()
+          }
+        }
+        boardMouseDown(e as Any) {
+          _game.press(e.x, e.y, e.button)
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_mines
+    name: MinesGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "system/screen" for Screen
+      import "random" for Random
+
+      // Shared field for the desktop and window. Cell state is 0 closed,
+      // 1 open, 2 flagged. Windows and desktop chrome exclude whole cells.
+      class MinesGame {
+        _desktop as Bool
+        _cell as Num
+        _cols as Num
+        _rows as Num
+        _wall as List(of Bool)
+        _mine as List(of Bool)
+        _state as List(of Num)
+        _near as List(of Num)
+        _random as Random
+        _total as Num
+        _openCount as Num
+        _mines as Num
+        _flags as Num
+        _seconds as Num
+        _phase as String
+        _hit as Num
+
+        construct new(desktop as Bool) {
+          _desktop = desktop
+          _cell = Screen.cell() * 4
+          _cols = 0
+          _rows = 0
+          _random = Random.new()
+          _wall = []
+          _mine = []
+          _state = []
+          _near = []
+          _phase = "fresh"
+          _seconds = 0
+          _mines = 0
+          _flags = 0
+          _hit = -1
+        }
+        remaining { _mines - _flags }
+        seconds { _seconds }
+        phase { _phase }
+        tick() {
+          if (_phase == "playing") _seconds = (_seconds + 1).min(999)
+        }
+        resize(width as Num, height as Num) {
+          var cols = (width / _cell).floor
+          var rows = (height / _cell).floor
+          if (cols == _cols && rows == _rows) return
+          _cols = cols
+          _rows = rows
+          reset()
+        }
+        reset() {
+          var count = _cols * _rows
+          _wall = List.filled(count, false)
+          if (_desktop) {
+            for (rect in Screen.obstacles()) {
+              var x0 = (rect.left / _cell).floor.max(0).min(_cols)
+              var x1 = ((rect.left + rect.width) / _cell).ceil.max(0).min(_cols)
+              var y0 = (rect.top / _cell).floor.max(0).min(_rows)
+              var y1 = ((rect.top + rect.height) / _cell).ceil.max(0).min(_rows)
+              for (y in y0...y1) {
+                for (x in x0...x1) _wall[y * _cols + x] = true
+              }
+            }
+          }
+          _total = _wall.where {|wall as Bool| !wall }.count
+          _mines = (_total * 0.12).floor.max(1)
+          _mine = List.filled(count, false)
+          _state = List.filled(count, 0)
+          _near = List.filled(count, 0)
+          _openCount = 0
+          _flags = 0
+          _seconds = 0
+          _phase = "fresh"
+          _hit = -1
+        }
+        adjacent_(index as Num) {
+          var result = []
+          var row = (index / _cols).floor
+          var col = index % _cols
+          for (dy in -1..1) {
+            for (dx in -1..1) {
+              var y = row + dy
+              var x = col + dx
+              if ((dx != 0 || dy != 0) && x >= 0 && y >= 0 && x < _cols && y < _rows) {
+                result.add(y * _cols + x)
+              }
+            }
+          }
+          return result
+        }
+        place_(safe as Num) {
+          var forbidden = adjacent_(safe)
+          forbidden.add(safe)
+          var candidates = []
+          for (i in 0..._mine.count) {
+            if (!_wall[i] && !forbidden.contains(i)) candidates.add(i)
+          }
+          _mines = _mines.min(candidates.count)
+          for (i in 0..._mines) {
+            var j = i + _random.int(candidates.count - i)
+            var swap = candidates[i]
+            candidates[i] = candidates[j]
+            candidates[j] = swap
+            _mine[candidates[i]] = true
+          }
+          for (i in 0..._mine.count) {
+            if (_wall[i] || _mine[i]) continue
+            var n = 0
+            for (j in adjacent_(i)) {
+              if (_mine[j]) n = n + 1
+            }
+            _near[i] = n
+          }
+        }
+        reveal_(start as Num) {
+          var queue = [start]
+          while (!queue.isEmpty) {
+            var i = queue.removeAt(-1)
+            if (_wall[i] || _state[i] != 0) continue
+            _state[i] = 1
+            if (_mine[i]) {
+              _hit = i
+              _phase = "lost"
+              for (j in 0..._mine.count) {
+                if (_mine[j]) _state[j] = 1
+              }
+              return
+            }
+            _openCount = _openCount + 1
+            if (_near[i] == 0) {
+              for (j in adjacent_(i)) {
+                if (_state[j] == 0) queue.add(j)
+              }
+            }
+          }
+        }
+        press(x as Num, y as Num, button as String) {
+          if (_phase == "won" || _phase == "lost") {
+            reset()
+            return
+          }
+          if (_cols == 0 || _rows == 0) return
+          var col = (x / _cell).floor
+          var row = (y / _cell).floor
+          if (col < 0 || row < 0 || col >= _cols || row >= _rows) return
+          var i = row * _cols + col
+          if (_wall[i]) return
+          if (button == "right") {
+            if (_state[i] == 1) return
+            _state[i] = _state[i] == 2 ? 0 : 2
+            _flags = _flags + (_state[i] == 2 ? 1 : -1)
+            return
+          }
+          if (button != "left" || _state[i] != 0) return
+          if (_phase == "fresh") {
+            place_(i)
+            _phase = "playing"
+          }
+          reveal_(i)
+          if (_phase == "playing" && _openCount == _total - _mines) {
+            _phase = "won"
+            for (j in 0..._mine.count) {
+              if (_mine[j] && _state[j] != 2) {
+                _state[j] = 2
+                _flags = _flags + 1
+              }
+            }
+          }
+        }
+        paint(p as Painter) {
+          if (_desktop) { p.clear() } else { p.clear(Color.window) }
+          var hidden = Paint.new().color(Color.adaptive("#bdd5e7", "#344d70"))
+          var opened = Paint.new().color(Color.adaptive("#edf5f9", "#1a2c46"))
+          var border = Paint.new().stroke(1).color(Color.adaptive("#7893af", "#6584a8"))
+          var ink = Paint.new().color(Color.adaptive("#1b376d", "#c4ddff"))
+          var danger = Paint.new().color(Color.hex("#fa5555"))
+          var font = Font.new("", (_cell * 0.45).floor)
+          for (i in 0..._state.count) {
+            if (_wall[i]) continue
+            var x = i % _cols * _cell
+            var y = (i / _cols).floor * _cell
+            p.drawRect(x, y, _cell, _cell, _state[i] == 1 ? opened : hidden)
+            p.drawRect(x, y, _cell, _cell, border)
+            var label = ""
+            if (_state[i] == 2) label = "F"
+            if (_state[i] == 1 && _mine[i]) label = "*"
+            if (_state[i] == 1 && !_mine[i] && _near[i] > 0) label = _near[i].toString
+            if (!label.isEmpty) {
+              p.drawText(label, x + _cell * 0.36, y + _cell * 0.7, i == _hit ? danger : ink, font)
+            }
+          }
+          if (_desktop) {
+            var caption = "MINES  %(remaining)    TIME  %(_seconds)"
+            p.drawRect(10, 10, 260, 34, Paint.new().color(Color.adaptive("#ffffff", "#142139")).alpha(0.88))
+            p.drawText(caption, 18, 34, ink, Font.new("", 18))
+          }
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Mines
+
+      A minesweeper puzzle: clear the grid without setting off a buried mine.
+
+      ## How to play
+
+      Reveal cells to uncover the board. A revealed cell shows how many mines touch
+      it; an empty cell with no neighboring mines clears the surrounding area
+      automatically. Use those numbers to deduce where the mines are, and flag them
+      to keep track. You win when every safe cell is revealed; you lose if you
+      reveal a mine.
+
+      ## Controls
+
+      | Action      | Effect                              |
+      | ----------- | ----------------------------------- |
+      | Left click  | Reveal a cell                       |
+      | Right click | Toggle a flag on an unrevealed cell |
+      | `R`         | New game                            |
+      | `Esc`       | Quit                                |
+
+      ## Tips
+
+      - The mine counter shows mines remaining minus the flags you've placed.
+      - The timer starts on your first reveal.
+      - Flag cells you're sure about so you don't click them by accident.

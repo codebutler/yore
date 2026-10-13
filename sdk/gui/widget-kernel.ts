@@ -3,6 +3,7 @@ import { RichEditingController } from "./internal/rich-text/controller.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
+  RichEditingTrace,
 } from "../platform/renderer/rich-editing-host.ts";
 import {
   TextEditingSession,
@@ -189,7 +190,6 @@ const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "wasm4-console",
   "web-view",
   "media-player",
-  "sheet",
 ]);
 
 /** Keys that neither arm nor disarm the Escape-then-Tab traversal window.
@@ -464,13 +464,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
-  if (type === "sheet-selection-change") return "sheetSelectionChange";
-  if (type === "sheet-cell-commit") return "sheetCellCommit";
-  if (type === "sheet-resize") return "sheetResize";
-  if (type === "sheet-image-action") return "sheetImageAction";
-  if (type === "sheet-clear") return "sheetClear";
-  if (type === "sheet-fill") return "sheetFill";
-  if (type === "sheet-history") return "sheetHistory";
   if (type === "slide-text-edit") return "slideTextEdit";
   if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-play-link") return "slidePlayLink";
@@ -483,8 +476,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
   if (type === "camera-start-result") return "cameraStartResult";
-  if (type === "wasm4-open-file") return "wasm4OpenFile";
-  if (type === "flash-open-file") return "flashOpenFile";
+  if (type === "wasm4-state") return "wasm4State";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
   if (type === "pdf-page-highlight") return "pdfPageHighlight";
@@ -761,13 +753,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
-  }
-
-  protected onSubmitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("submit", handler, phase);
   }
 
   protected onKeyEvent(
@@ -1181,18 +1166,11 @@ export class WidgetNode {
     return this.#on("camera-start-result", handler, phase);
   }
 
-  protected onWasm4OpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
+  protected onWasm4StateEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-state" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("wasm4-open-file", handler, phase);
-  }
-
-  protected onFlashOpenFileEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("flash-open-file", handler, phase);
+    return this.#on("wasm4-state", handler, phase);
   }
 
   protected onFlashStatusEvent(
@@ -1277,55 +1255,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
-  }
-
-  protected onSheetSelectionChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-selection-change", handler, phase);
-  }
-
-  protected onSheetCellCommitEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-cell-commit", handler, phase);
-  }
-
-  protected onSheetResizeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-resize", handler, phase);
-  }
-
-  protected onSheetImageActionEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-image-action", handler, phase);
-  }
-
-  protected onSheetClearEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-clear", handler, phase);
-  }
-
-  protected onSheetFillEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-fill", handler, phase);
-  }
-
-  protected onSheetHistoryEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("sheet-history", handler, phase);
   }
 
   protected onSlideTextEditEvent(
@@ -2220,6 +2149,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   >();
   #tree!: TTree;
   #started = false;
+  #starting = false;
   #stopped = false;
   #retirementPrepared = false;
   #preparingRetirement = false;
@@ -2372,7 +2302,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         );
       },
       event: eventSink,
-      attachRichEditing: (id, prepare) => this.#attachRichEditing(id, prepare),
+      attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
       editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
         this.editing(id, { session, input: { type: "read" } });
@@ -2463,7 +2393,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       beginSliderOperation: () => this.#sliderInput.begin(),
       slider: (input) => this.#receiveSlider(input),
     };
-    this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    // Renderers attach their rich-editing hosts while building the initial
+    // tree, before WidgetNode.mount publishes this root on its nodes.
+    this.#starting = true;
+    try {
+      this.#tree = this.renderer.mount(snapshot, this.target, eventSink, inputs);
+    } catch (error) {
+      for (const id of this.#richEditors.keys()) this.#retireRichEditor(id);
+      throw error;
+    } finally {
+      this.#starting = false;
+    }
     this.#started = true;
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -4161,7 +4101,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (response.type === "consume" || response.type === "prevent-default")
       return this.#keyResult(true, "suppress", response);
-    // Link activation and single-line submission are toolkit defaults. Run
+    // Link activation is a toolkit default. Run
     // after public handlers and shortcuts, before a renderer's editing default.
     if (
       target &&
@@ -4182,13 +4122,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         const href = widgetKernel(target).state.content.linkHref;
         if (href) {
           this.#dispatch({ type: "link", id, href });
-          return this.#keyResult(true, "suppress", response);
-        }
-      }
-      if (target.kind === "text-field") {
-        for (let group = target.parent; group; group = group.parent) {
-          if (group.kind !== "form") continue;
-          this.#dispatch({ type: "submit", id: group.id });
           return this.#keyResult(true, "suppress", response);
         }
       }
@@ -4654,7 +4587,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               button: 0,
               clientX: input.type === "button-pointer" ? input.sample.clientX : 0,
               clientY: input.type === "button-pointer" ? input.sample.clientY : 0,
-              clickCount: 1,
+              // A pointer's click count (a double-click is the second).
+              clickCount:
+                input.type === "button-pointer" ? Math.max(1, input.sample.detail ?? 1) : 1,
               bounds:
                 input.type === "button-pointer"
                   ? input.sample.bounds
@@ -4700,12 +4635,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.environment!.retirement.own(owner.controller.dispose());
   }
 
-  #attachRichEditing(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost {
+  #attachRichEditing(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost {
     const node = this.#find(id);
-    if (!node || this.#stopped || node._root !== this || node.kind !== "rich-text-editor")
+    const ownsNode = () => node && (node._root === this || (this.#starting && node._root === null));
+    if (!node || this.#stopped || !ownsNode() || node.kind !== "rich-text-editor")
       throw new Error("Rich editing requires an active rich-text widget");
     if (!this.environment) throw new Error("Rich editing requires an awaited UI environment");
     const generation = node._attachmentGeneration;
+    trace?.("host:attach", { id, generation });
     const existing = this.#richEditors.get(id);
     if (existing?.generation === generation)
       throw new Error("Rich editing host is already attached");
@@ -4714,7 +4655,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const assertActive = () => {
       if (
         this.#stopped ||
-        node._root !== this ||
+        !ownsNode() ||
         node._attachmentGeneration !== generation ||
         this.#retiringInput.has(id)
       )
@@ -4728,12 +4669,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       async (value, signal) => {
         assertActive();
+        trace?.("host:prepare", { id, generation, revision: value.revision });
         const commit = await prepare(value, signal);
         return () => {
           assertActive();
+          trace?.("host:commit", { id, generation, revision: value.revision });
           commit();
         };
       },
+      undefined,
+      trace,
     );
     const canEdit = () => {
       assertActive();
@@ -4756,7 +4701,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       },
       input: async (command) => {
         assertActive();
-        return controller.input(command, widgetKernel(node).state.control.readOnly ?? false);
+        const readOnly = widgetKernel(node).state.control.readOnly ?? false;
+        trace?.("host:input", { id, generation, command: command.type, readOnly });
+        return controller.input(command, readOnly);
       },
       apply: async (request) => {
         assertActive();

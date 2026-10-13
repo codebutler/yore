@@ -3,7 +3,8 @@
 // sizes, table of contents and text; this widget lays the pages out, works out
 // fits and the page in view, draws only the pages near the view, runs Find
 // over the page text and marks what it found. Each page is a PdfPageView, the
-// one renderer capability here: it rasterizes one page at a scale.
+// one renderer capability here: it rasterizes one page at a scale. Apps can
+// read page dimensions and request a preview without handling PDF internals.
 
 import { findMatches, snippet } from "../../../std/occurrences.ts";
 import { Color } from "../../../std/color.ts";
@@ -13,7 +14,6 @@ import {
   pdfEngine,
   type PdfDocument,
   type PdfOutlineEntry,
-  type PdfPageSize,
 } from "../../../platform/pdf.ts";
 import type { PdfTextRange } from "../../../platform/renderer/pdf-page-contract.ts";
 import {
@@ -35,6 +35,14 @@ import { PdfPageView } from "./pdf-page-view.ts";
 
 export type { PdfOutlineEntry } from "../../../platform/pdf.ts";
 export type { PdfFit } from "../pdf-layout.ts";
+
+/** A PDF page's dimensions at 100% zoom, in PDF points. */
+export interface PdfPageSize {
+  /** The page's width at 100% zoom, in PDF points. */
+  readonly width: number;
+  /** The page's height at 100% zoom, in PDF points. */
+  readonly height: number;
+}
 
 /** A document that opened. */
 export interface PdfDocumentInfo {
@@ -94,21 +102,6 @@ const NO_RANGES: readonly PdfTextRange[] = [];
 const PAPER = Color.hex("#ffffff");
 const PAPER_SHADOW = Color.hex("#000000").withOpacity(0.35);
 
-/** What a PdfThumbnails follows of its PdfPages. */
-export interface PdfPagesFeed {
-  /** The open document (null until it opens, and after it closes). */
-  readonly document: ReadSignal<PdfDocument | null>;
-  /** The page in view. */
-  readonly page: ReadSignal<number>;
-}
-
-let feedOf: (pages: PdfPages) => PdfPagesFeed;
-
-/** The document and page in view of a PdfPages (for PdfThumbnails). */
-export function pdfPagesFeed(pages: PdfPages): PdfPagesFeed {
-  return feedOf(pages);
-}
-
 interface Match {
   readonly page: number;
   readonly range: PdfTextRange;
@@ -120,7 +113,8 @@ interface Match {
  * it scrolls into view. Give it a file's bytes with `open`; it reports the
  * document (`onLoad`: its pages and table of contents), the page in view
  * (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds
- * (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+ * (`onFindResults`). `pageSizes` and `pagePreview` let an app build its own
+ * page navigation without access to the PDF engine's document handle.
  *
  * @example
  * ```wren
@@ -142,11 +136,7 @@ interface Match {
  * @wren-category Content
  */
 export class PdfPages extends Widget {
-  static {
-    feedOf = (pages) => ({ document: pages.#document, page: pages.#page });
-  }
-
-  /** The open document, once it has opened (PdfThumbnails follows it). */
+  /** The open document, once it has opened. */
   readonly #document = signal<PdfDocument | null>(null);
   /** The page in view. */
   readonly #page = signal(0);
@@ -227,7 +217,10 @@ export class PdfPages extends Widget {
       this.#loadSeq++;
       this.#searchSeq++;
       this.#abandonPassword();
-      this.#document.get()?.close();
+      const document = this.#document.get();
+      this.#document.set(null);
+      this.#open.set(false);
+      document?.close();
     });
   }
 
@@ -377,6 +370,37 @@ export class PdfPages extends Widget {
   /** How many pages the open document has (0 before it opens). */
   pageCount(): number {
     return this.#document.get()?.pageSizes.length ?? 0;
+  }
+
+  /** Page dimensions of the loaded document, or null while none is ready.
+   * A reactive caller follows document changes by reading this in an effect. */
+  pageSizes(): readonly PdfPageSize[] | null {
+    const document = this.#document.get();
+    return document?.pageSizes.map(({ width, height }) => ({ width, height })) ?? null;
+  }
+
+  /** A page picture at `width` pixels, without selectable text. It goes blank
+   * when this document closes. The caller owns the returned widget. */
+  pagePreview(page: number, width: number): Widget {
+    const document = this.#document.get();
+    const size = document?.pageSizes[page];
+    if (!document || !Number.isInteger(page) || !size || !Number.isFinite(width) || width <= 0)
+      throw new RangeError("PDF page preview needs a loaded page and positive width");
+    const preview = new PdfPageView()
+      .textLayer(false)
+      .width(width)
+      .height(Math.round(width * (size.height / size.width)));
+    const openedAt = this.#loadSeq;
+    preview.own(
+      effect(() =>
+        preview.show(
+          this.#document.get() === document && this.#loadSeq === openedAt ? document.id : null,
+          page,
+          width / size.width,
+        ),
+      ),
+    );
+    return preview;
   }
 
   /** Finds text in every page and marks it (case ignored; "" finds nothing).

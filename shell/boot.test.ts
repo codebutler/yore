@@ -20,9 +20,11 @@ module("sdk/system/windows/internal/index.ts", { init: install("windows") });
 module("shell/taskbar/index.ts", { createDesktopShell: () => ({
   dispose: () => { calls.push("taskbar"); throw new Error("taskbar cleanup failed"); },
   finishBootstrap: () => {},
+  quickLaunch: { ready: async () => { calls.push("pins-ready"); } },
 }) });
 module("shell/desktop/index.ts", { initDesktop: async () => {
   if (failDesktop) throw new Error("desktop startup failed");
+  calls.push("desktop-ready");
   return install("desktop")();
 } });
 module("shell/desktop/context-menu.ts", { initDesktopContextMenu: install("context") });
@@ -30,7 +32,11 @@ module("shell/window-shortcuts.ts", { initWindowShortcuts: install("shortcuts") 
 module("sdk/system/desktops.ts", { initVirtualDesktops: install("workspaces") });
 module("shell/run-dialog.ts", { initRunDialog: install("run") });
 module("sdk/system/dialog/internal/file-picker-browse.ts", { providePickerBrowseView: install("picker") });
-module("shell/startup.ts", { runStartupItems: async () => {} });
+module("shell/startup.ts", { runStartupItems: async () => {
+  assert.ok(calls.includes("desktop-ready"));
+  assert.ok(calls.includes("pins-ready"));
+  calls.push("startup");
+} });
 module("sdk/system/apps.ts", { startAppProviders: async () => {} });
 module("sdk/system/screensaver/internal/policy.ts", { initScreensaver: install("saver") });
 module("shell/screensaver-runner.ts", {
@@ -65,8 +71,6 @@ module("sdk/system/files/internal/host-mount.ts", {
     calls.push("remount-finished");
   },
 });
-module("shell/boot-session.ts", { reportBootPhase: () => {} });
-module("shell/cyber-fx/index.ts", { installCyberFx: () => () => {} });
 let finishRestore;
 let finishShutdown;
 let restore = new Promise(resolve => { finishRestore = resolve; });
@@ -119,6 +123,7 @@ const failure = await failedBoot;
 assert.equal(failure.errors[0].message, "desktop startup failed");
 assert.equal(failure.errors[1].errors[0].message, "taskbar cleanup failed");
 assert.ok(calls.includes("meta"));
+assert.ok(!calls.includes("startup"));
 console.log("shared boot disposal assertions passed");
 `,
     ],

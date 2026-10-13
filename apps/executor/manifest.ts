@@ -8,7 +8,7 @@ export const manifest = {
   label: "Executor",
   kind: "app",
   category: "legacy",
-  icon: "px-apple",
+  icon: "px-apple-finder",
   description:
     "Runs classic 68k Mac OS programs without a ROM — Executor 2000, the Wine of classic Mac OS, in WebAssembly.",
   keywords: [

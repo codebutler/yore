@@ -199,6 +199,7 @@ class Store(of T) {
     _error = Signal.new(null)
     _history = StoreHistory.new_(this)
     _tracked = []
+    _seed = []
     _applying = false
     _transaction = null
     _path = null
@@ -240,6 +241,16 @@ class Store(of T) {
   selection as Signal(of T or Null) { _selection }
   // The Store's undo history: each change is a step (undo, redo, timeline).
   history as StoreHistory { _history }
+
+  // Starting rows designed with the form. A persisted file, when present,
+  // takes precedence; a missing file starts from these rows.
+  seed(data as List) as Store(of T) {
+    _seed = data
+    var items = []
+    for (d in data) items.add(_type.from(d))
+    replaceAll_(items)
+    return this
+  }
 
   // Adds a record at the end, and returns it. One step, "Add".
   add(item as T) as T { insert(_items.value.count, item) }
@@ -422,15 +433,16 @@ class Store(of T) {
     var fiber = Fiber.new {
       var items = []
       var ids = []
+      var data = _seed
       if (Files.exists(path)) {
         var text = Files.readText(path)
         _lastWritten = text
-        var data = JSON.parse(text)
+        data = JSON.parse(text)
         if (!(data is List)) Fiber.abort("%(path) is not a list of records.")
-        for (d in data) {
-          items.add(_type.from(d))
-          ids.add(Store.idIn_(d))
-        }
+      }
+      for (d in data) {
+        items.add(_type.from(d))
+        ids.add(Store.idIn_(d))
       }
       replaceAll_(items, ids)
       // A host that loads after sharing: the session takes the file.

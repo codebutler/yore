@@ -59,9 +59,11 @@ export interface TerminalKeySample extends TerminalKey {
  * @wren-category Engines
  */
 export class TerminalSurface extends Widget {
+  readonly #options: TerminalSurfaceOptions;
   /** A terminal; an interactive one if no options are given. */
   constructor(options: TerminalSurfaceOptions = { mode: "interactive" }) {
     super("terminal-surface");
+    this.#options = options;
     this.content({ terminalSurface: options });
     this.grow().minW(0).minH(0).relative().clip();
     // Tab belongs to the guest shell (completion), not to focus traversal.
@@ -74,6 +76,16 @@ export class TerminalSurface extends Widget {
     // A Tab stop in its own right: its focusable input is private to the
     // renderer, which forwards traversal focus there.
     this.focusStop();
+  }
+
+  /** @wren-hidden The designer sets this before the surface mounts. */
+  override designMode(value: boolean): this {
+    super.designMode(value);
+    this.content({
+      terminalSurface: value ? { ...this.#options, cursorBlink: false } : this.#options,
+    });
+    this.inert(value);
+    return this;
   }
 
   #command(action: TerminalSurfaceAction): RenderResult | undefined {

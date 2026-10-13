@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import { quitApp } from "../../sdk/system/apps.ts";
+import { quitApp, toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";
 import * as net from "./net.ts";
@@ -120,7 +120,7 @@ export function create(context: AppFactoryContext) {
     (window) => buildWireView(window, { store }),
     {
       onShow() {
-        ensureTray(() => void app.show());
+        ensureTray(() => void toggleAppVisibility(APP_ID));
         if (!libraryReady) bootstrapLibrary();
         if (!netReady) void bootstrap();
       },

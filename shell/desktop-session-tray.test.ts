@@ -14,7 +14,7 @@ test("the actual Mail tray producer reaches the shared desktop and its real runt
     import { tmpdir } from "node:os";
     import { join } from "node:path";
     import { recordingEnvironment } from "./sdk/gui/test-environment.ts";
-    import { createNativeVfs } from "./sdk/system/files/internal/native-vfs.ts";
+    import { createNativeVfs } from "./sdk/system/apps/internal/native-app-vfs.ts";
     import { applicationVfs } from "./sdk/system/files/internal/vfs-instance.ts";
     import { DesktopWindowSystem } from "./sdk/system/windows/internal/desktop-window-system.ts";
     import { createDesktopAppRuntime } from "./sdk/system/apps/internal/desktop-runtime-composition.ts";

@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { FileTile } from "./FileTile.ts";
 import { IconGridOpenEvent } from "./IconGridOpenEvent.ts";
 import { IconGridPoint } from "./IconGridPoint.ts";
 import { IconGridSelectionChangeEvent } from "./IconGridSelectionChangeEvent.ts";
@@ -13,8 +14,8 @@ export const IconGrid = defineClass("IconGrid", {
   module: "gui/lists",
   wire: "gui/lists.IconGrid",
   description:
-    "A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.",
-  docs: 'File drag and drop and inline rename are the tile content\'s, not the\ngrid\'s.\n\n```wren\nimport "gui/lists" for IconGrid, FileTile\nvar grid = IconGrid.new()\ngrid.tile(FileTile.new("Notes.txt"), {"id": "notes"})\ngrid.onOpen {|id| System.print("open %(id)") }\n```',
+    "A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. A tile shows a file (`fileTile`), an icon over its name (`iconTile`), or any widget of the caller's (`tile`).",
+  docs: 'File drag and drop and inline rename are the tile content\'s, not the\ngrid\'s.\n\n```wren\nimport "gui/lists" for IconGrid\nvar grid = IconGrid.new()\ngrid.fileTile({"id": "notes", "title": "Notes.txt"})\ngrid.iconTile({"id": "blank", "icon": "file", "label": "Blank"})\ngrid.onOpen {|id| System.print("open %(id)") }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty grid.", { host: true }) },
   props: {
@@ -28,6 +29,12 @@ export const IconGrid = defineClass("IconGrid", {
       { px: t.num },
       t.void,
       "The width of every tile and of the grid's columns (80 by default).",
+      { fluent: true },
+    ),
+    group: method(
+      { label: t.string },
+      t.void,
+      "Starts a labelled group. Tiles added after this call belong to it.",
       { fluent: true },
     ),
     tile: method(
@@ -46,6 +53,59 @@ export const IconGrid = defineClass("IconGrid", {
       t.void,
       "Adds a tile showing `content`.",
       { fluent: true },
+    ),
+    iconTile: method(
+      {
+        opts: t.record(
+          {
+            icon: t.string,
+            label: t.string,
+            id: t.string,
+            selected: t.optional(t.bool),
+            selectable: t.optional(t.bool),
+            dimmed: t.optional(t.bool),
+          },
+          "IconGridIconTileOptions",
+        ),
+      },
+      t.void,
+      "Adds a tile of an icon over its name.",
+      { fluent: true },
+    ),
+    fileTile: method(
+      {
+        opts: t.record(
+          {
+            title: t.string,
+            id: t.string,
+            selected: t.optional(t.bool),
+            selectable: t.optional(t.bool),
+            dimmed: t.optional(t.bool),
+            isAlias: t.optional(t.bool),
+            isShared: t.optional(t.bool),
+            syncing: t.optional(t.enum(["up", "down"])),
+          },
+          "IconGridFileTileOptions",
+        ),
+        glyph: t.optional(
+          t.oneOf(
+            t.string,
+            t.record(
+              {
+                img: t.optional(t.string),
+                avatarImg: t.optional(t.string),
+                fileImg: t.optional(t.string),
+                base: t.optional(t.string),
+                inside: t.optional(t.string),
+                overlay: t.optional(t.string),
+              },
+              "GlyphComposite",
+            ),
+          ),
+        ),
+      },
+      t.handle(FileTile),
+      "Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).",
     ),
     tileWidget: method(
       { id: t.string },

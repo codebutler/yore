@@ -9,6 +9,10 @@ import * as D from "./index.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.YoreNet, {
+    getAutoConnect: (_a, _c) => M.getAutoConnect(),
+    setAutoConnect: (a, _c) => {
+      M.setAutoConnect(a.enabled);
+    },
     onNetworkStateChange: (a, c) => {
       let live = false;
       const off = M.networkState.on((next, prev) => {

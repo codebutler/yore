@@ -1,10 +1,11 @@
 # Native WebGL worker canvases
 
-Teapot runs on the native desktop with the same app code as in the browser.
+Teapot is a Wrench example using the public TypeScript `MeshView` control.
+The control uses the same renderer code on the native desktop and in the browser.
 Its render worker receives whatever surface the renderer gives it — an
 `OffscreenCanvas` in a browser, a native GPU surface descriptor on the native
 desktop — and binds WebGL to it through one shared module,
-[`sdk/lib/webgl.ts`](../sdk/lib/webgl.ts). The shaders,
+[`sdk/platform/webgl-worker.ts`](../sdk/platform/webgl-worker.ts). The shaders,
 tessellation, matrices, draw calls, motion policy, toolkit view and the
 display-paced commit/frame-callback protocol are shared; only the realization
 under the context differs.
@@ -23,9 +24,10 @@ bun scripts/native/build-angle-dependencies.mjs \
 
 # The normal launcher finds the verified default cache and compiles the
 # WebGL bridge into the native library.
-bun run native:desktop --app teapot
+bun run native:desktop --app wrench
 ```
 
+Choose **Examples → Teapot**, open it, and press **Start**.
 Drag the pot to orbit; resize the window. `--angle-cache <dir>` selects another
 verified cache (it must verify, or the launch stops); `--no-angle` launches
 without native WebGL. When the default cache is absent the desktop starts and
@@ -34,7 +36,7 @@ cannot give a worker a canvas surface"), it is never silently faked.
 
 ## How a frame gets to the screen
 
-1. **Transfer.** Teapot calls `transferCanvasToWorker` as it always did. The
+1. **Transfer.** `MeshView` calls `transferCanvasToWorker`. The
    Skia renderer's `transfer-to-worker` asks the host's `workerSurfaces`
    provider ([`worker-surfaces.ts`](../sdk/platform/native/webgl/worker-surfaces.ts))
    to open a surface in the native registry and returns a display-paced
@@ -68,7 +70,7 @@ cannot give a worker a canvas surface"), it is never silently faked.
 - The Metal texture and event stay alive until Skia releases the borrowed
   texture, which Ganesh does only after its GPU work using it completes.
 - A context lives on the worker thread that made it. A worker that exits
-  without disposing (Teapot's quit `terminate()`s it) destroys its contexts on
+  without disposing (disposing `MeshView` terminates it) destroys its contexts on
   its own thread from a thread-exit destructor. Unmounting the canvas closes the
   surface; a context still bound to it fails its next commit.
 - ANGLE stays loaded for the life of the process (`RTLD_NODELETE`, one display

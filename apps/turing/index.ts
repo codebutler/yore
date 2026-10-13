@@ -12,7 +12,7 @@ export function create() {
   function start() {
     if (game) return;
     // A wallpaper: behind the windows, which its patterns grow around.
-    host = makeWallpaperHost({ id: "turing", kind: "wallpaper" });
+    host = makeWallpaperHost({ id: "turing" });
     host.requestQuit = stop;
     game = createGame(host);
   }

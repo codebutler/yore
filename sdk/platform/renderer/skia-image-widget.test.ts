@@ -1,8 +1,9 @@
 import { Color } from "../../std/color.ts";
 import { ManualUiScheduler } from "../ui-scheduler.ts";
-import { Glyph } from "../../gui/internal/widgets/glyph.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
@@ -27,7 +28,7 @@ paint.delete();
 source.dispose();
 
 function fixture(
-  image: Image | Glyph,
+  image: Image | Icon,
   colorScheme: "light" | "dark" = "light",
   size = 8,
   clock?: { now(): number },
@@ -43,6 +44,7 @@ function fixture(
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
+  const iconReads: Promise<Uint8Array>[] = [];
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -52,9 +54,19 @@ function fixture(
     clock,
     scale: 1,
     assets: {
-      read: async (path) => {
-        if (path === "bad") throw new Error("missing");
-        return bytes;
+      read: (path) => {
+        if (path === "bad") return Promise.reject(new Error("missing"));
+        if (path.startsWith("img/icons/")) {
+          const pending = readFile(fileURLToPath(new URL(`../../../${path}`, import.meta.url)));
+          iconReads.push(pending);
+          return pending;
+        }
+        return Promise.resolve(bytes);
+      },
+      rasterizeSvg: async () => {
+        const data = new Uint8ClampedArray(32 * 32 * 4);
+        for (let y = 2; y < 8; y++) for (let x = 3; x < 13; x++) data[(y * 32 + x) * 4 + 3] = 255;
+        return { width: 32, height: 32, data };
       },
     },
     invalidate: () => {
@@ -80,6 +92,7 @@ function fixture(
     renderer,
     mounted,
     invalidations: () => invalidations,
+    iconsReady: () => Promise.all(iconReads),
     frame() {
       renderer.draw(tree);
       const shot = surface.makeImageSnapshot();
@@ -262,7 +275,7 @@ test("rounded overflow clips image corners and rejects input outside the curve",
 });
 
 test("raster Glyph uses the full slot with contain sizing and releases replaced assets", async () => {
-  const glyph = new Glyph({ avatarImg: "stripes" }, { box: 8, icon: 2 });
+  const glyph = new Icon({ avatarImg: "stripes" }, { box: 8, icon: 2 });
   const host = fixture(glyph);
   try {
     await host.tree.imageJobs.get(glyph.id);
@@ -292,7 +305,7 @@ test("blueprint glyph filters preserve the browser's light and dark matrices", a
     ["light", [103, 117, 159, 255]],
     ["dark", [208, 230, 255, 255]],
   ] as const) {
-    const glyph = new Glyph({ img: "stripes" }, { box: 8, icon: 2 });
+    const glyph = new Icon({ img: "stripes" }, { box: 8, icon: 2 });
     const host = fixture(glyph, scheme);
     try {
       await host.tree.imageJobs.get(glyph.id);
@@ -307,7 +320,7 @@ test("blueprint glyph filters preserve the browser's light and dark matrices", a
 
 test("shared badge chrome covers raster content in both themes", async () => {
   for (const scheme of ["light", "dark"] as const) {
-    const glyph = new Glyph({ fileImg: "stripes" }, { box: 28, icon: 24, isShared: true });
+    const glyph = new Icon({ fileImg: "stripes" }, { box: 28, icon: 24, isShared: true });
     const host = fixture(glyph, scheme, 28);
     try {
       await host.tree.imageJobs.get(glyph.id);
@@ -319,11 +332,13 @@ test("shared badge chrome covers raster content in both themes", async () => {
   }
 });
 
-test("syncing glyph follows the host clock and releases animation state", () => {
+test("syncing glyph follows the host clock and releases animation state", async () => {
   const clock = new ManualUiScheduler();
-  const glyph = new Glyph(null, { box: 28, icon: 24, isSyncing: true });
+  const glyph = new Icon(null, { box: 28, icon: 24, isSyncing: true });
   const host = fixture(glyph, "light", 32, clock);
   try {
+    host.frame();
+    await host.iconsReady();
     const initial = host.frame();
     expect(host.tree.painter.animating).toBe(true);
     clock.advance(300);
@@ -354,7 +369,7 @@ test("syncing glyph follows the host clock and releases animation state", () => 
 });
 
 test("syncing glyph requires an explicit host clock", () => {
-  const host = fixture(new Glyph(null, { box: 28, icon: 24, isSyncing: true }), "light", 32);
+  const host = fixture(new Icon(null, { box: 28, icon: 24, isSyncing: true }), "light", 32);
   try {
     expect(() => host.frame()).toThrow("requires a host clock");
   } finally {

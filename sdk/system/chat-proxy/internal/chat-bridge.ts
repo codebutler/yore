@@ -34,6 +34,8 @@ import type { PeerTarget } from "../../../net/chat/lobby.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../../../net/chat/internal/debug.ts";
+import { verifyImProof, verifyRoomProof } from "../../chat-proof.ts";
+import type { SignedProof } from "../../proof.ts";
 
 /** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
@@ -139,12 +141,14 @@ async function wireLobbyOnce(): Promise<void> {
 
   actions.recvIm(async (payload, peerId) => {
     if (!payload || typeof payload !== "object") return;
-    const { sig, ...rest } = payload as {
+    const { sig, proof, ...rest } = payload as {
       sig?: string;
+      proof?: SignedProof;
       msgId?: string;
       body?: { text?: string; action?: boolean };
       ts?: number;
       toPubkey?: string;
+      proofVersion?: number;
     };
     if (!sig || !rest.body) return;
     const roster = getRoster();
@@ -162,6 +166,25 @@ async function wireLobbyOnce(): Promise<void> {
       warn("bridge: im sig failed");
       return;
     }
+    if ((rest.proofVersion === 1) !== !!proof) return;
+    if (
+      proof &&
+      (!rest.toPubkey ||
+        !rest.msgId ||
+        typeof rest.ts !== "number" ||
+        !(await verifyImProof(
+          proof,
+          {
+            msgId: rest.msgId,
+            body: rest.body,
+            ts: rest.ts,
+            toPubkey: rest.toPubkey,
+            proofVersion: rest.proofVersion,
+          },
+          pubkey,
+        )))
+    )
+      return;
     const text = rest.body.text || "";
     const action = !!rest.body.action;
     const to = rest.toPubkey;
@@ -347,6 +370,8 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
           screenName?: string;
           body?: { text?: string; action?: boolean };
           ciphertext?: string;
+          proof?: SignedProof;
+          proofVersion?: number;
         };
         // Skip password-room envelopes for the proxy MVP.
         if (p.ciphertext && !p.fromPubkey) return;
@@ -359,6 +384,7 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
               fromPubkey: p.fromPubkey,
               screenName: p.screenName,
               body: p.body,
+              proofVersion: p.proofVersion,
             } as object,
             p.sig,
             p.fromPubkey,
@@ -366,6 +392,22 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
         ) {
           return;
         }
+        if ((p.proofVersion === 1) !== !!p.proof) return;
+        if (
+          p.proof &&
+          (!p.msgId ||
+            !p.screenName ||
+            typeof (p as { ts?: number }).ts !== "number" ||
+            !(await verifyRoomProof(p.proof, s, {
+              msgId: p.msgId,
+              fromPubkey: p.fromPubkey,
+              screenName: p.screenName,
+              body: p.body,
+              ts: (p as { ts: number }).ts,
+              proofVersion: p.proofVersion,
+            })))
+        )
+          return;
         const text = p.body.text || "";
         const action = !!p.body.action;
         for (const h of roomHandlers.get(s) || []) {

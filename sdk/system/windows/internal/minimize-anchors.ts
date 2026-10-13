@@ -1,6 +1,6 @@
 // Where a window minimizes to. The taskbar publishes each task button as its
 // window's anchor; the tray publishes each icon under its tray id, and a
-// window mounted with a `trayId` (a tray-resident app such as Egg) falls
+// window mounted with a `trayId` (a tray-resident app) falls
 // back to that icon. Window actions measure the anchor and hand the
 // renderer a rectangle, so no renderer looks a shell control up by an id
 // string and every renderer animates to the same place.

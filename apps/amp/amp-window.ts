@@ -101,12 +101,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(host: Box): void {
+    // Bitcount's colored glyphs ignore foreground; the technical face follows the accent.
     host
-      .displayFont()
+      .technicalFont()
       .size(16)
       .lineHeight(1.1)
       .align("left")
-      .foreground(fg(0.9))
+      .foreground(accent(0.9))
       .nowrap()
       .wFull()
       .clip();
@@ -121,7 +122,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // keyframe animation restarts from the top on every track change — the
     // pre-port clearChildren()+fresh-span behavior.
     nowPlayingText?.dispose();
-    const span = new Text(text).style("inline").inlineBlock();
+    const span = new Text(text).style("inline").inlineBlock().foreground(accent(0.9));
     host.replaceChildren([span]);
     nowPlayingText = span;
     const measure = (): void => {

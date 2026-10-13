@@ -89,26 +89,20 @@ test("the typed recipes paint their looks on Skia", () => {
     expect(near(frame.pixel(60, 60), palette.input.rgb)).toBe(true);
     // Taskbar Start: its own wash.
     expect(near(frame.pixel(143, 13), palette.start.rgb)).toBe(true);
-    // The LCD's glow lights the screen green.
-    const [r, g, b] = frame.pixel(378, 100);
-    expect(g > r && g > b).toBe(true);
-    // A card back's hatch alternates two accent strengths.
-    const back = [frame.pixel(105, 200), frame.pixel(108, 200), frame.pixel(111, 200)];
-    expect(new Set(back.map((value) => value.join())).size).toBeGreaterThan(1);
-    // The felt is tinted, unlike the window around it.
-    expect(near(frame.pixel(15, 275), palette.window.rgb, 0)).toBe(false);
+    // The text area and listbox are framed fields too.
+    expect(near(frame.pixel(200, 70), palette.input.rgb)).toBe(true);
+    expect(near(frame.pixel(100, 95), palette.window.rgb)).toBe(true);
   } finally {
     frame.dispose();
   }
 });
 
-test("adaptive recipe colours follow dark mode", () => {
+test("the Start wash follows dark mode", () => {
   const light = render("light"),
     dark = render("dark");
   try {
-    // The LCD glow is a light/dark pair.
-    const glow = { x: 378, y: 100 };
-    expect(light.pixel(glow.x, glow.y).join()).not.toBe(dark.pixel(glow.x, glow.y).join());
+    expect(near(light.pixel(143, 13), themePalette("light").start.rgb)).toBe(true);
+    expect(near(dark.pixel(143, 13), themePalette("dark").start.rgb)).toBe(true);
   } finally {
     light.dispose();
     dark.dispose();

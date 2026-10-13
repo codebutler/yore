@@ -42,6 +42,7 @@ const PUBLIC_WREN = new Set(
     "runtime/menu-model",
     "runtime/print-model",
     "runtime/print-view",
+    "runtime/terminal-io",
     "runtime/object-model",
     "runtime/prelude",
     "runtime/layout",
@@ -58,6 +59,7 @@ const PUBLIC_WREN = new Set(
     "runtime/repeater-model",
     "runtime/controls/types",
     "runtime/controls/appearance",
+    "runtime/control-preview",
   ].map((m) => `sdk/wren/${m}.ts`),
 );
 const isPublicWren = (to) => PUBLIC_WREN.has(to) || to.startsWith("sdk/wren/language/");

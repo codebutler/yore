@@ -836,7 +836,6 @@
         "sdk/gui/internal/widgets/history-panel.test.ts",
         "sdk/gui/internal/widgets/history-panel.ts",
         "sdk/gui/internal/widgets/key-stroke.test.ts",
-        "sdk/gui/internal/widgets/lcd-device.ts",
         "sdk/gui/internal/widgets/property-grid.ts",
         "sdk/gui/internal/widgets/segmented.ts",
         "sdk/gui/internal/widgets/tool-button.ts",
@@ -1271,7 +1270,6 @@
         "sdk/gui/internal/widgets/key-stroke.test.ts",
         "sdk/gui/internal/widgets/label.ts",
         "sdk/gui/internal/widgets/labeled-tool-button.ts",
-        "sdk/gui/internal/widgets/lcd-device.test.ts",
         "sdk/gui/internal/widgets/legend.ts",
         "sdk/gui/internal/widgets/link.ts",
         "sdk/gui/internal/widgets/list-detail.test.ts",
@@ -1428,7 +1426,6 @@
       },
       "literalConsumers": [
         "apps/amp/amp-window.ts",
-        "apps/flick/view.ts",
         "sdk/gui/seek-bar.test.ts"
       ]
     },

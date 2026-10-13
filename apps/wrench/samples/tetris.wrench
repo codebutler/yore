@@ -1,0 +1,607 @@
+version: 11
+project:
+  name: Tetris
+  description: Seven-bag falling blocks with hold, ghost, next preview and classic line scoring.
+  defaultTarget: tetris
+  icon: blocks
+  app:
+    entries:
+      - id: tetris
+        label: Tetris
+        kind: app
+        category: game
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Tetris
+      width: 420
+      height: 560
+      resizable: false
+      maximizable: false
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        x: 0
+        y: 0
+        width: 420
+        height: 34
+        tabIndex: 0
+        props: {}
+      - id: c_new
+        type: Button
+        name: newButton
+        width: 30
+        height: 26
+        tabIndex: 1
+        parent: c_toolbar
+        handlers:
+          Click: newButtonClick
+        props:
+          text: ""
+          iconName: reload
+          look: tool
+          tooltip: New Game (R)
+      - id: c_pause
+        type: Button
+        name: pauseButton
+        width: 30
+        height: 26
+        tabIndex: 2
+        parent: c_toolbar
+        handlers:
+          Click: pauseButtonClick
+        props:
+          text: ""
+          iconName: pause
+          look: tool
+          tooltip: Pause (P)
+      - id: c_music
+        type: Button
+        name: musicButton
+        width: 30
+        height: 26
+        tabIndex: 3
+        parent: c_toolbar
+        handlers:
+          Click: musicButtonClick
+        props:
+          text: ""
+          iconName: music
+          look: tool
+          tooltip: Music (M)
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 260
+        height: 500
+        tabIndex: 4
+        handlers:
+          Paint: boardPaint
+        props: {}
+      - id: c_nextframe
+        type: Frame
+        name: nextFrame
+        x: 270
+        y: 34
+        width: 140
+        height: 98
+        tabIndex: 5
+        props:
+          title: NEXT
+      - id: c_nextcanvas
+        type: Canvas
+        name: nextCanvas
+        x: 8
+        y: 24
+        width: 124
+        height: 66
+        tabIndex: 6
+        parent: c_nextframe
+        handlers:
+          Paint: nextPaint
+        props: {}
+      - id: c_holdframe
+        type: Frame
+        name: holdFrame
+        x: 270
+        y: 140
+        width: 140
+        height: 98
+        tabIndex: 7
+        props:
+          title: HOLD
+      - id: c_holdcanvas
+        type: Canvas
+        name: holdCanvas
+        x: 8
+        y: 24
+        width: 124
+        height: 66
+        tabIndex: 8
+        parent: c_holdframe
+        handlers:
+          Paint: holdPaint
+        props: {}
+      - id: c_statusbar
+        type: StatusBar
+        name: statusBar
+        x: 0
+        y: 534
+        width: 420
+        height: 26
+        tabIndex: 9
+        props: {}
+      - id: c_score
+        type: Text
+        name: scoreText
+        width: 130
+        height: 20
+        tabIndex: 10
+        parent: c_statusbar
+        props:
+          text: SCORE 0
+          verticalAlignment: middle
+      - id: c_lines
+        type: Text
+        name: linesText
+        width: 120
+        height: 20
+        tabIndex: 11
+        parent: c_statusbar
+        props:
+          text: LINES 0
+          verticalAlignment: middle
+      - id: c_level
+        type: Text
+        name: levelText
+        width: 120
+        height: 20
+        tabIndex: 12
+        parent: c_statusbar
+        props:
+          text: LEVEL 1
+          verticalAlignment: middle
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
+      import "gui/toolkit" for KeySample, PressSample, Button
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "std/timers" for Timers
+      import "random" for Random
+      import "system/audio" for Audio, Synth
+      import "system/program" for Program
+
+      // The board stores 0 for empty, or one of the seven piece numbers.
+      // Coordinates inside a piece are encoded as y * 4 + x.
+      class Tetris is Form {
+        _well as List(of Num)
+        _shapes as List(of List(of Num))
+        _colors as List(of Color)
+        _bag as List(of Num)
+        _queue as List(of Num)
+        _random as Random
+        _piece as Num
+        _rotation as Num
+        _x as Num
+        _y as Num
+        _hold as Num
+        _holdLocked as Bool
+        _score as Num
+        _lines as Num
+        _level as Num
+        _phase as String
+        _fall as Num
+        _lock as Num
+        _resets as Num
+        _cell as Num
+        _left as Num
+        _top as Num
+        _synth as Synth or Null
+        _music as Bool
+        _musicPaused as Bool
+
+        formLoad(e as FormLoadEvent) {
+          _shapes = [
+            [4, 5, 6, 7],       // I
+            [1, 2, 5, 6],       // O
+            [1, 4, 5, 6],       // T
+            [1, 2, 4, 5],       // S
+            [0, 1, 5, 6],       // Z
+            [0, 4, 5, 6],       // J
+            [2, 4, 5, 6]        // L
+          ]
+          _colors = [
+            Color.hex("#22d3ee"), Color.hex("#fde047"), Color.hex("#c084fc"),
+            Color.hex("#4ade80"), Color.hex("#f87171"), Color.hex("#60a5fa"),
+            Color.hex("#fb923c")
+          ]
+          _random = Random.new()
+          _cell = 20
+          _left = 0
+          _top = 0
+          _synth = null
+          _music = false
+          _musicPaused = false
+          reset_()
+          Timers.every(50) { tick_() }
+        }
+
+        newButtonClick(e as PressSample(of Button)) { reset_() }
+        pauseButtonClick(e as PressSample(of Button)) { togglePause_() }
+        musicButtonClick(e as PressSample(of Button)) { toggleMusic_() }
+
+        syncHud_() {
+          scoreText.text = "SCORE %(_score)"
+          linesText.text = "LINES %(_lines)"
+          levelText.text = "LEVEL %(_level)"
+          pauseButton.iconName = _phase == "paused" || _phase == "gameover" ? "play" : "pause"
+          pauseButton.tooltip = _phase == "gameover" ? "New Game (P)" : (_phase == "paused" ? "Resume (P)" : "Pause (P)")
+          musicButton.tooltip = _music ? "Music on (M)" : "Music off (M)"
+        }
+
+        togglePause_() {
+          if (_phase == "gameover") {
+            reset_()
+          } else if (_phase == "play") {
+            _phase = "paused"
+            if (_music) {
+              _synth.pauseSong()
+              _musicPaused = true
+            }
+          } else {
+            _phase = "play"
+            resumeMusic_()
+          }
+          syncHud_()
+          board.refresh()
+        }
+
+        formUnload(e as FormUnloadEvent) {
+          if (_synth != null) _synth.close()
+        }
+
+        toggleMusic_() {
+          if (_music) {
+            _synth.stopSong()
+            _music = false
+            _musicPaused = false
+          } else {
+            _music = true
+            if (_phase == "play") resumeMusic_()
+          }
+          syncHud_()
+          board.refresh()
+        }
+
+        resumeMusic_() {
+          if (!_music) return
+          if (_musicPaused) {
+            _synth.resumeSong()
+          } else {
+            if (_synth == null) _synth = Audio.synth()
+            _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
+          }
+          _musicPaused = false
+        }
+
+        reset_() {
+          var wasPaused = _phase == "paused"
+          _well = List.filled(200, 0)
+          _bag = []
+          _queue = []
+          _hold = 0
+          _holdLocked = false
+          _score = 0
+          _lines = 0
+          _level = 1
+          _phase = "play"
+          if (wasPaused) resumeMusic_()
+          next_()
+          syncHud_()
+          board.refresh()
+          nextCanvas.refresh()
+          holdCanvas.refresh()
+        }
+
+        fillQueue_() {
+          while (_queue.count < 5) {
+            if (_bag.isEmpty) {
+              _bag = [1, 2, 3, 4, 5, 6, 7]
+              // Fisher-Yates gives each group of seven exactly one of each.
+              for (i in 1..6) {
+                var j = _random.int(i + 1)
+                var swap = _bag[i]
+                _bag[i] = _bag[j]
+                _bag[j] = swap
+              }
+            }
+            _queue.add(_bag.removeAt(-1))
+          }
+        }
+
+        next_() {
+          fillQueue_()
+          spawn_(_queue.removeAt(0))
+          nextCanvas.refresh()
+          holdCanvas.refresh()
+        }
+
+        spawn_(id as Num) {
+          _piece = id
+          _rotation = 0
+          _x = id == 2 ? 4 : 3
+          _y = -1
+          _fall = 0
+          _lock = 0
+          _resets = 0
+          _holdLocked = false
+          if (collides_(id, 0, _x, _y)) _phase = "gameover"
+        }
+
+        // Rotate I in a 4x4 box, the other non-square pieces in a 3x3 box.
+        cells_(id as Num, turn as Num) {
+          var out = []
+          for (point in _shapes[id - 1]) {
+            var x = point % 4
+            var y = (point / 4).floor
+            if (id != 2) {
+              for (i in 0...turn) {
+                var old = x
+                x = (id == 1 ? 3 : 2) - y
+                y = old
+              }
+            }
+            out.add(y * 4 + x)
+          }
+          return out
+        }
+
+        collides_(id as Num, turn as Num, x as Num, y as Num) {
+          for (point in cells_(id, turn)) {
+            var bx = x + point % 4
+            var by = y + (point / 4).floor
+            if (bx < 0 || bx >= 10 || by >= 20) return true
+            if (by >= 0 && _well[by * 10 + bx] != 0) return true
+          }
+          return false
+        }
+
+        resting_() { collides_(_piece, _rotation, _x, _y + 1) }
+
+        move_(dx as Num, dy as Num) {
+          if (collides_(_piece, _rotation, _x + dx, _y + dy)) return false
+          _x = _x + dx
+          _y = _y + dy
+          if (dy == 0 && resting_() && _resets < 15) {
+            _lock = 0
+            _resets = _resets + 1
+          }
+          return true
+        }
+
+        rotate_(direction as Num) {
+          var turn = (_rotation + direction + 4) % 4
+          for (kick in [0, -1, 1, -2, 2]) {
+            if (!collides_(_piece, turn, _x + kick, _y)) {
+              _rotation = turn
+              _x = _x + kick
+              if (resting_() && _resets < 15) {
+                _lock = 0
+                _resets = _resets + 1
+              }
+              return
+            }
+          }
+          if (!collides_(_piece, turn, _x, _y - 1)) {
+            _rotation = turn
+            _y = _y - 1
+          }
+        }
+
+        hold_() {
+          if (_holdLocked) return
+          var old = _piece
+          if (_hold == 0) {
+            _hold = old
+            next_()
+          } else {
+            spawn_(_hold)
+            _hold = old
+          }
+          _holdLocked = true
+          holdCanvas.refresh()
+        }
+
+        drop_() {
+          var distance = 0
+          while (move_(0, 1)) distance = distance + 1
+          _score = _score + distance * 2
+          lock_()
+        }
+
+        lock_() {
+          for (point in cells_(_piece, _rotation)) {
+            var bx = _x + point % 4
+            var by = _y + (point / 4).floor
+            if (by < 0) {
+              _phase = "gameover"
+              return
+            }
+            _well[by * 10 + bx] = _piece
+          }
+          var cleared = 0
+          var row = 19
+          while (row >= 0) {
+            var full = true
+            for (col in 0...10) {
+              if (_well[row * 10 + col] == 0) full = false
+            }
+            if (full) {
+              for (y in row..1) {
+                for (x in 0...10) _well[y * 10 + x] = _well[(y - 1) * 10 + x]
+              }
+              for (x in 0...10) _well[x] = 0
+              cleared = cleared + 1
+            } else {
+              row = row - 1
+            }
+          }
+          if (cleared > 0) {
+            _score = _score + [0, 40, 100, 300, 1200][cleared] * _level
+            _lines = _lines + cleared
+            _level = (_lines / 10).floor + 1
+          }
+          next_()
+        }
+
+        tick_() {
+          if (_phase != "play") return
+          if (resting_()) {
+            _lock = _lock + 50
+            if (_lock >= 500) lock_()
+          } else {
+            _lock = 0
+            _resets = 0
+            _fall = _fall + 50
+            var interval = (800 - (_level - 1) * 60).max(50)
+            while (_fall >= interval) {
+              _fall = _fall - interval
+              if (!move_(0, 1)) break
+            }
+          }
+          syncHud_()
+          board.refresh()
+        }
+
+        formKeyDown(e as KeySample) {
+          var key = e.key
+          if (key == "m" || key == "M") {
+            toggleMusic_()
+            return
+          }
+          if (key == "r" || key == "R") {
+            reset_()
+            return
+          }
+          if (key == "p" || key == "P") {
+            togglePause_()
+            return
+          }
+          if (_phase != "play") return
+          if (key == "ArrowLeft") move_(-1, 0)
+          if (key == "ArrowRight") move_(1, 0)
+          if (key == "ArrowDown" && move_(0, 1)) {
+            _score = _score + 1
+            _fall = 0
+          }
+          if (key == "ArrowUp" || key == "x" || key == "X") rotate_(1)
+          if (key == "z" || key == "Z" || key == "Control") rotate_(-1)
+          if (key == " ") drop_()
+          if (key == "c" || key == "C" || key == "Shift") hold_()
+          syncHud_()
+          board.refresh()
+        }
+
+        ghostY_() {
+          var y = _y
+          while (!collides_(_piece, _rotation, _x, y + 1)) y = y + 1
+          return y
+        }
+
+        block_(p as Painter, id as Num, x as Num, y as Num, size as Num, alpha as Num) {
+          var color = _colors[id - 1]
+          var edge = (size * 0.18).max(1)
+          p.drawRect(x, y, size, size, Paint.new().color(color).alpha(alpha))
+          p.drawRect(x, y, size, edge, Paint.new().color(Color.white).alpha(alpha * 0.28))
+          p.drawRect(x, y, edge, size, Paint.new().color(Color.white).alpha(alpha * 0.28))
+          p.drawRect(x, y + size - edge, size, edge, Paint.new().color(Color.black).alpha(alpha * 0.28))
+          p.drawRect(x + size - edge, y, edge, size, Paint.new().color(Color.black).alpha(alpha * 0.28))
+        }
+
+        preview_(p as Painter, id as Num, x as Num, y as Num, size as Num, alpha as Num) {
+          if (id == 0) return
+          for (point in cells_(id, 0)) {
+            block_(p, id, x + point % 4 * size, y + (point / 4).floor * size, size, alpha)
+          }
+        }
+
+        nextPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#ffffff", "#0f172a"))
+          preview_(p, _queue[0], 20, 6, 18, 1)
+        }
+
+        holdPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#ffffff", "#0f172a"))
+          preview_(p, _hold, 20, 6, 18, _holdLocked ? 0.45 : 1)
+        }
+
+        boardPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          p.clear(Color.adaptive("#f2f6fa", "#0b1220"))
+          _cell = (p.height / 20).min(p.width / 10).floor.max(8)
+          _left = ((p.width - 10 * _cell) / 2).floor
+          _top = ((p.height - 20 * _cell) / 2).floor
+          var ink = Paint.new().color(Color.foreground)
+          var ruleColor = Color.adaptive("#283c78", "#94a3b8")
+          var grid = Paint.new().stroke(1).color(ruleColor).alpha(0.1)
+          p.drawRect(_left, _top, 10 * _cell, 20 * _cell, Paint.new().color(Color.adaptive("#e1e8f1", "#020617")))
+          for (x in 1...10) p.drawLine(_left + x * _cell, _top, _left + x * _cell, _top + 20 * _cell, grid)
+          for (y in 1...20) p.drawLine(_left, _top + y * _cell, _left + 10 * _cell, _top + y * _cell, grid)
+          for (y in 0...20) {
+            for (x in 0...10) {
+              var id = _well[y * 10 + x]
+              if (id != 0) block_(p, id, _left + x * _cell, _top + y * _cell, _cell, 1)
+            }
+          }
+          if (_phase != "gameover") {
+            var ghost = ghostY_()
+            for (point in cells_(_piece, _rotation)) {
+              var x = _x + point % 4
+              var y = (point / 4).floor
+              if (ghost + y >= 0) block_(p, _piece, _left + x * _cell, _top + (ghost + y) * _cell, _cell, 0.25)
+              if (_y + y >= 0) block_(p, _piece, _left + x * _cell, _top + (_y + y) * _cell, _cell, 1)
+            }
+          }
+          p.drawRect(_left, _top, 10 * _cell, 20 * _cell, Paint.new().stroke(1).color(ruleColor).alpha(0.35))
+          if (_phase != "play") {
+            p.drawRect(_left, _top, 10 * _cell, 20 * _cell,
+              Paint.new().color(Color.adaptive("#ffffff", "#020617")).alpha(0.65))
+            var center = _left + 5 * _cell
+            var middle = _top + 10 * _cell
+            var large = Font.new("display", 40)
+            var small = Font.new("", 16)
+            var heading = _phase == "paused" ? "PAUSED" : "GAME OVER"
+            p.drawText(heading, center - p.measureText(heading, large) / 2, middle - 10, ink, large)
+            var detail = _phase == "paused" ? "Press P to resume" : "Score: %(_score)"
+            p.drawText(detail, center - p.measureText(detail, small) / 2, middle + 18, ink, small)
+            if (_phase == "gameover") {
+              var again = "Press R to restart"
+              p.drawText(again, center - p.measureText(again, small) / 2, middle + 40, ink, small)
+            }
+          }
+        }
+      }
+modules: []
+resources:
+  - name: tetris-theme-a.mid
+    base64: TVRoZAAAAAYAAQABAeBNVHJrAAAH1AD/CAxLb3JvYmVpbmlraQAA/wkPVGV0cmlzIHRoZW1lIEEAAP9YBAICGAgA/1kCAAAA/1EDBiT9AMApAJBAUAKwB2QCCkACWx4CXR6DV5BAAAE7UIFvOwABPFCBbzwAAT5Qg18+AAE8UIFvPAABO1CBbzsAATlQg185AAE5UIFvOQABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQhU87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AIVRPlCDXz4AAUFQgW9BAAFFUINfRQABQ1CBb0MAAUFQgW9BAAFAUIVPQAABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQg187AAE7UIFvOwABPFCBbzwAAT5Qg18+AAFAUINfQAABPFCDXzwAATlQg185AAE5UINfOQCDYUBQg19AAAE7UIFvOwABPFCBbzwAAT5Qg18+AAE8UIFvPAABO1CBbzsAATlQg185AAE5UIFvOQABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQhU87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AIVRPlCDXz4AAUFQgW9BAAFFUINfRQABQ1CBb0MAAUFQgW9BAAFAUIVPQAABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQg187AAE7UIFvOwABPFCBbzwAAT5Qg18+AAFAUINfQAABPFCDXzwAATlQg185AAE5UINfOQCDYUBQhz9AAAE8UIc/PAABPlCHPz4AATtQhz87AAE8UIc/PAABOVCHPzkAAThQhz84AAE7UIc/OwABQFCHP0AAATxQhz88AAE+UIc/PgABO1CHPzsAATxQg188AAFAUINfQAABRVCHP0UAAURQhz9EAIdB/1gEAgIYCAD/WQIAAAD/UQMGJP0AkEBQg19AAAE7UIFvOwABPFCBbzwAAT5Qg18+AAE8UIFvPAABO1CBbzsAATlQg185AAE5UIFvOQABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQhU87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AIVRPlCDXz4AAUFQgW9BAAFFUINfRQABQ1CBb0MAAUFQgW9BAAFAUIVPQAABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQg187AAE7UIFvOwABPFCBbzwAAT5Qg18+AAFAUINfQAABPFCDXzwAATlQg185AAE5UINfOQCDYUBQg19AAAE7UIFvOwABPFCBbzwAAT5Qg18+AAE8UIFvPAABO1CBbzsAATlQg185AAE5UIFvOQABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQhU87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AIVRPlCDXz4AAUFQgW9BAAFFUINfRQABQ1CBb0MAAUFQgW9BAAFAUIVPQAABPFCBbzwAAUBQg19AAAE+UIFvPgABPFCBbzwAATtQg187AAE7UIFvOwABPFCBbzwAAT5Qg18+AAFAUINfQAABPFCDXzwAATlQg185AAE5UINfOQCDYUBQhz9AAAE8UIc/PAABPlCHPz4AATtQhz87AAE8UIc/PAABOVCHPzkAAThQhz84AAE7UIc/OwABQFCHP0AAATxQhz88AAE+UIc/PgABO1CHPzsAATxQg188AAFAUINfQAABRVCHP0UAAURQhz9EAIdBQFCDX0AAATtQgW87AAE8UIFvPAABPlCDXz4AATxQgW88AAE7UIFvOwABOVCDXzkAATlQgW85AAE8UIFvPAABQFCDX0AAAT5QgW8+AAE8UIFvPAABO1CFTzsAATxQgW88AAE+UINfPgABQFCDX0AAATxQg188AAE5UINfOQABOVCDXzkAhVE+UINfPgABQVCBb0EAAUVQg19FAAFDUIFvQwABQVCBb0EAAUBQhU9AAAE8UIFvPAABQFCDX0AAAT5QgW8+AAE8UIFvPAABO1CDXzsAATtQgW87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AINhQFCDX0AAATtQgW87AAE8UIFvPAABPlCDXz4AATxQgW88AAE7UIFvOwABOVCDXzkAATlQgW85AAE8UIFvPAABQFCDX0AAAT5QgW8+AAE8UIFvPAABO1CFTzsAATxQgW88AAE+UINfPgABQFCDX0AAATxQg188AAE5UINfOQABOVCDXzkAhVE+UINfPgABQVCBb0EAAUVQg19FAAFDUIFvQwABQVCBb0EAAUBQhU9AAAE8UIFvPAABQFCDX0AAAT5QgW8+AAE8UIFvPAABO1CDXzsAATtQgW87AAE8UIFvPAABPlCDXz4AAUBQg19AAAE8UINfPAABOVCDXzkAATlQg185AINhQFCHP0AAATxQhz88AAE+UIc/PgABO1CHPzsAATxQhz88AAE5UIc/OQABOFCHPzgAATtQhz87AAFAUIc/QAABPFCHPzwAAT5Qhz8+AAE7UIc/OwABPFCDXzwAAUBQg19AAAFFUIc/RQABRFCHP0QAAf8vAA==
+  - name: Help.md
+    text: |
+      # Tetris
+
+      Arrange falling blocks into complete rows. The game shows the next piece, a ghost landing position, and your score. Use the controls shown in the game window to move, rotate, drop, and hold pieces.
+
+      This game is a Wrench project. Use **Open in Wrench** from its app menu to edit a copy.

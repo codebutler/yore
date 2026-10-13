@@ -394,6 +394,8 @@ export interface CodeEditorState {
    *  Down on the last reports a history step instead of moving the caret.
    *  An open completion list keeps Enter and the arrows. Off by default. */
   readonly commandLine: boolean;
+  /** Let the containing widget paint the editor surface. */
+  readonly transparentBackground: boolean;
   /** Text shown while the document is empty, or null (the default). */
   readonly placeholder: string | null;
   readonly collaboration: CodeEditorCollaborationId | null;

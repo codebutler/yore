@@ -5,14 +5,9 @@
 
 import { setLinkOpener } from "../sdk/platform/link-opener.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
-import { loadAppModule } from "../sdk/system/apps.ts";
 
 export function installLinkOpener(): () => void {
   setLinkOpener((href) => {
-    if (/^https?:\/\//i.test(href)) {
-      void loadAppModule("surf").then((surf) => surf?.openUrl?.(href) ?? surf?.show?.());
-      return;
-    }
     dispatchUrl(href).catch((error: unknown) => console.warn("[links] dispatch failed:", error));
   });
   return () => setLinkOpener(null);

@@ -7,10 +7,14 @@ name, keep a contact list, and trade messages in real time.
 
 ## Signing on
 
-- Enter a **Screen Name** and click **Sign On**. Buzz connects you to
-  YoreNet and shows your buddy list.
+- Buzz is in **Home → Library → Startup** by default and automatically
+  connects to YoreNet when it starts. Disable automatic connection in
+  **Preferences**, or remove its Startup item to stop launching at login.
+- With automatic connection off, enter a **Screen Name** and click
+  **Sign On** to connect and show your buddy list.
 - Set your status — Available, Away, Idle, or Invisible — from the menu
   next to your name.
+- Choose **Sign Out** from that same menu to disconnect.
 
 ## Buddy list
 
@@ -36,7 +40,8 @@ name, keep a contact list, and trade messages in real time.
 
 ## Preferences
 
-- Edit your screen name, profile text, sounds, read receipts, and whether
+- Open **Preferences** from the rightmost button below the buddy list.
+- Edit automatic connection, your screen name, profile text, sounds, read receipts, and whether
   to share what you're listening to and playing.
 - Set an **Away Message** that people see when they message you while
   you're away (`%n` their name, `%d` date, `%t` time).

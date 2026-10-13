@@ -16,7 +16,7 @@ import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Table } from "./table.ts";
 import { makeTableBody } from "./table-body.ts";
-import { makeTableCell } from "./table-cell.ts";
+import { makeTableCell, type TableCell } from "./table-cell.ts";
 import { makeTableHead, type TableHead } from "./table-head.ts";
 import { makeTableHeaderCell, type TableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow, type TableRow } from "./table-row.ts";
@@ -30,6 +30,7 @@ import {
   colorPaint,
   foregroundColor,
   transparentColor,
+  windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -149,6 +150,7 @@ export class DataTable extends Box {
   #rowDoubleClick: ((id: string) => void)[] = [];
   #rowBuilt: ((id: string) => void)[] = [];
   #rowById = new Map<string, TableRow>();
+  #cellsByRow = new Map<string, Map<string, TableCell>>();
   #rowContext: ((context: DataTableRowContext) => void)[] = [];
   /** Cell widgets the app handed over, kept across renders until their row leaves. */
   #cellWidgets = new Set<Widget>();
@@ -162,8 +164,8 @@ export class DataTable extends Box {
   #multi = false;
   #rowSelection = false;
   #focused = false;
-  /** A focused widget inside a cell (Internals' Quit button). Every render
-   *  rebuilds the rows, so a refresh would drop its focus to the page. */
+  /** A focused widget inside a cell. Selection refreshes retain it; if its
+   *  row or content leaves, focus falls back to the table. */
   #focusedCell: WidgetId | null = null;
   #head: TableHead | null = null;
   #rowWidgets: TableRow[] = [];
@@ -190,6 +192,7 @@ export class DataTable extends Box {
       .minH(0)
       .scrollX()
       .scrollY()
+      .uiFont()
       .semantics({ role: "grid", focusable: true })
       // One Tab stop for the whole table (roving selection): rows never take
       // focus, and while the table holds it the navigation keys move the row.
@@ -199,7 +202,7 @@ export class DataTable extends Box {
       .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
-        if (event.composing) return;
+        if (event.composing || this.#focusedCell !== null) return;
         return this.#navigate(event) ? { type: "consume" } : undefined;
       })
       .onFocusEvent((event) => {
@@ -338,9 +341,8 @@ export class DataTable extends Box {
   }
 
   /**
-   * A row's widget was built (the table rebuilds its rows when the data,
-   * columns or sorting change): style it, or make it a drag source, through
-   * `rowWidget(id)`.
+   * A row's widget is ready after a data, column or sorting update. Rows
+   * with the same id retain their widget; access it through `rowWidget(id)`.
    */
   onRowBuilt(handler: (id: string) => void): this {
     this.#rowBuilt.push(handler);
@@ -361,8 +363,6 @@ export class DataTable extends Box {
     const spec = this.#columns.find((column) => column.id === header.id);
     const cell = makeTableHeaderCell()
       .dataHeader(header.sortable)
-      .sticky()
-      .z(1)
       .w(header.width)
       .weight(600)
       .align(spec?.align ?? "left")
@@ -417,60 +417,77 @@ export class DataTable extends Box {
   }
 
   #render(): void {
-    // A rebuild disposes a focused cell widget: keep the keys in the table
-    // (one Tab from there reaches the rebuilt widget) instead of the page.
-    const refocus = this.#focusedCell !== null;
-    this.#focusedCell = null;
-    // The app's cell widgets outlive a render: take them out before the old
-    // table is disposed.
-    for (const widget of this.#cellWidgets) widget.parent?.remove(widget);
-    this.#renderedTable?.dispose();
-    this.#renderedTable = null;
+    const focusedCell = this.#focusedCell;
+    const oldRows = this.#rowById;
+    const oldCells = this.#cellsByRow;
+    this.#rowById = new Map();
+    this.#cellsByRow = new Map();
     this.#columnCells.clear();
     this.#headerCells.clear();
-    this.#head = null;
     this.#rowWidgets = [];
-    this.#rowById.clear();
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
     this.#ringed = null;
     const headers = this.#model.headers();
     this.#hasRows.set(headers.length > 0 && this.#model.rows().length > 0);
     if (!headers.length) {
+      for (const widget of this.#cellWidgets) widget.parent?.remove(widget);
+      this.#renderedTable?.dispose();
+      this.#renderedTable = null;
+      this.#head = null;
       this.replaceChildren(this.#emptyNote.children);
+      if (focusedCell !== null) {
+        this.#focusedCell = null;
+        this.focus(true);
+      }
       return;
     }
+    if (!this.#renderedTable) {
+      this.#renderedTable = new Table()
+        .wFull()
+        .fixedLayout()
+        .borderCollapse()
+        .size(14)
+        .foreground(foregroundColor(0.9))
+        .children([makeTableHead().sticky().z(1).background(windowColor()), makeTableBody()]);
+      this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
+    }
+    this.#renderedTable.minW(headers.reduce((sum, header) => sum + header.width, 0));
     const headRow = makeTableRow();
     for (const header of headers) headRow.child(this.#headerCell(header));
-    const head = makeTableHead().child(headRow);
+    const head = this.#renderedTable.childNodes[0]! as TableHead;
+    for (const previous of head.childNodes.slice()) previous.dispose();
+    head.replaceChildren([headRow]);
     this.#head = head;
-    const body = makeTableBody();
+    const body = this.#renderedTable.childNodes[1]!;
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rows();
     for (let index = 0; index < rows.length; index++) {
       const value = rows[index];
-      const row = makeTableRow()
-        .borderBottom(accentColor(0.12))
-        .hover(new Style().background(accentColor(0.1)))
-        // One handler for both: a row-click callback that refreshes (Filer's
-        // selection) rebuilds every row, disposing this one before a separate
-        // double-click listener on it could see the same press.
-        .onClick((event) => {
-          // Before the callback: one that refreshes disposes this row. A click
-          // puts the keys here (Tree's rule), so arrows that follow walk the
-          // table instead of reaching the window.
-          this.focus(true);
-          if (this.#navigable()) this.#cursor = { id: value.original.id };
-          this.#clickRow({
-            id: value.original.id,
-            shift: event.modifiers.shift,
-            ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+      const row =
+        oldRows.get(value.original.id) ??
+        makeTableRow()
+          .borderBottom(accentColor(0.12))
+          .hover(new Style().background(accentColor(0.1)))
+          // A row-click callback can replace the data, so deliver a double
+          // click in the same handler even if the callback removes this row.
+          .onClick((event) => {
+            // Row clicks put navigation here; a click in an editor leaves
+            // focus and the caret in that editor.
+            if (this.#focusedCell === null) this.focus(true);
+            if (this.#navigable()) this.#cursor = { id: value.original.id };
+            this.#clickRow({
+              id: value.original.id,
+              shift: event.modifiers.shift,
+              ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+            });
+            this.#reportedSelection = this.#selectedRows().map((row) => row.id);
+            this.#paintCursor();
+            if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
           });
-          this.#reportedSelection = this.#selectedRows().map((row) => row.id);
-          this.#paintCursor();
-          if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
-        });
-      if (index % 2 === 0) row.background(accentColor(0.04));
-      if (this.#rowContext.length) {
+      row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
+      if (!oldRows.has(value.original.id)) {
         widgetKernel(row).onContextPressEvent((event) => {
+          if (!this.#rowContext.length) return;
           const context = {
             id: value.original.id,
             x: event.clientX,
@@ -484,11 +501,12 @@ export class DataTable extends Box {
       if (value.original.selected)
         widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
       else widgetKernel(row).semantics({ selected: false });
-      if (value.original.muted) row.opacity(0.55);
+      row.opacity(value.original.muted ? 0.55 : 1);
+      const cells = new Map<string, TableCell>();
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
         if (!spec) continue;
-        const cell = makeTableCell()
+        const cell = (oldCells.get(value.original.id)?.get(valueCell.columnId) ?? makeTableCell())
           .w(valueCell.width)
           .padY(4)
           .padX(10)
@@ -498,29 +516,40 @@ export class DataTable extends Box {
           .boxBorder();
         this.#columnCells.get(valueCell.columnId)?.push(cell);
         const content = valueCell.row.cells[this.#columns.indexOf(spec)];
-        if (content instanceof WidgetNode) cell.child(content);
-        else cell.text(String(content ?? ""));
-        row.child(cell);
+        if (content instanceof WidgetNode) {
+          cell.text("").replaceChildren([content]);
+        } else {
+          cell.replaceChildren([]).text(String(content ?? ""));
+        }
+        cells.set(valueCell.columnId, cell);
       }
+      row.replaceChildren([...cells.values()]);
+      this.#cellsByRow.set(value.original.id, cells);
       this.#rowById.set(value.original.id, row);
-      body.child(row);
       this.#rowWidgets.push(row);
     }
-    this.#renderedTable = new Table()
-      .wFull()
-      .fixedLayout()
-      .borderCollapse()
-      // 12px Krypton reads at the size 15px VT323 did (VT323's glyphs are
-      // small for their em) and keeps the rows at their old height.
-      .mono()
-      .size(12)
-      .foreground(foregroundColor(0.9))
-      .children([head, body]);
-    this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
+    body.replaceChildren(this.#rowWidgets);
+    for (const [id, cells] of oldCells) {
+      for (const [column, cell] of cells) {
+        if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
+        for (const widget of this.#cellWidgets) if (widget.parent === cell) cell.remove(widget);
+        cell.dispose();
+      }
+    }
+    for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
     this.#paintCursor();
-    if (refocus) this.focus(true);
+    if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
+      this.#focusedCell = null;
+      this.focus(true);
+    }
     for (const id of this.#rowById.keys())
       for (const handler of this.#rowBuilt.slice()) handler(id);
+  }
+
+  #containsWidget(id: WidgetId): boolean {
+    const contains = (widget: WidgetNode): boolean =>
+      widget.id === id || widget.childNodes.some(contains);
+    return contains(this);
   }
 
   // ── Keyboard ─────────────────────────────────────────────────────────────
@@ -687,6 +716,7 @@ export class DataTable extends Box {
 
   #setColumnWidth(id: string, width: number): void {
     for (const cell of this.#columnCells.get(id) ?? []) cell.w(width);
+    this.#renderedTable?.minW(this.#model.headers().reduce((sum, header) => sum + header.width, 0));
   }
 
   #dragHeader(id: string, event: DragSample): WidgetEventResponse {

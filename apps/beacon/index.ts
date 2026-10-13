@@ -3,13 +3,14 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { buildBeaconView, type BeaconView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {
   const app = toolkitApp<BeaconView>(
     context,
     { app: "beacon", title: "Beacon", singleton: true, width: 720, height: 520 },
-    (window) => buildBeaconView(window, { requestShow: () => void show() }),
+    (window) => buildBeaconView(window, { requestShow: () => void toggleAppVisibility("beacon") }),
     {
       onShow: (view) => view.refreshTray(),
       onHide: (view) => view.refreshTray(),

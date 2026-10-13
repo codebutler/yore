@@ -1,5 +1,10 @@
+import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
-import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
+import type {
+  PrepareRichEditingHost,
+  RichEditingHost,
+  RichEditingTrace,
+} from "./rich-editing-host.ts";
 import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
@@ -66,17 +71,6 @@ import type {
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
-import type {
-  SheetAction,
-  SheetCellCommit,
-  SheetClear,
-  SheetFill,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetResize,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
 import type {
   SlideObjectViewState,
   SlidePaintLayerState,
@@ -208,23 +202,6 @@ export type {
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
-} from "./sheet-contract.ts";
-export type {
   SlideObjectViewState,
   SlidePaintLayerState,
   SlidePaintLayerChange,
@@ -343,13 +320,11 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "glyph"
   | "link"
   | "image"
   | "separator"
   | "badge"
   | "fieldset"
-  | "form"
   | "button"
   | "text-field"
   | "text-area"
@@ -370,7 +345,6 @@ export type WidgetKind =
   | "table-cell"
   | "menu"
   | "dialog"
-  | "sheet"
   | "slide-object"
   | "slide-paint-layer"
   | "slide"
@@ -787,12 +761,6 @@ export interface RadialGradientState {
   readonly stops: readonly GradientStop[];
 }
 
-/** One image layer of a box's background, painted over its colour. */
-export type BackgroundLayer =
-  | { readonly linear: LinearGradientState }
-  | { readonly repeatingLinear: RepeatingLinearGradientState }
-  | { readonly radial: RadialGradientState };
-
 export interface TransformState {
   readonly translateX?: number | Length;
   readonly translateY?: number | Length;
@@ -876,6 +844,7 @@ export interface PaintRefinementState {
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
+  readonly borderTop?: BorderState;
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
@@ -963,6 +932,9 @@ export type PaintRecipe =
   | "tabs-connected"
   | "tab-connected"
   | "tab-panel"
+  | "tabs-connected-bottom"
+  | "tab-connected-bottom"
+  | "tab-panel-bottom"
   | "taskbar-start"
   | "status-bar"
   | "throbber"
@@ -971,21 +943,9 @@ export type PaintRecipe =
   | "paper-window"
   | "ruled-note"
   | "empty-state"
-  | "card-table-scene"
-  | "card-table-felt"
-  | "card-pile"
-  | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
-  | "desktop-icon"
-  | "playing-card"
-  | "playing-card-back"
-  | "card-status"
-  | "lcd-device-shell"
-  | "lcd-bezel"
-  | "lcd-glow"
-  | "lcd-button"
-  | "lcd-brand";
+  | "desktop-icon";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -993,9 +953,6 @@ export interface PaintState {
   readonly linearGradient?: LinearGradientState;
   readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;
-  /** Background image layers over `background`, topmost first (CSS order).
-   *  An empty list clears them. */
-  readonly backgroundLayers?: readonly BackgroundLayer[];
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
   readonly borderRight?: BorderState;
@@ -1015,10 +972,7 @@ export interface PaintState {
         readonly topRight: number;
         readonly bottomRight: number;
         readonly bottomLeft: number;
-      }
-    /** Every corner an ellipse whose radii are percentages of the box's
-     *  width and height (`[50, 50]` rounds a square into a circle). */
-    | { readonly percent: readonly [x: number, y: number] };
+      };
   readonly opacity?: number;
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
@@ -1028,7 +982,7 @@ export interface PaintState {
    *  current accent — whatever mode the desktop is in (a designer's
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
-  readonly texture?: "felt" | "checkerboard";
+  readonly texture?: "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;
@@ -1192,7 +1146,6 @@ export interface ContentState {
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
-  readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
   readonly slidePaintLayer?: SlidePaintLayerState;
@@ -1392,7 +1345,6 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
-  readonly submit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
@@ -1461,20 +1413,12 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4OpenFile?: boolean;
-  readonly flashOpenFile?: boolean;
+  readonly wasm4State?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly sheetSelectionChange?: boolean;
-  readonly sheetCellCommit?: boolean;
-  readonly sheetResize?: boolean;
-  readonly sheetImageAction?: boolean;
-  readonly sheetClear?: boolean;
-  readonly sheetFill?: boolean;
-  readonly sheetHistory?: boolean;
   readonly slideTextEdit?: boolean;
   readonly slidePaintLayerChange?: boolean;
   readonly slidePlayLink?: boolean;
@@ -1683,11 +1627,6 @@ export type RenderCommand =
       readonly action: CanvasSurfaceAction;
     }
   | {
-      readonly type: "sheet";
-      readonly id: WidgetId;
-      readonly action: SheetAction;
-    }
-  | {
       readonly type: "slide";
       readonly id: WidgetId;
       readonly action: SlideAction;
@@ -1816,7 +1755,6 @@ export type WidgetEvent =
       readonly value: string;
       readonly checked: boolean | null;
     }
-  | { readonly type: "submit"; readonly id: WidgetId }
   | {
       /** The kind of event. */
       readonly type: "key";
@@ -2154,8 +2092,7 @@ export type WidgetEvent =
         readonly message: string;
       } | null;
     }
-  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
-  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
   | {
       readonly type: "flash-status";
       readonly id: WidgetId;
@@ -2182,41 +2119,6 @@ export type WidgetEvent =
        *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
-    }
-  | {
-      readonly type: "sheet-selection-change";
-      readonly id: WidgetId;
-      readonly change: SheetSelectionChange;
-    }
-  | {
-      readonly type: "sheet-cell-commit";
-      readonly id: WidgetId;
-      readonly commit: SheetCellCommit;
-    }
-  | {
-      readonly type: "sheet-resize";
-      readonly id: WidgetId;
-      readonly resize: SheetResize;
-    }
-  | {
-      readonly type: "sheet-image-action";
-      readonly id: WidgetId;
-      readonly action: SheetImageAction;
-    }
-  | {
-      readonly type: "sheet-clear";
-      readonly id: WidgetId;
-      readonly clear: SheetClear;
-    }
-  | {
-      readonly type: "sheet-fill";
-      readonly id: WidgetId;
-      readonly fill: SheetFill;
-    }
-  | {
-      readonly type: "sheet-history";
-      readonly id: WidgetId;
-      readonly action: SheetHistoryAction;
     }
   | {
       readonly type: "slide-text-edit";
@@ -2521,7 +2423,11 @@ export interface TooltipHoverObservation {
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   tooltip(observation: TooltipHoverObservation): void;
   /** Attach one projection to the mounted shared rich-text owner. */
-  attachRichEditing?(id: WidgetId, prepare: PrepareRichEditingHost): RichEditingHost;
+  attachRichEditing?(
+    id: WidgetId,
+    prepare: PrepareRichEditingHost,
+    trace?: RichEditingTrace,
+  ): RichEditingHost;
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
   /** Prepare visual navigation in that same mounted owner before ordered dispatch. */

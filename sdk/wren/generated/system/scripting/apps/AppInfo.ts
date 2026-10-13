@@ -20,7 +20,7 @@ export const AppInfo = defineValue("AppInfo", {
   fieldDocs: {
     id: "Its id (`calc`).",
     label: "Its name as the Start menu shows it (`Calculator`).",
-    kind: '"app", "game", "wallpaper" or "saver".',
+    kind: '"app", "wallpaper" or "saver".',
     category: "Its Start-menu category.",
     icon: "Its icon's `px-*` class, if it has one.",
     isRunning: "Whether it is running now.",

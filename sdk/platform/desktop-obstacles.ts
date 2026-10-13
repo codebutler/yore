@@ -1,5 +1,5 @@
 // What a desktop obstacle is (a window, the taskbar, a desktop icon), as
-// values a wallpaper or desktop game reads. The window system and the shell
+// values an interactive wallpaper reads. The window system and the shell
 // publish them; sdk/system/wallpaper/internal/desktop-obstacles.ts measures
 // them, the same way on every renderer.
 import type { WidgetId } from "./renderer/types.ts";

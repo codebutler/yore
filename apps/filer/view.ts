@@ -4,14 +4,21 @@
 
 import {
   Tree,
-  StatusToggle,
   Toolbar,
   Box,
   Button,
   Icon,
   SearchField,
   StatusBar,
-  SplitView,
+  Spacer,
+  DockLayout,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentWindowHost,
   buttonColor as bgButton,
   accentColor,
   foregroundColor as fg,
@@ -20,7 +27,7 @@ import {
   Text,
   Segmented,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../sdk/std/signal.ts";
+import { signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
@@ -33,10 +40,10 @@ export type FilerViewMode = FolderViewMode;
 export interface FilerViewHandle {
   root: Window;
   pathBarBox: Box;
-  bodyHost: Box;
   tree: Tree;
+  dock: DockLayout;
+  documents: DocumentLayout<FilerDocumentTab>;
   viewMode: Signal<FilerViewMode>;
-  sidebarVisible: Signal<boolean>;
   findVisible: Signal<boolean>;
   findQuery: Signal<string>;
   findCountText: Signal<string>;
@@ -46,6 +53,13 @@ export interface FilerViewHandle {
   findField: SearchField;
 }
 
+export interface FilerDocumentTab {
+  readonly id: string;
+  readonly title: ReadSignal<string>;
+  readonly icon: ReadSignal<string>;
+  readonly pane: Box;
+}
+
 interface FilerViewOptions {
   treeRoots: () => TreeNodeData[];
   treeExpanded: () => Set<string>;
@@ -53,6 +67,13 @@ interface FilerViewOptions {
   onTreeToggle: (path: string, expand: boolean) => void;
   onTreeContext: (id: string, x: number, y: number) => void;
   initialPath: string;
+  tabs: ReadSignal<readonly FilerDocumentTab[]>;
+  activeTab: Signal<string | null>;
+  onNewTab: () => void;
+  onCloseTab: (id: string) => void;
+  onAdoptTab: (request: DocumentAdoptRequest) => void;
+  windowHost: DocumentWindowHost;
+  preview: Box;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -60,13 +81,13 @@ function toTreeNode(n: TreeNodeData): TreeNode {
     id: n.id,
     label: n.label,
     icon: n.icon,
+    glyph: n.glyph,
     children: n.children ? n.children.map(toTreeNode) : undefined,
   };
 }
 
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
-  const sidebarVisible = signal(true);
   const findVisible = signal(false);
   const findQuery = signal("");
   const findCountText = signal("");
@@ -82,12 +103,11 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .onContext((d) => {
       if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
-  // The sidebar wrapper owns width and tint only. The tree itself runs flush
-  // from the toolbar divider to the status bar, so its scrollbar and rows do
-  // not start or stop inside an artificial padded gutter.
+  // The Places tree is a dock panel; its content stays alive when the panel
+  // floats, auto-hides, or moves to another edge.
   const treeBox = new Box()
     .flexCol()
-    .flex("0 0 168px")
+    .grow()
     .minH(0)
     .minW(0)
     .background(accentColor(0.03))
@@ -168,35 +188,53 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     findQuery.set("");
   });
 
-  const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
+  const newTabButton = new Button()
+    .look("tool")
+    .icon("plus")
+    .tooltip("New tab (Ctrl/⌘+T)")
+    .ariaLabel("New tab")
+    .onClick(opts.onNewTab);
+  const documents = new DocumentLayout<FilerDocumentTab>({ key: "filer" })
+    .bindTabs(opts.tabs)
+    .bindActiveTab(opts.activeTab)
+    .pane((tab) => tab.pane)
+    .onClose(opts.onCloseTab)
+    .onAdopt(opts.onAdoptTab)
+    .windowHost(opts.windowHost)
+    .trailing(newTabButton)
+    .grow()
+    .minW(0)
+    .minH(0);
 
-  const sidebarToggle = new StatusToggle({
-    icon: "sidebar",
-    tipOn: "Hide sidebar",
-    tipOff: "Show sidebar",
+  const dock = new DockLayout({
+    persistKey: "filer.dock",
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockTabs(["places"]), dockCenter(), dockTabs(["preview"])], [190, 1, 210]),
+    ),
   })
-    .bindPressed(sidebarVisible)
-    .onToggle((on) => sidebarVisible.set(on));
+    .panel({ id: "places", title: "Places", icon: "folder", minWidth: 140, content: treeBox })
+    .panel({
+      id: "preview",
+      title: "Preview",
+      icon: "image",
+      minWidth: 170,
+      content: opts.preview,
+    })
+    .floating()
+    .center(documents)
+    .grow()
+    .minW(0)
+    .minH(0);
   const statusLabel = new Text().selectable().bindText(statusText);
-  const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const statusBar = new StatusBar()
+    .gap(6)
+    .child(statusLabel)
+    .child(new Spacer())
+    .child(dock.panelsButton());
   const status = new Box().child(statusBar);
 
-  // The toolbar + find bar span the FULL window width, above both the
-  // sidebar and the folder view (the classic root.appendChild(toolbar)
-  // order — yore-filer-toolbar/yore-filer-find sit above yore-filer-body, which
-  // is the only row split between the tree sidebar and the content). Only
-  // the sidebar/content row itself is a SplitView; status is full width too.
-  const split = new SplitView(treeBox, bodyHostBox, {
-    persistKey: "filer.sidebar.w",
-    min: 80,
-    max: 400,
-    persistShown: true,
-  });
-  sidebarVisible.set(split.storedShown("a") ?? sidebarVisible.get());
-  split.bindShowA(sidebarVisible);
-
   const root = window;
-  root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
+  root.fill().minH(0).child(toolbar).child(findBar).child(dock).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.
@@ -205,10 +243,10 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   return {
     root,
     pathBarBox,
-    bodyHost: bodyHostBox,
     tree,
+    dock,
+    documents,
     viewMode,
-    sidebarVisible,
     findVisible,
     findQuery,
     findCountText,

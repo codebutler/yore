@@ -2,8 +2,8 @@
 // claims a scheme matching its id (so `notes:foo`, `paint:foo`,
 // `mail:foo` all route to their respective apps for free). An app
 // entry can also declare `scheme: 'name'` (or `schemes: [...]`) to
-// claim additional / friendlier names — e.g. `snake-app` claims
-// `scheme: 'snake'` to take the short name from its wallpaper twin.
+// claim additional / friendlier names — e.g. `serpent-app` claims
+// `scheme: 'serpent'` to take the short name from its wallpaper twin.
 //
 // Apps that want to consume the URL payload export an `openUrl(url,
 // parsed)` hook. Apps that don't get a default fall-through: the
@@ -35,7 +35,7 @@
 import { APPS, loadAppModule, startApp } from "./apps.ts";
 import { alertDialog } from "./dialog.ts";
 
-const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
+const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
 
 // RFC 3986 scheme grammar.
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
@@ -58,8 +58,8 @@ export function parseSchemeUrl(raw: unknown) {
 //      Cross-app explicit collisions warn; first wins.
 //   2. Implicit `scheme = id` claims fill the remaining slots. An id
 //      whose name was already taken by an explicit declaration loses
-//      silently — that's the whole point of letting `snake-app` claim
-//      `snake:` from the wallpaper twin.
+//      silently — that's the whole point of letting `serpent-app` claim
+//      `serpent:` from the wallpaper twin.
 function schemeIndex() {
   const idx = new Map();
   const explicit = new Set();
@@ -152,6 +152,8 @@ export function isInternalUrl(raw: string) {
 // deployment and then routes the inner URL. Fragment-encoded so the
 // payload never reaches the static server or the relays.
 export function toExternalLink(internalUrl: string) {
+  // Web URLs are already portable, even though Surf now claims their schemes.
+  if (/^https?:\/\//i.test(internalUrl)) return internalUrl;
   const base = location.origin + location.pathname;
   return `${base}#link=${encodeURIComponent(internalUrl)}`;
 }

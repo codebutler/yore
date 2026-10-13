@@ -7,6 +7,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
+import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { YogaLayoutBox } from "./yoga-layout.ts";
@@ -231,6 +232,39 @@ test("an auto-sized root remains intrinsic when containing metrics change", () =
   } finally {
     layout.dispose();
     scene.dispose();
+  }
+});
+
+test("tabs size an intrinsic parent from their page and still fill a constrained parent", () => {
+  let naturalStripHeight: number | undefined;
+  for (const height of [undefined, 300, 100]) {
+    const page = new Box().flexNone().h(160);
+    const hiddenPage = new Box().flexNone().h(500);
+    const tabs = new TabbedPane([
+      { value: "a", label: "A" },
+      { value: "b", label: "B" },
+    ])
+      .pane("a", page)
+      .pane("b", hiddenPage);
+    const root = new Box().flexCol().w(300).child(tabs);
+    if (height !== undefined) root.h(height);
+    const scene = new RetainedScene(root.snapshot());
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, environment);
+      const stripHeight = layout.get(tabs.strip.id).rect.height;
+      naturalStripHeight ??= stripHeight;
+      const expected = height ?? stripHeight + 160;
+      expect(stripHeight).toBeGreaterThan(0);
+      expect(stripHeight).toBeCloseTo(naturalStripHeight);
+      expect(layout.get(root.id).rect.height).toBeCloseTo(expected);
+      expect(layout.get(tabs.id).rect.height).toBeCloseTo(expected);
+      expect(layout.get(tabs.panes.id).rect.height).toBeCloseTo(expected - stripHeight);
+    } finally {
+      layout.dispose();
+      scene.dispose();
+      root.dispose();
+    }
   }
 });
 
@@ -956,5 +990,33 @@ test("mobile group layout opts into stacked panels without app identities", () =
       scene.dispose();
       window.dispose();
     }
+  }
+});
+
+test("an absolute box is placed against its nearest positioned ancestor, as in CSS", () => {
+  const strip = () =>
+    new Box().layout({
+      position: "absolute",
+      right: { unit: "px", value: 0 },
+      top: { unit: "px", value: 0 },
+      width: { unit: "px", value: 4 },
+      height: { unit: "px", value: 4 },
+    });
+  // A static box is not a containing block; a relative or sticky one is.
+  const loose = strip();
+  const inStatic = new Box().w(50).h(20).child(loose);
+  const held = strip();
+  const sticky = new Box().w(50).h(20).sticky().child(held);
+  const root = new Box().relative().w(200).h(100).flexRow().children([inStatic, sticky]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(loose.id).rect).toMatchObject({ left: 196, top: 0 });
+    // The row centres the sticky box (top 40); the strip sits at its corner.
+    expect(layout.get(held.id).rect).toMatchObject({ left: 96, top: 40 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
   }
 });

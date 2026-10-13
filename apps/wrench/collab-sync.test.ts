@@ -466,6 +466,25 @@ describe("Wrench collaboration — the model", () => {
     expect(readProject(ydoc)).toEqual(store.snapshot());
   });
 
+  test("embedded resources survive a collaboration round-trip", () => {
+    const project = {
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    };
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, project);
+    expect(readProject(ydoc)?.resources).toEqual(project.resources);
+  });
+
+  test("saving an embedded resource reaches a collaborating peer", () => {
+    const { host, peer } = session({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    expect(host.setResource("data.json", new TextEncoder().encode('{"answer":42}'))).toBeNull();
+    converged(host, peer);
+  });
+
   test("a field this module never names syncs, a nested map one entry at a time", () => {
     // F11 adds a control group and per-event handler names to the file
     // format. Nothing here lists fields: what the file record holds syncs as

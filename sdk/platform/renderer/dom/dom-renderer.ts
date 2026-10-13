@@ -10,7 +10,6 @@ import { documentHtml, readDocument } from "./rich-text-document.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
 import {
-  backgroundImage,
   borderRadius,
   boxShadows,
   insets,
@@ -47,9 +46,11 @@ import {
   TABS_CONNECTED_DEFAULTS,
   TAB_CONNECTED_DEFAULTS,
   TAB_PANEL_DEFAULTS,
+  TABS_CONNECTED_BOTTOM_DEFAULTS,
+  TAB_CONNECTED_BOTTOM_DEFAULTS,
+  TAB_PANEL_BOTTOM_DEFAULTS,
   TINT_BUTTON_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
-  FELT_PAINT,
   TOOLBAR_DEFAULTS,
 } from "../widget-defaults.ts";
 
@@ -99,6 +100,7 @@ import type {
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { paintRecipeCss } from "./recipe-css.ts";
+import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
@@ -109,7 +111,6 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
-import { DomSheetSurface } from "./sheet-surface.ts";
 import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
 import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
@@ -117,10 +118,11 @@ import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendo
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
-import { isDesktopBackgroundTarget } from "../../input.ts";
-import { eventInText, wordAtPoint } from "./dom.ts";
+import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
+import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
+import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
 import {
@@ -194,7 +196,6 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
-  sheetSurface: DomSheetSurface | null;
   slideSurface: DomSlideSurface | null;
   slidePaintLayer: DomSlidePaintLayer | null;
   slideObjectView: DomSlideObjectView | null;
@@ -424,6 +425,7 @@ ${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
 ${tabsCss("tabs-subtle", subtleTabs)}
 ${tabCss("tab-subtle", subtlePaint, subtleTab.layout, subtleTab.semanticSelected)}
 ${connectedTabsCss()}
+${connectedBottomTabsCss()}
 `;
 
   // Connected tabs (see TABS_CONNECTED_DEFAULTS). No overflow declaration:
@@ -445,6 +447,24 @@ ${connectedTabsCss()}
 [data-yore-recipe="tab-connected"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
 [data-yore-recipe="tab-connected"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
 [data-yore-recipe="tab-panel"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
+  }
+
+  function connectedBottomTabsCss() {
+    const strip = TABS_CONNECTED_BOTTOM_DEFAULTS;
+    const tab = TAB_CONNECTED_BOTTOM_DEFAULTS;
+    const panel = TAB_PANEL_BOTTOM_DEFAULTS;
+    const paint = tab.paint;
+    const type = paint.typography;
+    const hover = paint.states.hover;
+    const focus = paint.states.focus.outline;
+    const selected = tab.semanticSelected;
+    const lifted = tab.semanticSelectedLayout;
+    return `[data-yore-recipe="tabs-connected-bottom"] { box-sizing:${strip.layout.boxSizing}; display:flex; flex-wrap:nowrap; align-items:flex-start; gap:${strip.layout.gap}px; padding:${pad(strip.layout.padding)}; border-top:${rule(strip.paint.borderTop)}; background:${color(strip.paint.background)}; }
+[data-yore-recipe="tab-connected-bottom"] { box-sizing:${tab.layout.boxSizing}; display:inline-flex; align-items:${tab.layout.align}; flex:${tab.layout.grow} ${tab.layout.shrink} ${length(tab.layout.basis)}; min-width:${length(tab.layout.minWidth)}; gap:${tab.layout.gap}px; margin:${pad(tab.layout.margin)}; border:${rule(paint.border)}; border-top:${rule(paint.borderTop)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(tab.layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
+[data-yore-recipe="tab-connected-bottom"]:hover { background:${color(hover.background)}; color:${color(hover.foreground)}; }
+[data-yore-recipe="tab-connected-bottom"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-top:${rule(selected.borderTop)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
+[data-yore-recipe="tab-connected-bottom"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
+[data-yore-recipe="tab-panel-bottom"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
   }
 
   function tabsCss(recipe: string, value: typeof TABS_DEFAULTS | typeof TABS_SUBTLE_DEFAULTS) {
@@ -521,7 +541,7 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
 [data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
-[data-yore-recipe="icon-grid"] { position:relative; box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
+[data-yore-recipe="icon-grid"] { box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
 [data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
 [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
 [data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active] { background:rgb(var(--c-accent) / .28); outline-offset:0; }
@@ -625,6 +645,7 @@ function applySurfaceStyles(attachment: Attachment): void {
     ...sheets,
     ...(!sheets.includes(rendererSheet) ? [rendererSheet] : []),
   ];
+  observeProIconCanvases(root);
 }
 
 function applyWindowBodyStyles(attachment: Attachment): void {
@@ -632,6 +653,7 @@ function applyWindowBodyStyles(attachment: Attachment): void {
   if (attachment.kind !== "window-body" || !root) return;
   const sheets = layeredBaseSheets();
   root.adoptedStyleSheets = [...sheets];
+  observeProIconCanvases(root);
 }
 
 function isWebViewMessage(value: unknown): value is WebViewMessage {
@@ -660,7 +682,7 @@ export function setWidgetGlyphProvider(
   retainedGlyphProvider = provider;
   for (const tree of mountedTrees) {
     for (const attachment of tree.attachments.values()) {
-      if (attachment.kind !== "glyph" || !attachment.element.classList.contains("yore-glyph"))
+      if (attachment.kind !== "icon" || !attachment.element.classList.contains("yore-glyph"))
         continue;
       attachment.element.replaceChildren();
       provider(attachment.element, attachment.glyphSpec);
@@ -1218,8 +1240,6 @@ function elementFor(
       return document.createElement("progress");
     case "fieldset":
       return document.createElement("fieldset");
-    case "form":
-      return document.createElement("div");
     case "data-table":
       return document.createElement("table");
     case "table-head":
@@ -1260,7 +1280,6 @@ function elementFor(
       return document.createElement("div");
     case "icon":
     case "badge":
-    case "glyph":
       return document.createElement("span");
     case "list":
       return document.createElement("ul");
@@ -1270,7 +1289,6 @@ function elementFor(
       return document.createElement("div");
     case "preview-stamp":
     case "dialog":
-    case "sheet":
       return document.createElement("section");
     case "surface":
       return document.createElement("div");
@@ -1684,12 +1702,6 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "background-image", repeatingLinearGradient(changes.repeatingLinearGradient));
   if ("radialGradient" in changes)
     setStyle(style, "background-image", radialGradient(changes.radialGradient));
-  if ("backgroundLayers" in changes)
-    setStyle(
-      style,
-      "background-image",
-      changes.backgroundLayers && backgroundImage(changes.backgroundLayers),
-    );
   if ("border" in changes) {
     const border = changes.border;
     setStyle(
@@ -1851,11 +1863,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "background",
-      changes.texture === "felt"
-        ? `${backgroundImage(FELT_PAINT.backgroundLayers)},${color(FELT_PAINT.background)}`
-        : changes.texture === "checkerboard"
-          ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
-          : undefined,
+      changes.texture === "checkerboard"
+        ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px"
+        : undefined,
     );
   if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
@@ -2181,7 +2191,7 @@ function applyContent(
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
   }
 
-  if ("glyph" in changes && kind === "glyph") {
+  if ("glyph" in changes && kind === "icon") {
     const glyph = changes.glyph;
     attachment.glyphSpec = glyph?.spec ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);
@@ -2273,9 +2283,6 @@ function applyContent(
   } else if (attachment.codeEditor) attachment.codeEditor.refresh();
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
-  }
-  if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
-    attachment.sheetSurface.update(changes.sheet);
   }
   if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
   if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
@@ -2503,7 +2510,12 @@ function applyInteractions(
     } else tree.resizeObserver.unobserve(attachment.element);
   }
   if ("keyboard" in changes)
-    attachment.element.toggleAttribute("data-yore-local-keys", changes.keyboard ?? false);
+    // Window-wide observers (menus, modifier tracking) do not make every
+    // descendant a local keyboard control. Only the controls themselves do.
+    attachment.element.toggleAttribute(
+      "data-yore-local-keys",
+      attachment.kind !== "window-body" && (changes.keyboard ?? false),
+    );
   if ("fileDragSource" in changes) {
     applyFileDragSource(tree, attachment, changes.fileDragSource === true);
   }
@@ -2722,7 +2734,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
-    sheetSurface: null,
     slideSurface: null,
     slidePaintLayer: null,
     slideObjectView: null,
@@ -2866,44 +2877,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "sheet") {
-    const state = snapshot.state.content.sheet;
-    if (!state) throw new Error("sheet requires initial state");
-    const surface = new DomSheetSurface(attachment.element, state, {
-      onSelectionChange: (change) => {
-        tree.events({
-          type: "sheet-selection-change",
-          id: attachment.id,
-          change,
-        });
-      },
-      onCellCommit: (commit) => {
-        tree.events({ type: "sheet-cell-commit", id: attachment.id, commit });
-      },
-      onResize: (resize) => {
-        tree.events({ type: "sheet-resize", id: attachment.id, resize });
-      },
-      onImageAction: (action) => {
-        tree.events({ type: "sheet-image-action", id: attachment.id, action });
-      },
-      onClear: (clear) => {
-        tree.events({ type: "sheet-clear", id: attachment.id, clear });
-      },
-      onFill: (fill) => {
-        tree.events({ type: "sheet-fill", id: attachment.id, fill });
-      },
-      onHistory: (action) => {
-        const response = tree.events({
-          type: "sheet-history",
-          id: attachment.id,
-          action,
-        });
-        return response.type === "consume" || response.type === "prevent-default";
-      },
-    });
-    attachment.sheetSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
@@ -3083,9 +3056,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   }
   if (snapshot.kind === "wasm4-console") {
     const surface = createWasm4ConsoleSurface(attachment.element, {
-      onOpenFileRequested: () => {
-        tree.events({ type: "wasm4-open-file", id: attachment.id });
-      },
+      onState: (state) => tree.events({ type: "wasm4-state", id: attachment.id, state }),
     });
     attachment.wasm4Console = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -3102,9 +3073,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   }
   if (snapshot.kind === "flash-console") {
     const surface = createFlashConsoleSurface(attachment.element, {
-      onOpenFileRequested: () => {
-        tree.events({ type: "flash-open-file", id: attachment.id });
-      },
       onStatus: (message) => {
         tree.events({ type: "flash-status", id: attachment.id, message });
       },
@@ -3257,19 +3225,29 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.richText = surface;
     if (!tree.inputs.attachRichEditing) throw new Error("Shared rich editing host is unavailable");
     surface.attachSharedOwner();
-    const owner = tree.inputs.attachRichEditing(attachment.id, (value, signal) =>
-      surface.preparePresentation(value, signal),
+    const owner = tree.inputs.attachRichEditing(
+      attachment.id,
+      (value, signal) => surface.preparePresentation(value, signal),
+      richTextDebugEnabled() ? richTextDebug : undefined,
     );
     const reportFailure = (error: unknown) => {
+      richTextDebug("renderer:failure", { id: attachment.id, error: String(error) });
       console.error("[rich-editor] editing failed:", error);
       tree.events({ type: "rich-text-error", id: attachment.id, error });
     };
     surface.attachSharedInput(owner, reportFailure);
+    surface.setEditable(snapshot.state.control.readOnly !== true);
     void owner.open(snapshot.state.content.richTextHtml ?? "").catch(reportFailure);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
+        richTextDebug("renderer:input-event", {
+          id: attachment.id,
+          type: sample.inputType,
+          dataLength: sample.data?.length,
+        });
         tree.events({ type: "rich-text-input", id: attachment.id, sample });
+        richTextDebug("renderer:input-delivered", { id: attachment.id, type: sample.inputType });
       }),
       surface.onPaste((sample) => {
         const response = tree.events({
@@ -3554,8 +3532,8 @@ function cameraSourceCommand(
 function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction): void {
   const surface = attachment.wasm4Console;
   if (!surface) throw new Error("WASM-4 console command requires a WASM-4 capability");
-  if (action.type === "show-error") {
-    surface.showError(action.message);
+  if (action.type === "stop") {
+    surface.stop();
     return;
   }
   void surface.openCart(action.bytes, action.diskName);
@@ -4219,8 +4197,27 @@ function installEventRouting(
       }),
     );
   });
+  // Middle-clicks are link activations inside the desktop too. Never let
+  // native anchor behavior create a tab outside the desktop session.
+  listen(tree, root, "auxclick", (nativeEvent) => {
+    const event = nativeEvent as MouseEvent;
+    if (event.button !== 1) return;
+    const anchor = event
+      .composedPath()
+      .find((value): value is HTMLAnchorElement => value instanceof HTMLAnchorElement);
+    if (!anchor) return;
+    event.preventDefault();
+    const owner = anchor.hasAttribute("data-yore-run-link")
+      ? ownerAttachment(tree, event)
+      : interactionAttachment(tree, event, "link");
+    const href = anchor.getAttribute("href");
+    if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
+  });
   listen(tree, root, "contextmenu", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
+    // Native link menus expose "Open in new tab" outside Yore.
+    if (event.composedPath().some((value) => value instanceof HTMLAnchorElement))
+      event.preventDefault();
     const target = interactionAttachment(tree, event, "contextPress");
     if (!target) return;
     respond(
@@ -4509,8 +4506,7 @@ function installEventRouting(
           alt: event.altKey,
           ctrl: event.ctrlKey,
           meta: event.metaKey,
-          inText: eventInText(event),
-          inLocalControl: true,
+          ...keyContextFromPath(event, event.composedPath()),
           composing: event.isComposing,
           preventDefault: () => event.preventDefault(),
           stopPropagation: () => event.stopPropagation(),
@@ -5894,10 +5890,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
-      case "sheet":
-        if (!current.sheetSurface) throw new Error("sheet command requires a sheet surface");
-        current.sheetSurface.command(command.action);
-        return { type: "none" };
       case "slide":
         if (!current.slideSurface) throw new Error("slide command requires a slide surface");
         return {

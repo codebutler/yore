@@ -12,7 +12,6 @@ export type SkiaUnsupportedDomainKind =
   | "terminal-surface"
   | "flash-console"
   | "wasm4-console"
-  | "sheet"
   | "slide"
   | "slide-object"
   | "slide-paint-layer";
@@ -29,7 +28,6 @@ export type SkiaRequiredCapability =
   | "terminal-surface"
   | "flash-surface"
   | "wasm4-surface"
-  | "sheet-surface"
   | "slide-surface";
 
 export type SkiaCapabilityOwner =
@@ -44,7 +42,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:terminal"
   | "native-runtime:flash"
   | "native-runtime:wasm4"
-  | "native-editor:sheet"
   | "native-editor:slide";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
@@ -92,7 +89,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  sheet: { required: "sheet-surface", owner: "native-editor:sheet" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
   // Slide's author view: Skia admitted these and never painted them, so the
   // card's objects were invisible with no error (renderer-boundary audit A2).
@@ -214,7 +210,7 @@ export function requireSkiaSnapshots(
 //
 // Admission above refuses what Skia cannot draw at all. The cases below Skia
 // does draw, only incompletely: a recipe whose look exists only as DOM CSS
-// paints as a plain box. Link activation and form submission are shared policy.
+// paints as a plain box. Link activation is shared policy.
 // Refusing them would refuse whole windows (admission is per window, and the
 // native desktop's own chrome and first-boot sticky use these recipes), so
 // each is reported once, by name, instead of passing silently
@@ -237,7 +233,7 @@ export const SKIA_RECIPE_DISPOSITION = {
   link: "realized", // typed defaults: color: inherit
   window: "realized", // typed defaults: box-sizing: border-box
   "list-row": "realized", // typed defaults: box-sizing: border-box
-  "scroll-region": "realized", // typed defaults: position: relative
+  "scroll-region": "structural", // positioned as layout state (Widget)
   "bare-input": "structural", // no rules
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
   toolbar: "realized",
@@ -258,6 +254,9 @@ export const SKIA_RECIPE_DISPOSITION = {
   "tabs-connected": "realized",
   "tab-connected": "realized",
   "tab-panel": "realized",
+  "tabs-connected-bottom": "realized",
+  "tab-connected-bottom": "realized",
+  "tab-panel-bottom": "realized",
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
@@ -269,20 +268,8 @@ export const SKIA_RECIPE_DISPOSITION = {
   "paper-window": "unrealized",
   "ruled-note": "unrealized",
   "empty-state": "unrealized",
-  "card-table-scene": "realized",
-  "card-table-felt": "realized",
-  "card-pile": "realized",
-  "card-pile-clear": "realized",
   "icon-grid": "unrealized",
   "icon-grid-tile": "unrealized",
-  "playing-card": "realized",
-  "playing-card-back": "realized",
-  "card-status": "realized",
-  "lcd-device-shell": "realized",
-  "lcd-bezel": "realized",
-  "lcd-glow": "realized",
-  "lcd-button": "realized",
-  "lcd-brand": "realized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */

@@ -1,11 +1,9 @@
 #!/usr/bin/env bun
-// Compile every app TypeScript file without DOM libraries. This is the final
-// app boundary: there is no DOM-driver allowlist or exemption ledger. The
-// Wrench runtime (sdk/wren/runtime/) is app code that more than one app
-// runs — the Wrench IDE and every made app — so it is held to the same line.
+// Reject native canvas names in app and Wren runtime source. Their no-DOM
+// compilation is covered by check-programs-nodom.mjs, which includes the same
+// files, so this scan does not launch a duplicate compiler process.
 
 import { spawnSync } from "node:child_process";
-import { compilerFailure } from "./compiler-result.mjs";
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -89,24 +87,4 @@ if (nativeFindings.length) {
   process.exit(1);
 }
 
-const result = spawnSync("bun", ["--bun", "tsc", "-p", "tsconfig.nodom.json"], {
-  encoding: "utf8",
-});
-const output = `${result.stdout || ""}${result.stderr || ""}`;
-const failure = compilerFailure(result);
-if (failure) {
-  console.error(failure);
-  process.exit(1);
-}
-
-const appErrors = output
-  .split("\n")
-  .filter((line) => /^(apps|sdk\/wren\/runtime)\/.*error TS/.test(line));
-
-if (appErrors.length) {
-  console.error("✗ no-DOM gate: app source failed the no-DOM compile.\n");
-  for (const line of appErrors) console.error(`  ${line}`);
-  process.exit(1);
-}
-
-console.log("✓ no-DOM gate: all app TypeScript is DOM-free.");
+console.log("✓ app native-canvas gate: app and Wren runtime source avoid native canvas names.");

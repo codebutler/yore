@@ -12,7 +12,7 @@ import type { FormSpec } from "./form-model.ts";
 
 type FormChrome = Pick<
   FormSpec,
-  "text" | "resizable" | "titlebar" | "closable" | "minimizable" | "maximizable"
+  "text" | "resizable" | "titlebar" | "closable" | "minimizable" | "maximizable" | "utility"
 >;
 
 /** Each switch does what it says. Without a titlebar there is no frame to
@@ -26,7 +26,7 @@ export function formFrameLook(form: FormChrome, hasMenu = false): WindowFrameLoo
   return {
     ...(hasMenu ? { titleMenu: true } : {}),
     title: form.text,
-    border: !titled ? "none" : form.resizable ? "sizable" : "fixed",
+    border: !titled ? "none" : form.utility ? "tool" : form.resizable ? "sizable" : "fixed",
     close: titled && form.closable,
     minimize: titled && form.minimizable,
     maximize: titled && form.resizable && form.maximizable,

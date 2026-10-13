@@ -18,6 +18,9 @@ export type PrepareRichEditingHost = (
   signal: AbortSignal,
 ) => Promise<() => void>;
 
+/** Optional diagnostics supplied by a renderer; semantic editing stays DOM-free. */
+export type RichEditingTrace = (phase: string, data: Record<string, unknown>) => void;
+
 export type PrepareRichSelection = (
   value: RichWorkerSnapshot,
   signal: AbortSignal,

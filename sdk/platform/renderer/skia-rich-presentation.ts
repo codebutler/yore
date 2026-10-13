@@ -14,6 +14,7 @@ type Layout = Pick<
   | "treeBoundary"
   | "draw"
   | "drawBackground"
+  | "objects"
   | "dispose"
 >;
 

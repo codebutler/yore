@@ -24,6 +24,7 @@ import type {
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
+import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
 import { textareaEdit } from "./textarea-edit.ts";
 
@@ -50,6 +51,8 @@ interface TextRun {
   folded?: boolean;
 }
 
+const FOLD_GUTTER_WIDTH = 18;
+
 function editingDebug(phase: string, data: Record<string, unknown>): void {
   if (localStorage.getItem("yore.editor.inputDebug") === "1")
     console.debug("[editor/input]", phase, JSON.stringify(data));
@@ -57,6 +60,7 @@ function editingDebug(phase: string, data: Record<string, unknown>): void {
 
 export class CodeEditorSurface {
   #geometryRevision = 0;
+  #projectionRetries = 0;
   readonly #inputQueue = new EditorInputQueue();
   #replayingInput = false;
   #pointerEpoch = 0;
@@ -87,6 +91,8 @@ export class CodeEditorSurface {
     return probe;
   });
   readonly #marks = document.createElement("div");
+  readonly #gutter = document.createElement("div");
+  readonly #gutterMarks = document.createElement("div");
   readonly #gutterControls = document.createElement("div");
   readonly #input = document.createElement("textarea");
   readonly #abort = new AbortController();
@@ -147,6 +153,7 @@ export class CodeEditorSurface {
     Object.assign(this.#frame.style, {
       display: "flex",
       flexDirection: "column",
+      position: "relative",
       height: "100%",
       minHeight: "0",
     });
@@ -158,9 +165,9 @@ export class CodeEditorSurface {
       minHeight: "0",
       overflow: "auto",
       color: "rgb(var(--c-fg))",
-      background: "var(--bg-input, var(--bg-window))",
+      background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
       fontFamily: MONO_FONT_STACK,
-      fontSize: "13px",
+      fontSize: state.transparentBackground ? "12px" : "13px",
       lineHeight: "1.5",
       letterSpacing: "0",
     });
@@ -181,6 +188,28 @@ export class CodeEditorSurface {
       pointerEvents: "none",
     });
     this.#marks.setAttribute("aria-hidden", "true");
+    this.#gutter.className = "yore-code-editor-gutter";
+    Object.assign(this.#gutter.style, {
+      position: "absolute",
+      top: "0",
+      left: "0",
+      zIndex: "2",
+      boxSizing: "border-box",
+      overflow: "hidden",
+      pointerEvents: "none",
+      color: "rgb(var(--c-fg))",
+      background: "color-mix(in srgb, var(--bg-input, var(--bg-window)) 94%, rgb(var(--c-accent)))",
+      borderRight: "1px solid rgb(var(--c-fg) / .16)",
+      fontFamily: MONO_FONT_STACK,
+      fontSize: state.transparentBackground ? "12px" : "13px",
+      lineHeight: "1.5",
+    });
+    Object.assign(this.#gutterMarks.style, {
+      position: "absolute",
+      inset: "0",
+      pointerEvents: "none",
+    });
+    this.#gutterMarks.setAttribute("aria-hidden", "true");
     Object.assign(this.#gutterControls.style, {
       position: "absolute",
       inset: "0",
@@ -190,7 +219,7 @@ export class CodeEditorSurface {
     Object.assign(this.#input.style, {
       position: "absolute",
       width: "1px",
-      height: "20px",
+      height: state.transparentBackground ? "16px" : "20px",
       padding: "0",
       border: "0",
       opacity: "0",
@@ -202,14 +231,9 @@ export class CodeEditorSurface {
     this.#input.spellcheck = false;
     this.#input.autocomplete = "off";
     this.#input.wrap = "off";
-    this.#viewport.append(
-      this.#marks,
-      this.#text,
-      this.#gutterControls,
-      this.#input,
-      ...this.#planeProbes,
-    );
-    this.#frame.append(this.#viewport);
+    this.#viewport.append(this.#marks, this.#text, this.#input, ...this.#planeProbes);
+    this.#gutter.append(this.#gutterMarks, this.#gutterControls);
+    this.#frame.append(this.#viewport, this.#gutter);
     host.append(this.#frame);
     const options = { signal: this.#abort.signal };
     this.#input.addEventListener(
@@ -352,7 +376,7 @@ export class CodeEditorSurface {
       (event) => {
         if (this.#drag !== event.pointerId) {
           const diagnostic = [
-            ...this.#marks.querySelectorAll<HTMLElement>("[data-editor-diagnostic]"),
+            ...this.#gutterMarks.querySelectorAll<HTMLElement>("[data-editor-diagnostic]"),
           ].find((marker) => {
             const box = marker.getBoundingClientRect();
             return (
@@ -415,11 +439,18 @@ export class CodeEditorSurface {
     document.fonts.addEventListener("loadingdone", () => this.#render(), options);
     this.#observer = new ResizeObserver(() => this.#render());
     this.#observer.observe(host);
+    this.#observer.observe(this.#viewport);
     queueMicrotask(() => this.#render());
   }
 
   update(state: CodeEditorState): void {
     this.#state = state;
+    this.#viewport.style.fontSize = state.transparentBackground ? "12px" : "13px";
+    this.#gutter.style.fontSize = state.transparentBackground ? "12px" : "13px";
+    this.#input.style.height = state.transparentBackground ? "16px" : "20px";
+    this.#viewport.style.background = state.transparentBackground
+      ? "transparent"
+      : "var(--bg-input, var(--bg-window))";
     this.#render();
   }
   refresh(): void {
@@ -792,6 +823,7 @@ export class CodeEditorSurface {
     if (navigation) {
       const box = this.#text.getBoundingClientRect();
       const project = this.#projection();
+      if (!project) return;
       // Measurements belong to this queued key only. A render, document edit,
       // scroll, resize or change in the presentation plane invalidates them.
       const key = JSON.stringify([
@@ -1051,7 +1083,7 @@ export class CodeEditorSurface {
       return segment ? [segment.index, segment.index + segment.segment.length] : [at];
     });
   }
-  #projection() {
+  #projection(): ((point: { x: number; y: number }) => { x: number; y: number }) | null {
     const planePoints = this.#planePoints.map(({ x, y }) => ({
       x: x ? Math.min(64, this.#viewport.clientWidth) : 0,
       y: y ? Math.min(64, this.#viewport.clientHeight) : 0,
@@ -1067,13 +1099,25 @@ export class CodeEditorSurface {
       const rect = probe.getBoundingClientRect();
       return { x: rect.left, y: rect.top };
     });
-    return projectiveCoordinates(screenPoints, planePoints);
+    // A window can retain layout dimensions while its presentation transform
+    // briefly collapses the plane. There is no inverse until it opens further.
+    try {
+      const projection = projectiveCoordinates(screenPoints, planePoints);
+      this.#projectionRetries = 0;
+      return projection;
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "Editor presentation plane is singular")
+        throw error;
+      if (this.#projectionRetries++ < 60) requestAnimationFrame(() => this.#render());
+      return null;
+    }
   }
   #columnMeasure: CanvasRenderingContext2D | null = null;
   #extraColumns(offset: number, x: number, y: number): number {
     const value = this.#view?.state.text ?? "";
     if (offset < value.length && value[offset] !== "\r" && value[offset] !== "\n") return 0;
     const project = this.#projection();
+    if (!project) return 0;
     const caret = this.#caret(offset);
     const distance = project({ x, y }).x - project({ x: caret.left, y: caret.top }).x;
     if (distance <= 0) return 0;
@@ -1109,9 +1153,17 @@ export class CodeEditorSurface {
         (view.diagnostics.length ? 16 : 0) +
         (this.#state.breakpoints !== null ? 16 : 0) +
         (this.#state.codeActions !== null ? 16 : 0) +
-        (this.#state.foldRanges !== null ? 14 : 0) +
+        (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) +
         (this.#state.lineNumbers ? String(view.state.text.split("\n").length).length * 8 + 18 : 0);
-      this.#text.style.paddingLeft = `${14 + gutter}px`;
+      this.#gutter.style.display = gutter ? "block" : "none";
+      this.#gutter.style.width = `${gutter}px`;
+      this.#gutter.style.height = `${this.#viewport.clientHeight}px`;
+      // Compact command lines use 2px above and below each line.
+      // Keep the content padding in step or even an empty prompt scrolls.
+      const commandPad = this.#state.transparentBackground ? "2px" : "3px";
+      this.#text.style.paddingTop = this.#state.commandLine ? commandPad : "12px";
+      this.#text.style.paddingBottom = this.#state.commandLine ? commandPad : "12px";
+      this.#text.style.paddingLeft = `${(this.#state.transparentBackground ? 6 : 14) + gutter}px`;
       const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
       const visible =
         !this.#state.wrap && !view.hiddenFolds.length && !view.inlayHints.length
@@ -1156,7 +1208,10 @@ export class CodeEditorSurface {
         this.#text.style.whiteSpace = this.#state.wrap ? "break-spaces" : "pre";
         this.#text.style.overflowWrap = this.#state.wrap ? "anywhere" : "normal";
         this.#text.style.wordBreak = this.#state.wrap ? "break-word" : "normal";
-        this.#text.style.width = this.#state.wrap ? "100%" : "max-content";
+        this.#text.style.width =
+          this.#state.wrap || (this.#state.commandLine && !view.state.text)
+            ? "100%"
+            : "max-content";
         const boundaries = new Set([0, view.state.text.length]);
         for (const range of syntax) {
           boundaries.add(range.start);
@@ -1243,16 +1298,25 @@ export class CodeEditorSurface {
           const placeholder = document.createElement("span");
           placeholder.textContent = this.#state.placeholder;
           placeholder.style.opacity = "0.5";
+          if (this.#state.commandLine) {
+            placeholder.style.display = "inline-block";
+            placeholder.style.overflow = "hidden";
+            placeholder.style.textOverflow = "ellipsis";
+            placeholder.style.maxWidth = "100%";
+            placeholder.style.verticalAlign = "top";
+          }
           this.#text.append(placeholder);
         }
       }
       this.#marks.replaceChildren();
+      this.#gutterMarks.replaceChildren();
       this.#caretMarks.length = 0;
       this.#gutterControls.replaceChildren();
       // Hidden/unmounted surfaces have no presentation plane yet. ResizeObserver
       // will project their retained state when they become visible.
       if (!this.#viewport.offsetWidth || !this.#viewport.offsetHeight) return;
       const toLocal = this.#projection();
+      if (!toLocal) return;
       const local = (rect: DOMRect) => {
         const corners = [
           toLocal({ x: rect.left, y: rect.top }),
@@ -1288,7 +1352,7 @@ export class CodeEditorSurface {
         );
         const top = 8,
           bottom = this.#viewport.clientHeight - 8;
-        const left = 8,
+        const left = gutter + 8,
           right = this.#viewport.clientWidth - 8;
         if (caret.top < top) this.#viewport.scrollTop += caret.top - top;
         else if (caret.bottom > bottom) this.#viewport.scrollTop += caret.bottom - bottom;
@@ -1311,7 +1375,7 @@ export class CodeEditorSurface {
         }
         this.#marks.append(element);
       };
-      for (const line of view.activeLines) {
+      for (const line of this.#state.transparentBackground ? [] : view.activeLines) {
         const first = caretAt(line.from),
           last = caretAt(line.to);
         mark(
@@ -1345,42 +1409,49 @@ export class CodeEditorSurface {
         for (const match of view.search.matches)
           for (const rect of this.#range(match.from, match.to).getClientRects())
             mark(local(rect), "rgb(var(--c-accent) / .12)");
+      const gutterRows: { line: number; offset: number; lineText: string; row: DOMRect }[] = [];
+      let lineOffset = visible?.from ?? 0,
+        lineNumber = (visible?.first ?? 0) + 1,
+        previousTop = -Infinity;
+      for (const lineText of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
+        const offset = lineOffset,
+          line = lineNumber++;
+        lineOffset += lineText.length + 1;
+        if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) continue;
+        const caret = caretAt(offset);
+        // A collapsed DOM range at the start of a blank line may resolve to
+        // the preceding newline. Keep gutter rows on distinct visual lines.
+        const top = Math.max(caret.top, previousTop + lineHeight);
+        previousTop = top;
+        gutterRows.push({
+          line,
+          offset,
+          lineText,
+          row: new DOMRect(caret.left, top, 1, caret.height),
+        });
+      }
       if (this.#state.lineNumbers) {
-        let offset = visible?.from ?? 0,
-          line = (visible?.first ?? 0) + 1;
-        for (const text of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
-          if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) {
-            line++;
-            offset += text.length + 1;
-            continue;
-          }
-          const row = caretAt(offset);
+        for (const { line, row } of gutterRows) {
           const number = document.createElement("div");
-          number.textContent = String(line++);
+          number.textContent = String(line);
           Object.assign(number.style, {
             position: "absolute",
             left: view.diagnostics.length ? "16px" : "0",
-            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? 14 : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
+            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
             textAlign: "right",
             opacity: "0.5",
-            top: `${row.top - box.top + this.#viewport.scrollTop}px`,
+            top: `${row.top - box.top}px`,
           });
-          this.#marks.append(number);
-          offset += text.length + 1;
+          this.#gutterMarks.append(number);
         }
       }
-      let markerOffset = visible?.from ?? 0,
-        markerLine = (visible?.first ?? 0) + 1;
-      for (const lineText of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
-        const offset = markerOffset,
-          line = markerLine++;
-        markerOffset += lineText.length + 1;
-        if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) continue;
+      for (const { line, offset, lineText, row } of gutterRows) {
+        const nextOffset = offset + lineText.length + 1;
         const markers = view.lineMarkers.filter(
-          (marker) => marker.from >= offset && marker.from < markerOffset,
+          (marker) => marker.from >= offset && marker.from < nextOffset,
         );
         const diagnostics = view.diagnostics.filter(
-          (item) => item.from >= offset && item.from < markerOffset,
+          (item) => item.from >= offset && item.from < nextOffset,
         );
         if (
           !markers.length &&
@@ -1389,7 +1460,6 @@ export class CodeEditorSurface {
           this.#state.codeActions === null
         )
           continue;
-        const row = caretAt(offset);
         if (diagnostics.length) {
           const severity = diagnostics.some((item) => item.severity === "error")
             ? "danger"
@@ -1408,10 +1478,10 @@ export class CodeEditorSurface {
             left: "0",
             width: "16px",
             textAlign: "center",
-            top: `${row.top + this.#viewport.scrollTop}px`,
+            top: `${row.top}px`,
             color: `rgb(var(--c-${severity}))`,
           });
-          this.#marks.append(marker);
+          this.#gutterMarks.append(marker);
         }
         const execution = markers.some((marker) => marker.kind === "execution");
         if (execution || markers.some((marker) => marker.kind === "separator")) {
@@ -1443,7 +1513,7 @@ export class CodeEditorSurface {
           Object.assign(control.style, {
             position: "absolute",
             left: `${left}px`,
-            top: `${row.top - box.top + this.#viewport.scrollTop}px`,
+            top: `${row.top - box.top}px`,
             width: "16px",
             height: `${row.height}px`,
             border: "0",
@@ -1468,7 +1538,7 @@ export class CodeEditorSurface {
           });
           this.#gutterControls.append(control);
         };
-        const right = gutter - (this.#state.foldRanges !== null ? 14 : 0);
+        const right = gutter - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0);
         if (this.#state.breakpoints !== null) {
           const marked = markers.some((marker) => marker.kind === "breakpoint");
           button(
@@ -1487,14 +1557,27 @@ export class CodeEditorSurface {
         const row = caretAt(fold.from);
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = fold.collapsed ? "›" : "⌄";
+        const icon = document.createElement("span");
+        const mask = `url("${iconAsset(fold.collapsed ? "chevron-right" : "chevron-down")}") center / contain no-repeat`;
+        Object.assign(icon.style, {
+          display: "block",
+          width: "12px",
+          height: "12px",
+          backgroundColor: "currentColor",
+          mask,
+          WebkitMask: mask,
+        });
+        button.append(icon);
         button.disabled = view.state.composing !== null;
         button.setAttribute("aria-label", fold.collapsed ? "Expand folded text" : "Fold text");
         Object.assign(button.style, {
           position: "absolute",
-          left: `${gutter - 12}px`,
-          top: `${row.top - box.top + this.#viewport.scrollTop}px`,
+          display: "grid",
+          placeItems: "center",
+          left: `${gutter - FOLD_GUTTER_WIDTH}px`,
+          top: `${row.top - box.top}px`,
           width: "14px",
+          height: `${row.height}px`,
           padding: "0",
           border: "0",
           background: "transparent",

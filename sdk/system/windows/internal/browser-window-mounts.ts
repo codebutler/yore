@@ -143,7 +143,7 @@ async function completeBrowserNormalWindow(
         active = false;
       };
     },
-    microtask: queueMicrotask,
+    microtask: (callback) => queueMicrotask(callback),
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
@@ -182,7 +182,7 @@ async function completeBrowserNormalWindow(
       reveal.reveal(sheet);
     },
   );
-  if (mobile && !request.modal && !request.sheet) maximizeWindow(appWindow);
+  if (mobile && !request.modal && !request.sheet) maximizeWindow(appWindow, true);
 }
 
 export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?: string | null) {

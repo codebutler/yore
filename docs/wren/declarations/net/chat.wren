@@ -173,6 +173,9 @@ class ChatLine(of T as ChatRoom) {
   // Whether it was only shown here (`echo`), never sent.
   local as Bool
 
+  // Signed proof of the original line, when retained.
+  proof as SignedProof or Null
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -4,6 +4,7 @@
 import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { MessageStyle } from "./message/MessageStyle.ts";
+import { SignedProof } from "../../system/proof/SignedProof.ts";
 
 export const ChatLine = defineValue("ChatLine", {
   module: "net/chat",
@@ -21,6 +22,7 @@ export const ChatLine = defineValue("ChatLine", {
     ts: t.num,
     fromSelf: t.bool,
     local: t.bool,
+    proof: t.optional(t.value(SignedProof)),
     source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
@@ -33,6 +35,7 @@ export const ChatLine = defineValue("ChatLine", {
     ts: "When it was said, in milliseconds since 1970.",
     fromSelf: "Whether this desktop's user said it.",
     local: "Whether it was only shown here (`echo`), never sent.",
+    proof: "Signed proof of the original line, when retained.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

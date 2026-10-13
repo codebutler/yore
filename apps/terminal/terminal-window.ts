@@ -40,7 +40,7 @@ function fitDbg(...parts: unknown[]): void {
   if (fitDebug) console.log("[terminal-fit]", ...parts);
 }
 
-interface ShellSession {
+export interface ShellSession {
   kill(): void;
   write(bytes: Uint8Array): void;
   onData(fn: (bytes: Uint8Array) => void): void;
@@ -90,6 +90,9 @@ export interface NewTabOpts {
   shell?: string;
   cwd?: string;
   peer?: string;
+  /** A process attached directly to this tab, without launching a shell. */
+  session?: () => Promise<ShellSession>;
+  title?: string;
 }
 
 export interface DetachedTab {
@@ -372,7 +375,7 @@ export function createTerminalDriver(
     rec.opening = true;
     const provider = providerById(rec.tab.shell);
     try {
-      const session = await OPENERS[rec.tab.shell]({
+      const session = await (options.session ?? OPENERS[rec.tab.shell])({
         winsize: size,
         env: {
           TERM: size.imageProtocol === "kitty" ? "xterm-kitty" : "xterm-256color",
@@ -400,7 +403,11 @@ export function createTerminalDriver(
 
   async function newTab(options: NewTabOpts = {}): Promise<void> {
     const defaults = store.tabDefaults();
-    const shell = providerById(options.shell ?? "") ? (options.shell as string) : defaults.shell;
+    const shell = options.session
+      ? "command"
+      : providerById(options.shell ?? "")
+        ? (options.shell as string)
+        : defaults.shell;
     const n = store.nextNumber();
     const id = store.mintId(n);
 
@@ -436,9 +443,9 @@ export function createTerminalDriver(
       id,
       n,
       shell,
-      title: signal(String(n)),
+      title: signal(options.title ?? String(n)),
       icon: tabGlyph(shell),
-      tooltip: providerById(shell)?.label ?? shell,
+      tooltip: options.title ?? providerById(shell)?.label ?? shell,
     };
     const rec: TabHeavy = {
       id,

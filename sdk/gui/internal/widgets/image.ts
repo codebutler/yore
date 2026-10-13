@@ -12,7 +12,7 @@ import { Widget } from "./widget.ts";
  * @example
  * ```wren
  * import "gui/pictures" for Image
- * var logo = Image.new().source("img/icons/yore/wrench.svg").lazy().pixelated()
+ * var logo = Image.new().source("img/icons/pixelarticons/brush.svg").lazy().pixelated()
  * System.print(logo.fit) //> contain
  * ```
  *

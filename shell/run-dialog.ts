@@ -61,7 +61,7 @@ type PopupEngine = {
   Text: ToolkitMod["Text"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
-  Glyph: ToolkitMod["Glyph"];
+  Icon: ToolkitMod["Icon"];
   accent: ToolkitMod["accentColor"];
   hex: ToolkitMod["hexColor"];
 };
@@ -73,7 +73,7 @@ function loadPopupEngine() {
     Text: toolkitMod.Text,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
-    Glyph: toolkitMod.Glyph,
+    Icon: toolkitMod.Icon,
     accent: toolkitMod.accentColor,
     hex: toolkitMod.hexColor,
   })));
@@ -364,7 +364,7 @@ export async function openRunDialog(initialValue = "") {
       .justify("center");
     if (s.icon) {
       icoBox.child(
-        new engine.Glyph(s.icon, {
+        new engine.Icon(s.icon, {
           box: 16,
           icon: 16,
           overlay: 9,

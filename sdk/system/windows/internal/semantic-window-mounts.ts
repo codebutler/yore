@@ -71,6 +71,7 @@ export interface NormalWindowPresentationRequest {
   readonly exactInitialSize: boolean;
   readonly aspectBody: boolean;
   readonly center: boolean;
+  readonly defaultRightInset: WindowManifest["defaultRightInset"];
   readonly geometryKey: string | null;
   readonly modal: boolean;
   readonly sheet: Window | null;
@@ -190,6 +191,7 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
     exactInitialSize: manifest.exactInitialSize === true,
     aspectBody: !!manifest.aspectBody,
     center: manifest.center === true,
+    defaultRightInset: manifest.defaultRightInset,
     geometryKey: manifest.rememberGeom === false ? null : cacheKey(manifest),
   });
 }
@@ -238,6 +240,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "width",
   "height",
   "center",
+  "defaultRightInset",
   "startClosed",
   "userClosed",
   "group",
@@ -312,7 +315,10 @@ export function createSemanticWindowMounts(
     if (manifest.sheet && manifest.sheet.lifecycle !== "mounted")
       throw new Error("Sheet parent is not mounted");
     composition.admission.admitWindow(admissionRequest(manifest));
-    const key = cacheKey(manifest);
+    // A prebuilt Form keeps its exact identity. Its instanceKey can still
+    // identify a document inode, but must not substitute a cached window
+    // (or share that window's lifetime with another run).
+    const key = existingWindow ? null : cacheKey(manifest);
     if (key) {
       const existing = cache.get(key);
       if (existing) {
@@ -321,7 +327,6 @@ export function createSemanticWindowMounts(
         existing.dispose();
       }
     }
-    if (existingWindow && key) throw new Error("An existing window cannot use a mount cache key");
     const create = () => createWindow(manifest, processScope, existingWindow);
     return key ? cache.mount(key, create) : cache.run(create);
   };
@@ -391,6 +396,7 @@ export function createSemanticWindowMounts(
         for (const part of body) if (part) appWindow.child(part);
       } else if (body) appWindow.child(body);
 
+      if (manifest.sheet) frameSystem(appWindow).prepareSheet();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
       if (disposed || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");

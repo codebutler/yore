@@ -98,7 +98,7 @@ try {
   );
   const env = { ...process.env, PATH: `${scratch}:${process.env.PATH ?? ""}` };
   observations.failedCompilerLaunch = {};
-  for (const script of ["check-app-nodom.mjs", "check-programs-nodom.mjs", "check-gui-nodom.mjs"]) {
+  for (const script of ["check-programs-nodom.mjs", "check-gui-nodom.mjs"]) {
     observations.failedCompilerLaunch[script] = run([`scripts/${script}`], env);
   }
 } finally {

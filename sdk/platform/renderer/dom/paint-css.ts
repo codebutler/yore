@@ -1,13 +1,6 @@
 // CSS lowering of retained layout and paint values, shared by the DOM
 // renderer's inline styles and its generated recipe stylesheet.
-import type {
-  BackgroundLayer,
-  Insets,
-  Length,
-  PaintState,
-  ShadowState,
-  ThemeColor,
-} from "../types.ts";
+import type { Insets, Length, PaintState, ShadowState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 
 export function length(value: Length): string {
@@ -47,71 +40,33 @@ export function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
 }
 
-export function linearGradient(
-  value: PaintState["linearGradient"],
-  stopColor: (value: ThemeColor) => string = color,
-): string | undefined {
+export function linearGradient(value: PaintState["linearGradient"]): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
-    .map(
-      (stop) =>
-        `${stopColor(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`,
-    )
+    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
     .join(", ");
   return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
 }
 
 export function repeatingLinearGradient(
   value: PaintState["repeatingLinearGradient"],
-  stopColor: (value: ThemeColor) => string = color,
 ): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
     .map(
       (stop) =>
-        `${stopColor(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
+        `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
     )
     .join(", ");
   return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
 }
 
-export function radialGradient(
-  value: PaintState["radialGradient"],
-  stopColor: (value: ThemeColor) => string = color,
-): string | undefined {
+export function radialGradient(value: PaintState["radialGradient"]): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
-    .map(
-      (stop) =>
-        `${stopColor(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`,
-    )
+    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
     .join(", ");
   return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
-}
-
-// An opaque RGB stop is written without its alpha: Chrome blends a stop
-// written `rgb(r g b / 1)` a shade differently from the same colour as `#rrggbb`
-// or `rgb(r g b)` (measured: 1 in 255 across the LCD's glow).
-function layerStopColor(value: ThemeColor): string {
-  if ("light" in value)
-    return `light-dark(${layerStopColor(value.light)}, ${layerStopColor(value.dark)})`;
-  if ("rgb" in value && value.opacity === 1) return `rgb(${value.rgb.join(" ")})`;
-  return color(value);
-}
-
-/** The `background-image` list of background layers, topmost first. An
- *  empty list is `none`. */
-export function backgroundImage(layers: readonly BackgroundLayer[]): string {
-  if (!layers.length) return "none";
-  return layers
-    .map((layer) =>
-      "linear" in layer
-        ? linearGradient(layer.linear, layerStopColor)
-        : "repeatingLinear" in layer
-          ? repeatingLinearGradient(layer.repeatingLinear, layerStopColor)
-          : radialGradient(layer.radial, layerStopColor),
-    )
-    .join(",");
 }
 
 /** A `box-shadow` list. */
@@ -127,7 +82,6 @@ export function boxShadows(shadows: readonly ShadowState[]): string {
 export function borderRadius(value: PaintState["radius"]): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value === "number") return `${value}px`;
-  if ("percent" in value) return `${value.percent[0]}% / ${value.percent[1]}%`;
   return `${value.topLeft}px ${value.topRight}px ${value.bottomRight}px ${value.bottomLeft}px`;
 }
 

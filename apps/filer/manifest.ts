@@ -1,17 +1,10 @@
-// Registry label + icon present as "Yore Computer" (entry point to browse
-// the whole VFS). The app itself is still Filer — each opened
-// window labels its titlebar with the current folder name, not
-// the registry label.
-//
-// category:'shell' keeps Yore Computer out of every /Apps* and /System* mount
-// (nothing lists `shell`). Launch surfaces are the desktop icon
-// and the hard-coded Start menu entry — Yore Computer is OS chrome, not
-// user-installed software, so it shouldn't appear browsing files.
+// Filer is a launchable System app. The desktop and Start menu's separate
+// "Yore Computer" shortcuts still open the VFS root through Filer.
 export const manifest = {
-  label: "Yore Computer",
+  label: "Filer",
   kind: "app",
-  category: "shell",
-  icon: "px-computer", // launcher glyph (Yore Computer entry point)
+  category: "system",
+  icon: "px-folder",
   fileIcon: "px-folder", // folder-entry glyph
   description: "File browser for Yore.",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
@@ -28,9 +21,7 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Class name
-  // is overridden to "Filer" (the registry label "Yore Computer" would synthesize
-  // a less obvious class; scripts read better as "Filer.showDesktop()").
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
   scriptClass: "Filer",
   verbs: {
     showDesktop: {

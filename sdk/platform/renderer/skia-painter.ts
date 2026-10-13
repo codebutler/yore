@@ -31,10 +31,7 @@ import {
 } from "./frame-defaults.ts";
 import type {
   BorderState,
-  LinearGradientState,
-  RadialGradientState,
   Rect,
-  RepeatingLinearGradientState,
   RgbColor,
   ShadowState,
   ThemeColor,
@@ -136,8 +133,12 @@ export class SkiaPainter {
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
     readonly canvasImage?: (id: WidgetId) => Image | null,
+    readonly readIcon: (source: string, signal: AbortSignal) => Promise<Uint8Array> = () =>
+      Promise.reject(new Error("Skia target has no asset service")),
+    readonly invalidateIcons: () => void = () => {},
+    readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit);
+    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost);
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -546,83 +547,6 @@ export class SkiaPainter {
     }
   }
 
-  #linearLayer(
-    canvas: Canvas,
-    rect: Rect,
-    style: PaintState,
-    paint: Paint,
-    gradient: LinearGradientState | RepeatingLinearGradientState,
-    repeating: boolean,
-    foreground: RgbColor,
-  ): void {
-    if (gradient.stops.length < 2) return;
-
-    const radians = (gradient.angleDegrees * Math.PI) / 180;
-    const dx = Math.sin(radians),
-      dy = -Math.cos(radians);
-    const extent = Math.abs(rect.width * dx) + Math.abs(rect.height * dy);
-    const positions = gradient.stops.map((stop, i) => {
-      if (stop.position === undefined) return (i * extent) / (gradient.stops.length - 1);
-      if (typeof stop.position === "number") return (stop.position * extent) / 100;
-      if (stop.position.unit === "px") return stop.position.value;
-      if (stop.position.unit === "percent") return (stop.position.value * extent) / 100;
-      throw new Error("Gradient stop requires a pixel or percentage position");
-    });
-    const first = positions[0],
-      last = positions[positions.length - 1];
-    if (last <= first) throw new Error("Gradient must have a positive span");
-    const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2;
-    const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2;
-    const shader = this.kit.Shader.MakeLinearGradient(
-      [startX + dx * first, startY + dy * first],
-      [startX + dx * last, startY + dy * last],
-      gradient.stops.map((stop) => this.#color(stop.color, foreground)),
-      positions.map((position) => (position - first) / (last - first)),
-      repeating ? this.kit.TileMode.Repeat : this.kit.TileMode.Clamp,
-    );
-    try {
-      paint.setColor(this.kit.WHITE);
-      paint.setShader(shader);
-      this.#fillBox(canvas, rect, style, paint);
-      paint.setShader(null);
-    } finally {
-      shader.delete();
-    }
-  }
-
-  #radialLayer(
-    canvas: Canvas,
-    rect: Rect,
-    style: PaintState,
-    paint: Paint,
-    gradient: RadialGradientState,
-    foreground: RgbColor,
-  ): void {
-    if (gradient.stops.length < 2 || rect.width <= 0 || rect.height <= 0) return;
-
-    const geometry = radialGeometry(gradient, paddingBoxRect(rect, style));
-    const ramp = radialRamp(gradient.stops, (value) =>
-      resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
-    );
-    const shader = this.kit.Shader.MakeRadialGradient(
-      [0, 0],
-      ramp.extent,
-      ramp.stops.map((stop) => this.kit.Color(...stop.color.rgb, stop.color.opacity)),
-      ramp.stops.map((stop) => stop.position),
-      this.kit.TileMode.Clamp,
-      [geometry.rx, 0, geometry.x, 0, geometry.ry, geometry.y, 0, 0, 1],
-      1,
-    );
-    try {
-      paint.setColor(this.kit.WHITE);
-      paint.setShader(shader);
-      this.#fillBox(canvas, rect, style, paint);
-    } finally {
-      paint.setShader(null);
-      shader.delete();
-    }
-  }
-
   #shadow(
     canvas: Canvas,
     rect: Rect,
@@ -792,38 +716,67 @@ export class SkiaPainter {
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, rect, style, paint);
           }
-          // Background images, bottom layer first: the single gradient
-          // fields, then the layer list from its last (bottom) entry up.
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
-          if (gradient)
-            this.#linearLayer(
-              canvas,
-              rect,
-              style,
-              paint,
-              gradient,
-              !!style.repeatingLinearGradient,
-              foreground,
+          if (gradient && gradient.stops.length >= 2) {
+            const radians = (gradient.angleDegrees * Math.PI) / 180;
+            const dx = Math.sin(radians),
+              dy = -Math.cos(radians);
+            const extent = Math.abs(rect.width * dx) + Math.abs(rect.height * dy);
+            const positions = gradient.stops.map((stop, i) => {
+              if (stop.position === undefined) return (i * extent) / (gradient.stops.length - 1);
+              if (typeof stop.position === "number") return (stop.position * extent) / 100;
+              if (stop.position.unit === "px") return stop.position.value;
+              if (stop.position.unit === "percent") return (stop.position.value * extent) / 100;
+              throw new Error("Gradient stop requires a pixel or percentage position");
+            });
+            const first = positions[0],
+              last = positions[positions.length - 1];
+            if (last <= first) throw new Error("Gradient must have a positive span");
+            const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2;
+            const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2;
+            const shader = this.kit.Shader.MakeLinearGradient(
+              [startX + dx * first, startY + dy * first],
+              [startX + dx * last, startY + dy * last],
+              gradient.stops.map((stop) => this.#color(stop.color, foreground)),
+              positions.map((position) => (position - first) / (last - first)),
+              style.repeatingLinearGradient ? this.kit.TileMode.Repeat : this.kit.TileMode.Clamp,
             );
-          if (style.radialGradient)
-            this.#radialLayer(canvas, rect, style, paint, style.radialGradient, foreground);
-          const layers = style.backgroundLayers ?? [];
-          for (let i = layers.length - 1; i >= 0; i--) {
-            const layer = layers[i];
-            if ("radial" in layer)
-              this.#radialLayer(canvas, rect, style, paint, layer.radial, foreground);
-            else if ("linear" in layer)
-              this.#linearLayer(canvas, rect, style, paint, layer.linear, false, foreground);
-            else
-              this.#linearLayer(
-                canvas,
-                rect,
-                style,
-                paint,
-                layer.repeatingLinear,
-                true,
-                foreground,
-              );
+            try {
+              paint.setColor(this.kit.WHITE);
+              paint.setShader(shader);
+              this.#fillBox(canvas, rect, style, paint);
+              paint.setShader(null);
+            } finally {
+              shader.delete();
+            }
+          }
+          if (
+            style.radialGradient &&
+            style.radialGradient.stops.length >= 2 &&
+            rect.width > 0 &&
+            rect.height > 0
+          ) {
+            const geometry = radialGeometry(style.radialGradient, paddingBoxRect(rect, style));
+            const ramp = radialRamp(style.radialGradient.stops, (value) =>
+              resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
+            );
+            const shader = this.kit.Shader.MakeRadialGradient(
+              [0, 0],
+              ramp.extent,
+              ramp.stops.map((stop) => this.kit.Color(...stop.color.rgb, stop.color.opacity)),
+              ramp.stops.map((stop) => stop.position),
+              this.kit.TileMode.Clamp,
+              [geometry.rx, 0, geometry.x, 0, geometry.ry, geometry.y, 0, 0, 1],
+              1,
+            );
+            try {
+              paint.setColor(this.kit.WHITE);
+              paint.setShader(shader);
+              this.#fillBox(canvas, rect, style, paint);
+            } finally {
+              paint.setShader(null);
+              shader.delete();
+            }
           }
           const indeterminateProgress =
             node.kind === "progress" && node.state.control.progress == null;
@@ -873,7 +826,7 @@ export class SkiaPainter {
           }
           if (node.kind === "icon" && node.state.content.icon)
             this.#icons.draw(canvas, node.state.content.icon, content, foreground);
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
             for (const layer of glyphIconLayers(glyph, content)) {
@@ -917,7 +870,7 @@ export class SkiaPainter {
           }
           if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
             this.paintMirror?.(canvas, id, content);
-          const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
+          const rasterGlyph = node.kind === "icon" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
               ? (this.canvasImage?.(id) ?? null)
@@ -982,7 +935,7 @@ export class SkiaPainter {
               content,
               (error) => this.vectorTextFailed(id, error),
             );
-          if (node.kind === "glyph" && node.state.content.glyph) {
+          if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
               paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));
@@ -1206,11 +1159,15 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const size =
-              field && typeof style.typography?.size === "number" ? style.typography.size : 14;
+              field && typeof style.typography?.size === "number"
+                ? style.typography.size
+                : node.state.content.codeEditor?.transparentBackground
+                  ? 12
+                  : 14;
             editor.style = {
               family: node.kind === "code-editor" ? "mono" : "ui",
               size,
-              lineHeight: 1.4,
+              lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"
                 ? { letterSpacing: style.typography.letterSpacing }
@@ -1218,6 +1175,8 @@ export class SkiaPainter {
             };
             editor.inset = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.transparentBackground =
+              node.state.content.codeEditor?.transparentBackground === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
             editor.codeActions = node.state.content.codeEditor?.codeActions != null;

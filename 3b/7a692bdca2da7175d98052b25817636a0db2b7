@@ -1,0 +1,254 @@
+sdk/platform/renderer/yoga-layout.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 19-44
+sdk/platform/drawing/painter-worker-runtime.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 39
+sdk/platform/drawing/surface-host.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 12,19,42-54
+apps/chirp/view.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 22,312-314,317,602,609-611
+sdk/platform/renderer/canvas-values-contract.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 49-50,57-58
+sdk/platform/drawing/surfaces.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 203-205,217,226,243,277-283,285,340-412
+docs/renderer-boundary-audit.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 238-243,611,655
+sdk/platform/renderer/skia-capability-admission.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 125,225-227,255-259
+sdk/gui/seek-bar.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 15-16,24-25,32-33,36,41-44,48-49,96,102-106,117,121,129
+sdk/platform/renderer/widget-defaults.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3-9,48,52-55,563-748,763-764,779,811-812
+sdk/gui/internal/widgets/audio-player.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 6
+blog/2026-10-08-media-controls-belong-to-the-toolkit.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-109
+sdk/platform/renderer/box-geometry.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 79-98
+shell/screensaver-runner-ownership.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 76-82,164,166,184-185,203-205
+sdk/platform/drawing/drawing-target.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-12
+sdk/platform/renderer/skia-api.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 123,126-158,226-231,297,321-328,450,462-469,491,496-504
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 11-14,125-127,133,135,137,140-141,144,151
+sdk/platform/renderer/skia-editor.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 143-145,318-319,489-496,502,511,573-574,594,602-603,728,829-830,852-854,888-889,895-896,1019-1020,1039,1078-1085,1115-1117,1149-1152,1156,1168,1174-1177,1192-1193,1221-1224,1477-1478
+docs/wren/declarations/gui/content.wren
+  s_c71516a8c4fc29::t_429d79ad92ae43 839-854,858-875,882-884,888-895,897-898,932-933,939-940
+sdk/platform/renderer/yoga-layout.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 316-319
+sdk/platform/renderer/transient-presentation-contract.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-60
+sdk/wren/generated/gui/content/host.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 605-622,632-637,639-643,1110-1115
+sdk/wren/generated/gui/content/VideoPlayer.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 11-12
+sdk/gui/internal/widgets/media-controls.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-245
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2-5,240,253
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 37-42,48
+sdk/platform/drawing/command-surface.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-99
+blog/feed.xml
+  s_c71516a8c4fc29::t_429d79ad92ae43 507-521,619-635,652-665
+blog/2026-10-13-one-modal-path.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-174
+sdk/platform/renderer/skia-renderer.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2-5,327-339,726-734,850-857,860-863,870-929,934-935,938-941,946-947,951-953,1974,2015-2017,2025,2032-2033,2040,2512-2537,2555-2560,6158-6162
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 33
+apps/calc/skia-renderer.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 46
+sdk/platform/pixel-encoding-worker.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-22
+sdk/gui/internal/widgets/screensaver-backdrop.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2,5-21
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 13-24,103,501,521,525,1736,1776-1789,1801-1803,2250-2259,2261-2262,2469,3142-3143,3150-3151
+sdk/platform/native/skia/bindings.cc
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-2,486-490,1227-1348
+sdk/platform/renderer/types.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3,538-540,601-602,643,662-668,792-807,1099-1100,1277-1278,1627
+sdk/wren/generated/designer/MediaControls.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-217
+sdk/gui/widget-kernel.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 5136,5140
+sdk/platform/renderer/glyph-layout.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2,82-98,109-110,121,123-126
+sdk/platform/drawing/painter-worker-protocol.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 5,17
+sdk/gui/seek-bar.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 86-113
+sdk/gui/internal/widgets/media-player.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 7
+sdk/lib/images.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-3
+sdk/platform/drawing/canvaskit-surface.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1,281-449
+sdk/wren/runtime/form-model.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 469,581
+sdk/platform/renderer/sheet-layout.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-4
+sdk/platform/renderer/dom/dialog-host.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2,17,34-36,109,114-118,120,122,124-125,130,132,136-145,147-157,172,179-182
+sdk/platform/renderer/dom/recipe-css.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-56
+blog/2026-10-08-workers-send-pictures.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-141
+sdk/wren/generated/gui/content/MediaControls.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-31
+sdk/platform/drawing/painter-worker-host.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3-4,14,48-50,81
+sdk/platform/renderer/dom/base-styles.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 4-11,59-93,96,800-809
+sdk/platform/renderer/dom/styles/yore-screensaver.css
+  s_c71516a8c4fc29::t_429d79ad92ae43 2-4
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 61,74-77
+docs/native-window-presentation.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 15-17,26-33
+shell/screensaver-runner.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 5,109-115,231,283,388
+sdk/gui/internal/widgets/media-player.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3,12-17,26,28-29,32,51-63,71-91,150,155,160
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2-5,183,213,303,328-560
+sdk/wren/vm-worker.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 46
+apps/archiver/view.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 14,292-300,341,343
+sdk/system/keyboard.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 27-31
+docs/renderer-capability-matrix.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 46,55
+sdk/gui/internal/widgets/video-player.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 6
+sdk/platform/pixel-encoding.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-37
+sdk/platform/renderer/dom/dialog-host.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-5,16,18-23,139,153-160,163-167,170-171,173,254-257,278-286,295,297,299-304,310,313,322,334-335,337-346,363,373,390,393-399,403,407-408,410,419,421,424-425,427-428,430-431,433,437,441-444,453-458,474-476,479,481-482,484-485,487,490,504-511,513-519
+sdk/wren/worker-protocol.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3,48
+sdk/platform/renderer/skia-painter.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 37
+apps/cam/filters.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 50,86,102,121,152
+sdk/gui/internal/widgets/icon-grid-label.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 9
+sdk/gui/internal/widgets/selection-marquee.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 7
+.claude/rules/gui-apps.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 883-884
+sdk/wren/generated/gui/content/AudioPlayer.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 10
+sdk/gui/internal/fixtures/paint-recipes.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-37
+shell/boot-session.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 10-13
+sdk/platform/native/skia/ffi.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 26-49,562-564,626-658,700-705,766-787,1173-1178,1181-1218,1314-1317,1338-1341,1355-1358,1365-1370
+sdk/platform/renderer/dom/paint-css.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-110
+sdk/platform/drawing/thread.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-3,25-36,42,59,105
+sdk/platform/renderer/dom/recipe-css.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-228
+apps/cam/cam-window.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 10,199,202-204
+sdk/gui/internal/widgets/canvas.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 6,70-71,171-175,350-366,455-456,460,469-472,474-475
+sdk/platform/native/skia/drawing-stream.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-128
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 67-128
+sdk/gui/widget-kernel.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2629-2631,2639-2640
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 68-69,208-209,232-233,271-272
+.claude/rules/workers.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 110-117
+docs/wren/declarations/gui/toolkit.wren
+  s_c71516a8c4fc29::t_429d79ad92ae43 3621
+sdk/gui/internal/widgets/preview-stamp.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 4-5,14,22
+sdk/platform/drawing/skia-surface.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-739
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 231-232,255,272-274,355-358,412-415,422-425,429
+sdk/wren/gen/designer.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 62
+sdk/platform/renderer/recipe-defaults.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-53
+sdk/gui/internal/widgets/desktop-icon-label.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1,7
+sdk/gui/content.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 46
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 46
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 4,18-29,35-40,48-57
+sdk/gui/internal/widgets/screensaver-backdrop.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-3,5-6,9,12-23
+sdk/platform/theme-palette.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 167
+sdk/gui/internal/widgets/camera-source.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 27
+sdk/platform/drawing/canvaskit-surface.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 16-17,19,28-29,34,138-139,142,145,147-155,157-164,166-171,173-175,187,193,197,205-218
+sdk/wren/generated/gui/content/index.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 10,77,140,150
+sdk/platform/renderer/skia-paint-recipes.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-134
+sdk/gui/internal/widgets/throbber.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3-5,16-17,22-43,48
+blog/2026-10-08-typed-paint-recipes.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-155
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-9,12,25-30,32-33,47-90,92-105,108-222,224,229,232-267,269-284,291-298,300-305,308-314,316-317,319-391,404-406,410,413-424,427,431,436-444,461-469,483,498-506,512-520,536-543
+sdk/system/windows/internal/window-presentation-contract.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 3-9
+sdk/gui/internal/shape-geom.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 134,184-185,202
+sdk/wren/worker-client.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2,168-170,368
+sdk/platform/renderer/skia-painter.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 14,19,52-101,590,696-705,911-913,979,981,997-1007,1196-1204,1207,1210-1212,1214,1228-1229,1232-1234
+sdk/platform/renderer/skia-worker-canvas.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 217-361
+docs/wren/SIGNATURES.md
+  s_c71516a8c4fc29::t_429d79ad92ae43 315-322,327-332,335,337-340,354,360,3755
+sdk/gui/internal/widgets/canvas.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 2-3,301-321
+  s_c71516a8c4fc29::t_49b8746986d8ed 322
+sdk/gui/internal/widgets/selection-marquee.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 6
+sdk/platform/renderer/scene-layout.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 340
+sdk/gui/internal/widgets/desktop-icon-label.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 6
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 1-290
+sdk/wren/generated/designer/index.ts
+  s_c71516a8c4fc29::t_429d79ad92ae43 36,108
+apps/help/sdk-index.json
+  s_c71516a8c4fc29::t_2067483dc3ae87 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b7a692bdca2da7175d98052b25817636a0db2b7",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

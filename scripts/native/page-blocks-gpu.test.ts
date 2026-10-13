@@ -60,13 +60,16 @@ gpu(
       window.poll = poll;
       await settle();
 
-      // A click on a link is the link's: the application hears it (Page opens
-      // internal links), and the caret goes there as in the browser.
+      // A click on a link is the link's: Page dispatches it to the app that
+      // owns its scheme (Surf, for https), and the caret goes there as in the
+      // browser. Surf's engine is not drawn natively, so its instance only
+      // records the URL here.
       const clicked: string[] = [];
-      page.surface!.onLinkClick((href) => {
-        clicked.push(href);
-        return false;
-      });
+      const { loadAppModule } = await import("../../sdk/system/apps.ts");
+      const surf = await loadAppModule("surf");
+      surf.openUrl = (url) => {
+        clicked.push(String(url));
+      };
       const flat = read("read-offset-text");
       const link = await pointAt(flat.indexOf("link") + 2);
       await Bun.sleep(600); // past the double-click interval
@@ -74,7 +77,7 @@ gpu(
       mouse(0x401, link.x, link.y);
       mouse(0x402, link.x, link.y);
       await settle();
-      expect(clicked).toEqual(["https://example.com"]);
+      expect(clicked).toEqual(["https://example.com/"]);
 
       // Enter at the end of a list item starts the next item, and typing
       // fills it: the new item draws its own marker.

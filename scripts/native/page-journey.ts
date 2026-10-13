@@ -44,6 +44,8 @@ export async function startPageJourney(library: string, name: string) {
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({ library, profile, bootUser: "Page Test" });
+  // Apps register from their installed files during boot (#1651).
+  await desktop.ready;
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },

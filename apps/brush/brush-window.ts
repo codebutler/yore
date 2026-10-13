@@ -845,8 +845,8 @@ export function createBrushDriver(
 
   const ready = (async () => {
     // Mount completion makes both drawing surfaces ready.
-    // Every resize below invalidates the prior receipt, so the driver always
-    // reacquires before drawing again.
+    // CanvasDrawing resolves the current mounted backing on every operation,
+    // so these objects remain valid across successful resizes.
     await Promise.all([canvasSurfaceReady(base), canvasSurfaceReady(preview)]);
     baseSurface = canvasDrawing(base);
     previewSurface = canvasDrawing(preview);

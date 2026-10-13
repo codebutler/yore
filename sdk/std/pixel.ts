@@ -14,8 +14,9 @@ export function stampBounds(x: number, y: number, size: number) {
   return { x: x - half, y: y - half, width: extent, height: extent };
 }
 
-// 4-connected flood fill on `ctx`. Reads the whole ImageData once, scans
-// the matching region with a span-based iterative stack, writes back.
+// 4-connected flood fill mutates the copy-owned PixelBuffer in place with a
+// span-based iterative stack. Returns whether pixels changed; the caller owns
+// any renderer writeback.
 export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: string) {
   const W = pixels.width;
   const H = pixels.height;

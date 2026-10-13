@@ -18,8 +18,8 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 // (composes platform/toolkit APIs — its own source names no DOM type; see
 // scripts/check-toyshell-dom.mjs), not a platform module, and every hand-out
 // it gives a game is opaque: `paint(frame)` (the game's painter worker
-// draws the frame) and a `ToySurface` (pixel blits, never the element), `KeySample`s (never `KeyboardEvent`), `PointerStreamOpts`
-// callbacks (never `PointerEvent`), plain `Rect`s (no `.el` — no game reads
+// draws the frame) and a `ToySurface` (pixel blits, never the element), `KeySample`s (never `KeyboardEvent`), `ToyClick`s
+// (never a `PointerEvent`), plain `Rect`s (no `.el` — no game reads
 // the obstacle as an element). The remaining TypeScript toy games use this
 // contract; Serpent now lives in a Wrench project.
 //
@@ -52,9 +52,8 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 //                         Wallpaper uses the global pushHandler; app mode
 //                         wires through the window's activation-scoped key
 //                         route so focus owns the keys.
-//   addPointer(opts)
-//                       — PointerStreamOpts (onDown/onMove/onUp/onCancel) on
-//                         the host's own canvas. Returns a Dispose.
+//   onClick(fn)         — a primary-button click on the game; fn returns
+//                         true to keep it from the desktop. Returns a Dispose.
 //   isDark()            — light/dark mode detection (same in both modes)
 //   onQuit(fn)          — register a thunk to run on host teardown
 //                         (game's own cleanup goes here)
@@ -65,7 +64,6 @@ import {
   onGlobalPointerStream,
   type Dispose,
   type KeySample,
-  type PointerStreamOpts,
 } from "../platform/renderer/dom/dom.ts";
 import {
   accentColor,
@@ -88,6 +86,7 @@ import {
   punchObstacle,
 } from "../system/wallpaper/internal/desktop-obstacles.ts";
 import type {
+  ToyClick,
   ToyHost,
   ToySurface,
   ToyShellFrame,
@@ -95,7 +94,6 @@ import type {
   MakeWallpaperHostOpts,
   MakeWindowedHostOpts,
 } from "./toy-shell/internal/types.ts";
-import { pointerStream } from "../gui/pointer-stream.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
@@ -231,12 +229,15 @@ export function makeWallpaperHost({
       cleanups.push(off);
       return off;
     },
-    addPointer(opts: PointerStreamOpts): Dispose {
+    onClick(fn: (click: ToyClick) => boolean | void): Dispose {
       // The fullscreen canvas is pointer-events:none so desktop windows stay
-      // draggable — a canvas-scoped stream would see nothing. Listen at the
-      // window/document instead (matching the games' historical window-level
-      // mousemove/mousedown + document-capture click/contextmenu).
-      const off = onGlobalPointerStream(opts);
+      // draggable — a canvas-scoped listener would see nothing. Listen at the
+      // document instead (the games' historical document-capture click).
+      const off = onGlobalPointerStream({
+        onClick: (sample) => {
+          if (sample.button === 0 && fn({ x: sample.clientX, y: sample.clientY })) sample.consume();
+        },
+      });
       cleanups.push(off);
       return off;
     },
@@ -344,11 +345,16 @@ export function makeWindowedHost({
       cleanups.push(off);
       return off;
     },
-    addPointer(opts: PointerStreamOpts): Dispose {
+    onClick(fn: (click: ToyClick) => boolean | void): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
-      pointerStream(canvas, opts);
-      return () => {};
+      let live = true;
+      canvas.onClick((click) => {
+        if (live && fn({ x: click.x, y: click.y })) return { type: "consume" };
+      });
+      return () => {
+        live = false;
+      };
     },
     isDark: () => prefersDark(widgetKernel(canvas).requireEnvironment()),
     onQuit(fn: () => void) {

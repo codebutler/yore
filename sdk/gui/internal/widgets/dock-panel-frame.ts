@@ -313,9 +313,9 @@ export class DockPanelFrame extends Box {
     this.#onActivate?.(panel);
   }
 
-  /** Grip samples come straight off the retained pointer route rather than
-   *  `pointerStream`, which does not say which descendant was pressed: a
-   *  press on a tool or the close button must never start a dock drag. */
+  /** Grip samples come straight off the retained pointer route, whose `id`
+   *  says which descendant was pressed: a press on a tool or the close
+   *  button must never start a dock drag. */
   #wireGrip(grip: Box, fromTab: boolean): void {
     grip.onRightClick((event) => {
       if (!this.#onMenu) return;

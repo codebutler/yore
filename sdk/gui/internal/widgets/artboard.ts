@@ -14,11 +14,15 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import type { PointerSample } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { type DesignItem, type DesignSurface, makeDesignSurface } from "./design-surface.ts";
 import { type WindowFramePreview, makeWindowFramePreview } from "./window-frame-preview.ts";
-import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
-import { pointerStream } from "../../pointer-stream.ts";
+import {
+  type PointerSample,
+  type Widget,
+  accentColor,
+  foregroundColor,
+  windowColor,
+} from "./widget.ts";
 
 /** A surface size, in pixels. */
 export interface ArtboardSize {
@@ -158,20 +162,18 @@ export class Artboard extends Box {
     this.#extent = new Box().absolute().top(0).left(0).pointerEvents("none").ariaHidden();
     this.children([this.#stage, this.#outline, this.#extent]);
 
-    pointerStream(this, {
-      onMove: (p) => {
-        if (this.#drag) return;
+    this.onPointer((p) => {
+      if (this.#drag) return;
+      if (p.phase === "leave") {
+        for (const { widget } of this.#handles) this.#reveal(widget, false);
+      } else if (p.phase === "move") {
         for (const { widget } of this.#handles) {
           const r = widget.rect();
           const dx = p.clientX - (r.left + r.width / 2);
           const dy = p.clientY - (r.top + r.height / 2);
           this.#reveal(widget, dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
         }
-      },
-    });
-    this.onPointer((event) => {
-      if (event.phase !== "leave" || this.#drag) return;
-      for (const { widget } of this.#handles) this.#reveal(widget, false);
+      }
     });
   }
 
@@ -379,11 +381,10 @@ export class Artboard extends Box {
       const size = phase === "commit" ? drag : drag.start;
       this.#onResize?.({ width: size.width, height: size.height, phase });
     };
-    pointerStream(widget, {
-      capture: true,
-      onDown: (p) => {
+    widget.onPointer((p) => {
+      if (p.phase === "down") {
+        widget.capturePointer(p.pointerId);
         if (this.#drag) return;
-        p.preventDefault();
         const { width, height } = this.#size;
         this.#drag = {
           edge,
@@ -397,8 +398,11 @@ export class Artboard extends Box {
         for (const handle of this.#handles) handle.widget.opacity(1);
         const outer = this.#outer({ width, height });
         this.#outline.setHidden(false).w(outer.width).h(outer.height);
-      },
-      onMove: (p) => {
+        return { type: "prevent-default" };
+      }
+      if (p.phase === "up") return end(p, "commit");
+      if (p.phase === "cancel") return end(p, "cancel");
+      if (p.phase === "move") {
         const drag = this.#drag;
         if (!drag || drag.edge !== edge || p.pointerId !== drag.pointerId) return;
         const width =
@@ -415,9 +419,7 @@ export class Artboard extends Box {
         const outer = this.#outer({ width, height });
         this.#outline.w(outer.width).h(outer.height);
         this.#onResize?.({ width, height, phase: "preview" });
-      },
-      onUp: (p) => end(p, "commit"),
-      onCancel: (p) => end(p, "cancel"),
+      }
     });
   }
 }

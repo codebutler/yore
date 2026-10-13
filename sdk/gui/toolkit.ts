@@ -207,6 +207,7 @@ export {
   type MouseButtonName,
   type MouseSample,
   type PointerPressSample,
+  type PointerSample,
   type PressSample,
   type RightClickSample,
 } from "./internal/widgets/widget.ts";

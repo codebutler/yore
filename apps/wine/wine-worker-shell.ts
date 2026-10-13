@@ -32,7 +32,7 @@ import {
   type CanvasPixels,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 import {
@@ -104,7 +104,15 @@ import {
   type WorkerToMain,
 } from "./worker/protocol.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+
+/** Where a pointer event on a guest surface landed, and which button. */
+interface GuestPointer {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly button: number;
+  /** The click count (2 for a double-click), where the platform has one. */
+  readonly detail?: number;
+}
 
 // Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
 // makes them the Wine app's icons in the process registry.
@@ -695,7 +703,7 @@ export function createWineWorkerDriver(
       };
     };
 
-    const mouse = (kind: InputKind, e: PointerSample): void => {
+    const mouse = (kind: InputKind, e: GuestPointer): void => {
       post({
         type: "input",
         hwnd,
@@ -704,7 +712,7 @@ export function createWineWorkerDriver(
         button: e.button,
         // detail>=2 marks the 2nd click of a double-click — the worker folds it
         // into WM_LBUTTONDBLCLK (listbox folder navigation, drive [Z:] hop).
-        dbl: kind === "down" && e.detail >= 2,
+        dbl: kind === "down" && (e.detail ?? 1) >= 2,
       });
     };
 
@@ -728,18 +736,17 @@ export function createWineWorkerDriver(
       },
     });
 
-    pointerStream(cv, {
-      onDown: (e) => {
+    cv.onPointer((e) => {
+      if (e.phase === "down") {
         cv.focus();
         mouse("down", e); // worker applies modal blocking + guest z-raise
         dragging = true;
-      },
-      onMove: (e) => {
+      } else if (e.phase === "move") {
         if (dragging) return; // global stream owns a button-down drag
         mouse("move", e);
-      },
-      onContextMenu: (e) => e.preventDefault(),
+      }
     });
+    cv.onRightClick(() => ({ type: "prevent-default" }));
     cv.onWheel((e) => {
       post({
         type: "input",
@@ -791,7 +798,7 @@ export function createWineWorkerDriver(
     const canvas = new Canvas().absolute().pixelated().pointerEvents("auto").display("none");
     host.child(canvas).open(desktopEnvironment());
 
-    const local = (p: PointerSample): { x: number; y: number } => {
+    const local = (p: GuestPointer): { x: number; y: number } => {
       const rect = canvas.measure();
       const d = dropdown!;
       return {
@@ -799,18 +806,14 @@ export function createWineWorkerDriver(
         y: Math.round(((p.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
       };
     };
-    const onMove = (p: PointerSample): void => {
-      post({ type: "input", hwnd: 0, kind: "move", ...local(p) });
-    };
-    const onDown = (p: PointerSample): void => {
-      p.preventDefault();
-      post({ type: "input", hwnd: 0, kind: "down", ...local(p), button: p.button });
-    };
-    const onUp = (p: PointerSample): void => {
-      p.preventDefault();
-      post({ type: "input", hwnd: 0, kind: "up", ...local(p), button: p.button });
-    };
-    pointerStream(canvas, { onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
+    canvas.onPointer((p) => {
+      if (p.phase === "move") post({ type: "input", hwnd: 0, kind: "move", ...local(p) });
+      else if (p.phase === "down" || p.phase === "up") {
+        post({ type: "input", hwnd: 0, kind: p.phase, ...local(p), button: p.button });
+        return { type: "prevent-default" };
+      }
+    });
+    canvas.onRightClick(() => ({ type: "prevent-default" }));
     dropdown = {
       host,
       canvas,

@@ -1,0 +1,190 @@
+apps/turing/game.ts
+  s_88f30989e9c485::t_2376e4d4427de6 27,256,261-262,291-295
+apps/text/view.ts
+  s_88f30989e9c485::t_2376e4d4427de6 127
+sdk/platform/renderer/web-view-contract.ts
+  s_88f30989e9c485::t_2376e4d4427de6 1,13-23
+sdk/wren/gen/not-generated.ts
+  s_88f30989e9c485::t_2376e4d4427de6 20
+apps/machines/backends/v86.ts
+  s_88f30989e9c485::t_2376e4d4427de6 31,43,667,719-724,726
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_88f30989e9c485::t_2376e4d4427de6 41
+apps/beacon/view.ts
+  s_88f30989e9c485::t_2376e4d4427de6 121
+docs/wren/SIGNATURES.md
+  s_88f30989e9c485::t_2376e4d4427de6 301,308,2891,3084-3085,3666,4064-4065
+sdk/wren/generated/gui/content/host.ts
+  s_88f30989e9c485::t_2376e4d4427de6 575
+sdk/gui/internal/widgets/design-surface.ts
+  s_88f30989e9c485::t_2376e4d4427de6 226
+sdk/wren/generated/gui/toolkit/host.ts
+  s_88f30989e9c485::t_2376e4d4427de6 816-817,2085
+sdk/gui/widget-kernel.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 1884,2649
+apps/tic80/engine.ts
+  s_88f30989e9c485::t_2376e4d4427de6 47,52-62,224,241-244,247-248
+sdk/gui/internal/widgets/image.ts
+  s_88f30989e9c485::t_2376e4d4427de6 65,70
+sdk/gui/toolkit.ts
+  s_88f30989e9c485::t_2376e4d4427de6 210
+sdk/gui/internal/widgets/document-group-frame.ts
+  s_88f30989e9c485::t_2376e4d4427de6 227
+sdk/gui/internal/window-frame/title-bar.ts
+  s_88f30989e9c485::t_2376e4d4427de6 18
+sdk/platform/renderer/dom/recipe-css.ts
+  s_88f30989e9c485::t_2376e4d4427de6 190-191
+  s_88f30989e9c485::t_3830d4ad350d3a 72
+sdk/platform/canvas.ts
+  s_88f30989e9c485::t_2376e4d4427de6 5,109-111,113,116-117
+apps/atlas/map-canvas.ts
+  s_88f30989e9c485::t_2376e4d4427de6 5-6,148,461-463,469,489,494,496
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_88f30989e9c485::t_2376e4d4427de6 258,316-318
+sdk/gui/internal/window-frame/title-bar.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 23,28
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_88f30989e9c485::t_2376e4d4427de6 1349-1353
+sdk/platform/renderer/types.ts
+  s_88f30989e9c485::t_2376e4d4427de6 58,210,356,961-965,1073-1074,1084-1085,1147
+sdk/platform/renderer/skia-window-context.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 80
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_88f30989e9c485::t_2376e4d4427de6 102
+sdk/gui/internal/window-frame/resize-handle.ts
+  s_88f30989e9c485::t_2376e4d4427de6 7
+sdk/lib/toy-shell.ts
+  s_88f30989e9c485::t_2376e4d4427de6 21-22,55-56,89,232,234-240,348,351-357
+apps/machines/backends/qemu.ts
+  s_88f30989e9c485::t_2376e4d4427de6 40,48,774-779,781
+apps/stickies/stickies-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 202-204,209
+sdk/lib/toy-shell/internal/types.ts
+  s_88f30989e9c485::t_2376e4d4427de6 27,30-35,92-95
+apps/brush/brush-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 5-6,188,659,811-812,814-817,819
+sdk/gui/view.ts
+  s_88f30989e9c485::t_2376e4d4427de6 15,118
+sdk/gui/mesh.ts
+  s_88f30989e9c485::t_2376e4d4427de6 48-65
+sdk/gui/internal/widgets/input.ts
+  s_88f30989e9c485::t_2376e4d4427de6 65
+sdk/wren/generated/gui/toolkit/WindowContextSample.ts
+  s_88f30989e9c485::t_2376e4d4427de6 14-15,19-20
+apps/executor/rootless-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 33,40-45,354,365,371-372,376-377,379,392-393,395,866-870,872
+docs/renderer-capability-matrix.md
+  s_88f30989e9c485::t_2376e4d4427de6 198
+apps/spin/view.ts
+  s_88f30989e9c485::t_2376e4d4427de6 175
+docs/wren/declarations/gui/content.wren
+  s_88f30989e9c485::t_2376e4d4427de6 182-187,810-811,828-831
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_88f30989e9c485::t_2376e4d4427de6 701,703,1641-1642,1644
+blog/2026-10-13-the-words-a-contract-speaks.md
+  s_88f30989e9c485::t_2376e4d4427de6 1-161
+apps/executor/executor-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 59,65-76,347,359,369,389-397,403,405
+sdk/gui/internal/widgets/artboard.ts
+  s_88f30989e9c485::t_2376e4d4427de6 19-25,165-169,176,304,384-386,401-405,422
+sdk/gui/internal/widgets/property-grid.ts
+  s_88f30989e9c485::t_2376e4d4427de6 878
+sdk/gui/seek-bar.ts
+  s_88f30989e9c485::t_2376e4d4427de6 55
+sdk/platform/renderer/yoga-layout.ts
+  s_88f30989e9c485::t_2376e4d4427de6 223
+docs/wren/declarations/gui/toolkit.wren
+  s_88f30989e9c485::t_2376e4d4427de6 983-984,1657-1663,3402,4309-4310,4312-4313
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 408-409
+apps/scummvm/engine.ts
+  s_88f30989e9c485::t_2376e4d4427de6 275-277,280-283,285-286
+sdk/gui/internal/widgets/widget.ts
+  s_88f30989e9c485::t_2376e4d4427de6 1110-1111,2250-2252,2257,2313,2323
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_88f30989e9c485::t_2376e4d4427de6 333-336,339-340,342
+sdk/lib/emulator.ts
+  s_88f30989e9c485::t_2376e4d4427de6 180-183,187,189
+shell/file-manager/quick-look.ts
+  s_88f30989e9c485::t_2376e4d4427de6 598
+apps/burst/burst-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 71,73,968,1234
+sdk/gui/widget-kernel.ts
+  s_88f30989e9c485::t_2376e4d4427de6 222-239,1572-1584,3819-3832
+apps/wine/wine-worker-shell.ts
+  s_88f30989e9c485::t_2376e4d4427de6 35,107-115,706,715,739-740,744,747,749,801,809-816
+sdk/gui/internal/widgets/web-view.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 11,22
+sdk/gui/internal/window-frame/resize-handle.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 7
+sdk/gui/internal/widgets/web-view.ts
+  s_88f30989e9c485::t_2376e4d4427de6 4,30,33-34,39,67-79
+sdk/gui/internal/widgets/window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 7,10,104-107,882,903,913-915,917,920,925,927,942,1231-1244
+apps/text/view.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 86
+sdk/gui/content.ts
+  s_88f30989e9c485::t_2376e4d4427de6 45
+sdk/gui/internal/widgets/sheet.ts
+  s_88f30989e9c485::t_2376e4d4427de6 445,461,513,1173,1248
+sdk/gui/internal/window-frame/frame-node.ts
+  s_88f30989e9c485::t_2376e4d4427de6 1,63-65
+  s_88f30989e9c485::t_52032310de45aa 66-67
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 85
+sdk/platform/canvas.test.ts
+  s_88f30989e9c485::t_2376e4d4427de6 2,52,57
+sdk/platform/input.ts
+  s_88f30989e9c485::t_2376e4d4427de6 12-54
+apps/dosbox/engine.ts
+  s_88f30989e9c485::t_2376e4d4427de6 28,34-45,241,259-267,270-271
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_88f30989e9c485::t_2376e4d4427de6 28
+sdk/platform/renderer/dom/dom.ts
+  s_88f30989e9c485::t_2376e4d4427de6 16,21
+sdk/platform/renderer/widget-defaults.ts
+  s_88f30989e9c485::t_2376e4d4427de6 638
+  s_88f30989e9c485::t_2baf06263bf8df 777
+  s_88f30989e9c485::t_3830d4ad350d3a 778-779
+sdk/wren/generated/gui/content/WebView.ts
+  s_88f30989e9c485::t_2376e4d4427de6 15-16,39-48,50
+sdk/platform/renderer/skia-renderer.ts
+  s_88f30989e9c485::t_2376e4d4427de6 90,349,5151-5159
+shell/taskbar/volume.ts
+  s_88f30989e9c485::t_2376e4d4427de6 81,102-104,107-109,111
+apps/amp/index.ts
+  s_88f30989e9c485::t_2376e4d4427de6 13,50,701
+sdk/gui/internal/split-divider.ts
+  s_88f30989e9c485::t_2376e4d4427de6 97
+sdk/platform/renderer/window-frame-contract.ts
+  s_88f30989e9c485::t_2376e4d4427de6 11,397,399-400,403-407,488
+sdk/gui/internal/widgets/data-table.ts
+  s_88f30989e9c485::t_2376e4d4427de6 405
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_88f30989e9c485::t_2376e4d4427de6 107,1302-1316,1382-1389,1838-1841,2191,2225-2226
+.claude/rules/wren.md
+  s_88f30989e9c485::t_2376e4d4427de6 901
+apps/slide/slide-window.ts
+  s_88f30989e9c485::t_2376e4d4427de6 17,77,845,885,1335
+blog/feed.xml
+  s_88f30989e9c485::t_2376e4d4427de6 39-54
+  s_88f30989e9c485::t_d3ecc8741863af 38
+apps/help/sdk-index.json
+  s_88f30989e9c485::t_6f8f6c876814cc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c67f4898108fefd200123550c4846feb9cbe721",
+  "prompts": {},
+  "sessions": {
+    "s_88f30989e9c485": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f0733a-bce9-403b-b8b4-d9af8c3309ee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

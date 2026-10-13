@@ -1,0 +1,24 @@
+sdk/system/dialog/internal/open-dialog.ts
+  s_f2d7ad441f7941::t_1eee3853ed504f 80
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_f2d7ad441f7941::t_1eee3853ed504f 2171
+  s_f2d7ad441f7941::t_8108f51328daea 1359,3890
+sdk/platform/renderer/dom/compositor.ts
+  s_f2d7ad441f7941::t_3ca30bde88001f 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c392f5ecbe497fb4ef2d359b3effbaffc1b8f13b",
+  "prompts": {},
+  "sessions": {
+    "s_f2d7ad441f7941": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a136ca-a2a1-7391-a301-5ccdfa313510",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

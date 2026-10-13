@@ -1,0 +1,115 @@
+sdk/platform/renderer/skia-painter.ts
+  s_83e181bafd77d8::t_6d1a7b4dec451a 2,800-814,816-818
+  s_83e181bafd77d8::t_40d9613a490d2a 1,815
+sdk/platform/renderer/titled-frame.ts
+  s_83e181bafd77d8::t_750f5c5015780f 10-12
+  s_83e181bafd77d8::t_e9280650fd2ffd 1-9,13-29,31,33
+  s_83e181bafd77d8::t_d22d457e675bbc 30,32
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_83e181bafd77d8::t_6d1a7b4dec451a 2,170-172,2657-2675,2677-2688,2690-2692,2725-2726,3545-3546,5759
+  s_83e181bafd77d8::t_6b9c782ad00949 1,2676,2689,5760,5764-5765
+sdk/gui/internal/widgets/text.ts
+  s_83e181bafd77d8::t_267a75e755b395 48,136
+sdk/platform/renderer/titled-frame.test.ts
+  s_83e181bafd77d8::t_dac77169d9b51e 1-12,14-17,19-25,27-34,36-46
+  s_83e181bafd77d8::t_7d26c95f4dfb59 13,18,26,35
+sdk/gui/internal/widgets/table-header-cell.ts
+  s_83e181bafd77d8::t_45273aba3d947f 1-2,23-24
+  s_83e181bafd77d8::t_87f18491ad655b 25-30,33-37
+sdk/platform/renderer/yoga-layout.ts
+  s_83e181bafd77d8::t_cb148b73d700a8 264-266
+docs/wren/SIGNATURES.md
+  s_83e181bafd77d8::t_9b8723fe720032 2804,3624-3625,3629-3630
+sdk/wren/generated/designer/EmptyState.ts
+  s_83e181bafd77d8::t_9b8723fe720032 124
+sdk/gui/internal/widgets/table-values.ts
+  s_83e181bafd77d8::t_45273aba3d947f 2-13,15-17,30-63
+  s_83e181bafd77d8::t_794d25dca0eb9a 1,14,18-29
+sdk/gui/internal/widgets/frame-face.ts
+  s_83e181bafd77d8::t_6d1a7b4dec451a 1-4,7-16,19
+  s_83e181bafd77d8::t_47dbf5b78ced78 17-18
+sdk/gui/widget-kernel.ts
+  s_83e181bafd77d8::t_1166db1ad62624 2136
+  s_83e181bafd77d8::t_1039cae8c7e2fa 1923-1924,1926-1929,1952-1953
+  s_83e181bafd77d8::t_71c56a4ab83692 1921-1922,1925
+sdk/wren/generated/gui/toolkit/Text.ts
+  s_83e181bafd77d8::t_9b8723fe720032 16,51,86
+sdk/wren/generated/designer/Text.ts
+  s_83e181bafd77d8::t_9b8723fe720032 151
+sdk/platform/renderer/dom/titled-frame.ts
+  s_83e181bafd77d8::t_e9280650fd2ffd 1-5,12-13,15-20,22-27,51-52,54-63,65-72
+  s_83e181bafd77d8::t_c6e455d19eeee5 6-9,11,14,28-46,48-50
+  s_83e181bafd77d8::t_68c247d8e70e59 10,21,47,53,64
+sdk/platform/renderer/dom/edge-strokes.ts
+  s_83e181bafd77d8::t_c6e455d19eeee5 10-17,19-50
+  s_83e181bafd77d8::t_82aaa66326de8a 1-2,4-9,18
+sdk/gui/internal/widgets/table-borders.ts
+  s_83e181bafd77d8::t_8ca10eb19a5c60 68-69,74-76
+  s_83e181bafd77d8::t_6e8e725b6f0cd8 33-35,65-66,99-107
+  s_83e181bafd77d8::t_1e32ad63c0d7fa 2-7,9-12,14-18,21-25,27-32,36-46,48-52,55-58,61-64,67,71-73,77-82,84-92,111,113
+  s_83e181bafd77d8::t_ef717024192829 1,8,13,19-20,26,47,53-54,59-60,70,83,93-98,108-110,112,114-125
+sdk/gui/internal/widgets/data-table.ts
+  s_83e181bafd77d8::t_4df1c66ffa10b7 17,365
+  s_83e181bafd77d8::t_82b3ee9673ff81 366
+  s_83e181bafd77d8::t_3aac04a45d88c3 455-488,490-501,504-532,534-540,542-543
+docs/wren/declarations/gui/toolkit.wren
+  s_83e181bafd77d8::t_9b8723fe720032 729,3326-3330,3333-3337,3353-3357,3360
+sdk/gui/internal/widgets/table-row.ts
+  s_83e181bafd77d8::t_45273aba3d947f 1-2,25-26
+  s_83e181bafd77d8::t_1039cae8c7e2fa 33-34
+  s_83e181bafd77d8::t_db5d5802652282 27-28,31-32
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_83e181bafd77d8::t_9b8723fe720032 300-303
+sdk/gui/internal/widgets/frame.ts
+  s_83e181bafd77d8::t_267a75e755b395 88,90
+  s_83e181bafd77d8::t_6d1a7b4dec451a 3-4,62-64,69,75,217,263
+  s_83e181bafd77d8::t_cee1ffd19cb0cf 89
+sdk/gui/internal/widgets/table.test.ts
+  s_83e181bafd77d8::t_dac77169d9b51e 26-56
+sdk/platform/renderer/table-layout.test.ts
+  s_83e181bafd77d8::t_dac77169d9b51e 40-41,44-45,49,61,65-69,82-83,86-87,91,95,101,105,109,111-115,128-140,142-156
+  s_83e181bafd77d8::t_fd1e204e481197 1,43,46,59-60,84-85,88-89,93-94,103-104,107-108,116-127,141
+sdk/gui/internal/widgets/frame-shape.test.ts
+  s_83e181bafd77d8::t_6d1a7b4dec451a 19
+sdk/gui/internal/widgets/table-cell.ts
+  s_83e181bafd77d8::t_45273aba3d947f 1-2,23-24
+  s_83e181bafd77d8::t_5467b24ba59612 25-30,33-36,42
+sdk/gui/internal/widgets/table.ts
+  s_83e181bafd77d8::t_45273aba3d947f 1,245
+  s_83e181bafd77d8::t_ee6d275c97a01c 217-218,220-222,226,228,231,233,235
+  s_83e181bafd77d8::t_4df1c66ffa10b7 14-20,51,64-70,113,252
+  s_83e181bafd77d8::t_1039cae8c7e2fa 53-54,72-73,98-100,103-110,112,115,117-140,144-151,154-212,214-215,234,236,244,248-251
+  s_83e181bafd77d8::t_99b958605e3041 2-5,52,55-56,62-63,71,111,114,116,141-143,152-153,213,216,219,223-225,227,229-230,232,237-243,246-247
+sdk/platform/renderer/types.ts
+  s_83e181bafd77d8::t_45273aba3d947f 886-889,891
+  s_83e181bafd77d8::t_c6e455d19eeee5 885,892-893,895,897
+  s_83e181bafd77d8::t_5dd8fdbf773068 890,894,896,1222-1225
+apps/settings-network/view.ts
+  s_83e181bafd77d8::t_bf7a1a03a3bdcf 525
+apps/settings-yorenet/server-view.ts
+  s_83e181bafd77d8::t_cb45ab87daf91e 330,445
+apps/spin/view.ts
+  s_83e181bafd77d8::t_33b596101b960d 251
+sdk/gui/internal/widgets/table-body.ts
+  s_83e181bafd77d8::t_d74ec9a260075a 24-25
+sdk/gui/internal/widgets/table-head.ts
+  s_83e181bafd77d8::t_652ab46d94da96 24-25
+sdk/platform/renderer/edge-strokes.ts
+  s_83e181bafd77d8::t_178cce767ec20e 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84bb3ffa4d439d50955a48522eba14ecde06341a",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -73,11 +73,13 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
       // Paint vertical seams from the later cell, above both adjacent backgrounds.
       if (column + span < matrix[r].length) strokes.right = undefined;
       if (r) strokes.top = undefined;
+      const align = widgetKernel(cell).state.paint.typography?.align;
       painted.push({ cell, borders, strokes });
       projectTable(
         cell,
         {
           mode: "block",
+          align: align === "right" ? "end" : align === "center" ? "center" : "start",
           paddingTop: (source.paddingTop ?? padding.top) + (borders.top?.width ?? 0) / 2,
           paddingRight: (source.paddingRight ?? padding.right) + (borders.right?.width ?? 0) / 2,
           paddingBottom:

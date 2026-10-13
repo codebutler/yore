@@ -155,3 +155,28 @@ test("automatic tables share intrinsic columns across header, body and spanning 
     scene.dispose();
   }
 });
+
+test("fixed sizing keeps exact authored widths at the minimum and follows table resize receipts", () => {
+  const table = new Table().fixedLayout().wFull();
+  const row = table.head().row();
+  const first = row.headerCell("Name").w(280);
+  row.headerCell("Kind").w(110);
+  row.headerCell("Size").w(90);
+  row.headerCell("Modified").w(150);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "test");
+  try {
+    renderer.emit({ type: "resize", id: table.id, width: 630, height: 20 });
+    expect(table.state.layout.columnTracks?.slice(0, 3)).toEqual([
+      { unit: "px", value: 280 },
+      { unit: "px", value: 110 },
+      { unit: "px", value: 90 },
+    ]);
+    renderer.emit({ type: "resize", id: first.id, width: 280, height: 20 });
+    expect(table.state.layout.columnTracks?.[0]).toEqual({ unit: "px", value: 280 });
+    renderer.emit({ type: "resize", id: table.id, width: 1260, height: 20 });
+    expect(table.state.layout.columnTracks?.[0]).toEqual({ unit: "px", value: 560 });
+  } finally {
+    mounted.dispose();
+  }
+});

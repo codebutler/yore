@@ -87,7 +87,9 @@ HTMLElement — using it fails the gate). What you use instead:
   making each row with `body.row()`). Tables lower to ordinary grid tracks and
   column subgrids. `fixedLayout()` chooses toolkit sizing from first-row widths;
   `columnSpan()` uses the ordinary grid span. Shared border seams become
-  layout insets and edge-stroke paint values, with no renderer table kinds.
+  layout insets, background fill bounds, and edge-stroke paint values, with
+  no renderer table kinds. Horizontal seams exclude fills; stroke endpoint
+  outsets prevent neighboring rows from painting a junction twice.
   A group-look Frame uses ordinary title text and `titledFrame` paint; it does
   not depend on fieldset/legend layout. If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.

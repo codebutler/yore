@@ -1,0 +1,31 @@
+sdk/system/windows/internal/desktop-input-router.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 1,153-154
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 1038-1058
+sdk/platform/renderer/skia-renderer.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 4559,4938
+sdk/platform/input.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 118
+scripts/native/desktop.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 1200-1203,1209-1210
+sdk/platform/desktop-input-routing.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 19-20
+sdk/platform/renderer/skia-window-context.test.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 262-278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a987e9e74916e9d5b41d331074bb6490d0e8f52",
+  "prompts": {},
+  "sessions": {
+    "s_3a0aa35ef32701": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-7252-7f13-9490-a35988a876fd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

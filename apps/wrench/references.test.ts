@@ -32,7 +32,11 @@ async function sample(file: string): Promise<ProjectDoc> {
     await Bun.file(
       join(
         import.meta.dir,
-        file === "address-book.wrench" ? "../../test-fixtures/wrench" : "samples",
+        file === "address-book.wrench"
+          ? "../../test-fixtures/wrench"
+          : file === "bill-splitter.wrench"
+            ? "../../test-fixtures/wrench/legacy-samples"
+            : "samples",
         file,
       ),
     ).text(),

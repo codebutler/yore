@@ -1,0 +1,29 @@
+docs/repros/page-editing-browser.ts
+  s_a0a50e54287eb5::t_ecd5adc9b9cf9a 53,137,150,162-165
+scripts/native/page-drag-gpu.test.ts
+  s_a0a50e54287eb5::t_64e46680babe7d 67-81
+sdk/platform/renderer/skia-rich-text.ts
+  s_a0a50e54287eb5::t_64e46680babe7d 654-659
+sdk/platform/renderer/dom/rich-text.ts
+  s_a0a50e54287eb5::t_64e46680babe7d 557-564,578,584
+blog/2026-10-13-page-text-drag-and-drop.md
+  s_a0a50e54287eb5::t_1b08d175aec01b 55,69-70
+docs/native-rich-text-editing.md
+  s_a0a50e54287eb5::t_c1dfaa37fd4bb8 4172-4174,4179-4182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e550aa237ce5c9434cb754c0c3bfd08f0c49c6b1",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

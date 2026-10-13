@@ -1,0 +1,28 @@
+scripts/native/desktop.ts
+  s_dd5ae0bb203651::t_7798e51811c72c 128-138,150-152,155,160-165,169-174,177-182,222,233-241,255-256,258-260,262,266,269,272,275,277,280,302-310,312,315,330
+  s_dd5ae0bb203651::t_97b8f191be16ec 18
+package.json
+  s_dd5ae0bb203651::t_aaaaef9c7cd43a 24
+scripts/native/record-compatibility.test.ts
+  s_dd5ae0bb203651::t_1b6cd76333a81c 1-94
+scripts/native/record-store.test.ts
+  s_dd5ae0bb203651::t_c1e47ff5b38b67 1-91
+scripts/native/record-store.ts
+  s_dd5ae0bb203651::t_f15da806e82a84 1-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8d59058400f0e6ddc6552ebf1946d88df4b155d",
+  "prompts": {},
+  "sessions": {
+    "s_dd5ae0bb203651": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1372d-dfd7-7893-85bd-779c35758c65",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

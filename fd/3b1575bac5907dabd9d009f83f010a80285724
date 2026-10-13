@@ -1,0 +1,19 @@
+blog/2026-10-13-one-desktop-input-route.md
+  s_3a0aa35ef32701::t_358cce22439949 1-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd3b1575bac5907dabd9d009f83f010a80285724",
+  "prompts": {},
+  "sessions": {
+    "s_3a0aa35ef32701": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-7252-7f13-9490-a35988a876fd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

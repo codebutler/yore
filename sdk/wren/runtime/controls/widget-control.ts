@@ -502,6 +502,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
   ): AnyControlInstance => {
+    if (mode === "design") widget.designMode(true);
     placed(widget);
     if (widget instanceof Radio)
       widget.group(

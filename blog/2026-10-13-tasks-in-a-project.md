@@ -11,11 +11,11 @@ summary: >
 
 A task list looks like a small app until the window closes. Tasks also owns a tray reminder, stores one file per item, publishes a count for Butler, and answers scripting calls while the window is hidden. Its move from TypeScript to a Wrench `.wap` project had to keep those jobs together while making the interface easier to scan.
 
-The new project contains the app declaration, forms, Wren code, and Help text. It ships at `/Apps/Personal/Tasks.wap`, so Tasks can launch like any other app and open in Wrench for editing. The main window has a standard list with All, Today, Upcoming, and Done views. Add opens a modal for the title and optional due date; the toolbar acts on the selected task. Existing task files still live under `/Home/Library/Tasks`; the Wren store reads and writes their JSON records by inode.
+The new project contains the app declaration, forms, Wren code, and Help text. It ships at `/Apps/Personal/Tasks.wap`, so Tasks can launch like any other app and open in Wrench for editing. The main window has a standard list with All, Today, Upcoming, and Done views. The toolbar has only plus and minus: plus opens a modal for the title and optional due date, and minus removes the selected task. A checkbox in each row marks it done; double-clicking opens the same modal to edit it. Existing task files still live under `/Home/Library/Tasks`; the Wren store reads and writes their JSON records by inode.
 
-The first visual pass was too large and soft for this desktop: a big heading repeated the window title, and a rounded capture panel made the task list look like a web page. The form now uses the same compact toolbar, tabs, and status bar as the rest of the system. The list uses its default rows and selection, with no buttons embedded in each task.
+The first visual pass was too large and soft for this desktop: a big heading repeated the window title, and a rounded capture panel made the task list look like a web page. The form now uses the same compact toolbar, tabs, and status bar as the rest of the system. The list uses its default rows and selection, with a checkbox for completion.
 
-![Tasks showing an upcoming item in the mobile layout](./assets/tasks-in-a-project/mobile.png)
+![The empty Tasks list in the mobile layout](./assets/tasks-in-a-project/mobile.png)
 
 ## A window was only the first check
 

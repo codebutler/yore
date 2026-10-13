@@ -21,32 +21,34 @@ const catalog = Object.freeze({
   }),
 }) satisfies NativeFileCatalog;
 
-test("Apps overlays native entries with editable, versioned Wrap files", async () => {
-  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-overlay-"));
+test("Apps presents installed Wap copies read only while Home holds their editable source", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-"));
   const vfs = createNativeVfs({ rootDirectory, catalog });
   try {
     await vfs.init();
     const path = "/Apps/Games/Puzzle.wap";
-    const created = await vfs.write(path, {
+    await vfs.mkdir("/Home/Library/Installed Apps");
+    await vfs.mkdir("/Home/Library/Installed Apps/Games");
+    const backing = "/Home/Library/Installed Apps/Games/Puzzle.wap";
+    const created = await vfs.write(backing, {
       type: "wap",
       body: "version: 11\n",
       creator: "wrench",
     });
-    expect(created.id?.startsWith("apps:")).toBe(true);
     expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Fixture.app");
     expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wap");
-    await vfs.patch(path, { body: "version: 12\n" });
+    expect((await vfs.stat(path))?.writable).toBe(false);
+    expect((await vfs.stat(path))?.id).toBe("listing:" + path);
+    expect(await vfs.readText(path)).toBe("version: 11\n");
+    await expect(vfs.write(path, { type: "wap", body: "changed" })).rejects.toThrow("read-only");
+    await expect(vfs.patch(path, { body: "changed" })).rejects.toThrow("read-only");
+    await expect(vfs.remove(path)).rejects.toThrow("read-only");
+    await vfs.patch(backing, { body: "version: 12\n" });
     await vfs.checkpointById(created.id!, { label: "Edited project" });
     const versions = await vfs.listVersionsById(created.id!);
     expect(versions.length).toBeGreaterThan(0);
-    const version = await vfs.readVersionById(created.id!, versions[0].vid);
-    expect(version?.recordId).toBe(created.id);
-    expect(version?.snapshot.id).toBe(created.id);
-    const session = await vfs.beginSessionById(created.id!);
-    expect((await vfs.listSessionsById(created.id!))[0]?.recordId).toBe(created.id);
-    await session.end();
     expect(await vfs.readText(path)).toBe("version: 12\n");
-    await vfs.remove(path);
+    await vfs.remove(backing);
     expect(await vfs.stat(path)).toBeNull();
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
   } finally {
@@ -54,21 +56,14 @@ test("Apps overlays native entries with editable, versioned Wrap files", async (
   }
 });
 
-test("Apps union protects native names and rejects foreign IDs across all operations", async () => {
-  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-union-guard-"));
+test("Apps rejects mutation of native files", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-guard-"));
   const vfs = createNativeVfs({ rootDirectory, catalog });
   try {
     await vfs.init();
-    const wrap = await vfs.write("/Apps/Draft.wap", { type: "wap", body: "version: 1\n" });
-    const home = await vfs.write("/Home/Documents/private.txt", { type: "file", body: "home" });
-    await expect(vfs.renameById(wrap.id!, { name: "Fixture.app" })).rejects.toThrow(
-      "read-only file already occupies",
-    );
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
-    expect(await vfs.stat("/Apps/Draft.wap")).not.toBeNull();
-    const foreign = `apps:${home.id}`;
-    await expect(vfs.listVersionsById(foreign)).rejects.toThrow("ENOENT");
-    await expect(vfs.beginSessionById(foreign)).rejects.toThrow("ENOENT");
+    await expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
+    await expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
   } finally {
     await vfs.dispose();
   }

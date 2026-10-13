@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
-import { migrateLegacyWrapFiles, SHIPPED_WRAP_PROJECTS } from "./wrap-app-provider.ts";
+import {
+  migrateLegacyWrapFiles,
+  seedShippedWraps,
+  SHIPPED_WRAP_PROJECTS,
+} from "./wrap-app-provider.ts";
 
 test("installed Wrap files move to Wap without losing edits, identity or shortcuts", async () => {
   const values = new Map<string, string>();
@@ -36,8 +40,12 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
   try {
     const oldPath = "/Apps/Accessories/Calc.wrap";
     const path = "/Apps/Accessories/Calc.wap";
+    const oldStored = "/Home/Library/Installed Apps/Accessories/Calc.wrap";
+    const stored = "/Home/Library/Installed Apps/Accessories/Calc.wap";
     const source = SHIPPED_WRAP_PROJECTS.find((project) => project.path === path)!.url;
-    const old = await vfs.write(oldPath, {
+    await vfs.mkdir("/Home/Library/Installed Apps");
+    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    const old = await vfs.write(oldStored, {
       type: "wrap",
       body: "edited YAML",
       shippedSource: source.replace(/\.wap$/, ".wrap"),
@@ -46,24 +54,60 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
     await vfs.mkAlias("/Home/Desktop/My Calc", oldPath);
     await vfs.mkAlias("/Home/Library/Launcher/Calc", oldPath, { ordinal: 350 });
     values.set("yore.document.recents:Wrench", JSON.stringify([oldPath]));
-    const installed = new Set([oldPath]);
+    await migrateLegacyWrapFiles();
 
-    await migrateLegacyWrapFiles(installed);
-
-    const moved = await vfs.stat(path);
-    expect(await vfs.stat(oldPath)).toBeNull();
+    const moved = await vfs.stat(stored);
+    expect(await vfs.stat(oldStored)).toBeNull();
     expect(moved?.id).toBe(old.id);
     expect(moved?.body).toBe("edited YAML");
     expect(moved?.type).toBe("wap");
     expect(moved?.shippedSource).toBe(source);
-    expect(installed.has(path)).toBe(true);
-    expect(installed.has(oldPath)).toBe(false);
     expect((await vfs.stat("/Home/Desktop/My Calc"))?.target).toBe(path);
     expect((await vfs.stat("/Home/Library/Launcher/Calc"))?.target).toBe(path);
     expect((await vfs.stat("/Home/Library/Launcher/Calc"))?.ordinal).toBe(350);
     expect(JSON.parse(values.get("yore.document.recents:Wrench")!)).toEqual([path]);
   } finally {
     releaseStorage();
+    unbind();
+    await vfs.dispose();
+    await rm(rootDirectory, { recursive: true, force: true });
+  }
+});
+
+test("read-only Apps migration saves an edited bundled project in Home", async () => {
+  const rootDirectory = await mkdtemp(join(tmpdir(), "yore-wap-recover-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  await vfs.init();
+  const unbind = bindFileSystem(vfs);
+  try {
+    const original = "/Home/Library/Installed Apps/Accessories/Calc.wap";
+    await vfs.mkdir("/Home/Library/Installed Apps");
+    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    await vfs.write(original, {
+      type: "wap",
+      body: "edited Calc YAML",
+      shippedHash: "original hash",
+      shippedSource: SHIPPED_WRAP_PROJECTS.find((item) => item.path.endsWith("/Calc.wap"))!.url,
+    });
+    const retired = "/Home/Library/Installed Apps/Hello.wap";
+    await vfs.write(retired, {
+      type: "wap",
+      body: "old Hello YAML",
+      shippedSource: "/apps/wrench/samples/hello.wrench",
+    });
+
+    await seedShippedWraps();
+
+    expect(await vfs.stat(original)).toBeNull();
+    const saved = await vfs.stat("/Home/Documents/Wrench/Recovered Apps/Calc.wrench");
+    expect(saved?.body).toBe("edited Calc YAML");
+    expect(saved?.type).toBe("wrench");
+    expect(saved?.shippedSource).toBeNull();
+    expect(await vfs.stat(retired)).toBeNull();
+    expect((await vfs.stat("/Home/Documents/Wrench/Retired Examples/Hello.wrench"))?.body).toBe(
+      "old Hello YAML",
+    );
+  } finally {
     unbind();
     await vfs.dispose();
     await rm(rootDirectory, { recursive: true, force: true });

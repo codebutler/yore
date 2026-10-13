@@ -1682,11 +1682,11 @@ last form closes.
 - **Icon** is the app's icon in the Start menu, the taskbar and Filer.
 - **Show in**: **Start menu** lists the app in its category; **Desktop
   shortcut** puts an icon on the desktop.
-- **Make App** installs the project's YAML as a `.wap` file under `/Apps`.
-  Open that file in Wrench to edit it in place; its next launch reads the
-  saved version. **Update** edits the installed project. **Uninstall**
-  removes the Wrap file.
-- In Filer, double-click the Wrap to launch it. Right-click for **Launch
+- **Make App** installs a read-only `.wap` copy under `/Apps`. The editable
+  project stays in Home. Later edits to that project reach the app when you
+  choose **Update**. **Uninstall** removes the installed copy and keeps the
+  project.
+- In Filer, double-click the `.wap` to launch it. Right-click for **Launch
   App**, **Open With ▸ Wrench**, or **Open With ▸ Text** for its raw YAML.
 - Shared libraries are read from their Wrench files when the app starts
   (see Libraries).
@@ -1878,8 +1878,9 @@ back, and from **New…** in the title menu. Its tabs:
   window in code; **Terminal App**: no forms, with line input and output
   attached to Terminal; **Document App**: a text editor with Save, drafts,
   and one window per document.
-- **Installed Apps** — editable Wrench apps under `/Apps`. Opening one edits
-  that installed `.wap` file in place. Changes reach its next launch.
+- **Installed Apps** — Wrench apps under `/Apps`. Opening a bundled app asks
+  you to save an editable copy in Home. Opening one you made returns to its
+  Home project.
 - **Existing** — browse for a saved project. Double-click a folder to go into
   it (the arrow goes up), a project to open it.
 - **Recent** — projects you opened or saved lately.

@@ -45,23 +45,26 @@ test("one discovery session registers native and Wrap files and rejects invalid 
       platform: testHostPlatform().platform,
     });
     const path = "/Apps/Accessories/Calc.wap";
+    const backing = "/Home/Library/Installed Apps/Accessories/Calc.wap";
     const source = await readFile(new URL("../apps/calc/calc.wap", import.meta.url), "utf8");
-    await vfs.write(path, { type: "wap", body: source });
+    await vfs.mkdir("/Home/Library/Installed Apps");
+    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    await vfs.write(backing, { type: "wap", body: source });
     stop = await startInstalledApps();
     expect(APPS.nativeFixture?.label).toBe("Native Fixture");
     expect(APPS.calc?.installedPath).toBe(path);
 
-    await vfs.patch(path, { body: "invalid: [" });
+    await vfs.patch(backing, { body: "invalid: [" });
     await eventually(() => !APPS.calc);
     expect(String((await vfs.stat(path))?.appError)).toContain("Not a Wrench project");
     expect((await vfs.stat(path))?.launchable).toBe(false);
 
-    await vfs.patch(path, { body: source });
+    await vfs.patch(backing, { body: source });
     await eventually(() => !!APPS.calc);
     expect((await vfs.stat(path))?.appError).toBeNull();
 
     const duplicatePath = "/Apps/Duplicate.wap";
-    await vfs.write(duplicatePath, { type: "wap", body: source });
+    await vfs.write("/Home/Library/Installed Apps/Duplicate.wap", { type: "wap", body: source });
     await eventually(async () => !!(await vfs.stat(duplicatePath))?.appError);
     expect(String((await vfs.stat(duplicatePath))?.appError)).toContain("Duplicate app id");
     expect(APPS.calc?.installedPath).toBe(path);

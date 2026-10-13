@@ -7,8 +7,9 @@ import {
   unregisterProvidedApp,
   type AppManifest,
 } from "../sdk/system/apps.ts";
-import { list, patch, watch, type FileEntry } from "../sdk/system/files.ts";
+import { list, patch, stat, watch, type FileEntry } from "../sdk/system/files.ts";
 import { decodeWrapFile } from "./wrap-app-provider.ts";
+import { INSTALLED_APPS_ROOT, installedStorePath } from "../sdk/system/apps/installed-paths.ts";
 
 type Decoded = {
   revision: unknown;
@@ -52,11 +53,17 @@ async function filesUnder(path: string): Promise<FileEntry[]> {
 }
 
 async function updatePresentation(entry: FileEntry, desired: Record<string, unknown>) {
+  const backing =
+    entry.writable === false && entry.path?.startsWith("/Apps/")
+      ? installedStorePath(entry.path)
+      : null;
+  const path =
+    backing && (await stat(backing)) ? backing : entry.writable === false ? null : entry.path;
   const changed = Object.entries(desired).some(([key, value]) => {
     const current = entry[key] ?? null;
     return JSON.stringify(current) !== JSON.stringify(value);
   });
-  if (changed && entry.path) await patch(entry.path, desired);
+  if (changed && path) await patch(path, desired);
 }
 
 /** Start one installed-file session. All app ownership is released on stop. */
@@ -160,10 +167,15 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
   }
 
   const appsWatch = watch("/Apps", () => void scan().catch((error) => console.error(error)));
+  const installedWatch = watch(
+    INSTALLED_APPS_ROOT,
+    () => void scan().catch((error) => console.error(error)),
+  );
   const stop = async () => {
     if (disposed) return;
     disposed = true;
     appsWatch.cancel();
+    installedWatch.cancel();
     await running?.catch(() => {});
     for (const [path, old] of installed) remove(path, old.ids);
   };

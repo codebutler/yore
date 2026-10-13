@@ -3,6 +3,7 @@
 import { staticFs } from "../../files/internal/static-fs.ts";
 import { appEntries, wpEntry, saverEntry } from "./native-file-entries.ts";
 import { appsInCategory, type CategorizedApp } from "./app-categories.ts";
+import type { FileEntry } from "../../files/internal/entries.ts";
 
 export interface NativeFileCatalogEntry {
   readonly label: string;
@@ -19,26 +20,31 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 export function nativeFileVolumes(
   catalog: NativeFileCatalog,
   listCategory?: (category: string) => CategorizedApp[],
+  extraApps: (sub: string) => Promise<FileEntry[]> = async () => [],
 ) {
   const byCategory =
     listCategory ??
     ((category: string) =>
       appsInCategory(catalog, category).map((row) => ({ ...row, manifest: catalog[row.id] })));
+  const rows = async (sub: string, category: string) => [
+    ...byCategory(category).flatMap(appEntries),
+    ...(await extraApps(sub)),
+  ];
   const apps = staticFs({
     mountPath: "/Apps",
     subtree: {
-      "/": () => byCategory("app").flatMap(appEntries),
-      "/Accessories": () => byCategory("accessories").flatMap(appEntries),
-      "/Reference": () => byCategory("reference").flatMap(appEntries),
-      "/Personal": () => byCategory("personal").flatMap(appEntries),
-      "/System": () => byCategory("system").flatMap(appEntries),
-      "/Games": () => byCategory("game").flatMap(appEntries),
-      "/Games/Beta": () => byCategory("game-beta").flatMap(appEntries),
-      "/Legacy": () => byCategory("legacy").flatMap(appEntries),
-      "/Internet": () => byCategory("internet").flatMap(appEntries),
-      "/Media": () => byCategory("media").flatMap(appEntries),
-      "/Studio": () => byCategory("studio").flatMap(appEntries),
-      "/Work": () => byCategory("desk").flatMap(appEntries),
+      "/": () => rows("/", "app"),
+      "/Accessories": () => rows("/Accessories", "accessories"),
+      "/Reference": () => rows("/Reference", "reference"),
+      "/Personal": () => rows("/Personal", "personal"),
+      "/System": () => rows("/System", "system"),
+      "/Games": () => rows("/Games", "game"),
+      "/Games/Beta": () => rows("/Games/Beta", "game-beta"),
+      "/Legacy": () => rows("/Legacy", "legacy"),
+      "/Internet": () => rows("/Internet", "internet"),
+      "/Media": () => rows("/Media", "media"),
+      "/Studio": () => rows("/Studio", "studio"),
+      "/Work": () => rows("/Work", "desk"),
     },
     xattrs: {
       "/": { icon: "px-blocks" },

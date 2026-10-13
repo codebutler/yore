@@ -12,6 +12,7 @@ import {
   readById,
   patchById,
   write as vfsWrite,
+  remove as vfsRemove,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   moveToTrash as vfsMoveToTrash,
@@ -67,6 +68,11 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
+import {
+  INSTALLED_APPS_ROOT,
+  installedAppPath,
+  installedStorePath,
+} from "../../sdk/system/apps/installed-paths.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting.ts";
@@ -468,7 +474,36 @@ export function create() {
   async function openProject(path?: string): Promise<boolean> {
     bindLifecycleListeners();
     draftDebug("openProject", path ?? "(launch)", "live", liveWindows().length);
-    if (path) return openFileAt(path);
+    if (path) {
+      const installed = await vfsStat(path);
+      if (installed?.type === "wap" && installed.writable === false) {
+        if (typeof installed?.sourceId === "string") {
+          const sourcePath = await vfs.pathFor(installed.sourceId);
+          if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
+        }
+        const title = pathLabel(path).slice(0, -4);
+        const copyName = await promptDialog(
+          `Apps are read only. Save a copy in your Wrench projects to edit ${title}.`,
+          { title: "Save a Copy", defaultValue: title, okLabel: "Save Copy", trim: true },
+        );
+        if (!copyName) return false;
+        if (copyName.includes("/") || copyName === "." || copyName === "..") {
+          await alertDialog("Choose a file name without a slash.", { title: "Save a Copy" });
+          return false;
+        }
+        await vfsMkdir("/Home/Documents/Wrench");
+        let copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")}.wrench`;
+        for (let suffix = 2; await vfsStat(copyPath); suffix++)
+          copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")} (${suffix}).wrench`;
+        await vfsWrite(copyPath, {
+          type: "wrench",
+          creator: "wrench",
+          body: await vfsReadText(path),
+        });
+        return openFileAt(copyPath);
+      }
+      return openFileAt(path);
+    }
     if (coldLaunch) {
       draftDebug("joining the launch in flight");
       return coldLaunch;
@@ -1182,14 +1217,28 @@ export function create() {
     await openWrenHelp(page ?? null, "wrench");
   }
 
-  /** Make App installs this project's YAML as an editable .wap under /Apps. */
+  async function installedCopyFor(
+    sourceId: string,
+    folder = INSTALLED_APPS_ROOT,
+  ): Promise<string | null> {
+    for (const item of await vfsList(folder).catch(() => [])) {
+      if (item.type === "folder" && item.path) {
+        const nested = await installedCopyFor(sourceId, item.path);
+        if (nested) return nested;
+      } else if (item.sourceId === sourceId && item.path) return installedAppPath(item.path);
+    }
+    return null;
+  }
+
+  /** Make App installs a read-only copy; the Home project remains editable. */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
     if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
     const [{ makeAppBody }, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
-    const installed = entry.path.startsWith("/Apps/") && entry.path.endsWith(".wap");
+    const installedPath = await installedCopyFor(entry.id);
+    const installed = !!installedPath;
     const project = entry.store.snapshot();
     const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wap)$/i, "");
     const ownIds = new Set(installed ? project.project.app.entries.map((item) => item.id) : []);
@@ -1200,13 +1249,14 @@ export function create() {
     const target = project.project.app.entries.find(
       (item) => item.id === project.project.defaultTarget,
     );
-    const oldShortcut = await vfs.stat(`/Home/Desktop/${fileTitle}`).catch(() => null);
+    const oldShortcutPath = `/Home/Desktop/${project.project.name || fileTitle}`;
+    const oldShortcut = await vfs.stat(oldShortcutPath).catch(() => null);
     const dialog = makeAppBody(
       {
         name: project.project.name || fileTitle,
         icon: project.project.icon || "",
         startMenu: target?.startMenu !== false,
-        desktop: oldShortcut?.type === "alias" && oldShortcut.target === entry.path,
+        desktop: oldShortcut?.type === "alias" && oldShortcut.target === installedPath,
         target: project.project.defaultTarget || null,
       },
       {
@@ -1228,7 +1278,11 @@ export function create() {
     gate();
     try {
       if (choice === "uninstall") {
-        await vfs.remove(entry.path);
+        if (installedPath) {
+          await vfsRemove(installedStorePath(installedPath));
+          if (oldShortcut?.type === "alias" && oldShortcut.target === installedPath)
+            await vfsRemove(oldShortcutPath);
+        }
         entry.view.output({ kind: "info", text: `// Uninstalled ${fileTitle}.` });
         return;
       }
@@ -1278,33 +1332,33 @@ export function create() {
       const path = `${appFolder(category)}/${picked.name}.wap`;
       if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
       const collision = await vfs.stat(path);
-      if (collision && collision.id !== (installed ? entry.id : null))
-        throw new Error(`An app already exists at ${path}.`);
-      // Save before moving the current inode, then make the YAML the only
-      // source of manifest fields the provider registers.
-      const oldPath = entry.path;
+      if (collision && path !== installedPath) throw new Error(`An app already exists at ${path}.`);
+      const backingPath = installedStorePath(path);
+      const oldBacking = installedPath ? installedStorePath(installedPath) : null;
       await flushSave(entry);
-      if (installed) {
-        if (entry.path !== path) await vfs.move(entry.path, path);
-        entry.store.restore(packaged, "Make App");
-        await vfs.patchById(entry.id, { body: serializeProject(packaged) });
-      } else {
-        await vfs.write(path, {
-          type: "wap",
-          launchable: true,
-          creator: "wrench",
-          mime: "application/x-yore-wap",
-          body: serializeProject(packaged),
-        });
-        await openProject(path);
-      }
+      const body = serializeProject(packaged);
+      entry.store.restore(packaged, "Make App");
+      await vfs.patchById(entry.id, { body });
+      await ensureParentFolders(backingPath);
+      await vfsWrite(backingPath, {
+        type: "wap",
+        launchable: true,
+        creator: "wrench",
+        mime: "application/x-yore-wap",
+        body,
+        appId: id,
+        label: picked.name,
+        icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
+        sourceId: entry.id,
+      });
+      if (oldBacking && oldBacking !== backingPath) await vfsRemove(oldBacking);
       const shortcut = `/Home/Desktop/${picked.name}`;
       if (
         oldShortcut?.type === "alias" &&
-        oldShortcut.target === oldPath &&
-        shortcut !== `/Home/Desktop/${fileTitle}`
+        oldShortcut.target === installedPath &&
+        shortcut !== oldShortcutPath
       )
-        await vfs.remove(`/Home/Desktop/${fileTitle}`);
+        await vfsRemove(oldShortcutPath);
       if (picked.desktop && !(await vfs.stat(shortcut))) await vfs.mkAlias(shortcut, path);
       if (!picked.desktop && (await vfs.stat(shortcut))?.target === path)
         await vfs.remove(shortcut);

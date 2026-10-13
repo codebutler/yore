@@ -1,5 +1,5 @@
 // The New Project dialog's body — widgets only. Four tabs over one icon-grid
-// shape: New (templates), Installed Apps (editable .wap files), Existing (the
+// shape: New (templates), Installed Apps (read-only .wap files), Existing (the
 // browsed folder, a project to pick) and Recent (the document
 // window's recents). index.ts opens it in the system dialog and acts on the
 // choice (new-project.ts).

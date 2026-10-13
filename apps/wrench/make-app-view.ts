@@ -117,8 +117,8 @@ export function makeAppBody(
     ]);
   const note = new Text(
     opts.updating
-      ? "Updates the app you made from this project. It runs with no IDE; open it in Wrench to change it."
-      : "Makes the project a launchable app. It runs with no IDE; open it in Wrench to change it.",
+      ? "Updates the installed copy. Your editable project stays in Home."
+      : "Installs a launchable copy. Your editable project stays in Home.",
   )
     .size(12)
     .foreground(fg(0.6))

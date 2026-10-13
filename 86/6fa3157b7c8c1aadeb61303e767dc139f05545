@@ -1,0 +1,19 @@
+blog/2026-10-13-slide-from-toolkit-widgets.md
+  s_c958bfb59b1f5e::t_3194af58e5c166 1-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "866fa3157b7c8c1aadeb61303e767dc139f05545",
+  "prompts": {},
+  "sessions": {
+    "s_c958bfb59b1f5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5433b501-88a0-408d-ba76-c3d536bc8e4a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

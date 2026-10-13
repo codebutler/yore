@@ -1,0 +1,33 @@
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_c958bfb59b1f5e::t_e34e97434f685b 8-28,34-37,112-117
+  s_c958bfb59b1f5e::t_ac3ddee68ac7c4 118-119
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_c958bfb59b1f5e::t_e9d7e198433aab 32
+sdk/platform/renderer/rich-text-profiles.ts
+  s_c958bfb59b1f5e::t_47e91e6132f680 1-12,16-33,35-42,44-48
+  s_c958bfb59b1f5e::t_3cb1f4a9f16956 13-15,34,43
+sdk/platform/renderer/skia-rich-text.ts
+  s_c958bfb59b1f5e::t_41621db49dc5bc 29,76-77,203
+sdk/platform/renderer/rich-text-contract.ts
+  s_c958bfb59b1f5e::t_e34e97434f685b 55-57
+sdk/platform/renderer/skia-renderer.ts
+  s_c958bfb59b1f5e::t_41621db49dc5bc 11,529
+sdk/platform/renderer/skia-rich-profile.ts
+  s_c958bfb59b1f5e::t_3cb1f4a9f16956 2,335,341-348,350,352-355,363,366,371-372,379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb0064c84b57e3ee6150d0588e3b14dddc32d3e4",
+  "prompts": {},
+  "sessions": {
+    "s_c958bfb59b1f5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5433b501-88a0-408d-ba76-c3d536bc8e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

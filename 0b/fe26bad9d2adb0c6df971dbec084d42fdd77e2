@@ -1,0 +1,28 @@
+scripts/native/desktop-window-presentation.test.ts
+  s_cecf0246d0466d::t_ac84175ea41ffc 379-381,390-391
+  s_cecf0246d0466d::t_930c74f080ff44 21-23,108-120
+  s_cecf0246d0466d::t_fec04c4d99bb40 15,342-356,358
+sdk/std/pixel.ts
+  s_cecf0246d0466d::t_930c74f080ff44 17-19
+apps/brush/brush-window.ts
+  s_cecf0246d0466d::t_930c74f080ff44 848-849
+docs/renderer-capability-matrix.md
+  s_cecf0246d0466d::t_930c74f080ff44 152,156-157,170,172-177
+  s_cecf0246d0466d::t_6886b492b1e086 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bfe26bad9d2adb0c6df971dbec084d42fdd77e2",
+  "prompts": {},
+  "sessions": {
+    "s_cecf0246d0466d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117f5-59c5-7433-bb87-0c15fe0c88bc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

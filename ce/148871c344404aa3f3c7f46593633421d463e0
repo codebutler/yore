@@ -1,0 +1,23 @@
+sdk/platform/renderer/table-layout.test.ts
+  s_83e181bafd77d8::t_5090b0cd1dee02 158-182
+sdk/gui/internal/widgets/table-borders.ts
+  s_83e181bafd77d8::t_a64a1f4dcc539d 76,82
+.claude/rules/gui-apps.md
+  s_83e181bafd77d8::t_07fe62ad98a551 90-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce148871c344404aa3f3c7f46593633421d463e0",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

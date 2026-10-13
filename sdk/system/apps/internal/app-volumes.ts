@@ -11,6 +11,7 @@ export interface BundledWap {
   readonly path: string;
   readonly url: string;
   readonly icon: string;
+  readonly present: (body: string) => Record<string, unknown>;
 }
 
 export function appVolumes(
@@ -18,15 +19,17 @@ export function appVolumes(
   catalog: NativeFileCatalog,
   listCategory?: (category: string) => CategorizedApp[],
   bundledWaps: readonly BundledWap[] = [],
+  readBundledBody: (url: string) => Promise<string> = async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return response.text();
+  },
 ): Mount[] {
   const bodies = new Map<string, Promise<string>>();
   const bundledBody = (url: string) => {
     let body = bodies.get(url);
     if (!body) {
-      body = fetch(url).then((response) => {
-        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-        return response.text();
-      });
+      body = readBundledBody(url);
       bodies.set(url, body);
     }
     return body;
@@ -40,17 +43,29 @@ export function appVolumes(
     );
     return [
       ...(await Promise.all(
-        bundled.map(async ({ path, url, icon }) => ({
-          type: "wap",
-          name: path.slice(path.lastIndexOf("/") + 1),
-          label: path.slice(path.lastIndexOf("/") + 1, -4),
-          path,
-          body: await bundledBody(url),
-          creator: "wrench",
-          mime: "application/x-yore-wap",
-          launchable: true,
-          icon: { base: icon },
-        })),
+        bundled.map(async ({ path, url, icon, present }) => {
+          const body = await bundledBody(url);
+          let presentation: Record<string, unknown>;
+          try {
+            presentation = present(body);
+          } catch (error) {
+            presentation = {
+              launchable: false,
+              appError: error instanceof Error ? error.message : String(error),
+            };
+          }
+          return {
+            type: "wap",
+            name: path.slice(path.lastIndexOf("/") + 1),
+            label: path.slice(path.lastIndexOf("/") + 1, -4),
+            path,
+            body,
+            creator: "wrench",
+            mime: "application/x-yore-wap",
+            icon: { base: icon },
+            ...presentation,
+          };
+        }),
       )),
       ...installed.map((entry) => ({
         ...entry,
@@ -62,7 +77,13 @@ export function appVolumes(
       })),
     ];
   };
-  const native = nativeFileVolumes(catalog, listCategory, extraApps);
+  const dynamicApps = async (sub: string): Promise<FileEntry[] | null> => {
+    const folder = `/Apps${sub === "/" ? "" : sub}`;
+    const stored = installedStorePath(folder).slice("/Home".length);
+    if ((await userFs.stat(stored))?.type !== "folder") return null;
+    return extraApps(sub);
+  };
+  const native = nativeFileVolumes(catalog, listCategory, extraApps, dynamicApps);
   return [
     { path: "/Apps", fs: native.apps },
     { path: "/System", fs: native.system },

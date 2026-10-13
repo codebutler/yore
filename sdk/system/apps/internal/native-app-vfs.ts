@@ -8,12 +8,14 @@ import {
   type VfsInstance,
   type VfsInstanceOptions,
 } from "../../files/internal/vfs-instance.ts";
-import { appVolumes } from "./app-volumes.ts";
+import { appVolumes, type BundledWap } from "./app-volumes.ts";
 import type { NativeFileCatalog } from "./native-file-volume.ts";
 
 export interface NativeVfsOptions {
   readonly rootDirectory: string;
   readonly catalog: NativeFileCatalog;
+  readonly bundledWaps?: readonly BundledWap[];
+  readonly readBundledBody?: (url: string) => Promise<string>;
   readonly participants?: VfsInstanceOptions["participants"];
 }
 
@@ -23,12 +25,14 @@ export interface NativeVfsOptions {
 export function createNativeVfs({
   rootDirectory,
   catalog,
+  bundledWaps,
+  readBundledBody,
   participants,
 }: NativeVfsOptions): VfsInstance {
   const userFs = createNativeSqliteUserFs({ rootDirectory });
   return createVfsInstance({
     userFs,
-    mountedVolumes: appVolumes(userFs, catalog),
+    mountedVolumes: appVolumes(userFs, catalog, undefined, bundledWaps, readBundledBody),
     participants,
   });
 }

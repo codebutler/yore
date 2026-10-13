@@ -30,6 +30,7 @@ import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
+import { editableInstalledCopy, snapshotLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
@@ -495,10 +496,33 @@ export function create() {
         let copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")}.wrench`;
         for (let suffix = 2; await vfsStat(copyPath); suffix++)
           copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")} (${suffix}).wrench`;
+        let body = await vfsReadText(path);
+        const snapshots = installed.libraries;
+        if (
+          typeof installed.sourcePath === "string" &&
+          snapshots &&
+          typeof snapshots === "object" &&
+          !Array.isArray(snapshots) &&
+          Object.keys(snapshots).length
+        ) {
+          let libraryFolder = copyPath.slice(0, -".wrench".length) + " Libraries";
+          for (let suffix = 2; await vfsStat(libraryFolder); suffix++)
+            libraryFolder = copyPath.slice(0, -".wrench".length) + ` Libraries (${suffix})`;
+          const copy = editableInstalledCopy(
+            body,
+            installed.sourcePath,
+            libraryFolder,
+            snapshots as Record<string, string>,
+          );
+          await vfsMkdir(libraryFolder);
+          for (const [libraryPath, text] of copy.libraries)
+            await vfsWrite(libraryPath, { type: "wrench", creator: "wrench", body: text });
+          body = copy.body;
+        }
         await vfsWrite(copyPath, {
           type: "wrench",
           creator: "wrench",
-          body: await vfsReadText(path),
+          body,
         });
         return openFileAt(copyPath);
       }
@@ -1335,6 +1359,13 @@ export function create() {
       if (collision && path !== installedPath) throw new Error(`An app already exists at ${path}.`);
       const backingPath = installedStorePath(path);
       const oldBacking = installedPath ? installedStorePath(installedPath) : null;
+      const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
+        vfsReadText(libraryPath).catch(() => null),
+      );
+      if (libraries.problems.length)
+        throw new Error(
+          `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
+        );
       await flushSave(entry);
       const body = serializeProject(packaged);
       entry.store.restore(packaged, "Make App");
@@ -1350,6 +1381,8 @@ export function create() {
         label: picked.name,
         icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
         sourceId: entry.id,
+        sourcePath: entry.path,
+        libraries: libraries.texts,
       });
       if (oldBacking && oldBacking !== backingPath) await vfsRemove(oldBacking);
       const shortcut = `/Home/Desktop/${picked.name}`;

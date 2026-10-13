@@ -13,6 +13,7 @@ import {
   type FileEntry,
 } from "../sdk/system/files.ts";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
+import { wapPresentation } from "./wap-presentation.ts";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
@@ -171,21 +172,9 @@ export async function decodeWrapFile(entry: FileEntry) {
   const project = parseProject(source);
   const rows = installedWrapRows(path, project);
   if (rows.length === 0) throw new Error("No app entries declared.");
-  const target =
-    project.project.app.entries.find((item) => item.category === "game" && item.kind === "app") ??
-    project.project.app.entries.find((item) => item.id === project.project.defaultTarget) ??
-    project.project.app.entries[0];
-  const icon = project.project.icon;
-  const iconBase = icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench";
   return {
     revision: source,
     rows,
-    presentation: {
-      appId: target?.id,
-      launchable: true,
-      label: project.project.name,
-      icon: { base: iconBase },
-      appError: null,
-    },
+    presentation: wapPresentation(project),
   };
 }

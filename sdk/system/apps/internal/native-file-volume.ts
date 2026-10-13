@@ -21,6 +21,7 @@ export function nativeFileVolumes(
   catalog: NativeFileCatalog,
   listCategory?: (category: string) => CategorizedApp[],
   extraApps: (sub: string) => Promise<FileEntry[]> = async () => [],
+  dynamicApps?: (sub: string) => Promise<FileEntry[] | null>,
 ) {
   const byCategory =
     listCategory ??
@@ -46,6 +47,7 @@ export function nativeFileVolumes(
       "/Studio": () => rows("/Studio", "studio"),
       "/Work": () => rows("/Work", "desk"),
     },
+    dynamicSubtree: dynamicApps,
     xattrs: {
       "/": { icon: "px-blocks" },
       "/Games": { icon: appFolderIcon("px-gamepad") },

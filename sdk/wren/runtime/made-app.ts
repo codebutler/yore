@@ -36,7 +36,7 @@ import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
-import { pathFor, readById, readText } from "../../system/files.ts";
+import { pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
@@ -480,20 +480,31 @@ export function installedAppProgram(
 ): () => Promise<MadeAppProgram> {
   return async () => {
     let project = parseProject(await readText(file));
+    const record = await stat(file);
     const entries = project.project.app.entries;
     if (entries.length) {
       const own = entries.find((item) => item.id === entry);
       if (!own) throw new Error(`it has no entry "${entry}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
-    const libraries = await snapshotLibraries(project, file, async (libraryPath) =>
-      readText(libraryPath).catch(() => null),
-    );
+    const sourcePath = typeof record?.sourcePath === "string" ? record.sourcePath : null;
+    const savedLibraries = sourcePath ? textRecord(record?.libraries) : null;
+    const libraries = savedLibraries
+      ? { texts: savedLibraries, problems: [] }
+      : await snapshotLibraries(project, file, async (libraryPath) =>
+          readText(libraryPath).catch(() => null),
+        );
     if (libraries.problems.length)
       throw new Error(
         `libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
       );
-    return { project, title, path, libraries: libraries.texts };
+    return {
+      project,
+      title,
+      path,
+      ...(sourcePath ? { file: sourcePath } : {}),
+      libraries: libraries.texts,
+    };
   };
 }
 

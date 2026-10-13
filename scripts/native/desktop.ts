@@ -755,18 +755,26 @@ export async function startNativeDesktop(options: {
     const { bindIdentityPersistence } =
       await import("../../sdk/system/identity/internal/identity-persistence.ts");
     cleanups.push(bindIdentityPersistence(identity));
-    const [{ APP_TABLE }, { createNativeVfs }, { applicationVfs }, { bindFileSystem }] =
-      await Promise.all([
-        import("../../shell/app-table.ts"),
-        import("../../sdk/system/apps/internal/native-app-vfs.ts"),
-        import("../../sdk/system/files/internal/vfs-instance.ts"),
-        import("../../sdk/system/files/internal/files-binding.ts"),
-      ]);
+    const [
+      { APP_TABLE },
+      { SHIPPED_WRAP_PROJECTS },
+      { createNativeVfs },
+      { applicationVfs },
+      { bindFileSystem },
+    ] = await Promise.all([
+      import("../../shell/app-table.ts"),
+      import("../../shell/bundled-wap-catalog.ts"),
+      import("../../sdk/system/apps/internal/native-app-vfs.ts"),
+      import("../../sdk/system/files/internal/vfs-instance.ts"),
+      import("../../sdk/system/files/internal/files-binding.ts"),
+    ]);
     const { identityParticipants } =
       await import("../../sdk/system/files/internal/session-participants.ts");
     const files = createNativeVfs({
       rootDirectory: options.profile,
       catalog: APP_TABLE,
+      bundledWaps: SHIPPED_WRAP_PROJECTS,
+      readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
       participants: identityParticipants,
     });
     cleanups.push(() => files.dispose());

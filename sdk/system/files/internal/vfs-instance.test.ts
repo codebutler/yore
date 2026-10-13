@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
@@ -11,6 +13,7 @@ import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { createVfsInstance, type BackendFs } from "./vfs-instance.ts";
 import { appVolumes } from "../../apps/internal/app-volumes.ts";
 import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
+import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 
 const catalog = Object.freeze({
   fixture: Object.freeze({
@@ -64,6 +67,59 @@ test("Apps rejects mutation of native files", async () => {
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
     await expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
     await expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("native app volumes expose bundled Waps with launch identities from YAML", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-bundled-waps-"));
+  const game = SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))!;
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    bundledWaps: [...SHIPPED_WRAP_PROJECTS.filter((item) => item.path.endsWith("/Calc.wap")), game],
+    readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
+  });
+  try {
+    await vfs.init();
+    const calc = await vfs.stat("/Apps/Accessories/Calc.wap");
+    expect(calc?.appId).toBe("calc");
+    expect(calc?.launchable).toBe(true);
+    expect(calc?.writable).toBe(false);
+    const gameEntry = await vfs.stat(game.path);
+    expect(typeof gameEntry?.appId).toBe("string");
+    expect(gameEntry?.launchable).toBe(true);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Apps exposes installed Waps inside custom nested folders", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-custom-folders-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    for (const folder of [
+      "/Home/Library/Installed Apps",
+      "/Home/Library/Installed Apps/Custom",
+      "/Home/Library/Installed Apps/Custom/Nested",
+    ])
+      await vfs.mkdir(folder);
+    await vfs.write("/Home/Library/Installed Apps/Custom/Nested/Demo.wap", {
+      type: "wap",
+      body: "version: 11\n",
+      appId: "demo",
+      launchable: true,
+    });
+    expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Custom");
+    expect((await vfs.list("/Apps/Custom")).map((entry) => entry.name)).toContain("Nested");
+    const path = "/Apps/Custom/Nested/Demo.wap";
+    expect((await vfs.list("/Apps/Custom/Nested")).map((entry) => entry.name)).toContain(
+      "Demo.wap",
+    );
+    expect((await vfs.stat(path))?.appId).toBe("demo");
+    expect(await vfs.readText(path)).toBe("version: 11\n");
   } finally {
     await vfs.dispose();
   }

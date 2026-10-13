@@ -4846,29 +4846,14 @@ export class SkiaWidgetRenderer
       ) {
         const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
         const kinds = presentationPath.map((candidate) => tree.scene.get(candidate).kind);
-        const blocked = kinds.some((kind) =>
-          [
-            "window-close",
-            "window-minimize",
-            "window-maximize",
-            "window-collapse",
-            "window-resize",
-            "button",
-            "checkbox",
-            "radio",
-            "slider",
-            "text-field",
-            "text-area",
-            "select",
-          ].includes(kind),
-        );
         if (
           options &&
           presentationPath.includes(tree.scene.rootId) &&
           tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId]) &&
           !options.sheet &&
           !(options.mobile && !options.utility) &&
-          !blocked &&
+          // Pointer-owning controls carry `dragBlock` from the kernel
+          // (`sdk/gui/internal/pointer-ownership.ts`), like `noDrag()`.
           !presentationPath.some((candidate) => {
             const interactions = tree.scene.get(candidate).state.interactions;
             return interactions.fileDragSource || interactions.dragBlock;

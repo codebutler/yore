@@ -1,5 +1,6 @@
 import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
+import { ownsPointer } from "./internal/pointer-ownership.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -573,7 +574,9 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  protected constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {
+    if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
+  }
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
   protected get environment(): UiEnvironment | null {

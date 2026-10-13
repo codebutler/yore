@@ -128,6 +128,8 @@ import {
   applyWindowFrameDetach,
   applyWindowFrameOwner,
   DomWindowFrameAttachment,
+  DRAG_BLOCK_ATTRIBUTE,
+  dragBlockedBelow,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -2532,6 +2534,8 @@ function applyInteractions(
       "data-yore-local-keys",
       attachment.kind !== "window-body" && (changes.keyboard ?? false),
     );
+  if ("dragBlock" in changes)
+    attachment.element.toggleAttribute(DRAG_BLOCK_ATTRIBUTE, changes.dragBlock === true);
   if ("fileDragSource" in changes) {
     applyFileDragSource(tree, attachment, changes.fileDragSource === true);
   }
@@ -4729,9 +4733,8 @@ function installEventRouting(
       }
 
       if (phase === "down") {
-        if (interactionAttachment(tree, event, "dragBlock")) return;
         const dragTarget = interactionAttachment(tree, event, "drag");
-        if (dragTarget) {
+        if (dragTarget && !dragBlockedBelow(event.composedPath(), dragTarget.element)) {
           const track: DragTrack = {
             attachment: dragTarget,
             pointerType: pointerType(event.pointerType),

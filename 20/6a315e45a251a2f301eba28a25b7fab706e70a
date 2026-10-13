@@ -1,0 +1,74 @@
+shell/bootstrap-files.ts
+  s_6e14a536df9991::t_8cc543faa469c5 7,9
+shell/installed-apps.ts
+  s_6e14a536df9991::t_6fdebd009e680d 10,56-57,59,66
+  s_6e14a536df9991::t_00fab6e8e6b7f1 170,172
+  s_6e14a536df9991::t_d47ca4f330cc30 173,178
+  s_6e14a536df9991::t_a1917b3622db29 12,58,171
+  s_6e14a536df9991::t_208e0eed0af8de 60-61
+apps/wrench/help.md
+  s_6e14a536df9991::t_c7abdb868625f1 1685-1689,1881-1883
+apps/wrench/make-app-view.ts
+  s_6e14a536df9991::t_2770fda7c6ec77 120-121
+shell/bundled-wap-catalog.ts
+  s_6e14a536df9991::t_df237ac12ce020 19
+  s_6e14a536df9991::t_60361204c4b7b6 1-18,20-26
+shell/installed-apps.test.ts
+  s_6e14a536df9991::t_bd985cf6bbd928 48,50-52,57,62,67
+sdk/system/apps/installed-paths.ts
+  s_6e14a536df9991::t_5547dc97f6d8e0 1-14
+apps/wrench/index.ts
+  s_6e14a536df9991::t_30c0d4d0d0c28c 1342
+  s_6e14a536df9991::t_a19a28fb3b62f4 1224-1227,1229-1232,1240-1241,1341
+  s_6e14a536df9991::t_6929a023b1aad2 1228
+  s_6e14a536df9991::t_1ff165d3d9b6e4 71-75,1222,1282,1336-1337
+  s_6e14a536df9991::t_00fab6e8e6b7f1 1220-1221,1223,1335
+  s_6e14a536df9991::t_7bb4ebdb801b9a 1358-1359
+  s_6e14a536df9991::t_4c65d813cd2d66 480-483
+  s_6e14a536df9991::t_d6bd7b085ec4d5 1233,1259,1281,1285,1339-1340,1343-1354
+  s_6e14a536df9991::t_a8c606e668ea53 15,477,484-506
+  s_6e14a536df9991::t_7dc7524af51bf3 1252-1253,1283-1284,1361
+  s_6e14a536df9991::t_bf015bf9587528 478-479
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6e14a536df9991::t_06fff7642c94b2 24-25,30-33,40-46,51,59-60,65-66
+sdk/system/apps/internal/native-file-volume.ts
+  s_6e14a536df9991::t_5a9cba6538bbb9 6,23,29-32,36-47
+shell/wrap-app-provider.test.ts
+  s_6e14a536df9991::t_b9a28cb4034f6c 43-44,46-48,57,59-60
+  s_6e14a536df9991::t_0f4c628e847745 8-12,76-91,98-105,110
+  s_6e14a536df9991::t_2c2788ddd64306 92-97,106-109
+  s_6e14a536df9991::t_8a7eedb40c6186 111-113
+  s_6e14a536df9991::t_f45ecad59e82ad 114-115
+apps/wrench/new-project-view.ts
+  s_6e14a536df9991::t_66cbfa600e9b67 2
+CLAUDE.md
+  s_6e14a536df9991::t_41dfda8d3f0dd4 52
+sdk/system/apps/internal/app-volumes.ts
+  s_6e14a536df9991::t_d61e16272eef96 8,36
+  s_6e14a536df9991::t_ccefc934d335dc 1-2,5,10-14,20,22-35,37,41-45,47-65,67
+  s_6e14a536df9991::t_00fab6e8e6b7f1 38-40
+  s_6e14a536df9991::t_bf5892578d1f18 46
+  s_6e14a536df9991::t_e526302740515b 9
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_c4771e245e5d40 1-2,18,24
+  s_6e14a536df9991::t_754dae7b805b40 68
+  s_6e14a536df9991::t_bf015bf9587528 140
+  s_6e14a536df9991::t_6d1439e83a4351 75-76,85,113-128,130,133,141-142,147-159
+  s_6e14a536df9991::t_c3fbd46c267ef9 19-23,78,84,92,132,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "206a315e45a251a2f301eba28a25b7fab706e70a",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

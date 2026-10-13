@@ -161,9 +161,14 @@ test("listener construction preserves the add failure while attempting every rol
   expect(source.listeners.get("keydown")?.size).toBe(0);
 });
 
-test("initial path selects local then desktop and repeat/up retain that context", () => {
+test("router ingress retains initial local/desktop lanes and text context through repeat/up", () => {
   const source = new Source();
   const composition = new BrowserKeyboardComposition(source);
+  const admitted: string[] = [];
+  const stopRouting = composition.routeDesktop((sample) => {
+    admitted.push(sample.kind);
+    return composition.ingress.dispatch(sample);
+  });
   let desktopContexts = 0;
   const desktop = composition.bindDesktop(() => {
     desktopContexts++;
@@ -196,6 +201,8 @@ test("initial path selects local then desktop and repeat/up retain that context"
   );
   source.fire("keyup", keyEvent("up", { pathError: new Error("up inspected path") }));
 
+  expect(admitted).toEqual(["down", "down", "up"]);
+  stopRouting();
   expect(pathReads).toBe(1);
   expect(localContexts).toBe(1);
   expect(desktopContexts).toBe(0);

@@ -1,3 +1,4 @@
+import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -5919,5 +5920,63 @@ export class DomWidgetRenderer
     tree.portalRoot?.remove();
     tree.portalRoot = null;
     tree.attachments.clear();
+  }
+}
+
+/** Native hit testing already accounts for portals, transforms and shadow
+ * trees. Translate that exact path into the semantic desktop identity. */
+export function domDesktopInputTarget(event: Event): {
+  windowId: WidgetId | null;
+  background: boolean;
+} {
+  const path = event.composedPath();
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      if (id === undefined) continue;
+      const frame = tree.attachments.get(tree.rootId)?.windowFrame;
+      if (frame) return { windowId: tree.rootId, background: false };
+      // Surface children (icons, menus, taskbar controls) own their input.
+      const root = tree.attachments.get(tree.rootId);
+      return {
+        windowId: null,
+        background: id === tree.rootId && root?.element.id === "yore-desktop",
+      };
+    }
+  }
+  return { windowId: null, background: true };
+}
+
+export function cancelDomDesktopPointers(): void {
+  for (const tree of Array.from(mountedTrees)) {
+    for (const [id, record] of Array.from(tree.genericPointerCaptures)) {
+      tree.genericPointerCaptures.delete(id);
+      if (record.attachment.element.hasPointerCapture(id))
+        record.attachment.element.releasePointerCapture(id);
+    }
+    for (const [pointerId, track] of Array.from(tree.drags)) {
+      tree.drags.delete(pointerId);
+      if (track.attachment.element.hasPointerCapture(pointerId))
+        track.attachment.element.releasePointerCapture(pointerId);
+      tree.events({
+        type: "drag",
+        id: track.attachment.id,
+        phase: "cancel",
+        pointerId,
+        pointerType: track.pointerType,
+        startX: track.startX,
+        startY: track.startY,
+        clientX: track.lastX,
+        clientY: track.lastY,
+        deltaX: track.lastX - track.startX,
+        deltaY: track.lastY - track.startY,
+        stepX: 0,
+        stepY: 0,
+        bounds: rect(track.attachment.element),
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    }
   }
 }

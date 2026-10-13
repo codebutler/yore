@@ -14,6 +14,10 @@ export interface DesktopInputAdmission {
 /** Finite pointer vocabulary shared by desktop hosts and retained renderers. */
 export interface DesktopPointerSample {
   readonly type: "move" | "down" | "up" | "cancel";
+  /** Host hit projection: this press landed on the bare desktop. */
+  readonly background?: boolean;
+  /** Shared admission of the secondary context default, independent of pointer delivery. */
+  readonly suppressContextMenu?: boolean;
   readonly x: number;
   readonly y: number;
   readonly pointerId?: number;
@@ -115,4 +119,12 @@ export interface DesktopInputRoots {
   cancelSession(roots: readonly DesktopInputRootReceipt[]): void;
   /** Fires after delivery is refused but before the old renderer tree is stopped. */
   onRootRetiring(callback: (root: DesktopInputRootReceipt) => void): Dispose;
+}
+
+/** A host with native controls already has an exact physical hit target. The
+ * router admits that target before native delivery, rather than synthesizing
+ * a second pointer event into those controls. Identity is semantic. */
+export interface DesktopNativeInput {
+  target(): { readonly windowId: WidgetId | null; readonly background: boolean };
+  cancelSession(): void;
 }

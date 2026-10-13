@@ -179,13 +179,22 @@ class Testie {
     }
     _beforeEach.call()
     test.fn.call()
-    reporter_().success(test.name)
+    // success after afterEach (upstream reports it before): an afterEach
+    // that aborts fails the test, and the reporter must hear one outcome.
+    _inAfterEach = t
     _afterEach.call()
+    _inAfterEach = null
+    reporter_().success(test.name)
   }
   failed_(t, message, line) {
     _fails = _fails + 1
     reporter_().fail(_tests[t].name, FailedFiber_.new(message, line))
-    _afterEach.call()
+    // An afterEach that aborted has run already; never run it twice.
+    if (_inAfterEach == t) {
+      _inAfterEach = null
+    } else {
+      _afterEach.call()
+    }
   }
   finish_() {
     emitUpTo_(null)

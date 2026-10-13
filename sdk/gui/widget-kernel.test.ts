@@ -1213,6 +1213,34 @@ describe("widget kernel", () => {
     expect(ancestorDrops).toEqual([]);
   });
 
+  test("an accepted file drag over a target is retained state every renderer shows", () => {
+    const renderer = new RecordingRenderer();
+    const widget = new WidgetNode("box").fileDropTarget({
+      accepts: (paths) => paths.every((path) => path.startsWith("/Home/")),
+      onDrop: () => {},
+    });
+    widget.mount(renderer, "desktop");
+    const active = () => widget.snapshot().state.interactions.fileDropActive;
+    const over = (path: string) =>
+      renderer.emit({ type: "file-drop-over", id: widget.id, paths: [path], external: false });
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    expect(active()).toBe(true);
+    over("/Else/a.txt");
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    renderer.emit({ type: "file-drop-leave", id: widget.id });
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    renderer.emit({
+      type: "file-drop",
+      id: widget.id,
+      point: { x: 1, y: 2 },
+      drop: { type: "internal", paths: ["/Home/a.txt"] },
+    });
+    expect(active()).toBeUndefined();
+  });
+
   test("pathless file-drag identity, hover coordinates and leave preserve the actual gesture", () => {
     const renderer = new RecordingRenderer();
     const calls: unknown[] = [];

@@ -398,6 +398,73 @@ export class SkiaPainter {
     }
   }
 
+  /** The faint cell grid (`gridLines`): a 1px line along the left and top
+   *  edge of every cell, from the padding box's corner, over the border box. */
+  #gridLines(canvas: Canvas, rect: Rect, style: PaintState, foreground: RgbColor): void {
+    const lines = style.gridLines!;
+    if (!(lines.spacing > 0)) throw new Error("grid lines need a positive spacing");
+    const origin = paddingBoxRect(rect, style);
+    const paint = new this.kit.Paint();
+    try {
+      paint.setAntiAlias(false);
+      paint.setColor(this.#color(lines.color, foreground));
+      const first = (start: number, from: number) =>
+        from - Math.floor((from - start) / lines.spacing) * lines.spacing;
+      for (let x = first(rect.left, origin.left); x < rect.right; x += lines.spacing)
+        canvas.drawRect(
+          this.kit.LTRBRect(x, rect.top, Math.min(x + 1, rect.right), rect.bottom),
+          paint,
+        );
+      for (let y = first(rect.top, origin.top); y < rect.bottom; y += lines.spacing)
+        canvas.drawRect(
+          this.kit.LTRBRect(rect.left, y, rect.right, Math.min(y + 1, rect.bottom)),
+          paint,
+        );
+    } finally {
+      paint.delete();
+    }
+  }
+
+  /** A note pad's lines (`ruledLines`): the last pixel row of every line
+   *  box, one line height apart, from `offset` below the padding box's top,
+   *  moved up by how far the content is scrolled. */
+  #ruledLines(
+    canvas: Canvas,
+    rect: Rect,
+    style: PaintState,
+    scrollTop: number,
+    foreground: RgbColor,
+  ): void {
+    const lines = style.ruledLines!;
+    const type = style.typography;
+    const pitch =
+      typeof type?.lineHeight === "number" && typeof type.size === "number"
+        ? type.lineHeight * type.size
+        : typeof type?.lineHeight === "object" && type.lineHeight.unit === "px"
+          ? type.lineHeight.value
+          : undefined;
+    if (pitch === undefined || !(pitch > 1))
+      throw new Error(
+        "ruled lines need a numeric line height and font size, or a pixel line height",
+      );
+    const box = paddingBoxRect(rect, style);
+    const origin = box.top + lines.offset - scrollTop;
+    const paint = new this.kit.Paint();
+    canvas.save();
+    try {
+      canvas.clipRect(this.#rect(rect), this.kit.ClipOp.Intersect, false);
+      paint.setAntiAlias(false);
+      paint.setColor(this.#color(lines.color, foreground));
+      let y = origin + pitch - 1 - Math.ceil((origin + pitch - 1 - rect.top) / pitch) * pitch;
+      for (; y < rect.bottom; y += pitch)
+        if (y + 1 > rect.top)
+          canvas.drawRect(this.kit.LTRBRect(rect.left, y, rect.right, y + 1), paint);
+    } finally {
+      canvas.restore();
+      paint.delete();
+    }
+  }
+
   #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
     if (!overrides.some((border) => border !== undefined) && style.border?.pattern !== "solid") {
@@ -826,6 +893,9 @@ export class SkiaPainter {
               shader.delete();
             }
           }
+          if (style.gridLines) this.#gridLines(canvas, rect, style, foreground);
+          if (style.ruledLines)
+            this.#ruledLines(canvas, rect, style, this.editor(id)?.scrollTop ?? 0, foreground);
           const indeterminateProgress =
             node.kind === "progress" && node.state.control.progress == null;
           let progressPhase = 0;
@@ -1227,10 +1297,21 @@ export class SkiaPainter {
                 : node.state.content.codeEditor?.transparentBackground
                   ? 12
                   : 14;
+            // A field also sets its face and leading in its recipe's type (a
+            // note pad's handwriting, whose ruled lines follow the leading).
+            const leading = style.typography?.lineHeight;
             editor.style = {
-              family: node.kind === "code-editor" ? "mono" : "ui",
+              family:
+                node.kind === "code-editor" ? "mono" : (field && style.typography?.family) || "ui",
               size,
-              lineHeight: node.state.content.codeEditor?.transparentBackground ? 1.5 : 1.4,
+              lineHeight:
+                field &&
+                (typeof leading === "number" ||
+                  (typeof leading === "object" && leading.unit === "px"))
+                  ? leading
+                  : node.state.content.codeEditor?.transparentBackground
+                    ? 1.5
+                    : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"
                 ? { letterSpacing: style.typography.letterSpacing }
@@ -1250,7 +1331,13 @@ export class SkiaPainter {
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
-            const line = size * 1.4;
+            const fieldLeading = editor.style.lineHeight;
+            const line =
+              typeof fieldLeading === "number"
+                ? size * fieldLeading
+                : typeof fieldLeading === "object" && fieldLeading.unit === "px"
+                  ? fieldLeading.value
+                  : size * 1.4;
             const lineTop = content.top + (content.height - line) / 2;
             editor.draw(
               canvas,

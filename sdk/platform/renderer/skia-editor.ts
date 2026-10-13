@@ -116,6 +116,11 @@ export class SkiaEditorSurface {
   }
   #left = 0;
   #top = 0;
+  /** How far the text is scrolled down, in pixels: what scrolls with it
+   *  (a note pad's ruled lines) follows this. */
+  get scrollTop(): number {
+    return this.#top;
+  }
   #width = 0;
   #height = 0;
   #reveal = true;

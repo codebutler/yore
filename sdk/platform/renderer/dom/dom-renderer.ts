@@ -22,6 +22,9 @@ import {
   linearGradient,
   radialGradient,
   repeatingLinearGradient,
+  alignContent,
+  alignItems,
+  justifyContent,
   SPIN_KEYFRAMES_CSS,
   spinKeyframes,
   transform,
@@ -104,7 +107,7 @@ import type {
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
-import { paintRecipeCss } from "./recipe-css.ts";
+import { fileDropActiveCss, paintRecipeCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -516,7 +519,7 @@ export const RETAINED_CSS =
 ` +
   `
 [hidden] { display:none !important; }
-[data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
+${fileDropActiveCss()}
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
@@ -544,15 +547,6 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
 @keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
-[data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
-[data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
-[data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
-[data-yore-recipe="icon-grid"] { box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
-[data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
-[data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
-[data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active] { background:rgb(var(--c-accent) / .28); outline-offset:0; }
-.yore-window:not(.active) [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-fg) / .08); outline-color:rgb(var(--c-fg) / .35); }
-[data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -1450,13 +1444,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("marginRight" in changes) {
     setStyle(style, "margin-right", changes.marginRight && length(changes.marginRight));
   }
-  if ("align" in changes) {
-    const align =
-      changes.align === "start" || changes.align === "end"
-        ? `flex-${changes.align}`
-        : changes.align;
-    setStyle(style, "align-items", align);
-  }
+  if ("align" in changes)
+    setStyle(style, "align-items", changes.align && alignItems(changes.align));
   if ("alignSelf" in changes) {
     const align =
       changes.alignSelf === "start" || changes.alignSelf === "end"
@@ -1464,31 +1453,10 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
         : changes.alignSelf;
     setStyle(style, "align-self", align);
   }
-  if ("justify" in changes) {
-    const values = {
-      start: "flex-start",
-      center: "center",
-      end: "flex-end",
-      between: "space-between",
-      around: "space-around",
-    } as const;
-    setStyle(style, "justify-content", changes.justify && values[changes.justify]);
-  }
-  if ("contentAlign" in changes) {
-    const values = {
-      start: "start",
-      center: "center",
-      end: "end",
-      stretch: "stretch",
-      between: "space-between",
-      around: "space-around",
-    } as const;
-    setStyle(
-      style,
-      "align-content",
-      changes.contentAlign === undefined ? undefined : values[changes.contentAlign],
-    );
-  }
+  if ("justify" in changes)
+    setStyle(style, "justify-content", changes.justify && justifyContent(changes.justify));
+  if ("contentAlign" in changes)
+    setStyle(style, "align-content", changes.contentAlign && alignContent(changes.contentAlign));
   if ("wrap" in changes)
     setStyle(
       style,
@@ -2460,6 +2428,12 @@ function applyInteractions(
     if (value === undefined) delete attachment.interactions[key];
     else Object.assign(attachment.interactions, { [key]: value });
   }
+  if ("fileDropActive" in changes)
+    setAttribute(
+      attachment.element,
+      "data-yore-file-drop-active",
+      changes.fileDropActive ? "" : undefined,
+    );
   if ("resize" in changes) {
     if (changes.resize) {
       tree.resizeObserver.observe(attachment.element);
@@ -4270,7 +4244,6 @@ function installEventRouting(
       return;
     event.preventDefault();
     event.dataTransfer!.dropEffect = response.effect;
-    target.element.dataset.yoreFileDropActive = "";
   });
   listen(tree, root, "dragleave", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
@@ -4278,14 +4251,12 @@ function installEventRouting(
     if (!target) return;
     const related = event.relatedTarget;
     if (related instanceof Node && target.element.contains(related)) return;
-    delete target.element.dataset.yoreFileDropActive;
     tree.events({ type: "file-drop-leave", id: target.id });
   });
   listen(tree, root, "drop", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
     const target = capabilityAttachment(tree, event, "fileDropTarget");
     if (!target) return;
-    delete target.element.dataset.yoreFileDropActive;
     const { paths, itemId } = fileDragPayload(event.dataTransfer, root.ownerDocument);
     const external = paths.length === 0 && hasFiles(event.dataTransfer);
     if (!paths.length && !itemId && !external) return;

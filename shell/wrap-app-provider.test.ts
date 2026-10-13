@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import {
   migrateLegacyWrapFiles,
   seedShippedWraps,
@@ -97,6 +97,11 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
     });
 
     await seedShippedWraps();
+
+    expect((await vfs.stat("/Home/Library/Installed Apps"))?.hidden).toBe(true);
+    expect((await vfs.list("/Home/Library")).map((entry) => entry.name)).not.toContain(
+      "Installed Apps",
+    );
 
     expect(await vfs.stat(original)).toBeNull();
     const saved = await vfs.stat("/Home/Documents/Wrench/Recovered Apps/Calc.wrench");

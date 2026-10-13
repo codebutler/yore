@@ -55,7 +55,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     originalPath: "In the Trash: where it came from.",
     x: "Its position on the desktop, left.",
     y: "Its position on the desktop, top.",
-    hidden: "Present on former-label aliases: list() omits them, stat() still finds them.",
+    hidden: "Omitted from directory listings but still accessible by path.",
     creator: 'The app that made it ("script" for a script\'s).',
   },
 });

@@ -2,10 +2,14 @@
 // and owns the returned instance. No browser VFS, network backend, profile
 // guessing, or mutable backend installer is imported here.
 
-import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
-import { createVfsInstance, type VfsInstance, type VfsInstanceOptions } from "./vfs-instance.ts";
-import { appVolumes } from "../../apps/internal/app-volumes.ts";
-import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
+import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
+import {
+  createVfsInstance,
+  type VfsInstance,
+  type VfsInstanceOptions,
+} from "../../files/internal/vfs-instance.ts";
+import { appVolumes } from "./app-volumes.ts";
+import type { NativeFileCatalog } from "./native-file-volume.ts";
 
 export interface NativeVfsOptions {
   readonly rootDirectory: string;

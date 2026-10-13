@@ -758,7 +758,7 @@ export async function startNativeDesktop(options: {
     const [{ APP_TABLE }, { createNativeVfs }, { applicationVfs }, { bindFileSystem }] =
       await Promise.all([
         import("../../shell/app-table.ts"),
-        import("../../sdk/system/files/internal/native-vfs.ts"),
+        import("../../sdk/system/apps/internal/native-app-vfs.ts"),
         import("../../sdk/system/files/internal/vfs-instance.ts"),
         import("../../sdk/system/files/internal/files-binding.ts"),
       ]);

@@ -6275,7 +6275,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## FileWriter (class, import "system/files")
@@ -6375,7 +6375,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## SessionParticipant (value, import "system/files")

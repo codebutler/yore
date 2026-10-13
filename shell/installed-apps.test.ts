@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { APPS } from "../sdk/system/apps.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { startInstalledApps } from "./installed-apps.ts";

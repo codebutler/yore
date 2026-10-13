@@ -476,8 +476,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (backend) {
       const sub = subPathFor(backend, path);
       const items = reshape(backend, await backend.fs.list(sub));
-      const visible =
-        path === "/Home/Library" ? items.filter((item) => item.name !== "Installed Apps") : items;
+      const visible = items.filter((item) => !item.hidden);
       return mergeDerived(path, visible).map(withListingId);
     }
     // No backend → treat path as an intermediate folder synthesized
@@ -1334,20 +1333,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
     // see their folder icon update on the next launch of each app.
     await ensureFolder("/Home/Library", { icon: appFolderIcon("px-library") });
-    await userFs.mkdir("/Library/Installed Apps");
-    for (const category of [
-      "Accessories",
-      "Reference",
-      "Personal",
-      "System",
-      "Games",
-      "Legacy",
-      "Internet",
-      "Media",
-      "Studio",
-      "Work",
-    ])
-      await userFs.mkdir(`/Library/Installed Apps/${category}`);
     const libraryIcon = toVfsIcon((await stat("/Home/Library"))?.icon);
     if (libraryIcon?.base === "px-library" && !libraryIcon.inside) {
       await patch("/Home/Library", { icon: appFolderIcon("px-library") });

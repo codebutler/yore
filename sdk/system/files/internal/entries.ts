@@ -74,7 +74,7 @@ export interface FileRecord {
   x?: number;
   /** Its position on the desktop, top. */
   y?: number;
-  /** Present on former-label aliases: list() omits them, stat() still finds them. */
+  /** Omitted from directory listings but still accessible by path. */
   hidden?: boolean;
   /** The app that made it ("script" for a script's). */
   creator?: string;

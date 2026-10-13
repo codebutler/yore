@@ -127,6 +127,9 @@ async function recoverProject(path: string, title: string, folder: string): Prom
 
 /** Retire old seeded files; bundled originals are now read directly. */
 export async function seedShippedWraps(): Promise<void> {
+  await mkdir(INSTALLED_APPS_ROOT);
+  if (!(await stat(INSTALLED_APPS_ROOT))?.hidden)
+    await patch(INSTALLED_APPS_ROOT, { hidden: true });
   await migrateLegacyWrapFiles();
   for (const [title, source] of RETIRED_EXAMPLES) {
     const oldPath = `${INSTALLED_APPS_ROOT}${source === "life" || source === "warp" ? "/Studio" : ""}/${title}`;

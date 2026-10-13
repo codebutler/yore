@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createNativeVfs } from "./native-vfs.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 import { bindFileSystem } from "./files-binding.ts";
 import { beginFileExports, prepareFileDragSnapshot } from "./file-transfer.ts";

@@ -427,8 +427,7 @@ class FileEntry {
   // Its position on the desktop, top.
   y as Num or Null
 
-  // Present on former-label aliases: list() omits them, stat() still finds
-  // them.
+  // Omitted from directory listings but still accessible by path.
   hidden as Bool or Null
 
   // The app that made it ("script" for a script's).
@@ -657,8 +656,7 @@ class StoredRecord {
   // Its position on the desktop, top.
   y as Num or Null
 
-  // Present on former-label aliases: list() omits them, stat() still finds
-  // them.
+  // Omitted from directory listings but still accessible by path.
   hidden as Bool or Null
 
   // The app that made it ("script" for a script's).

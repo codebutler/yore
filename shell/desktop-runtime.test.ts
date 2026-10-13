@@ -8,7 +8,7 @@ import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { APPS, listRunningProcesses } from "../sdk/system/apps.ts";
 import {
   bindDesktopWindowSystem,

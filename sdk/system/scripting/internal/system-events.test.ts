@@ -2,7 +2,7 @@ import { beforeEach as beforeFilesTest, afterEach as afterFilesTest } from "bun:
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createNativeVfs } from "../../files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../files/internal/vfs-instance.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 let releaseFiles = () => {};

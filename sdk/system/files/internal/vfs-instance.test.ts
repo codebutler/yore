@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
-import { createNativeVfs } from "./native-vfs.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { createVfsInstance, type BackendFs } from "./vfs-instance.ts";
 import { appVolumes } from "../../apps/internal/app-volumes.ts";
 import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
@@ -64,6 +64,23 @@ test("Apps rejects mutation of native files", async () => {
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
     await expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
     await expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("hidden Home records remain addressable without appearing in listings", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-hidden-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    const path = "/Home/Documents/Private";
+    await vfs.mkdir(path);
+    await vfs.patch(path, { hidden: true });
+    expect((await vfs.list("/Home/Documents")).map((entry) => entry.name)).not.toContain("Private");
+    expect((await vfs.stat(path))?.hidden).toBe(true);
+    await vfs.write(`${path}/note.txt`, { type: "file", body: "still accessible" });
+    expect(await vfs.readText(`${path}/note.txt`)).toBe("still accessible");
   } finally {
     await vfs.dispose();
   }

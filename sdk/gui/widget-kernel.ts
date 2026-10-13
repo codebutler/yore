@@ -181,7 +181,6 @@ export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "text-field",
   "text-area",
-  "select",
   "slider",
   "rich-text-editor",
   "code-editor",
@@ -5103,7 +5102,6 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "slider",
   "text-field",
   "text-area",
-  "select",
   "link",
   "web-view",
 ]);

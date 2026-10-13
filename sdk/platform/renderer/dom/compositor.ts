@@ -23,7 +23,7 @@
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
-import { stackingOrder } from "../stacking-order.ts";
+import { stackingOrder } from "./stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "../occlusion.ts";
 import { installFrameClockDebug } from "../../frame-clock-debug.ts";
 import {

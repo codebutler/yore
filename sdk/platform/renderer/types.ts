@@ -281,7 +281,6 @@ export type WidgetKind =
   | "grid"
   | "stack"
   | "scroll-view"
-  | "split-view"
   | "text"
   | "icon"
   | "link"
@@ -294,16 +293,10 @@ export type WidgetKind =
   | "checkbox"
   | "radio"
   | "slider"
-  | "select"
-  | "option"
-  | "option-group"
   | "progress"
   | "list"
   | "tree"
-  | "menu"
-  | "dialog"
   | "popover"
-  | "tooltip"
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
@@ -1061,7 +1054,6 @@ export interface ContentState {
    *  heading…; the renderer realizes the matching element at creation. */
   readonly textStyle?: TextStyle;
   readonly icon?: string;
-  readonly trailingIcon?: string;
   /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
   readonly linkHref?: string;
   readonly glyph?: GlyphState;

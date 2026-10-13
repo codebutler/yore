@@ -3,7 +3,9 @@
 
 import {
   copy,
+  list,
   mkdir,
+  move,
   patch,
   readText,
   remove,
@@ -20,19 +22,19 @@ type ShippedProject = { path: string; url: string };
 
 export const SHIPPED_WRAP_PROJECTS: readonly ShippedProject[] = [
   {
-    path: "/Apps/Accessories/Calc.wrap",
-    url: new URL("../apps/calc/calc.wrap", import.meta.url).href,
+    path: "/Apps/Accessories/Calc.wap",
+    url: new URL("../apps/calc/calc.wap", import.meta.url).href,
   },
   {
-    path: "/Apps/Accessories/Clock.wrap",
-    url: new URL("../apps/clock/clock.wrap", import.meta.url).href,
+    path: "/Apps/Accessories/Clock.wap",
+    url: new URL("../apps/clock/clock.wap", import.meta.url).href,
   },
   {
-    path: "/Apps/Internet/Telnet.wrap",
-    url: new URL("../apps/telnet/telnet.wrap", import.meta.url).href,
+    path: "/Apps/Internet/Telnet.wap",
+    url: new URL("../apps/telnet/telnet.wap", import.meta.url).href,
   },
   ...SAMPLES.filter((sample) => sample.category === "games").map((sample) => ({
-    path: `/Apps/Games/${sample.title}.wrap`,
+    path: `/Apps/Games/${sample.title}.wap`,
     url: new URL(`../apps/wrench/samples/${sample.file}`, import.meta.url).href,
   })),
 ];
@@ -78,6 +80,53 @@ async function digest(source: string): Promise<string> {
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function* filesUnder(folder: string): AsyncGenerator<FileEntry> {
+  for (const entry of await list(folder)) {
+    if (!entry.path) continue;
+    if (entry.type === "folder") yield* filesUnder(entry.path);
+    else yield entry;
+  }
+}
+
+/** Move installed projects in place, retaining their inode and edited YAML. */
+export async function migrateLegacyWrapFiles(installed: Set<string>): Promise<void> {
+  const moved = new Map<string, string>();
+  for await (const entry of filesUnder("/Apps")) {
+    const oldPath = entry.path;
+    if (entry.type !== "wrap" || !oldPath?.endsWith(".wrap")) continue;
+    const path = oldPath.slice(0, -5) + ".wap";
+    if (await stat(path)) continue;
+    await move(oldPath, path);
+    const shipped = SHIPPED_WRAP_PROJECTS.find((project) => project.path === path);
+    const oldSource = shipped?.url.replace(/\.wap$/, ".wrap");
+    await patch(path, {
+      type: "wap",
+      mime: "application/x-yore-wap",
+      ...(shipped && entry.shippedSource === oldSource ? { shippedSource: shipped.url } : {}),
+    });
+    installed.delete(oldPath);
+    installed.add(path);
+    moved.set(oldPath, path);
+  }
+  if (!moved.size) return;
+  for await (const entry of filesUnder("/Home")) {
+    if ((entry.type !== "alias" && entry.type !== "shortcut") || !entry.path) continue;
+    const target = moved.get(String(entry.target ?? ""));
+    if (target) await patch(entry.path, { target });
+  }
+  const recentsKey = "yore.document.recents:Wrench";
+  try {
+    const recents = JSON.parse(readLocalStorage(recentsKey) ?? "[]");
+    if (Array.isArray(recents)) {
+      const updated = recents.map((path) => moved.get(path) ?? path);
+      if (updated.some((path, index) => path !== recents[index]))
+        writeLocalStorage(recentsKey, JSON.stringify(updated));
+    }
+  } catch {
+    // Leave a damaged recents list to the document store's existing fallback.
+  }
+}
+
 /** Install shipped projects as ordinary editable files before registration. */
 export async function seedShippedWraps(): Promise<void> {
   const installedKey = "yore.wrap.shipped-installed";
@@ -85,7 +134,9 @@ export async function seedShippedWraps(): Promise<void> {
   try {
     const value = JSON.parse(readLocalStorage(installedKey) ?? "[]");
     if (Array.isArray(value))
-      remembered = value.filter((path): path is string => typeof path === "string");
+      remembered = value
+        .filter((path): path is string => typeof path === "string")
+        .map((path) => path.replace(/\.wrap$/, ".wap"));
   } catch {
     // A damaged list is rebuilt from the installed files.
   }
@@ -103,15 +154,18 @@ export async function seedShippedWraps(): Promise<void> {
         const folder = "/Home/Documents/Wrench/Retired Examples";
         await mkdir("/Home/Documents/Wrench");
         await mkdir(folder);
-        let destination = `${folder}/${title}.wrap`;
+        let destination = `${folder}/${title}.wrench`;
         for (let suffix = 2; await stat(destination); suffix++)
-          destination = `${folder}/${title} (${suffix}).wrap`;
+          destination = `${folder}/${title} (${suffix}).wrench`;
         await copy(path, destination);
+        await patch(destination, { type: "wrench", launchable: false });
         await remove(path);
       } else await remove(path);
     }
     installed.delete(path);
+    installed.delete(path.replace(/\.wrap$/, ".wap"));
   }
+  await migrateLegacyWrapFiles(installed);
   for (const { path, url } of SHIPPED_WRAP_PROJECTS) {
     const prior = await stat(path);
     if (!prior && installed.has(path)) continue;
@@ -130,10 +184,10 @@ export async function seedShippedWraps(): Promise<void> {
       continue;
     }
     await write(path, {
-      type: "wrap",
+      type: "wap",
       launchable: true,
       creator: "wrench",
-      mime: "application/x-yore-wrap",
+      mime: "application/x-yore-wap",
       body,
       shippedHash,
       shippedSource: url,

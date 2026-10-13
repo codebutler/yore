@@ -35,8 +35,8 @@ const decoders: readonly Decoder[] = [
     },
   },
   {
-    id: "wrap",
-    accepts: (entry) => entry.type === "wrap",
+    id: "wap",
+    accepts: (entry) => entry.type === "wap",
     decode: decodeWrapFile,
   },
 ];
@@ -126,7 +126,7 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
         failures.set(path, message);
         const owned = new Set([...applied, ...(installed.get(path)?.ids ?? previous?.ids ?? [])]);
         if (owned.size) remove(path, [...owned]);
-        if (decoder.id === "wrap") {
+        if (decoder.id === "wap") {
           try {
             await updatePresentation(entry, {
               appId: null,

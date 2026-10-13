@@ -34,28 +34,28 @@ test("the native catalog and editable Wrap provider own distinct apps", async ()
       "utf8",
     );
     const project = parseProject(source);
-    const rows = installedWrapRows(`/Apps/Games/${sample.title}.wrap`, project);
+    const rows = installedWrapRows(`/Apps/Games/${sample.title}.wap`, project);
     const game = rows.map(([, row]) => row).find((row) => row.category === "game");
     expect(game?.label).toBe(sample.title);
     expect(game?.icon).toBe(icons[rows.find(([, row]) => row === game)?.[0] ?? ""]);
-    expect(game?.help).toBe(`wrap:/Apps/Games/${sample.title}.wrap`);
+    expect(game?.help).toBe(`wap:/Apps/Games/${sample.title}.wap`);
     expect(project.resources?.some((resource) => resource.name === "Help.md")).toBe(true);
   }
   for (const name of ["Calc", "Clock"]) {
     const source = await readFile(
-      new URL(`../apps/${name.toLowerCase()}/${name.toLowerCase()}.wrap`, import.meta.url),
+      new URL(`../apps/${name.toLowerCase()}/${name.toLowerCase()}.wap`, import.meta.url),
       "utf8",
     );
-    const rows = installedWrapRows(`/Apps/Accessories/${name}.wrap`, parseProject(source));
+    const rows = installedWrapRows(`/Apps/Accessories/${name}.wap`, parseProject(source));
     expect(rows[0]?.[1].label).toBe(name);
   }
 });
 
 test("a Wrap entry carries its Start menu choice in YAML", async () => {
-  const source = await readFile(new URL("../apps/calc/calc.wrap", import.meta.url), "utf8");
+  const source = await readFile(new URL("../apps/calc/calc.wap", import.meta.url), "utf8");
   const project = parseProject(
     source.replace("category: accessories", "category: accessories\n        startMenu: false"),
   );
-  expect(installedWrapRows("/Apps/Accessories/Calc.wrap", project)[0]?.[1].startMenu).toBe(false);
+  expect(installedWrapRows("/Apps/Accessories/Calc.wap", project)[0]?.[1].startMenu).toBe(false);
   expect(serializeProject(project)).toContain("startMenu: false");
 });

@@ -5,7 +5,7 @@ import { createTestVM } from "../../sdk/wren/test-vm.ts";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
 
 test("the installed Wren calculator agrees with the original arithmetic engine", async () => {
-  const source = await readFile(new URL("./calc.wrap", import.meta.url), "utf8");
+  const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
   const project = parseProject(source);
   expect(project.project.app?.entries[0]?.startup).toBe("f_calc");
   expect(project.forms[0]?.doc.form.name).toBe("CalcForm");

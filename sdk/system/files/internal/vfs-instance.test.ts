@@ -26,15 +26,15 @@ test("Apps overlays native entries with editable, versioned Wrap files", async (
   const vfs = createNativeVfs({ rootDirectory, catalog });
   try {
     await vfs.init();
-    const path = "/Apps/Games/Puzzle.wrap";
+    const path = "/Apps/Games/Puzzle.wap";
     const created = await vfs.write(path, {
-      type: "wrap",
+      type: "wap",
       body: "version: 11\n",
       creator: "wrench",
     });
     expect(created.id?.startsWith("apps:")).toBe(true);
     expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Fixture.app");
-    expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wrap");
+    expect((await vfs.list("/Apps/Games")).map((entry) => entry.name)).toContain("Puzzle.wap");
     await vfs.patch(path, { body: "version: 12\n" });
     await vfs.checkpointById(created.id!, { label: "Edited project" });
     const versions = await vfs.listVersionsById(created.id!);
@@ -59,13 +59,13 @@ test("Apps union protects native names and rejects foreign IDs across all operat
   const vfs = createNativeVfs({ rootDirectory, catalog });
   try {
     await vfs.init();
-    const wrap = await vfs.write("/Apps/Draft.wrap", { type: "wrap", body: "version: 1\n" });
+    const wrap = await vfs.write("/Apps/Draft.wap", { type: "wap", body: "version: 1\n" });
     const home = await vfs.write("/Home/Documents/private.txt", { type: "file", body: "home" });
     await expect(vfs.renameById(wrap.id!, { name: "Fixture.app" })).rejects.toThrow(
       "read-only file already occupies",
     );
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
-    expect(await vfs.stat("/Apps/Draft.wrap")).not.toBeNull();
+    expect(await vfs.stat("/Apps/Draft.wap")).not.toBeNull();
     const foreign = `apps:${home.id}`;
     await expect(vfs.listVersionsById(foreign)).rejects.toThrow("ENOENT");
     await expect(vfs.beginSessionById(foreign)).rejects.toThrow("ENOENT");

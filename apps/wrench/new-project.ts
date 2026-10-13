@@ -33,7 +33,7 @@ export type NewProjectResult =
 
 export interface RecentRow {
   readonly path: string;
-  /** The file name without `.wrench` or `.wrap`. */
+  /** The file name without `.wrench` or `.wap`. */
   readonly name: string;
   /** The folder it is in. */
   readonly folder: string;
@@ -51,7 +51,7 @@ export function recentRows(stored: unknown): RecentRow[] {
     const slash = path.lastIndexOf("/");
     rows.push({
       path,
-      name: path.slice(slash + 1).replace(/\.(wrench|wrap)$/i, ""),
+      name: path.slice(slash + 1).replace(/\.(wrench|wap)$/i, ""),
       folder: slash > 0 ? path.slice(0, slash) : "/",
     });
   }
@@ -96,8 +96,8 @@ export function existingTiles<E extends ExistingEntry>(entries: readonly E[]): E
     .map((entry) => ({
       entry,
       title: entry.label || entry.name,
-      selectable: entry.type === "wrench" || entry.type === "wrap",
-      dimmed: entry.type !== "folder" && entry.type !== "wrench" && entry.type !== "wrap",
+      selectable: entry.type === "wrench" || entry.type === "wap",
+      dimmed: entry.type !== "folder" && entry.type !== "wrench" && entry.type !== "wap",
     }))
     .sort((a, b) => {
       const af = a.entry.type === "folder";

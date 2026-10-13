@@ -1682,7 +1682,7 @@ last form closes.
 - **Icon** is the app's icon in the Start menu, the taskbar and Filer.
 - **Show in**: **Start menu** lists the app in its category; **Desktop
   shortcut** puts an icon on the desktop.
-- **Make App** installs the project's YAML as a `.wrap` file under `/Apps`.
+- **Make App** installs the project's YAML as a `.wap` file under `/Apps`.
   Open that file in Wrench to edit it in place; its next launch reads the
   saved version. **Update** edits the installed project. **Uninstall**
   removes the Wrap file.
@@ -1879,7 +1879,7 @@ back, and from **New…** in the title menu. Its tabs:
   attached to Terminal; **Document App**: a text editor with Save, drafts,
   and one window per document.
 - **Installed Apps** — editable Wrench apps under `/Apps`. Opening one edits
-  that installed `.wrap` file in place. Changes reach its next launch.
+  that installed `.wap` file in place. Changes reach its next launch.
 - **Existing** — browse for a saved project. Double-click a folder to go into
   it (the arrow goes up), a project to open it.
 - **Recent** — projects you opened or saved lately.
@@ -1895,7 +1895,7 @@ window.
 
 ## Installed apps and libraries
 
-Shipped Wrench apps appear under `/Apps` as `.wrap` files. They launch from
+Shipped Wrench apps appear under `/Apps` as `.wap` files. They launch from
 Start or Filer and open for editing in the **Installed Apps** tab. Filer's
 **Open With** menu also offers Text for raw YAML. A `Help.md` resource inside
 the project supplies its Help page. Shared library projects live under

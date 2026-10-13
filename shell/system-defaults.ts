@@ -144,7 +144,7 @@ const DESKTOP_ITEMS = [
 const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
   { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
-  { name: "Calc", target: "/Apps/Accessories/Calc.wrap", icon: "px-calculator", ordinal: 300 },
+  { name: "Calc", target: "/Apps/Accessories/Calc.wap", icon: "px-calculator", ordinal: 300 },
   { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
 ];
 
@@ -200,14 +200,16 @@ async function seedDesktop() {
 }
 
 async function seedQuickLaunch() {
-  // Wrap apps replaced their native .app files. Repair old default targets
-  // in place so a user's pin order and other launcher choices survive.
+  // Wap apps replaced native .app and earlier .wrap files. Repair old pin
+  // targets in place so the user's order and other launcher choices survive.
   const pins = await list("/Home/Library/Launcher");
   for (const pin of pins) {
     if (pin.type !== "alias" || !pin.path) continue;
     const replacement = QUICKLAUNCH_PINS.find(
       (item) =>
-        item.target.endsWith(".wrap") && pin.target === item.target.replace(/\.wrap$/, ".app"),
+        item.target.endsWith(".wap") &&
+        (pin.target === item.target.replace(/\.wap$/, ".app") ||
+          pin.target === item.target.replace(/\.wap$/, ".wrap")),
     );
     if (replacement) await patch(pin.path, { target: replacement.target });
   }

@@ -58,7 +58,7 @@ export function installedWrapRows(path: string, project: ProjectDoc): Array<[str
       ...madeAppRegistryFields(project.project.app, entry.id),
       ...(entry.startMenu === false ? { startMenu: false } : {}),
       ...(project.resources?.some((resource) => resource.name === "Help.md")
-        ? { help: `wrap:${path}` }
+        ? { help: `wap:${path}` }
         : {}),
       installedPath: path,
     };

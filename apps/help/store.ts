@@ -141,8 +141,8 @@ export async function fetchText(path: string): Promise<string> {
 
 /** Installed project Help uses an explicit reference to its VFS file. */
 export async function fetchAppHelp(path: string): Promise<string> {
-  if (!path.startsWith("wrap:")) return fetchText(path);
-  const projectPath = path.slice("wrap:".length);
+  if (!path.startsWith("wap:")) return fetchText(path);
+  const projectPath = path.slice("wap:".length);
   const source = await import("../../sdk/system/files.ts").then((files) =>
     files.readText(projectPath),
   );

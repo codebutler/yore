@@ -198,7 +198,7 @@ The CLI is pinned in this repository; invoke it through `bunx agent-browser` so 
 - **Open apps and files directly when the menu is just setup.** After opening a booted desktop in a worktree-scoped agent-browser session, use the small browser-side helper instead of clicking through Start or Filer. It calls the same app registry and VFS file opener as the UI; it does not bypass app behavior. The app name is its registry id, and file paths are absolute VFS paths. Examples (replace `SESSION` with your agent-browser session id):
   ```sh
   bunx agent-browser --session SESSION eval "(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'calc'}))()"
-  bunx agent-browser --session SESSION eval "(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({file:'/Apps/Accessories/Calc.wrap',with:'wrench'}))()"
+  bunx agent-browser --session SESSION eval "(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({file:'/Apps/Accessories/Calc.wap',with:'wrench'}))()"
   bunx agent-browser --session SESSION eval "(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({file:'/Home/Documents/notes.txt'}))()"
   ```
   The first launches an app, the second opens a file in a specific app (Filer's Open With), and the third uses the file's default handler. Keep using agent-browser for screenshots and interaction after opening. Do not use this shortcut when testing the Start menu, Filer, or launch routing itself.

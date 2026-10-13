@@ -940,7 +940,7 @@ export function create() {
       for (const entry of await vfsList(folder)) {
         if (!entry.path) continue;
         if (entry.type === "folder") await collectInstalled(entry.path);
-        else if (entry.type === "wrap") {
+        else if (entry.type === "wap") {
           const app = typeof entry.appId === "string" ? APPS[entry.appId] : null;
           const name = entry.label || entry.name || "App";
           const icon = entry.icon?.base?.replace(/^px-/, "") || "wrench";
@@ -1182,16 +1182,16 @@ export function create() {
     await openWrenHelp(page ?? null, "wrench");
   }
 
-  /** Make App installs this project's YAML as an editable .wrap under /Apps. */
+  /** Make App installs this project's YAML as an editable .wap under /Apps. */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
     if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
     const [{ makeAppBody }, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
-    const installed = entry.path.startsWith("/Apps/") && entry.path.endsWith(".wrap");
+    const installed = entry.path.startsWith("/Apps/") && entry.path.endsWith(".wap");
     const project = entry.store.snapshot();
-    const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wrap)$/i, "");
+    const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wap)$/i, "");
     const ownIds = new Set(installed ? project.project.app.entries.map((item) => item.id) : []);
     const taken = Object.entries(APPS as Record<string, { label?: string }>)
       .filter(([id]) => !ownIds.has(id))
@@ -1275,7 +1275,7 @@ export function create() {
           app: { ...project.project.app, kind, entries: [...appEntries, appEntry] },
         },
       };
-      const path = `${appFolder(category)}/${picked.name}.wrap`;
+      const path = `${appFolder(category)}/${picked.name}.wap`;
       if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
       const collision = await vfs.stat(path);
       if (collision && collision.id !== (installed ? entry.id : null))
@@ -1290,10 +1290,10 @@ export function create() {
         await vfs.patchById(entry.id, { body: serializeProject(packaged) });
       } else {
         await vfs.write(path, {
-          type: "wrap",
+          type: "wap",
           launchable: true,
           creator: "wrench",
-          mime: "application/x-yore-wrap",
+          mime: "application/x-yore-wap",
           body: serializeProject(packaged),
         });
         await openProject(path);

@@ -89,7 +89,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
     expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
     const calcPin = "/Home/Library/Launcher/Calc";
-    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wrap");
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
     expect(local.getItem("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
@@ -100,8 +100,11 @@ test("original default manifests use host assets, retry failed reads and preserv
     reads.length = 0;
     await seedSystemDefaults(assets);
     expect(reads).toEqual(["documents/manifest.json"]);
-    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wrap");
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     expect((await vfs.stat(calcPin))?.ordinal).toBe(350);
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.wrap" });
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
     expect(local.getItem("yore.documents-seed-version")).toBe("3");
     expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");

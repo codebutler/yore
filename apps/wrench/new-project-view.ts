@@ -1,5 +1,5 @@
 // The New Project dialog's body — widgets only. Four tabs over one icon-grid
-// shape: New (templates), Installed Apps (editable .wrap files), Existing (the
+// shape: New (templates), Installed Apps (editable .wap files), Existing (the
 // browsed folder, a project to pick) and Recent (the document
 // window's recents). index.ts opens it in the system dialog and acts on the
 // choice (new-project.ts).
@@ -225,7 +225,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         void browse(entry.path);
         return;
       }
-      if (entry?.type !== "wrench" && entry?.type !== "wrap") return;
+      if (entry?.type !== "wrench" && entry?.type !== "wap") return;
       choices.existing.set({ kind: "file", path: entry.path });
       opts.onOpen();
     });

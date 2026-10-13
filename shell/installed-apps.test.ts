@@ -44,9 +44,9 @@ test("one discovery session registers native and Wrap files and rejects invalid 
       onSuspend: () => () => {},
       platform: testHostPlatform().platform,
     });
-    const path = "/Apps/Accessories/Calc.wrap";
-    const source = await readFile(new URL("../apps/calc/calc.wrap", import.meta.url), "utf8");
-    await vfs.write(path, { type: "wrap", body: source });
+    const path = "/Apps/Accessories/Calc.wap";
+    const source = await readFile(new URL("../apps/calc/calc.wap", import.meta.url), "utf8");
+    await vfs.write(path, { type: "wap", body: source });
     stop = await startInstalledApps();
     expect(APPS.nativeFixture?.label).toBe("Native Fixture");
     expect(APPS.calc?.installedPath).toBe(path);
@@ -60,8 +60,8 @@ test("one discovery session registers native and Wrap files and rejects invalid 
     await eventually(() => !!APPS.calc);
     expect((await vfs.stat(path))?.appError).toBeNull();
 
-    const duplicatePath = "/Apps/Duplicate.wrap";
-    await vfs.write(duplicatePath, { type: "wrap", body: source });
+    const duplicatePath = "/Apps/Duplicate.wap";
+    await vfs.write(duplicatePath, { type: "wap", body: source });
     await eventually(async () => !!(await vfs.stat(duplicatePath))?.appError);
     expect(String((await vfs.stat(duplicatePath))?.appError)).toContain("Duplicate app id");
     expect(APPS.calc?.installedPath).toBe(path);

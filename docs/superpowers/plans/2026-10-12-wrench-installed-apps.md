@@ -4,7 +4,7 @@
 
 ## Goal
 
-A Wrench app is an editable YAML project installed as one `.wrap` file under
+A Wrench app is an editable YAML project installed as one `.wap` file under
 `/Apps`. Its project metadata, app entries, code, resources, and Markdown Help
 live in that file. The same file launches from Filer and Start, opens in Wrench
 for editing, and opens in Text as raw YAML. Clock, Calc, and the shipped Wrench
@@ -19,7 +19,7 @@ service, then creates shortcuts and desktop UI. File decoders own their formats:
 
 - **Native decoder:** reads TypeScript manifest rows carried by read-only
   virtual `.app`, wallpaper, saver, and settings files.
-- **Wrap decoder:** parses editable `.wrap` YAML and yields one manifest per
+- **Wrap decoder:** parses editable `.wap` YAML and yields one manifest per
   `project.app.entries` row. The YAML supplies the name, icon, category,
   search terms, launch target, claims, and Help location.
 - **Droplet provider:** registers runnable user scripts from its existing
@@ -40,7 +40,7 @@ removed shipped files from reappearing on the next boot.
 
 ## File contract
 
-`.wrap` is Wrench project YAML, version 11. `project` and
+`.wap` is Wrench project YAML, version 11. `project` and
 `project.app.entries` are its manifest. `resources` can hold `Help.md` as a
 plain `text: |` block; binary resources use `base64`. One file can declare
 multiple targets, such as a game window and wallpaper. Each target has a
@@ -59,13 +59,13 @@ for Solitaire and Hearts, which use Card Table Library.
 
 ## User flows
 
-- **Filer:** double-click and the first context action launch a `.wrap`.
+- **Filer:** double-click and the first context action launch a `.wap`.
   Open With offers Wrench and Text. Version History is available for Wrap files.
   Delete uninstalls a Wrap with confirmation, because Trash is on another
   mount. Rename and move work within `/Apps`.
 - **Wrench:** the launch dialog has New, Installed Apps, Existing, and Recent.
   Installed Apps queries `/Apps` and opens the selected file in place.
-  Make App installs or updates a `.wrap` from a project. The resource editor
+  Make App installs or updates a `.wap` from a project. The resource editor
   edits Markdown Help as text and provides a preview.
 - **Help:** the Help app lists installed Wraps with `Help.md` and reads the
   resource from the current file. Clock, Calc, and the Wrench games include

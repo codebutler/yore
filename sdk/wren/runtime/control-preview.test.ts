@@ -5,7 +5,7 @@ import { controlPreview } from "./control-preview.ts";
 import { startTestRun } from "./test-run.ts";
 
 const clock = () =>
-  parseProject(readFileSync(new URL("../../../apps/clock/clock.wrap", import.meta.url), "utf8"));
+  parseProject(readFileSync(new URL("../../../apps/clock/clock.wap", import.meta.url), "utf8"));
 
 test("Clock's design picture gets literal, deterministic data from its UserControl", () => {
   const project = clock();

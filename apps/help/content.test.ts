@@ -13,7 +13,7 @@ const FIXTURE = {
     kind: "app",
     category: "accessories",
     description: "Calculator.",
-    help: "/Apps/Accessories/Calc.wrap",
+    help: "/Apps/Accessories/Calc.wap",
     verbs: {
       press: { description: "Press a key.", args: { key: { type: "string" } } },
       display: { description: "Read the display.", args: {}, returns: { type: "string" } },
@@ -27,8 +27,8 @@ const FIXTURE = {
     label: "Wrap",
     kind: "app",
     _dynamic: true,
-    installedPath: "/Apps/Wrap.wrap",
-    help: "/Apps/Wrap.wrap",
+    installedPath: "/Apps/Wrap.wap",
+    help: "/Apps/Wrap.wap",
   },
 };
 

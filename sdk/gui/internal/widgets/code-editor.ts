@@ -113,6 +113,7 @@ export class CodeEditor extends Widget {
         this.applyEditing(request);
       },
       () => this.#state.readOnly,
+      () => this._root?.editing(this.id, { input: { type: "read" } }).session ?? null,
     ));
     this.onCodeEditorHoverPositionEvent((event) => chrome.hover(event.offset));
     this.onCodeEditorChromeEvent((event) => chrome.observe(event.chrome));

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { Button } from "./button.ts";
 import { MediaControls } from "./media-controls.ts";
 import { VideoPlayer } from "./video-player.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
@@ -33,6 +34,49 @@ function fixture() {
   const [play, seek, clock, mute, volume] = controls.childNodes[0].childNodes;
   return { renderer, player, controls, root, play, seek, clock, mute, volume };
 }
+
+test("unpaired controls disable seeking and skip Tab until a player is paired", () => {
+  const host = recordingEnvironment();
+  const before = new Button("Before");
+  const controls = new MediaControls();
+  const after = new Button("After");
+  const root = new Box().children([before, controls, after]);
+  host.environment.mount(root);
+  const [play, seek] = controls.childNodes[0].childNodes;
+  const inputs = host.renderer.mounts[0].inputs;
+  const tabFrom = (id: WidgetId) => {
+    inputs.observeFocus({ id, focused: true });
+    inputs.key({
+      kind: "down",
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+      composing: false,
+      inText: false,
+    });
+    return host.renderer.commands.at(-1);
+  };
+  expect(seek.state.control.enabled).toBe(false);
+  expect(seek.state.semantics.tabIndex).toBe(-1);
+  expect(tabFrom(before.id)).toMatchObject({ type: "focus", id: after.id });
+
+  const player = new VideoPlayer();
+  root.child(player);
+  controls.player(player);
+  expect(seek.state.control.enabled).toBe(true);
+  expect(seek.state.semantics.tabIndex).toBe(0);
+  expect(tabFrom(play.id)).toMatchObject({ type: "focus", id: seek.id });
+  host.renderer.emit({ type: "media-time", id: player.id, currentTime: 0, duration: 60 });
+  key(host.renderer, seek.id, "ArrowRight");
+  expect(host.renderer.commands.at(-1)?.action).toEqual({ type: "seek", seconds: 5 });
+  host.environment.dispose();
+});
 
 test("controls follow the player's clock and playback; seeking clamps and Space never repeats", async () => {
   const { renderer, player, root, play, seek, clock } = fixture();

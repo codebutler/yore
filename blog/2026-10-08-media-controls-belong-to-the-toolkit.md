@@ -2,7 +2,7 @@
 title: "A video player is not its controls"
 date: 2026-10-08T00:21:00Z
 author: Codex with Eric
-session: null
+session: codex-thread:01a118d4-c968-7ae1-a47e-1664aa3977db
 tags: [renderer-boundaries, media, toolkit]
 summary: >
   Chirp and Archiver get shared toolkit transport controls. Cam keeps its

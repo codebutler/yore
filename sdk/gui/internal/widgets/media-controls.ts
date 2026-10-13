@@ -61,10 +61,7 @@ export class MediaControls extends Box {
       const player = this.#player.get();
       if (player) player.seek(Math.max(0, Math.min(player.duration(), seconds)));
     };
-    const seek = new SeekBar({ onScrub: (value) => seekTo(value / 1000) })
-      .grow()
-      .minW(40)
-      .tabIndex(0);
+    const seek = new SeekBar({ onScrub: (value) => seekTo(value / 1000) }).grow().minW(40);
     const clock = new Text().size(11).flexNone();
     const mute = new Button("Mute")
       .onClick(() => {
@@ -140,6 +137,7 @@ export class MediaControls extends Box {
         const label = this.#presenting.get() ? "Exit fullscreen" : "Fullscreen";
         fullscreen.ariaLabel(label).tooltip(label);
         play.enabled(!!player);
+        seek.enabled(!!player).tabIndex(player ? 0 : -1);
         mute.enabled(!!player);
         volume.enabled(!!player);
         if (!player) {

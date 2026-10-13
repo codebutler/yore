@@ -1103,10 +1103,23 @@ export class SkiaPainter {
           }
           const editor = this.editor(id);
           if (editor) {
+            // A text field or area is a form control: its own type, its
+            // padding as its inset, its line at the browser's normal height.
+            const field = node.kind === "text-field" || node.kind === "text-area";
+            editor.insets = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
+            editor.centerLine = node.kind === "text-field";
+            editor.placeholder = field ? (node.state.control.placeholder ?? null) : null;
             editor.style = {
-              family: node.kind === "code-editor" ? "mono" : "ui",
-              size: 14,
-              lineHeight: 1.4,
+              family: field
+                ? (style.typography?.family ?? "ui")
+                : node.kind === "code-editor"
+                  ? "mono"
+                  : "ui",
+              size: field ? (style.typography?.size ?? 14) : 14,
+              lineHeight: field ? undefined : 1.4,
+              ...(field && style.typography?.letterSpacing !== undefined
+                ? { letterSpacing: style.typography.letterSpacing }
+                : {}),
               align: style.typography?.align,
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;

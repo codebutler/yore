@@ -13,7 +13,7 @@ export const Slide = defineClass("Slide", {
   module: "gui/content",
   wire: "gui/content.Slide",
   description:
-    "A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode(\"present\")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and exports it as a PDF. Authoring a stack is Slide's own designer, not this player.",
+    "A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode(\"present\")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and prints it. Authoring a stack is Slide's own designer, not this player.",
   docs: '```wren\nimport "gui/content" for Slide\nvar deck = Slide.new({\n  "version": 1, "width": 320, "height": 200,\n  "backgrounds": [{"id": "bg", "objects": []}],\n  "cards": [{"id": "c1", "backgroundId": "bg", "transition": "none", "objects": [\n    {"kind": "text", "id": "t", "x": 20, "y": 20, "width": 280, "height": 40, "text": "Hello"}\n  ]}]\n})\ndeck.mode = "present"\nSystem.print(deck.activeCard) //> 0\n```',
   extends: Widget,
   constructors: {
@@ -466,7 +466,7 @@ export const Slide = defineClass("Slide", {
       { fluent: true },
     ),
     stopPresentation: method({}, t.void, "Ends the presentation.", { fluent: true }),
-    exportPdf: method(
+    printCards: method(
       {
         document: t.record(
           {
@@ -564,9 +564,20 @@ export const Slide = defineClass("Slide", {
           },
           "SlideDocument",
         ),
+        options: t.optional(
+          t.record(
+            {
+              title: t.optional(t.string),
+              orientation: t.optional(t.enum(["portrait", "landscape"])),
+              margin: t.optional(t.enum(["normal", "narrow", "none"])),
+            },
+            "PrintOptions",
+          ),
+        ),
       },
-      t.bytes,
-      "A stack as a PDF file's bytes, one page per card.",
+      t.void,
+      "Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window.",
+      { fluent: true },
     ),
   },
   events: {

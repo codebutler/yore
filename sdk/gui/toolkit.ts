@@ -215,12 +215,6 @@ export type {
   CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
-  SlideAction,
-  SlidePaintChange,
-  SlidePaintTool,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
   ExternalDropFile,
   FileDragExport,
   FileDragEntry,
@@ -244,7 +238,5 @@ export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.
 export { SlideObjectView } from "./internal/widgets/slide-object-view.ts";
 export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
 export { SlidePaintLayer } from "./internal/widgets/slide-paint-layer.ts";
-export type {
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-} from "./internal/widgets/slide-paint-layer.ts";
+export type { SlidePaintLayerState } from "./internal/widgets/slide-paint-layer.ts";
+export type { SlidePaintTool, SlideTextEdit } from "./internal/slide-document.ts";

@@ -168,6 +168,12 @@ record DocumentResource {
   source as String or Null
 }
 
+record PrintOptions {
+  title as String or Null
+  orientation as "portrait" or "landscape" or Null
+  margin as "normal" or "narrow" or "none" or Null
+}
+
 record RichTextRange {
   from as Num
   to as Num
@@ -608,7 +614,7 @@ class RichTextEditor is Widget {
 
   // An empty editor with a profile's look and commands (`word-processor`, the
   // one there is, when none is given: a Wrench form's editor).
-  construct new(profile as "word-processor")
+  construct new(profile as "word-processor" or "text-box")
 
   // Capture accepted editing work for persistence. Later input belongs to a
   // later checkpoint; callers must retain request order when writing
@@ -1073,8 +1079,7 @@ class PdfPages is Widget {
 // A card stack's player: shows a `SlideDocument`'s cards, plays it in the
 // window (`mode("present")`: buttons follow their links and
 // `onPlayLink`/`onPlayNavigation` report them), presents it full screen and
-// exports it as a PDF. Authoring a stack is Slide's own designer, not this
-// player.
+// prints it. Authoring a stack is Slide's own designer, not this player.
 class Slide is Widget {
   // A player showing `document` (an empty 640×400 stack when none).
   construct new()
@@ -1135,8 +1140,13 @@ class Slide is Widget {
   // Ends the presentation.
   stopPresentation() as Slide
 
-  // A stack as a PDF file's bytes, one page per card.
-  exportPdf(document as SlideDocument) as Bytes
+  // Prints a stack, one card to a page (landscape when its cards are wider
+  // than tall), from the program's window.
+  printCards(document as SlideDocument) as Slide
+
+  // Prints a stack, one card to a page (landscape when its cards are wider
+  // than tall), from the program's window.
+  printCards(document as SlideDocument, options as PrintOptions) as Slide
 
   // A button with a link was pressed while the stack plays or presents: which
   // object (its id and layer). The program decides where it goes.

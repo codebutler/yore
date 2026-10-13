@@ -40,7 +40,7 @@ export const SlideDesign: DesignerControl = {
       theme: true,
       setter: "background",
       reader: "getBackground",
-      default: null,
+      default: "foreground@0.06",
     },
     {
       key: "draggable",

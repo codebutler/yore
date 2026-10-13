@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-12T18:55:35Z</updated>
+  <updated>2026-10-12T21:39:16Z</updated>
+  <entry>
+    <title>When the form had no app</title>
+    <id>2026-10-12-when-the-form-had-no-app</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-when-the-form-had-no-app.md"/>
+    <published>2026-10-12T21:39:16Z</published>
+    <updated>2026-10-12T21:39:16Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="apps"/>
+    <category term="debugging"/>
+    <summary>Restoring Calc and Clock after their move to Wren uncovered a window ownership gap and led to editable designer forms.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1651" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-12-when-the-form-had-no-app.md"/>
+  </entry>
   <entry>
     <title>A console needs to know which VM it is talking to</title>
     <id>2026-10-12-buzz-console-vm-inspection</id>

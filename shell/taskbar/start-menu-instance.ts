@@ -728,7 +728,11 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     item: StartMenuItem,
     ownerDepth: number,
   ): { row: Box; kb: StartMenuKeyboardRow | null } {
-    if (item.separator) return { row: new Box().h(1).background(accentColor(0.35)), kb: null };
+    if (item.separator)
+      return {
+        row: new Box().flexNone().h(1).marginX(8).marginY(4).background(accentColor(0.5)),
+        kb: null,
+      };
     const mobile = isMobile();
     const highlighted = signal(false);
     const folder = !!(item.submenuPath || item.submenuItems);
@@ -855,8 +859,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const token = ++openToken;
     const items = await buildItems("/Apps", { openOnClick: true });
     if (token !== openToken) return;
-    items.push({ separator: true });
     if (hasStartMenuDroplets()) items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
+    if (items.length) items.push({ separator: true });
     items.push(
       await folderShortcut("/", "Yore Computer"),
       await folderShortcut("/System/Settings", "Settings"),

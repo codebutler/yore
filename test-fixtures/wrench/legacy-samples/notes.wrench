@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Notes
   description: "Plain or formatted notes: documents, drafts, undo, sharing, a tray, and one window per file."

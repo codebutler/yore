@@ -415,6 +415,8 @@ export function createProjectStore(
       project: info.get(),
       forms: formEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
+      // The store does not hold test files yet (the tests signal comes with the Explorer).
+      tests: [],
       userControls: assembledUserControls(),
       records: records.get(),
       ...(resources.get()?.length ? { resources: resources.get() } : {}),

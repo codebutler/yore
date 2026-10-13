@@ -650,6 +650,8 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     project,
     forms,
     modules,
+    // Tests are not shared in a session yet.
+    tests: [],
     userControls,
     records,
     ...(resources.length ? { resources } : {}),

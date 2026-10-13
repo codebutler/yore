@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Asteroids
   description: Pilot a ship through splitting rocks and hostile UFOs.

@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Analog Clock
   description: A Canvas's Paint event draws the face; a Timer moves the hands.

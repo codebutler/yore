@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Hearts
   description: Hearts against three computer players; pass, score, shoot the moon and play to 100.

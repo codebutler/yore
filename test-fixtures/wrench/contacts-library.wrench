@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Contacts
   description: "A library: its Contacts class keeps an address book any project can import."

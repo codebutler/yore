@@ -119,6 +119,7 @@ import {
   projectFromRead,
   projectSource,
   serializeProject,
+  withoutTests,
   type AppEntry,
   type ProjectDoc,
   type SourceUnit,
@@ -1376,7 +1377,8 @@ export function create() {
         launchable: true,
         creator: "wrench",
         mime: "application/x-yore-wap",
-        body,
+        // A made app carries no tests; the project (body above) keeps them.
+        body: serializeProject(withoutTests(packaged)),
         appId: id,
         label: picked.name,
         icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },

@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Drag and Drop
   description: Drag fruit between lists, a note across the form, files in from Filer.

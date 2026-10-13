@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Reversi
   description: Flip discs against a corner-seeking computer player.

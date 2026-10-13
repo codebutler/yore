@@ -34,3 +34,23 @@ test("every layout mode lowers as the renderer's inline styles do", async () => 
   expect(lowerRecipeLayout({ mode: "block", inline: true })).toEqual([["display", "inline-block"]]);
   expect(() => lowerRecipeLayout({ gap: 4 })).toThrow("cannot lower layout.gap");
 });
+
+test("every state a recipe declares gets a rule; an unmapped one throws", async () => {
+  const { lowerRecipeRules } = await import("./recipe-css.ts");
+  const rules = lowerRecipeRules("select", {
+    layout: {},
+    paint: { states: { hover: { cursor: "pointer" }, focus: { cursor: "text" } } },
+    semanticSelected: { cursor: "copy" },
+  });
+  expect(rules).toEqual([
+    '[data-yore-recipe="select"]:hover { cursor:var(--cursor-pointer, pointer); }',
+    '[data-yore-recipe="select"]:focus-visible { cursor:var(--cursor-text, text); }',
+    '[data-yore-recipe="select"][aria-selected="true"] { cursor:var(--cursor-copy, copy); }',
+  ]);
+  expect(() =>
+    lowerRecipeRules("select", { layout: {}, paint: { states: { parentHover: {} } } }),
+  ).toThrow("cannot lower paint.states.parentHover");
+  expect(() => lowerRecipeRules("select", { layout: {}, paint: {}, disabledHover: {} })).toThrow(
+    "cannot lower recipe.disabledHover",
+  );
+});

@@ -43,7 +43,7 @@ The DOM-behavior column is an implementation audit. It is not itself test
 evidence; the final column distinguishes indirect source/unit checks from
 actual browser execution.
 
-## All 66 `WidgetKind` values
+## All 62 `WidgetKind` values
 
 ### Window and shell kinds
 

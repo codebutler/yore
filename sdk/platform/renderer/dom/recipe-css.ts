@@ -14,6 +14,7 @@ import {
   TEXT_AREA_DEFAULTS,
   THROBBER_DEFAULTS,
   WINDOW_DEFAULTS,
+  type WidgetRecipeDefaults,
 } from "../widget-defaults.ts";
 import { cssColor as color } from "./css-color.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -157,15 +158,51 @@ function cssRule(selector: string, declarations: Declarations): string {
     : "";
 }
 
-function recipeRule(
+// Where each state a recipe may declare applies, in the order the rules are
+// emitted. A state on `paint.states` or the defaults that is not listed here
+// throws: it would paint in Skia and nowhere in the DOM.
+const PAINT_STATE_SELECTORS = [
+  ["hover", ":hover"],
+  ["pressed", ":active"],
+  ["focus", ":focus-visible"],
+] as const;
+const DEFAULTS_STATE_SELECTORS = [
+  ["focused", ":focus"],
+  ["focusWithin", ":focus-within"],
+  ["semanticPressed", '[aria-pressed="true"]'],
+  ["semanticSelected", '[aria-selected="true"]'],
+] as const;
+const DEFAULTS_KEYS = new Set(["layout", "paint", ...DEFAULTS_STATE_SELECTORS.map(([key]) => key)]);
+const PAINT_STATE_KEYS = new Set<string>(PAINT_STATE_SELECTORS.map(([key]) => key));
+
+/** A recipe's rules: its base rule (`element` prefixes it), then one rule per
+ *  state it declares (`stateElement` prefixes those — a field's focus ring is
+ *  `input[…]:focus`, more specific than base.css's own `input:focus`). */
+function recipeRules(
   recipe: PaintRecipe,
-  defaults: { readonly layout: LayoutState; readonly paint: PaintState },
-  element = "",
-): string {
-  return cssRule(`${element}[data-yore-recipe="${recipe}"]`, [
-    ...layoutDeclarations(defaults.layout),
-    ...paintDeclarations(defaults.paint),
-  ]);
+  defaults: WidgetRecipeDefaults,
+  { element = "", stateElement = element }: { element?: string; stateElement?: string } = {},
+): string[] {
+  lowered("recipe", defaults, DEFAULTS_KEYS);
+  const states = defaults.paint.states ?? {};
+  lowered("paint.states", states, PAINT_STATE_KEYS);
+  const target = `[data-yore-recipe="${recipe}"]`;
+  const rules = [
+    cssRule(`${element}${target}`, [
+      ...layoutDeclarations(defaults.layout),
+      ...paintDeclarations(defaults.paint),
+    ]),
+  ];
+  for (const [key, selector] of PAINT_STATE_SELECTORS)
+    rules.push(stateRule(`${stateElement}${target}${selector}`, states[key]));
+  for (const [key, selector] of DEFAULTS_STATE_SELECTORS)
+    rules.push(stateRule(`${stateElement}${target}${selector}`, defaults[key]));
+  return rules;
+}
+
+/** A recipe's rules, empty ones dropped (exported for tests). */
+export function lowerRecipeRules(recipe: PaintRecipe, defaults: WidgetRecipeDefaults): string[] {
+  return recipeRules(recipe, defaults).filter(Boolean);
 }
 
 function stateRule(selector: string, refinement: PaintRefinementState | undefined): string {
@@ -175,25 +212,16 @@ function stateRule(selector: string, refinement: PaintRefinementState | undefine
 /** The recipe stylesheet for every recipe with typed defaults that the
  *  hand-written button, tab, toolbar and status rules do not cover. */
 export function paintRecipeCss(): string {
-  const select = SELECT_DEFAULTS;
-  const start = TASKBAR_START_DEFAULTS;
   return [
-    recipeRule("link", LINK_DEFAULTS),
-    recipeRule("window", WINDOW_DEFAULTS),
-    recipeRule("input", INPUT_DEFAULTS),
-    stateRule('input[data-yore-recipe="input"]:focus', INPUT_DEFAULTS.focused),
-    recipeRule("input", TEXT_AREA_DEFAULTS, "textarea"),
-    stateRule('textarea[data-yore-recipe="input"]:focus', TEXT_AREA_DEFAULTS.focused),
-    recipeRule("select", select),
-    stateRule('[data-yore-recipe="select"]:hover', select.paint.states.hover),
-    stateRule('[data-yore-recipe="select"]:focus-within', select.focusWithin),
-    recipeRule("listbox", LISTBOX_DEFAULTS),
-    recipeRule("list-row", LIST_ROW_DEFAULTS),
-    recipeRule("taskbar-start", start),
-    stateRule('[data-yore-recipe="taskbar-start"]:hover', start.paint.states.hover),
-    stateRule('[data-yore-recipe="taskbar-start"]:active', start.paint.states.pressed),
-    stateRule('[data-yore-recipe="taskbar-start"][aria-pressed="true"]', start.semanticPressed),
-    stateRule('[data-yore-recipe="throbber"]:hover', THROBBER_DEFAULTS.paint.states.hover),
+    ...recipeRules("link", LINK_DEFAULTS),
+    ...recipeRules("window", WINDOW_DEFAULTS),
+    ...recipeRules("input", INPUT_DEFAULTS, { stateElement: "input" }),
+    ...recipeRules("input", TEXT_AREA_DEFAULTS, { element: "textarea" }),
+    ...recipeRules("select", SELECT_DEFAULTS),
+    ...recipeRules("listbox", LISTBOX_DEFAULTS),
+    ...recipeRules("list-row", LIST_ROW_DEFAULTS),
+    ...recipeRules("taskbar-start", TASKBAR_START_DEFAULTS),
+    ...recipeRules("throbber", THROBBER_DEFAULTS),
   ]
     .filter(Boolean)
     .join("\n");

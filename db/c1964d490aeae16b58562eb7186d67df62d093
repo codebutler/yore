@@ -1,0 +1,43 @@
+sdk/platform/renderer/skia-rich-text.ts
+  s_068ebf10c81343::t_23e0188582945a 37
+sdk/platform/renderer/click-sequence.test.ts
+  s_068ebf10c81343::t_60aee9d3038503 15-20
+  s_068ebf10c81343::t_5e1ab349bc4bbc 1-14,21-32
+sdk/platform/renderer/dom/dom.ts
+  s_068ebf10c81343::t_37e56c4650f7d4 1
+  s_068ebf10c81343::t_5e1ab349bc4bbc 717
+sdk/platform/renderer/word-boundary.test.ts
+  s_068ebf10c81343::t_5e1ab349bc4bbc 1-21
+sdk/platform/renderer/skia-paragraph.ts
+  s_068ebf10c81343::t_5e1ab349bc4bbc 1412-1413,1470
+  s_068ebf10c81343::t_37e56c4650f7d4 1
+sdk/platform/renderer/dom/rich-text.ts
+  s_068ebf10c81343::t_23e0188582945a 13
+sdk/platform/renderer/click-sequence.ts
+  s_068ebf10c81343::t_23e0188582945a 1-45
+sdk/platform/renderer/skia-editor.ts
+  s_068ebf10c81343::t_23e0188582945a 17
+sdk/platform/renderer/skia-renderer.ts
+  s_068ebf10c81343::t_5e1ab349bc4bbc 6
+  s_068ebf10c81343::t_1e5ee0adfd7597 3055,3266,4599
+sdk/platform/renderer/word-boundary.ts
+  s_068ebf10c81343::t_5e1ab349bc4bbc 1-16
+sdk/platform/renderer/dom/code-editor.ts
+  s_068ebf10c81343::t_a2b6bed4d5ef60 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbc1964d490aeae16b58562eb7186d67df62d093",
+  "prompts": {},
+  "sessions": {
+    "s_068ebf10c81343": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a271dda2-ba8b-47bb-9b47-7902d2928b29",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

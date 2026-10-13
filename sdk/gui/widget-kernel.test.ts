@@ -2626,10 +2626,9 @@ describe("widget kernel", () => {
     });
     const list = new WidgetNode("list").semantics({ role: "listbox", focusable: true });
     const indexed = new WidgetNode("box").semantics({ tabIndex: 0 });
-    const player = new WidgetNode("media-player").content({
-      mediaType: "video",
-      mediaControls: true,
-    });
+    const player = new WidgetNode("media-player")
+      .content({ mediaType: "video" })
+      .semantics({ focusable: true });
     const skipped = [
       new WidgetNode("box"),
       new WidgetNode("text").content({ text: "Label" }),
@@ -2637,7 +2636,8 @@ describe("widget kernel", () => {
       new WidgetNode("tree").semantics({ role: "tree", focusable: true, tabIndex: -1 }),
       new WidgetNode("text-field").semantics({ disabled: true }),
       new WidgetNode("text-field").semantics({ focusable: false }),
-      new WidgetNode("media-player").content({ mediaType: "video", mediaControls: false }),
+      // A decode surface has no chrome; MediaControls supplies its Tab stops.
+      new WidgetNode("media-player").content({ mediaType: "video" }),
     ];
     const last = new WidgetNode("button");
     const stops = [first, field, area, select, link, list, indexed, player, last];

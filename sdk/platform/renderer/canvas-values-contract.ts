@@ -46,16 +46,16 @@ export interface CanvasCameraSurface {
   readonly width: number;
   readonly height: number;
   resize(width: number, height: number): void;
-  sample(frame: DrawableFrame, width: number, height: number): CanvasPixels;
-  show(frame: DrawableFrame, width: number, height: number, mirror?: boolean): void;
+  sample(frame: DrawableFrame, width: number, height: number, mirror: boolean): CanvasPixels;
+  show(frame: DrawableFrame, width: number, height: number, mirror: boolean): void;
   overlay(
     color: ThemeColor,
     composite?: "source-over" | "screen",
     scanlines?: { readonly step: number; readonly height: number },
   ): void;
   writePixels(pixels: CanvasPixels): void;
-  snapshot(): CanvasImage;
-  applyMask(mask: DrawableFrame): void;
+  readPixels(): CanvasPixels;
+  applyMask(mask: DrawableFrame, mirror: boolean, background: ThemeColor): void;
   /** Shows lines of monospace text over a solid background, one
    *  `cellWidth`×`cellHeight` cell per character (Cam's ASCII filter); the
    *  surface takes the grid's size. */

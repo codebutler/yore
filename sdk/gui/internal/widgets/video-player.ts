@@ -3,7 +3,7 @@
 import { MediaPlayer } from "./media-player.ts";
 
 /**
- * Plays a video, scaled to fit its box, with the player's own controls.
+ * Plays a video, scaled to fit its box, with playback controls supplied separately by `MediaControls`.
  *
  * @example
  * ```wren

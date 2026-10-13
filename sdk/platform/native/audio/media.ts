@@ -1,3 +1,4 @@
+import { PcmProducer } from "./producer.ts";
 import type { AudioMediaFactory } from "../../media-contract.ts";
 import type { createAudioOutput } from "./output.ts";
 import { createAudioDecoder } from "./decoder-client.ts";
@@ -10,6 +11,7 @@ export function nativeAudioMedia(
     const abort = new AbortController();
     let decoder: ReturnType<typeof createAudioDecoder> | null = null;
     let player: ReturnType<typeof host.createPlayer> | null = null;
+    let producer: PcmProducer | null = null;
     let unsubscribe: (() => void) | null = null;
     let disposed = false,
       playing = false,
@@ -21,8 +23,7 @@ export function nativeAudioMedia(
       base = 0,
       submitted = 0;
     let seekRevision = 0;
-    let eof = false,
-      drainedAt: number | null = null;
+    let eof = false;
     let seekTask: Promise<void> = Promise.resolve();
     let disposal: Promise<void> | null = null;
     const ready = (async () => {
@@ -62,15 +63,9 @@ export function nativeAudioMedia(
       } catch (error) {
         errors.push(error);
       }
-      const stop = unsubscribe;
-      unsubscribe = null;
-      const current = player;
+      const current = producer;
+      producer = null;
       player = null;
-      try {
-        stop?.();
-      } catch (error) {
-        errors.push(error);
-      }
       try {
         current?.close();
       } catch (error) {
@@ -95,12 +90,7 @@ export function nativeAudioMedia(
         if (!playing || !player) return;
         const queued = player.queuedFrames();
         if (eof) {
-          if (queued) {
-            drainedAt = null;
-            return;
-          }
-          drainedAt ??= performance.now();
-          if (performance.now() - drainedAt >= 100) {
+          if (producer?.pump()) {
             pause();
             position = duration;
             const generation = revision;
@@ -120,7 +110,7 @@ export function nativeAudioMedia(
             const count = channels[0]?.length ?? 0;
             if (!count) {
               eof = true;
-              target.flush();
+              producer!.finish();
               return;
             }
             target.play(sampleRate, channels);
@@ -153,7 +143,10 @@ export function nativeAudioMedia(
       base = position;
       submitted = 0;
       eof = false;
-      drainedAt = null;
+      producer = new PcmProducer(player, () => {
+        unsubscribe?.();
+        unsubscribe = null;
+      });
       playing = true;
       unsubscribe = host.subscribe(tick);
       tick();

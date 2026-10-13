@@ -1,0 +1,25 @@
+shell/browser-rollback.test.ts
+  s_3a0aa35ef32701::t_3052b1d737da91 21,24-27,39-42,60-63,82,88-89,100,128,160
+  s_3a0aa35ef32701::t_506314e0afb56d 11
+blog/2026-10-13-one-desktop-input-route.md
+  s_3a0aa35ef32701::t_0a6570747c7daf 72-80
+  s_3a0aa35ef32701::t_b75518a13b1e51 40-47,81
+shell/bootstrap-ui.ts
+  s_3a0aa35ef32701::t_680bab6c1ab88f 15-21,33,35,37-39,42,48,56,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f18f51f4cb24b41e99dae45f914c2407ababfd2b",
+  "prompts": {},
+  "sessions": {
+    "s_3a0aa35ef32701": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-7252-7f13-9490-a35988a876fd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

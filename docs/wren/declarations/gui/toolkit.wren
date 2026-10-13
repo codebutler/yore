@@ -81,6 +81,24 @@ record MotionFrame {
   translateY as Length or Null
 }
 
+record MotionKeyframe {
+  offset as Num
+  translateX as Num or Null
+  translateY as Num or Null
+  scaleX as Num or Null
+  scaleY as Num or Null
+  rotateDegrees as Num or Null
+  opacity as Num or Null
+  saturation as Num or Null
+}
+
+record MotionSequence {
+  durationMs as Num
+  easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out"
+  translationSpace as "parent" or "local" or Null
+  frames as List(of MotionKeyframe)
+}
+
 record NumericBounds {
   min as Num or Null
   max as Num or Null
@@ -1276,8 +1294,9 @@ class Widget is WidgetNode {
   // changing its layout.
   translate(x as Num or Length, y as Num or Length) as Widget
 
-  // The point the widget scales and rotates about.
-  transformOrigin(x as "left" or "right" or "center", y as "top" or "center" or "bottom") as Widget
+  // The point the widget scales and rotates about; numbers are fractions of
+  // its size.
+  transformOrigin(x as "left" or "right" or "center" or Num, y as "center" or "top" or "bottom" or Num) as Widget
 
   // Scales the widget as it is drawn (1: its size), without changing its
   // layout.
@@ -1301,6 +1320,13 @@ class Widget is WidgetNode {
 
   // Animates changes to these properties over `durationMs`, with an easing.
   motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out", delayMs as Num) as Widget
+
+  // Stops a keyframe sequence and restores the widget's resting paint.
+  stopKeyframes() as Widget
+
+  // Plays typed poses once on the owning host's clock, then restores the
+  // resting paint.
+  keyframes(sequence as MotionSequence) as Widget
 
   // Scrolls the widget's content sideways in a loop, in `steps` jumps per
   // `durationMs`.

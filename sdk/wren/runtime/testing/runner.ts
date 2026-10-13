@@ -2,7 +2,7 @@
 // forms, modules and records compiled into it as library lines (so the test
 // file's lines are the user lines); every test driven as its own interpret
 // (TestieHost_.run_), so an uncaught abort fails only that test; a watchdog
-// End when a test overruns its suite's timeout. Knows nothing about Wrench:
+// End when a test computes past its suite's timeout. Knows nothing about Wrench:
 // the IDE hands it files, hears results, and shows them.
 //
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
@@ -88,7 +88,6 @@ interface ExpectRecord {
 
 export function runTests(opts: RunTestsOptions): TestRunHandle {
   let stopped = false;
-  let current: WrenVM | null = null;
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
   const started = performance.now();
   const report = (r: TestResult) => {
@@ -105,9 +104,27 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       opts.file ?? "",
       async (path) => opts.libraries?.get(path) ?? null,
     );
+    // A library that cannot be read or does not export what is imported:
+    // each problem once, and every file fails with it, because the project
+    // would only fail to load with a less useful "Could not load module".
+    for (const problem of resolved.problems)
+      opts.onProblem?.({ file: null, line: problem.line, message: problem.message });
+    const libraryFailure = resolved.problems.length
+      ? `The project's libraries do not resolve: ${resolved.problems.map((x) => x.message).join("; ")}`
+      : null;
     for (const file of opts.files) {
       if (stopped) break;
       if (opts.filter && opts.filter.file !== file.id) continue;
+      if (libraryFailure) {
+        report({
+          file: file.id,
+          path: [],
+          status: "fail",
+          ms: 0,
+          failure: { message: libraryFailure, line: null },
+        });
+        continue;
+      }
       await runFile(file, resolved.modules);
     }
     summary.ms = Math.round(performance.now() - started);
@@ -136,6 +153,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     /** The failure of the run_ that just aborted, for "testing.failure". */
     let lastFailure: TestFailure | null = null;
     let records: ErrorRecord[] = [];
+    // The per-test timer is the VM's own watchdog: End only acts once the
+    // watchdog has judged the VM not responding (worker-client.ts), so a
+    // separate page timer could never end a spinning test. The budget is
+    // fixed when the VM is made, so the clock is given a setTimeout that
+    // reads the current suite's timeout instead of the budget it is passed.
+    // The watchdog measures a stretch of computing without yielding: a host
+    // call (a parked Timers.sleep) starts a fresh one.
+    let budgetMs = opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
+    let timedOut = false;
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
@@ -161,11 +187,19 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       hosts: { bindings: opts.bindings ?? [] },
       write: (text) => opts.onOutput?.(text),
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
-      // The budget is the runner's own per-test timer (below); the VM's clock only has to exist.
-      watchdog: { budgetMs: 60 * 60 * 1000, onNotResponding: () => {} },
+      watchdog: {
+        budgetMs,
+        timers: {
+          setTimeout: (fn) => setTimeout(fn, budgetMs),
+          clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        },
+        onNotResponding: (control) => {
+          timedOut = true;
+          control.end();
+        },
+      },
       ...opts.vm,
     });
-    current = vm;
     opts.onVM?.(vm, file);
     try {
       const source = projectSource(runnable).source;
@@ -183,10 +217,13 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         return;
       }
       records = [];
+      timedOut = false;
       if ((await vm.interpret(file.code)) !== 0) {
         const first = records.find((r) => r.type === 0) ?? records.find((r) => r.type === 1);
         const line = lineOf(records);
-        const message = first?.message ?? "The test file failed to load.";
+        const message = timedOut
+          ? `Timed out after ${budgetMs} ms`
+          : (first?.message ?? "The test file failed to load.");
         opts.onProblem?.({ file: file.id, line, message });
         report({ file: file.id, path: [], status: "fail", ms: 0, failure: { message, line } });
         return;
@@ -194,6 +231,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       for (let s = 0; s < plans.length; s++) {
         const plan = plans[s]!;
         const timeoutMs = plan.timeout ?? opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
+        budgetMs = timeoutMs;
         let ran = false;
         // Increasing index order: the module reports sections as it reaches
         // the first test after them.
@@ -203,19 +241,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           ran = true;
           const begun = performance.now();
           if (t.skip) {
-            await vm.interpret(`TestieHost_.run_(${s}, ${t.index})`, { library: true });
+            // The reporter hears the skip.
+            await reporterCall(file, `TestieHost_.run_(${s}, ${t.index})`);
             report({ file: file.id, path: t.path, status: "skip", ms: 0 });
             continue;
           }
           records = [];
           expectRecord = null;
-          let timedOut = false;
-          const timer = setTimeout(() => {
-            timedOut = true;
-            vm.watchdog?.end();
-          }, timeoutMs);
+          timedOut = false;
           const rc = await vm.interpret(`TestieHost_.run_(${s}, ${t.index})`, { library: true });
-          clearTimeout(timer);
           const ms = Math.round(performance.now() - begun);
           if (rc === 0) {
             report({ file: file.id, path: t.path, status: "pass", ms });
@@ -240,16 +274,27 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           // The reporter hears it and afterEach runs: the module reads the
           // failure back from "testing.failure".
           lastFailure = failure;
-          records = [];
-          await vm.interpret(`TestieHost_.failed_(${s}, ${t.index})`, { library: true });
+          await reporterCall(file, `TestieHost_.failed_(${s}, ${t.index})`);
           lastFailure = null;
         }
-        if (ran) await vm.interpret(`TestieHost_.finish_(${s})`, { library: true });
+        if (ran) await reporterCall(file, `TestieHost_.finish_(${s})`);
       }
     } finally {
-      current = null;
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
+    }
+
+    /** A call that only tells the reporter (and runs afterEach after a
+     *  failure): no result of its own, but a reporter or afterEach that aborts
+     *  or spins is a problem in the test file, not silence. */
+    async function reporterCall(file: TestFile, source: string): Promise<void> {
+      records = [];
+      timedOut = false;
+      if ((await vm.interpret(source, { library: true })) === 0) return;
+      const message = timedOut
+        ? `Timed out after ${budgetMs} ms`
+        : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
+      opts.onProblem?.({ file: file.id, line: lineOf(records), message });
     }
   }
 
@@ -263,9 +308,11 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
 
   return {
     done,
+    // After the current test: it finishes (or times out) and is reported as
+    // usual, and nothing after it runs — no further test, no finish_, no
+    // further file. Ending it early would report it as an ordinary failure.
     stop() {
       stopped = true;
-      current?.watchdog?.end();
     },
   };
 }

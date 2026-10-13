@@ -1,0 +1,21 @@
+docs/renderer-boundary-audit.md
+  s_53700987190af4::t_6b74e370e30842 580-601
+blog/2026-10-13-the-last-rectangle-rasterizer.md
+  s_53700987190af4::t_b2758b662ef5ad 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11d9f9287379df37765da54663ae54e63ace7dda",
+  "prompts": {},
+  "sessions": {
+    "s_53700987190af4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1372d-fcfc-74b0-9723-15823646dd83",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3735,7 +3735,7 @@ A box on the screen by its edges, in desktop pixels: where a menu or popover han
 
 A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
 
-- `token` — `token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "inherit" or Null`. The theme colour's name ("accent", "foreground", "window"…).
+- `token` — `token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "inherit" or Null`. The theme colour's name ("accent", "foreground", "window"…).
 - `opacity` — `opacity as Num or Null`. How opaque, from 0 to 1.
 - `mix` — `mix as List(of ThemeColor) or Null`. The two colours a mix blends.
 - `ratio` — `ratio as Num or Null`. Fraction contributed by the first color, from 0 through 1.

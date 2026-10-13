@@ -1,6 +1,8 @@
 // Retained compact activity glyph.
 
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import { THROBBER_SPIN } from "../../../platform/renderer/widget-defaults.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 
@@ -11,15 +13,39 @@ import { Icon } from "./icon.ts";
  * @wren-category Status
  */
 export class Throbber extends Box {
+  readonly #busy = signal(false);
+
   /** Makes a throbber showing the glyph `icon`. */
   constructor(icon = "loader") {
     super("throbber");
     this.inlineFlex().justify("center");
-    this.child(new Icon(icon).w(18).h(18));
+    const glyph = new Icon(icon).w(18).h(18);
+    this.child(glyph);
+    // The glyph turns while busy, and quicker while pointed at.
+    const hovered = signal(false);
+    this.onHoverChange((on) => hovered.set(on));
+    this.own(
+      effect(() => {
+        const busy = this.#busy.get();
+        widgetKernel(glyph).paint({
+          animation:
+            busy || hovered.get()
+              ? {
+                  kind: "spin",
+                  axis: "y",
+                  durationMs: busy ? THROBBER_SPIN.busyMs : THROBBER_SPIN.hoverMs,
+                  perspective: THROBBER_SPIN.perspective,
+                  tiltXDegrees: THROBBER_SPIN.tiltXDegrees,
+                }
+              : undefined,
+        });
+      }),
+    );
   }
 
   /** Marks it busy (loading) or idle. */
   loading(on = true): this {
+    this.#busy.set(on);
     return this.semantics({ busy: on });
   }
 

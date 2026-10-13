@@ -299,10 +299,7 @@ export type WidgetKind =
   | "application-window"
   | "window-body"
   | "surface"
-  | "screensaver-backdrop"
   | "preview-stamp"
-  | "desktop-icon-label"
-  | "selection-marquee"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -320,7 +317,6 @@ export type WidgetKind =
   | "split-view"
   | "text"
   | "icon"
-  | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
@@ -538,7 +534,9 @@ export type ThemeColor =
       /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
-  | { readonly token: "window" | "button" | "input" | "inherit" }
+  /** A theme surface: the window, a button, a field, the taskbar's Start
+   *  button wash (`start`), or the parent's colour (`inherit`). */
+  | { readonly token: "window" | "button" | "input" | "start" | "inherit" }
   | {
       /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
@@ -782,6 +780,22 @@ export type AnimationState =
       readonly durationMs: number;
       readonly from: ThemeColor;
       readonly to: ThemeColor;
+    }
+  /** A steady turn about the box's centre, one revolution per `durationMs`:
+   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
+   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
+   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "z";
+    }
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "y";
+      readonly perspective: number;
+      readonly tiltXDegrees: number;
     };
 
 export interface PaintRefinementState {

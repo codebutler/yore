@@ -1,0 +1,164 @@
+sdk/platform/renderer/skia-editor.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 17-18,30-31,388-397
+sdk/wren/generated/designer/EmptyState.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 124
+apps/archiver/view.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 117,120
+apps/settings-yorenet/server-view.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 330,445
+sdk/gui/internal/widgets/table-head.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 24-25
+sdk/platform/renderer/skia-painter.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-2,751-761,765,772,783-784,795,804-805,807,823,861-872,1345-1351
+sdk/gui/internal/pointer-ownership.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-38
+sdk/gui/internal/pointer-ownership.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-38
+.claude/rules/gui-apps.md
+  s_c71516a8c4fc29::t_c883de3e5dea29 79,87-94
+sdk/platform/renderer/editing-contract.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 129-132,190-194
+sdk/gui/internal/text-editing.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 7-11,34,862,1128,1139-1143,1146,1153,1274-1284,2029,2035-2039
+  s_c71516a8c4fc29::t_635e2719429343 2040-2041
+blog/2026-10-13-tables-without-table-kinds.md
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-136
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 15,186,190,425-427,429-430
+sdk/gui/internal/widgets/table-body.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 24-25
+sdk/platform/renderer/skia-renderer.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 7,599-603,1567,3092,3303,4636,4892-4893,5590-5591,5600
+  s_c71516a8c4fc29::t_5a5d5a74f0afe9 597-598
+sdk/gui/internal/widgets/frame-face.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-4,7-19
+sdk/gui/internal/widgets/table-values.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-63
+docs/wren/declarations/gui/toolkit.wren
+  s_c71516a8c4fc29::t_c883de3e5dea29 723,3320-3324,3327-3331,3347-3351,3354
+sdk/gui/internal/widgets/table.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 5,27-78
+sdk/platform/renderer/dom/dom.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1,717
+apps/settings-network/view.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 525
+sdk/platform/renderer/skia-markdown.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 75-86
+sdk/platform/renderer/titled-frame.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-62
+sdk/platform/renderer/titled-frame.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-33
+sdk/gui/internal/widgets/table-row.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-2,25-28,31-32
+sdk/gui/internal/widgets/text.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 48,136
+sdk/platform/renderer/word-boundary.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-16
+sdk/gui/internal/widgets/frame-shape.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 19
+apps/spin/view.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 251
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 2-4,134-135,186-190,508,2509-2510,2577-2618,2620,2652-2654,2759,3427-3429,4712,5012,5640,5642-5643,5647-5648,5694-5695,5699
+sdk/gui/internal/widgets/data-table.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 17,453-486,488-499,502-530,532-538,540-541
+sdk/gui/widget-kernel.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 481,1776,1890,1937,1957,2060,2112
+sdk/platform/renderer/click-sequence.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-45
+sdk/platform/renderer/yoga-layout.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 264-266
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 98
+sdk/gui/internal/widgets/table-cell.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-2,23-30,33-39,45
+sdk/gui/internal/focus-restore.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 23
+sdk/gui/internal/text-field-delegation.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-116
+sdk/platform/renderer/edge-strokes.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-36
+sdk/gui/internal/widgets/table.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-5,14-20,51-57,63-80,105-107,110-283
+sdk/platform/renderer/skia-rich-text.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 38
+sdk/platform/renderer/dom/inset-background.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-123
+sdk/platform/renderer/editor-key.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 16-33
+sdk/gui/internal/widgets/frame.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 3-4,62-64,69,75,88-90,217,263
+docs/renderer-boundary-audit.md
+  s_c71516a8c4fc29::t_c883de3e5dea29 273-293,303-328
+sdk/gui/internal/widgets/select.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 81-84
+sdk/platform/renderer/click-sequence.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-32
+sdk/platform/renderer/skia-paragraph.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1,1412-1413,1470
+sdk/wren/generated/designer/Text.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 151
+sdk/wren/generated/gui/toolkit/Text.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 16,51,86
+sdk/platform/renderer/word-boundary.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-21
+sdk/platform/renderer/dom/rich-text.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 14
+docs/wren/SIGNATURES.md
+  s_c71516a8c4fc29::t_c883de3e5dea29 2822,3642-3643,3647-3648
+blog/feed.xml
+  s_c71516a8c4fc29::t_c883de3e5dea29 8-23
+sdk/gui/internal/widgets/table-borders.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-174
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 57-74,950
+sdk/platform/renderer/types.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 871-877,879-891,894-895,1216-1219,2249-2256
+sdk/platform/renderer/dom/code-editor.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 4,14,759-761
+sdk/gui/internal/access-keys.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 25
+sdk/platform/renderer/dom/edge-strokes.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-51
+sdk/platform/renderer/table-layout.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-182
+sdk/gui/semantic-key-routing.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 19
+sdk/gui/internal/widgets/table-header-cell.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-2,23-30,33-40
+sdk/platform/renderer/editing-clipboard.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-28
+sdk/platform/renderer/skia-text-clipboard.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-87
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 300-303
+sdk/gui/internal/text-field-delegation.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-73
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 5-7,220-234
+  s_c71516a8c4fc29::t_831119bad9f119 235-237
+blog/2026-10-13-who-owns-the-press.md
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-130
+sdk/gui/widget-kernel.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 3,572-574,1884-1892,1915-1916,2099,2217-2218,5234
+sdk/platform/renderer/dom/titled-frame.ts
+  s_c71516a8c4fc29::t_c883de3e5dea29 1-72
+apps/help/sdk-index.json
+  s_c71516a8c4fc29::t_55321f37fd4691 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7236804aa8af4d068ab3c449f3c9ef7ce441b47d",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

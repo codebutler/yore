@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/compositor.ts
+  s_f2d7ad441f7941::t_3ca30bde88001f 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc20024ee102b31c6035160e0fc97eac2764719c",
+  "prompts": {},
+  "sessions": {
+    "s_f2d7ad441f7941": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a136ca-a2a1-7391-a301-5ccdfa313510",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

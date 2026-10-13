@@ -105,7 +105,8 @@ import { memoryClipboard, wrenchShortcut } from "./store.ts";
 import { formatShortcut } from "../../sdk/gui/view.ts";
 import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
 import type { TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
-import type { TestFilter, TestResult } from "../../sdk/wren/runtime/testing/protocol.ts";
+import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
@@ -1828,29 +1829,6 @@ export function create() {
     entry.testRun = null;
   }
 
-  /** One Output line per result: ✓ / – / ✗, the test's path, its time, and
-   *  a failure's message under it (click → the failing line). */
-  function testResultLine(project: ProjectDoc, r: TestResult): RunOutput {
-    const mark = r.status === "pass" ? "✓" : r.status === "skip" ? "–" : "✗";
-    const where = r.path.length ? r.path.join(" › ") : testName(project, r.file);
-    const message = r.failure ? `\n    ${r.failure.message.replace(/\n/g, "\n    ")}` : "";
-    return {
-      kind: r.status === "fail" ? "error" : "info",
-      text: `${mark} ${where} (${Math.round(r.ms)} ms)${message}`,
-      ...(r.failure?.line ? { unit: r.file, line: r.failure.line } : {}),
-    };
-  }
-
-  function testName(project: ProjectDoc, id: string): string {
-    return testById(project, id)?.name ?? id;
-  }
-
-  /** A form's, UserControl's or module's name, by id. */
-  function unitName(project: ProjectDoc, id: string): string {
-    const form = [...project.forms, ...project.userControls].find((f) => f.id === id);
-    return form?.doc.form.name ?? project.modules.find((m) => m.id === id)?.name ?? id;
-  }
-
   async function runProjectTests(entry: WrenchEntry, filter?: TestFilter): Promise<void> {
     if (entry.testRun) return;
     const snapshot = entry.store.snapshot();
@@ -1864,6 +1842,11 @@ export function create() {
     }
     let mine: TestRunHandle | TestRunStarting = { starting: true };
     entry.testRun = mine;
+    /** Writes to Output only while this run is still the window's: a closed
+     *  window or a stopped run hears nothing more. */
+    const show = (line: RunOutput | null) => {
+      if (line && entry.testRun === mine) entry.view.output(line);
+    };
     try {
       const [{ runTests }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
@@ -1874,7 +1857,7 @@ export function create() {
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
       entry.view.clearOutput();
-      entry.view.output({
+      show({
         kind: "info",
         text: `// Running tests${filter ? ` in ${testName(snapshot, filter.file)}` : ""}…`,
       });
@@ -1884,34 +1867,19 @@ export function create() {
         filter,
         file: entry.path,
         libraries: new Map(Object.entries(libraries.texts)),
-        onResult: (r) => entry.view.output(testResultLine(snapshot, r)),
-        onOutput: (text) => entry.view.output({ kind: "stdout", text: text.replace(/\n$/, "") }),
-        // A compile error, an unresolved library, a reporter that aborted:
-        // always a line in Output, clickable when it has a place.
-        onProblem: (p) => {
-          const unit = p.file ?? p.unit;
-          const where = p.file
-            ? testName(snapshot, p.file)
-            : p.unit
-              ? unitName(snapshot, p.unit)
-              : "project";
-          entry.view.output({
-            kind: "error",
-            text: `Problem (${where}${p.line ? `, line ${p.line}` : ""}): ${p.message}`,
-            ...(unit && p.line ? { unit, line: p.line } : {}),
-          });
-        },
+        onResult: (r) => show(testResultLine(snapshot, r)),
+        onOutput: (text) => show(testStdoutLine(text)),
+        onProblem: (p) => show(testProblemLine(snapshot, p)),
       });
       entry.testRun = mine = handle;
       const summary = await handle.done;
-      // Stopped (the window closed): the run is over, nothing to sum up.
-      if (entry.testRun !== handle) return;
-      entry.view.output({
+      // A stopped run (the window closed) sums nothing up: show() drops it.
+      show({
         kind: summary.failed ? "error" : "info",
         text: `// ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
       });
     } catch (error) {
-      entry.view.output({
+      show({
         kind: "error",
         text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
       });

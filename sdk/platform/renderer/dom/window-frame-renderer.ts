@@ -18,7 +18,6 @@ import type {
   PreparedWindowFrameProjection,
   WindowFramePositionClamp,
   WindowFrameRect,
-  WindowFrameTitleEdit,
 } from "../window-frame-contract.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -648,7 +647,6 @@ export class DomWindowFrameAttachment {
   private resizeHandle: HTMLElement | null = null;
   private bodyHost: HTMLElement | null = null;
   private bodyAmbiguous = false;
-  private titleEditDispose: (() => void) | null = null;
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
@@ -810,7 +808,6 @@ export class DomWindowFrameAttachment {
   ): void {
     for (const dispose of this.partListeners.splice(0)) dispose();
     const oldBody = this.bodyHost;
-    const oldTitleLabel = this.titleLabel;
     const nextBody = directBodies.length === 1 ? directBodies[0] : null;
     if (oldBody !== nextBody) {
       this.collapseGeneration++;
@@ -821,7 +818,6 @@ export class DomWindowFrameAttachment {
     const listenerStart = this.listeners.length;
     this.titlebar = children.get("window-titlebar") ?? null;
     this.titleLabel = children.get("window-title-label") ?? null;
-    if (oldTitleLabel && oldTitleLabel !== this.titleLabel) this.titleEditDispose?.();
     this.resizeHandle = children.get("window-resize") ?? null;
     this.bodyAmbiguous = directBodies.length > 1;
     this.bodyHost = nextBody;
@@ -1368,8 +1364,6 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "set-key-handler":
         return { type: "none" };
-      case "begin-title-edit":
-        return { type: "title-edit", dispose: this.beginTitleEdit(command.edit) };
       case "set-body-size": {
         this.sizeBody(command.width, command.height);
         return { type: "none" };
@@ -1752,45 +1746,6 @@ export class DomWindowFrameAttachment {
     }
   }
 
-  private beginTitleEdit(edit: WindowFrameTitleEdit): () => void {
-    this.titleEditDispose?.();
-    if (!this.titleLabel) return () => {};
-    const prior = this.titleLabel.textContent ?? "";
-    let done = false;
-    this.titleLabel.textContent = edit.initial;
-    this.titleLabel.setAttribute("contenteditable", "plaintext-only");
-    const finish = (commit: boolean) => {
-      if (done) return;
-      done = true;
-      this.titleLabel!.removeAttribute("contenteditable");
-      const value = this.titleLabel!.textContent?.trim() ?? "";
-      this.titleLabel!.textContent = commit ? value : prior;
-      this.titleEditDispose = null;
-      if (commit) edit.onCommit(value);
-      else edit.onCancel();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finish(true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false);
-      }
-    };
-    const blur = () => finish((this.titleLabel!.textContent ?? "").trim() !== edit.initial);
-    this.titleLabel.addEventListener("keydown", key);
-    this.titleLabel.addEventListener("blur", blur);
-    this.titleLabel.focus();
-    const dispose = () => {
-      this.titleLabel?.removeEventListener("keydown", key);
-      this.titleLabel?.removeEventListener("blur", blur);
-      finish(false);
-    };
-    this.titleEditDispose = dispose;
-    return dispose;
-  }
-
   dispose(): void {
     this.disposed = true;
     this.releaseResize();
@@ -1801,7 +1756,6 @@ export class DomWindowFrameAttachment {
     this.pendingDrag = null;
     this.drag = null;
     document.documentElement.classList.remove("yore-window-dragging");
-    this.titleEditDispose?.();
     this.collapseGeneration++;
     this.collapseDispose?.();
     this.collapseDispose = null;

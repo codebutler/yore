@@ -499,7 +499,6 @@ export type WindowFrameCommand =
     }
   | { readonly type: "set-title"; readonly title: string | null }
   | { readonly type: "set-key-handler"; readonly handler: WindowFrameKeyHandler | null }
-  | { readonly type: "begin-title-edit"; readonly edit: WindowFrameTitleEdit }
   | { readonly type: "set-body-size"; readonly width: number; readonly height: number }
   | { readonly type: "activate" }
   | { readonly type: "set-drag-clamp"; readonly clamp: WindowFramePositionClamp | null }
@@ -513,8 +512,7 @@ export type WindowFrameCommandResult =
   | { readonly type: "frame"; readonly frame: WindowFrameRect }
   | { readonly type: "authored-geometry"; readonly geometry: WindowFrameAuthoredGeometry }
   | { readonly type: "dispose"; readonly dispose: WindowFrameDispose }
-  | { readonly type: "completion"; readonly completion: Promise<void> }
-  | { readonly type: "title-edit"; readonly dispose: WindowFrameDispose };
+  | { readonly type: "completion"; readonly completion: Promise<void> };
 
 export type WindowFrameCommandHandler = (command: WindowFrameCommand) => WindowFrameCommandResult;
 

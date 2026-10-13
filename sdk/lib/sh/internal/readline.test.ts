@@ -29,6 +29,36 @@ const CR = (rl) => rl.feed(Uint8Array.of(0x0d));
 const ctrl = (rl, code) => rl.feed(Uint8Array.of(code));
 
 describe("basic editing", () => {
+  test("UTF-8 commits and paste survive every byte boundary", async () => {
+    const command = "echo 日本 café 👋";
+    const bytes = enc(command);
+    for (let split = 0; split <= bytes.length; split++) {
+      const { rl, echo } = mk();
+      const pending = rl.read();
+      rl.feed(bytes.slice(0, split));
+      rl.feed(bytes.slice(split));
+      CR(rl);
+      expect(await pending).toBe(command);
+      expect(echo()).toContain(command);
+    }
+  });
+
+  test("UTF-8 decoder state belongs to each editor and also feeds reverse search", async () => {
+    const first = mk();
+    const second = mk({ history: ["echo 日本"] });
+    const pending = first.rl.read();
+    const bytes = enc("日");
+    first.rl.feed(bytes.slice(0, 1));
+    const searched = second.rl.read();
+    ctrl(second.rl, 0x12);
+    for (const byte of enc("日本")) second.rl.feed(Uint8Array.of(byte));
+    CR(second.rl);
+    expect(await searched).toBe("echo 日本");
+    first.rl.feed(bytes.slice(1));
+    CR(first.rl);
+    expect(await pending).toBe("日");
+  });
+
   test("types a line and submits on Enter", async () => {
     const { rl } = mk();
     const p = rl.read();

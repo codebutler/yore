@@ -48,10 +48,10 @@ test("Canvas surface actions are admitted only by their declared family", () => 
   expect(() =>
     validateCanvasSurfaceAction("worker", { type: "worker-frame-committed" }),
   ).not.toThrow();
-  expect(() => validateCanvasSurfaceAction("worker", { type: "borrow-skia-surface" })).toThrow(
-    "worker surface does not support borrow-skia-surface",
+  expect(() => validateCanvasSurfaceAction("worker", { type: "encode-png" })).toThrow(
+    "worker surface does not support encode-png",
   );
-  expect(() => validateCanvasSurfaceAction("skia", { type: "borrow-skia-surface" })).not.toThrow();
+  expect(() => validateCanvasSurfaceAction("drawing", { type: "encode-png" })).not.toThrow();
   expect(() =>
     validateCanvasSurfaceAction("camera", {
       type: "camera-overlay",

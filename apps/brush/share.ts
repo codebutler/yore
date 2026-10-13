@@ -131,8 +131,8 @@ export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): v
 // The artwork's size: the cursor layer's scene matches it.
 function artSize(entry: BrushShareEntry): { width: number; height: number } {
   const art = entry.baseSurface;
-  if (!art?.current()) return { width: 1, height: 1 };
-  return { width: art.surface.width(), height: art.surface.height() };
+  if (!art) return { width: 1, height: 1 };
+  return { width: art.width, height: art.height };
 }
 
 function emptyCursorsScene(entry: BrushShareEntry): VectorCanvasState {

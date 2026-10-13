@@ -1008,26 +1008,19 @@ export class NativeDesktopCatalogChild {
         const tree = host.renderer.tree(window.frameId());
         const canvases: NativeDesktopCatalogAcceptanceCanvas[] = [];
         tree.scene.walk((node) => {
-          if (node.kind !== "canvas" || node.state.content.canvasSurface?.profile !== "skia")
+          if (node.kind !== "canvas" || node.state.content.canvasSurface?.profile !== "drawing")
             return;
-          const receipt = tree.canvasSurface(node.id).receipt();
-          if (!receipt.current())
-            throw new Error("Native desktop acceptance canvas receipt is stale");
-          const image = receipt.surface.makeImageSnapshot();
-          try {
-            const encoded = image.encodeToBytes();
-            if (!encoded) throw new Error("Native desktop acceptance canvas PNG encoding failed");
-            canvases.push(
-              Object.freeze({
-                windowIndex,
-                canvasIndex: canvases.length,
-                rect: Object.freeze({ ...tree.visualRect(node.id) }),
-                png: new Uint8Array(encoded),
-              }),
-            );
-          } finally {
-            image.delete();
-          }
+          const result = tree.canvasSurface(node.id).command({ type: "encode-png" });
+          if (result.type !== "canvas-bytes")
+            throw new Error("Native desktop acceptance canvas PNG encoding failed");
+          canvases.push(
+            Object.freeze({
+              windowIndex,
+              canvasIndex: canvases.length,
+              rect: Object.freeze({ ...tree.visualRect(node.id) }),
+              png: result.bytes,
+            }),
+          );
         });
         if (!current()) throw new NativeDesktopLifetimeEnded();
         return Object.freeze(canvases);

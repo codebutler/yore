@@ -1,118 +1,35 @@
-// Pure pixel-art drawing primitives — Bresenham line, stroked rect /
-// ellipse, flood fill, color-pick. Every function takes a 2D context
-// (see `Pixel2D` below) and is stateless (no module-level state, no
-// DOM lookups) so it's safe for concurrent paths (peer-replay in Paint,
-// per-card paint in Slide, anything else that wants the pixelated
-// Win95-Paint look — `fillRect` per step rather than the canvas line
-// API so edges stay hard).
-//
-// Conventions:
-//   - All coordinates are integer pixels.
-//   - `size` is the brush thickness in pixels (>= 1).
-
+// Pure operations on copy-owned straight RGBA pixels.
 import { Color } from "./color.ts";
 
-/** The renderer-neutral drawing subset used by the pixel algorithms. */
-export interface Pixel2D {
-  fillStyle: unknown;
-  fillRect(x: number, y: number, width: number, height: number): void;
-  getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray };
-  putImageData(imageData: { data: Uint8ClampedArray }, x: number, y: number): void;
+export interface PixelBuffer {
   readonly width: number;
   readonly height: number;
+  readonly data: Uint8ClampedArray;
 }
 
-// Bresenham-style stroke from (x0,y0) to (x1,y1). Stamps a filled
-// `size × size` square at each integer step.
-export function stampLine(
-  ctx: Pixel2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-) {
-  ctx.fillStyle = color;
-  const dx = Math.abs(x1 - x0);
-  const dy = Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx - dy;
-  let x = x0,
-    y = y0;
-  const half = Math.floor(size / 2);
-  for (;;) {
-    ctx.fillRect(x - half, y - half, size, size);
-    if (x === x1 && y === y1) break;
-    const e2 = 2 * err;
-    if (e2 > -dy) {
-      err -= dy;
-      x += sx;
-    }
-    if (e2 < dx) {
-      err += dx;
-      y += sy;
-    }
-  }
+/** The square footprint of a single pencil/brush stamp. */
+export function stampBounds(x: number, y: number, size: number) {
+  const extent = Math.max(1, size);
+  const half = Math.floor(extent / 2);
+  return { x: x - half, y: y - half, width: extent, height: extent };
 }
 
-export function strokeRect(
-  ctx: Pixel2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-) {
-  stampLine(ctx, x0, y0, x1, y0, color, size);
-  stampLine(ctx, x1, y0, x1, y1, color, size);
-  stampLine(ctx, x1, y1, x0, y1, color, size);
-  stampLine(ctx, x0, y1, x0, y0, color, size);
-}
-
-// Midpoint-style ellipse drawn by parametric sweep — same crisp-pixel
-// feel as the line algorithm. Caller passes the bounding box corners.
-export function strokeEllipse(
-  ctx: Pixel2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size: number,
-) {
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  const rx = Math.abs(x1 - x0) / 2;
-  const ry = Math.abs(y1 - y0) / 2;
-  if (rx < 0.5 || ry < 0.5) return;
-  ctx.fillStyle = color;
-  const half = Math.floor(size / 2);
-  const stamp = (x: number, y: number) =>
-    ctx.fillRect(Math.round(x) - half, Math.round(y) - half, size, size);
-  const steps = Math.max(32, Math.ceil(Math.PI * (rx + ry)));
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * Math.PI * 2;
-    stamp(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry);
-  }
-}
-
-// 4-connected flood fill on `ctx`. Reads the whole ImageData once, scans
-// the matching region with a span-based iterative stack, writes back.
-export function floodFill(ctx: Pixel2D, x: number, y: number, targetHex: string) {
-  const W = ctx.width;
-  const H = ctx.height;
-  if (x < 0 || y < 0 || x >= W || y >= H) return;
-  const img = ctx.getImageData(0, 0, W, H);
-  const data = img.data;
+// 4-connected flood fill mutates the copy-owned PixelBuffer in place with a
+// span-based iterative stack. Returns whether pixels changed; the caller owns
+// any renderer writeback.
+export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: string) {
+  const W = pixels.width;
+  const H = pixels.height;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= W || y >= H)
+    return false;
+  const data = pixels.data;
   const at = (px: number, py: number) => (py * W + px) * 4;
 
   const sIdx = at(x, y);
   const seed = [data[sIdx], data[sIdx + 1], data[sIdx + 2], data[sIdx + 3]];
   const tgt = hexToRGBA(targetHex);
-  if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3]) return;
+  if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3])
+    return false;
 
   const matches = (i: number) =>
     data[i] === seed[0] &&
@@ -153,7 +70,7 @@ export function floodFill(ctx: Pixel2D, x: number, y: number, targetHex: string)
       rx++;
     }
   }
-  ctx.putImageData(img, 0, 0);
+  return true;
 }
 
 export function hexToRGBA(hex: string) {
@@ -161,9 +78,14 @@ export function hexToRGBA(hex: string) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
 }
 
-export function pickColorAt(ctx: Pixel2D, x: number, y: number) {
-  const d = ctx.getImageData(x, y, 1, 1).data;
-  return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+export function pickColorAt(pixels: PixelBuffer, x: number, y: number): string {
+  const offset = (y * pixels.width + x) * 4;
+  return (
+    "#" +
+    Array.from(pixels.data.subarray(offset, offset + 3))
+      .map((v) => v.toString(16).padStart(2, "0"))
+      .join("")
+  );
 }
 
 /** 4×4 Bayer ordered-dither matrix (thresholds 0..15). In a halftone of

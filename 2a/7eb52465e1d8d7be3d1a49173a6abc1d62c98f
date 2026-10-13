@@ -1,0 +1,79 @@
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_01953a17a9941e::t_e8803bf7a76582 102
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_01953a17a9941e::t_e8803bf7a76582 85
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_01953a17a9941e::t_e8803bf7a76582 258
+sdk/wren/generated/gui/toolkit/host.ts
+  s_01953a17a9941e::t_f515ba027981bf 816-817
+sdk/gui/internal/widgets/artboard.ts
+  s_01953a17a9941e::t_e8803bf7a76582 302
+sdk/gui/internal/widgets/data-table.ts
+  s_01953a17a9941e::t_e8803bf7a76582 405
+sdk/gui/internal/widgets/image.ts
+  s_01953a17a9941e::t_34f6ee98be98da 65,70
+docs/wren/declarations/gui/toolkit.wren
+  s_01953a17a9941e::t_f515ba027981bf 981-982,1655-1661
+sdk/gui/internal/widgets/document-group-frame.ts
+  s_01953a17a9941e::t_e8803bf7a76582 227
+sdk/platform/renderer/types.ts
+  s_01953a17a9941e::t_34f6ee98be98da 373,961-965,1074-1075
+sdk/gui/internal/split-divider.ts
+  s_01953a17a9941e::t_e8803bf7a76582 97
+sdk/gui/internal/window-frame/title-bar.ts
+  s_01953a17a9941e::t_e8803bf7a76582 18
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_01953a17a9941e::t_e8803bf7a76582 1315-1318
+  s_01953a17a9941e::t_34f6ee98be98da 1384,1866-1868,2226
+docs/wren/SIGNATURES.md
+  s_01953a17a9941e::t_f515ba027981bf 2892,3085-3086
+sdk/platform/renderer/widget-defaults.ts
+  s_01953a17a9941e::t_34f6ee98be98da 635
+sdk/platform/renderer/yoga-layout.ts
+  s_01953a17a9941e::t_34f6ee98be98da 225-227
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_01953a17a9941e::t_f515ba027981bf 701,703,1641-1642,1644
+apps/brush/brush-window.ts
+  s_01953a17a9941e::t_e8803bf7a76582 188
+sdk/gui/internal/window-frame/resize-handle.test.ts
+  s_01953a17a9941e::t_e8803bf7a76582 7
+sdk/gui/internal/widgets/sheet.ts
+  s_01953a17a9941e::t_e8803bf7a76582 445,461,513,1173,1248
+sdk/gui/internal/widgets/widget.ts
+  s_01953a17a9941e::t_34f6ee98be98da 1110-1111,2250-2252,2257,2313,2323
+apps/atlas/map-canvas.ts
+  s_01953a17a9941e::t_e8803bf7a76582 149
+sdk/platform/renderer/dom/recipe-css.ts
+  s_01953a17a9941e::t_34f6ee98be98da 49,149-150
+sdk/gui/internal/window-frame/title-bar.test.ts
+  s_01953a17a9941e::t_e8803bf7a76582 23,28
+shell/taskbar/volume.ts
+  s_01953a17a9941e::t_e8803bf7a76582 82
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_01953a17a9941e::t_602c1992367cfe 409
+  s_01953a17a9941e::t_e8803bf7a76582 408
+sdk/gui/internal/window-frame/resize-handle.ts
+  s_01953a17a9941e::t_e8803bf7a76582 7
+sdk/gui/seek-bar.ts
+  s_01953a17a9941e::t_e8803bf7a76582 55
+sdk/gui/internal/widgets/property-grid.ts
+  s_01953a17a9941e::t_e8803bf7a76582 878
+sdk/gui/internal/widgets/design-surface.ts
+  s_01953a17a9941e::t_e8803bf7a76582 226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a7eb52465e1d8d7be3d1a49173a6abc1d62c98f",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

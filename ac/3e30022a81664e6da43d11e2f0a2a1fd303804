@@ -1,0 +1,42 @@
+sdk/platform/renderer/types.ts
+  s_83e181bafd77d8::t_214ead77eb27f6 930-931
+  s_83e181bafd77d8::t_6782d9d1ca7097 907-913,917-920
+sdk/gui/internal/widgets/table-borders.ts
+  s_83e181bafd77d8::t_c587a37c8808c7 80
+  s_83e181bafd77d8::t_bb4b487232ddf9 91-93
+  s_83e181bafd77d8::t_6782d9d1ca7097 2-7,45-49,76,105,109-113,120-126,130-155,157
+  s_83e181bafd77d8::t_4af7a6eb0d1b0e 87-90,94-95
+sdk/platform/renderer/edge-strokes.ts
+  s_83e181bafd77d8::t_6782d9d1ca7097 1,8-9,15-16
+sdk/platform/renderer/dom/inset-background.ts
+  s_83e181bafd77d8::t_a37cbf77e61ff7 12
+  s_83e181bafd77d8::t_a4e2a424ae667b 30-117
+  s_83e181bafd77d8::t_de0854b3ea3187 1-11,13-29,118-123
+sdk/gui/internal/widgets/table.test.ts
+  s_83e181bafd77d8::t_a4e2a424ae667b 69
+  s_83e181bafd77d8::t_bb4b487232ddf9 68
+sdk/gui/internal/widgets/table.ts
+  s_83e181bafd77d8::t_a37cbf77e61ff7 53,73-79,238-243,260-278
+sdk/platform/renderer/titled-frame.test.ts
+  s_83e181bafd77d8::t_a4e2a424ae667b 47-62
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_83e181bafd77d8::t_f3c09e888c913a 1,184-185,509,2581-2586,2624,2658,2763,3480,5692,5751
+sdk/platform/renderer/skia-painter.ts
+  s_83e181bafd77d8::t_588d680f7adc30 751-761,765,772,783-784,795,804-805,807,823
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac3e30022a81664e6da43d11e2f0a2a1fd303804",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

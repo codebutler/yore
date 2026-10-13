@@ -1,0 +1,197 @@
+sdk/system/windows/internal/desktop-input-router.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1,5,123-124,138,142-143,146-147,153-154,156-160,183,233,264-265,277,352-353,362,375-407,484,511,538,630
+blog/2026-10-13-slide-from-toolkit-widgets.md
+  s_c71516a8c4fc29::t_deb8a909261415 1-153
+sdk/wren/generated/gui/content/host.ts
+  s_c71516a8c4fc29::t_deb8a909261415 17,889-890,924-926,1104
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_c71516a8c4fc29::t_deb8a909261415 4,142-145,259-260
+sdk/platform/renderer/browser-input-bootstrap.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+shell/bootstrap-input.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-5
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_c71516a8c4fc29::t_deb8a909261415 32
+.claude/rules/platform-layering.md
+  s_c71516a8c4fc29::t_deb8a909261415 216-217
+sdk/wren/generated/gui/content/Slide.ts
+  s_c71516a8c4fc29::t_deb8a909261415 16,459,469,567-576,578-580,590
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-2,52-86,228,238
+sdk/platform/input.ts
+  s_c71516a8c4fc29::t_deb8a909261415 48-67,69,101-121,126-145,149-150,257-259,304-306,313-316,321-327,332-340,345-353,363-372,377-379,388-390,398-400,406,472-474
+.claude/rules/document-windows.md
+  s_c71516a8c4fc29::t_deb8a909261415 100
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 4,7,9-31,34-40,42-59,62-63,67,72-97,99-106,108,110,112-127
+blog/2026-10-13-one-desktop-input-route.md
+  s_c71516a8c4fc29::t_deb8a909261415 1-129
+sdk/gui/internal/widgets/slide.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 2,4-5,7-8,11-28,31-78,81,84-111,113-125,129,132-135
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 9-12,92-131
+sdk/platform/renderer/types.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1609
+sdk/platform/z-bands.ts
+  s_c71516a8c4fc29::t_deb8a909261415 34-36
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_c71516a8c4fc29::t_deb8a909261415 48,537-544
+docs/renderer-boundary-audit.md
+  s_c71516a8c4fc29::t_deb8a909261415 84-90
+sdk/std/pixel.ts
+  s_c71516a8c4fc29::t_deb8a909261415 17-103
+sdk/wren/generated/gui/content/SlideTextRun.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+docs/wren/declarations/gui/content.wren
+  s_c71516a8c4fc29::t_deb8a909261415 171-176,617,1082,1129-1132,1135-1138,1147-1155,1161-1162
+apps/slide/slide-adapter.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 378-381
+  s_c71516a8c4fc29::t_a161ab21d946b8 382
+sdk/platform/renderer/rich-text-profiles.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-48
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_c71516a8c4fc29::t_deb8a909261415 8-28,34-37,112-117
+  s_c71516a8c4fc29::t_669f9f99695485 118-119
+apps/slide/slide-window.ts
+  s_c71516a8c4fc29::t_deb8a909261415 153-154,552,567-572,1203-1211,1319
+shell/bootstrap-meta.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 217-220,984-1058
+sdk/platform/renderer/dom/dialog-host.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1,170,175,207,323,387
+docs/wren/SIGNATURES.md
+  s_c71516a8c4fc29::t_deb8a909261415 244,407,423-424,427-428,430
+shell/bootstrap-ui.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1,15-21,33-48,56,60
+sdk/wren/generated/gui/content/SlideCard.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+sdk/platform/renderer/skia-renderer.ts
+  s_c71516a8c4fc29::t_deb8a909261415 18,620,4722,5101
+sdk/gui/internal/slide-text.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-15
+apps/slide/index.ts
+  s_c71516a8c4fc29::t_deb8a909261415 13,173-175
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-8,10-79,81-85,87-93,95-100,102-123,125-179,182,185-188,190-191,195-196,198-289
+blog/feed.xml
+  s_c71516a8c4fc29::t_deb8a909261415 8-56
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c71516a8c4fc29::t_deb8a909261415 2,5928-5985
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 164,167-171,204-205
+sdk/platform/renderer/skia-rich-text.ts
+  s_c71516a8c4fc29::t_deb8a909261415 30,83-84,217
+sdk/platform/renderer/rich-text-contract.ts
+  s_c71516a8c4fc29::t_deb8a909261415 55-57
+sdk/gui/internal/slide-document.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-138
+sdk/platform/input.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-162
+apps/slide/slide-adapter.ts
+  s_c71516a8c4fc29::t_deb8a909261415 360,400
+sdk/platform/desktop-input-routing.ts
+  s_c71516a8c4fc29::t_deb8a909261415 17-20,123-129
+  s_c71516a8c4fc29::t_76ee43089f6fd7 130
+sdk/wren/generated/gui/content/SlidePlayLink.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+sdk/wren/generated/gui/content/SlideDocument.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+shell/meta-tracker.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 6,18,28-30,32,47-48,50-66,89,101-102,140,160,184
+sdk/gui/internal/widgets/slide.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-5,7-8,10,12,14,17-31,45,55-65,82-109,116,143-158,162-177,180-183,190-192,197,202-203,208,218-222,227,231,235-246,248-300,306-313,319,323-343,353-354,358,363-364,373-478
+sdk/platform/native/native-input-decoder.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-59
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_c71516a8c4fc29::t_deb8a909261415 129
+sdk/platform/renderer/dom/input-owner.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-15
+shell/awareness.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 5-8,16,25,28,45,50-52
+  s_c71516a8c4fc29::t_d1af83c664a0a7 4
+sdk/platform/native/native-desktop-value-adapter.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-5,536,576,605
+sdk/std/pixel.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 2,93-107
+  s_c71516a8c4fc29::t_65f13545c00043 108
+sdk/gui/internal/slide-text.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-32
+sdk/wren/generated/gui/content/SlidePlayNavigation.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+shell/bootstrap-canvas-ui.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1,35-44,74-78,82
+sdk/platform/renderer/dom-bootstrap.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1,20-21,74-75
+sdk/gui/internal/widgets/print-host.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 5-6,62-106
+sdk/platform/renderer/skia-window-context.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 262-278
+sdk/platform/renderer/skia-rich-profile.ts
+  s_c71516a8c4fc29::t_deb8a909261415 2,355,361-368,370,372-375,383,386,391-392,399
+sdk/wren/generated/gui/content/SlideObject.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+sdk/platform/renderer/rich-text-stretches.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-31
+sdk/platform/renderer/dom/styles/tokens.css
+  s_c71516a8c4fc29::t_deb8a909261415 25
+sdk/platform/renderer/dom/browser-input.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-55
+sdk/platform/z-bands.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 19
+sdk/wren/generated/designer/Slide.ts
+  s_c71516a8c4fc29::t_deb8a909261415 43,166
+apps/slide/slide-design-view.ts
+  s_c71516a8c4fc29::t_deb8a909261415 81,95,105,109
+sdk/platform/renderer/skia-capability-admission.ts
+  s_c71516a8c4fc29::t_deb8a909261415 12,24,36,136-138,140-141
+shell/browser-rollback.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 11,23,26-29,41-44,62-63,65,84,92-93,104,132,164
+  s_c71516a8c4fc29::t_4d60c62de27355 64
+.claude/rules/gui-apps.md
+  s_c71516a8c4fc29::t_deb8a909261415 395-402,405-407
+sdk/platform/renderer/dom/browser-input.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-110
+sdk/platform/renderer/rich-text-stretches.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-126
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-92,94-117,119-134,136-137,141-248
+sdk/wren/generated/gui/content/SlideBackground.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1
+sdk/platform/renderer/dom/browser-desktop-input.ts
+  s_c71516a8c4fc29::t_deb8a909261415 1-100
+docs/dom-css-boundary.md
+  s_c71516a8c4fc29::t_deb8a909261415 29
+sdk/gui/internal/widgets/print-host.ts
+  s_c71516a8c4fc29::t_deb8a909261415 21-37,52-55,59-66,68-80
+scripts/native/desktop.ts
+  s_c71516a8c4fc29::t_deb8a909261415 7-10,26,29,819-823,852-853,855,1102,1118-1132,1142-1164,1166,1169-1176,1179,1181-1193,1222
+sdk/platform/renderer/dom/dialog-host.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 2-3,111-113,119-120,129,147
+sdk/system/awareness-structural.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 18,20-22
+shell/browser-host-release.ts
+  s_c71516a8c4fc29::t_deb8a909261415 3,27
+sdk/gui/toolkit.ts
+  s_c71516a8c4fc29::t_deb8a909261415 241-242
+scripts/native/native-desktop-value-adapter.test.ts
+  s_c71516a8c4fc29::t_deb8a909261415 746-748,753
+apps/help/sdk-index.json
+  s_c71516a8c4fc29::t_e0f149571b3663 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "792ff65e02447e1c9dcf3cec2e2645d72d413ff9",
+  "prompts": {},
+  "sessions": {
+    "s_c71516a8c4fc29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a135ff-9fb2-7600-9e3b-9d7a342af435",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

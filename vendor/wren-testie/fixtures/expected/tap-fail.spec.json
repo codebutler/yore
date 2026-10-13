@@ -1,0 +1,12 @@
+{
+  "results": [
+    { "path": ["Test failures", "Success section", "test 1"], "status": "pass" },
+    {
+      "path": ["Test failures", "Failure section", "test 2"],
+      "status": "fail",
+      "message": "expect(received).toEqual(expected)\n\nExpected: 42\nReceived: 4"
+    }
+  ],
+  "reporter": ["start 2", "section Success section", "success test 1", "section Failure section", "fail test 2", "done"],
+  "output": "TAP version 13\n1..2\nok 1 Success section: test 1\nnot ok 2 Failure section: test 2\n# expect(received).toEqual(expected)\n#\n# Expected: 42\n# Received: 4\n#\n# at line 12\n"
+}

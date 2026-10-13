@@ -1,0 +1,130 @@
+{
+  "results": [
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare simple values",
+        "numbers"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare simple values",
+        "booleans"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare simple values",
+        "strings"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare simple values",
+        "ranges"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare lists",
+        "empty lists"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare lists",
+        "short lists"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare lists",
+        "nested lists"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare maps",
+        "empty maps"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare maps",
+        "short maps"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare maps",
+        "nested maps"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Mixed lists and maps",
+        "mixed lists and maps"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare objects",
+        "basic object equality"
+      ],
+      "status": "pass"
+    },
+    {
+      "path": [
+        "DeepEqual tests",
+        "Compare objects",
+        "objects with == method"
+      ],
+      "status": "pass"
+    }
+  ],
+  "reporter": [
+    "start 13",
+    "section Compare simple values",
+    "success numbers",
+    "success booleans",
+    "success strings",
+    "success ranges",
+    "section Compare lists",
+    "success empty lists",
+    "success short lists",
+    "success nested lists",
+    "section Compare maps",
+    "success empty maps",
+    "success short maps",
+    "success nested maps",
+    "section Mixed lists and maps",
+    "success mixed lists and maps",
+    "section Compare objects",
+    "success basic object equality",
+    "success objects with == method",
+    "done"
+  ]
+}

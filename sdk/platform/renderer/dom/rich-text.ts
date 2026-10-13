@@ -1,5 +1,13 @@
 import { richRenderedText } from "../rich-rendered-text.ts";
 import { preparePastedText } from "../../clipboard.ts";
+import { resolveRichTreePoint } from "../rich-text-selection.ts";
+import {
+  armsRichTextDrag,
+  pastRichTextDragThreshold,
+  richTextDropCommand,
+  richTextDropCopies,
+  RICH_TEXT_DROP_INPUT_TYPE,
+} from "../rich-text-drag.ts";
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
@@ -103,6 +111,7 @@ import type { CompositionSample, InputSample, TextRange, TextSelection } from ".
 import type {
   RichTextFormatCommand,
   RichTextHtmlPolicy as HtmlPolicy,
+  RichTextTreeNode,
 } from "../rich-text-contract.ts";
 import type { ThemeColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
@@ -403,6 +412,9 @@ export class RichTextSurface {
       origin: RichTextTreeSelection;
       anchor: RichTextTreePoint;
       focus: RichTextTreePoint;
+      /** A press on the selection (rich-text-drag.ts): where it began, and
+       * the drop point once it has moved far enough to be a drag. */
+      drag: { start: { x: number; y: number }; drop: RichTextTreePoint | null } | null;
     } | null = null;
     const hit = (event: PointerEvent): RichTextTreePoint | null => {
       const shadowRoots: ShadowRoot[] = [];
@@ -451,14 +463,31 @@ export class RichTextSurface {
           focus: event.shiftKey ? snapshot.selection.anchor : focus,
         };
         const selected = unit ?? { anchor: origin.anchor, focus };
+        const overSelection = [...this.sharedView.selected.getClientRects()].some(
+          (rect) =>
+            event.clientX >= rect.left &&
+            event.clientX < rect.right &&
+            event.clientY >= rect.top &&
+            event.clientY < rect.bottom,
+        );
+        const drag = armsRichTextDrag({
+          clicks,
+          shift: event.shiftKey,
+          overSelection,
+          editable: this.editable,
+        })
+          ? { start: { x: event.clientX, y: event.clientY }, drop: null }
+          : null;
         pointer = {
           id: event.pointerId,
           html: snapshot.presentation.html,
           origin,
           anchor: selected.anchor,
           focus: selected.focus,
+          drag,
         };
-        this.paintSharedSelection(this.sharedRange(pointer));
+        // A press on the selection keeps it painted: it may be a drag.
+        if (!drag) this.paintSharedSelection(this.sharedRange(pointer));
         this.sharedInput!.focus(false);
       } catch (error) {
         this.sharedInput!.observeCommand(Promise.reject(error));
@@ -469,6 +498,16 @@ export class RichTextSurface {
       if (this.sharedOwner?.presented?.presentation.html !== pointer.html) return;
       try {
         const focus = hit(event);
+        const drag = pointer.drag;
+        if (drag) {
+          const point = { x: event.clientX, y: event.clientY };
+          if (focus && (drag.drop || pastRichTextDragThreshold(drag.start, point))) {
+            drag.drop = focus;
+            // The receiver's caret marks the drop point while it drags.
+            this.sharedInput!.presentCaret(this.sharedRange({ anchor: focus, focus }), true);
+          }
+          return;
+        }
         if (focus) Object.assign(pointer, richGestureSelection(pointer.origin, focus));
         this.paintSharedSelection(this.sharedRange(pointer));
       } catch (error) {
@@ -492,6 +531,14 @@ export class RichTextSurface {
         // presentation already owns the caret; the old gesture must simply
         // stop instead of turning an ordinary edit into an editor failure.
         if (this.sharedOwner?.presented?.presentation.html !== captured.html) return;
+        if (captured.drag?.drop) {
+          this.refreshSharedCaret();
+          this.dropShared(
+            captured.drag.drop,
+            richTextDropCopies({ alt: event.altKey, ctrl: event.ctrlKey }),
+          );
+          return;
+        }
         const focus = hit(event);
         const selection = focus
           ? richGestureSelection(captured.origin, focus)
@@ -511,7 +558,10 @@ export class RichTextSurface {
     const cancel = (event: PointerEvent) => {
       if (pointer?.id === event.pointerId) {
         pointer = null;
-        if (this.sharedView) this.paintSharedSelection(this.sharedView.selected);
+        if (this.sharedView) {
+          this.paintSharedSelection(this.sharedView.selected);
+          this.refreshSharedCaret();
+        }
       }
     };
     this.editor.addEventListener("pointerdown", down);
@@ -622,6 +672,32 @@ export class RichTextSurface {
     range.setStart(start.startContainer, start.startOffset);
     range.setEnd(end.startContainer, end.startOffset);
     return range;
+  }
+
+  /** Drops the selection at `point` (a text drag's release), one step. */
+  private dropShared(point: RichTextTreePoint, copy: boolean): void {
+    const snapshot = this.sharedSnapshot();
+    const map = buildOffsetMap(snapshot.presentation.root, {
+      isEmbed: (node) => isRichEmbed(node as RichTextTreeNode),
+    });
+    const target = map.offsetOf(
+      resolveRichTreePoint(snapshot.presentation.root, point),
+      point.offset,
+    );
+    if (target == null) return;
+    const command = richTextDropCommand(snapshot.state.selection, target, copy);
+    if (!command) return;
+    this.sharedInput!.observeCommand(
+      this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command,
+      }).then(() => {
+        if (this.disposed) throw this.retiredError;
+        for (const handler of this.sharedInputHandlers)
+          handler({ inputType: RICH_TEXT_DROP_INPUT_TYPE, data: null, composing: false });
+      }),
+    );
   }
 
   private refreshSharedCaret(reveal = false): void {

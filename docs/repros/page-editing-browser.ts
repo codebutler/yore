@@ -59,7 +59,7 @@ const key = async (name: string, modifiers = 0) => {
   await send("Input.dispatchKeyEvent", { type: "keyUp", ...params });
   await sleep(60);
 };
-const mouse = async (type: string, x: number, y: number, clickCount = 1) => {
+const mouse = async (type: string, x: number, y: number, clickCount = 1, modifiers = 0) => {
   await send("Input.dispatchMouseEvent", {
     type,
     x,
@@ -67,6 +67,7 @@ const mouse = async (type: string, x: number, y: number, clickCount = 1) => {
     button: type === "mouseMoved" ? "none" : "left",
     buttons: type === "mousePressed" ? 1 : 0,
     clickCount,
+    modifiers,
   });
 };
 const click = async (at: { x: number; y: number }, count = 1) => {
@@ -127,5 +128,34 @@ steps.drag = (await read()).selected;
 await shot("browser-editing-drag");
 await key("z", META);
 steps.undo = (await read()).html;
+
+// Text drag and drop, as scripts/native/page-drag-gpu.test.ts drives it: a
+// press on the selection that moves drags it; Option copies.
+await evaluate(`m.prepare(${JSON.stringify("<p>one <b>two</b> three</p><p>last</p>")})`);
+await sleep(500);
+const drag = async (to: { x: number; y: number }, modifiers = 0) => {
+  await sleep(600);
+  const inside = await evaluate<{ x: number; y: number }>(`m.point(0, 5)`);
+  await click(inside, 2);
+  await sleep(600);
+  await mouse("mouseMoved", inside.x, inside.y);
+  await mouse("mousePressed", inside.x, inside.y);
+  for (let step = 1; step <= 8; step++)
+    await mouse(
+      "mouseMoved",
+      inside.x + ((to.x - inside.x) * step) / 8,
+      inside.y + ((to.y - inside.y) * step) / 8,
+    );
+  await mouse("mouseReleased", to.x, to.y, 1, modifiers);
+  await sleep(300);
+};
+const last = await evaluate<{ x: number; y: number }>(`m.point(1, 4)`);
+await drag(last);
+steps.dropped = await read();
+await shot("browser-drag-dropped");
+await key("z", META);
+steps.dropUndone = (await read()).html;
+await drag(await evaluate<{ x: number; y: number }>(`m.point(0, 0)`), ALT);
+steps.dropCopied = (await read()).html;
 console.log(JSON.stringify(steps, null, 2));
 ws.close();

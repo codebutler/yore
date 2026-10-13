@@ -7,6 +7,7 @@ import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
+import { richTextDropCopies } from "./rich-text-drag.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -4765,6 +4766,7 @@ export class SkiaWidgetRenderer
               point.y,
               sample.modifiers?.shift ?? false,
               performance.now(),
+              richTextDropCopies(sample.modifiers ?? {}),
             );
         else if (sample.type === "up") tree.richText(richId).pointer("cancel", 0, 0, false, 0);
         if (sample.type === "up" || sample.type === "cancel") tree.richDrag = null;

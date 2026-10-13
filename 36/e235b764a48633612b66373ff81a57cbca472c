@@ -1,0 +1,61 @@
+sdk/wren/stdlib/testing-host.wren
+  s_9c8ed149345100::t_f6e11c53bd0aee 1-22
+sdk/wren/stdlib/testie/testie.wren
+  s_9c8ed149345100::t_ebe98d5a22f64e 1-241
+docs/wren/desktop/testie.md
+  s_9c8ed149345100::t_e69b00f1bb0750 9,17
+  s_9c8ed149345100::t_032b5c1b7666f8 1-8,10-16,18-104
+sdk/wren/stdlib/testie/testie.test.ts
+  s_9c8ed149345100::t_6ab8e1f0a1ef59 1-112,115-118,120-167,175-219
+  s_9c8ed149345100::t_e800562f18c20d 113
+  s_9c8ed149345100::t_aa5a26661a1989 168-174
+  s_9c8ed149345100::t_d616659208f130 119
+  s_9c8ed149345100::t_86f927ac0136f3 114
+sdk/wren/stdlib/testie/tap.wren
+  s_9c8ed149345100::t_ebe98d5a22f64e 1-34,38-54
+  s_9c8ed149345100::t_ed4ed38b219857 35-37
+apps/help/reference.test.ts
+  s_9c8ed149345100::t_a111962b27c44e 80
+docs/wren/desktop/expect.md
+  s_9c8ed149345100::t_032b5c1b7666f8 1-5,7-15,17-101
+  s_9c8ed149345100::t_e69b00f1bb0750 6,16
+docs/wren/desktop/tapreporter.md
+  s_9c8ed149345100::t_e69b00f1bb0750 3
+  s_9c8ed149345100::t_032b5c1b7666f8 1-2,4-55
+sdk/wren/reference.ts
+  s_9c8ed149345100::t_3b7f2a934d6ee4 442-447,734-735,741-745,868-876
+  s_9c8ed149345100::t_d616659208f130 736-740
+sdk/wren/stdlib-files.ts
+  s_9c8ed149345100::t_d02ae885ecf7bc 7-8,14,26-29
+docs/wren/desktop/deepequal.md
+  s_9c8ed149345100::t_032b5c1b7666f8 1-5,7-16
+  s_9c8ed149345100::t_e69b00f1bb0750 6
+sdk/wren/stdlib/testie/colors.wren
+  s_9c8ed149345100::t_f6e11c53bd0aee 1-28
+scripts/help-reference.ts
+  s_9c8ed149345100::t_d9bd32772fb76b 81-87
+sdk/wren/stdlib.ts
+  s_9c8ed149345100::t_d02ae885ecf7bc 89-90
+sdk/wren/stdlib/testie/expect.wren
+  s_9c8ed149345100::t_014768fead3d6d 71
+  s_9c8ed149345100::t_a1fd153f484bc5 60,65,69,72
+  s_9c8ed149345100::t_7bb43c1c3a2e9b 1-59,61-64,66-68,70,73-98,103-105,107-119,123-155
+  s_9c8ed149345100::t_aa5a26661a1989 99-102,106
+  s_9c8ed149345100::t_ed4ed38b219857 120-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36e235b764a48633612b66373ff81a57cbca472c",
+  "prompts": {},
+  "sessions": {
+    "s_9c8ed149345100": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28bd92d2-3ddc-4e18-99c2-c7d8b7f7d58d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

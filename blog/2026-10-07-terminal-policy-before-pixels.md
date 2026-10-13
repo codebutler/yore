@@ -282,3 +282,28 @@ blocked: the previously tested dylib was pruned, the shared cache has unexpected
 source changes, and the alternate `/private/tmp/pc-skia-1470-cache/skia` is no
 longer a Git repository (`git rev-parse HEAD` exits 128). The earlier native
 results above remain historical evidence, not a claim of a new native run.
+
+
+A second review caught three painter details that a prompt-at-end-of-line check
+had missed. An opaque block cursor covered a character after it was drawn, so
+moving left made that character disappear. Both painters now redraw the styled
+grapheme in the cell background color over the block, including wide cells.
+If the background matches the cursor, an inverse color keeps it visible. A
+pixel assertion checks for glyph ink inside the block, and browser screenshots
+compare the DOM result against main and inspect the Skia result.
+
+Option and AltGr were another two-event input path. Treating their keydown as
+a terminal shortcut emitted an escape/control sequence before the host sent
+the committed character. Those printables now wait for text, consume the layout
+modifiers, and emit one character. A no-text Alt shortcut falls back on release;
+Ctrl-only shortcuts stay immediate. The real worker test covers both layout
+cases, dead-key text, Ctrl-C and Alt-F. Browser Skia's actual hidden input also
+produces exactly `å` and `@` for paired modified-key/text events.
+
+The Skia scrollbar had separate formulas for painting and pointer hit-testing:
+one clamped the thumb before computing its position, the other clamped only
+the drawn rectangle. With a full history the thumb slipped below the viewport.
+Both now use the same clamped height. The pixel test checks all eight bottom
+rows, and pressing the thumb without moving must leave the history position
+unchanged. These review changes pass 65 targeted tests plus lint, formatting
+and typechecking; they require no vendor edits or boundary exceptions.

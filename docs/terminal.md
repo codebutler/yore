@@ -350,7 +350,13 @@ in the worker. Local key encoding also waits for acknowledgement of every
 preceding worker operation, so Enter cannot overtake queued text or paste.
 Grid frames acknowledge operations that repaint; a closed `processed` event
 acknowledges operations that do not. Printable Skia keys wait for host text commits, so SDL/IME text
-is delivered once. The browser Skia host preserves `insertFromPaste` provenance
+is delivered once. Option/AltGr printables also wait: committed text consumes
+those layout modifiers, while an Alt press that produces no text is encoded
+on release (or before the next press). Ctrl-only shortcuts remain immediate.
+Focused block cursors repaint the styled cell glyph over the cursor fill in
+the cell's background color; if that equals the cursor color, its RGB inverse
+keeps the glyph visible. Both painters cover the full width of a wide cell.
+The browser Skia host preserves `insertFromPaste` provenance
 as a closed text-input source; the model applies bracketed-paste framing when
 enabled. Terminal declares a multiline editing target so Enter reaches the VT.
 DOM uses its textarea; clipboard and link activation remain

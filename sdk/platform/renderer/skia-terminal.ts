@@ -8,7 +8,7 @@ import {
   type TerminalSession,
   type TerminalSessionId,
 } from "../terminal/session.ts";
-import { terminalRuns } from "../terminal/paint.ts";
+import { terminalRuns, terminalCursorRun } from "../terminal/paint.ts";
 import { ANSI_DARK, ANSI_LIGHT } from "../terminal/palette.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 const packed = (c: RgbColor) => (c.rgb[0] << 16) | (c.rgb[1] << 8) | c.rgb[2];
@@ -105,10 +105,20 @@ export class SkiaTerminal {
   }
   key(key: TerminalKey): boolean {
     if (!this.session.events.onKey(key)) return true;
-    if (key.composing || this.composing) return false;
-    if (key.kind === "down" && !key.ctrl && !key.meta && !key.alt && [...key.key].length === 1) {
+    if (key.composing || this.composing || key.key === "Dead") return false;
+    if (key.kind === "down" && this.#pendingKey?.alt) {
+      this.session.send({ type: "key", key: this.#pendingKey });
+      this.#pendingKey = null;
+    }
+    if (key.kind === "down" && (!key.ctrl || key.alt) && !key.meta && [...key.key].length === 1) {
       this.#pendingKey = key;
       return false;
+    }
+    // Alt may be a layout modifier. If the host produced no text, retain the
+    // terminal's Alt shortcut by encoding the press when that key is released.
+    if (key.kind === "up" && this.#pendingKey?.code === key.code) {
+      if (this.#pendingKey.alt) this.session.send({ type: "key", key: this.#pendingKey });
+      this.#pendingKey = null;
     }
     if (key.kind === "down") this.#pendingKey = null;
     this.session.send({ type: "key", key });
@@ -124,7 +134,7 @@ export class SkiaTerminal {
     this.#pendingKey = null;
     this.preedit = "";
     if (!paste && key && [...text].length === 1)
-      this.session.send({ type: "key", key: { ...key, key: text } });
+      this.session.send({ type: "key", key: { ...key, key: text, alt: false, ctrl: false } });
     else this.session.send({ type: "text", text, paste });
   }
   pointer(
@@ -142,7 +152,10 @@ export class SkiaTerminal {
     y -= this.#box.top;
     const grid = this.session.grid;
     if (grid && grid.scrollback && kind !== "wheel") {
-      const h = Math.max(8, (this.#box.height * grid.rows) / (grid.scrollback + grid.rows));
+      const h = Math.min(
+        this.#box.height,
+        Math.max(8, (this.#box.height * grid.rows) / (grid.scrollback + grid.rows)),
+      );
       const travel = this.#box.height - h;
       const top = (travel * grid.top) / grid.scrollback;
       if (kind === "down" && button === 0 && x >= this.#box.width - 12)
@@ -259,8 +272,8 @@ export class SkiaTerminal {
           canvas.drawRect(rect(r.column * cw, r.row * ch, r.width * cw, ch), paint);
         }
       images(-1);
-      for (const r of runs) {
-        if (r.text === " " && !r.underline && !r.strike) continue;
+      const drawRun = (r: (typeof runs)[number]) => {
+        if (r.text === " " && !r.underline && !r.strike) return;
         paint.setColor(color(r.foreground, r.faint ? 0.5 : 1));
         this.text.draw(
           canvas,
@@ -281,7 +294,8 @@ export class SkiaTerminal {
           canvas.drawRect(rect(r.column * cw, (r.row + 1) * ch - 2, r.width * cw, 1), paint);
         if (r.strike)
           canvas.drawRect(rect(r.column * cw, r.row * ch + ch / 2, r.width * cw, 1), paint);
-      }
+      };
+      for (const r of runs) drawRun(r);
       paint.setColor(color(0xffffff));
       images(0);
       const c = grid.cursor;
@@ -291,16 +305,18 @@ export class SkiaTerminal {
           paint.setStyle(kit.PaintStyle.Stroke);
           paint.setStrokeWidth(1);
         }
+        const run = this.focused && c.style === "block" ? terminalCursorRun(grid, runs) : null;
         canvas.drawRect(
           rect(
-            c.column * cw,
+            (run?.column ?? c.column) * cw,
             c.row * ch + (c.style === "underline" ? ch - 2 : 0),
-            c.style === "bar" ? 2 : cw,
+            c.style === "bar" ? 2 : (run?.width ?? 1) * cw,
             c.style === "underline" ? 2 : ch,
           ),
           paint,
         );
         paint.setStyle(kit.PaintStyle.Fill);
+        if (run) drawRun(run);
       }
       if (this.preedit) {
         const x = box.left + grid.cursor.column * cw,
@@ -321,10 +337,13 @@ export class SkiaTerminal {
       }
       // Scrollbar geometry is just a projection of the shared history position.
       if (grid.scrollback) {
-        const h = (box.height * grid.rows) / (grid.scrollback + grid.rows);
+        const h = Math.min(
+          box.height,
+          Math.max(8, (box.height * grid.rows) / (grid.scrollback + grid.rows)),
+        );
         const y = ((box.height - h) * grid.top) / grid.scrollback;
         paint.setColor(color(grid.foreground, 0.3));
-        canvas.drawRect(rect(box.width - 9, y, 6, Math.max(8, h)), paint);
+        canvas.drawRect(rect(box.width - 9, y, 6, h), paint);
       }
     } finally {
       canvas.restore();

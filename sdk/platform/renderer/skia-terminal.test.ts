@@ -142,6 +142,36 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     port.textInput("a");
     await until(() => data.length > before);
     expect(data.slice(before)).toEqual(["a"]);
+    // Layout modifiers must not emit an Alt escape or Ctrl byte before TEXT_INPUT.
+    for (const modified of [
+      { ...key, key: "å", alt: true },
+      { ...key, key: "@", code: "KeyQ", alt: true, ctrl: true },
+    ]) {
+      const start = data.length;
+      expect(port.key(modified)).toBe(false);
+      await Bun.sleep(30);
+      expect(data.slice(start)).toEqual([]);
+      port.textInput(modified.key);
+      port.key({ ...modified, kind: "up" });
+      await until(() => data.length > start);
+      await Bun.sleep(30);
+      expect(data.slice(start)).toEqual([modified.key]);
+    }
+    const shortcutStart = data.length;
+    expect(port.key({ ...key, key: "c", code: "KeyC", ctrl: true })).toBe(true);
+    await until(() => data.length > shortcutStart);
+    expect(data.slice(shortcutStart)).toEqual(["\x03"]);
+    const altShortcut = { ...key, key: "f", code: "KeyF", alt: true };
+    const altStart = data.length;
+    expect(port.key(altShortcut)).toBe(false);
+    port.key({ ...altShortcut, kind: "up" });
+    await until(() => data.length > altStart);
+    expect(data.slice(altStart)).toEqual(["\x1bf"]);
+    const deadStart = data.length;
+    expect(port.key({ ...key, key: "Dead", alt: true })).toBe(false);
+    port.textInput("é");
+    await until(() => data.length > deadStart);
+    expect(data.slice(deadStart)).toEqual(["é"]);
     port.textInput("にほ", true);
     expect(port.composing).toBe(true);
     port.textInput("日本");
@@ -181,6 +211,42 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     port.pointer("move", 30 + 7 * port.session.cellWidth, y, 0, modifiers);
     port.pointer("up", 30 + 7 * port.session.cellWidth, y, 0, modifiers);
     await until(() => port.session.grid?.selection?.text === "hello");
+
+    port.session.send({ type: "clear-selection" });
+    terminal.write(new TextEncoder().encode("\x1b[2J\x1b[H\x1b[?25h\x1b[2 qM\r"));
+    await until(() => port.session.grid?.lines[0]?.[0]?.text === "M");
+    port.focus(true);
+    root.flush();
+    renderer.draw(tree);
+    const cursorImage = surface.makeImageSnapshot();
+    const cw = port.session.cellWidth,
+      ch = port.session.cellHeight;
+    const cursorPixels = cursorImage.readPixels(0, 0, {
+      width: cw,
+      height: ch,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    cursorImage.delete();
+    // A hidden M leaves a uniform rectangle. A visible M has ink inside it.
+    const colors = new Set<string>();
+    for (let i = 0; i < cursorPixels.length; i += 4)
+      colors.add(Array.from(cursorPixels.slice(i, i + 4)).join(","));
+    expect(colors.size).toBeGreaterThan(2);
+
+    terminal.write(new TextEncoder().encode("\x1b[?25l\r\n" + "scroll\r\n".repeat(2000)));
+    await until(() => (port.session.grid?.scrollback ?? 0) >= 1900);
+    const grid = port.session.grid!;
+    expect(grid.top).toBe(grid.scrollback);
+    // At bottom, every one of the clamped thumb's eight rows is inside the box.
+    expect(pixel(314, 152)).not.toEqual(pixel(314, 151));
+    expect(pixel(314, 152)).toEqual(pixel(314, 159));
+    const bottom = port.session.grid!.top;
+    port.pointer("down", 314, 156, 0, modifiers);
+    port.pointer("up", 314, 156, 0, modifiers);
+    await Bun.sleep(30);
+    expect(port.session.grid!.top).toBe(bottom);
   } finally {
     mounted.dispose();
     text.dispose();

@@ -5,7 +5,7 @@ import {
   type TerminalSession,
   type TerminalSessionId,
 } from "../../terminal/session.ts";
-import { terminalHex, terminalRuns } from "../../terminal/paint.ts";
+import { terminalHex, terminalRuns, terminalCursorRun } from "../../terminal/paint.ts";
 import type { TerminalGrid, TerminalColors } from "../../terminal/grid.ts";
 import type { TerminalSurfaceEvents } from "../../terminal/events.ts";
 import type { TerminalSurfaceAction, TerminalSurfaceState } from "../terminal-surface-contract.ts";
@@ -421,8 +421,8 @@ export class TerminalSurface {
       }
     paintImages(-1);
     ctx.textBaseline = "alphabetic";
-    for (const run of runs) {
-      if (run.text === " " && !run.underline && !run.strike) continue;
+    const drawRun = (run: (typeof runs)[number]) => {
+      if (run.text === " " && !run.underline && !run.strike) return;
       const x = run.column * cw,
         y = run.row * ch;
       ctx.font = `${run.italic ? "italic " : ""}${run.bold ? "bold " : ""}${this.#session.fontSize}px ${MONO_FONT_STACK}`;
@@ -431,7 +431,8 @@ export class TerminalSurface {
       ctx.fillText(run.text, x, y + this.#baseline);
       if (run.underline) ctx.fillRect(x, y + this.#baseline + 2, run.width * cw, 1);
       if (run.strike) ctx.fillRect(x, y + ch / 2, run.width * cw, 1);
-    }
+    };
+    for (const run of runs) drawRun(run);
     ctx.globalAlpha = 1;
     paintImages(0);
     const c = grid.cursor;
@@ -446,9 +447,9 @@ export class TerminalSurface {
       } else if (c.style === "bar") ctx.fillRect(x, y, 2, ch);
       else if (c.style === "underline") ctx.fillRect(x, y + ch - 2, cw, 2);
       else {
-        ctx.globalAlpha = 1;
-        ctx.fillRect(x, y, cw, ch);
-        ctx.globalAlpha = 1;
+        const run = terminalCursorRun(grid, runs);
+        ctx.fillRect((run?.column ?? c.column) * cw, y, (run?.width ?? 1) * cw, ch);
+        if (run) drawRun(run);
       }
       this.#input.style.left = `${x}px`;
       this.#input.style.top = `${y}px`;

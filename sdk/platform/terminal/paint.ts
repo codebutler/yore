@@ -54,3 +54,17 @@ export function terminalRuns(grid: TerminalGrid, rows?: ReadonlySet<number>) {
   return runs;
 }
 export const terminalHex = (rgb: number) => "#" + rgb.toString(16).padStart(6, "0");
+
+/** Preserve the styled grapheme under an opaque block cursor, including wide cells. */
+export function terminalCursorRun(grid: TerminalGrid, runs: ReturnType<typeof terminalRuns>) {
+  const c = grid.cursor;
+  const run = runs.find(
+    (r) => r.row === c.row && r.column <= c.column && c.column < r.column + r.width,
+  );
+  if (!run) return null;
+  return {
+    ...run,
+    foreground: run.background === grid.cursorColor ? grid.cursorColor ^ 0xffffff : run.background,
+    faint: false,
+  };
+}

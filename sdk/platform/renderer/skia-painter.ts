@@ -748,17 +748,28 @@ export class SkiaPainter {
           if (!shadows[i].inset) this.#shadow(canvas, rect, shadows[i], foreground, style.radius);
         const paint = new this.kit.Paint();
         try {
+          const inset = style.backgroundInset;
+          const fillRect = inset
+            ? {
+                left: rect.left + inset.left,
+                top: rect.top + inset.top,
+                right: Math.max(rect.left + inset.left, rect.right - inset.right),
+                bottom: Math.max(rect.top + inset.top, rect.bottom - inset.bottom),
+                width: Math.max(0, rect.width - inset.left - inset.right),
+                height: Math.max(0, rect.height - inset.top - inset.bottom),
+              }
+            : rect;
           if (style.background) {
             paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
             paint.setColor(this.#color(style.background, foreground));
-            this.#fillBox(canvas, rect, style, paint);
+            this.#fillBox(canvas, fillRect, style, paint);
           }
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
           if (gradient && gradient.stops.length >= 2) {
             const radians = (gradient.angleDegrees * Math.PI) / 180;
             const dx = Math.sin(radians),
               dy = -Math.cos(radians);
-            const extent = Math.abs(rect.width * dx) + Math.abs(rect.height * dy);
+            const extent = Math.abs(fillRect.width * dx) + Math.abs(fillRect.height * dy);
             const positions = gradient.stops.map((stop, i) => {
               if (stop.position === undefined) return (i * extent) / (gradient.stops.length - 1);
               if (typeof stop.position === "number") return (stop.position * extent) / 100;
@@ -769,8 +780,8 @@ export class SkiaPainter {
             const first = positions[0],
               last = positions[positions.length - 1];
             if (last <= first) throw new Error("Gradient must have a positive span");
-            const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2;
-            const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2;
+            const startX = (fillRect.left + fillRect.right) / 2 - (dx * extent) / 2;
+            const startY = (fillRect.top + fillRect.bottom) / 2 - (dy * extent) / 2;
             const shader = this.kit.Shader.MakeLinearGradient(
               [startX + dx * first, startY + dy * first],
               [startX + dx * last, startY + dy * last],
@@ -781,7 +792,7 @@ export class SkiaPainter {
             try {
               paint.setColor(this.kit.WHITE);
               paint.setShader(shader);
-              this.#fillBox(canvas, rect, style, paint);
+              this.#fillBox(canvas, fillRect, style, paint);
               paint.setShader(null);
             } finally {
               shader.delete();
@@ -790,10 +801,10 @@ export class SkiaPainter {
           if (
             style.radialGradient &&
             style.radialGradient.stops.length >= 2 &&
-            rect.width > 0 &&
-            rect.height > 0
+            fillRect.width > 0 &&
+            fillRect.height > 0
           ) {
-            const geometry = radialGeometry(style.radialGradient, paddingBoxRect(rect, style));
+            const geometry = radialGeometry(style.radialGradient, paddingBoxRect(fillRect, style));
             const ramp = radialRamp(style.radialGradient.stops, (value) =>
               resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
             );
@@ -809,7 +820,7 @@ export class SkiaPainter {
             try {
               paint.setColor(this.kit.WHITE);
               paint.setShader(shader);
-              this.#fillBox(canvas, rect, style, paint);
+              this.#fillBox(canvas, fillRect, style, paint);
             } finally {
               paint.setShader(null);
               shader.delete();

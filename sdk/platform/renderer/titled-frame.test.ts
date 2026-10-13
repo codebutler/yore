@@ -44,3 +44,19 @@ test("edge strokes paint independently of layout and retain dash and dot pattern
   expect(dashed[0].rect.height).toBe(6);
   expect(dashed[1].rect.top - dashed[0].rect.bottom).toBe(4);
 });
+
+test("edge endpoint outsets meet at a seam without painting it three times", () => {
+  const stroke = { width: 1, pattern: "solid" as const, color: { token: "foreground" as const } };
+  const upper = edgeStrokeRects(frame, { left: { ...stroke, startOutset: 0.5, endOutset: 0.5 } })[0]
+    .rect;
+  const lower = edgeStrokeRects(
+    { ...frame, top: frame.bottom, bottom: frame.bottom + frame.height },
+    {
+      left: { ...stroke, startOutset: -0.5, endOutset: 0.5 },
+      bottom: { ...stroke, startOutset: 0, endOutset: 0 },
+    },
+  );
+  expect(lower[1].rect.top).toBe(upper.bottom);
+  expect(lower[0].rect.left).toBe(frame.left);
+  expect(lower[0].rect.right).toBe(frame.right);
+});

@@ -50,6 +50,7 @@ export function withTableUpdates(table: Table, update: () => void): void {
 export class Table extends Widget {
   #batchDepth = 0;
   #fixed = false;
+  #availableWidth: number | undefined;
   #measuring = false;
   #autoRows: WidgetNode[] = [];
   #minimum: Length | undefined;
@@ -69,7 +70,13 @@ export class Table extends Widget {
       }
     });
     this.semantics({ role: "table" });
-    this.onResize(() => this.#distribute());
+    this.onResize((event) => {
+      if (event.id === this.id && this.#availableWidth !== event.width) {
+        this.#availableWidth = event.width;
+        if (this.#fixed) this.#tracks();
+      }
+      this.#distribute();
+    });
     this.layout({ mode: "grid", shrink: 0, gap: 0 });
   }
 
@@ -228,7 +235,12 @@ export class Table extends Widget {
           : pixels && width?.unit === "px"
             ? index === widths.length - 1 || total === 0
               ? { unit: "fraction", value: 1 }
-              : { unit: "percent", value: (width.value / total) * 100 }
+              : this.#availableWidth === undefined
+                ? { unit: "percent", value: (width.value / total) * 100 }
+                : {
+                    unit: "px",
+                    value: (width.value * Math.max(total, this.#availableWidth)) / total,
+                  }
             : (width ?? { unit: "fraction", value: 1 }),
       );
       const minimum = widths.reduce(
@@ -245,6 +257,25 @@ export class Table extends Widget {
           : this.#minimum,
       });
       projectTableBorders(this, visible);
+      for (const group of groups) {
+        const members = group.childNodes.filter((node) => visible.includes(node));
+        projectTable(
+          group,
+          {},
+          {
+            backgroundInset: {
+              top: members[0]
+                ? (widgetKernel(members[0]).state.paint.backgroundInset?.top ?? 0)
+                : 0,
+              bottom: members.length
+                ? (widgetKernel(members.at(-1)!).state.paint.backgroundInset?.bottom ?? 0)
+                : 0,
+              left: 0,
+              right: 0,
+            },
+          },
+        );
+      }
       for (const node of [...groups, ...rows])
         projectTable(node, { mode: "grid", columnSubgrid: true, columnSpan: count, shrink: 0 });
     } finally {

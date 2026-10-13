@@ -1,19 +1,19 @@
-import type { BorderState, PaintState, Rect } from "./types.ts";
+import type { EdgeStrokeState, PaintState, Rect } from "./types.ts";
 
 /** Independent square-ended strokes, centered on the four box edges.
  * Corners overlap, just as two crossing line segments do. */
 export function edgeStrokeRects(
   rect: Rect,
   edges: NonNullable<PaintState["edgeStrokes"]>,
-): { rect: Rect; stroke: BorderState }[] {
-  const result: { rect: Rect; stroke: BorderState }[] = [];
+): { rect: Rect; stroke: EdgeStrokeState }[] {
+  const result: { rect: Rect; stroke: EdgeStrokeState }[] = [];
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const stroke = edges[side];
     if (!stroke || stroke.width <= 0) continue;
     const half = stroke.width / 2;
     const horizontal = side === "top" || side === "bottom";
-    const start = (horizontal ? rect.left : rect.top) - half;
-    const end = (horizontal ? rect.right : rect.bottom) + half;
+    const start = (horizontal ? rect.left : rect.top) - (stroke.startOutset ?? half);
+    const end = (horizontal ? rect.right : rect.bottom) + (stroke.endOutset ?? half);
     const cross = rect[side] - half;
     const dash =
       stroke.pattern === "solid"

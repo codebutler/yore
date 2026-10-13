@@ -65,6 +65,8 @@ test("shared seams retain authored padding through mutations", () => {
   const b = row.cell("b").border(Color.accent, 4);
   expect(table.state.layout.padding).toEqual({ top: 7, right: 7, bottom: 7, left: 6 });
   expect(a.state.layout.paddingRight).toBe(5);
+  expect(a.state.paint.backgroundInset).toEqual({ top: 1, right: 0, bottom: 1, left: 0 });
+  expect(row.state.paint.backgroundInset).toEqual({ top: 2, right: 2, bottom: 2, left: 1 });
   expect(a.state.paint.edgeStrokes?.right).toBeUndefined();
   expect(b.state.paint.edgeStrokes?.left?.width).toBe(4);
   a.text("longer").padR(9);

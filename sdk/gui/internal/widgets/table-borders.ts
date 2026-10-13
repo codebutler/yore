@@ -1,5 +1,10 @@
 import { plainEqual } from "../../../platform/renderer/plain-equal.ts";
-import type { BorderState, Insets, PaintState } from "../../../platform/renderer/types.ts";
+import type {
+  BorderState,
+  EdgeStrokeState,
+  Insets,
+  PaintState,
+} from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { projectTable, tableLayouts, tablePaints } from "./table-values.ts";
@@ -37,8 +42,11 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
   const insets = { ...outer };
   rows.forEach((row, r) => {
     let column = 0;
-    const painted: { cell: WidgetNode; strokes: Partial<Record<Side, BorderState | undefined>> }[] =
-      [];
+    const painted: {
+      cell: WidgetNode;
+      borders: Partial<Record<Side, BorderState | undefined>>;
+      strokes: Partial<Record<Side, EdgeStrokeState | undefined>>;
+    }[] = [];
     for (const cell of row.childNodes) {
       const span = widgetKernel(cell).state.layout.columnSpan ?? 1;
       const borders: Partial<Record<Side, BorderState | undefined>> = {};
@@ -65,22 +73,26 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
       // Paint vertical seams from the later cell, above both adjacent backgrounds.
       if (column + span < matrix[r].length) strokes.right = undefined;
       if (r) strokes.top = undefined;
-      const align = widgetKernel(cell).state.paint.typography?.align;
-      const vertical = source.verticalAlignment ?? source.lineAlign;
-      painted.push({ cell, strokes });
+      painted.push({ cell, borders, strokes });
       projectTable(
         cell,
         {
-          mode: cell.childNodes.length ? "row" : "block",
-          align: vertical === "top" ? "start" : vertical === "bottom" ? "end" : "center",
-          justify: align === "right" ? "end" : align === "center" ? "center" : "start",
+          mode: "block",
           paddingTop: (source.paddingTop ?? padding.top) + (borders.top?.width ?? 0) / 2,
           paddingRight: (source.paddingRight ?? padding.right) + (borders.right?.width ?? 0) / 2,
           paddingBottom:
             (source.paddingBottom ?? padding.bottom) + (borders.bottom?.width ?? 0) / 2,
           paddingLeft: (source.paddingLeft ?? padding.left) + (borders.left?.width ?? 0) / 2,
         },
-        { edgeStrokes: { ...strokes } },
+        {
+          edgeStrokes: { ...strokes },
+          backgroundInset: {
+            top: (borders.top?.width ?? 0) / 2,
+            right: 0,
+            bottom: (borders.bottom?.width ?? 0) / 2,
+            left: 0,
+          },
+        },
       );
       if (!r) insets.top = Math.max(insets.top, (borders.top?.width ?? 0) / 2);
       if (r === rows.length - 1)
@@ -90,24 +102,59 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
         insets.right = Math.max(insets.right, (borders.right?.width ?? 0) / 2);
       column += span;
     }
-    const rowStrokes: Partial<Record<Side, BorderState | undefined>> = {};
+    const rowStrokes: Partial<Record<Side, EdgeStrokeState | undefined>> = {};
     for (const side of ["top", "bottom"] as const) {
       const stroke = painted[0]?.strokes[side];
       if (stroke && painted.every(({ strokes }) => plainEqual(stroke, strokes[side]))) {
-        rowStrokes[side] = stroke;
+        rowStrokes[side] = {
+          ...stroke,
+          startOutset: (painted[0].borders.left?.width ?? 0) / 2,
+          endOutset: (painted.at(-1)!.borders.right?.width ?? 0) / 2,
+        };
         for (const item of painted) item.strokes[side] = undefined;
       }
     }
     for (const side of ["left", "right"] as const) {
       const item = side === "left" ? painted[0] : painted.at(-1);
       if (item) {
-        rowStrokes[side] = item.strokes[side];
+        const stroke = item.strokes[side];
+        if (stroke)
+          rowStrokes[side] = {
+            ...stroke,
+            startOutset: ((r ? -1 : 1) * (item.borders.top?.width ?? 0)) / 2,
+            endOutset: (item.borders.bottom?.width ?? 0) / 2,
+          };
         item.strokes[side] = undefined;
       }
     }
-    projectTable(row, { position: "relative" }, { edgeStrokes: rowStrokes });
-    for (const { cell, strokes } of painted)
+    projectTable(
+      row,
+      { position: "relative" },
+      {
+        edgeStrokes: rowStrokes,
+        backgroundInset: {
+          top: Math.max(0, ...painted.map(({ borders }) => (borders.top?.width ?? 0) / 2)),
+          bottom: Math.max(0, ...painted.map(({ borders }) => (borders.bottom?.width ?? 0) / 2)),
+          left: (painted[0]?.borders.left?.width ?? 0) / 2,
+          right: (painted.at(-1)?.borders.right?.width ?? 0) / 2,
+        },
+      },
+    );
+    for (const { cell, borders, strokes } of painted) {
+      for (const side of sides) {
+        const stroke = strokes[side];
+        if (!stroke) continue;
+        const horizontal = side === "top" || side === "bottom";
+        strokes[side] = {
+          ...stroke,
+          startOutset: horizontal
+            ? (borders.left?.width ?? 0) / 2
+            : ((r ? -1 : 1) * (borders.top?.width ?? 0)) / 2,
+          endOutset: ((horizontal ? borders.right : borders.bottom)?.width ?? 0) / 2,
+        };
+      }
       projectTable(cell, {}, { edgeStrokes: { ...strokes } });
+    }
   });
   const source = tableLayouts.get(table);
   projectTable(table, {

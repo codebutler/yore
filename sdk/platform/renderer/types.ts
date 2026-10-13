@@ -904,13 +904,20 @@ export type PaintRecipe =
   | "icon-grid-tile"
   | "desktop-icon";
 
+/** A line along a box edge. Endpoint outsets allow adjacent segments to
+ * meet without repainting their shared junction. Omitted: a square cap. */
+export interface EdgeStrokeState extends BorderState {
+  readonly startOutset?: number;
+  readonly endOutset?: number;
+}
+
 export interface PaintState {
   /** Strokes along a box's edges, above its children and independent of layout. */
   readonly edgeStrokes?: {
-    readonly top?: BorderState;
-    readonly right?: BorderState;
-    readonly bottom?: BorderState;
-    readonly left?: BorderState;
+    readonly top?: EdgeStrokeState;
+    readonly right?: EdgeStrokeState;
+    readonly bottom?: EdgeStrokeState;
+    readonly left?: EdgeStrokeState;
   };
   /** A frame whose top edge passes through a child title, leaving that
    * child's bounds open. The stroke is paint only; it consumes no layout. */
@@ -920,6 +927,8 @@ export interface PaintState {
   };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** Insets of the background/gradient paint bounds; do not affect layout or content. */
+  readonly backgroundInset?: Insets;
   readonly linearGradient?: LinearGradientState;
   readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;

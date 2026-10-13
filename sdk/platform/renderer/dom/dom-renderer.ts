@@ -1,3 +1,4 @@
+import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
@@ -180,6 +181,8 @@ import type {
 installDomStyles();
 
 interface Attachment {
+  paintState: PaintState;
+  insetBackground?: InsetBackground;
   titledFrameDisposer?: () => void;
   edgeStrokesDisposer?: () => void;
   edgeStrokesValue?: PaintState["edgeStrokes"];
@@ -503,6 +506,7 @@ function statusHeaderRecipeCss(): string {
 }
 
 export const RETAINED_CSS =
+  INSET_BACKGROUND_CSS +
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -2574,6 +2578,12 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
+function projectInsetBackground(attachment: Attachment): void {
+  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
+    attachment.insetBackground = new InsetBackground(attachment.element);
+  attachment.insetBackground?.update(attachment.paintState);
+}
+
 function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
   if (!("edgeStrokes" in changes)) return;
   attachment.edgeStrokesDisposer?.();
@@ -2611,6 +2621,7 @@ function projectTitledFrame(
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
+  attachment.paintState = snapshot.state.paint;
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
@@ -2644,6 +2655,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
   projectTitledFrame(tree, attachment, snapshot.state.paint);
   projectEdgeStrokes(attachment, snapshot.state.paint);
+  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2748,6 +2760,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     kind: snapshot.kind,
     checkIsolationApplied: false,
     element,
+    paintState: snapshot.state.paint,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
@@ -3464,6 +3477,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.nativeSliderLastInput = undefined;
   attachment.titledFrameDisposer?.();
   attachment.edgeStrokesDisposer?.();
+  attachment.insetBackground?.dispose();
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   attachment.visibilityObserver?.disconnect();
   attachment.visibilityObserver = null;
@@ -5675,6 +5689,7 @@ export class DomWidgetRenderer
           }
           break;
         case "paint":
+          current.paintState = { ...current.paintState, ...patch.changes };
           applyPaint(current.windowContent ?? current.element, patch.changes);
           projectTitledFrame(tree, current, patch.changes);
           projectEdgeStrokes(current, patch.changes);
@@ -5733,6 +5748,7 @@ export class DomWidgetRenderer
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
+      projectInsetBackground(current);
     }
   }
 

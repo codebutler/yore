@@ -362,8 +362,6 @@ export class DataTable extends Box {
   #headerCell(header: TableGridModelHeader): TableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
     const cell = makeTableHeaderCell()
-      // Preserve the compact header line box when inline labels become grid content.
-      .lineHeight({ unit: "px", value: 15.2 })
       .dataHeader(header.sortable)
       .w(header.width)
       .weight(600)

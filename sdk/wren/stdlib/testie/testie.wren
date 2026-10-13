@@ -155,7 +155,7 @@ class Testie {
   // upstream's exact order.
   reporter_() {
     if (_r == null) {
-      if (!(_entries[0] is String)) _name = _name + "\n"
+      if (_entries.count == 0 || !(_entries[0] is String)) _name = _name + "\n"
       _r = reporter.new(_name)
       _r.start(_tests.count)
     }
@@ -194,7 +194,7 @@ class Testie {
 
   // ── No runner (upstream's loop) ───────────────────────────────────────
   runLocal_() {
-    if (!(_entries[0] is String)) _name = _name + "\n"
+    if (_entries.count == 0 || !(_entries[0] is String)) _name = _name + "\n"
     var r = reporter.new(_name)
     r.start(_tests.count)
     for (entry in _entries) {

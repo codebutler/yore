@@ -175,6 +175,25 @@ Testie.test("S") {|it|
     vm.dispose();
   });
 
+  test("an empty suite runs, locally and under a runner", async () => {
+    const source = `import "wren-testie/testie" for Testie
+Testie.test("Empty") {|it| }
+`;
+    const local = await createTestVM({ stdlib: true });
+    expect(await local.interpret(source)).toBe(0);
+    expect(local.output()).toContain("Tests:  0 passed, 0 total");
+    local.dispose();
+    const plans: unknown[] = [];
+    const vm = await createTestVM({
+      stdlib: true,
+      methods: { "testing.suite": (arg) => (plans.push(JSON.parse(arg)), "driven") },
+    });
+    expect(await vm.interpret(source)).toBe(0);
+    expect(plans).toEqual([{ name: "Empty", timeout: null, tests: [] }]);
+    expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
+    vm.dispose();
+  });
+
   test("TapReporter prints TAP, with the failing line from the runner", async () => {
     const vm = await createTestVM({
       stdlib: true,

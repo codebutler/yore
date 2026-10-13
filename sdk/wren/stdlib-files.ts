@@ -16,7 +16,9 @@ export const STDLIB_FILES = [
 
 /** Hand-written Wren library modules a program imports, by module name →
  *  file. Named after the file's path, like a generated module
- *  (sdk/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". */
+ *  (sdk/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". The
+ *  wren-testie modules are the exception: they keep upstream's names, so a
+ *  wren-testie test file's imports work as written. */
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
   "std/signal": "sdk/std/signal.wren",

@@ -6,8 +6,16 @@ import {
   controlById,
   setCode,
   setFormProp,
+  setBind,
+  setProp,
+  setMobileOverride,
+  removeMobileOverride,
+  withMobileOverrides,
+  serializeForm,
+  parseFormRecord,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   FORM_PROPS,
@@ -22,7 +30,98 @@ import {
   typeToEditKey,
   traySpecsFor,
   valuesFor,
+  mobileKeysFor,
 } from "./props.ts";
+
+test("a mobile property sits below its base row, persists, and affects only mobile", () => {
+  const initial = doc();
+  const withText = setMobileOverride(initial, "c_a", "text", "Phone");
+  const withWidth = setMobileOverride(withText, null, "width", 390);
+  const keys = mobileKeysFor(withWidth, ["c_a"]);
+  const rows = sectionsFor(specsFor(BUILTIN_CONTROLS, withWidth, ["c_a"]), keys)[0]!.specs!;
+  const textAt = rows.findIndex((row) => row.key === "text");
+  expect(rows[textAt + 1]).toMatchObject({
+    key: "mobile:text",
+    label: "Mobile",
+    ariaLabel: "Mobile Text",
+    indent: true,
+  });
+  expect(valuesFor(BUILTIN_CONTROLS, withWidth, ["c_a"]).values["mobile:text"]).toBe("Phone");
+  expect(controlById(withWidth, "c_a")!.props.text).not.toBe("Phone");
+  expect(withMobileOverrides(withWidth).controls[0]!.props.text).toBe("Phone");
+  expect(withMobileOverrides(withWidth).form.width).toBe(390);
+
+  const reopened = parseFormRecord(readYaml(serializeForm(withWidth)) as Record<string, unknown>);
+  expect(reopened).toEqual(withWidth);
+  expect(removeMobileOverride(reopened, "c_a", "text").controls[0]!.mobile).toBeUndefined();
+  expect(() => parseFormRecord({ form: { mobile: { name: "PhoneForm" } } })).toThrow(
+    /cannot be overridden/,
+  );
+});
+
+test("mobile edits use the base row's validation and keep desktop values", () => {
+  const initial = setMobileOverride(doc(), "c_a", "width", 100);
+  const edited = applyPropertyEdit(BUILTIN_CONTROLS, initial, ["c_a"], "mobile:width", 160);
+  expect(controlById(edited, "c_a")!.width).toBe(controlById(initial, "c_a")!.width);
+  expect(controlById(edited, "c_a")!.mobile?.width).toBe(160);
+  expect(withMobileOverrides(edited).controls[0]!.width).toBe(160);
+  expect(() =>
+    applyPropertyEdit(BUILTIN_CONTROLS, initial, ["c_a"], "mobile:width", "oops"),
+  ).toThrow(PropertyEditError);
+});
+
+test("mobile font rows show editor values but store a runnable Font", () => {
+  const initial = doc();
+  const baseFont = controlById(initial, "c_a")!.props.font;
+  const withFont = setMobileOverride(initial, "c_a", "font", baseFont ?? null);
+  const editorValue = valuesFor(BUILTIN_CONTROLS, withFont, ["c_a"]).values["mobile:font"];
+  const changed = applyPropertyEdit(
+    BUILTIN_CONTROLS,
+    withFont,
+    ["c_a"],
+    "mobile:font",
+    String(editorValue).replace('"size":14', '"size":20'),
+  );
+  expect(controlById(changed, "c_a")!.props.font).toBe(baseFont);
+  expect(controlById(changed, "c_a")!.mobile?.font).toEqual(expect.stringContaining("20px"));
+  expect(withMobileOverrides(changed).controls[0]!.props.font).toBe(
+    controlById(changed, "c_a")!.mobile?.font,
+  );
+});
+
+test("binding a property removes its inactive mobile override", () => {
+  const initial = setMobileOverride(doc(), "c_a", "text", "Phone");
+  const bound = setBind(initial, "c_a", "text", { formula: '"Live"' });
+  expect(controlById(bound, "c_a")!.mobile).toBeUndefined();
+});
+
+test("a flowing Box can switch direction and gap on mobile", () => {
+  const box = addControl(blankForm(), "Box", { id: "c_box", rect: { x: 0, y: 0 } }).doc;
+  const desktop = setProp(setProp(box, "c_box", "flow", "row"), "c_box", "gap", 8);
+  const mobile = setMobileOverride(
+    setMobileOverride(desktop, "c_box", "flow", "column"),
+    "c_box",
+    "gap",
+    16,
+  );
+  expect(controlById(desktop, "c_box")!.props).toMatchObject({ flow: "row", gap: 8 });
+  expect(controlById(withMobileOverrides(mobile), "c_box")!.props).toMatchObject({
+    flow: "column",
+    gap: 16,
+  });
+});
+
+test("mobile radio selection clears its peer only in mobile mode", () => {
+  let form = addControl(blankForm(), "Radio", { id: "r1", rect: { x: 0, y: 0 } }).doc;
+  form = addControl(form, "Radio", { id: "r2", rect: { x: 0, y: 40 } }).doc;
+  form = applyPropertyEdit(BUILTIN_CONTROLS, form, ["r1"], "checked", true);
+  form = setMobileOverride(form, "r2", "checked", false);
+  const edited = applyPropertyEdit(BUILTIN_CONTROLS, form, ["r2"], "mobile:checked", true);
+  expect(controlById(edited, "r1")!.props.checked).toBe(true);
+  expect(controlById(edited, "r2")!.props.checked).toBe(false);
+  expect(controlById(withMobileOverrides(edited), "r1")!.props.checked).toBe(false);
+  expect(controlById(withMobileOverrides(edited), "r2")!.props.checked).toBe(true);
+});
 
 test("Store Of offers the project's Records and accepts a selected Record", () => {
   const form = blankForm();
@@ -282,9 +381,9 @@ describe("F3 property kinds", () => {
       controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["i"], "file", " /Home/cat.png "), "i")!
         .props.file,
     ).toBe("/Home/cat.png");
-    const specs = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["i"]), "alphabetic")[0]!.specs!;
+    const specs = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["i"]))[0]!.specs!;
     expect(specs.find((s) => s.key === "file")?.kind).toBe("path");
-    const fontRow = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["l"]), "alphabetic")[0]!.specs!.find(
+    const fontRow = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["l"]))[0]!.specs!.find(
       (s) => s.key === "font",
     );
     expect(fontRow?.kind === "font" && fontRow.families.length).toBeGreaterThan(3);

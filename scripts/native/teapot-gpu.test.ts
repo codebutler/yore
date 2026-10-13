@@ -45,7 +45,10 @@ if (import.meta.main && process.argv[2] === "child") {
   const { MeshView } = await import("../../sdk/gui/mesh.ts");
   const { parseProject, projectResource } = await import("../../sdk/wren/runtime/project-model.ts");
   const project = parseProject(
-    await readFile(new URL("../../apps/wrench/samples/teapot.wrench", import.meta.url), "utf8"),
+    await readFile(
+      new URL("../../test-fixtures/wrench/legacy-samples/teapot.wrench", import.meta.url),
+      "utf8",
+    ),
   );
   const model = projectResource(project, "teapot.obj")!;
   // Teapot now lives in Wrench. Exercise its shared TS control on the native

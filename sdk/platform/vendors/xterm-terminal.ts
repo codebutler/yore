@@ -217,13 +217,13 @@ export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
   };
 }
 
-export function createXtermRenderer(): TerminalRenderer {
+export function createXtermRenderer(cursorBlink = true): TerminalRenderer {
   const linkCbs = new Set<(url: string) => void>();
   const term = new Terminal({
     fontFamily: MONO_FONT_STACK,
     fontSize: TERMINAL_FONT_SIZE,
     lineHeight: 1.0,
-    cursorBlink: true,
+    cursorBlink,
     // coreutils + the shell emit bare \n; convert to \r\n so lines don't
     // staircase (the v1 session doesn't run output through the pty's ONLCR).
     convertEol: true,

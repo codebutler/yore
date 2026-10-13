@@ -225,6 +225,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Spacing",
     "Center in Form",
     "Lock Controls",
+    "Layout: Desktop",
     "Preview: Desktop",
   ]);
   // Menu buttons say so; the renderer draws their caret.
@@ -239,6 +240,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Make Same Size",
     "Spacing",
     "Center in Form",
+    "Layout: Desktop",
     "Preview: Desktop",
   ]);
   // No menubar: no labeled tool button with a menu and no dropdown caret.

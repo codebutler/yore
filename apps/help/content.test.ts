@@ -13,7 +13,7 @@ const FIXTURE = {
     kind: "app",
     category: "accessories",
     description: "Calculator.",
-    help: "apps/calc/help.md",
+    help: "/Apps/Accessories/Calc.wap",
     verbs: {
       press: { description: "Press a key.", args: { key: { type: "string" } } },
       display: { description: "Read the display.", args: {}, returns: { type: "string" } },
@@ -23,22 +23,29 @@ const FIXTURE = {
   internals: { label: "Internals", kind: "app", category: "shell", description: "Hidden." },
   matrix: { label: "Matrix", kind: "wallpaper", description: "Rain." },
   droplet: { label: "Droplet", kind: "app", _dynamic: true, description: "Runtime." },
+  wrap: {
+    label: "Wrap",
+    kind: "app",
+    _dynamic: true,
+    installedPath: "/Apps/Wrap.wap",
+    help: "/Apps/Wrap.wap",
+  },
 };
 
 test("listedApps keeps windowed apps including games, drops shell/wallpaper/dynamic", () => {
   const ids = listedApps(FIXTURE).map((a) => a.id);
-  expect(ids).toEqual(["calc", "snake"]); // sorted by label, shell/wallpaper/dynamic gone
+  expect(ids).toEqual(["calc", "snake", "wrap"]);
 });
 
 test("appsWithHelp returns only apps declaring a help path", () => {
   const ids = appsWithHelp(FIXTURE).map((a) => a.id);
-  expect(ids).toEqual(["calc"]);
+  expect(ids).toEqual(["calc", "wrap"]);
 });
 
 test("appIndexMarkdown lists each windowed app and its description", () => {
   const md = appIndexMarkdown(FIXTURE);
   expect(md).toContain("# Application Index");
-  expect(md).toContain("**2**");
+  expect(md).toContain("**3**");
   expect(md).toContain("| Calc | App | Calculator. |");
   expect(md).toContain("| Snake | App | Eat the apples. |");
   expect(md).not.toContain("Matrix");

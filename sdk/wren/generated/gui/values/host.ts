@@ -137,6 +137,9 @@ export const membersColorPickerPanel = (
       currentValue: (_a, _c) => o.currentValue(),
       isSplit: (_a, _c) => o.isSplit(),
       activeHalf: (_a, _c) => o.activeHalf(),
+      setOpacity: (a, _c) => {
+        o.setOpacity(a.percent);
+      },
       setSplit: (a, _c) => {
         o.setSplit(a.on);
       },

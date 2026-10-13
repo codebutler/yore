@@ -1,0 +1,94 @@
+version: 11
+project:
+  name: Countdown
+  description: Ask for seconds, count them down, then ask whether to go again.
+  defaultTarget: countdown
+  icon: bomb
+  app:
+    entries:
+      - id: countdown
+        label: Countdown
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Countdown
+      width: 240
+      height: 150
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_readout
+        type: Text
+        name: readout
+        x: 20
+        y: 16
+        width: 200
+        height: 56
+        tabIndex: 0
+        props:
+          text: "0"
+          font: display 44px
+          textAlign: center
+      - id: c_startbutton
+        type: Button
+        name: startButton
+        x: 70
+        y: 94
+        width: 100
+        height: 30
+        tabIndex: 1
+        handlers:
+          Click: startButtonClick
+        props:
+          text: "&Start"
+          default: true
+    menus: []
+    code: |
+      import "gui/form" for Form
+
+      // Dialog.prompt asks how long; Timers.every counts down once a second;
+      // Dialog.show asks with buttons of its own whether to go again, and answers
+      // with the label of the one picked.
+      import "system/dialog" for Dialog
+      import "std/timers" for Timers, Timer
+      import "gui/toolkit" for PressSample, Button
+
+      class Form1 is Form {
+        _left as Num
+        _tick as Timer
+
+        startButtonClick(e as PressSample(of Button)) { start_() }
+
+        start_() {
+          var answer = Dialog.prompt("How many seconds?", {"title": "Countdown", "defaultValue": "5"})
+          if (answer == null) return
+          var seconds = Num.fromString(answer)
+          if (seconds == null || seconds < 1) {
+            Dialog.show("\"%(answer)\" is not a number of seconds.", {"title": "Countdown", "icon": "warning"})
+            return
+          }
+          _left = seconds.floor
+          readout.text = _left.toString
+          startButton.enabled = false
+          _tick = Timers.every(1000) { tick() }
+        }
+
+        tick() {
+          _left = _left - 1
+          readout.text = _left.toString
+          if (_left > 0) return
+          _tick.cancel()
+          startButton.enabled = true
+          var again = Dialog.show("Time's up! Again?", {
+            "title": "Countdown",
+            "buttons": ["Again", "Done"],
+            "icon": "info"
+          })
+          if (again == "Again") start_()
+        }
+      }
+modules: []

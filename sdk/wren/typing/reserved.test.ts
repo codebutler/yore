@@ -6,7 +6,7 @@
 
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../../test-fixtures/test-app-table.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { loadWrenLibrary } from "../language/library.ts";
 import { RESERVED_TYPE_NAMES } from "./model.ts";

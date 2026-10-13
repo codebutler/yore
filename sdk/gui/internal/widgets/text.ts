@@ -83,6 +83,7 @@ function typographyOf(style: TextStyle): TypographyState {
  */
 export class Text extends Widget {
   #caption: StyledContent = "";
+  #borderColor: Color | null = null;
   #labels = false;
   #style: TextStyle = "body";
   /** The typography the current style wrote (what a style change may take back). */
@@ -94,6 +95,22 @@ export class Text extends Widget {
     super("text");
     this.content({ textStyle: "body" });
     if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+  }
+
+  /** The colour of a one-pixel frame around the text (null: no frame).
+   * Stored as a designer property so a form can show its frame without
+   * running its Load handler.
+   *
+   * @wren-design
+   */
+  borderColor(value: Color | null): this {
+    this.#borderColor = value;
+    return value ? this.border(value) : this.noBorder();
+  }
+
+  /** The frame colour chosen with `borderColor`, or null. */
+  getBorderColor(): Color | null {
+    return this.#borderColor;
   }
 
   /**

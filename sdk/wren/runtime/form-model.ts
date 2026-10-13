@@ -101,6 +101,8 @@ export interface FormSpec {
   readonly closable: boolean;
   readonly minimizable: boolean;
   readonly maximizable: boolean;
+  /** Compact titlebar used by tool windows. */
+  readonly utility: boolean;
   /** null = theme. */
   readonly backColor: string | null;
   /** Format ▸ Lock Controls: the designer will not move or resize controls. */
@@ -109,6 +111,8 @@ export interface FormSpec {
   readonly startPosition: FormStartPosition;
   /** Dragged controls and Filer's files can be dropped on the running form (F17). */
   readonly allowDrop: boolean;
+  /** Values used in mobile mode instead of the corresponding designer rows. */
+  readonly mobile?: Readonly<Record<string, PropValue>>;
   /** The form's own events and the method each runs (`Load: loaded`), called
    *  with the event (`loaded(e as FormLoadEvent)`). An event with no entry
    *  runs nothing. */
@@ -217,6 +221,8 @@ export interface ControlSpec {
    *  nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
+  /** Sparse mobile values, keyed by the same names as the Properties rows. */
+  readonly mobile?: Readonly<Record<string, PropValue>>;
   /** Its bound rows (F16 § 5): row key → the formula that drives it. A
    *  bound row has no stored value (`props` and `binds` are disjoint by
    *  key); absent: none (the file leaves the key out). */
@@ -301,6 +307,7 @@ export function blankForm(): FormDoc {
       closable: true,
       minimizable: true,
       maximizable: true,
+      utility: false,
       backColor: null,
       locked: false,
       startPosition: "center",
@@ -1059,6 +1066,61 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   );
 }
 
+/** Set one mobile Properties value without changing its desktop value. */
+export function setMobileOverride(
+  doc: FormDoc,
+  id: string | null,
+  key: string,
+  value: PropValue,
+): FormDoc {
+  if (id === null) {
+    if (doc.form.mobile?.[key] === value) return doc;
+    return { ...doc, form: { ...doc.form, mobile: { ...doc.form.mobile, [key]: value } } };
+  }
+  return mapControl(doc, id, (control) =>
+    control.mobile?.[key] === value
+      ? control
+      : { ...control, mobile: { ...control.mobile, [key]: value } },
+  );
+}
+
+/** Remove an override so the mobile layout inherits the desktop value. */
+export function removeMobileOverride(doc: FormDoc, id: string | null, key: string): FormDoc {
+  const remove = <T extends { readonly mobile?: Readonly<Record<string, PropValue>> }>(
+    value: T,
+  ): T => {
+    if (!value.mobile || !(key in value.mobile)) return value;
+    const { [key]: _removed, ...mobile } = value.mobile;
+    const { mobile: _old, ...rest } = value;
+    return (Object.keys(mobile).length ? { ...rest, mobile } : rest) as T;
+  };
+  if (id === null) {
+    const form = remove(doc.form);
+    return form === doc.form ? doc : { ...doc, form };
+  }
+  return mapControl(doc, id, (control) => remove(control));
+}
+
+/** The concrete form and control values for the desktop's mobile mode. */
+export function withMobileOverrides(doc: FormDoc): FormDoc {
+  const formValues = doc.form.mobile ?? {};
+  const form = { ...doc.form, ...formValues };
+  const controls = doc.controls.map((control) => {
+    const values = control.mobile;
+    if (!values || !Object.keys(values).length) return control;
+    const { left, top, width, height, ...props } = values;
+    return {
+      ...control,
+      ...(typeof left === "number" ? { x: left } : {}),
+      ...(typeof top === "number" ? { y: top } : {}),
+      ...(typeof width === "number" ? { width } : {}),
+      ...(typeof height === "number" ? { height } : {}),
+      props: { ...control.props, ...props },
+    };
+  });
+  return { ...doc, form, controls };
+}
+
 /** The formula bound to a control's row, or null. */
 export function bindOf(control: ControlSpec, key: string): BindSpec | null {
   return control.binds?.[key] ?? null;
@@ -1092,10 +1154,13 @@ export function setBind(doc: FormDoc, id: string, key: string, bind: BindSpec | 
       return c;
     const fallback = builtinControlType(c.type)?.defaultProps(c.name)[key];
     const { [key]: _value, ...props } = c.props;
+    const { [key]: _mobileValue, ...mobile } = c.mobile ?? {};
+    const { mobile: _oldMobile, ...base } = c;
     return {
-      ...c,
+      ...base,
       props: fallback === undefined ? props : { ...props, [key]: fallback },
       binds: { ...c.binds, [key]: next },
+      ...(Object.keys(mobile).length ? { mobile } : {}),
     };
   });
 }
@@ -1325,6 +1390,8 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
   if (form.backColor) out.backColor = colorYaml(form.backColor);
   if (form.handlers && Object.keys(form.handlers).length)
     out.handlers = Object.fromEntries(Object.entries(form.handlers).sort());
+  if (form.mobile && Object.keys(form.mobile).length)
+    out.mobile = mobileRecord(form.mobile, new Set(["backColor"]));
   Object.assign(out, surfaceRecord(form));
   return out;
 }
@@ -1445,11 +1512,26 @@ const FORM_SWITCHES = [
   "closable",
   "minimizable",
   "maximizable",
+  "utility",
   "backColor",
   "locked",
   "startPosition",
   "allowDrop",
 ] as const satisfies readonly (keyof FormSpec)[];
+const MOBILE_FORM_KEYS = new Set<string>([
+  "text",
+  "width",
+  "height",
+  "resizable",
+  "titlebar",
+  "closable",
+  "minimizable",
+  "maximizable",
+  "utility",
+  "backColor",
+  "startPosition",
+  "allowDrop",
+]);
 
 /** A control's stored values that differ from what a new control of its
  *  type and name starts with (its descriptor's design defaults), in stable
@@ -1500,7 +1582,21 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
       : {}),
     ...(c.table ? { table: c.table as unknown as YamlRecord } : {}),
     props: yamlProps(c),
+    ...(c.mobile && Object.keys(c.mobile).length
+      ? { mobile: mobileRecord(c.mobile, colorKeys(c.type)) }
+      : {}),
   };
+}
+
+function mobileRecord(
+  values: Readonly<Record<string, PropValue>>,
+  colors: ReadonlySet<string>,
+): YamlRecord {
+  return Object.fromEntries(
+    Object.entries(values)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => [key, colors.has(key) ? colorYaml(value) : value]),
+  );
 }
 
 /** A control's changed props, colours in their file form. */
@@ -1580,6 +1676,36 @@ function propValue(value: unknown, what: string): PropValue {
   throw new FormParseError(`${what} must be a string, number, boolean, or null.`);
 }
 
+function parseMobile(
+  raw: unknown,
+  what: string,
+  colors: ReadonlySet<string>,
+  allowed?: ReadonlySet<string>,
+): { mobile?: Record<string, PropValue> } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const mobile: Record<string, PropValue> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (allowed && !allowed.has(key))
+      throw new FormParseError(`${what}.${key} cannot be overridden.`);
+    if (!allowed && (key === "name" || key === "tabIndex" || key.startsWith("on:")))
+      throw new FormParseError(`${what}.${key} cannot be overridden.`);
+    mobile[key] = colors.has(key) ? colorFromYaml(value) : propValue(value, `${what}.${key}`);
+    if (["left", "top", "width", "height"].includes(key)) {
+      if (typeof mobile[key] !== "number" || !Number.isFinite(mobile[key]))
+        throw new FormParseError(`${what}.${key} must be a number.`);
+    }
+    if (allowed && key !== "backColor") {
+      const original = blankForm().form[key as keyof FormSpec];
+      if (typeof mobile[key] !== typeof original)
+        throw new FormParseError(`${what}.${key} has the wrong value type.`);
+      if (key === "startPosition" && !isFormStartPosition(mobile[key]))
+        throw new FormParseError(`${what}.${key} must be a start position.`);
+    }
+  }
+  return Object.keys(mobile).length ? { mobile } : {};
+}
+
 function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, string> } {
   if (raw === undefined) return {};
   if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
@@ -1633,6 +1759,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
         ? { table: newDataTableSpec() }
         : {}),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
+    ...parseMobile(raw.mobile, `${at}.mobile`, colors),
   };
 }
 
@@ -1741,12 +1868,14 @@ export function parseFormRecord(
     closable: raw.form.closable !== false,
     minimizable: raw.form.minimizable !== false,
     maximizable: raw.form.maximizable !== false,
+    utility: raw.form.utility === true,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
     startPosition: isFormStartPosition(raw.form.startPosition)
       ? raw.form.startPosition
       : blank.startPosition,
     allowDrop: raw.form.allowDrop === true,
+    ...parseMobile(raw.form.mobile, `${at}form.mobile`, new Set(["backColor"]), MOBILE_FORM_KEYS),
     ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
     ...(userControl ? { userControl: true as const, ...parseSurface(raw.form, `${at}form.`) } : {}),
   };

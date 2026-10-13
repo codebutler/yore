@@ -3289,6 +3289,16 @@ class Text is Widget {
   // Makes text from its parts: strings and runs, in order.
   construct new(parts as String or Run or List(of String or Run))
 
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor=(value as Color)
+
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's
   // own typography applies unless the caller has set that property; set the
@@ -3302,6 +3312,19 @@ class Text is Widget {
   // style before the widget is shown, since a block/inline style decides how
   // it is placed in its line.
   style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor() as Text
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor(value as Color) as Text
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's

@@ -73,6 +73,7 @@ describe("blankForm / parse / serialize", () => {
       closable: true,
       minimizable: true,
       maximizable: true,
+      utility: false,
       backColor: null,
       locked: false,
       startPosition: "center",

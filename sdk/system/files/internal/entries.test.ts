@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { appEntry, appEntries, formerAppPathRewrites } from "./entries.ts";
+import {
+  appEntry,
+  appEntries,
+  formerAppPathRewrites,
+} from "../../apps/internal/native-file-entries.ts";
 
 const appearance = {
   id: "settings-display",

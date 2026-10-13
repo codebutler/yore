@@ -978,6 +978,7 @@ export function preludeSource(
 ): string {
   const parts = [
     HOST_SOURCE,
+    "class DesignContext { static isDesignMode { false } }",
     `// Console I/O is available to terminal projects. A desktop launch opens
 class Terminal {
   static args { Host.callJSON("wrench.terminalArgs") }

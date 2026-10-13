@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../test-fixtures/test-app-table.ts";
 import { completionMembersAt } from "../../sdk/platform/renderer/code-editor-completion.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
 import {
@@ -31,7 +31,14 @@ beforeAll(async () => {
 });
 
 async function sample(file: string): Promise<ProjectDoc> {
-  return parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+  const shipped = Bun.file(join(import.meta.dir, "samples", file));
+  return parseProject(
+    await (
+      (await shipped.exists())
+        ? shipped
+        : Bun.file(join(import.meta.dir, "../../test-fixtures/wrench/legacy-samples", file))
+    ).text(),
+  );
 }
 
 function serviceFor(project: ProjectDoc): WrenLanguageService {

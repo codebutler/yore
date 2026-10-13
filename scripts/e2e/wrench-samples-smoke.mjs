@@ -126,11 +126,24 @@ async function until(what, fn, ms = 15000) {
 async function openSample(file) {
   const vfs = await import("/sdk/system/files.ts");
   const fixtures = ["todo-form.wrench", "todo-code.wrench", "rolodex.wrench", "star-rating.wrench"];
-  const base = fixtures.includes(file) ? "/test-fixtures/wrench/" : "/apps/wrench/samples/";
-  const text = await (await fetch(`${base}${file}`)).text();
   const { SAMPLES } = await import("/apps/wrench/sample-catalog.ts");
+  const shipped = SAMPLES.some((sample) => sample.file === file);
+  const base = fixtures.includes(file)
+    ? "/test-fixtures/wrench/"
+    : shipped
+      ? "/apps/wrench/samples/"
+      : "/test-fixtures/wrench/legacy-samples/";
+  const text = await (await fetch(`${base}${file}`)).text();
+  const legacyLibraries = {
+    "address-book.wrench": {
+      "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
+    },
+    "dinner-review.wrench": {
+      "/Home/Library/Wrench/Controls/Review Controls.wrench": "review-controls.wrench",
+    },
+  };
   for (const [path, source] of Object.entries(
-    SAMPLES.find((s) => s.file === file)?.libraries ?? {},
+    SAMPLES.find((s) => s.file === file)?.libraries ?? legacyLibraries[file] ?? {},
   )) {
     for (const folder of [
       "/Home/Library/Wrench",
@@ -141,7 +154,11 @@ async function openSample(file) {
     await vfs.write(path, {
       type: "wrench",
       creator: "wrench",
-      body: await (await fetch(`/apps/wrench/samples/${source}`)).text(),
+      body: await (
+        await fetch(
+          `${shipped ? "/apps/wrench/samples" : "/test-fixtures/wrench/legacy-samples"}/${source}`,
+        )
+      ).text(),
     });
   }
   try {
@@ -1132,7 +1149,9 @@ await evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
   for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Controls"])
     if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
-  const text = await (await fetch("/apps/wrench/samples/review-controls.wrench")).text();
+  const text = await (
+    await fetch("/test-fixtures/wrench/legacy-samples/review-controls.wrench")
+  ).text();
   await vfs.write("/Home/Library/Wrench/Controls/Review Controls.wrench", {
     type: "wrench",
     creator: "wrench",
@@ -1153,7 +1172,7 @@ results.push("dinner-review: Rating and Scale from a Controls pack; Changed reac
 // Notes' document host opens new windows from its URL and verb.
 evaluate(killWrench);
 const made = await evaluate(async () => {
-  const text = await (await fetch("/apps/wrench/samples/notes.wrench")).text();
+  const text = await (await fetch("/test-fixtures/wrench/legacy-samples/notes.wrench")).text();
   const pm = await import("/sdk/wren/runtime/project-model.ts");
   const dr = await import("/sdk/wren/droplets.ts");
   const project = pm.parseProject(text);

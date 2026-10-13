@@ -108,14 +108,14 @@ function ensureInit(): Promise<void> {
   return (initPromise ||= init());
 }
 
-export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
+export async function createGhosttyRenderer(cursorBlink = true): Promise<TerminalRenderer> {
   await ensureInit();
 
   const initialTheme = currentTheme();
   const term = new Terminal({
     fontFamily: MONO_FONT_STACK,
     fontSize: TERMINAL_FONT_SIZE,
-    cursorBlink: true,
+    cursorBlink,
     theme: initialTheme,
     scrollback: 2000,
     scrollbar: false,

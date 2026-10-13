@@ -52,6 +52,11 @@ export const ColorPickerPanel = defineClass("ColorPickerPanel", {
       t.enum(["light", "dark"]),
       "The half the hex field and the palette edit while split.",
     ),
+    setOpacity: method(
+      { percent: t.num },
+      t.void,
+      "Set a colour's opacity from the graphical 0–100% control.",
+    ),
     setSplit: method(
       { on: t.bool },
       t.void,

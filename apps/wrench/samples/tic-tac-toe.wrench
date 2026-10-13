@@ -3,6 +3,7 @@ project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.
   defaultTarget: tic-tac-toe
+  icon: grid-2x2
   app:
     entries:
       - id: tic-tac-toe

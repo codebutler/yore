@@ -47,6 +47,7 @@ export interface OpenableEntry {
   label?: unknown;
   creator?: unknown;
   appId?: string;
+  launchable?: boolean;
   target?: string;
   mime?: string;
   id?: string;
@@ -117,6 +118,7 @@ async function sniffEntry(entry: OpenableEntry) {
 // open themselves and have no file-handler app, so they return null.
 function defaultAppFor(entry: OpenableEntry): string | null {
   if (!entry) return null;
+  if (entry.launchable) return null;
   const creator = typeof entry.creator === "string" ? entry.creator : null;
   if (entry.type === "file") {
     if (creator && APPS[creator]) return creator;
@@ -177,6 +179,10 @@ export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
   };
   if (isIsoEntry(entry)) {
     out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
+  }
+  if (entry.launchable) {
+    out.push({ id: entry.appId ?? "", label: "Launch App", icon: null, isDefault: true });
+    seen.add(entry.appId ?? "");
   }
   add(defaultAppFor(entry), true);
   for (const [id, app] of Object.entries(APPS)) {
@@ -252,6 +258,10 @@ export async function openEntry(
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
+    if (entry.appId) openApp(entry.appId);
+    return;
+  }
+  if (entry.launchable) {
     if (entry.appId) openApp(entry.appId);
     return;
   }
@@ -337,5 +347,6 @@ export async function openEntryWith(
 ) {
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry, parent);
+  if (entry.launchable && appId === entry.appId) return openEntry(entry, parent);
   return openViaApp(appId, entry, parent);
 }

@@ -11,9 +11,9 @@ summary: >
 
 A task list looks like a small app until the window closes. Tasks also owns a tray reminder, stores one file per item, publishes a count for Butler, and answers scripting calls while the window is hidden. Its move from TypeScript to a Wrench `.wap` project had to keep those jobs together while making the interface easier to scan.
 
-The new project contains the app declaration, a form, Wren code, and Help text. It ships at `/Apps/Personal/Tasks.wap`, so Tasks can launch like any other app and open in Wrench for editing. The redesigned form starts with a single capture field, keeps the due date beside Add, and offers Today, Upcoming, All, and Done views. Existing task files still live under `/Home/Library/Tasks`; the Wren store reads and writes their JSON records by inode.
+The new project contains the app declaration, forms, Wren code, and Help text. It ships at `/Apps/Personal/Tasks.wap`, so Tasks can launch like any other app and open in Wrench for editing. The main window has a standard list with All, Today, Upcoming, and Done views. Add opens a modal for the title and optional due date; the toolbar acts on the selected task. Existing task files still live under `/Home/Library/Tasks`; the Wren store reads and writes their JSON records by inode.
 
-The first visual pass was too large and soft for this desktop: a big heading repeated the window title, and a rounded capture panel made the task list look like a web page. The form now uses the same compact toolbar, tabs, and status bar as the rest of the system. Due dates remain one click from the input without giving the app a separate dashboard header.
+The first visual pass was too large and soft for this desktop: a big heading repeated the window title, and a rounded capture panel made the task list look like a web page. The form now uses the same compact toolbar, tabs, and status bar as the rest of the system. The list uses its default rows and selection, with no buttons embedded in each task.
 
 ![Tasks showing an upcoming item in the mobile layout](./assets/tasks-in-a-project/mobile.png)
 

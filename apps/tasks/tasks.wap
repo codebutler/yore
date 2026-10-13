@@ -77,60 +77,73 @@ forms:
         mobile:
           width: 390
           height: 784
-      - id: c_capture
+      - id: c_toolbar
         type: Toolbar
-        name: capture
+        name: toolbar
         parent: c_body
         width: 420
         height: 34
         tabIndex: 1
         props:
           widthSizing: fill
-      - id: c_quickadd
-        type: Input
-        name: quickAdd
-        parent: c_capture
-        width: 270
-        height: 25
-        tabIndex: 2
-        handlers:
-          KeyDown: addKey
-        props:
-          widthSizing: fill
-      - id: c_datebutton
-        type: Button
-        name: dateButton
-        parent: c_capture
-        width: 74
-        height: 26
-        tabIndex: 3
-        handlers:
-          Click: chooseAddDate
-        props:
-          text: Due…
-          look: tool
       - id: c_addbutton
         type: Button
         name: addButton
-        parent: c_capture
-        width: 28
+        parent: c_toolbar
+        width: 74
         height: 26
-        tabIndex: 4
+        tabIndex: 2
         handlers:
           Click: addClick
         props:
-          text: ''
+          text: Add
           iconName: plus
           look: tool
-          tooltip: Add task
-          default: true
+      - id: c_donebutton
+        type: Button
+        name: doneButton
+        parent: c_toolbar
+        width: 80
+        height: 26
+        tabIndex: 3
+        handlers:
+          Click: doneClick
+        props:
+          text: Done
+          iconName: checkbox
+          look: tool
+      - id: c_duebutton
+        type: Button
+        name: dueButton
+        parent: c_toolbar
+        width: 74
+        height: 26
+        tabIndex: 4
+        handlers:
+          Click: dueClick
+        props:
+          text: Due…
+          look: tool
+      - id: c_removebutton
+        type: Button
+        name: removeButton
+        parent: c_toolbar
+        width: 88
+        height: 26
+        tabIndex: 5
+        handlers:
+          Click: removeClick
+        props:
+          text: Remove
+          iconName: trash
+          look: tool
       - id: c_filters
         type: Segmented
         name: filterTabs
         parent: c_body
         width: 420
         height: 29
-        tabIndex: 5
+        tabIndex: 6
         handlers:
           Change: filterChanged
         props:
@@ -147,7 +160,10 @@ forms:
         parent: c_body
         width: 420
         height: 389
-        tabIndex: 6
+        tabIndex: 7
+        handlers:
+          Change: selectionChanged
+          ItemDoubleClick: taskDoubleClick
         props:
           heightSizing: fill
           widthSizing: fill
@@ -157,7 +173,7 @@ forms:
         parent: c_body
         width: 420
         height: 26
-        tabIndex: 7
+        tabIndex: 8
         props:
           widthSizing: fill
       - id: c_status
@@ -166,7 +182,7 @@ forms:
         parent: c_footer
         width: 220
         height: 20
-        tabIndex: 8
+        tabIndex: 9
         props:
           text: No tasks
           widthSizing: fill
@@ -176,7 +192,7 @@ forms:
         parent: c_footer
         width: 72
         height: 20
-        tabIndex: 9
+        tabIndex: 10
         props:
           text: ''
       - id: c_clear
@@ -185,42 +201,32 @@ forms:
         parent: c_footer
         width: 108
         height: 20
-        tabIndex: 10
+        tabIndex: 11
         handlers:
           Click: clearClick
         props:
           text: Clear Done
           look: ghost
-    menus:
-      - id: m_print
-        name: printTasks
-        text: Print…
-        shortcut: Ctrl+P
-        handler: printClick
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for Box, Button, Text, KeySample, PressSample
+      import "gui/toolkit" for Button, PressSample
       import "gui/bars" for SegmentedChangeEvent
-      import "gui/lists" for ListViewRowRequest
+      import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent
       import "std/color" for Color
       import "std/timers" for Timers
       import "system/dialog" for Dialog
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
-      import "system/screen" for Screen
 
       class TasksForm is Form {
         formLoad(e as FormLoadEvent) {
           _store = TaskStore.shared
           _filter = "all"
-          _addDue = null
           _lastToday = TaskDates.today
-          taskList.picking(false)
-          taskList.onRowNeeded {|request| drawRow_(request) }
-          quickAdd.placeholder("New task…")
-          quickAdd.maxLen(500)
-          quickAdd.ariaLabel("New task")
           addButton.ariaLabel("Add task")
+          doneButton.ariaLabel("Toggle selected task")
+          dueButton.ariaLabel("Set selected task due date")
+          removeButton.ariaLabel("Remove selected task")
           this.background = Color.window
           filterTabs.variant("tabs").value("All")
           _store.start()
@@ -235,7 +241,6 @@ forms:
             }
           }
           refresh_()
-          if (!Screen.mobile()) Timers.after(0) { quickAdd.focus() }
         }
 
         formUnload(e as FormUnloadEvent) {
@@ -244,36 +249,26 @@ forms:
           _store.stop()
         }
 
-        addKey(e as KeySample) {
-          if (e.key == "Enter") addTask_()
+        addClick(e as PressSample(of Button)) {
+          var answer = Forms.AddTask.showDialog()
+          if (answer != null) _store.create(answer["title"], answer["due"])
         }
-        addClick(e as PressSample(of Button)) { addTask_() }
-        chooseAddDate(e as PressSample(of Button)) {
-          var chosen = Dialog.promptDate({"title": "New task due date", "defaultValue": _addDue == null ? TaskDates.today : _addDue})
-          if (chosen != null) {
-            _addDue = chosen == "" ? null : chosen
-            dateButton.text = _addDue == null ? "Due…" : TaskDates.label(_addDue)
-          }
+        doneClick(e as PressSample(of Button)) {
+          var task = _store.get(taskList.value)
+          if (task != null) _store.setDone(task["id"], task["done"] != true)
         }
+        dueClick(e as PressSample(of Button)) { chooseDate_(taskList.value) }
+        removeClick(e as PressSample(of Button)) {
+          if (taskList.value != null) _store.delete(taskList.value)
+        }
+        selectionChanged(e as ListViewChangeEvent) { updateActions_() }
+        taskDoubleClick(e as ListViewItemDoubleClickEvent) { edit_(e.id) }
         filterChanged(e as SegmentedChangeEvent) {
           _filter = e.value == "All" ? "all" : e.value == "Today" ? "today" :
             e.value == "Upcoming" ? "upcoming" : "done"
           refresh_()
         }
         clearClick(e as PressSample(of Button)) { _store.clearCompleted() }
-        printClick(e) {
-          if (taskList.rows.count > 0) taskList.print({"title": "Tasks", "margin": "normal"})
-        }
-
-        addTask_() {
-          var title = quickAdd.value.trim()
-          if (title == "") return
-          _store.create(title, _addDue)
-          quickAdd.value = ""
-          _addDue = null
-          dateButton.text = "Due…"
-          quickAdd.focus()
-        }
 
         refresh_() {
           var all = _store.all()
@@ -306,12 +301,15 @@ forms:
           }
           var items = []
           for (task in rows) items.add({"id": task["id"], "label": task["text"],
-                                        "detail": task["due"] == null ? "" : task["due"],
+                                        "detail": task["due"] == null ? "" : TaskDates.label(task["due"]),
                                         "muted": task["done"] == true})
+          var selected = taskList.value
           taskList.rows = items
+          taskList.value = selected != null && taskList.indexOfKey(selected) >= 0 ? selected : null
           taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
             _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
-            _filter == "done" ? "No completed tasks yet." : "No tasks yet. Add one above."
+            _filter == "done" ? "No completed tasks yet." : "No tasks yet. Use Add to create one."
+          updateActions_()
           summary.text = due == 0 ? "" : "%(due) due"
           summary.visible = due > 0
           status.text = active == 0 ? "No tasks" : active == 1 ? "1 task left" : "%(active) tasks left"
@@ -321,28 +319,13 @@ forms:
           Awareness.setTasksDueToday(due)
         }
 
-        drawRow_(e as ListViewRowRequest) {
-          var task = _store.get(e.key)
-          if (task == null) return
-          var id = task["id"]
-          var completed = task["done"] == true
-          var text = Text.new(task["text"]).grow().minW(0).wrapAnywhere().size(14)
-          if (completed) text.strike().foreground(Color.foreground.withOpacity(0.45))
-          text.onDoubleClick {|click| edit_(id) }
-          var check = Button.new().look("ghost").icon(completed ? "checkbox-on" : "checkbox")
-            .ariaLabel(completed ? "Mark as not done" : "Mark as done")
-            .onClick {|click| _store.setDone(id, !completed) }
-          var date = Button.new().look("ghost").size(12)
-            .tooltip("Set due date").onClick {|click| chooseDate_(id) }
-          if (task["due"] == null) date.icon("clock") else date.text(TaskDates.label(task["due"]))
-          if (task["due"] != null && TaskDates.key(task["due"]) <= TaskDates.key(TaskDates.today) && !completed) {
-            date.foreground(Color.accent)
-          }
-          var remove = Button.new().look("ghost").icon("trash")
-            .ariaLabel("Delete task").tooltip("Delete task").opacity(0.55)
-            .onClick {|click| _store.delete(id) }
-          e.row.rule().leading(check).child(text)
-            .trailing(Box.new().flexRow().items("center").gap(5).child(date).child(remove))
+        updateActions_() {
+          var task = _store.get(taskList.value)
+          var selected = task != null && taskList.indexOfKey(taskList.value) >= 0
+          doneButton.enabled = selected
+          dueButton.enabled = selected
+          removeButton.enabled = selected
+          doneButton.text = selected && task["done"] == true ? "Reopen" : "Done"
         }
 
         chooseDate_(id) {
@@ -357,11 +340,109 @@ forms:
           if (task == null) return
           var title = Dialog.prompt("Edit task", {"title": "Edit task", "defaultValue": task["text"]})
           if (title == null) return
-          if (title == "") {
-            _store.delete(id)
-          } else if (title != task["text"]) {
+          if (title != "" && title != task["text"]) {
             _store.update(id, {"text": title})
           }
+        }
+      }
+  - id: f_add
+    form:
+      name: AddTask
+      text: Add Task
+      width: 340
+      height: 160
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: a_titlelabel
+        type: Text
+        name: titleLabel
+        x: 16
+        y: 16
+        width: 100
+        height: 22
+        tabIndex: 0
+        props:
+          text: Task
+      - id: a_title
+        type: Input
+        name: titleInput
+        x: 16
+        y: 40
+        width: 308
+        height: 28
+        tabIndex: 1
+        handlers:
+          KeyDown: titleKey
+      - id: a_date
+        type: Button
+        name: dateButton
+        x: 16
+        y: 80
+        width: 112
+        height: 28
+        tabIndex: 2
+        handlers:
+          Click: dateClick
+        props:
+          text: Due…
+      - id: a_cancel
+        type: Button
+        name: cancelButton
+        x: 152
+        y: 116
+        width: 80
+        height: 28
+        tabIndex: 3
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+      - id: a_add
+        type: Button
+        name: confirmButton
+        x: 244
+        y: 116
+        width: 80
+        height: 28
+        tabIndex: 4
+        handlers:
+          Click: confirmClick
+        props:
+          text: Add
+          default: true
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Button, KeySample, PressSample
+      import "system/dialog" for Dialog
+
+      class AddTask is Form {
+        formLoad(e as FormLoadEvent) {
+          _due = null
+          titleInput.placeholder("Task title")
+          titleInput.maxLen(500)
+        }
+        titleKey(e as KeySample) {
+          if (e.key == "Enter") confirm_()
+        }
+        dateClick(e as PressSample(of Button)) {
+          var chosen = Dialog.promptDate({"title": "Due date", "defaultValue": _due == null ? TaskDates.today : _due})
+          if (chosen != null) {
+            _due = chosen == "" ? null : chosen
+            dateButton.text = _due == null ? "Due…" : TaskDates.label(_due)
+          }
+        }
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        confirmClick(e as PressSample(of Button)) { confirm_() }
+        confirm_() {
+          var title = titleInput.value.trim()
+          if (title == "") {
+            titleInput.focus()
+            return
+          }
+          close({"title": title, "due": _due})
         }
       }
 modules:
@@ -555,6 +636,6 @@ resources:
 
       Keep a small list of what matters. **Today** shows overdue and due-today tasks, **Upcoming** shows later dates, **All** shows every unfinished task, and **Done** keeps completed work close by.
 
-      Type a task and press Enter or the **+** button. Choose **Due…** before adding when you know its deadline. Click a task's date or clock icon to change or clear it; double-click its title to edit. Click the checkbox to finish or reopen it. The tray icon shows how many tasks are due and keeps reminders active when you close the window.
+      Click **Add** to enter a task and, if needed, a due date. Select a task to mark it done, reopen it, change its due date, or remove it with the toolbar. Double-click a task to edit its title. The tray icon shows how many tasks are due and keeps reminders active when you close the window.
 
       Scripts can call `Tasks.add`, `Tasks.complete`, and `Tasks.pending`; see the Scripting Reference.

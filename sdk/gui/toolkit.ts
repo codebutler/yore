@@ -214,7 +214,6 @@ export type {
   CanvasCameraSurface,
   CanvasImage,
   CanvasPixels,
-  CanvasPixelEditor,
   CanvasWorkerTransfer,
   SlideAction,
   SlidePaintChange,

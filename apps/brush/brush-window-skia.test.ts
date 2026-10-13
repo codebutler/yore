@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canvasSkiaSurface } from "../../sdk/gui/canvas-surface.ts";
+import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,7 +147,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   const tree = renderer.tree(win.frameId());
   const skiaCanvases = canvasHost.childNodes[0]!.childNodes[0]!.childNodes.filter(
     (child): child is Canvas =>
-      child instanceof Canvas && child.state.content.canvasSurface?.profile === "skia",
+      child instanceof Canvas && child.state.content.canvasSurface?.profile === "drawing",
   );
   const [base, preview] = skiaCanvases;
   const rect = tree.visualRect(base.id);
@@ -261,15 +261,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     const id = pointerId++;
     pointer("down", [40, 180], id, 0, 1);
     pointer("move", [100, 230], id, 0, 1);
-    expect(readBrushPixels(canvasSkiaSurface(preview)).data.some((value) => value !== 0)).toBe(
-      true,
-    );
+    expect(readBrushPixels(canvasDrawing(preview)).data.some((value) => value !== 0)).toBe(true);
     renderer.cancelHostInput(tree, { type: "pointer", pointerId: id });
     expect(entry.drawing).toBe(false);
     expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeCancel);
-    expect(readBrushPixels(canvasSkiaSurface(preview)).data.every((value) => value === 0)).toBe(
-      true,
-    );
+    expect(readBrushPixels(canvasDrawing(preview)).data.every((value) => value === 0)).toBe(true);
   }
 
   const outline = canvasHost.childNodes[1]!;
@@ -459,9 +455,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   }) as typeof preview.backing;
   await expect(driver.prepCanvas()).rejects.toThrow("preview allocation failed");
   preview.backing = previewBacking;
-  expect(baseBeforeFailedResize.current()).toBe(false);
-  expect(entry.baseSurface!.surface).not.toBe(baseBeforeFailedResize.surface);
-  expect(entry.baseSurface.current()).toBe(true);
+  expect(readBrushPixels(baseBeforeFailedResize).data).toEqual(beforeFailedResize.data);
   expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
   expect(readBrushPixels(entry.baseSurface).data).toEqual(beforeFailedResize.data);
 
@@ -489,7 +483,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
 
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   mounted.dispose();
-  expect(entry.baseSurface?.current()).toBe(false);
+  expect(() => readBrushPixels(entry.baseSurface!)).toThrow("not mounted");
   text.dispose();
   output.dispose();
 });

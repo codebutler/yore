@@ -891,7 +891,8 @@ export class SkiaPainter {
                 raster,
                 this.kit.LTRBRect(0, 0, width, height),
                 this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
-                (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") ||
+                (node.kind === "canvas" &&
+                  node.state.content.canvasSurface?.profile === "drawing") ||
                   rasterGlyph ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"

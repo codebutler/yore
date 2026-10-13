@@ -69,3 +69,24 @@ describe("colorBytes", () => {
     expect(colorBytes(Color.rgb(1, 2, 3).withOpacity(0))).toEqual([1, 2, 3, 0]);
   });
 });
+
+test("flood fill matches all four straight RGBA channels and stays in its connected region", async () => {
+  const { floodFill, stampBounds } = await import("./pixel.ts");
+  const pixels = {
+    width: 3,
+    height: 2,
+    data: Uint8ClampedArray.from([
+      12, 34, 56, 0, 12, 34, 56, 0, 12, 34, 56, 1, 90, 80, 70, 0, 12, 34, 56, 0, 12, 34, 56, 1,
+    ]),
+  };
+  floodFill(pixels, 0, 0, "#abcdef");
+  expect(Array.from(pixels.data)).toEqual([
+    171, 205, 239, 255, 171, 205, 239, 255, 12, 34, 56, 1, 90, 80, 70, 0, 171, 205, 239, 255, 12,
+    34, 56, 1,
+  ]);
+  const unchanged = pixels.data.slice();
+  floodFill(pixels, 0, 0, "#abcdef");
+  floodFill(pixels, -1, 0, "#000000");
+  expect(pixels.data).toEqual(unchanged);
+  expect(stampBounds(4, 5, 3)).toEqual({ x: 3, y: 4, width: 3, height: 3 });
+});

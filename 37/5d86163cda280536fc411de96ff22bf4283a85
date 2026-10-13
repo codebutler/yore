@@ -1,0 +1,47 @@
+apps/wrench/help.md
+  s_6e14a536df9991::t_38ad12599f98a5 198-202
+sdk/wren/runtime/control-preview.ts
+  s_6e14a536df9991::t_05f16e84e0dd46 23,70,81,188-190
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  s_6e14a536df9991::t_afc84dc1a26331 14,18,25-28,34-36,155-170
+  s_6e14a536df9991::t_bc47b77530017c 171-173
+apps/wrench/view.ts
+  s_6e14a536df9991::t_a0a963d917c52f 1823-1829,1983-1987
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_6e14a536df9991::t_b6989a09975a63 345-347,589-592
+  s_6e14a536df9991::t_54bbf2b7d76037 26-27,48,203-204,291-295,313,330-344,348-352,367-368,384,453-459,486,491,593,610-612,714,745
+  s_6e14a536df9991::t_b5aae16b0387ce 300-307
+sdk/wren/generated/gui/values/host.ts
+  s_6e14a536df9991::t_52e2abeaefaa60 140-142
+sdk/gui/internal/widgets/color-picker.test.ts
+  s_6e14a536df9991::t_d3e99665b44b41 124-146
+docs/wren/SIGNATURES.md
+  s_6e14a536df9991::t_52e2abeaefaa60 5101
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_6e14a536df9991::t_a1cd287d5b46e8 39,295-302
+  s_6e14a536df9991::t_008857cd413ab6 104-105,147-154
+docs/wren/declarations/gui/values.wren
+  s_6e14a536df9991::t_52e2abeaefaa60 275-277
+apps/clock/clock.wrap
+  s_6e14a536df9991::t_c703fb69fedc97 377,393,409,425,441,457,473,489,505,521,537,570,586,602,618,634,650,666,682,698,714,730,746,762,778,794,810,826,842,858
+sdk/wren/runtime/controls/types.ts
+  s_6e14a536df9991::t_2acff6c4ea0351 77-81
+sdk/wren/generated/gui/values/ColorPickerPanel.ts
+  s_6e14a536df9991::t_52e2abeaefaa60 55-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "375d86163cda280536fc411de96ff22bf4283a85",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -12,6 +12,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-07-wrench-testing-design.md`
 
+**Tree:** re-checked against `origin/main` on 2026-10-13 (merge `2e823c7e6`, 186 commits after the first draft). What moved: the project format is 11 (#1634 Run Target; resources embedded in the project file, #1567), the shipped samples are the game rewrites (Shopping List is gone, Countdown is a legacy fixture), `ToolButton` and `CodeBlock` became `Button.look("tool")` and `Text.style("codeBlock")`, and Make App now writes the project and the `.wap` from one `packaged` project. Every code anchor the tasks edit (`test-run.ts`, `emit-wren.ts` `methodLines`, `signatures.ts` `methodSignatures`, `lint.ts`, `tags.ts`, `service.ts` `typeRows`, `stdlib.ts`, the dock panels) is unchanged.
+
 ## Spec deviations
 
 Each was found while reading the code the spec names; the plan follows the resolution written here.
@@ -22,14 +24,14 @@ Each was found while reading the code the spec names; the plan follows the resol
 4. **`Expect` aborts with the message STRING.** Measured: `Fiber.abort(obj)` reaches the host as `[error object]`, so a failing test would lose its message. Upstream's `toAbortWith` unwraps an `ExpectError` or takes `f.error` as-is, so a string abort is observationally equal for every upstream test (`abortsWith(err)` compares the string). `ExpectError` stays exported (its `throw()` aborts with the string); the structured record (matcher, expected, actual) is posted to the runner first.
 5. **`Fake.random` is deferred.** Wren's `Random.new()` seeds from the clock inside the VM; nothing in `wren_host.c` exposes a seed. The honest fix is fork-first (`wrenSetRandomSeed` in codebutler/wren, then re-vendor) — a follow-up issue, not this plan. Help tells a test author to seed `Random.new(n)` explicitly. The frozen clock still makes `Date`/timers deterministic.
 6. **Only seven fakes get Wren driver classes in PR 2** (`files`, `http`, `dialogs`, `clock`, `clipboard`, `audio`, `printer`). The existing mail / rooms / chat / session / shelf / sharing fakes are still bound into both VMs (programs using them work), but their TS-only driving API is not generated this round — follow-up.
-7. **`tests:` is a stored-shape change → `PROJECT_VERSION` 10.** project-model.ts's rule ("a change to the stored shape changes this number"; no upgrades) applies; every sample's `version: 9` is rewritten by sed in the same task.
+7. **`tests:` is a stored-shape change → `PROJECT_VERSION` 12.** project-model.ts's rule ("a change to the stored shape changes this number"; no upgrades) applies; every `version: 11` file — `apps/wrench/samples/`, `test-fixtures/wrench/` and its `legacy-samples/` (54 files today) — is rewritten by sed in the same task. If main bumps the format again first, take the next number; the task never hard-codes 12 outside the constant and its test.
 8. **Layering:** `sdk/system` may not import `sdk/wren` (`scripts/check-layer-direction.mjs` line 11). `sdk/system/testing.ts` is a contract + installer (`setTestingHost`, the `setWindowPresenter` pattern); `sdk/wren/runtime/testing/runner.ts` installs the implementation. Apps may import only the `PUBLIC_WREN` list, so the runner's modules are added to it.
 9. **TAP reporter prints no source excerpt or stack** (upstream uses Wren Console's `Mirror`); it prints `# at <path> line N` after the message.
 10. **Test modules do not `import` project classes.** A project is one Wren module; the project source is compiled into the test VM as library lines (`{ library: true }`), so forms', modules' and records' classes are in scope by name and the test file's lines are the user lines (failure lines, breakpoints).
 11. **`Snapshot.of(form)`** renders the form's Canvas and PictureBox controls composited at their rects on a window-colour background of the form's size; other controls are not painted (the headless renderer has no pixels). Documented in Help.
 11a. **`Run.start()` on a `Main.run()` project** (no startup form) returns a `TestForm` over the first window the program showed (`ProgramHost.windows[0]`): `name` is its title, `shown`/`close()`/`press`/`advance` work, and `form[name]` aborts with `A window built in code has no named controls; use its widgets' own API.` A program that showed no window aborts `Run.start(): the program showed no window.` Code-built windows get no drivers beyond that in this plan.
 12. **`press(key)`** targets the control the test last drove (`click`/`type`/`select`), else the form.
-13. **Snapshot review files** live beside the snapshot as `<name>.new.png` and `<name>.diff.png` until Accept (rename over) or Reject (delete).
+13. **Snapshots are project resources, not files beside the project.** The spec put them "beside the project file (the same place B3 resources live)"; since #1567 resources live INSIDE the project file (`resources:`, base64), so the same rule now means a resource named `snapshots/<name>.png`. That also covers drafts and built-in samples (several samples share one folder, so loose files would collide), and needs no VFS writes. Make App strips them (Task 1.6's `withoutTests`). Review images (the new picture and the difference) are held in the test result until **Accept** (`store.setResource`/`addResource`, one undo step "Accept snapshot <name>") or **Reject** (dropped); nothing is written for a failing snapshot.
 14. **`Fake.clock.set` takes epoch milliseconds** (`Date.now.epoch`), not a `Date` value: one number crosses both ways and `Date` already exposes it. **`Fake.clock`** also drives the program host's `Date` stub (previously a fixed 2003 instant) and gives timers due times so `advance(ms)` fires them in order and re-arms `every`.
 15. **The default reporter is host-driven:** results stream from the runner (which is authoritative on pass/fail from the interpret's result code); the module's default `WrenchReporter` class is a no-op so `Testie.reporter` always exists; a user-set reporter gets every call in upstream order.
 15a. **No ANSI colour anywhere:** `Testie.run()` calls `Expect.withoutColors` on both paths (Yore has no terminal), so failure messages are the plain text the tests assert.
@@ -39,7 +41,7 @@ Each was found while reading the code the spec names; the plan follows the resol
 
 - The Wren module is `system/testing` (`sdk/system/testing.ts`); the testie module paths are `wren-testie/testie`, `wren-testie/src/expect`, `wren-testie/vendor/colors`, `wren-testie/reporters/tap`. No module path, class, file or identifier uses "wrench" except inside `apps/wrench/` (Wrench names the IDE only).
 - Every Wren-facing class is TypeScript with JSDoc, generated by `bun run build:wren-bindings`; no hand-written descriptors or wrappers. Every public member has a one-sentence JSDoc and a ```` ```wren ```` `@example` that runs under `apps/help/wren-examples.test.ts`.
-- No back-compat for Wrench projects: `PROJECT_VERSION` bumps to 10, no migration; samples are rewritten.
+- No back-compat for Wrench projects: `PROJECT_VERSION` bumps to 12, no migration; samples and fixtures are rewritten.
 - Apps are DOM-free toolkit TypeScript (`tsconfig.nodom.json`); `apps/wrench` imports only public `sdk/` modules and the `PUBLIC_WREN` list in `scripts/check-public-imports.mjs`.
 - Shared layers never branch on app identity; the runner knows nothing about Wrench.
 - Targeted tests only: run `bun test <file>` per task, never the whole suite. Gates per PR: `bun run lint && bun run format:check && bun run typecheck` plus the PR's test files.
@@ -56,7 +58,7 @@ Inputs the spec implies but no task's tests exercise directly; each line's test 
 2. **A test file whose top level throws before any `Testie.test`** (an `import` of a module that does not exist) must fail the file with the message and line, not report "0 tests" as success — Task 1.5.
 3. **Two suites in one file where the first's reporter is user-set and the second's is not** — the user reporter must receive only its own suite's calls — Task 1.5.
 4. **`Run.start()` twice in one test** returns the running form (spec), but **`Run.start()` after `form.close()` on a one-form project** must boot a fresh program, not return a closed handle — Task 2.6.
-5. **A snapshot name with a path separator or a `..`** must be refused with a clear message, never write outside `snapshots/` — Task 4.4.
+5. **A snapshot name with a path separator or a `..`** must be refused with a clear message, never stored outside the `snapshots/` resource prefix — Task 4.4.
 6. **Subscript lookup must be generated end to end.** Task 2.3 proves tag → descriptor → generated TS adapter → Wren `[_]` → dispatch, typed heads and editor behaviour. Tasks 2.4–2.6 prove `form["entry"]` is the live concrete widget (including subtype members), missing names and code-built windows abort clearly, and no named lookup alias leaks into Wren. Task 5.1 exercises it in shipped samples.
 
 ## File Structure
@@ -66,7 +68,7 @@ Inputs the spec implies but no task's tests exercise directly; each line's test 
 - Create `sdk/wren/stdlib/testing-host.wren` (bootstrap: TestieHost_), `sdk/wren/stdlib/testie/testie.wren` (Testie, Test, Skipper, WrenchReporter, FailedFiber_), `expect.wren` (Expect, DeepEqual, ExpectError), `colors.wren` (Colors), `tap.wren` (TapReporter).
 - Modify `sdk/wren/stdlib-files.ts` (module paths), `sdk/wren/stdlib.ts` (generic loader), `sdk/wren/reference.ts` (IMPORTABLE_MODULES, DESKTOP_CLASSES); create `docs/wren/desktop/{testie,expect,deepequal,tapreporter}.md`.
 - Create `sdk/wren/runtime/testing/protocol.ts` (result/plan/filter types), `runner.ts` (`runTests`), `runner.test.ts`, `conformance.test.ts`, `test-outline.ts` (+ test) — the line map of `Testie.test`/`describe`/`test` calls (used by filters now, the gutter in PR 3).
-- Modify `sdk/wren/runtime/project-model.ts` (+ test): `tests` section, `PROJECT_VERSION = 10`; `apps/wrench/samples/*.wrench` version line.
+- Modify `sdk/wren/runtime/project-model.ts` (+ test): `tests` section, `PROJECT_VERSION = 12`; the version line of every `.wrench` under `apps/wrench/samples/` and `test-fixtures/wrench/`; `withoutTests` for Make App; `apps/wrench/index.ts` (Make App writes the app body without tests).
 - Modify `apps/wrench/project-store.ts` (+ test), `apps/wrench/view.ts` (Explorer Tests folder, Add Test), `apps/wrench/index.ts` (Run ▸ Run Tests, Run Tests in File → Output), `apps/wrench/store.ts` (`run-tests` key), `apps/wrench/language-provider.ts` (test units), `scripts/check-public-imports.mjs` (PUBLIC_WREN).
 
 **PR 2 — `Run`/`TestForm` drivers and `Fake.*`**
@@ -84,7 +86,7 @@ Inputs the spec implies but no task's tests exercise directly; each line's test 
 - Modify `sdk/platform/drawing/recording-surface.ts` (`replayCommands`); create `sdk/platform/drawing/raster.ts` (+ worker + test), `sdk/wren/runtime/testing/frame.ts` (+ test), `snapshots.ts` (+ test); modify `sdk/system/testing.ts` (Frame, Snapshot, SnapshotMatch, `TestForm.paint`), `program-host.ts`, `runner.ts`, `tests-view.ts`, `index.ts`.
 
 **PR 5 — samples with tests, Help chapter, blog post**
-- Modify `apps/wrench/samples/shopping-list.wrench`, `apps/wrench/samples/countdown.wrench`, `apps/wrench/samples.test.ts`, `apps/wrench/help.md`; create `blog/2026-10-??-wrench-testing.md`.
+- Modify `apps/wrench/samples/tic-tac-toe.wrench`, `apps/wrench/samples/reversi.wrench`, `apps/wrench/samples.test.ts`, `apps/wrench/help.md`; create `blog/2026-10-??-wrench-testing.md`.
 
 ---
 
@@ -1501,11 +1503,11 @@ Testie.test("A") {|it| it.test("one") {} it.test("two") {} it.test("three") {} }
 
 - [ ] **Step 3: Commit** — `git add sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts && git commit -m "test(wren): runner timeout, load failure, two suites, stop"`.
 
-### Task 1.6: The project's `tests:` section (PROJECT_VERSION 10)
+### Task 1.6: The project's `tests:` section (PROJECT_VERSION 12)
 
 **Files:**
-- Modify: `sdk/wren/runtime/project-model.ts` (`PROJECT_VERSION`, `ProjectDoc.tests`, `blankProject`, `codeOnlyProject`, `projectNames`, add/remove/rename/setCode, `serializeProject`, `parseProject`, `shareProject`), `sdk/wren/runtime/project-model.test.ts`, every `apps/wrench/samples/*.wrench` (`version: 9` → `version: 10`)
-- Grep first: `grep -rn "version: 9\|PROJECT_VERSION\|userControls: \[\]" apps sdk --include=*.ts -l` — every object literal that builds a `ProjectDoc` by hand (tests, `made-app.ts`, `new-project.ts`, `make-usercontrol.ts`…) needs `tests: []`; the typecheck lists them.
+- Modify: `sdk/wren/runtime/project-model.ts` (`PROJECT_VERSION`, `ProjectDoc.tests`, `blankProject`, `codeOnlyProject`, `projectNames`, add/remove/rename/setCode, `serializeProject`, `parseProject`, `shareProject`), `sdk/wren/runtime/project-model.test.ts`, every `.wrench` under `apps/wrench/samples/` and `test-fixtures/wrench/` (`version: 11` → `version: 12`), `apps/wrench/index.ts` (Make App)
+- Grep first: `grep -rln "version: 11\|PROJECT_VERSION\|userControls: \[\]" apps sdk --include=*.ts` — every object literal that builds a `ProjectDoc` by hand (tests, `made-app.ts`, `new-project.ts`, `make-usercontrol.ts`, the New Project templates `emptyProject`/`formAppProject`/`codeOnlyProject`/`terminalProject`/`documentProject`…) needs `tests: []`; the typecheck lists them.
 
 **Interfaces:**
 - Produces: `ProjectDoc.tests: readonly ModuleDoc[]`; `newTestId()` (`t_` prefix); `testCode(name)` (the starter file); `addTest(p, id?) → { project, id }`; `removeTest(p, id)`; `renameTest(p, id, name, reserved?)`; `setTestCode(p, id, code)`; `testById(p, id)`; YAML key `tests:` (left out when empty, like `userControls`).
@@ -1535,9 +1537,9 @@ describe("tests section", () => {
     expect(renamed.tests[0]).toMatchObject({ name: "ScoreTest", code: "class ScoreTest {\n}\n" });
     expect(removeTest(renamed, id).tests).toEqual([]);
   });
-  test("the project format is 10; a version 9 file is refused", () => {
-    expect(PROJECT_VERSION).toBe(10);
-    expect(() => parseProject("version: 9\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
+  test("the project format is 12; a version 11 file is refused", () => {
+    expect(PROJECT_VERSION).toBe(12);
+    expect(() => parseProject("version: 11\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
   });
   test("projectSource leaves tests out: they compile only in a test VM", () => {
     const { project } = addTest(blankProject());
@@ -1550,7 +1552,7 @@ describe("tests section", () => {
 
 - [ ] **Step 3: Implement** — in `project-model.ts`:
 ```ts
-export const PROJECT_VERSION = 10 as const;
+export const PROJECT_VERSION = 12 as const;
 export const newTestId = () => randomId("t_");
 /** A new test file: one passing example, the imports a test needs. */
 export function testCode(name: string): string {
@@ -1594,8 +1596,17 @@ function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Project
 - `serializeProject`: `...(p.tests.length ? { tests: p.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })) } : {})` after `userControls`.
 - `parseProject`: parse `raw.tests` exactly as `rawModules` (same name check, `code` default `testCode(name)`); `claim(ids, …)` and `claim(names, …)` for each; return `{ …, tests }`.
 - `shareProject`: reconcile `tests` like `modules` (identity kept when unchanged).
-- Samples: `sed -i '' 's/^version: 9$/version: 10/' apps/wrench/samples/*.wrench` and fix every hand-built `ProjectDoc` the typecheck reports (`bun run typecheck`).
-- Make App leaves tests out: in `apps/wrench/index.ts` (the `droplets.makeApp({ … body: serializeProject(entry.store.snapshot()) … })` call, ~line 1216) pass `serializeProject({ ...entry.store.snapshot(), tests: [] })`; `snapshots/` is never copied because Make App copies only the project text and its libraries. Add to `made-app.test.ts`: a project with one test makes an app whose body has no `tests:` key.
+- Samples and fixtures: `sed -i '' 's/^version: 11$/version: 12/' apps/wrench/samples/*.wrench test-fixtures/wrench/*.wrench test-fixtures/wrench/legacy-samples/*.wrench`, then fix every hand-built `ProjectDoc` the typecheck reports (`bun run typecheck`).
+- Make App leaves tests and snapshots out of the APP, never out of the project. In `apps/wrench/index.ts` (~line 1370) one `body = serializeProject(packaged)` is written both back into the project (`entry.store.restore(packaged, "Make App")`, `vfs.patchById`) and into the `.wap` (`vfsWrite(backingPath, { … body … })`). Stripping `packaged` would delete the user's tests. Add to `project-model.ts`:
+```ts
+/** What a made app carries: the project without its tests and their
+ *  snapshot resources (`snapshots/…`, Task 4.4). */
+export function withoutTests(p: ProjectDoc): ProjectDoc {
+  const resources = p.resources?.filter((r) => !r.name.startsWith("snapshots/"));
+  return { ...p, tests: [], ...(p.resources ? { resources } : {}) };
+}
+```
+  and in index.ts keep `body` for the project and write `body: serializeProject(withoutTests(packaged))` into the `.wap` record only. Test in `project-model.test.ts`: a project with one test and resources `help.md` and `snapshots/board.png` → `withoutTests` keeps `help.md`, drops the snapshot and the test, and leaves the input untouched.
 
 - [ ] **Step 4: Run** — `bun test sdk/wren/runtime/project-model.test.ts apps/wrench/samples.test.ts sdk/wren/runtime/project-yaml.test.ts` → PASS; `bun run typecheck` → clean (add `tests: []` wherever it reports a missing property).
 
@@ -1604,7 +1615,7 @@ function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Project
 ```bash
 git add sdk/wren/runtime/project-model.ts sdk/wren/runtime/project-model.test.ts apps/wrench/samples/*.wrench
 git add $(git diff --name-only)   # the hand-built ProjectDoc literals the typecheck pointed at — list them explicitly in the commit, e.g. sdk/wren/runtime/made-app.ts apps/wrench/new-project.ts
-git commit -m "feat(wrench): a project's tests: section (format 10)"
+git commit -m "feat(wrench): a project's tests: section (format 12)"
 ```
 
 ### Task 1.7: Tests in the project store, the Explorer, the editor and the language service
@@ -1842,23 +1853,25 @@ describe("fakes", () => {
 ```ts
 // sdk/wren/runtime/testing/program-host.test.ts
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode, setHandler } from "../form-model.ts";
+import { addControl, setCode } from "../form-model.ts";
 import { blankProject, replaceForm } from "../project-model.ts";
+import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
 
+// `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
+// runtime's own tests do; Wrench itself wires events explicitly.
 function project() {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10, width: 80, height: 24 }, id: "c_b", name: "go" }).doc;
-  doc = setHandler(doc, "c_b", "Click", "goClick");
   doc = setCode(doc, `import "gui/form" for Form
 import "system/dialog" for Dialog
 import "std/time" for Date
 class Form1 is Form {
-  goClick() { Dialog.alert("now %(Date.now.year)") }
+  go_Click() { Dialog.alert("now %(Date.now().year)") }
 }
 `);
-  return replaceForm(p, "f_1", doc);
+  return wireByName(replaceForm(p, "f_1", doc));
 }
 
 describe("startProgramHost", () => {
@@ -1875,18 +1888,18 @@ describe("startProgramHost", () => {
     await host.dispose();
   });
   test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
-    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, `import "gui/form" for Form
+    const p = wireByName(replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, `import "gui/form" for Form
 class Form1 is Form {
   Form_Click() { while (true) {} }
 }
-`));
+`)));
     const host = await startProgramHost(p, { thread: "worker", watchdog: { budgetMs: 300, onNotResponding: (c) => c.end() } });
     expect(await host.fire("Form", "Click")).not.toBe(0);
     await host.dispose();
   }, 10000);
 });
 ```
-(`wireByName` is not used: `setHandler` wires Click explicitly; the second test wires `Form_Click` via `setFormHandler(doc, "Click", "Form_Click")` — use it.)
+(`setHandler` takes the control registry and a list of ids, so these fixtures wire by name with `wireByName`, as `test-painter.test.ts` does. `fakes.clock.set` takes epoch ms; 2030-06-01 UTC is 2030 in every time zone.)
 
 - [ ] **Step 2: Run** — FAIL (module not found).
 
@@ -2269,7 +2282,10 @@ Do not implement `control` or export `lookup` as a second Wren member. Lookup it
 
 - [ ] **Step 1: Failing driver test**
 ```ts
-// sdk/wren/runtime/testing/form-driver.test.ts — over the shopping-list sample
+// sdk/wren/runtime/testing/form-driver.test.ts — over two shipped samples:
+// Tic-Tac-Toe (a form of Text cells; with no YoreLink session it plays both
+// sides locally) and Reversi (a Canvas board; the computer answers through
+// Timers.after(350)).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseProject } from "../project-model.ts";
@@ -2277,31 +2293,46 @@ import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
 import { createFormDriver } from "./form-driver.ts";
 
-const sample = parseProject(readFileSync(new URL("../../../../apps/wrench/samples/shopping-list.wrench", import.meta.url), "utf8"));
+const sample = (file: string) =>
+  parseProject(readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"));
 
 describe("FormDriver", () => {
-  test("type + press Enter adds an item; lookup() is the live widget; a hidden control refuses", async () => {
-    const fakes = createFakes();
-    const host = await startProgramHost(sample, { fakes });
-    const form = createFormDriver(host, "ShoppingForm");
-    await form.type("entry", "milk");
-    await form.press("Enter");
-    expect(host.rows("list")).toHaveLength(1);
-    expect(form.lookup("entry").kind).toBe("input");
-    expect(form.lookup("entry")).toBe(form.lookup("entry"));
-    expect(() => form.lookup("nope")).toThrow('ShoppingForm has no control "nope"');
-    await expect(form.click("nope")).rejects.toThrow('ShoppingForm has no control "nope"');
-    host.type("entry", "visible", false);
-    await expect(form.type("entry", "x")).rejects.toThrow("entry is hidden");
+  test("clicks play a game; lookup() is the live widget; missing and hidden controls refuse", async () => {
+    const host = await startProgramHost(sample("tic-tac-toe.wrench"), { fakes: createFakes() });
+    const form = createFormDriver(host, "Match");
+    expect(host.get("status", "text")).toBe("X to play");
+    for (const cell of ["cell0", "cell3", "cell1", "cell4", "cell2"]) await form.click(cell);
+    expect(host.get("status", "text")).toBe("X wins");
+    expect(form.lookup("cell0").kind).toBe("text");
+    expect(form.lookup("cell0").getText()).toBe("X");
+    expect(form.lookup("cell0")).toBe(form.lookup("cell0"));
+    expect(() => form.lookup("nope")).toThrow('Match has no control "nope"');
+    await expect(form.click("nope")).rejects.toThrow('Match has no control "nope"');
+    host.type("cell8", "visible", false);
+    await expect(form.click("cell8")).rejects.toThrow("cell8 is hidden");
     await host.dispose();
   });
-  test("advance runs the program's timers on the fake clock", async () => {
-    // a 1-form project with Timers.every(100) { count = count + 1 } in Form_Load — build with setCode as in program-host.test.ts
-    // assert after form.advance(350) that fakes… / host.get(label) shows 3
+
+  test("pointer reaches a Canvas; advance runs the program's timers on the fake clock", async () => {
+    const host = await startProgramHost(sample("reversi.wrench"), { fakes: createFakes() });
+    const form = createFormDriver(host, "Reversi");
+    expect(host.get("scoreText", "text")).toBe("Black 2    White 2");
+    // Square (row 2, col 3) on the 320px board (40px squares): Black's
+    // opening move, flipping the white disc at (3, 3).
+    await form.pointer("board", "down", 140, 100);
+    expect(host.get("scoreText", "text")).toBe("Black 4    White 1");
+    expect(host.get("statusText", "text")).toBe("White thinking...");
+    await form.advance(349);
+    expect(host.get("statusText", "text")).toBe("White thinking...");
+    await form.advance(1);
+    expect(host.get("statusText", "text")).toBe("Black to move");
+    const [black, white] = String(host.get("scoreText", "text")).match(/\d+/g)!.map(Number);
+    expect(black! + white!).toBe(6);
+    await host.dispose();
   });
 });
 ```
-(Check `shopping-list.wrench`'s KeyDown handler name and that Enter adds a row: `rows("list")` — if the sample binds items through a Store, read the Repeater's rows as above.)
+If Reversi's status after White's move differs (White may have to pass), read the sample's `computer_`/`advance_` and assert what it does; never change the sample to fit the test.
 
 - [ ] **Step 2: Run** — FAIL.
 
@@ -2359,50 +2390,46 @@ let runLock: Promise<void> = Promise.resolve();
 ```
 `runTests` chains on `runLock` (`const mine = runLock.then(run); runLock = mine.catch(() => {}); if (lockBusy) opts.onWaiting?.()`). Per test: `const fakes = createFakes({ strictDialogs: true, strictHttp: true, settle })`; create the test VM with `hosts.bindings: fakes.bindings` ONCE per file (fakes `reset()` between tests; bindings are stable objects). Per test, before `run_`: `let program: ProgramHost | null = null; active = { fakes, start: () => program ? Promise.resolve(createFormDriver(program, program.startupForm())) : boot(), open: (f) => boot().then(d => d.open(f)) }` where `boot()` = `startProgramHost(opts.project, { fakes, thread: "worker", file: opts.file, libraries: opts.libraries, watchdog: { budgetMs: timeoutMs, onNotResponding: (c) => c.end() } })` (a worker: `createVM` requires it for the watchdog). After the test: `active = null; await program?.dispose(); fakes.reset()`. `settle` for `advance` = `() => program?.settled() ?? Promise.resolve(0)` (expose `settled()` on `ProgramHost`). A `startProgramHost` boot failure (the project does not compile) rejects `Run.start()` → the test fails with that message ✓.
 
-- [ ] **Step 5: End-to-end runner test** (append to `runner.test.ts`, over `shopping-list.wrench` parsed as in the driver test)
+- [ ] **Step 5: End-to-end runner test** (append to `runner.test.ts`, over `tic-tac-toe.wrench` parsed as in the driver test)
 ```ts
-  test("a Wren test drives the startup form and indexes its live Input", async () => {
+  test("a Wren test drives the startup form and indexes its live controls", async () => {
     const results: TestResult[] = [];
     await runTests({
-      project: sample,
+      project: sample("tic-tac-toe.wrench"),
       files: [{ id: "t", name: "T", code: String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for Run
-import "gui/toolkit" for Input
-Testie.test("Shopping") {|it|
-  it.should("add an item") {
+import "gui/toolkit" for Text
+Testie.test("Tic-Tac-Toe") {|it|
+  it.should("let X win along the top row") {
     var form = Run.start()
-    form.type("entry", "milk")
-    form.press("Enter")
-    var entry = form["entry"]
-    Expect.value(entry is Input).toBe(true)
-    if (entry is Input) {
-      Expect.value(entry.value).toEqual("")
-      entry.value = "bread"
-      form.press("Enter")
-      Expect.value(entry.value).toEqual("")
-    }
-    Expect.value(form["entry"]).toBe(entry)
+    for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
+    var status = form["status"]
+    Expect.value(status is Text).toBe(true)
+    Expect.value(status.text).toEqual("X wins")
+    Expect.value(form["cell0"].text).toEqual("X")
+    Expect.value(form["status"]).toBe(status)
     Expect.value(form.shown).toBe(true)
   }
   it.should("start fresh each test") {
     var form = Run.start()
+    Expect.value(form["status"].text).toEqual("X to play")
     Expect.value(Run.start()).toBe(form)
   }
   it.should("refuse a missing subscript, naming the form and control") {
     var form = Run.start()
-    Expect.that { form["nope"] }.toAbortWith("ShoppingForm has no control \"nope\"")
+    Expect.that { form["nope"] }.toAbortWith("Match has no control \"nope\"")
   }
   it.should("refuse a hidden control, naming it") {
     var form = Run.start()
-    form["entry"].visible(false)
-    Expect.that { form.type("entry", "x") }.toAbortWith("entry is hidden")
+    form["cell8"].visible(false)
+    Expect.that { form.click("cell8") }.toAbortWith("cell8 is hidden")
   }
 }
 ` }],
       onResult: (r) => results.push(r),
     }).done;
     expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
-      ["add an item", "pass", undefined], ["start fresh each test", "pass", undefined], ["refuse a missing subscript, naming the form and control", "pass", undefined], ["refuse a hidden control, naming it", "pass", undefined],
+      ["let X win along the top row", "pass", undefined], ["start fresh each test", "pass", undefined], ["refuse a missing subscript, naming the form and control", "pass", undefined], ["refuse a hidden control, naming it", "pass", undefined],
     ]);
   }, 20000);
 ```
@@ -2417,22 +2444,123 @@ Testie.test("Shopping") {|it|
 **Files:**
 - Modify: `sdk/wren/runtime/testing/runner.test.ts`, `runner.ts`, `apps/help/wren-examples.test.ts`
 
-- [ ] **Step 1: Failing tests** (append; project = program-host.test.ts's dialog project plus a `Files.writeText("/Home/list.json", "[]")` in `goClick` and a `Http.fetch("https://api/x").text` into a label — build with `setCode`)
+- [ ] **Step 1: Failing tests** (append to `runner.test.ts`; add `addControl`, `setCode` from `../form-model.ts`, `codeOnlyProject`, `setModuleCode` to the `../project-model.ts` import, and `wireByName` from `../test-wiring.ts`)
 ```ts
-  test("Run.start after close boots a fresh program; Fake.dialogs/files/http/clock drive the program", async () => {
-    // Wren:
-    //   Fake.dialogs.answer("Save", "Yes"); var f = Run.start(); f.click("go")
-    //   Expect.value(Fake.dialogs.shown.count).toEqual(1)
-    //   Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
-    //   f.close(); var g = Run.start(); Expect.value(g.shown).toBe(true)   // a fresh boot, not the closed handle
-    //   Fake.http.respond("https://api/x", "pong"); g.click("fetch"); Expect.value(g["label"].text).toEqual("pong")
-    //   Fake.clock.set(0); g.click("stamp"); Expect.value(g["label"].text).toEqual("1970")
-    // and: an unstubbed Http.fetch fails the test naming the URL; an unanswered Dialog.confirm fails naming its text.
-  });
-```
-Write the Wren as a real test file in the test (two tests: one for the happy path, one asserting the two refusals' messages: `no response was stubbed for https://api/other` and `no answer was queued for the dialog "Really?"`).
+/** Form1 with four buttons and a label, each button reaching one desktop
+ *  service the fakes stand in for. */
+function servicesProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [["save", 10], ["fetch", 40], ["stamp", 70], ["ask", 100]] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  doc = addControl(doc, "Text", { rect: { x: 100, y: 10, width: 200, height: 24 }, name: "label" }).doc;
+  doc = setCode(doc, `import "gui/form" for Form
+import "system/dialog" for Dialog
+import "system/files" for Files
+import "net/http" for Http
+import "std/time" for Date
+class Form1 is Form {
+  save_Click() {
+    if (Dialog.confirm("Save changes?")) Files.writeText("/Home/list.json", "[]")
+  }
+  fetch_Click() { label.text = Http.fetch("https://api/x").text() }
+  stamp_Click() { label.text = "%(Date.now().year)" }
+  ask_Click() {
+    Dialog.confirm("Really?")
+    Http.fetch("https://api/other")
+  }
+}
+`);
+  return wireByName(replaceForm(p, "f_1", doc));
+}
 
-Also run a `STARTUP_MAIN` project that shows one code-built window. Its Wren test reads `form.shown`, presses a key, advances time, and asserts `Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")`, then closes it. A second fixture shows no window and must fail with `Run.start(): the program showed no window.` These are real runner tests, not documentation-only promises.
+async function runWren(project: ProjectDoc, code: string): Promise<TestResult[]> {
+  const results: TestResult[] = [];
+  await runTests({ project, files: [{ id: "t", name: "T", code }], onResult: (r) => results.push(r) }).done;
+  return results;
+}
+
+test("the fakes drive the program; Run.start after close boots a fresh one", async () => {
+  const results = await runWren(servicesProject(), String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run, Fake
+Testie.test("Fakes") {|it|
+  it.should("answer, store, respond and tell the time") {
+    Fake.dialogs.answer("Save", true)
+    var f = Run.start()
+    f.click("save")
+    Expect.value(Fake.dialogs.shown).toEqual(["Save changes?"])
+    Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
+    f.close()
+    var g = Run.start()
+    Expect.value(g.shown).toBe(true)
+    Expect.value(g == f).toBe(false)
+    Fake.http.respond("https://api/x", "pong")
+    g.click("fetch")
+    Expect.value(g["label"].text).toEqual("pong")
+    Expect.value(Fake.http.requests).toEqual(["https://api/x"])
+    Fake.clock.set(10000000000)
+    g.click("stamp")
+    Expect.value(g["label"].text).toEqual("1970")
+  }
+  it.should("start the next test with fresh fakes") {
+    Expect.value(Fake.dialogs.shown).toEqual([])
+    Expect.value(Fake.files.exists("/Home/list.json")).toBe(false)
+  }
+}
+`);
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["answer, store, respond and tell the time", "pass", undefined],
+    ["start the next test with fresh fakes", "pass", undefined],
+  ]);
+}, 20000);
+
+test("an unanswered dialog and an unstubbed request fail the test, naming them", async () => {
+  const results = await runWren(servicesProject(), String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for Run, Fake
+Testie.test("Refusals") {|it|
+  it.should("refuse the dialog") { Run.start().click("ask") }
+  it.should("refuse the request") {
+    Fake.dialogs.answer("Really?", true)
+    Run.start().click("ask")
+  }
+}
+`);
+  expect(results.map((r) => r.status)).toEqual(["fail", "fail"]);
+  expect(results[0]!.failure?.message).toContain('no answer was queued for the dialog "Really?"');
+  expect(results[1]!.failure?.message).toContain("no response was stubbed for https://api/other");
+}, 20000);
+
+test("a code-built window is a TestForm without named controls; no window refuses", async () => {
+  const windowed = setModuleCode(codeOnlyProject(), "m_main", `import "gui/toolkit" for Window, Box
+class Main {
+  static run() { Window.new().title("Clock").setBodySize(200, 80).children([Box.new()]).show() }
+}
+`);
+  const shown = await runWren(windowed, String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Run
+Testie.test("Main") {|it|
+  it.should("expose the window") {
+    var form = Run.start()
+    Expect.value(form.shown).toBe(true)
+    Expect.value(form.name).toEqual("Clock")
+    form.press("Escape")
+    form.advance(100)
+    Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
+    form.close()
+    Expect.value(form.shown).toBe(false)
+  }
+}
+`);
+  expect(shown.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const silent = setModuleCode(codeOnlyProject(), "m_main", "class Main {\n  static run() {}\n}\n");
+  const none = await runWren(silent, String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for Run
+Testie.test("Main") {|it| it.should("refuse") { Run.start() } }
+`);
+  expect(none[0]!.failure?.message).toContain("Run.start(): the program showed no window.");
+}, 20000);
+```
+`10000000000` ms is 1970-04-26, inside 1970 in every time zone (epoch 0 is 1969 west of UTC). A failure reached through a driver reads `click ask failed: …`, so the refusal assertions use `toContain`.
 
 - [ ] **Step 2: Run** — `bun test sdk/wren/runtime/testing/runner.test.ts` → FAIL where `Run.start()` after `close()` returns the old handle or subscript lookup on a code-built window gives the wrong error.
 
@@ -2579,7 +2707,7 @@ test("testMarks is a closed value; a gutter 'test' event reports the line and bo
 - Modify: `apps/wrench/view.ts` (panel `tests` beside `problems` in `WRENCH_DEFAULT_LAYOUT`'s bottom group and the `closePanel` list; `WrenchViewOptions` gains `tests: TestsModel`, `onRunTests(filter?)`, `onDebugTest(filter)`, `onStopTests()`, `onTestsOnSave(on)`, `testsOnSave: ReadSignal<boolean>`), `apps/wrench/code-view.ts` (`CodeSource.testMarks?: ReadSignal<readonly CodeEditorTestMark[]>`, `onTestMark?`), `apps/wrench/index.ts` (model owned per entry; `runProjectTests` feeds it; Output lines stay)
 
 **Interfaces:**
-- Produces: `createTestsView(opts: { model: TestsModel; onRunAll(): void; onRerunFailed(): void; onStop(): void; onSelect(result: TestResult): void; menu: Menu }): { root: Widget }` — a column: `Toolbar` (`ToolButton` Run All `play` / Rerun Failed `reload` / Stop `stop`, `Spacer`, `SearchField` bound to `model.filter`), a `SplitView` with the `Tree` (nodes from `model.nodes`, `value` ↔ `model.selected`, `onSelect` → `onSelect(result)` when the node has one) and a detail `Box` (the failure message in a `CodeBlock`, then `expected`/`actual` rows as `FormRow`s when present, else "Select a failed test."), a `StatusBar` showing `model.summary` and, while `phase === "waiting"`, "Waiting for another project's tests…".
+- Produces: `createTestsView(opts: { model: TestsModel; onRunAll(): void; onRerunFailed(): void; onStop(): void; onSelect(result: TestResult): void; menu: Menu }): { root: Widget }` — a column: `Toolbar` (`Button.look("tool")` Run All `play` / Rerun Failed `reload` / Stop `stop`, `Spacer`, `SearchField` bound to `model.filter`), a `SplitView` with the `Tree` (nodes from `model.nodes`, `value` ↔ `model.selected`, `onSelect` → `onSelect(result)` when the node has one) and a detail `Box` (the failure message in a `Text` with `.style("codeBlock")`, then `expected`/`actual` rows as `FormRow`s when present, else "Select a failed test."), a `StatusBar` showing `model.summary` and, while `phase === "waiting"`, "Waiting for another project's tests…".
 
 - [ ] **Step 1:** Write `tests-view.ts`; register the panel:
 ```ts
@@ -2705,25 +2833,26 @@ export function diffImages(a: RasterImage, b: RasterImage): { differing: number;
 **Files:**
 - Create: `sdk/wren/runtime/testing/snapshots.ts`
 - Test: `sdk/wren/runtime/testing/snapshots.test.ts`
-- Modify: `protocol.ts` (`TestFailure.snapshot?: { name: string; expectedPath: string; actualPath: string; diffPath: string | null }`; `TestResult.status "new-snapshot"` already exists), `runner.ts` (`snapshots?: SnapshotStore` option; `context.snapshot(...)`), `host.ts` (`TestingContext.snapshot(target: FrameData | FormDriver, name): Promise<"match" | "new" | "different">`), `testing.ts` (`Snapshot` static `of(frame: Frame): SnapshotMatch`, `of(form: TestForm)` → one TS method `of(target: Frame | TestForm)` — a union of two handle classes is a `oneOf` ✓; `SnapshotMatch.matches(name): Promise<void>` aborts on a difference with the message `Snapshot "<name>" differs (N pixels) — review it in the Tests panel.` and records `new`), regenerate
+- Modify: `protocol.ts` (`TestFailure.snapshot?: { name: string; expected: Uint8Array | null; actual: Uint8Array; diff: Uint8Array | null; differing: number }` — PNG bytes; the runner runs on the page, so results carry them in memory; `TestResult.status "new-snapshot"` already exists), `runner.ts` (`snapshots?: SnapshotStore` option; `context.snapshot(...)`), `host.ts` (`TestingContext.snapshot(target: FrameData | FormDriver, name): Promise<"match" | "new" | "different">`), `testing.ts` (`Snapshot` static `of(frame: Frame): SnapshotMatch`, `of(form: TestForm)` → one TS method `of(target: Frame | TestForm)` — a union of two handle classes is a `oneOf` ✓; `SnapshotMatch.matches(name): Promise<void>` aborts on a difference with the message `Snapshot "<name>" differs (N pixels) — review it in the Tests panel.` and records `new`), regenerate
 
 **Interfaces:**
 - Produces (`snapshots.ts`):
 ```ts
-export interface SnapshotStore {           // the IDE supplies the folder's reads/writes (VFS); bun tests an in-memory one
-  read(name: string): Promise<Uint8Array | null>;      // snapshots/<name>.png
-  write(name: string, png: Uint8Array): Promise<void>;
-  writeReview(name: string, kind: "new" | "diff", png: Uint8Array): Promise<void>;   // <name>.new.png / <name>.diff.png
-  paths(name: string): { expected: string; actual: string; diff: string };
+export interface SnapshotStore {           // the IDE: the project's resources; bun tests: a Map
+  read(name: string): Promise<Uint8Array | null>;      // resource `snapshots/<name>.png`
+  write(name: string, png: Uint8Array): Promise<void>; // a NEW snapshot only; a difference is never written
 }
+export const SNAPSHOT_PREFIX = "snapshots/";
+export function snapshotResourceName(name: string): string;   // `snapshots/${checkSnapshotName(name)}.png`
 export function checkSnapshotName(name: string): string;    // throws on "", "/", "\\", "..", control chars; returns name
-export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, name: string, image: RasterImage): Promise<{ status: "match" | "new" | "different"; differing?: number }>
+export function pngDataUrl(png: Uint8Array): string;        // `data:image/png;base64,…` for Image.source (pure)
+export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, name: string, image: RasterImage): Promise<{ status: "match" | "new" | "different"; differing?: number; expected?: Uint8Array; actual?: Uint8Array; diff?: Uint8Array }>
 ```
-`matchSnapshot`: `const stored = await store.read(name)`; none → `store.write(name, await raster.encodePng(image))` → `new`; else decode, `diffImages`; identical → `match`; different (or size mismatch) → write `.new.png` and `.diff.png` → `different`.
+`matchSnapshot`: `const stored = await store.read(name)`; none → `store.write(name, png)` → `new`; else decode, `diffImages`; identical → `match`; different (or size mismatch) → `different` with `expected` (the stored PNG), `actual` (the new one) and `diff` (null on a size mismatch), nothing written.
 
-- [ ] **Step 1: Failing tests** — in-memory store: first call → `new` and the file exists; same image → `match`; a changed pixel → `different` with `differing: 1`, `.new.png` and `.diff.png` written; `checkSnapshotName("../x")`, `("a/b")`, `("")` throw `Snapshot names are file names: "…" is not one.` (Review Focus 5). **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
-- [ ] **Step 5:** Runner: `RunTestsOptions.snapshots?: SnapshotStore` (when absent, `Snapshot` aborts `Snapshots need a saved project (snapshots/ beside it).`). The context's `snapshot(target, name)`: a `FrameData` → rasterise at 1× light; a `FormDriver` → `host.formSnapshot(formName)`: the form's size as canvas, `clear(window)`, then each Canvas/PictureBox control's recorded frame replayed inside `save/translate(x, y)/clipRect/restore` at the control's rect (add `formSnapshot` to `program-host.ts`, composing `paint`'s commands for every Canvas with a Paint handler and the PictureBox's committed picture replayed through `replayPicture` onto a recording backend). Outcome `new` → the test's result status is `new-snapshot` (the runner marks the current test `new` unless it later fails); `different` → abort with the message above and `failure.snapshot` set from `store.paths(name)`.
-- [ ] **Step 6:** Wrench: `index.ts` builds a VFS `SnapshotStore` over the project's folder (`folder = entry.path.slice(0, lastIndexOf("/"))`, `mkdir(\`${folder}/snapshots\`)` on first write, `readBlob`/`writeBlob` from `sdk/system/files.ts`; a draft project (`/Drafts/`) still works — the folder exists). Tests panel detail for a result with `failure.snapshot`: three `Image`s (`Image.src(await readURL(path))` for expected / actual / diff — `readURL` is `sdk/system/files.ts`'s object-URL reader) in a `Box().flexRow()`, with **Accept** (`writeBlob(expected, await readBlob(actual))`, then `moveToTrash` the `.new`/`.diff`, mark the row `pass`) and **Reject** (trash both); a `new-snapshot` result shows the new image with **Accept** (no-op: already written) and **Reject** (trash it). Toolbar **Accept All** applies Accept to every `different`/`new` result of the run. Regenerate bindings.
+- [ ] **Step 1: Failing tests** — in-memory store (a `Map<string, Uint8Array>`): first call → `new` and the map holds the PNG; same image → `match`; a changed pixel → `different` with `differing: 1`, the three PNGs returned and the map unchanged; `snapshotResourceName("empty board")` → `snapshots/empty board.png`; `checkSnapshotName("../x")`, `("a/b")`, `("")` throw `Snapshot names are file names: "…" is not one.` (Review Focus 5); `pngDataUrl(new Uint8Array([137, 80]))` → `data:image/png;base64,iVA=`. **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
+- [ ] **Step 5:** Runner: `RunTestsOptions.snapshots?: SnapshotStore` (when absent, `Snapshot` aborts `Snapshots need a project to keep them in.`). The context's `snapshot(target, name)`: a `FrameData` → rasterise at 1× light; a `FormDriver` → `host.formSnapshot(formName)`: the form's size as canvas, `clear(window)`, then each Canvas/PictureBox control's recorded frame replayed inside `save/translate(x, y)/clipRect/restore` at the control's rect (add `formSnapshot` to `program-host.ts`, composing `paint`'s commands for every Canvas with a Paint handler and the PictureBox's committed picture replayed through `replayPicture` onto a recording backend). Outcome `new` → the test's result status is `new-snapshot` (the runner marks the current test `new` unless it later fails); `different` → abort with the message above and `failure.snapshot` set from what `matchSnapshot` returned.
+- [ ] **Step 6:** Wrench: `index.ts` builds the `SnapshotStore` over the project's resources — `read: (n) => projectResource(entry.store.snapshot(), snapshotResourceName(n))` (`projectResource`, `sdk/wren/runtime/project-model.ts`), `write: (n, png) => entry.store.addResource(snapshotResourceName(n), png)` (a string result is a refusal: throw it). A new snapshot is therefore a project edit, saved with the project and undoable. Tests panel detail for a result with `failure.snapshot`: three `Image`s (`new Image().source(pngDataUrl(bytes))` for expected / actual / diff; Image takes a URL string, and a same-origin `data:` URL is fine under COEP) in a `Box().flow("row")`, with **Accept** (`entry.store.setResource(snapshotResourceName(name), actual)`, mark the row `pass`) and **Reject** (drop the result's images); a `new-snapshot` result shows the new image with **Accept** (no-op: already added) and **Reject** (`entry.store.removeResource(snapshotResourceName(name))`). Toolbar **Accept All** applies Accept to every `different`/`new` result of the run. The snapshot resources also appear under the Explorer's existing Resources folder. Regenerate bindings.
 - [ ] **Step 7:** `bun test sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/runner.test.ts` (+ an end-to-end: a Wren test with `Snapshot.of(form.paint("canvas1")).matches("empty board")` is `new-snapshot` on the first run and `pass` on the second, against an in-memory store); browser: run a snapshot test twice, change the drawing, run → the panel's review shows old/new/diff; Accept → green. Screenshot `$TMPDIR/pr4-review.png`.
 - [ ] **Step 8:** `git add sdk/wren/runtime/testing/snapshots.ts sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/protocol.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/program-host.ts sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations apps/wrench/tests-view.ts apps/wrench/index.ts && git commit -m "feat(wrench): picture snapshots — Snapshot.of(…).matches(name) with review (Accept / Reject)"`.
 
@@ -2739,69 +2868,111 @@ export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, na
 
 Branch: `git checkout -b wrench-testing-5 wrench-testing-4`.
 
-### Task 5.1: Tests in two samples, gated by `samples.test.ts`
+### Task 5.1: Tests in two game samples, gated by `samples.test.ts`
+
+The spec's goal is that the game rewrites ship with tests written this way. Two of the shipped samples cover both kinds of test with no randomness (deviation 5): Tic-Tac-Toe (a form of Text cells) and Reversi (a Canvas board, a timer-driven opponent, and a snapshot).
 
 **Files:**
-- Modify: `apps/wrench/samples/shopping-list.wrench` (a `tests:` section: a unit test of its Store logic if it has a module, plus a form test: type + Enter adds a row, Backspace on an empty entry does nothing), `apps/wrench/samples/countdown.wrench` (a form test using `Fake.clock`/`form.advance` — read the sample first; if its timer is a tray `Timer`, `advance` drives it), `apps/wrench/samples.test.ts`
+- Modify: `apps/wrench/samples/tic-tac-toe.wrench`, `apps/wrench/samples/reversi.wrench` (each gains a `tests:` section; Reversi also a `snapshots/opening.png` resource), `apps/wrench/samples.test.ts`
 
-- [ ] **Step 1: Failing gate** (append to `samples.test.ts`):
+- [ ] **Step 1: Failing gate** (append to `samples.test.ts`; `DIR` is its existing `./samples/` URL):
 ```ts
+import { runTests } from "../../sdk/wren/runtime/testing/runner.ts";
+import type { TestResult } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { snapshotResourceName } from "../../sdk/wren/runtime/testing/snapshots.ts";
+import { projectResource } from "../../sdk/wren/runtime/project-model.ts";
+
 describe("sample tests", () => {
   for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
     const p = parseProject(readFileSync(new URL(file, DIR), "utf8"));
     if (!p.tests.length) continue;
-    test(`${file}: its own tests pass`, async () => {
+    test(`${file}: its own tests pass, with every snapshot committed`, async () => {
       const results: TestResult[] = [];
-      const summary = await runTests({ project: p, files: p.tests, onResult: (r) => results.push(r) }).done;
-      expect(results.filter((r) => r.status === "fail").map((r) => `${r.path.join(" › ")}: ${r.failure?.message}`)).toEqual([]);
+      const summary = await runTests({
+        project: p,
+        files: p.tests,
+        onResult: (r) => results.push(r),
+        // Read-only: a shipped sample must already carry its snapshots.
+        snapshots: {
+          read: async (name) => projectResource(p, snapshotResourceName(name)),
+          write: async (name) => {
+            throw new Error(`${file} is missing the snapshot "${name}"`);
+          },
+        },
+      }).done;
+      expect(results.filter((r) => r.status !== "pass" && r.status !== "skip").map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`)).toEqual([]);
       expect(summary.passed).toBeGreaterThan(0);
     }, 30000);
   }
 });
 ```
-**Step 2:** Add the `tests:` sections (write them in Wrench, save, copy the YAML — or hand-write; `version: 10` already). Use `form["entry"]` in Shopping List and `form["readout"]` in Countdown (the actual Text control). For Shopping List, include this live-widget assertion after type + Enter; importing `Input` and narrowing makes its subtype property available to the language service while the operator's declared return stays `Widget`:
+Run `bun test apps/wrench/samples.test.ts` → it passes vacuously (no sample has tests yet); Step 2 makes it real.
+
+- [ ] **Step 2: Write the tests in Wrench and save them into the samples.** Open each sample, Project ▸ Add Test, replace the starter with the file below, Run Tests until green, then copy the project's YAML back over the committed sample (format 12 already). Tic-Tac-Toe:
 ```wren
 import "wren-testie/testie" for Testie, Expect
 import "system/testing" for Run
-import "gui/toolkit" for Input
-Testie.test("Shopping List") {|it|
-  it.should("clear the entry after adding an item") {
+
+Testie.test("Tic-Tac-Toe") {|it|
+  it.should("start with X to play") {
+    Expect.value(Run.start()["status"].text).toEqual("X to play")
+  }
+  it.should("let X win along the top row") {
     var form = Run.start()
-    form.type("entry", "milk")
-    form.press("Enter")
-    var entry = form["entry"]
-    Expect.value(entry is Input).toBe(true)
-    if (entry is Input) Expect.value(entry.value).toEqual("")
+    for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
+    Expect.value(form["status"].text).toEqual("X wins")
+  }
+  it.should("ignore a taken cell") {
+    var form = Run.start()
+    form.click("cell4")
+    form.click("cell4")
+    Expect.value(form["cell4"].text).toEqual("X")
+    Expect.value(form["status"].text).toEqual("O to play")
+  }
+  it.should("call a full board with no line a draw") {
+    var form = Run.start()
+    for (cell in ["cell0", "cell1", "cell2", "cell4", "cell3", "cell5", "cell7", "cell6", "cell8"]) form.click(cell)
+    Expect.value(form["status"].text).toEqual("A draw.")
   }
 }
 ```
-The host-level row-count assertion is already covered by Task 2.5's `host.rows("list")`; the shipped test reads the live Input. A Repeater has no `count` member, so do not substitute `form["list"].count` for that assertion. Countdown uses its existing `readout` Text, `startButton` and real dialog messages:
+(X: 0, 2, 4, 5, 8 — no line; O: 1, 3, 6, 7 — no line.) Reversi:
 ```wren
 import "wren-testie/testie" for Testie, Expect
-import "system/testing" for Run, Fake
-Testie.test("Countdown") {|it|
-  it.should("count down on the fake clock") {
-    Fake.dialogs.answer("How many seconds?", "2")
-    Fake.dialogs.answer("Time's up! Again?", "Done")
+import "system/testing" for Run, Snapshot
+
+Testie.test("Reversi") {|it|
+  it.should("open with two discs each, drawn as circles") {
     var form = Run.start()
-    form.click("startButton")
-    Expect.value(form["readout"].text).toEqual("2")
-    form.advance(1000)
-    Expect.value(form["readout"].text).toEqual("1")
-    form.advance(1000)
-    Expect.value(form["readout"].text).toEqual("0")
-    Expect.value(form["startButton"].enabled).toBe(true)
+    Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
+    var frame = form.paint("board")
+    Expect.value(frame.circles.where {|c| c["radius"] > 10 }.count).toEqual(4)
+  }
+  it.should("flip a disc, then let White answer after its pause") {
+    var form = Run.start()
+    form.pointer("board", "down", 140, 100)
+    Expect.value(form["scoreText"].text).toEqual("Black 4    White 1")
+    Expect.value(form["statusText"].text).toEqual("White thinking...")
+    form.advance(350)
+    Expect.value(form["statusText"].text).toEqual("Black to move")
+  }
+  it.should("draw the opening board") {
+    Snapshot.of(Run.start().paint("board")).matches("opening")
   }
 }
 ```
-**Step 3:** `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts` (the diagnostics gate now scans the test units of shipped samples: zero findings). **Step 4:** `git add apps/wrench/samples/shopping-list.wrench apps/wrench/samples/countdown.wrench apps/wrench/samples.test.ts && git commit -m "feat(wrench): Shopping List and Countdown ship with tests"`.
+The first Run Tests marks "draw the opening board" *new*; Accept it in the Tests panel, which adds the `snapshots/opening.png` resource, then save. The radius filter keeps the four discs (radius 14.8 on 40px squares) and leaves out the move-hint dots (radius 4).
+
+- [ ] **Step 3: Run the gates** — `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts` (the diagnostics gate scans the samples' test units too: zero findings) → PASS.
+
+- [ ] **Step 4: Commit** — `git add apps/wrench/samples/tic-tac-toe.wrench apps/wrench/samples/reversi.wrench apps/wrench/samples.test.ts && git commit -m "feat(wrench): Tic-Tac-Toe and Reversi ship with tests"`.
 
 ### Task 5.2: Help ▸ Testing
 
 **Files:**
 - Modify: `apps/wrench/help.md` (a `## Testing` chapter after `## Debugging`)
 
-- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`Run.start`, `Run.open`, `form["name"]` (live concrete widget, declared as `Widget`; narrow with `is Input` for subtype completion), the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, `snapshots/` beside the project, review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Shopping List's test file, verbatim). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
+- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`Run.start`, `Run.open`, `form["name"]` (live concrete widget, declared as `Widget`; narrow with `is Input` for subtype completion), the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, kept in the project as `snapshots/<name>.png` resources (listed under Resources, left out of a made app), review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Reversi's test file from Task 5.1, verbatim, with its snapshot). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
 
 ### Task 5.3: Blog post
 
@@ -2810,7 +2981,7 @@ Testie.test("Countdown") {|it|
 ### PR 5 gates and PR
 
 - [ ] `bun run lint && bun run format:check && bun run typecheck`; `bun test apps/wrench/samples.test.ts sdk/wren/language/diagnostics.test.ts apps/help/reference.test.ts apps/help/content.test.ts`
-- [ ] agent-browser: open the Shopping List sample, Run Tests → all green in the Tests panel; screenshot `$TMPDIR/pr5-sample.png`; Help ▸ Wrench ▸ Testing renders; screenshot `$TMPDIR/pr5-help.png`.
+- [ ] agent-browser: open the Reversi sample, Run Tests → all green in the Tests panel (the snapshot passes against its committed resource); screenshot `$TMPDIR/pr5-sample.png`; Help ▸ Wrench ▸ Testing renders; screenshot `$TMPDIR/pr5-help.png`.
 - [ ] `git push -u origin wrench-testing-5`; `gh pr create --base main --title "docs(wrench): tested samples, Help ▸ Testing, blog post" --attach … ×2`.
 - [ ] After each PR merges: the spec's issue (if one is open) gets a comment per PR; close it after PR 5 with the follow-ups filed as issues: `Fake.random` (fork seed hook), Wren drivers for the mail/rooms/chat fakes, a debugger in the program VM for Debug Test.
 
@@ -2818,9 +2989,11 @@ Testie.test("Countdown") {|it|
 
 ## Self-review
 
-- **Spec coverage.** § 1.1 testie surface → Tasks 1.2, 1.4 (conformance), 1.5 (two suites). § 1.2 `Run`/`TestForm`/`Fake`/`Frame`/`Snapshot` → 2.3–2.6, 4.3, 4.4 (`form[name]` now matches the spec; remaining deviations 3, 5, 6, 11, 12). § 2 running (worker VM, one VM per file, fresh fakes and program per test, order, timeouts, errors, results, run one, Debug Test) → 1.4, 1.5, 2.5, 3.4. § 3 project `tests:` / Explorer / Add Test / Make App exclusion → 1.6, 1.7 (Make App: Task 1.6 step 3 passes `{ ...snapshot, tests: [] }` to `serializeProject` at `apps/wrench/index.ts:1216`); Run ▸ rows + key → 1.8; Tests panel, gutter, inline marker, run on save → 3.1–3.3, 3.5; snapshot review → 4.4; Help → 5.2. § 4 layout → File Structure; the language service learns `system/testing` from generated descriptors (the declaration files are a generated reading view), with explicit operator completion/hover/signature-help tests in 2.3–2.4 and testie through Task 1.2's `DESKTOP_CLASSES`/`IMPORTABLE_MODULES`. § 5 snapshot location, determinism (clock yes; random deferred, deviation 5), `Process.exit` not emulated (deviation 16's local path prints only).
-- **Placeholders.** The new operator task includes executable fixture/test bodies, precise implementation sites, expected failures and exact commands; TestForm's JSDoc member, generated signature assertions and sample are concrete. Existing non-operator sketches remain in Task 2.5 step 1's timer test and Task 2.6 step 1's fake-service scenarios; the implementation must expand those stated assertions into real tests. This revision does not claim the whole pre-existing plan is free of sketches. Blog filenames/PR attachments are resolved when those PRs are executed.
+- **Spec coverage.** § 1.1 testie surface → Tasks 1.2, 1.4 (conformance), 1.5 (two suites). § 1.2 `Run`/`TestForm`/`Fake`/`Frame`/`Snapshot` → 2.3–2.6, 4.3, 4.4 (`form[name]` now matches the spec; remaining deviations 3, 5, 6, 11, 12). § 2 running (worker VM, one VM per file, fresh fakes and program per test, order, timeouts, errors, results, run one, Debug Test) → 1.4, 1.5, 2.5, 3.4. § 3 project `tests:` / Explorer / Add Test / Make App exclusion → 1.6, 1.7 (Make App: Task 1.6 writes `serializeProject(withoutTests(packaged))` into the `.wap` only, so the project keeps its tests); Run ▸ rows + key → 1.8; Tests panel, gutter, inline marker, run on save → 3.1–3.3, 3.5; snapshot review → 4.4; Help → 5.2. § 4 layout → File Structure; the language service learns `system/testing` from generated descriptors (the declaration files are a generated reading view), with explicit operator completion/hover/signature-help tests in 2.3–2.4 and testie through Task 1.2's `DESKTOP_CLASSES`/`IMPORTABLE_MODULES`. § 5 snapshot location (now project resources, deviation 13), determinism (clock yes; random deferred, deviation 5), `Process.exit` not emulated (deviation 16's local path prints only).
+- **Placeholders.** Every test step carries real test code. The 2026-10-13 pass replaced the last two sketches (Task 2.5's timer test, now Reversi under `advance`; Task 2.6's fake-service scenarios, now three runner tests over a four-button fixture and two code-only projects). Expected outcomes that depend on a sample's behaviour (Reversi's status after White moves) say to read the sample and assert what it does, never to change the sample. Blog filenames and PR attachments are resolved when those PRs run.
 - **Type consistency.** TS `FormDriver.lookup(name): Widget` → tagged `TestForm.lookup(name): Widget` → descriptor/adapter key `[]` → Wren `form[name]`, canonical `[_]`, typed `[name as String] as Widget`. No named lookup alias is generated; concrete widget subclasses survive the handle bridge, while editor completion uses the declared Widget type and normal narrowing. `Tags.operator` changes only the Wren IR name; `tsName` remains the TS dispatch target. `TestingContext.fakes` is `FakeSet` at the system boundary. The FakeHttp overload sketch is corrected to one union/optional TS method, matching the generator's actual name-keyed descriptors. `TestResult`/`TestFilter`/`TestSummary` (1.3) are what the runner (1.4), model (3.1) and samples gate (5.1) use; `Fakes` (2.1) is what `startProgramHost` (2.2), the runner (2.5) and the `FakeSet` contract (2.4, structurally) use; `FormDriver` (2.4) is implemented by `createFormDriver` (2.5) and extended with `paint` (4.3); `PainterCommand` flows from `program-host.paint` → `FrameData` → `frameQueries`/`replayCommands` → `Rasterizer`.
 - **Review Focus.** 1 → Task 2.7; 2 → Task 1.5; 3 → Task 1.5; 4 → Task 2.6; 5 → Task 4.4 step 1; 6 → Tasks 2.3–2.6 and 5.1.
 
 - **Plan-revision validation.** Started from a clean `wrench-testing` worktree (no partial edit to retain/discard). Checked all 27 task IDs and references, generator-task source paths, Markdown fences, removal of the old lookup spelling, and `git diff --check`. Syntax-parsed the 16 TypeScript snippets in Tasks 2.3–2.5 without executing them. Implementation tests and regeneration above are instructions for the future PRs, not work performed during this plan-only revision.
+
+- **Rebase check (2026-10-13).** Merged `origin/main` (186 commits). Re-verified every edited anchor: `startTestRun` (`test-run.ts:340`), `methodLines`/`methodSignatures`, the `lint.ts` operator line (186), `typeRows` (`service.ts:1907`), `STDLIB_FILES`/`STDLIB_MODULE_FILES`, the dock panel ids, Make App's `packaged` (`index.ts:1345`). Fixed what moved: format 11 → the plan's bump is 12 with the fixtures; Make App strips tests from the app body only; snapshots follow resources into the project file; `ToolButton`/`CodeBlock` → `Button.look("tool")`/`Text.style("codeBlock")`; the removed Shopping List and Countdown samples → Tic-Tac-Toe and Reversi (verified against their code: wired `cell0Click`…, `boardMouseDown`, `Timers.after(350)`, the 320px board); Task 2.2's wrong `setHandler` call → `wireByName`; `Date.now.year` → `Date.now().year`.

@@ -2240,11 +2240,11 @@ The desktop assistant's animated character: a 64×64 sprite that plays gestures,
 - `asleep()` → `gui/pictures.AssistantCharacter.asleep` — `asleep()`. Dozes off (true) or wakes up (false).
 - `asleep(_)` → `gui/pictures.AssistantCharacter.asleep` — `asleep(value as Bool)`. Dozes off (true) or wakes up (false).
 - `isAsleep()` → `gui/pictures.AssistantCharacter.isAsleep` — `isAsleep() as Bool`. Whether it is asleep.
-- `bindAsleep(_)` (Wren) — `bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of whether it is asleep (see `asleep`).
-- `gesture()` → `gui/pictures.AssistantCharacter.gesture` — `gesture()`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
-- `gesture(_)` → `gui/pictures.AssistantCharacter.gesture` — `gesture(value as String)`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
-- `waveform()` → `gui/pictures.AssistantCharacter.waveform` — `waveform()`. The speech waveform its mouth follows, as levels (null: silent).
-- `waveform(_)` → `gui/pictures.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The speech waveform its mouth follows, as levels (null: silent).
+- `bindAsleep(_)` (Wren) — `bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of whether it is asleep.
+- `gesture()` → `gui/pictures.AssistantCharacter.gesture` — `gesture()`. Plays a gesture; null stops it. Repeating the gesture restarts it.
+- `gesture(_)` → `gui/pictures.AssistantCharacter.gesture` — `gesture(value as "blink" or "nod" or "shake" or "wave" or "celebrate" or "sad" or "surprised" or "confused" or "think" or "listen" or "process" or "announce" or "magic" or "idle" or "show" or "hide" or "gesture-left" or "gesture-right" or "gesture-up" or "gesture-down")`. Plays a gesture; null stops it. Repeating the gesture restarts it.
+- `waveform()` → `gui/pictures.AssistantCharacter.waveform` — `waveform()`. The unsigned byte speech waveform its mouth follows (null: silent).
+- `waveform(_)` → `gui/pictures.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The unsigned byte speech waveform its mouth follows (null: silent).
 
 ## CanvasPaintEvent (value, import "gui/pictures")
 
@@ -2977,7 +2977,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `shadows(_)` → `gui/toolkit.Widget.shadows` — `shadows(value as List(of BoxShadow))`. Several shadows of the box at once, the first on top.
 - `bindShadows(_)` (Wren) — `bindShadows(signal as Signal(of List(of BoxShadow)) or Computed(of List(of BoxShadow)) or (Fn() as List(of BoxShadow)))`. Follows a signal with the box's shadows.
 - `translate(_,_)` → `gui/toolkit.Widget.translate` — `translate(x as Num or Length, y as Num or Length)`. Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout.
-- `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center", y as "top" or "center" or "bottom")`. The point the widget scales and rotates about.
+- `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center" or Num, y as "center" or "top" or "bottom" or Num)`. The point the widget scales and rotates about; numbers are fractions of its size.
 - `scale(_)` → `gui/toolkit.Widget.scale` — `scale(x as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
 - `scale(_,_)` → `gui/toolkit.Widget.scale` — `scale(x as Num, y as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
 - `rotate(_)` → `gui/toolkit.Widget.rotate` — `rotate(degrees as Num)`. Rotates the widget as it is drawn, in degrees clockwise.
@@ -2985,6 +2985,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `motion(_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num)`. Animates changes to these properties over `durationMs`, with an easing.
 - `motion(_,_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out")`. Animates changes to these properties over `durationMs`, with an easing.
 - `motion(_,_,_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out", delayMs as Num)`. Animates changes to these properties over `durationMs`, with an easing.
+- `stopKeyframes()` → `gui/toolkit.Widget.stopKeyframes` — `stopKeyframes()`. Stops a keyframe sequence and restores the widget's resting paint.
+- `keyframes(_)` → `gui/toolkit.Widget.keyframes` — `keyframes(sequence as MotionSequence)`. Plays typed poses once on the owning host's clock, then restores the resting paint.
 - `marquee(_,_)` → `gui/toolkit.Widget.marquee` — `marquee(durationMs as Num, steps as Num)`. Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`.
 - `pulse()` → `gui/toolkit.Widget.pulse` — `pulse()`. Fades the widget in and out in a loop (a waiting light).
 - `pulse(_)` → `gui/toolkit.Widget.pulse` — `pulse(durationMs as Num)`. Fades the widget in and out in a loop (a waiting light).

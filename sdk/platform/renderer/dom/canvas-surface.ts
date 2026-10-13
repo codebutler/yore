@@ -7,7 +7,7 @@ import type {
   RenderResult,
   ThemeColor,
 } from "../types.ts";
-import type { CanvasImage, CanvasKitSurfaceReceipt } from "../canvas-values-contract.ts";
+import type { CanvasImage } from "../canvas-values-contract.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "../canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
@@ -16,7 +16,7 @@ import {
 } from "../canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../../canvas.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
-import { schemeAt } from "./computed-color.ts";
+import { schemeAt, computedRgba } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
   HOST_PRESENTED_EVENT,
@@ -30,7 +30,7 @@ import {
   windowHostSize,
 } from "./compositor.ts";
 import { drawableFrameSource } from "../../camera-frame.ts";
-import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "../pixel-editor.ts";
+import { executeCanvasDrawing } from "../canvas-drawing.ts";
 
 function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value)
@@ -101,7 +101,7 @@ export class DomCanvasSurface {
     loadCanvasKit?: CanvasKitLoader,
   ) {
     validateCanvasSurfaceState(state);
-    if (state.profile === "skia" && !loadCanvasKit)
+    if (state.profile === "drawing" && !loadCanvasKit)
       throw new Error("Skia Canvas requires an explicit CanvasKit loader");
     this.#element = element;
     this.#profile = state.profile;
@@ -112,7 +112,7 @@ export class DomCanvasSurface {
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
-    if (this.profile === "skia") this.#startSkia();
+    if (this.profile === "drawing") this.#startSkia();
   }
 
   get profile(): CanvasSurfaceState["profile"] {
@@ -135,10 +135,10 @@ export class DomCanvasSurface {
     if (state.profile !== this.#profile) {
       if (this.#profile !== "unclaimed")
         throw new Error("Canvas: mounted surface profile cannot change");
-      if (state.profile === "skia" && !this.#loadCanvasKit)
+      if (state.profile === "drawing" && !this.#loadCanvasKit)
         throw new Error("Skia Canvas requires an explicit CanvasKit loader");
       this.#profile = state.profile;
-      if (state.profile === "skia") this.#startSkia();
+      if (state.profile === "drawing") this.#startSkia();
     }
     setCanvasDeclaredOpaque(this.#element, state.opaque === true);
     this.#element.style.display = "block";
@@ -231,8 +231,25 @@ export class DomCanvasSurface {
       case "set-backing":
         this.#setBacking(action.width, action.height);
         return { type: "none" };
-      case "borrow-skia-surface":
-        return { type: "canvas-skia-surface", receipt: this.#borrowSkiaSurface() };
+      case "draw":
+      case "read-pixels":
+      case "write-pixels":
+      case "encode-png":
+      case "decode-image": {
+        const record = this.#skia;
+        if (this.#disposed || !record) throw new Error("Canvas drawing storage is not ready");
+        return executeCanvasDrawing(
+          record.kit,
+          record.presentation.surface,
+          action,
+          () => {
+            record.presentation.surface.flush();
+            record.presentation.present();
+            invalidateHostedDescendant(this.#element);
+          },
+          (value) => computedRgba(this.#element, value),
+        );
+      }
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
@@ -324,97 +341,6 @@ export class DomCanvasSurface {
         }
         invalidateHostedDescendant(this.#element);
         return { type: "none" };
-      case "pixel-resize":
-        this.#setBacking(action.width, action.height);
-        return { type: "none" };
-      case "pixel-fill": {
-        const context = this.#ensureNativeContext();
-        context.fillStyle = action.color;
-        context.fillRect(0, 0, this.#element.width, this.#element.height);
-        return { type: "none" };
-      }
-      case "pixel-clear":
-        this.#ensureNativeContext().clearRect(0, 0, this.#element.width, this.#element.height);
-        return { type: "none" };
-      case "pixel-stamp-line":
-        stampLine(
-          this.#ensureNativeContext(),
-          action.x0,
-          action.y0,
-          action.x1,
-          action.y1,
-          action.color,
-          action.size,
-        );
-        return { type: "none" };
-      case "pixel-stroke-rect":
-        strokeRect(
-          this.#ensureNativeContext(),
-          action.x0,
-          action.y0,
-          action.x1,
-          action.y1,
-          action.color,
-          action.size,
-        );
-        return { type: "none" };
-      case "pixel-stroke-ellipse":
-        strokeEllipse(
-          this.#ensureNativeContext(),
-          action.x0,
-          action.y0,
-          action.x1,
-          action.y1,
-          action.color,
-          action.size,
-        );
-        return { type: "none" };
-      case "pixel-flood-fill":
-        floodFill(this.#ensureNativeContext(), action.x, action.y, action.color);
-        return { type: "none" };
-      case "pixel-pick-color":
-        return {
-          type: "canvas-color",
-          color: pickColor(this.#ensureNativeContext(), action.x, action.y),
-        };
-      case "pixel-read": {
-        const context = this.#ensureNativeContext();
-        const image = context.getImageData(0, 0, this.#element.width, this.#element.height);
-        return {
-          type: "canvas-pixels",
-          pixels: {
-            width: this.#element.width,
-            height: this.#element.height,
-            data: new Uint8ClampedArray(image.data),
-          },
-        };
-      }
-      case "pixel-overlay": {
-        const context = this.#ensureNativeContext();
-        const overlay = this.#element.ownerDocument.createElement("canvas");
-        overlay.width = action.pixels.width;
-        overlay.height = action.pixels.height;
-        const overlayContext = overlay.getContext("2d");
-        if (!overlayContext) throw new Error("Canvas: pixel overlay unavailable");
-        overlayContext.putImageData(
-          new ImageData(
-            new Uint8ClampedArray(action.pixels.data),
-            action.pixels.width,
-            action.pixels.height,
-          ),
-          0,
-          0,
-        );
-        context.drawImage(overlay, 0, 0);
-        return { type: "none" };
-      }
-      case "pixel-snapshot": {
-        const src = this.#element.toDataURL("image/png");
-        return {
-          type: "canvas-image",
-          image: { type: "image", src, width: this.#element.width, height: this.#element.height },
-        };
-      }
       case "camera-sample": {
         const width = Math.max(1, Math.floor(action.width));
         const height = Math.max(1, Math.floor(action.height));
@@ -510,8 +436,7 @@ export class DomCanvasSurface {
   }
 
   #ensureNativeContext(): CanvasRenderingContext2D {
-    if (this.profile === "skia")
-      throw new Error("Skia Canvas drawing requires its CanvasKit surface receipt");
+    if (this.profile === "drawing") throw new Error("Drawing Canvas uses Painter commands");
     if (this.#offscreen || this.#workerOwned) {
       throw new Error("Canvas: rendering control was already claimed");
     }
@@ -530,7 +455,7 @@ export class DomCanvasSurface {
   #setBacking(width: number, height: number): void {
     const nextWidth = Math.max(1, Math.floor(width));
     const nextHeight = Math.max(1, Math.floor(height));
-    if (this.profile === "skia" && this.#skia) {
+    if (this.profile === "drawing" && this.#skia) {
       if (
         this.#skia.presentation.surface.width() === nextWidth &&
         this.#skia.presentation.surface.height() === nextHeight
@@ -587,27 +512,6 @@ export class DomCanvasSurface {
       kit,
       presentation,
     };
-  }
-
-  #borrowSkiaSurface(): CanvasKitSurfaceReceipt {
-    if (this.profile !== "skia") throw new Error("Canvas is not a Skia surface");
-    const record = this.#skia;
-    if (!record) throw new Error("Skia Canvas surface is not ready");
-    const current = () => !this.#disposed && this.#skia === record;
-    return Object.freeze({
-      type: "canvaskit-surface" as const,
-      kit: record.kit,
-      surface: record.presentation.surface,
-      current,
-      present: () => {
-        if (!current()) throw new Error("CanvasKit surface receipt is stale");
-        record.presentation.surface.flush();
-        if (!current())
-          throw new Error("CanvasKit surface receipt became stale during presentation");
-        record.presentation.present();
-        invalidateHostedDescendant(this.#element);
-      },
-    });
   }
 
   #syncRefocus(enabled: boolean): void {

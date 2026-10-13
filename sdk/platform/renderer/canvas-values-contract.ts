@@ -6,7 +6,6 @@
  * methods mirror the browser drawing API.
  */
 
-import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type { DrawableFrame } from "./camera-source-contract.ts";
 import type { ThemeColor } from "./types.ts";
 
@@ -39,43 +38,6 @@ export interface CanvasImage {
    * must not retain or mutate a caller-owned view without copying it. */
   readonly encoded?: Uint8Array;
   readonly mime?: "image/png" | "image/jpeg" | "image/webp";
-}
-
-/** Renderer-owned Paint capability. Operations are editor-domain values,
- * rather than a method-for-method drawing context. The native bitmap remains
- * private to the renderer. */
-export interface CanvasPixelEditor {
-  readonly width: number;
-  readonly height: number;
-  resize(width: number, height: number): void;
-  clear(): void;
-  fill(color: string): void;
-  stampLine(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
-  strokeRect(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
-  strokeEllipse(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
-  floodFill(x: number, y: number, color: string): void;
-  pickColor(x: number, y: number): string;
-  readPixels(): CanvasPixels;
-  writePixels(pixels: CanvasPixels): void;
-  overlayPixels(pixels: CanvasPixels): void;
-  blitImage(image: CanvasImage, x: number, y: number): void;
-  snapshot(): CanvasImage;
-}
-
-/**
- * A generation-scoped loan of the host's real CanvasKit surface.
- *
- * The host owns and disposes `surface`; callers own every Paint, Path, and
- * Image they create. `current()` is a cooperative stale-generation check: it
- * cannot prevent a caller from invoking methods on a raw stale Surface.
- * `present()` is enforced and rejects after resize, detach, or disposal.
- */
-export interface CanvasKitSurfaceReceipt {
-  readonly type: "canvaskit-surface";
-  readonly kit: CanvasKit;
-  readonly surface: Surface;
-  current(): boolean;
-  present(): void;
 }
 
 /** Renderer-owned camera target. It exposes frame sampling and semantic scene

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canvasBlitTarget, claimCanvasSkia } from "../../gui/canvas-surface.ts";
+import { canvasBlitTarget, claimCanvasDrawing } from "../../gui/canvas-surface.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
@@ -9,14 +9,12 @@ import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
-  "assistant-character",
   "canvas",
   "rich-text-editor",
   "code-editor",
   "media-player",
   "web-view",
   "engine-surface",
-  "terminal-surface",
   "flash-console",
   "wasm4-console",
   "slide",
@@ -60,8 +58,8 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
   }
 });
 
-test("Skia admits unclaimed canvases and fixed Skia surfaces, while rejecting other profiles", () => {
-  const pixels = claimCanvasSkia(new Canvas().backing(8, 6));
+test("Skia admits unclaimed canvases and fixed drawing surfaces, while rejecting other profiles", () => {
+  const pixels = claimCanvasDrawing(new Canvas().backing(8, 6));
   expect(admitSkiaSnapshots([pixels.snapshot()], "initial-snapshot")).toEqual({
     type: "admitted-for-current-checks",
   });
@@ -69,7 +67,7 @@ test("Skia admits unclaimed canvases and fixed Skia surfaces, while rejecting ot
   const unclaimed = new Canvas();
   const blit = new Canvas();
   canvasBlitTarget(blit);
-  const unfixedPixels = claimCanvasSkia(new Canvas());
+  const unfixedPixels = claimCanvasDrawing(new Canvas());
   expect(admitSkiaSnapshots([unclaimed.snapshot()], "initial-snapshot").type).toBe(
     "admitted-for-current-checks",
   );

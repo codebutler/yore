@@ -1,5 +1,5 @@
-// Semantic byte-duplex terminal. The renderer privately owns xterm.js or
-// Ghostty and exposes only ordinary terminal values and actions.
+// Semantic byte-duplex terminal. A shared VT session owns terminal state;
+// each renderer paints its closed grid and projects host input.
 
 import type {
   RenderResult,

@@ -9,9 +9,8 @@ import { CanvasBackingCommittedError } from "../../../platform/renderer/canvas-s
 import {
   canvasBlitTarget,
   canvasCameraSurface,
-  canvasPixelEditor,
-  canvasSkiaSurface,
-  claimCanvasSkia,
+  canvasDrawing,
+  claimCanvasDrawing,
   colorPaint,
   commitCanvasWorkerFrame,
   mirrorWindowOnCanvas,
@@ -68,46 +67,6 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
         destHeight: 180,
       },
     },
-  ]);
-  canvas.dispose();
-});
-
-test("Canvas exposes Paint operations as a closed pixel-editor capability", () => {
-  const renderer = new RecordingRenderer();
-  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } satisfies CanvasPixels;
-  const canvas = new Canvas().backing(32, 24);
-  renderer.commandResults.push(
-    { type: "none" },
-    { type: "none" },
-    { type: "none" },
-    { type: "canvas-color", color: "#112233" },
-    { type: "canvas-pixels", pixels },
-    { type: "none" },
-    { type: "none" },
-    {
-      type: "canvas-image",
-      image: { type: "image", src: "data:image/png;base64,AA==", width: 32, height: 24 },
-    },
-  );
-  canvas.mount(renderer, "pixel-editor");
-  const editor = canvasPixelEditor(canvas);
-  editor.fill("#ffffff");
-  editor.stampLine(1, 2, 3, 4, "#000000", 1);
-  editor.strokeRect(1, 2, 3, 4, "#000000", 1);
-  expect(editor.pickColor(0, 0)).toBe("#112233");
-  expect(editor.readPixels()).toBe(pixels);
-  editor.clear();
-  editor.overlayPixels(pixels);
-  expect(editor.snapshot().width).toBe(32);
-  expect(renderer.commands.map((command) => command.action.type)).toEqual([
-    "pixel-fill",
-    "pixel-stamp-line",
-    "pixel-stroke-rect",
-    "pixel-pick-color",
-    "pixel-read",
-    "pixel-clear",
-    "pixel-overlay",
-    "pixel-snapshot",
   ]);
   canvas.dispose();
 });
@@ -252,26 +211,24 @@ test("Canvas declares itself opaque as retained surface state", () => {
   expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: false });
 });
 
-test("Canvas borrows an exact host-owned CanvasKit surface receipt", () => {
+test("Canvas records Painter commands and expires the painter after the callback", () => {
   const renderer = new RecordingRenderer();
-  const receipt = Object.freeze({
-    type: "canvaskit-surface" as const,
-    kit: {} as never,
-    surface: {} as never,
-    current: () => true,
-    present: () => {},
+  const canvas = claimCanvasDrawing(new Canvas().backing(32, 24));
+  canvas.mount(renderer, "drawing");
+  const drawing = canvasDrawing(canvas);
+  let expired: (() => void) | undefined;
+  drawing.paint((p) => {
+    p.clear();
+    expired = () => p.clear();
   });
-  const canvas = claimCanvasSkia(new Canvas().backing(32, 24));
-  renderer.commandResults.push({ type: "canvas-skia-surface", receipt });
-  canvas.mount(renderer, "skia-surface");
-  expect(canvas.state.content.canvasSurface?.profile).toBe("skia");
-  expect(canvasSkiaSurface(canvas)).toBe(receipt);
   expect(renderer.commands.at(-1)).toEqual({
     type: "canvas-surface",
     id: canvas.id,
-    action: { type: "borrow-skia-surface" },
+    action: { type: "draw", commands: [{ op: "clear", color: null }] },
   });
+  expect(() => expired!()).toThrow();
   canvas.dispose();
+  expect(() => drawing.readPixels()).toThrow("not mounted");
 });
 
 test("Canvas retains dimensions when renderer cleanup fails after backing commit", () => {
@@ -287,7 +244,7 @@ test("Canvas retains dimensions when renderer cleanup fails after backing commit
     }
     return originalCommand(tree, command);
   };
-  const canvas = claimCanvasSkia(new Canvas().backing(4, 3));
+  const canvas = claimCanvasDrawing(new Canvas().backing(4, 3));
   canvas.mount(renderer, "committed-backing-cleanup-failure");
 
   expect(() => canvas.backing(8, 6)).toThrow(CanvasBackingCommittedError);
@@ -319,10 +276,10 @@ test("Canvas rolls its backing back when the renderer rejects an allocation", ()
 test("an unclaimed canvas takes one profile, lazily, and keeps it", () => {
   const canvas = new Canvas();
   expect(canvas.state.content.canvasSurface?.profile).toBe("unclaimed");
-  canvasPixelEditor(canvas);
-  expect(canvas.state.content.canvasSurface?.profile).toBe("pixel");
+  claimCanvasDrawing(canvas);
+  expect(canvas.state.content.canvasSurface?.profile).toBe("drawing");
   expect(() => canvasBlitTarget(canvas)).toThrow("already claimed");
-  expect(() => claimCanvasSkia(canvas)).toThrow("already claimed");
+  expect(() => canvasCameraSurface(canvas)).toThrow("already claimed");
   canvas.dispose();
 });
 

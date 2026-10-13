@@ -14,6 +14,7 @@ import {
   Input,
   Select,
   Slide,
+  Slider,
   CodeEditor,
   signal,
   computed,
@@ -841,12 +842,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const strokeRow = new Box().mB(8);
     strokeRow.child(new Text("Stroke").style("caption").flexCol().mB(2));
     const strokeColor = new ColorPicker(Color.parse(object.stroke ?? "") ?? Color.hex("#000000"));
-    const strokeWidth = new Input({ bare: true })
-      .type("range")
-      .value(String(object.strokeWidth ?? 2))
-      .numericBounds({ min: 1, max: 20 })
-      .mL(8)
-      .lineAlign("middle");
+    const strokeWidth = new Slider(object.strokeWidth ?? 2, 1, 20).mL(8).lineAlign("middle");
     strokeRow.child(strokeColor).child(strokeWidth);
     body.child(strokeRow);
 
@@ -886,7 +882,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     object.shape = typeSelect.getValue();
     // Colour text: a theme colour or a light/dark pair stays live on the card.
     object.stroke = strokeColor.getValue().toString();
-    object.strokeWidth = Number(strokeWidth.getValue()) || 1;
+    object.strokeWidth = strokeWidth.getValue() || 1;
     object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue().toString() : "none";
     changed("Edit Shape");
   }

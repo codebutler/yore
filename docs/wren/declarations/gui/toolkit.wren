@@ -3397,7 +3397,7 @@ class Input is TextControl {
   isPassword() as Bool
 
   // `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
-  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "range" or "password") as Input
+  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password") as Input
 
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds(opts as NumericBounds) as Input

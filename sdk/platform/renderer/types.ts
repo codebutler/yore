@@ -1140,7 +1140,6 @@ export interface ControlState {
     | "date"
     | "time"
     | "number"
-    | "range"
     | "password";
   readonly checked?: boolean;
   readonly group?: string;

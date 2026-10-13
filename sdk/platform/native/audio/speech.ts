@@ -1,3 +1,4 @@
+import { PcmProducer } from "./producer.ts";
 import type { SpeechAudio, SpeechPlayback } from "../../speech.ts";
 import type { createAudioOutput } from "./output.ts";
 
@@ -27,7 +28,6 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
       let index = 0,
         consumed = 0;
       let stopped = false;
-      let drainedAt: number | null = null;
       let unsubscribe = () => {};
       const buffer = new Uint8Array(512);
       // Lowpass is realized before SDL's rate conversion, matching the source's
@@ -44,19 +44,18 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
         x2 = 0,
         y1 = 0,
         y2 = 0;
+      const producer = new PcmProducer(player, () => {
+        stopped = true;
+        unsubscribe();
+        if (active === playback) {
+          active = null;
+          wave = null;
+        }
+      });
       const playback: SpeechPlayback = {
         duration,
         startedAt: 0,
-        stop() {
-          if (stopped) return;
-          stopped = true;
-          unsubscribe();
-          if (active === playback) {
-            active = null;
-            wave = null;
-          }
-          player.close();
-        },
+        stop: () => producer.close(),
         disconnect() {
           playback.stop();
         },
@@ -77,17 +76,7 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
           consumed = Math.max(consumed, Math.floor(index - queued));
           position = consumed / outputRate;
           if (index >= pcm.length) {
-            if (queued) {
-              drainedAt = null;
-              return;
-            }
-            drainedAt ??= performance.now();
-            // SDL reports input consumed, not the physical device's presentation
-            // cursor. Preserve the final device quantum before closing the stream.
-            if (performance.now() - drainedAt >= 100) {
-              playback.stop();
-              onEnded();
-            }
+            if (producer.pump()) onEnded();
             return;
           }
           if (queued >= outputRate / 10) return;
@@ -102,7 +91,7 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
             data[i] = y;
           }
           player.play(outputRate, [data]);
-          if (index === pcm.length) player.flush();
+          if (index === pcm.length) producer.finish();
         } catch (error) {
           try {
             playback.stop();
@@ -113,6 +102,7 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
           onError(error);
         }
       };
+      if (!pcm.length) producer.finish();
       unsubscribe = host.subscribe(tick);
       tick();
       onStart(duration);

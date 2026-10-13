@@ -1126,12 +1126,16 @@ class Slide is Widget {
   // Whether it plays the stack or shows a card still.
   getMode() as "author" or "present"
 
-  // Presents a stack full screen, from a card (0 is the first): arrows and
-  // clicks move through it, and Escape ends it (`onPlayStop`).
+  // Presents a stack full screen, from a card (0 is the first): the arrow
+  // keys, Space, Home and End move through it, a linked button follows its
+  // link (`onPlayLink`), and Escape or a press outside the card ends it
+  // (`onPlayStop`).
   startPresentation(document as SlideDocument) as Slide
 
-  // Presents a stack full screen, from a card (0 is the first): arrows and
-  // clicks move through it, and Escape ends it (`onPlayStop`).
+  // Presents a stack full screen, from a card (0 is the first): the arrow
+  // keys, Space, Home and End move through it, a linked button follows its
+  // link (`onPlayLink`), and Escape or a press outside the card ends it
+  // (`onPlayStop`).
   startPresentation(document as SlideDocument, card as Num) as Slide
 
   // Moves the presentation to a card (0 is the first).
@@ -1141,18 +1145,21 @@ class Slide is Widget {
   stopPresentation() as Slide
 
   // Prints a stack, one card to a page (landscape when its cards are wider
-  // than tall), from the program's window.
+  // than tall), from the program's window. A stack with no cards prints
+  // nothing.
   printCards(document as SlideDocument) as Slide
 
   // Prints a stack, one card to a page (landscape when its cards are wider
-  // than tall), from the program's window.
+  // than tall), from the program's window. A stack with no cards prints
+  // nothing.
   printCards(document as SlideDocument, options as PrintOptions) as Slide
 
   // A button with a link was pressed while the stack plays or presents: which
   // object (its id and layer). The program decides where it goes.
   onPlayLink(fn as Fn(SlidePlayLink))
 
-  // The presentation moved to another card (arrows or a click).
+  // The presentation moved to another card (the arrow keys, Space, Home or
+  // End).
   onPlayNavigation(fn as Fn(SlidePlayNavigation))
 
   // The presentation or play asked to end (Escape).

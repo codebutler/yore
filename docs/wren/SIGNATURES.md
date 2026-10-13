@@ -420,14 +420,14 @@ A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (
 - `getActiveCard()` → `gui/content.Slide.getActiveCard` — `getActiveCard() as Num`. The card it shows (0 is the first).
 - `mode(_)` → `gui/content.Slide.mode` — `mode(mode as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
 - `getMode()` → `gui/content.Slide.getMode` — `getMode() as "author" or "present"`. Whether it plays the stack or shows a card still.
-- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
-- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).
+- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).
 - `navigatePresentation(_)` → `gui/content.Slide.navigatePresentation` — `navigatePresentation(card as Num)`. Moves the presentation to a card (0 is the first).
 - `stopPresentation()` → `gui/content.Slide.stopPresentation` — `stopPresentation()`. Ends the presentation.
-- `printCards(_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window.
-- `printCards(_,_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument, options as PrintOptions)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window.
+- `printCards(_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.
+- `printCards(_,_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument, options as PrintOptions)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.
 - `onPlayLink(_)` → `gui/content.Slide.onPlayLink` — `onPlayLink(fn as Fn(SlidePlayLink))`. A button with a link was pressed while the stack plays or presents: which object (its id and layer). The program decides where it goes.
-- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (arrows or a click).
+- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (the arrow keys, Space, Home or End).
 - `onPlayStop(_)` → `gui/content.Slide.onPlayStop` — `onPlayStop(fn as Fn(SlidePlayStopEvent))`. The presentation or play asked to end (Escape).
 
 ## RichTextFailure (class, import "gui/content")

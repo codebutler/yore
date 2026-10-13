@@ -163,7 +163,7 @@ export const SlideDesign: DesignerControl = {
     },
     {
       name: "PlayNavigation",
-      description: "The presentation moved to another card (arrows or a click).",
+      description: "The presentation moved to another card (the arrow keys, Space, Home or End).",
       sample: "SlidePlayNavigation",
     },
     {

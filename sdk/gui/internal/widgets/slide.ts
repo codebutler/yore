@@ -240,8 +240,10 @@ export class Slide extends Widget {
     });
   }
 
-  /** Presents a stack full screen, from a card (0 is the first): arrows and
-   *  clicks move through it, and Escape ends it (`onPlayStop`). */
+  /** Presents a stack full screen, from a card (0 is the first): the arrow
+   *  keys, Space, Home and End move through it, a linked button follows its
+   *  link (`onPlayLink`), and Escape or a press outside the card ends it
+   *  (`onPlayStop`). */
   startPresentation(document: SlideDocument, card = 0): this {
     this.#stopPresentation(false);
     if (!document.cards.length) return this;
@@ -320,9 +322,11 @@ export class Slide extends Widget {
 
   /**
    * Prints a stack, one card to a page (landscape when its cards are wider
-   * than tall), from the program's window.
+   * than tall), from the program's window. A stack with no cards prints
+   * nothing.
    */
   printCards(document: SlideDocument, options: PrintOptions = {}): this {
+    if (!document.cards.length) return this;
     const copy = copyDocument(document);
     const pages = new Box().children(
       copy.cards.map((_, index) => {
@@ -351,7 +355,7 @@ export class Slide extends Widget {
   }
 
   /**
-   * The presentation moved to another card (arrows or a click).
+   * The presentation moved to another card (the arrow keys, Space, Home or End).
    *
    * @wren-design
    */

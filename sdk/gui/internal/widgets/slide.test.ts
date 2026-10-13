@@ -125,3 +125,12 @@ test("a card change while playing comes in with its transition, whatever documen
   expect(entered).toHaveLength(1);
   mounted.dispose();
 });
+
+test("printing a stack with no cards prints nothing", () => {
+  const renderer = new RecordingRenderer();
+  const slide = new Slide(document);
+  const mounted = slide.mount(renderer, "test");
+  slide.printCards({ ...document, cards: [] });
+  expect(renderer.commands.filter((command) => command.type === "print")).toEqual([]);
+  mounted.dispose();
+});

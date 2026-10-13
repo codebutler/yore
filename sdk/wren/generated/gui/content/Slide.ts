@@ -456,7 +456,7 @@ export const Slide = defineClass("Slide", {
         card: t.optional(t.num),
       },
       t.void,
-      "Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).",
+      "Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).",
       { fluent: true },
     ),
     navigatePresentation: method(
@@ -576,7 +576,7 @@ export const Slide = defineClass("Slide", {
         ),
       },
       t.void,
-      "Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window.",
+      "Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.",
       { fluent: true },
     ),
   },
@@ -587,7 +587,7 @@ export const Slide = defineClass("Slide", {
     ),
     PlayNavigation: event(
       { e: t.value(SlidePlayNavigation) },
-      "The presentation moved to another card (arrows or a click).",
+      "The presentation moved to another card (the arrow keys, Space, Home or End).",
     ),
     PlayStop: event(
       { e: t.value(SlidePlayStopEvent) },

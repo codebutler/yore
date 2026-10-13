@@ -1,3 +1,4 @@
+import { wordAround } from "../word-boundary.ts";
 import { overInteractiveChrome } from "./chrome-hit.ts";
 // sdk/platform/renderer/dom/dom.ts — legacy aggregate for DOM-owning infrastructure.
 //
@@ -713,13 +714,7 @@ export function toggleRootClass(cls: string, on: boolean): void {
 export function wordAtPoint(x: number, y: number): string {
   const range = document.caretRangeFromPoint?.(x, y);
   if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
-  const text = range.startContainer.textContent ?? "";
-  const isWordChar = (c: string) => !!c && /[A-Za-z'-]/.test(c);
-  let start = range.startOffset;
-  let end = start;
-  while (start > 0 && isWordChar(text[start - 1]!)) start--;
-  while (end < text.length && isWordChar(text[end]!)) end++;
-  return text.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+  return wordAround(range.startContainer.textContent ?? "", range.startOffset);
 }
 
 /** Whether the OS/browser currently prefers a dark color scheme

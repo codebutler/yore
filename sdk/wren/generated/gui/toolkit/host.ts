@@ -1795,9 +1795,6 @@ export const membersTable = (o: M.Table): ClassImpl<typeof D.Table> => {
       fixedLayout: (_a, _c) => {
         o.fixedLayout();
       },
-      borderCollapse: (_a, _c) => {
-        o.borderCollapse();
-      },
     },
     events: { ...base.events },
   };

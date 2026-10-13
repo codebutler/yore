@@ -522,7 +522,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
-  const leasesTable = new Table().wFull().borderCollapse().size(16);
+  const leasesTable = new Table().wFull().size(16);
   const leasesHead = leasesTable.head().row();
   for (const col of ["IP", "MAC", "Hostname"])
     leasesHead

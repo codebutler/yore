@@ -1,5 +1,6 @@
 import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
+import { ownsPointer } from "./internal/pointer-ownership.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -568,7 +569,9 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  protected constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {
+    if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
+  }
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
   protected get environment(): UiEnvironment | null {
@@ -1878,6 +1881,15 @@ export class WidgetNode {
     this._detachedRoot = null;
   }
 
+  /** A retained composition may derive its layout from descendant values.
+   * Runs for detached trees as well as mounted ones; no renderer measurement. */
+  protected descendantChanged(
+    node: WidgetNode,
+    area: "layout" | "paint" | "content" | "children",
+  ): void {
+    this.parent?.descendantChanged(node, area);
+  }
+
   #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
     if (this.lifecycle === "disposed") {
       // Hosted trees drop leftover paints after disconnect. Headless mounts
@@ -1900,6 +1912,8 @@ export class WidgetNode {
       );
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     this._root?.checkEligibilityChanged(this, area, changes);
+    if (area === "layout" || area === "paint" || area === "content")
+      this.descendantChanged(this, area);
     return this;
   }
 
@@ -2082,6 +2096,7 @@ export class WidgetNode {
       return;
     }
     this._root?.queueChildren(this);
+    this.descendantChanged(this, "children");
     this.#queueTooltipSemantics();
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
@@ -2199,8 +2214,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         !this.renderer.projectButtonPressed
       )
         throw new Error("Shared Button execution requires projectButtonPressed");
-      if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
-        throw new Error("Renderer key defaults require keyDefault");
+      if (inputConfig.editingExecutor === "shared" && !this.renderer.keyDefault)
+        throw new Error("Shared editing execution requires keyDefault");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -5216,7 +5231,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     },
   ) {}

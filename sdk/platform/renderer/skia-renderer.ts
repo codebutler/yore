@@ -4,6 +4,7 @@ import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
 import type { DrawingPicture } from "../drawing/thread.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
+import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
@@ -593,6 +594,13 @@ export class SkiaTree {
           this.events({ type: "code-editor-hover-position", id, offset });
       }
       surface.keyboardPlatform = this.editingHost?.keyboardPlatform;
+      if (this.editingHost) {
+        const host = this.editingHost;
+        surface.clipboard = {
+          read: () => host.readClipboard(),
+          write: (text) => host.writeClipboard(text),
+        };
+      }
       this.editors.set(id, surface);
     }
     return surface;
@@ -1556,7 +1564,7 @@ export class SkiaWidgetRenderer
         radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     };
   }
@@ -3081,7 +3089,7 @@ export class SkiaWidgetRenderer
     const now = performance.now();
     const last = tree.lastRelease;
     tree.lastRelease = { time: now, x, y };
-    if (!last || now - last.time > 500 || Math.hypot(x - last.x, y - last.y) > 4) return;
+    if (!continuesClickSequence(last, { x, y, time: now })) return;
     tree.lastRelease = null;
     const path = this.#targetWidgets(tree, this.#hit(tree, x, y));
     const owner = path.find((id) => tree.scene.get(id).state.interactions.word);
@@ -3292,9 +3300,7 @@ export class SkiaWidgetRenderer
       prior &&
       prior.id === id &&
       prior.pointerId === pointerId &&
-      now >= prior.time &&
-      now - prior.time <= 500 &&
-      Math.hypot(x - prior.x, y - prior.y) <= 4
+      continuesClickSequence(prior, { x, y, time: now })
         ? prior.count + 1
         : 1;
     tree.lastPress = pointerId === undefined ? null : { id, pointerId, x, y, time: now, count };
@@ -4627,7 +4633,7 @@ export class SkiaWidgetRenderer
       lastPress &&
       (sample.type === "cancel" ||
         sample.streamCapture === "lost" ||
-        Math.hypot(sample.x - lastPress.x, sample.y - lastPress.y) > 4 ||
+        !withinClickSlop(lastPress, sample) ||
         (sample.type === "down" && (sample.button ?? 0) !== 0))
     )
       tree.lastPress = null;
@@ -4877,29 +4883,14 @@ export class SkiaWidgetRenderer
       ) {
         const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
         const kinds = presentationPath.map((candidate) => tree.scene.get(candidate).kind);
-        const blocked = kinds.some((kind) =>
-          [
-            "window-close",
-            "window-minimize",
-            "window-maximize",
-            "window-collapse",
-            "window-resize",
-            "button",
-            "checkbox",
-            "radio",
-            "slider",
-            "text-field",
-            "text-area",
-            "select",
-          ].includes(kind),
-        );
         if (
           options &&
           presentationPath.includes(tree.scene.rootId) &&
           tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId]) &&
           !options.sheet &&
           !(options.mobile && !options.utility) &&
-          !blocked &&
+          // Pointer-owning controls carry `dragBlock` from the kernel
+          // (`sdk/gui/internal/pointer-ownership.ts`), like `noDrag()`.
           !presentationPath.some((candidate) => {
             const interactions = tree.scene.get(candidate).state.interactions;
             return interactions.fileDragSource || interactions.dragBlock;
@@ -5596,31 +5587,8 @@ export class SkiaWidgetRenderer
     if (tree.isEditor(id) && sample.kind === "down") {
       const editor = tree.editor(id);
       if (sample.composing || editor.composing) return { handled: false, nativeDefault: "allow" };
-      const key = sample.key.toLowerCase();
-      if (
-        editorPrimaryModifier(sample, tree.editingHost?.keyboardPlatform) &&
-        ["c", "x", "v"].includes(key)
-      ) {
-        const host = tree.editingHost;
-        if (!host) throw new Error("Editing clipboard requires a host clipboard service");
-        editor.dispatchInput(() => {
-          if (key !== "c" && editor.readOnly) return;
-          if (key === "v") {
-            const text = host.readClipboard();
-            if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
-          } else {
-            const copied = editor.apply({ type: "copy" }).result;
-            if (
-              copied?.type === "string" &&
-              copied.value &&
-              host.writeClipboard(copied.value) &&
-              key === "x"
-            )
-              editor.apply({ type: "cut" });
-          }
-        });
-        return { handled: true, nativeDefault: "suppress" };
-      }
+      // Clipboard chords are the editing session's like every other key; the
+      // editor carries them out with the host clipboard.
       const handled = editor.key(sample.key, {
         shift: sample.shift,
         alt: sample.alt,
@@ -5629,22 +5597,7 @@ export class SkiaWidgetRenderer
       }).handled;
       return { handled, nativeDefault: handled ? "suppress" : "allow" };
     }
-    const handled = this.#legacyKeyDefault(tree, {
-      kind: sample.kind,
-      key: sample.key,
-      code: sample.code,
-      keyCode: sample.keyCode,
-      location: sample.location,
-      repeat: sample.repeat,
-      composing: sample.composing,
-      modifiers: {
-        shift: sample.shift,
-        alt: sample.alt,
-        ctrl: sample.ctrl,
-        meta: sample.meta,
-      },
-    });
-    return { handled, nativeDefault: handled ? "suppress" : "allow" };
+    return { handled: false, nativeDefault: "allow" };
   }
 
   projectButtonPressed(tree: SkiaTree, id: WidgetId, pressed: boolean): void {
@@ -6100,27 +6053,6 @@ export class SkiaWidgetRenderer
       tree.hover = null;
       tree.hoverPointerId = null;
     }
-  }
-
-  #legacyKeyDefault(tree: SkiaTree, sample: SkiaKeySample): boolean {
-    const { key, modifiers: keys } = sample;
-    if (tree.stopped) throw new Error("Skia tree is unmounted");
-    if (!tree.visible || !tree.active) {
-      this.#setKeyPressed(tree, null);
-      return false;
-    }
-    this.#reconcileInput(tree);
-    const armed = tree.keyPressed;
-    if (sample.kind === "up" && key === " ") this.#setKeyPressed(tree, null);
-    if (sample.composing) return false;
-    if (sample.kind === "up") {
-      if (key === " " && armed !== null && tree.focus === armed && this.#eligible(tree, armed)) {
-        this.#press(tree, armed, 0, 0, keys);
-        return true;
-      }
-      return false;
-    }
-    return false;
   }
 
   whenReady(tree: SkiaTree, id: WidgetId): Promise<void> {

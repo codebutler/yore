@@ -72,6 +72,18 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
       expect(tree.rect(block.id).width).toBeGreaterThan(0);
       expect(tree.rect(block.id).height).toBeGreaterThan(0);
     }
+    // A nonzero table rectangle alone also passed when cells were a vertical
+    // stack. Check the actual header/body grid from the Markdown composition.
+    const table = view.childNodes.find((node) => node.state.semantics.role === "table")!;
+    const header = table.childNodes[0].childNodes[0].childNodes;
+    const body = table.childNodes[1].childNodes[0].childNodes;
+    expect(tree.rect(header[1].id).left).toBeGreaterThan(tree.rect(header[0].id).left);
+    expect(tree.rect(header[1].id).top).toBe(tree.rect(header[0].id).top);
+    for (let i = 0; i < header.length; i++) {
+      expect(tree.rect(body[i].id).left).toBe(tree.rect(header[i].id).left);
+      expect(tree.rect(body[i].id).width).toBe(tree.rect(header[i].id).width);
+      expect(tree.rect(body[i].id).top).toBeGreaterThan(tree.rect(header[i].id).top);
+    }
     const snapshot = surface.makeImageSnapshot();
     try {
       expect(snapshot.encodeToBytes()!.length).toBeGreaterThan(2000);

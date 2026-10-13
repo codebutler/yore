@@ -1,0 +1,47 @@
+sdk/gui/internal/widgets/surface.ts
+  s_88f30989e9c485::t_0410fcbbc835e0 18-19,44
+sdk/wren/generated/gui/toolkit/Overlay.ts
+  s_88f30989e9c485::t_ce6d3213c628a4 26
+sdk/gui/internal/widgets/preview-stamp.test.ts
+  s_88f30989e9c485::t_f9335638edfbd3 4,6,13
+sdk/platform/renderer/types.ts
+  s_88f30989e9c485::t_0410fcbbc835e0 1115-1118
+.claude/rules/platform-layering.md
+  s_88f30989e9c485::t_4a4c69933b8da4 217-223
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_88f30989e9c485::t_89f6dfa99c0727 2419-2438,2718,5028-5034,5037
+docs/dom-css-boundary.md
+  s_88f30989e9c485::t_df6fc0e00eada2 29
+docs/renderer-boundary-audit.md
+  s_88f30989e9c485::t_9756584f659d67 348-354,383-386
+scripts/check-renderer-dom-imports.ledger.json
+  s_88f30989e9c485::t_df6fc0e00eada2 14
+shell/preview-stamp.ts
+  s_88f30989e9c485::t_f9335638edfbd3 2-3,25
+sdk/wren/generated/gui/toolkit/Surface.ts
+  s_88f30989e9c485::t_ce6d3213c628a4 20-24
+docs/wren/declarations/gui/toolkit.wren
+  s_88f30989e9c485::t_ce6d3213c628a4 118,194
+shell/desktop/surface.ts
+  s_88f30989e9c485::t_0410fcbbc835e0 34
+sdk/gui/internal/widgets/preview-stamp.ts
+  s_88f30989e9c485::t_f9335638edfbd3 1-2,6-7,9,11
+sdk/wren/generated/gui/toolkit/host.ts
+  s_88f30989e9c485::t_ce6d3213c628a4 2481-2489,2495-2503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "916828178e024a46ab4dd03de35425602a84cdd0",
+  "prompts": {},
+  "sessions": {
+    "s_88f30989e9c485": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f0733a-bce9-403b-b8b4-d9af8c3309ee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

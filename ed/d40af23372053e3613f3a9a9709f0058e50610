@@ -1,0 +1,57 @@
+documents/teapot.obj
+  s_6e14a536df9991::t_010a7fdb38f980 1-20034
+apps/viewer/manifest.ts
+  s_6e14a536df9991::t_eb1444aa322580 7,20-21
+  s_6e14a536df9991::t_f1c951c4c87315 8-19
+shell/system-defaults.test.ts
+  s_6e14a536df9991::t_eb1444aa322580 100-101
+apps/viewer/index.ts
+  s_6e14a536df9991::t_de7797791a0244 59
+  s_6e14a536df9991::t_a62a33e09571cb 64
+  s_6e14a536df9991::t_33b546ae088009 58
+  s_6e14a536df9991::t_04e5dcd16a01ec 1-2,13,17,38,40,43,48,73,115,119-132,142
+apps/viewer/help.md
+  s_6e14a536df9991::t_42249af8b4a004 3,5,7-8,11-12,14-16
+  s_6e14a536df9991::t_a62a33e09571cb 13
+shell/system-defaults.ts
+  s_6e14a536df9991::t_eb1444aa322580 68
+apps/viewer/obj-view.ts
+  s_6e14a536df9991::t_3ef46737a092e4 32
+  s_6e14a536df9991::t_f1c951c4c87315 45-47
+  s_6e14a536df9991::t_a62a33e09571cb 15
+  s_6e14a536df9991::t_0c32b2fcc6ee37 1-14,16,24-31,33-44,48-59
+  s_6e14a536df9991::t_33b546ae088009 17-23
+documents/manifest.json
+  s_6e14a536df9991::t_eb1444aa322580 12-17
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_eb1444aa322580 30-33
+apps/telnet/telnet.wrap
+  s_6e14a536df9991::t_c147bf1cbd4d70 471-475,477,479-480
+  s_6e14a536df9991::t_94ef39e9f2cec3 225
+  s_6e14a536df9991::t_a377dad85c3e0d 242,245-246,252,267-268
+  s_6e14a536df9991::t_2642bdc571959d 296-310,478
+  s_6e14a536df9991::t_b86d1719dcd6fd 56,476
+  s_6e14a536df9991::t_abc3f984d34cee 20,89,104,137,145,177,180,187,190,196,199,206,209,216,219,226,229
+  s_6e14a536df9991::t_c42c497a2b8c1e 13,32,48,57-58,72-73,110,117,285
+  s_6e14a536df9991::t_df4d8aa7e7795e 1-11,14-19,21-27,33-47,49-55,59-71,74-88,90-103,105-109,111-116,118-136,138-142,144,146-176,178-179,181-186,188-189,191-195,197-198,200-205,207-208,210-215,217-218,220-224,227-228,230-241,243-244,247-251,253-266,269-284,289-295,311-470
+  s_6e14a536df9991::t_5eb4e557c0fdcf 28-31
+  s_6e14a536df9991::t_1874b1184767b0 143
+  s_6e14a536df9991::t_eb1444aa322580 12
+  s_6e14a536df9991::t_4e739e2ddbdec2 286-288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edd40af23372053e3613f3a9a9709f0058e50610",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

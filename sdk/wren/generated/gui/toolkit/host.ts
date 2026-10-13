@@ -568,6 +568,17 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       motion: (a, _c) => {
         o.motion([...a.properties], a.durationMs, opt(a.easing), opt(a.delayMs));
       },
+      stopKeyframes: (_a, _c) => {
+        o.stopKeyframes();
+      },
+      keyframes: (a, _c) => {
+        o.keyframes(
+          ((r) => ({
+            ...compact(r),
+            frames: r.frames.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(a.sequence),
+        );
+      },
       marquee: (a, _c) => {
         o.marquee(a.durationMs, a.steps);
       },

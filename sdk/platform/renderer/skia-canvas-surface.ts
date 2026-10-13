@@ -1,10 +1,10 @@
-import type { CanvasSurfaceAction } from "./types.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaImage as Image,
   SkiaSurface as Surface,
 } from "./skia-api.ts";
-import type { CanvasKitSurfaceReceipt } from "./canvas-values-contract.ts";
+import type { CanvasSurfaceAction, RenderResult, ThemeColor, RgbColor } from "./types.ts";
+import { executeCanvasDrawing } from "./canvas-drawing.ts";
 import { CanvasBackingCommittedError } from "./canvas-surface-contract.ts";
 
 function dimensions(width: number, height: number): readonly [number, number] {
@@ -13,13 +13,10 @@ function dimensions(width: number, height: number): readonly [number, number] {
   return [width, height];
 }
 
-/** Host ownership for one real CanvasKit Surface generation. No drawing API is
- * mirrored here: callers receive the actual CanvasKit objects and the host
- * retains only allocation, presentation, and lifetime responsibility. */
+/** Renderer-private storage, presentation, and lifetime for persistent drawings. */
 export class SkiaCanvasSurface {
   #surface: Surface;
   #presented: Image | null = null;
-  #generation = 1;
   #disposed = false;
 
   constructor(
@@ -28,6 +25,7 @@ export class SkiaCanvasSurface {
     height: number,
     readonly isAttached: () => boolean,
     readonly invalidate: () => void,
+    readonly resolveColor?: (color: ThemeColor) => RgbColor,
   ) {
     const [w, h] = dimensions(width, height);
     const surface = kit.MakeSurface(w, h);
@@ -35,34 +33,19 @@ export class SkiaCanvasSurface {
     this.#surface = surface;
   }
 
-  receipt(): CanvasKitSurfaceReceipt {
+  command(action: CanvasSurfaceAction): RenderResult {
     this.#assertLive();
-    const generation = this.#generation;
-    const surface = this.#surface;
-    const current = () =>
-      !this.#disposed &&
-      this.isAttached() &&
-      this.#generation === generation &&
-      this.#surface === surface;
-    return Object.freeze({
-      type: "canvaskit-surface" as const,
-      kit: this.kit,
-      surface,
-      current,
-      present: () => {
-        if (!current()) throw new Error("CanvasKit surface receipt is stale");
-        surface.flush();
-        const next = surface.makeImageSnapshot();
-        if (!current()) {
-          next.delete();
-          throw new Error("CanvasKit surface receipt became stale during presentation");
-        }
-        const previous = this.#presented;
-        this.#presented = next;
-        previous?.delete();
-        this.invalidate();
+    if (!this.isAttached()) throw new Error("Canvas drawing target is stale");
+    return executeCanvasDrawing(
+      this.kit,
+      this.#surface,
+      action,
+      () => {
+        this.#surface.flush();
+        this.presentImage(this.#surface.makeImageSnapshot());
       },
-    });
+      this.resolveColor,
+    );
   }
 
   /** Host-only GPU image ingress. Takes ownership even when this generation
@@ -139,7 +122,8 @@ export class SkiaCanvasSurface {
       paint.delete();
       image.delete();
     }
-    this.receipt().present();
+    this.#surface.flush();
+    this.presentImage(this.#surface.makeImageSnapshot());
   }
 
   image(): Image | null {
@@ -156,7 +140,6 @@ export class SkiaCanvasSurface {
     const previousImage = this.#presented;
     this.#surface = candidate;
     this.#presented = null;
-    this.#generation++;
     const failures: unknown[] = [];
     try {
       previousImage?.delete();
@@ -180,7 +163,6 @@ export class SkiaCanvasSurface {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#generation++;
     const image = this.#presented;
     this.#presented = null;
     const surface = this.#surface;

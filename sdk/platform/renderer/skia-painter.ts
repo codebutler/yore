@@ -1,3 +1,4 @@
+import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
@@ -66,6 +67,7 @@ export class SkiaPainter {
   vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
     console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
   editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  terminal: (id: WidgetId) => SkiaTerminal | null = () => null;
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
@@ -651,9 +653,42 @@ export class SkiaPainter {
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
-        if (style.opacity !== undefined && style.opacity !== 1) {
+        if (
+          (style.opacity !== undefined && style.opacity !== 1) ||
+          (style.saturation !== undefined && style.saturation !== 1)
+        ) {
           layer = new this.kit.Paint();
-          layer.setAlphaf(style.opacity);
+          layer.setAlphaf(style.opacity ?? 1);
+          if (style.saturation !== undefined) {
+            const s = style.saturation,
+              r = 0.213 * (1 - s),
+              g = 0.715 * (1 - s),
+              b = 0.072 * (1 - s);
+            const filter = this.kit.ColorFilter.MakeMatrix([
+              r + s,
+              g,
+              b,
+              0,
+              0,
+              r,
+              g + s,
+              b,
+              0,
+              0,
+              r,
+              g,
+              b + s,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+            ]);
+            layer.setColorFilter(filter);
+            filter.delete();
+          }
           canvas.saveLayer(layer);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
@@ -860,7 +895,8 @@ export class SkiaPainter {
                 raster,
                 this.kit.LTRBRect(0, 0, width, height),
                 this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
-                (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") ||
+                (node.kind === "canvas" &&
+                  node.state.content.canvasSurface?.profile === "drawing") ||
                   rasterGlyph ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
@@ -1136,6 +1172,7 @@ export class SkiaPainter {
               this.editorFocused(id),
             );
           }
+          this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
             richText.sync(content);

@@ -2,14 +2,12 @@ import type { PaintRecipe, RenderPatch, RenderSnapshot, WidgetId, WidgetKind } f
 import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
-  | "assistant-character"
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
   | "media-player"
   | "web-view"
   | "engine-surface"
-  | "terminal-surface"
   | "flash-console"
   | "wasm4-console"
   | "slide"
@@ -17,7 +15,6 @@ export type SkiaUnsupportedDomainKind =
   | "slide-paint-layer";
 
 export type SkiaRequiredCapability =
-  | "assistant-character-surface"
   | "canvas-surface"
   | "rich-text-surface"
   | "code-editor-surface"
@@ -31,7 +28,6 @@ export type SkiaRequiredCapability =
   | "slide-surface";
 
 export type SkiaCapabilityOwner =
-  | "native-renderer:assistant-character"
   | "native-renderer:canvas"
   | "native-editor:rich-text"
   | "native-editor:code"
@@ -73,10 +69,6 @@ const CAMERA_REQUIREMENT: UnsupportedDomainRequirement = {
 };
 
 const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
-  "assistant-character": {
-    required: "assistant-character-surface",
-    owner: "native-renderer:assistant-character",
-  },
   canvas: { required: "canvas-surface", owner: "native-renderer:canvas" },
   "rich-text-editor": {
     required: "rich-text-surface",
@@ -86,7 +78,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
-  "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
   slide: { required: "slide-surface", owner: "native-editor:slide" },
@@ -132,7 +123,7 @@ export function admitSkiaSnapshots(
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
           canvas.profile !== "blit" &&
-          (canvas.profile !== "skia" ||
+          (canvas.profile !== "drawing" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||
             !Number.isInteger(canvas.height) ||

@@ -1,3 +1,4 @@
+import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
@@ -95,7 +96,6 @@ import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-f
 import type { KeyInput } from "../keyboard.ts";
 import type {
   CanvasImage,
-  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
@@ -103,9 +103,7 @@ import type {
 export type {
   CanvasCameraSurface,
   CanvasImage,
-  CanvasKitSurfaceReceipt,
   CanvasPixels,
-  CanvasPixelEditor,
   CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
@@ -306,7 +304,6 @@ export type WidgetKind =
   | "preview-stamp"
   | "desktop-icon-label"
   | "selection-marquee"
-  | "assistant-character"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -566,13 +563,12 @@ export interface AdaptiveColor {
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
 /** `unclaimed` is a canvas whose mode is not chosen yet (the toolkit Canvas
- * claims lazily); a renderer lets it take one profile, once. `pixel` is the
- * renderer-owned pixel editor (Sketchbook, Wren's `Canvas.pixelEditor`). */
+ * claims lazily); a renderer lets it take one profile, once. `drawing` holds
+ * persistent artwork painted with closed Painter commands. */
 export type CanvasSurfaceProfile =
   | "unclaimed"
   | "blit"
-  | "pixel"
-  | "skia"
+  | "drawing"
   | "worker"
   | "mirror"
   | "camera";
@@ -666,55 +662,17 @@ export type CanvasSurfaceAction =
   | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
   | { readonly type: "camera-snapshot" }
   | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | { readonly type: "draw"; readonly commands: readonly PainterCommand[] }
   | {
-      readonly type: "pixel-resize";
+      readonly type: "read-pixels";
+      readonly x: number;
+      readonly y: number;
       readonly width: number;
       readonly height: number;
     }
-  | { readonly type: "pixel-clear" }
-  | { readonly type: "pixel-fill"; readonly color: string }
-  | {
-      readonly type: "pixel-stamp-line";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-rect";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-ellipse";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-flood-fill";
-      readonly x: number;
-      readonly y: number;
-      readonly color: string;
-    }
-  | {
-      readonly type: "pixel-pick-color";
-      readonly x: number;
-      readonly y: number;
-    }
-  | { readonly type: "pixel-read" }
-  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
-  | { readonly type: "pixel-snapshot" }
-  | { readonly type: "borrow-skia-surface" }
+  | { readonly type: "write-pixels"; readonly pixels: CanvasPixels }
+  | { readonly type: "encode-png" }
+  | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -773,8 +731,9 @@ export interface TransformState {
   readonly scaleY?: number;
   readonly rotateDegrees?: number;
   readonly rotateYDegrees?: number;
-  readonly originX?: "left" | "center" | "right";
-  readonly originY?: "top" | "center" | "bottom";
+  /** Named edge/center, or a fraction of the border box dimension. */
+  readonly originX?: "left" | "center" | "right" | number;
+  readonly originY?: "top" | "center" | "bottom" | number;
 }
 
 export type MotionProperty =
@@ -965,6 +924,7 @@ export interface PaintState {
   readonly opacity?: number;
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
+  readonly saturation?: number;
   readonly backdropBlur?: number;
   /** Paint this subtree as the desktop would in `light` or `dark` mode —
    *  theme tokens and light/dark pairs resolve for that mode, in the user's
@@ -1133,7 +1093,6 @@ export interface ContentState {
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
-  readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
@@ -1165,13 +1124,6 @@ export interface GlyphState {
   readonly isAlias: boolean;
   readonly isShared: boolean;
   readonly isSyncing: boolean;
-}
-
-export interface AssistantCharacterState {
-  readonly asleep: boolean;
-  readonly gesture: string | null;
-  readonly gestureRevision: number;
-  readonly waveform: readonly number[] | null;
 }
 
 /** A span of selected text: from start up to (not including) end, and which way it was made. */
@@ -1672,9 +1624,9 @@ export type RenderResult =
       readonly transfer: CanvasWorkerTransfer;
     }
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "canvas-color"; readonly color: string }
   | { readonly type: "canvas-image"; readonly image: CanvasImage }
-  | { readonly type: "canvas-skia-surface"; readonly receipt: CanvasKitSurfaceReceipt }
+  | { readonly type: "canvas-bytes"; readonly bytes: Uint8Array }
+  | { readonly type: "canvas-size"; readonly width: number; readonly height: number }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";

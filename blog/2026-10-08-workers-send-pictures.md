@@ -129,3 +129,13 @@ Failed boolean path operations now produce an empty PathBuilder path instead
 of asking the SVG parser to parse an empty string. Folding `rasterizeRects`
 remains work for #1510, so this PR is explicitly partial rather than closing
 the issue.
+
+
+The next integration pulled in Brush's persistent Painter storage and the
+shared terminal renderer. Brush retired the public Skia surface receipt and
+renamed its profile to `drawing`; worker pictures still use `worker`, while
+RGBA uploads use `blit`. Keeping these distinct preserves their different
+ownership and lifetime contracts. The merge's first blit test caught an old
+receipt call left by automatic merging. Blits now publish through the same
+renderer-owned image path as persistent artwork. Brush, canvas, stream, and
+Skia terminal checks pass together without restoring the removed vendor API.

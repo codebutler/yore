@@ -108,7 +108,7 @@ existing second root; they do not need a separate native-select policy.
 
 | Kind | Semantic owner and production callers | DOM behavior | Skia behavior | Services and evidence |
 |---|---|---|---|---|
-| `canvas` | `Canvas`; games, emulator screens, Cam, Atlas, Brush, Teapot, task preview, performance views | Native `<canvas>` plus `DomCanvasSurface`; retained scenes are realized separately, while blit/pixel/camera/worker/mirror modes use typed commands | Only the surrounding generic box is realized; neither `canvasScene` nor any `canvas-surface` command is implemented or rejected at mount | DOM/COMP/assets versus SK. R commands in `widgets/canvas.test.ts`; no actual `DomCanvasSurface` lifecycle suite and no Skia admission test |
+| `canvas` | `Canvas`; games, emulator screens, Cam, Atlas, Brush, task previews | Native `<canvas>` plus `DomCanvasSurface`; drawing/blit/camera/worker/mirror profiles use closed commands | Fixed persistent `drawing` backing implements Painter and pixel/image operations; worker and mirror profiles have separate host requirements; unsupported profiles fail admission | DOM/COMP/assets versus SK. R: `widgets/canvas`; DU: `dom/canvas-surface`; S/L: `skia-canvas`, `skia-capability-admission`, Brush native regressions |
 | `rich-text-editor` | `RichTextEditor`; Page | Renderer-owned contenteditable/rich-text surface and typed document/edit/embed/export operations | Generic box; all commands fail late | DOM/VENDOR. R in widget test; missing DOM lifecycle/failure and Skia admission |
 | `code-editor` | `CodeEditor`; Text, Scribe, Spin | Renderer-owned CodeMirror surface and collaboration binding | Generic box; all commands fail late | DOM/VENDOR. R in widget test; vendor tests exist, but no cross-adapter admission |
 | `media-player` | `MediaPlayer`, `AudioPlayer`, `VideoPlayer`, and `CameraSource`; Amp/Cam and other media UI | Native `<audio>`/`<video>`, playback events; optional renderer-owned camera source | Generic box; media and camera commands fail late | DOM/media/camera. R/L media request correlation; camera platform generation tests; missing adapter disposal/late-promise integration |
@@ -149,12 +149,12 @@ default throw.
 | `wasm4-console` | `Wasm4Console` | `open-cart`, `show-error` | **Late unsupported** | R only; admission needed |
 | `flash-console` | `FlashConsole` | `load-movie`, catalog, rewind, play, pause | **Late unsupported** | App tests only; admission needed |
 | `pdf-viewer-surface` | `PdfPages.connect(PdfThumbnails)` | Resolves both mounted peers and returns one renderer-owned viewer capability | **Late unsupported** | No exact wrong-kind/stale-peer matrix; admission needed |
-| `canvas-surface` | `Canvas` | All actions listed below via `DomCanvasSurface` | **Late unsupported** | R command shape only; no actual surface lifecycle/admission suite |
+| `canvas-surface` | `Canvas` | Profile-specific actions listed below via `DomCanvasSurface` | `drawing`: backing resize, Painter draw, pixel read/write, PNG encode, image decode; worker/mirror actions have separate host requirements | R: `widgets/canvas`; DU: `dom/canvas-surface`; S/L: `skia-canvas`, Brush, native window-presentation |
 | `slide` | `Slide` | `focus`, presentation start/navigate/stop, PDF export | **Late unsupported** | R routing/export only; admission needed |
 | `vector-canvas` | `VectorCanvas` | `focus`, key measurement, `rasterize` (PNG) | Implemented | R routing; SK command tests in `skia-vector-canvas` |
 
-The nested action inventories are closed and currently all-or-nothing by
-adapter:
+The nested action inventories are closed. Canvas action support depends on
+the claimed surface profile:
 
 - `rich-text`: `read-html`, `set-html`, `read-offset-text`, `read-plain-text`,
   `read-length`, `read-nodes`, `read-selection`, `set-selection`,
@@ -167,14 +167,14 @@ adapter:
 - `code-editor`: `read-document`, `read-selection`, `set-document`,
   `insert-at-cursor`, `insert-at-end`, `append-line`, `replace-all`,
   `can-undo`, `can-redo`, `undo`, `redo`, and `focus`.
-- `canvas-surface`: `set-backing`, `fit-backing`, `client-box`,
-  `measure-text`, `transfer-to-worker`, `worker-frame-committed`,
+- `canvas-surface`: `set-backing`, `transfer-to-worker`, `worker-frame-committed`,
   `mirror-window`, `stop-mirror`, `blit-image`, `blit-pixels`,
-  `camera-sample`, `camera-frame`, `camera-overlay`, `camera-snapshot`,
-  `camera-mask`, `pixel-resize`, `pixel-clear`, `pixel-fill`,
-  `pixel-stamp-line`, `pixel-stroke-rect`, `pixel-stroke-ellipse`,
-  `pixel-flood-fill`, `pixel-pick-color`, `pixel-read`, `pixel-overlay`,
-  `pixel-snapshot`, `request-pointer-lock`, and `exit-pointer-lock`.
+  `camera-sample`, `camera-frame`, `camera-overlay`, `camera-text`,
+  `camera-snapshot`, `camera-mask`, `draw`, `read-pixels`, `write-pixels`,
+  `encode-png`, `decode-image`, `request-pointer-lock`, and `exit-pointer-lock`.
+  The persistent `drawing` profile uses Painter commands plus copy-owned
+  straight-RGBA pixel read/write, PNG encoding, and closed image decoding.
+  The former `skia` receipt and `pixel` profile/actions have been removed.
 - The remaining action sets are: engine (`load`, `reload`, `back`, `forward`),
   terminal (`write`, `fit`, `focus`, `read-marks`, `read-viewport`,
   `scroll-to-line`), media (`play`, `pause`, `seek`), camera (`start`, `stop`,

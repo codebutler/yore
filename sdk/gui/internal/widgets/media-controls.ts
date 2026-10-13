@@ -35,7 +35,10 @@ export class MediaControls extends Box {
   constructor(player?: MediaPlayer) {
     super();
     this.#player.set(player ?? null);
-    const error = new Text().size(11).visible(false);
+    const error = new Text().size(11).mT(4).visible(false);
+    // Keep the live region mounted even while its message is empty, so a
+    // later playback failure is announced without moving keyboard focus.
+    const status = new Box().statusRegion().child(error);
     let playbackGeneration = 0;
     this.own(
       effect(() => {
@@ -61,7 +64,13 @@ export class MediaControls extends Box {
       const player = this.#player.get();
       if (player) player.seek(Math.max(0, Math.min(player.duration(), seconds)));
     };
-    const seek = new SeekBar({ onScrub: (value) => seekTo(value / 1000) }).grow().minW(40);
+    const seek = new SeekBar({
+      onScrub: seekTo,
+      step: 0.001,
+      formatValue: (value, max) => `${time(value, max >= 3600)} of ${time(max, max >= 3600)}`,
+    })
+      .grow()
+      .minW(40);
     const clock = new Text().size(11).flexNone();
     const mute = new Button("Mute")
       .onClick(() => {
@@ -105,10 +114,10 @@ export class MediaControls extends Box {
       .wFull()
       .children([play, seek, clock, mute, volume, fullscreen]);
     this.flexCol()
-      .gap(4)
+      .gap(0)
       .wFull()
       .semantics({ role: "group", label: "Media controls" })
-      .children([row, error]);
+      .children([row, status]);
     // Buttons retain Space/Enter activation. The seek bar is the transport's
     // keyboard target, so Space never activates a button twice.
     seek.onKeyStroke((key) => {
@@ -146,9 +155,7 @@ export class MediaControls extends Box {
           return;
         }
         play.text(player.isPlaying() ? "Pause" : "Play");
-        seek
-          .setMax(Math.round(player.duration() * 1000))
-          .setValue(Math.round(player.currentTime() * 1000));
+        seek.setMax(player.duration()).setValue(player.currentTime());
         const duration = player.duration();
         const showHours = duration >= 3600;
         clock.text(`${time(player.currentTime(), showHours)} / ${time(duration, showHours)}`);

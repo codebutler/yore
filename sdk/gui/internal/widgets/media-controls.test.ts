@@ -84,7 +84,11 @@ test("controls follow the player's clock and playback; seeking clamps and Space 
   renderer.emit({ type: "media-playing", id: player.id, playing: true });
   expect(play.state.content.text).toBe("Pause");
   expect(clock.state.content.text).toBe("0:58 / 1:00");
-  expect(seek.state.semantics.valueNow).toBe(58000);
+  expect(seek.state.semantics).toMatchObject({
+    valueNow: 58,
+    valueMax: 60,
+    valueText: "0:58 of 1:00",
+  });
   key(renderer, seek.id, "ArrowRight");
   expect(renderer.commands.at(-1)?.action).toEqual({ type: "seek", seconds: 60 });
   key(renderer, seek.id, "Home");
@@ -106,12 +110,14 @@ test("controls follow the player's clock and playback; seeking clamps and Space 
     error: "Unsupported media",
   });
   await Promise.resolve();
-  expect(root.childNodes[1].childNodes[1].state.content.text).toBe("Unsupported media");
+  const status = root.childNodes[1].childNodes[1];
+  expect(status.state.semantics.role).toBe("status");
+  expect(status.childNodes[0].state.content.text).toBe("Unsupported media");
   root.dispose();
 });
 
 test("the clock uses hours for both times when the duration reaches one hour", () => {
-  const { renderer, player, root, clock } = fixture();
+  const { renderer, player, root, clock, seek } = fixture();
   for (const [currentTime, duration, expected] of [
     [0, 59, "0:00 / 0:59"],
     [61, 3599.9, "1:01 / 59:59"],
@@ -122,13 +128,19 @@ test("the clock uses hours for both times when the duration reaches one hour", (
   ] as const) {
     renderer.emit({ type: "media-time", id: player.id, currentTime, duration });
     expect(clock.state.content.text).toBe(expected);
+    expect(seek.state.semantics.valueText).toBe(expected.replace(" / ", " of "));
+    expect(seek.state.semantics.valueNow).toBe(currentTime);
+    expect(seek.state.semantics.valueMax).toBe(duration);
   }
   root.dispose();
 });
 
 test("playback failures belong to the current player, source, and attempt", async () => {
   const { renderer, player, controls, root, play } = fixture();
-  const error = controls.childNodes[1];
+  const status = controls.childNodes[1];
+  const error = status.childNodes[0];
+  expect(status.state.semantics.role).toBe("status");
+  expect(status.state.layout.hidden).not.toBe(true);
   const attempt = () => {
     press(renderer, play.id);
     return renderer.commands.at(-1)!.action.requestId;

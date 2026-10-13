@@ -1257,6 +1257,8 @@ export interface SemanticsState {
   readonly valueNow?: number;
   readonly valueMin?: number;
   readonly valueMax?: number;
+  /** Human-readable alternative to a control's numeric value. */
+  readonly valueText?: string;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;

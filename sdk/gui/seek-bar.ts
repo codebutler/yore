@@ -12,9 +12,8 @@
 //   seek.setMax(frames.length - 1);
 //   seek.setValue(currentFrame);  // ignored while user is scrubbing
 //
-// Values are integers (frame indexes, sample counts, etc.). The component
-// doesn't know about time units — convert at the boundary if you want
-// seconds. setMax(0) disables interaction; we keep no-op clicks silent
+// Values use caller-defined units (frame indexes, seconds, etc.), with a
+// default scrub step of 1. setMax(0) disables interaction; we keep no-op clicks silent
 // rather than letting them fire onScrub with NaN.
 //
 // Self-contained: root and fill are retained widgets styled with fluent
@@ -30,16 +29,24 @@ export class SeekBar extends Box {
   private max = 0;
   private value = 0;
   private scrubbing = false;
+  private readonly step: number;
+  private readonly formatValue?: (value: number, max: number) => string;
 
   constructor(
-    { onScrubStart, onScrub, onScrubEnd, ariaLabel = "Seek" } = {} as {
+    { onScrubStart, onScrub, onScrubEnd, ariaLabel = "Seek", step = 1, formatValue } = {} as {
       onScrubStart?: () => void;
       onScrub?: (v: number) => void;
       onScrubEnd?: (v: number) => void;
       ariaLabel?: string;
+      /** Scrub increment in the caller's units; defaults to 1. */
+      step?: number;
+      /** Accessible value text, refreshed during playback and pointer scrubbing. */
+      formatValue?: (value: number, max: number) => string;
     },
   ) {
     super();
+    this.step = Number.isFinite(step) && step > 0 ? step : 1;
+    this.formatValue = formatValue;
     this.relative()
       .h(12)
       .border(accent(0.4))
@@ -86,12 +93,17 @@ export class SeekBar extends Box {
       onScrubEnd?.(this.value);
       return { type: "consume" };
     });
+    this.syncValue();
   }
 
   private syncValue(): void {
     const pct = this.max > 0 ? (this.value / this.max) * 100 : 0;
     this.fillElement.w(pct + "%");
-    this.semantics({ valueNow: this.value, valueMax: this.max });
+    this.semantics({
+      valueNow: this.value,
+      valueMax: this.max,
+      valueText: this.formatValue?.(this.value, this.max),
+    });
   }
 
   private updateFromDrag(event: DragSample): void {
@@ -102,11 +114,11 @@ export class SeekBar extends Box {
   private valueAt(clientX: number, left: number, width: number): number {
     if (!width) return 0;
     const pct = Math.max(0, Math.min(1, (clientX - left) / width));
-    return Math.round(pct * this.max);
+    return Math.min(this.max, Math.round((pct * this.max) / this.step) * this.step);
   }
 
   setMax(max: number): this {
-    this.max = Math.max(0, max | 0);
+    this.max = Number.isFinite(max) ? Math.max(0, max) : 0;
     if (this.value > this.max) this.value = this.max;
     this.syncValue();
     return this;
@@ -114,7 +126,7 @@ export class SeekBar extends Box {
 
   setValue(value: number): this {
     if (this.scrubbing) return this;
-    this.value = Math.max(0, Math.min(this.max, value | 0));
+    this.value = Number.isFinite(value) ? Math.max(0, Math.min(this.max, value)) : 0;
     this.syncValue();
     return this;
   }

@@ -2555,6 +2555,7 @@ function applySemantics(
   if ("valueNow" in changes) setAttribute(element, "aria-valuenow", changes.valueNow?.toString());
   if ("valueMin" in changes) setAttribute(element, "aria-valuemin", changes.valueMin?.toString());
   if ("valueMax" in changes) setAttribute(element, "aria-valuemax", changes.valueMax?.toString());
+  if ("valueText" in changes) setAttribute(element, "aria-valuetext", changes.valueText);
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());

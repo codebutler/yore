@@ -13,7 +13,7 @@ function kindsOf(object: SlideObject): string[] {
 }
 
 test("each Slide object is an ordinary toolkit widget, not a renderer kind", () => {
-  expect(kindsOf({ ...base, id: "t", kind: "text", text: "Hi" })).toEqual(["text"]);
+  expect(kindsOf({ ...base, id: "t", kind: "text", text: "Hi" })).toEqual(["box"]);
   expect(kindsOf({ ...base, id: "b", kind: "button", label: "Go" })).toEqual(["button"]);
   expect(
     kindsOf({ ...base, id: "i", kind: "image", src: "data:image/png;base64,AA==", alt: "" }),
@@ -31,17 +31,17 @@ test("each Slide object is an ordinary toolkit widget, not a renderer kind", () 
   ).toEqual(["vector-canvas"]);
 });
 
-test("a text object shows its stretches as styled runs, newlines kept", () => {
+test("a text object shows a styled paragraph per line", () => {
   const view = new SlideObjectView({
     ...base,
     id: "t",
     kind: "text",
-    text: "Hello\nworld",
-    runs: [{ text: "Hello", bold: true }, { text: "\nworld" }],
+    text: "Hello\n\nworld",
+    runs: [{ text: "Hello", bold: true }, { text: "\n\nworld" }],
   });
-  const [text] = view.snapshot().children;
-  expect(text.state.content.text).toBe("Hello\nworld");
-  expect(text.state.paint.typography?.preWrap).toBe(true);
+  const [box] = view.snapshot().children;
+  expect(box.children.map((line) => line.state.content.text)).toEqual(["Hello", "\u00a0", "world"]);
+  expect(box.children[0].state.content.styledText).toBeDefined();
 });
 
 test("a shape keeps a theme colour live in its vector scene", () => {
@@ -76,7 +76,7 @@ test("only a text object edits; leaving the edit reports it and shows the text a
   // The editor never became ready under the recording renderer: the edit
   // still arrives, with the text unchanged, before the setter returns.
   expect(edits).toEqual(["t:Hi"]);
-  expect(view.snapshot().children.map((child) => child.kind)).toEqual(["text"]);
+  expect(view.snapshot().children.map((child) => child.kind)).toEqual(["box"]);
   editing.set(true);
   mounted.dispose();
   expect(edits).toEqual(["t:Hi", "t:Hi"]);

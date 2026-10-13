@@ -7,12 +7,11 @@
 
 import { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { slideTextLines, slideTextRuns } from "../slide-text.ts";
 import {
-  slideDocumentRuns,
-  slideTextContent,
-  slideTextDocument,
-  slideTextRuns,
-} from "../slide-text.ts";
+  htmlRichStretches,
+  richStretchesHtml,
+} from "../../../platform/renderer/rich-text-stretches.ts";
 import type { SlideObject, SlideTextEdit, SlideTextRun } from "../slide-document.ts";
 import type { VectorCanvasNode, VectorCanvasPaint } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
@@ -134,15 +133,20 @@ export class SlideObjectView extends Box {
   #display(): Widget {
     const object = this.#object;
     if (object.kind === "text")
-      return new Text(slideTextContent(this.#runs))
+      // A paragraph per line: an empty one still takes a line's height.
+      return new Box()
         .fill()
         .padX(6)
         .padY(4)
-        .size(FONT_SIZE)
-        .lineHeight(1.3)
-        .preWrap()
-        .foreground(foregroundColor())
-        .clip();
+        .clip()
+        .children(
+          slideTextLines(this.#runs).map((line) =>
+            new Text(line.text ? line : "\u00a0")
+              .size(FONT_SIZE)
+              .lineHeight(1.3)
+              .foreground(foregroundColor()),
+          ),
+        );
     if (object.kind === "button")
       return new Button(object.label)
         .fill()
@@ -150,6 +154,9 @@ export class SlideObjectView extends Box {
         .p(0)
         .size(FONT_SIZE)
         .lineHeight(1)
+        .letterSpacing(0.03)
+        .textAlign("center")
+        .verticalAlignment("middle")
         .rounded(4)
         .background(buttonColor())
         .border(foregroundColor(0.4))
@@ -201,7 +208,8 @@ export class SlideObjectView extends Box {
   #begin(): void {
     const object = this.#object;
     if (object.kind !== "text") return;
-    const editor = new RichTextEditor("text-box").fill();
+    // Given before it is on screen, the text loads with the editor.
+    const editor = new RichTextEditor("text-box").fill().setHtml(richStretchesHtml(this.#runs));
     this.#editor = editor;
     this.#editorReady = false;
     const formatButton = (command: "bold" | "italic" | "underline", glyph: string, label: string) =>
@@ -247,11 +255,9 @@ export class SlideObjectView extends Box {
         ]),
       bar,
     ]);
-    const runs = this.#runs;
     this.afterMount(() => {
       this.flush();
       if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
-      editor.setDocument(slideTextDocument(runs));
       this.#editorReady = true;
       editor.focus();
     });
@@ -262,8 +268,15 @@ export class SlideObjectView extends Box {
     if (!editor) return;
     this.#editor = null;
     const object = this.#object;
-    if (this.#editorReady && editor.lifecycle === "mounted")
-      this.#runs = slideDocumentRuns(editor.getDocument());
+    if (this.#editorReady && editor.lifecycle === "mounted") {
+      try {
+        this.#runs = htmlRichStretches(editor.getHtml());
+      } catch (error) {
+        // An editor that never presented its document (a renderer refused
+        // it) has no edit to read: the text stays as it was, and says why.
+        console.warn("[slide] the text edit could not be read; the text is unchanged:", error);
+      }
+    }
     this.#editorReady = false;
     if (show && this.lifecycle !== "disposed") this.#show();
     if (object.kind !== "text") return;

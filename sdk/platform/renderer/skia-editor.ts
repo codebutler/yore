@@ -1078,11 +1078,12 @@ export class SkiaEditorSurface {
   }
 
   #clampScroll(): void {
-    this.#left = Math.max(
-      0,
-      Math.min(Math.max(0, this.#width - this.box.width + this.#gutter + 14), this.#left),
-    );
-    this.#top = Math.max(0, Math.min(Math.max(0, this.#height - this.box.height + 8), this.#top));
+    // The content plus the insets on both sides; horizontally, 2px more for
+    // the caret at the end of the longest line.
+    const across = this.#width + this.#gutter + 2 * this.insets.x + 2;
+    const down = this.#height + 2 * this.insets.y;
+    this.#left = Math.max(0, Math.min(Math.max(0, across - this.box.width), this.#left));
+    this.#top = Math.max(0, Math.min(Math.max(0, down - this.box.height), this.#top));
   }
 
   draw(

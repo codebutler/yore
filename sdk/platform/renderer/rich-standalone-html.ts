@@ -32,12 +32,15 @@ export function richStandaloneHtml(
     if (value === undefined) return { ...node, childNodes };
     const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
     // The browser's style attribute after `style.color = …`: the declarations
-    // it had, then the colour, each `name: value;`.
+    // it had (priorities kept), then the colour, each `name: value;`.
     const declarations = parseRichStyle(attributes.style ?? "")
       .filter(
         (declaration) => declaration.validity !== "invalid" && declaration.property !== "color",
       )
-      .map((declaration) => `${declaration.property}: ${declaration.value};`);
+      .map(
+        (declaration) =>
+          `${declaration.property}: ${declaration.value}${declaration.important ? " !important" : ""};`,
+      );
     declarations.push(`color: ${computedCssColor(paint(decodeRichTextColor(value)))};`);
     return { ...node, childNodes, attributes: { ...attributes, style: declarations.join(" ") } };
   };

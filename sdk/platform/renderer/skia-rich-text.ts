@@ -1275,17 +1275,32 @@ export class SkiaRichText {
    * so a long document never holds the desktop for its whole length. */
   async #exportPdf(): Promise<Uint8Array> {
     await this.#owner.flush();
-    this.#check();
-    const size = this.#surface.documentSize();
-    if (!size) throw new Error("Rich PDF export requires a presented layout");
+    // One page is drawn per task. An edit between two pages replaces the
+    // picture, so the export starts again from the new one; after a few
+    // restarts it draws the rest without yielding, so typing cannot starve it.
+    for (let attempt = 0; ; attempt++) {
+      this.#check();
+      const picture = this.#surface.documentPicture();
+      if (!picture) throw new Error("Rich PDF export requires a presented layout");
+      const pages = await this.#pdfPages(picture, attempt < 3);
+      if (pages) return pdfFromImagePages(pages);
+    }
+  }
+
+  /** The picture's letter pages, or null when it stopped being presented. */
+  async #pdfPages(
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
+    yieldBetween: boolean,
+  ): Promise<PdfImagePage[] | null> {
     const scale = 2;
-    const width = Math.max(1, Math.ceil(size.width * scale));
-    const height = Math.ceil(size.height * scale);
+    const width = Math.max(1, Math.ceil(picture.width * scale));
+    const height = Math.ceil(picture.height * scale);
     const { kit } = this.services;
     const pages: PdfImagePage[] = [];
     for (const slice of pdfPageSlices(width, height)) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (yieldBetween) await new Promise((resolve) => setTimeout(resolve, 0));
       this.#check();
+      if (!picture.current()) return null;
       const rows = Math.max(1, slice.height);
       const surface = kit.MakeSurface(width, rows);
       if (!surface) throw new Error("Rich PDF export could not make a raster surface");
@@ -1294,7 +1309,7 @@ export class SkiaRichText {
         canvas.clear(kit.WHITE);
         canvas.scale(scale, scale);
         canvas.translate(0, -slice.top / scale);
-        this.#surface.drawDocument(canvas, 0, 0, {
+        picture.draw(canvas, 0, 0, {
           top: slice.top / scale,
           bottom: (slice.top + rows) / scale,
         });
@@ -1311,7 +1326,7 @@ export class SkiaRichText {
         surface.dispose();
       }
     }
-    return pdfFromImagePages(pages);
+    return pages;
   }
 
   /** Tab in the document (`rich-tab-target.ts`): a list item indents, a

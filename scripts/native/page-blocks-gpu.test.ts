@@ -401,7 +401,26 @@ gpu(
         at = end;
         const image = kit.MakeImageFromEncoded(pdf.slice(start, end));
         expect(image).not.toBeNull();
-        expect([image!.width(), image!.height()]).toEqual(images[page]);
+        const [width, height] = images[page];
+        expect([image!.width(), image!.height()]).toEqual([width, height]);
+        if (page === 0) {
+          // Not a blank page: draw it and count dark pixels (the text).
+          const raster = kit.MakeSurface(width, height)!;
+          const canvas = raster.getCanvas();
+          canvas.drawImage(image!, 0, 0, null);
+          const pixels = canvas.readPixels(0, 0, {
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!;
+          let ink = 0;
+          for (let i = 0; i < pixels.length; i += 4)
+            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) ink++;
+          expect(ink).toBeGreaterThan(2000);
+          raster.delete();
+        }
         image!.delete();
       }
       native.dispose();

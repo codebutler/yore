@@ -572,10 +572,7 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
         o.document(a.value);
       },
       sandbox: (a, _c) => {
-        o.sandbox(a.value);
-      },
-      referrerPolicy: (a, _c) => {
-        o.referrerPolicy(literal(a.value, ["no-referrer"] as const));
+        o.sandbox(((r) => ({ ...compact(r) }))(a.permits));
       },
       postMessage: (a, _c) => {
         o.postMessage(a.message);

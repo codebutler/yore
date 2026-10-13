@@ -55,7 +55,7 @@ import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
-import type { WebViewMessage } from "./web-view-contract.ts";
+import type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -209,7 +209,7 @@ export type {
   VectorCanvasTransform,
 } from "./vector-canvas-contract.ts";
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
-export type { WebViewMessage } from "./web-view-contract.ts";
+export type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 export type {
   PointerSample,
   PointerStreamCtl,
@@ -1074,8 +1074,8 @@ export interface ContentState {
   readonly cameraSource?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
-  readonly webSandbox?: string;
-  readonly webReferrerPolicy?: "no-referrer";
+  /** What the page may do; absent, the page is not sandboxed. */
+  readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;
   /** A rich-text editor's HTML given before it was mounted (a form's Load
    *  sets it before the window shows): the renderer loads it on attach. */

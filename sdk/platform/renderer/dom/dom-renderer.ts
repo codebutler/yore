@@ -101,6 +101,7 @@ import type {
   Wasm4ConsoleAction,
   GlyphSpec,
   WebViewMessage,
+  WebViewSandbox,
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
@@ -1306,6 +1307,17 @@ function observedBoxSize(
   };
 }
 
+/** The iframe `sandbox` attribute for a WebView's permissions (absent: no
+ *  attribute, so the page is not sandboxed). */
+function sandboxTokens(sandbox: WebViewSandbox | undefined): string | undefined {
+  if (!sandbox) return undefined;
+  const tokens: string[] = [];
+  if (sandbox.scripts) tokens.push("allow-scripts");
+  if (sandbox.sameOrigin) tokens.push("allow-same-origin");
+  if (sandbox.forms) tokens.push("allow-forms");
+  return tokens.join(" ");
+}
+
 function userSelectCss(selectable: boolean | undefined): string | undefined {
   return selectable === undefined ? undefined : selectable ? "text" : "none";
 }
@@ -2244,9 +2256,8 @@ function applyContent(
       if (hasSource) element.removeAttribute("src");
       if (hasDocument) element.removeAttribute("srcdoc");
     }
-    if ("webSandbox" in changes) setAttribute(element, "sandbox", changes.webSandbox);
-    if ("webReferrerPolicy" in changes)
-      setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
+    if ("webSandbox" in changes)
+      setAttribute(element, "sandbox", sandboxTokens(changes.webSandbox));
   }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");

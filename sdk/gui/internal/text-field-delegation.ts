@@ -35,9 +35,9 @@ export interface TextFieldCase {
  *  This table is the contract that delegation has to meet: the session is
  *  tested against it headless (`text-field-delegation.test.ts`), and the same
  *  sequences are replayed with real keys on both renderers in a browser
- *  (`docs/text-field-delegation.md` records the last run). A case belongs
- *  here only when both executors agree on it; a known difference goes in that
- *  document as a gap, never as a case one side fails. */
+ *  (audit B10 in `docs/renderer-boundary-audit.md` records the last run). A
+ *  case belongs here only when both executors agree on it; a known difference
+ *  goes in the audit as a gap, never as a case one side fails. */
 export const TEXT_FIELD_DELEGATION: readonly TextFieldCase[] = [
   {
     name: "word delete backward",

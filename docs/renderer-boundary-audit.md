@@ -263,18 +263,27 @@ URL bar (`apps/surf/view.ts:341-347`) does nothing on Skia.
 **Fix:** a shared rule — Enter in a single-line field inside a `FieldGroup`
 emits `submit`; `form` becomes a plain box.
 
-### B7. Window drag-blocking
-DOM uses a selector list (`window-frame-renderer.ts:58`), Skia a kind list
-(`skia-renderer.ts:3912-3925`). They disagree, and both name `select`, which
-is never a widget kind (`Select` is a `box`).
-**Fix:** the kernel sets `interactions.dragBlock` on pointer-owning controls;
-both renderers read it.
+### B7. Window drag-blocking — fixed (#1507)
+The kernel sets `interactions.dragBlock` on every pointer-owning kind
+(`sdk/gui/internal/pointer-ownership.ts`: buttons, checks, sliders, text
+fields, the code, rich-text and terminal editors, the frame's own buttons and
+grip); `Select`, a `box`, marks itself. Skia reads only the flag; the DOM
+projects it as `data-no-drag`, and its frame and toolkit drags share one rule
+(a mark between the press and the drag's owner blocks it). The DOM selector
+list and the Skia kind list are gone. Measured in a drag-anywhere window: on
+`main` the DOM moved the window from a `Select` and a `CodeEditor`; now
+neither renderer does, and a plain box still drags on both.
 
-### B8. Word boundaries and click sequences
-The word regex is duplicated (`dom.ts:717-722`, `skia-paragraph.ts:1169-1173`);
-500 ms / 4 px click-sequence thresholds appear three times on the Skia path
-(`editor-clicks.ts:9`, `skia-renderer.ts:2361, 2504`).
-**Fix:** one pure helper each.
+### B8. Word boundaries and click sequences — fixed (#1507)
+`wordAround` (`sdk/platform/renderer/word-boundary.ts`) is the one word
+lookup; `click-sequence.ts` holds the 500 ms / 4 px thresholds,
+`continuesClickSequence` and `withinClickSlop`, and absorbs `EditorClicks`.
+Callers keep their own counting (an editor cycles 1-2-3; a press counts up per
+widget and pointer). The DOM document title's 400 ms double-click is the
+browser frame's own gesture and stays.
+**Still open:** a DOM `onWordDoubleClick` on text that is not `selectable()`
+reports nothing (the point lookup cannot see into the window's shadow root and
+there is no selection to fall back on); Skia reports the word.
 
 ### B9. Glyph layout and badges
 DOM uses CSS custom properties and pseudo-elements
@@ -284,22 +293,32 @@ clock rotation.
 **Fix:** drive both from `glyph-layout.ts`, or compose badges from `Icon` and
 `Box` with a shared motion.
 
-### B10. Text fields
-DOM uses native `<input>`/`<textarea>` and reports values
-(`dom-renderer.ts:1180-1186, 4546-4551`); Skia routes through the shared
-`TextEditingSession` (`widget-kernel.ts:4418-4467`). Whether undo grouping,
-word movement and IME behave the same is **unverified**.
-**Fix:** test the same key sequences on both; then project DOM fields from
-the session as the code editor does, or write the contract native delegation
-must meet.
+### B10. Text fields — contract (#1507)
+DOM text fields stay native; their behaviour is held to
+`TEXT_FIELD_DELEGATION` (`sdk/gui/internal/text-field-delegation.ts`): word
+delete and movement, undo after paste, input-method commit, select-all and a
+word selection replaced by typing. The shared session is tested against it on
+both keyboard platforms. Replayed with real keys in Chromium on macOS (CDP
+keys carrying the editing command macOS would send; the headless clipboard
+filled by the browser's own copy), DOM native fields passed every case on
+`main` and on the branch. Skia failed one on `main`: a paste from the
+browser's paste event merged into the typing before it, so one undo removed
+both. The session now makes a platform paste its own step, and Skia passes
+every case. Copy, cut and paste then agree on both renderers.
+Projecting DOM fields from the session (as the code editor does) was not
+needed to make them agree; the contract is the gate if either side changes.
 
-### B11. `legacyKeyDefault`
-DOM (`"native-peer"`) leaves scroll keys, link Enter, form Enter, native text
-editing and Tab-stop discovery to the browser (B1, B2, B5, B6). Skia
-(`"renderer"`) keeps Ctrl/Cmd+C/X/V policy in the renderer
-(`skia-renderer.ts:4501-4537`); its Space-up branch (`:5016-5034`) is dead.
-**Fix:** clipboard chords move into the shared editing session; replace the
-field with a declared `editingExecutor`; delete `#legacyKeyDefault`.
+### B11. `legacyKeyDefault` — fixed (#1507)
+`RendererInputConfig.editingExecutor` (`"shared"` | `"native-peer"`) replaces
+it. Ctrl/Cmd+C/X/V are recognized once (`editorClipboardChord`); the editing
+session turns the chord into a clipboard request (what to copy, or paste) and
+the Skia editor fulfils it with the host clipboard (`fulfilEditingClipboard`),
+so `keyDefault` holds no chord policy. The DOM code editor and the browser
+Skia host use the same recognizer to leave the chord to the browser's
+clipboard event. `#legacyKeyDefault` and its dead Space-up branch are deleted.
+**Still open (browser Skia host):** a chord queued behind a key still waiting
+on async layout (Shift+Arrow straight after typing) runs after the browser's
+`copy`/`cut` event has passed, so a cut copies but keeps the text.
 
 ### B12. Title editing
 The shared editor is `gui/internal/window-frame/title-label.ts:22`; two DOM

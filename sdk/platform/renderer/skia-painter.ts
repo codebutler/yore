@@ -1,3 +1,5 @@
+import { edgeStrokeRects } from "./edge-strokes.ts";
+import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
@@ -845,6 +847,25 @@ export class SkiaPainter {
           for (let i = shadows.length - 1; i >= 0; i--)
             if (shadows[i].inset) this.#insetShadow(canvas, rect, style, shadows[i], foreground);
           this.#borders(canvas, rect, style, foreground);
+          if (style.edgeStrokes) {
+            paint.setAntiAlias(false);
+            for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
+              paint.setColor(this.#color(edge.stroke.color, foreground));
+              canvas.drawRect(this.#rect(edge.rect), paint);
+            }
+          }
+          if (style.titledFrame) {
+            const frame = style.titledFrame;
+            const title = layout.get(frame.title).rect;
+            paint.setAntiAlias(false);
+            paint.setColor(this.#color(frame.border.color, foreground));
+            for (const edge of titledFrameEdges(
+              rect,
+              title.width && title.height ? title : null,
+              frame.border.width,
+            ))
+              canvas.drawRect(this.#rect(edge), paint);
+          }
           if (indeterminateProgress) {
             paint.setAntiAlias(false);
             paint.setColor(

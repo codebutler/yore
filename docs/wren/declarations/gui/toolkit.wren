@@ -726,7 +726,7 @@ class Widget is WidgetNode {
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
   // list.
-  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
+  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden() as Widget
@@ -2645,9 +2645,6 @@ class Table is Widget {
 
   // Sizes columns by the first row alone (fast, predictable widths).
   fixedLayout() as Table
-
-  // Shares one border between neighbouring cells.
-  borderCollapse() as Table
 }
 
 // The body rows of a table: made by its table (`Table.body()`).
@@ -3326,18 +3323,18 @@ class Text is Widget {
   borderColor=(value as Color)
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
 
   // The colour of a one-pixel frame around the text (null: no frame). Stored
   // as a designer property so a form can show its frame without running its
@@ -3353,14 +3350,14 @@ class Text is Widget {
   getBorderColor() as Color or Null
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
 
   // The text's style.
-  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
 
   // Makes the text name a control: its access key (`&Name:`) moves the focus
   // to that control.

@@ -1,3 +1,5 @@
+import type { LayoutState, PaintState } from "../../../platform/renderer/types.ts";
+import { cellLayout, tablePaint } from "./table-values.ts";
 // Retained TableHeaderCell widget (#950). A part of a Table, made only by its row
 // (toolkit consolidation PR 5), so it is not a Toolbox control.
 
@@ -18,9 +20,21 @@ export class TableHeaderCell extends Widget {
     make = (text) => new TableHeaderCell(text);
   }
 
+  protected override paint(changes: Partial<PaintState>): this {
+    return super.paint(tablePaint(this, changes));
+  }
+
+  protected override layout(changes: Partial<LayoutState>): this {
+    return super.layout(cellLayout(this, changes));
+  }
+
   /** Makes a header cell, with its text if one is given. */
   private constructor(text?: string) {
-    super("table-header-cell");
+    super("box");
+    this.semantics({ role: "columnheader" });
+    this.weight("bold").align("center");
+    this.relative();
+    this.layout({ verticalAlignment: "middle", minWidth: { unit: "px", value: 0 } });
     if (text !== undefined) this.text(text);
   }
 

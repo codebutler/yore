@@ -287,7 +287,6 @@ export type TextStyle =
   | "code"
   | "codeBlock"
   | "caption"
-  | "legend"
   | "section"
   | "heading1"
   | "heading2"
@@ -322,7 +321,6 @@ export type WidgetKind =
   | "image"
   | "separator"
   | "badge"
-  | "fieldset"
   | "button"
   | "text-field"
   | "text-area"
@@ -335,12 +333,6 @@ export type WidgetKind =
   | "progress"
   | "list"
   | "tree"
-  | "data-table"
-  | "table-head"
-  | "table-body"
-  | "table-row"
-  | "table-header-cell"
-  | "table-cell"
   | "menu"
   | "dialog"
   | "slide-object"
@@ -473,9 +465,6 @@ export interface LayoutState {
    *  screen). A printed document's second and later pages. */
   readonly pageBreakBefore?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
-  readonly tableLayout?: "auto" | "fixed";
-  readonly borderCollapse?: boolean;
-  readonly tableColumnSpan?: number;
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
@@ -916,6 +905,19 @@ export type PaintRecipe =
   | "desktop-icon";
 
 export interface PaintState {
+  /** Strokes along a box's edges, independent of layout. */
+  readonly edgeStrokes?: {
+    readonly top?: BorderState;
+    readonly right?: BorderState;
+    readonly bottom?: BorderState;
+    readonly left?: BorderState;
+  };
+  /** A frame whose top edge passes through a child title, leaving that
+   * child's bounds open. The stroke is paint only; it consumes no layout. */
+  readonly titledFrame?: {
+    readonly title: WidgetId;
+    readonly border: BorderState & { readonly pattern: "solid" };
+  };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
@@ -1241,6 +1243,10 @@ export interface SemanticsState {
     | "group"
     | "grid"
     | "gridcell"
+    | "table"
+    | "rowgroup"
+    | "cell"
+    | "columnheader"
     | "list"
     | "listbox"
     | "listitem"

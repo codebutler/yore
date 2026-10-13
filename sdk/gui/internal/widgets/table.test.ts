@@ -23,3 +23,34 @@ test("the same sections are returned while they stay in the table", () => {
   expect(table.body()).toBe(table.body());
   expect(table.head()).toBe(table.head());
 });
+
+test("column counts follow spanning cells, disposal, hidden rows and reparenting", () => {
+  const first = new Table();
+  const row = first.body().row();
+  const a = row.cell("a");
+  const b = row.cell("b").columnSpan(2);
+  expect(first.state.layout.columnTracks).toHaveLength(3);
+  b.dispose();
+  expect(first.state.layout.columnTracks).toHaveLength(1);
+  a.columnSpan(4);
+  expect(first.state.layout.columnTracks).toHaveLength(4);
+  row.hidden(true);
+  expect(first.state.layout.columnTracks).toHaveLength(1);
+  row.hidden(false);
+  const second = new Table();
+  second.body().child(row);
+  expect(first.state.layout.columnTracks).toHaveLength(1);
+  expect(second.state.layout.columnTracks).toHaveLength(4);
+});
+
+test("fixed columns recompute from first-row widths and preserve an authored minimum", () => {
+  const table = new Table().fixedLayout().minW(500);
+  const row = table.head().row();
+  const a = row.headerCell("a").w(100);
+  row.headerCell("b").w(100);
+  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+  a.w(600);
+  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 700 });
+  a.w(50);
+  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+});

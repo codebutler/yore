@@ -32,8 +32,5 @@ export const Table = defineClass("Table", {
       "Sizes columns by the first row alone (fast, predictable widths).",
       { fluent: true },
     ),
-    borderCollapse: method({}, t.void, "Shares one border between neighbouring cells.", {
-      fluent: true,
-    }),
   },
 });

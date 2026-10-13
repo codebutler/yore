@@ -327,7 +327,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     new Button().minW(0).inlineFlex().padY(1).padX(4).child(new Icon(icon));
 
   function kvTable(rows: { k: string; val: string; deleted: boolean }[]): Widget {
-    const table = new Table().wFull().borderCollapse().size(13);
+    const table = new Table().wFull().size(13);
     for (const row of rows) {
       const tr = table.body().row();
       const td = () => tr.cell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
@@ -442,7 +442,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   // ── Request log panel ───────────────────────────────────────────────
   function logTable(rows: LogEntry[]): Widget {
-    const table = new Table().wFull().borderCollapse().size(12).codeFont();
+    const table = new Table().wFull().size(12).codeFont();
     const head = table.head().row();
     for (const text of ["Time", "Peer", "Kind", "Path", "Status", "ms"])
       head

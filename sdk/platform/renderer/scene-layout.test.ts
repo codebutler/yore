@@ -1049,3 +1049,28 @@ test("an absolute box's percentage offset resolves against the padding box, as i
     scene.dispose();
   }
 });
+
+test("a Select in a row hugs its label, as a browser select sizes to its text", async () => {
+  const { Select } = await import("../../gui/internal/widgets/select.ts");
+  const select = new Select([{ value: "P", label: "Paragraph" }]);
+  const label = select.snapshot().children[0];
+  const root = new Box().flexRow().wrap().w(300).child(select);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const env = {
+    ...environment,
+    intrinsicText: (text: string) => ({ minWidth: 0, maxWidth: 7 * text.length }),
+  };
+  try {
+    layout.flush(scene, env);
+    // The label is filled in after the first layout, as Page's are.
+    scene.apply([{ type: "content", id: label.id, changes: { text: "Paragraph" } }]);
+    layout.flush(scene, env);
+    // Nine characters at 7px, 6 + 3 padding, two 1px borders, a 14px caret.
+    expect(layout.get(label.id).rect.width).toBe(63);
+    expect(layout.get(select.id).rect.width).toBe(88);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

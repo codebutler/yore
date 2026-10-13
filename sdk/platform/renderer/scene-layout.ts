@@ -490,6 +490,22 @@ export class SceneLayout {
             : 0;
         const styled = node.state.content.styledText ?? null;
         const textInputs = ["text", text, paint.typography, lead, styled, textWrap ?? null];
+        // A row that sizes to its content is as wide as its items' content
+        // in CSS, whatever their flex basis: a `grow()` label (`flex: 1 1 0`)
+        // in a hugging Select still widens it. Yoga sizes such a row from
+        // the bases, so a zero-basis item would get no room at all; its
+        // content becomes its basis instead. With no free space beyond the
+        // content, the distribution is the same.
+        if (
+          node.parent !== null &&
+          parentStyle?.layout.mode === "row" &&
+          (resolved.layout.grow ?? 0) > 0 &&
+          resolved.layout.basis?.unit === "px" &&
+          resolved.layout.basis.value === 0 &&
+          this.#hugsWidth(scene, styles, node.parent)
+        ) {
+          resolved.layout = { ...resolved.layout, basis: { unit: "auto" } };
+        }
         let intrinsicMinimum: number | undefined;
         if (
           text !== null &&
@@ -896,6 +912,28 @@ export class SceneLayout {
       }
     }
     throw new Error("Scene layout did not converge after eight passes");
+  }
+
+  /** Whether a box's width is its content's (fit-content), as an auto-width
+   * item that does not grow in a row, or is not stretched in a column. */
+  #hugsWidth(
+    scene: RetainedScene,
+    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    id: WidgetId,
+  ): boolean {
+    const layout = styles.get(id)?.layout;
+    if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
+    if (layout.position === "absolute" || layout.position === "fixed")
+      return layout.left === undefined || layout.right === undefined;
+    const parent = scene.get(id).parent;
+    const outer = parent === null ? undefined : styles.get(parent)?.layout;
+    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0;
+    if (outer?.mode === "column") {
+      const align =
+        layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
+      return (align ?? "stretch") !== "stretch";
+    }
+    return false;
   }
 
   /**

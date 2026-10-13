@@ -112,6 +112,31 @@ It found one real gap: the native menus said `Ctrl+Z` on a Mac. The
 browser shell sets the shortcut platform at boot, and the native desktop
 never did.
 
+## Three Selects with nothing in them
+
+The last post left the native toolbar's Selects with no frame and no room
+for their chevron. Their look lived only in the DOM recipe's CSS, so they
+got shared defaults that both renderers read: the frame, padding and type
+the browser actually paints. While matching them, the Find bar turned out
+to have the same problem. Its fields had no border, and they drew their
+padding twice because the editor inside added its own 6px inset on top of
+the field's. Now the fields take their padding from layout, centre a single
+line, and draw their placeholder.
+
+The Select's chevron also sat in the wrong place. It is positioned with
+percentages, and the native layout ignored percentage offsets. Yoga has
+them (`setPositionPercent`), resolved against the padding box as in CSS;
+they were simply never passed through.
+
+With the frames drawn, a new difference showed. The browser's Selects read
+"Paragraph", "Times New Roman" and "12". The native ones were 25px wide and
+empty. The label is a `grow()` Text, which is `flex: 1 1 0` in CSS. A
+browser sizes a fit-content flex container from its items' content, so a
+zero basis doesn't matter. Yoga sizes it from the bases, so the label got
+no room at all. In a row that hugs its content, the native layout now uses
+the item's content as its basis. A unit test reproduces it: before the fix
+it measured a 25px Select around a 0px label; after, 88 around 63.
+
 ## What's left
 
 Print. The native desktop has no print host, so Page's Print… throws.

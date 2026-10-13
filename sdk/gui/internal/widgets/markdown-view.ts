@@ -574,7 +574,6 @@ export class MarkdownView extends Box {
       body.child(tr);
     }
     return new Table()
-      .borderCollapse()
       .size((this.#look.size ?? 16) * 0.95)
       .alignSelf("start")
       .child(makeTableHead().child(head))

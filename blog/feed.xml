@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T20:09:16Z</updated>
+  <updated>2026-10-13T21:38:49Z</updated>
+  <entry>
+    <title>The last rectangle rasterizer</title>
+    <id>2026-10-13-the-last-rectangle-rasterizer</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-the-last-rectangle-rasterizer.md"/>
+    <published>2026-10-13T21:38:49Z</published>
+    <updated>2026-10-13T21:38:49Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="rendering"/>
+    <category term="workers"/>
+    <category term="architecture"/>
+    <summary>Internals was the last caller of a main-thread rectangle rasterizer. Its graphs now send closed pictures through the shared drawing worker, with the same commands reaching DOM and Skia.</summary>
+    <link rel="related" href="codex-thread:01a1372d-fcfc-74b0-9723-15823646dd83" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-the-last-rectangle-rasterizer.md"/>
+  </entry>
   <entry>
     <title>Who Owns the Press</title>
     <id>2026-10-13-who-owns-the-press</id>

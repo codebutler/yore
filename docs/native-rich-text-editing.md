@@ -4139,7 +4139,7 @@ offset so it fails once the patch lands.
   fit-content flex container from its items' content, Yoga from their bases.
   In a row that hugs its width (auto width, not growing in a row, not
   stretched in a column), a zero-basis growing item now gets its content as
-  its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 52
+  its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 43
   native apps changed only the Selects and fields this fixes (Page, Wire,
   Screensaver, Groove's number fields) besides random data and carets.
 - **Since #1651** apps register from installed files during boot, so a

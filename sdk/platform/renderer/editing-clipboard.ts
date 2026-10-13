@@ -11,7 +11,7 @@ export interface EditingClipboardPort {
 /** Carries out a clipboard chord the editing session recognized
  *  (`EditingPresentation.clipboard`): copy and cut write the selected text
  *  the session sent, and a cut then removes it, only once the host took it;
- *  paste inserts what the host reads as one "Paste" step. The policy — which
+ *  paste inserts what the host reads (the session makes it one "Paste" step). The policy — which
  *  chord, what a read-only field allows, what is copied — is the session's;
  *  this is only the I/O every projection with a direct clipboard shares. */
 export function fulfilEditingClipboard(
@@ -21,7 +21,7 @@ export function fulfilEditingClipboard(
 ): void {
   if (request.action === "paste") {
     const text = clipboard.read();
-    if (text !== null) apply({ type: "text", text, label: "Paste", source: "paste" });
+    if (text !== null) apply({ type: "text", text, source: "paste" });
     return;
   }
   if (clipboard.write(request.text) && request.action === "cut") apply({ type: "cut" });

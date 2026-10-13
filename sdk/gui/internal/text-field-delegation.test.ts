@@ -17,7 +17,8 @@ function run(
   for (const step of steps) {
     if (step.type === "type") apply({ type: "text", text: step.text });
     else if (step.type === "paste")
-      apply({ type: "text", text: step.text, label: "Paste", source: "paste" });
+      // As a browser host reports it: the platform's paste, no label.
+      apply({ type: "text", text: step.text, source: "paste" });
     else if (step.type === "compose") {
       for (const text of step.preedit)
         apply({ type: "preedit", text, start: text.length, length: 0 });

@@ -1136,16 +1136,21 @@ export class TextEditingSession {
           const removed = ranges.reduce((sum, r) => sum + Math.abs(r.focus - r.anchor), 0);
           const text = this.#constrainText(input.text, constraints, removed, ranges.length);
           if (text || !input.text) {
+            // A paste is its own undo step whoever reports it: a host whose
+            // paste arrives as text from the platform (the browser's paste
+            // event) says only `source`, and must not merge into the typing
+            // before it.
+            const label = input.label ?? (input.source === "paste" ? "Paste" : undefined);
             const paired =
               constraints.code &&
-              !input.label &&
+              !label &&
               !this.#preedit &&
               constraints.maxLength === undefined &&
               this.#typeDelimiter(
                 text,
                 constraints.language ?? constraints.codeState?.language ?? null,
               );
-            if (!paired) this.#replace(text, input.label ?? "Typing", !input.label);
+            if (!paired) this.#replace(text, label ?? "Typing", !label);
           }
         }
         break;

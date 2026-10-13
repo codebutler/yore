@@ -1,0 +1,61 @@
+sdk/platform/renderer/skia-text-clipboard.test.ts
+  s_068ebf10c81343::t_23e8b6c0172859 1-87
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_068ebf10c81343::t_79f17a5642d473 424-426,428-429
+  s_068ebf10c81343::t_8ac51aababbcff 15,185,189
+sdk/gui/internal/text-field-delegation.ts
+  s_068ebf10c81343::t_f78a6c57cfed0a 1-116
+sdk/gui/internal/text-editing.ts
+  s_068ebf10c81343::t_094599b7142f82 34
+  s_068ebf10c81343::t_2e08c2a7cddfbb 7-11,862,1128,1269-1279,2024,2030-2034
+  s_068ebf10c81343::t_fcaf2b7c89c74c 2035-2036
+sdk/platform/renderer/editing-contract.ts
+  s_068ebf10c81343::t_2e08c2a7cddfbb 129-132,190-194
+sdk/platform/renderer/dom/code-editor.ts
+  s_068ebf10c81343::t_79f17a5642d473 757-759
+  s_068ebf10c81343::t_8ac51aababbcff 2
+sdk/gui/internal/focus-restore.test.ts
+  s_068ebf10c81343::t_2001a47d7052c8 23
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_068ebf10c81343::t_2001a47d7052c8 98
+sdk/platform/renderer/editing-clipboard.ts
+  s_068ebf10c81343::t_d94c4e745121e5 1-28
+sdk/platform/renderer/skia-editor.ts
+  s_068ebf10c81343::t_d94c4e745121e5 18,30-31,388-397
+sdk/gui/semantic-key-routing.test.ts
+  s_068ebf10c81343::t_2001a47d7052c8 19
+sdk/gui/internal/text-field-delegation.test.ts
+  s_068ebf10c81343::t_60aee9d3038503 9-13,47-54
+  s_068ebf10c81343::t_123cfe2dd558f8 1-8,14-46,55-72
+sdk/platform/renderer/types.ts
+  s_068ebf10c81343::t_2001a47d7052c8 2309-2316
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_068ebf10c81343::t_2001a47d7052c8 5037
+sdk/platform/renderer/skia-renderer.ts
+  s_068ebf10c81343::t_9dd3d1941edbb0 1537,5566
+  s_068ebf10c81343::t_89d6b9484c381b 595-601,5556-5557
+sdk/platform/renderer/editor-key.ts
+  s_068ebf10c81343::t_2e08c2a7cddfbb 16-33
+sdk/gui/widget-kernel.ts
+  s_068ebf10c81343::t_2001a47d7052c8 2245-2246,5262
+sdk/gui/widget-kernel.test.ts
+  s_068ebf10c81343::t_2001a47d7052c8 481,1776,1890,1937,1957,2060,2112
+sdk/gui/internal/access-keys.test.ts
+  s_068ebf10c81343::t_dc7431d1d4a4cd 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd654732074b97894cef7c20ccdaaf2f81002b13",
+  "prompts": {},
+  "sessions": {
+    "s_068ebf10c81343": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a271dda2-ba8b-47bb-9b47-7902d2928b29",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

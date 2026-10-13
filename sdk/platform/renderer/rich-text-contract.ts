@@ -52,7 +52,9 @@ export interface RichTextTreePresentation {
   readonly revision: number;
 }
 
-export type RichTextProfile = "word-processor";
+/** An editor's look and commands: `word-processor` (Page's page) or
+ *  `text-box` (a card's text, edited where it sits: Slide). */
+export type RichTextProfile = "word-processor" | "text-box";
 
 /** Required policy for document, clipboard and remote HTML ingress. */
 export interface RichTextHtmlPolicy {

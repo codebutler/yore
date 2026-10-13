@@ -24,7 +24,6 @@ import type { SlideDesignItem } from "./slide-adapter.ts";
 import { STACK_MAX, STACK_MIN, STACK_SNAP } from "./slide-model.ts";
 
 import { perfPhase, perfTrace } from "../../sdk/platform/perf-debug.ts";
-import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 interface AuthorState {
   readonly size: DesignSize;
@@ -79,9 +78,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   const itemWidget = (item: SlideDesignItem): Widget => {
     const content =
       item.kind === "object"
-        ? // Present mode: DesignSurface owns selection chrome. Author mode
-          // would append a `.slide-resize` handle this sheet does not place.
-          new SlideObjectView(item.object)
+        ? new SlideObjectView(item.object)
             .bindEditing(
               computed(() => {
                 const tool = state.get().tool;
@@ -95,7 +92,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
             height: item.height,
             active: false,
             tool: "pencil",
-            color: colorPaint(Color.hex("#000000")),
+            color: Color.hex("#000000"),
             size: 1,
           })
             .bindState(
@@ -105,11 +102,11 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
                 height: item.height,
                 active: state.get().tool.kind === "interact" && state.get().layer === item.layer,
                 tool: state.get().paintTool,
-                color: colorPaint(state.get().paintColor),
+                color: state.get().paintColor,
                 size: state.get().paintSize,
               })),
             )
-            .onPaintChange((change) => paintChanged(item.layer, change.paint));
+            .onPaintChange((paint) => paintChanged(item.layer, paint));
     return content.bindOpacity(
       computed(() =>
         state.get().layer === item.layer ? 1 : item.layer === "background" ? 0.55 : 0.35,

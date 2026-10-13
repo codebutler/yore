@@ -110,8 +110,6 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
-import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
-import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
@@ -195,9 +193,6 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
-  slideSurface: DomSlideSurface | null;
-  slidePaintLayer: DomSlidePaintLayer | null;
-  slideObjectView: DomSlideObjectView | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -2306,11 +2301,6 @@ function applyContent(
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
-  if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
-  if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
-  if ("slide" in changes && changes.slide && attachment.slideSurface) {
-    attachment.slideSurface.update(changes.slide);
-  }
   if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
     attachment.vectorCanvasSurface.update(changes.vectorCanvas);
   }
@@ -2750,9 +2740,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
-    slideSurface: null,
-    slidePaintLayer: null,
-    slideObjectView: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
@@ -2892,50 +2879,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
-    const view = new DomSlideObjectView(
-      attachment.element,
-      snapshot.state.content.slideObject,
-      (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      (hint) => tree.inputs.tooltip({ id: attachment.id, hint }),
-    );
-    attachment.slideObjectView = view;
-    attachment.capabilityDisposers.push(() => view.dispose());
-  }
-  if (snapshot.kind === "slide-paint-layer" && snapshot.state.content.slidePaintLayer) {
-    const surface = new DomSlidePaintLayer(
-      attachment.element,
-      snapshot.state.content.slidePaintLayer,
-      (change) => {
-        tree.events({ type: "slide-paint-layer-change", id: attachment.id, change });
-      },
-    );
-    attachment.slidePaintLayer = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide") {
-    const state = snapshot.state.content.slide;
-    if (!state) throw new Error("slide requires initial state");
-    const surface = new DomSlideSurface(attachment.element, state, {
-      onPlayLink: (link) => {
-        tree.events({ type: "slide-play-link", id: attachment.id, link });
-      },
-      onPlayNavigation: (navigation) => {
-        tree.events({
-          type: "slide-play-navigation",
-          id: attachment.id,
-          navigation,
-        });
-      },
-      onPlayStop: (stop) => {
-        tree.events({ type: "slide-play-stop", id: attachment.id, stop });
-      },
-    });
-    attachment.slideSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "vector-canvas") {
@@ -5903,12 +5846,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
-      case "slide":
-        if (!current.slideSurface) throw new Error("slide command requires a slide surface");
-        return {
-          type: "slide",
-          result: current.slideSurface.command(command.action),
-        };
       case "vector-canvas":
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");

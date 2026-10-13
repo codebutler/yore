@@ -10,9 +10,7 @@ import type {
   SlideCard as RenderCard,
   SlideDocument,
   SlideLayer,
-  SlideMode,
   SlideObject as RenderObject,
-  SlideState,
   SlideTextRun,
 } from "../../sdk/gui/toolkit.ts";
 import type {
@@ -224,16 +222,6 @@ export function mapSlideDocument(stack: SlideStack): SlideDocument {
   };
 }
 
-/** Map the app stack into the player's shape. */
-export function mapSlideState(stack: SlideStack, mode: SlideMode = "author"): SlideState {
-  const document = mapSlideDocument(stack);
-  const card = Math.max(
-    0,
-    Math.min(Math.floor(finite(stack.current, 0)), document.cards.length - 1),
-  );
-  return { document, card, mode };
-}
-
 // Kept as a type-only reference so this adapter documents that links remain
 // app policy and cannot accidentally become renderer object fields.
 export type SlideModelLink = SlideLink;
@@ -369,6 +357,7 @@ export type SlideAuthorKeyCommand =
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   | { readonly type: "duplicate-card" }
+  | { readonly type: "print" }
   | { readonly type: "delete" }
   | {
       readonly type: "nudge";
@@ -408,6 +397,7 @@ export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyComm
   if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
   if (mod && key === "y") return { type: "redo" };
   if (mod && !event.shift && key === "d") return { type: "duplicate-card" };
+  if (mod && !event.shift && key === "p") return { type: "print" };
   if (event.meta) return null;
   if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
   const arrow = ARROWS[key];

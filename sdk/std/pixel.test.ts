@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { colorBytes, rasterizeRects } from "./pixel.ts";
+import { colorBytes, ellipseStamps, lineStamps, rasterizeRects, rectStamps } from "./pixel.ts";
 import { Color } from "./color.ts";
 
 describe("rasterizeRects", () => {
@@ -89,4 +89,20 @@ test("flood fill matches all four straight RGBA channels and stays in its connec
   floodFill(pixels, -1, 0, "#000000");
   expect(pixels.data).toEqual(unchanged);
   expect(stampBounds(4, 5, 3)).toEqual({ x: 3, y: 4, width: 3, height: 3 });
+});
+
+test("line, rectangle and ellipse stamps are hard-edged size×size squares", () => {
+  expect(lineStamps(0, 0, 2, 0, 1)).toEqual([
+    { x: 0, y: 0, width: 1, height: 1 },
+    { x: 1, y: 0, width: 1, height: 1 },
+    { x: 2, y: 0, width: 1, height: 1 },
+  ]);
+  expect(lineStamps(5, 5, 5, 5, 3)).toEqual([{ x: 4, y: 4, width: 3, height: 3 }]);
+  const outline = rectStamps(0, 0, 2, 2, 1).map(({ x, y }) => `${x},${y}`);
+  expect(new Set(outline)).toEqual(
+    new Set(["0,0", "1,0", "2,0", "2,1", "2,2", "1,2", "0,2", "0,1"]),
+  );
+  expect(ellipseStamps(0, 0, 0, 10, 1)).toEqual([]);
+  const ring = ellipseStamps(0, 0, 10, 10, 1);
+  expect(ring.every(({ x, y }) => Math.abs(Math.hypot(x - 5, y - 5) - 5) <= 1)).toBe(true);
 });

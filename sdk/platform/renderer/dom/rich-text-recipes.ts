@@ -5,15 +5,36 @@
 import type { RichTextOpts } from "./rich-text.ts";
 import type { RichTextProfile } from "../rich-text-contract.ts";
 import { wordProcessorPolicy } from "../rich-text-policy.ts";
+import { RICH_TEXT_PROFILE_LOOKS } from "../rich-text-profiles.ts";
+
+const PAGE = RICH_TEXT_PROFILE_LOOKS["word-processor"];
+const BOX = RICH_TEXT_PROFILE_LOOKS["text-box"];
+const edges = (padding: typeof PAGE.padding) =>
+  `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`;
+
+// A card's text box: the UI type, its own padding, no page chrome (the
+// widget paints its background).
+const TEXT_BOX_CSS = `
+.text-box-editor {
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding: ${edges(BOX.padding)};
+  font-family: ${BOX.fontFamily};
+  font-size: ${BOX.size}px;
+  line-height: ${BOX.lineHeight};
+  color: rgb(var(--c-fg));
+  outline: 0;
+  cursor: var(--cursor-text);
+}`;
 
 const WORD_PROCESSOR_CSS = `
 .write-editor {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 16px 20px;
-  font-family: 'Times New Roman', Times, serif;
-  font-size: 14px;
-  line-height: 1.5;
+  padding: ${edges(PAGE.padding)};
+  font-family: ${PAGE.fontFamily};
+  font-size: ${PAGE.size}px;
+  line-height: ${PAGE.lineHeight};
   background: var(--bg-input);
   color: rgb(var(--c-fg));
   outline: 0;
@@ -86,6 +107,14 @@ export function richTextOptions(
           { selector: "svg.fancytext", kind: "fancytext" },
           { selector: "img.clipart", kind: "clipart" },
         ],
+        spellcheck: false,
+      };
+    case "text-box":
+      return {
+        className: "text-box-editor",
+        contentCss: TEXT_BOX_CSS,
+        policy: wordProcessorPolicy(allowCustomLink),
+        embeds: [],
         spellcheck: false,
       };
   }

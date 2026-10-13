@@ -1,0 +1,206 @@
+sdk/platform/terminal/session.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-256
+sdk/platform/vendors/ghostty-vt.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-38
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-61
+docs/wren/declarations/gui/toolkit.wren
+  s_9d547eca3cfabe::t_5e2a649452b39d 84-101,1297-1299,1324-1329
+  s_9d547eca3cfabe::t_c5adae11eb2a1e 1330
+scripts/check-canvas-capability-declarations.mjs
+  s_9d547eca3cfabe::t_5e2a649452b39d 62,77
+sdk/gui/internal/widgets/canvas.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 12-13,214,216-222,227,229,231,247,279-280,282
+sdk/gui/motion.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-96
+sdk/gui/pictures.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 43-46
+sdk/platform/renderer/dom/computed-color.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 4,32-50
+  s_9d547eca3cfabe::t_4717800ff5ec69 51
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 6-7,16,28,36,38-45,47-48
+sdk/platform/renderer/types.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,565-566,570,668,670,673-674,676-678,737-739,930,1631-1632
+apps/butler/view.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 5,49
+sdk/platform/renderer/skia-renderer.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,3,115,261,334-335,448-515,693,800-801,811-812,825,829-837,2009-2014,2135-2136,2147-2150,2310-2325,2418-2427,3271-3284,4111,4161,4188-4191,4520-4554,5100-5104,5176-5189,5202-5208,5290-5299,5378-5394,6000-6002
+sdk/platform/renderer/canvas-surface-contract.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 51-52,54
+blog/2026-10-07-brush-without-a-vendor-handle.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-87
+sdk/platform/renderer/skia-canvas.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,8,22,84,87-88,98,102,104-105,108-110,112,138-139,189-215
+  s_9d547eca3cfabe::t_105f17b1a1f4b8 216
+apps/brush/share.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 134-135
+sdk/platform/drawing/recording-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 93,143,166-175,177-186
+scripts/renderer/measure-terminal.mjs
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-23
+sdk/platform/terminal/model.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-351
+sdk/wren/generated/gui/toolkit/host.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 571-581
+sdk/platform/renderer/paint-transform.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 48-58
+scripts/renderer/terminal-benchmark.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-151
+sdk/gui/internal/canvas-drawing.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-72
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2,61-62,70
+scripts/native/shared-filesystem-gpu.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 48,95,98
+scripts/e2e/terminal-images.js
+  s_9d547eca3cfabe::t_5e2a649452b39d 4,6,35-37,39-63,66-67,69,73,119,136
+sdk/platform/renderer/skia-terminal.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-255
+sdk/platform/terminal/links.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-49
+apps/brush/strokes.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 7-8,23-26,39-40,43-44,47-48,51-52,55-56,60,66,84-85,88-89,93,96,98-104,108,114-126,140,154,160-167,177-178
+sdk/platform/terminal/model.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-672
+sdk/platform/vendors/ghostty-key.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-112
+apps/brush/strokes.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 4-11,28-32,34-36,38-39,42,63,103,118,121-122,135-137,139-175
+sdk/platform/renderer/skia-terminal.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-368
+sdk/platform/terminal/key-encoder.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-111
+scripts/native/native-desktop-brush-cpu.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 14,91-92
+sdk/platform/renderer/paint-transform.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 23-31,33-41
+sdk/platform/terminal/kitty-placeholders.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-35
+sdk/platform/terminal/paint.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-70
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 29-35
+blog/2026-10-07-a-character-without-a-renderer.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-102
+blog/2026-10-07-terminal-policy-before-pixels.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 8-11,28,81,83-88,90,92-309
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-16,18-20,22-42,46-56,58,60-70,72-79,81-298,300-308,310-311,313-345,347-413,415-455,458-460,462-465,467-469,472-473,475,478-494
+docs/renderer-boundary-audit.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 183-190
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 488-493
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 10,19,33,104,115,138,141,234-252,439,458
+sdk/platform/terminal/palette.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-38
+sdk/platform/renderer/editing-contract.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 72-77
+sdk/platform/renderer/dom/terminal-scrollback.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-61
+docs/native-brush-manual.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 49-61
+apps/brush/brush-window.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 3,17,19-20,95-96,150,182,185,202-203,207-208,212-213,279,283,291-292,303,311,313,381-382,387-388,392,415,847-849,851-852
+sdk/platform/renderer/skia-capability-admission.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 125
+sdk/lib/sh/internal/readline.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 50,149-153,199,245,480
+sdk/gui/internal/widgets/assistant-character-motion.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-108
+sdk/platform/terminal/events.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-26
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1083-1086,1088,1144-1179
+apps/butler/view.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 45
+docs/wren/declarations/gui/pictures.wren
+  s_9d547eca3cfabe::t_5e2a649452b39d 357,360,363-364,366,369
+scripts/native/native-desktop-brush-cpu-child.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 296,310,318-320,392
+sdk/platform/renderer/skia-transform.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-4,93-181
+  s_9d547eca3cfabe::t_de224567c06b54 182-185
+docs/terminal.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 41,238-239,279-284,287-298,312-319,323,325-326,331-368,372-391,836-840,1429-1433,1447-1461,1486-1487
+sdk/lib/sh/internal/readline.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 32-61
+scripts/e2e/retained-canvas.mjs
+  s_9d547eca3cfabe::t_5e2a649452b39d 44,51-54
+sdk/gui/motion.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-98
+docs/renderer-capability-matrix.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 111,152,156-157,170,172-177
+docs/wren/SIGNATURES.md
+  s_9d547eca3cfabe::t_5e2a649452b39d 2243-2247,2980,2988-2989
+sdk/platform/renderer/canvas-drawing.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-249
+sdk/std/pixel.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,4,7,10-14,17-25,31-32,73,81-88
+sdk/platform/terminal/term-protocol.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 177-181
+sdk/gui/internal/widgets/widget.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 6-11,521-524,541,561-603,1532,1536-1540,1542,1548,1554,1561,1575-1633
+  s_9d547eca3cfabe::t_658537a94fc60d 1634
+scripts/native/desktop-window-presentation.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 15,21-23,108-120,342-356,358,379-381,390-391
+sdk/gui/internal/widgets/assistant-character.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2,4-5,7-24,26-58,60-68
+sdk/gui/internal/widgets/canvas.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2,49,55,84-86,174-176,267
+scripts/native/native-desktop-catalog-child.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1011,1013-1023
+sdk/gui/internal/widgets/assistant-character.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2,4-10,30-49,53,55-56,62-65,73,78-82,85,87-101,103
+scripts/native/terminal-gpu.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-87
+apps/brush/brush-window-skia.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2,150,264,268,458,486
+sdk/platform/renderer/skia-painter.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,70,656-659,661-691,896-897,1173
+sdk/platform/terminal/worker.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-71
+apps/butler/agent.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1,109-110,136,205,249,273
+sdk/platform/terminal/session.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-171
+sdk/gui/canvas-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 2-3,25,52-54,57,62
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1863-1864,1937-1950,1954-1956,1958,3149-3150
+sdk/wren/generated/gui/pictures/AssistantCharacter.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 31,35-60,62,68
+sdk/platform/terminal/grid.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-140
+scripts/native/skia-brush.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-4,8-9,25-29,31-32,50-55,57-70,72,74,79
+sdk/std/pixel.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 72-92
+blog/feed.xml
+  s_9d547eca3cfabe::t_5e2a649452b39d 620-634,714,800-814
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-2
+sdk/platform/renderer/dom/canvas-surface.test.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 43,55-57
+sdk/gui/internal/widgets/assistant-mouth.ts
+  s_9d547eca3cfabe::t_5e2a649452b39d 1-30
+apps/help/sdk-index.json
+  s_9d547eca3cfabe::t_7d3369f4980489 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "385629c7c055c51384c197c9e44ca344d3ee5ad8",
+  "prompts": {},
+  "sessions": {
+    "s_9d547eca3cfabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a118d4-c968-7ae1-a47e-1664aa3977db",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}
